@@ -64,3 +64,5 @@ pub use journal::{JOURNAL_LIMIT, JOURNAL_MAX_BYTES, JOURNAL_SLACK, Journal};
 pub use session::{HeldMemory, Session};
 pub use setf_note::dropped_words as setf_dropped_words;
 pub use text::shown;
+
+pub mod scenejsonfile;

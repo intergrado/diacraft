@@ -6,6 +6,8 @@ The target is the reference app's desktop edition. The reference app was never t
 
 **How to read it.** A dotted word such as `shape.drop` is an engine command ([`editing-commands.md`](editing-commands.md)); a word such as `view.grid`, `format.text` or `arrange.align` is a command of the window, which the control channel reaches as it reaches the engine's. A name in capitals is a choice DiaCraft made where no specification settles the behaviour, listed in `editing-commands.md`. A path such as `edit/gesture.rs` is under `crates/ui-egui/src/` unless it starts with `draw/`, which is under `crates/engine/src/`. Every score is **estimated** from reading the code, the window's tests and the docs on 2026-11-21; none is a test result, and none compares with the reference app. Where a note says "engine only", the engine command exists and the window does not send it yet.
 
+Additional import formats are tracked outside the reference-app inventory: Scene JSON drawings (`.excalidraw`, `.json`) and saved clipboard envelopes open as new editable drawings through the UI, CLI and MCP. Native shapes, text, groups, connected paths, labels, freehand and embedded PNG/JPEG media are supported; frame clipping, binding movement and appearance limitations are counted in the import report. Source files are never save baselines. See [the mapping](scene-json-import.md) and [evidence](scene-json-import-evidence.md). The weighted inventory score is unchanged.
+
 ## Document
 
 56 of 85 rows are scored D or P.
@@ -411,6 +413,7 @@ No row of this area is scored D or P (22 rows).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-06 | minor | Record editable scene JSON import and its disclosed limitations without changing reference-inventory scores |
 | 2026-11-29 | minor | Stencil titles reorder and a built-in stencil closes (M33), and a click on a tile selects it (M34), as the checklist's rows and the window's tests say |
 | 2026-11-28 | minor | Reply to a comment says how a reply is dated and written into a VSDX file and how another program's threads are read |
 | 2026-11-28 | minor | Automatic reroute on moving shapes says a Save As of a VSDX file gives an earlier build's connectors `ObjType` 2 and `GlueType` 2; the row stays P |

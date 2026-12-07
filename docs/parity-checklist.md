@@ -26,7 +26,7 @@ The accepted stencil presentation is a compact chooser, fixed square icon cards 
 
 1. Connectors that route around shapes, and are routed again when a shape moves: under Connectors: Routing, Automatic reroute on moving shapes (P0, P, the one open P0 item) and Route around placeable shapes (P1, M).
 2. The ShapeSheet window, with a command that sets any cell: the rows under ShapeSheet: Opening a sheet, Reading a sheet and Editing formulas (built the window's reading, its editing and its rows and sections, and they scored the rows they cover; Insert Function, Insert Cell Name, AutoComplete and reference by click stay M; built the commands that write rows and sections).
-3. Opening draw.io files and their compressed form: no row of the inventories names it, and the Common diagram formats row of [`file-format-parity.md`](file-format-parity.md) tracks it.
+3. Opening draw.io files and their compressed form, and scene JSON import: no row of the inventories names these additional formats, and the Common diagram formats row of [`file-format-parity.md`](file-format-parity.md) tracks their partial import support. Scene JSON mappings and remaining acceptance are in [the evidence](scene-json-import-evidence.md); no inventory score changes from this addition. Review regressions additionally cover painted bounds, independent page colours, shared label edits, conflicting group hierarchies and image decoding budgets.
 4. DiaCraft's own UML, BPMN, C4, network and database stencils, drawn by the project with no copied art: they give shapes to the rows under Diagram kinds: UML, Networks and cloud and Database diagrams and to the BPMN rows under Diagram kinds: Flowcharts. Nineteen of those rows are partial since the network, UML, BPMN and database stencils were built (UMLCLASS, UMLSEQ, BPMN and ERD: the two network templates, nine UML rows, four BPMN rows and four database rows), beside the Gane-Sarson row, which was P before; a stencil alone makes none of those rows done, and no row names C4.
 
 <!-- SUMMARY -->
@@ -1495,6 +1495,9 @@ Text fields remain partial. The round-trip test `odg_fields_across.rs` verifies 
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-07 | minor | Record scene import review-loop safety and editing regressions |
+| 2026-12-07 | minor | Record scene import review regressions without changing inventory scores |
+| 2026-12-06 | minor | Record editable scene JSON import and its disclosed limitations without changing reference-inventory scores |
 | 2026-11-29 | minor | The introduction no longer lists Close and reorder stencils among the rows that stay P, since its row is D |
 | 2026-11-28 | minor | Added round-trip evidence for Text fields at its existing score |
 | 2026-11-28 | minor | The Shapes window evidence linked by the checklist now covers the illustrated empty states. The behaviour grade stays D. |

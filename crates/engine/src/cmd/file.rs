@@ -57,7 +57,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "path: the drawing, stencil or template file to open (.diacraft, .diacraft-stencil or .diacraft-template, DiaCraft's own, or .vsdx, .vsdm, .vssx, .vssm, .vstx or .vstm), \
              or an OpenDocument drawing (.odg) or drawing template (.otg): the file's own type decides, not its extension, and a flat drawing .fodg is read, saved back as a flat file by file.save, and saved by file.save_as as a .diacraft file, an .odg or a VSDX type, as any drawing is, but never as a .fodg, \
              or a draw.io diagram (.drawio or .dio, and any file whose bytes are one, a .xml among them, since the bytes decide and the window's Open dialog lists only .drawio and .dio): it opens as a new drawing that has no file, \
-             clean and with nothing to undo, which file.save_as writes as a .diacraft file, an .odg or a VSDX type, and the result's imported field says what the open left out, drew plainly or routed again (the diagram's own file is never written); \
+             clean and with nothing to undo, which file.save_as writes as a .diacraft file, an .odg or a VSDX type, and the result's imported field says what the open left out, drew plainly or routed again (the diagram's own file is never written), \
+             or a scene JSON drawing (.excalidraw or .json) or saved clipboard JSON payload: it opens as a new drawing with counted import notes and no source file to save over; \
              edit_template: true to open a template file itself, to change the template (false when left out: a template opens as a new drawing made from it, \
              which has no file until it is saved with file.save_as)",
             always,
@@ -1557,6 +1558,12 @@ fn open(s: &mut Session, p: &Value) -> Result<Value> {
             crate::drawiofile::Outcome::NotMine(given_back) => bytes = given_back,
         }
     }
+    if diacraft_scenejson::sniff(&bytes).is_some() {
+        match crate::scenejsonfile::open(s, cmd, path, bytes, &reservation)? {
+            crate::scenejsonfile::Outcome::Done(done) => return open_scene_result(cmd, s, &done),
+            crate::scenejsonfile::Outcome::NotMine(given_back) => bytes = given_back,
+        }
+    }
     // The read holds the memory it may use while it runs, and the session's file makes its own hold: the reservation is kept until it has (`_reading`, dropped when this ends).
     let (doc, report, as_read) = read_package_as_read(s, cmd, &bytes, &reservation)?;
     let size = bytes.len();
@@ -1638,6 +1645,26 @@ fn open_drawio_result(cmd: &str, s: &Session, done: &crate::drawiofile::Done) ->
     let warnings: Vec<String> = sentences.into_iter().take(WARNINGS_SHOWN).collect();
     result["file"] = json!({
         "variant": "drawio",
+        "kind": "drawing",
+        "form": done.form,
+        "new_from_import": true,
+        "bytes": done.bytes,
+        "pages": done.pages,
+        "warnings": warnings,
+        "warning_count": done.imported.warning_count(),
+        "skipped_count": 0,
+        "diacraft": { "state": "absent" },
+    });
+    result["imported"] = done.imported.to_json();
+    Ok(result)
+}
+
+fn open_scene_result(cmd: &str, s: &Session, done: &crate::scenejsonfile::Done) -> Result<Value> {
+    let mut result = describe(cmd, s)?;
+    let sentences = crate::import::what_changed(&done.imported);
+    let warnings: Vec<String> = sentences.into_iter().take(WARNINGS_SHOWN).collect();
+    result["file"] = json!({
+        "variant": "excalidraw",
         "kind": "drawing",
         "form": done.form,
         "new_from_import": true,

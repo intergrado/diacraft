@@ -22,14 +22,18 @@ const OTHER_EXTENSIONS: [&str; 9] = ["vsdx", "vsdm", "vssx", "vssm", "vstx", "vs
 /// that draw.io's export writes among them, so the dialog does not list that name (it would list every XML file there is), and "All files" shows it.
 const DRAWIO_EXTENSIONS: [&str; 2] = ["drawio", "dio"];
 
+/// Scene drawings and saved clipboard payloads, recognized by their JSON contents.
+const SCENE_EXTENSIONS: [&str; 2] = ["excalidraw", "json"];
+
 /// The filters of the Open dialog, in the order it lists them, the first the one it selects: DiaCraft's own files, then the other formats as they were before 0.2 (named by
 /// the product of the VSDX types, as the Save dialog's labels are: owner, 2026-11-23), then draw.io diagrams (the label is the owner's, 2026-11-26, once the terms of the name were read),
 /// then every file so a file with another name can be tried (the window says plainly if it is not a drawing).
-fn open_filters() -> [(&'static str, &'static [&'static str]); 4] {
+fn open_filters() -> [(&'static str, &'static [&'static str]); 5] {
     [
         ("DiaCraft drawings", &DIACRAFT_EXTENSIONS),
         ("Visio and OpenDocument drawings, stencils and templates", &OTHER_EXTENSIONS),
         ("draw.io diagrams (*.drawio, *.dio)", &DRAWIO_EXTENSIONS),
+        ("Scene JSON drawings (*.excalidraw, *.json)", &SCENE_EXTENSIONS),
         ("All files", &["*"]),
     ]
 }
@@ -159,7 +163,7 @@ mod tests {
     #[test]
     fn the_open_filter_lists_diacraft_drawings_first() {
         let filters = open_filters();
-        assert_eq!(filters.len(), 4, "DiaCraft's own, the other formats, draw.io diagrams, and every file");
+        assert_eq!(filters.len(), 5, "DiaCraft's own, the other formats, draw.io diagrams, scene drawings, and every file");
         assert_eq!(filters[0], ("DiaCraft drawings", &["diacraft", "diacraft-template", "diacraft-stencil"][..]));
         assert_eq!(
             filters[1].1,
@@ -170,13 +174,14 @@ mod tests {
         assert_eq!(filters[1].0, "Visio and OpenDocument drawings, stencils and templates");
         // The owner, 2026-11-26 (done, Q1 settled): the label and its two types, between the other formats and "All files".
         assert_eq!(filters.get(2), Some(&("draw.io diagrams (*.drawio, *.dio)", &["drawio", "dio"][..])), "draw.io diagrams: those two types only");
-        assert_eq!(filters.get(3), Some(&("All files", &["*"][..])), "and every file last");
-        let mut listed: Vec<&str> = filters.iter().take(3).flat_map(|(_, extensions)| extensions.iter().copied()).collect();
+        assert_eq!(filters.get(3), Some(&("Scene JSON drawings (*.excalidraw, *.json)", &["excalidraw", "json"][..])));
+        assert_eq!(filters.get(4), Some(&("All files", &["*"][..])), "and every file last");
+        let mut listed: Vec<&str> = filters.iter().take(4).flat_map(|(_, extensions)| extensions.iter().copied()).collect();
         let count = listed.len();
         listed.sort_unstable();
         listed.dedup();
         assert_eq!(listed.len(), count, "no type is in two filters");
-        assert_eq!(count, 14, "the three of DiaCraft's own, the nine of the other formats and the two of draw.io");
+        assert_eq!(count, 16, "the three native types, nine other types, two drawio types and two scene types");
     }
 
     /// The Open Stencil dialog takes DiaCraft's stencil beside the VSDX ones, and these are exactly the types `stencil.open` takes.

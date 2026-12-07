@@ -89,7 +89,7 @@ What each script completes:
 | The commands and the options of each | yes | yes |
 | The values of an option that takes a few: `--text` (`text`, `outlines`), `--via`, `--edit`, `--color`, `--program`, the shell of `completions`, the page of `man`, the usual pixel counts of `--dpi` | yes (PowerShell's are added after what clap_complete writes, which has none) | no (clap_complete writes none) |
 | `run --cmd`: every command id of the registry, the list `commands` prints, with its label in zsh, fish and PowerShell | yes | no |
-| Files **by their type**: a drawing where a drawing is read (the types `file.open` reads: `.diacraft`, `.diacraft-stencil`, `.diacraft-template`, the six VSDX types, `.odg`, `.otg`, `.fodg`, `.drawio`, `.dio`, in any case of the letters; the list is the Open dialog's, and the dialog's draw.io types are `.drawio` and `.dio` only, so a diagram called `.xml` opens by its bytes and is not completed), a picture where `export` writes one (`.png`, `.svg`, `.pdf`), the types `convert` writes after `--out`, the reports `oracle --aggregate` reads, and always the folders, so that a path can be walked (the folder of `--automation-read-root` and `--automation-write-root`, in `mcp` and in the app's script, is completed as a folder and no other path); a steps file (`run --commands`) completes every file | yes (bash: the word after the command, and the word after `--out`; PowerShell completes a path as it does for any program) | the shell completes a path as it does for any program |
+| Files **by their type**: a drawing where a drawing is read (the types `file.open` reads: `.diacraft`, `.diacraft-stencil`, `.diacraft-template`, the six VSDX types, `.odg`, `.otg`, `.fodg`, `.drawio`, `.dio`, `.excalidraw`, `.json`, in any case of the letters; the list is the Open dialog's, and the dialog's draw.io types are `.drawio` and `.dio` only, so a diagram called `.xml` opens by its bytes and is not completed), a picture where `export` writes one (`.png`, `.svg`, `.pdf`), the types `convert` writes after `--out`, the reports `oracle --aggregate` reads, and always the folders, so that a path can be walked (the folder of `--automation-read-root` and `--automation-write-root`, in `mcp` and in the app's script, is completed as a folder and no other path); a steps file (`run --commands`) completes every file | yes (bash: the word after the command, and the word after `--out`; PowerShell completes a path as it does for any program) | the shell completes a path as it does for any program |
 
 Where each shell looks:
 
@@ -620,10 +620,19 @@ escaped first, so that a control character in it does not reach a terminal.
 - `DIACRAFT_CONFIG_DIR`: the folder of the settings in place of the platform's (`~/.config/diacraft` on Linux, `~/Library/Application Support/diacraft` on macOS, `%APPDATA%\diacraft` on Windows). Set but empty it does what `DIACRAFT_NO_PREFS` does.
 - What is wrong with the settings (a file that is broken, too big, not text or from a newer build, a folder that cannot be written) is said once on standard error, one `diacraft-cli: ...` line each, and the command goes on with the defaults or the file's values. A file that cannot be saved is said at the end. Standard output is not touched.
 
+## Scene JSON imports
+
+**A scene JSON file**. The existing `file.open` command also reads supported scene and saved clipboard JSON by their contents. It opens a new drawing with `file.variant: "excalidraw"`, `file.form: "scene"` or `"clipboard"` and `file.new_from_import: true`. The shared `imported` report lists counted approximations. Save As writes a native drawing; the source has no save baseline. Automation read and write roots apply as they do to every other drawing.
+
+`convert` accepts this input for `.diacraft`, `.vsdx` and `.odg` output and for PNG, SVG and PDF. An `.odg` target currently refuses a scene with a coloured page background; use `.diacraft` or `.vsdx` instead. `export` draws it through the same finished model. Conversion reports `in: "excalidraw"`; both commands keep the scene import report in `imported`, including when the output is a picture. The output cannot replace the input itself. Scene geometry, groups, connected paths/labels, freehand and supported embedded PNG/JPEG pictures use native editable content; [the mapping](scene-json-import.md) lists counted frame/appearance differences and resource limits.
+
 ## Revision history
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-07 | minor | Clarify reviewed scene import behaviour and limitations |
+| 2026-12-06 | minor | Document complete scene JSON mappings, admission and persistent native relationships |
+| 2026-12-06 | minor | Scene JSON opens through the existing command, with counted import notes and unchanged automation roots |
 | 2026-11-28 | minor | Document the master prompt checked when a native round trip writes a VSDX stencil. |
 | 2026-11-28 | trivial | The app's description in the command line takes `--reset-graphics` (added the option to the app, and the test that holds the description to the app's help failed), and "Shell completions" names it in the list of the app's options |
 | 2026-11-27 | minor | The salted `delete` edit is `shape.delete`, which takes the connectors glued to the shape along |

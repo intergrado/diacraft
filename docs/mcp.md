@@ -325,10 +325,17 @@ written and the drawing in the session is as it was, so the agent can take the c
 
 then `command_run` of `file.save_as {path: "/work/flow.diacraft"}` converts it.
 
+## Scene JSON imports
+
+**A scene JSON file**. The existing `file.open` command also reads supported scene and saved clipboard JSON by their contents. It opens a new drawing with `file.variant: "excalidraw"`, `file.form: "scene"` or `"clipboard"` and `file.new_from_import: true`. The shared `imported` report lists counted approximations. Save As writes a native drawing; the source has no save baseline. Automation read and write roots apply as they do to every other drawing.
+
+MCP uses `command_run` with `id: "file.open"`; it adds no tool or dialog. A `command_batch` cannot open a drawing, because opening replaces the session and cannot be part of an undo group. A refusal returns `isError` with the engine's words and keeps the previous drawing.
+
 ## Revision history
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-06 | minor | Scene JSON opens through the existing command, with counted import notes and unchanged automation roots |
 | 2026-11-26 | minor | "The tools" has an example of `connector.reverse_ends` through `command_run` (real lines: a connector reversed, a box refused in words) |
 | 2026-11-26 | minor | `shape.connection_points`, which doubles and halves the connection points of a shape's edges as one undo step, with real lines of a doubling, a halving and the refusal of `set_count` ([Editing commands](editing-commands.md), "Connection points: double and halve (CPDOUBLE)") |
 | 2026-11-26 | minor | "How a path is judged" says that where the system does not say which file a handle is, the look at it is the file's identity on Windows too (its volume serial number and file index), no longer a size and a modified time, so another file of that size and time put in the place is refused, and "What it keeps to" says a read's race is closed on Linux and narrowed elsewhere, to a folder on the way swapped for a link and back |

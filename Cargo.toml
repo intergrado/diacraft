@@ -37,6 +37,7 @@ diacraft-prefs = { path = "crates/prefs" }
 diacraft-render = { path = "crates/render" }
 diacraft-route = { path = "crates/route" }
 diacraft-sheetxml = { path = "crates/sheetxml" }
+diacraft-scenejson = { path = "crates/scenejson" }
 diacraft-svg = { path = "crates/svg" }
 diacraft-testkit = { path = "crates/testkit" }
 diacraft-text = { path = "crates/text" }

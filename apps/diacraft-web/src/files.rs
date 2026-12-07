@@ -23,8 +23,24 @@ const MAX_ACCEPT_EXTENSION: usize = 16;
 
 /// The extensions of DiaCraft's own files, of VSDX and OpenDocument drawings, stencils and templates, and of draw.io diagrams (`.drawio` and `.dio`, as the desktop's Open dialog
 /// lists them): what `file.open` takes (a test holds this to the engine's own list).
-const DRAWING_EXTENSIONS: [&str; 14] =
-    ["diacraft", "diacraft-template", "diacraft-stencil", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "fodg", "drawio", "dio"];
+const DRAWING_EXTENSIONS: [&str; 16] = [
+    "diacraft",
+    "diacraft-template",
+    "diacraft-stencil",
+    "vsdx",
+    "vsdm",
+    "vssx",
+    "vssm",
+    "vstx",
+    "vstm",
+    "odg",
+    "otg",
+    "fodg",
+    "drawio",
+    "dio",
+    "excalidraw",
+    "json",
+];
 
 /// The extensions of the stencil files `stencil.open` takes.
 const STENCIL_EXTENSIONS: [&str; 3] = ["diacraft-stencil", "vssx", "vssm"];
@@ -175,7 +191,7 @@ mod tests {
         for extension in extensions(Want::Stencil) {
             assert!(names(stencil, extension), ".{extension} is not in the engine's doc of stencil.open: {stencil}");
         }
-        assert_eq!(extensions(Want::Drawing).len(), 14);
+        assert_eq!(extensions(Want::Drawing).len(), 16);
         assert!(extensions(Want::Picture).contains(&"png") && extensions(Want::Picture).contains(&"jpeg"));
     }
 
@@ -202,7 +218,7 @@ mod tests {
     #[test]
     fn the_accept_list_of_an_input_has_dots_and_commas() {
         assert!(input_accept(Want::Drawing).starts_with(".diacraft,.diacraft-template,"));
-        assert!(input_accept(Want::Drawing).ends_with(",.odg,.otg,.fodg,.drawio,.dio"));
+        assert!(input_accept(Want::Drawing).ends_with(",.odg,.otg,.fodg,.drawio,.dio,.excalidraw,.json"));
         assert_eq!(input_accept(Want::Stencil), ".diacraft-stencil,.vssx,.vssm");
     }
 

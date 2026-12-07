@@ -467,3 +467,5 @@ pub fn bad_params_msg(e: &EngineError) -> &str {
         other => panic!("expected BadParams, got {other:?}"),
     }
 }
+mod scenejson_open;
+mod scenejson_report;

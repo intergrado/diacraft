@@ -28,3 +28,5 @@ cmd:window.shapesTips	shapes-window#window	the tile tips
 ribbon:TextTool	edit-text#add-a-text-box	
 cmd:text.box	edit-text#add-a-text-box	
 cmd:shape.set_text	edit-text#start-editing	start or replace a shape's label
+cmd:file.open	open-scene-json	opening scene JSON drawings on the desktop or in the browser, with file filters and coloured-background conversion limits
+cmd:page.duplicate	open-scene-json	copying an imported page with an independent page-sized colour background

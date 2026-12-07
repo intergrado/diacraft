@@ -72,11 +72,11 @@ pub const PAGE: &[Entry] = &[
     row("export.text", 8, "--text MODE", 24, "in an SVG or a PDF, text (the default: letters as text where the font allows, else outlines) or outlines"),
     row("export.transparent", 8, "--transparent", 24, "no white paper under the drawing (a PDF is then written without the white rectangle)"),
     row("export.bundled-fonts", 8, "--bundled-fonts", 24, "the bundled faces alone (see Fonts below)"),
-    para("export.note1", 6, "The file is opened and the page drawn as the window draws it; the grid, rulers and guides are not in the picture."),
+    para("export.note1", 6, "The file is opened and the page drawn as the window draws it; the grid, rulers and guides are not in the picture. A supported scene JSON file opens as a new drawing; its import notes appear in the imported field."),
     blank(),
     synopsis("diacraft-cli convert FILE --out PATH [--drop-macros] [--drop-objects] [--page N] [--dpi N] [--text text|outlines] [--transparent] [--bundled-fonts]"),
     para("convert.about", 6, "Converts the drawing, stencil or template FILE to another type, by the extension of PATH (in any case), and prints one JSON line: {in, out,\n\
-        format, bytes, ...}: in is the type FILE is (told by its bytes), format the type written.\n\
+        format, bytes, ...}: in is the type FILE is (told by its bytes), format the type written. A supported scene JSON input reports excalidraw and keeps its import notes in imported.\n\
         The types written are DiaCraft's own .diacraft, .diacraft-stencil and .diacraft-template,\n\
         the Visio types .vsdx, .vsdm, .vssx, .vssm, .vstx and .vstm, the OpenDocument drawing .odg and template .otg, and the pictures .png, .svg and\n\
         .pdf. Any other extension is a mistake in the command line (exit status 2, nothing written).\n\

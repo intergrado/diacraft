@@ -84,7 +84,7 @@ People trust DiaCraft with their drawings; a crash loses work. This outranks fea
 | L0 | `units`, `geom`, `color`, `formula`; standalone `container` (bounded zip and XML, for OPC and ODF packages), `opc` (on `container`), `metafile`, `dxf`, `data`, `help` (the in-app help: Help Markdown, catalogs, ranking, the help tables; no DiaCraft type, shaped for the shared craft libraries), `prefs` (the person's settings: `config.toml` on craft-settings, the dictionary and AutoCorrect files, bounded) |
 | L1 | `doc`, `fonts` |
 | L2 | `calc`, `text`, `pathops`, `layout`, `route`, `plugins`, `sheetxml` (the ShapeSheet XML codec both file formats use, and the whole-model codec) |
-| L3 | `render`, `vsdx`, `odg`, `native` (`.diacraft`), `mxfile`, `vsd`, `vdx`, `svg`, `pdf`, `pptx`, `emf`, `cadimport`, `interchange` |
+| L3 | `render`, `vsdx`, `odg`, `native` (`.diacraft`), `mxfile`, `scenejson`, `vsd`, `vdx`, `svg`, `pdf`, `pptx`, `emf`, `cadimport`, `interchange` |
 | L4 | `tools` |
 | L5 | `engine` |
 | L6 | `ui-egui`, `mcp` |

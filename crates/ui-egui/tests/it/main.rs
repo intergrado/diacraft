@@ -77,6 +77,7 @@ mod ribbon;
 mod routing_tab;
 mod save_note;
 mod saving;
+mod scenejson_window;
 mod select_tools;
 mod selection_look;
 mod selection_multi;

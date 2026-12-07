@@ -107,3 +107,4 @@ pub fn text(bytes: &[u8]) -> String {
 pub fn s(path: &Path) -> &str {
     path.to_str().unwrap()
 }
+mod scenejson;

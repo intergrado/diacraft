@@ -177,7 +177,7 @@ pub fn refusal_text(name: &str, problem: OpenProblem) -> String {
         OpenProblem::Unreadable => format!("{name} could not be read from the disk."),
         OpenProblem::NotAPackage => {
             format!(
-                "{name} is not a drawing file DiaCraft can open. It opens .diacraft, .diacraft-stencil and .diacraft-template files, .vsdx, .vsdm, .vssx, .vssm, .vstx and .vstm files, OpenDocument drawings and templates (.odg, .otg and .fodg), and .drawio and .dio files."
+                "{name} is not a drawing file DiaCraft can open. It opens .diacraft, .diacraft-stencil and .diacraft-template files, .vsdx, .vsdm, .vssx, .vssm, .vstx and .vstm files, OpenDocument drawings and templates (.odg, .otg and .fodg), .drawio and .dio files, and scene JSON drawings (.excalidraw and .json)."
             )
         }
         OpenProblem::TooBig => format!("{name} is too big to open safely: it holds more than DiaCraft will read."),
@@ -194,6 +194,10 @@ pub fn refusal_text(name: &str, problem: OpenProblem) -> String {
 /// section 2.4), and a person is told so: the file is not damaged and is no wrong kind, and a newer DiaCraft opens it.
 pub fn refusal_words(name: &str, problem: OpenProblem, engine_words: &str) -> String {
     if problem == OpenProblem::NotAPackage {
+        if engine_words.starts_with("scenejson_version_unsupported:") {
+            // The class is the reader's; repeat fixed supported versions, never arbitrary input words.
+            return format!("{name} uses a scene version this DiaCraft cannot open. Scene versions 1 and 2 are supported.");
+        }
         if let Some(rest) = engine_words.strip_prefix("made by a newer DiaCraft") {
             // ` (format 2.0): ...`: the version, when it is the plain numbers it is.
             let version = rest
@@ -1131,5 +1135,11 @@ mod tests {
         assert!(state.contains("pages=20"), "the drawing that was open is open still: {state}");
         let kib: u64 = state.split("VmPeak=").nth(1).and_then(|r| r.split("KiB").next()).and_then(|n| n.parse().ok()).unwrap();
         assert!(kib < 3_000_000 / 100 * 90, "the address space reached {kib} KiB of the 3,000,000 the limit allows: {state}");
+    }
+    #[test]
+    fn scenejson_version_refusal_is_specific_without_echoing_content() {
+        let text = refusal_words("future.json", OpenProblem::NotAPackage, "scenejson_version_unsupported: private hostile content");
+        assert!(text.contains("scene version") && text.contains("1 and 2"), "{text}");
+        assert!(!text.contains("private") && !text.contains("not a drawing file"), "{text}");
     }
 }

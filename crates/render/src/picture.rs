@@ -301,6 +301,9 @@ fn with_png_end(bytes: &[u8]) -> Cow<'_, [u8]> {
 pub(crate) fn decode_png(bytes: &[u8], expect: Option<(u32, u32)>) -> Result<Raw, String> {
     let bytes = with_png_end(bytes);
     let mut decoder = png::Decoder::new(Cursor::new(bytes.as_ref()));
+    // Only pixels are used; compressed ancillary metadata must not consume unpriced scratch.
+    decoder.set_ignore_text_chunk(true);
+    decoder.set_ignore_iccp_chunk(true);
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info().map_err(|e| format!("a PNG that does not read: {e}"))?;
     let (width, height) = {
@@ -1012,5 +1015,57 @@ mod tests {
         assert_eq!(cache.decoded(), 1, "work done stays done");
         cache.get(&raster, &mut DecodeRoom::unlimited());
         assert_eq!(cache.decoded(), 2, "a picture let go is decoded again, and that is counted");
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod metadata_memory_tests {
+    #![allow(clippy::unwrap_used)] // Test helpers must fail when the required process metrics are unavailable.
+    use super::decode_png;
+    use std::borrow::Cow;
+    use std::io::{Read, Write};
+    use std::process::Stdio;
+    fn peak_kib() -> u64 {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap();
+        status.lines().find_map(|line| line.strip_prefix("VmHWM:")).unwrap().split_whitespace().next().unwrap().parse().unwrap()
+    }
+    #[test]
+    fn unused_png_profile_does_not_expand_in_the_renderer() {
+        const INPUT: &str = "DIACRAFT_PNG_PROFILE_CHILD";
+        if std::env::var_os(INPUT).is_some() {
+            let mut bytes = Vec::new();
+            std::io::stdin().take(4 << 20).read_to_end(&mut bytes).unwrap();
+            let before = peak_kib();
+            let raw = decode_png(&bytes, None).unwrap();
+            assert_eq!(raw.rgba, [255, 0, 0, 255]);
+            let growth = peak_kib().saturating_sub(before);
+            assert!(growth < 16 * 1024, "unused metadata grew resident memory by {growth} KiB");
+            return;
+        }
+        let mut bytes = Vec::new();
+        {
+            let mut info = png::Info::with_size(1, 1);
+            info.color_type = png::ColorType::Rgba;
+            info.bit_depth = png::BitDepth::Eight;
+            info.icc_profile = Some(Cow::Owned(vec![0; 32 << 20]));
+            let mut writer = png::Encoder::with_info(&mut bytes, info).unwrap().write_header().unwrap();
+            writer.write_image_data(&[255, 0, 0, 255]).unwrap();
+        }
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "picture::metadata_memory_tests::unused_png_profile_does_not_expand_in_the_renderer",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(INPUT, "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(&bytes).unwrap();
+        let result = child.wait_with_output().unwrap();
+        assert!(result.status.success(), "{}\n{}", String::from_utf8_lossy(&result.stdout), String::from_utf8_lossy(&result.stderr));
     }
 }

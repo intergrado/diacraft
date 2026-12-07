@@ -343,6 +343,8 @@ const HELD_CELLS: &[(&str, usize)] = &[
     ("odg/src/ext/payload.rs", 3),
     // The draw.io reader (`put`) makes every sheet new: the model it builds holds no node of the file.
     ("mxfile/src/model/kit.rs", 1),
+    // The scene reader constructs new sheets and keeps no unknown source nodes beside their cells.
+    ("scenejson/src/model/cells.rs", 3),
     // What an `.odg` writer compares: the sheet the reader would rebuild from the markup, and the data a shape carries beside it (`Tier2`, which holds cells and sections and no node: the nodes ride in
     // the shell). None of them is the model's, and none is given back to it.
     ("odg/src/ext/docfile.rs", 6),

@@ -29,3 +29,4 @@ pub fn app_path(rel: &str) -> PathBuf {
 pub fn read(rel: &str) -> String {
     std::fs::read_to_string(app_path(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
+mod scenejson;

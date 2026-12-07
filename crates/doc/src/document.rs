@@ -198,8 +198,21 @@ impl Document {
         }
         let id = self.pages.iter().map(|p| p.id).max().map_or(Some(1), |highest| highest.checked_add(1)).ok_or(DocError::IdsExhausted)?;
         let name = name.map_or_else(|| self.default_page_name(id), str::to_owned);
-        self.pages.push(Arc::new(new_page(id, &name)));
+        let universal = self.free_page_universal_name(&name).ok_or(DocError::IdsExhausted)?;
+        let mut page = new_page(id, &name);
+        page.name_u = Some(Arc::from(universal));
+        self.pages.push(Arc::new(page));
         Ok(id)
+    }
+
+    /// A free universal page name. Display names may be reused after a rename, but
+    /// a new page must not take another page's stable formula identifier.
+    pub fn free_page_universal_name(&self, preferred: &str) -> Option<String> {
+        let taken: HashSet<String> = self.pages.iter().filter_map(|p| p.name_u.as_deref()).map(page_name_key).collect();
+        if !taken.contains(&page_name_key(preferred)) {
+            return Some(preferred.to_owned());
+        }
+        (1..=MAX_PAGES.saturating_add(1)).map(|n| n.to_string()).find(|n| !taken.contains(n))
     }
 
     /// The name a page added without one is given: `Page-N` for the number N of the id it will have, or for the next number after it whose name no page has (`Name` and `NameU` both

@@ -115,7 +115,7 @@ fn drawing(file: &str, out: &str, extension: &'static str, (drop_macros, drop_ob
                 .collect()
         })
         .unwrap_or_default();
-    Ok(json!({
+    let mut line = json!({
         "in": opened["file"]["variant"],
         "out": out,
         "format": extension,
@@ -130,5 +130,11 @@ fn drawing(file: &str, out: &str, extension: &'static str, (drop_macros, drop_ob
         "checked": saved.get("checked").cloned().unwrap_or(Value::Null),
         "warning_count": saved["warning_count"],
         "warnings": warnings,
-    }))
+    });
+    if opened["file"]["variant"] == "excalidraw"
+        && let Some(imported) = opened.get("imported")
+    {
+        line["imported"] = imported.clone();
+    }
+    Ok(line)
 }

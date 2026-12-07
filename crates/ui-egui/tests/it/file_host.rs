@@ -612,3 +612,25 @@ fn a_diagram_chosen_or_dropped_on_the_page_opens_as_an_import_and_save_names_a_d
     assert!(w.state().import_note().is_some_and(|c| c[0].starts_with("dropped.dio was opened as a new drawing.")));
     assert_eq!(memfs::entries(), 0);
 }
+
+#[test]
+fn scenejson_file_host_drop_handoff_preserves_state() {
+    use diacraft_testkit::scenejson::{encoded, rect};
+    let _memory = Memory::on();
+    let page = Page::new();
+    page.drops.lock().unwrap().push(("scene.json".to_owned(), encoded(&[rect("a", 0., 0., 96., 48.)])));
+    let mut w = window_with(&page);
+    w.rest();
+    assert!(w.state().open_error().is_none(), "{:?}", w.state().open_error());
+    assert_eq!(w.state().session().document().unwrap().title.as_ref(), "scene");
+    assert!(w.state().session().source().is_none());
+    assert!(w.state().import_note().is_some());
+    assert!(!w.state().is_dirty());
+    assert_eq!(memfs::entries(), 0);
+    let before = w.state().session().document().cloned();
+    page.drops.lock().unwrap().push(("broken.json".to_owned(), br#"{"type":"excalidraw","version":99,"elements":[]}"#.to_vec()));
+    w.rest();
+    assert!(w.state().open_error().is_some());
+    assert_eq!(w.state().session().document(), before.as_ref());
+    assert_eq!(memfs::entries(), 0);
+}

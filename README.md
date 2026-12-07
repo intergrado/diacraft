@@ -10,13 +10,14 @@ and the web, and everything a person can do can also be driven by an agent throu
 (`--automation-read-root` and `--automation-write-root`, for the MCP server and the app's control channel: [`docs/mcp.md`](docs/mcp.md)); with none given it reaches any file you can.
 
 DiaCraft opens and saves Visio drawings, stencils and templates (`.vsdx`, `.vsdm`, `.vssx`, `.vssm`, `.vstx`, `.vstm`),
-opens draw.io diagrams (`.drawio`, `.dio`) as new drawings, opens and saves OpenDocument drawings and templates (`.odg`,
+opens draw.io diagrams (`.drawio`, `.dio`) and scene JSON drawings (`.excalidraw`, `.json`) as new drawings, opens and saves OpenDocument drawings and templates (`.odg`,
 `.otg`, `.fodg`) and its own `.diacraft` files, and exports a page as PNG, SVG or PDF. A draw.io diagram brings its pages,
 shapes, connectors, text and data (pictures and stencil shapes are not read yet), and DiaCraft saves it as a VSDX,
 OpenDocument or `.diacraft` file, never as a `.drawio` file.
+Scene JSON keeps editable shapes, text, groups, attached paths and labels, freehand and embedded PNG/JPEG pictures, with counted frame/appearance approximations; see the [mapping](docs/scene-json-import.md) and [verification record](docs/scene-json-import-evidence.md).
 
 **Status: 0.2.5, an early release.** Foundations are in place: a window laid out like a diagramming app (ribbon, Shapes window, rulers and
-grid, page tabs, status bar, File view) that opens on an empty drawing, a `.vsdx` file, a draw.io diagram or an OpenDocument drawing (`.odg`, `.fodg`) (`diacraft FILE`, or File, Open) and draws every page of it, a command engine, a control channel, a CLI and an MCP
+grid, page tabs, status bar, File view) that opens on an empty drawing, a `.vsdx` file, a draw.io diagram, a scene JSON drawing or an OpenDocument drawing (`.odg`, `.fodg`) (`diacraft FILE`, or File, Open) and draws every page of it, a command engine, a control channel, a CLI and an MCP
 server. It can draw a small diagram by hand (drop shapes from the Shapes window, move and resize them, join them with connectors, type their labels, colour them, set their fonts, turn, flip, align and reorder them) and save it as `.diacraft`, `.vsdx` or `.odg`, and it opens the file again (a drawing that came from a VSDX, OpenDocument or `.diacraft` file is saved in that file's format unless another is chosen, and a draw.io diagram is saved with Save As); many of the window's other controls are drawn and not yet working. DiaCraft's own format, `.diacraft`, has a [public specification](docs/diacraft-format.md), and the engine opens and saves it through the command line, the MCP server and the control channel (a new drawing is a `.diacraft` drawing, which keeps no file's bytes: its first save is `.diacraft`, a Save As to a VSDX type writes it from the model, and a `.vsdx` that was opened is saved as a `.vsdx`; the window's file dialogs offer the format first, and it is the default of the 0.2 release). `diacraft-cli convert FILE --out PATH` writes a drawing as another type by the extension of `PATH` (the engine's own Save As for a drawing type, `.png`, `.svg` or `.pdf` for a picture: [`docs/cli.md`](docs/cli.md)). See [`ROADMAP.md`](ROADMAP.md).
 The Shapes gallery uses a compact stencil chooser, a filter for the active stencil and uniform square cards with centered graphite previews and name-only hover tooltips in both light and dark themes. The interface uses neutral surfaces, a quieter grid and regular open interface fonts when available. The app uses its original octopus icon and a matching cover on File Home ([artwork and provenance](docs/branding.md)).
 
@@ -69,3 +70,9 @@ The libraries DiaCraft is built from have licences of their own, and those licen
 [`THIRD-PARTY-LICENSES.txt`](THIRD-PARTY-LICENSES.txt): every crate the app and the command line are built from on Linux, Windows and macOS, the licence DiaCraft
 uses it under, and each licence text. `cargo xtask licenses` makes the file and `cargo xtask licenses --check` keeps it current. Every download carries it
 beside [`NOTICE`](NOTICE) and [`ATTRIBUTION.md`](ATTRIBUTION.md) (the fonts and the pictures), and the window shows it under File, About, Third-party licences. The web build has a list of its own, [`THIRD-PARTY-LICENSES-WEB.txt`](THIRD-PARTY-LICENSES-WEB.txt), which the web app's window shows.
+
+## Revision history
+
+| Date | Change | Summary |
+|---|---|---|
+| 2026-12-06 | minor | Describe editable scene JSON import and link its mapping and verification evidence |

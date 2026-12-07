@@ -128,8 +128,11 @@ pub struct Duplicated {
 /// The name a copy of the page called `name` is given: `name-2`, or the first `name-N` after it that no page has. A name that fails the rule for names (an
 /// imported one may) is replaced by `Page`, and one too long to take the number is cut short to leave room for it, so that **the copy's name has at most 31 characters**, as a name a
 /// command gives a page has (the copy is named by a command, and the page it is a copy of keeps the name its file gave it, however long).
-fn copy_name(doc: &Document, name: &str) -> Option<String> {
-    let taken = taken_names(doc);
+fn copy_name(doc: &Document, name: &str, reserved: Option<&str>) -> Option<String> {
+    let mut taken = taken_names(doc);
+    if let Some(name) = reserved {
+        taken.insert(page_name_key(name));
+    }
     let base = if check_page_name(name).is_ok() { name } else { "Page" };
     // A page more than the drawing holds has a name that is free.
     (2..=MAX_PAGES as u64 + 2).find_map(|n| {
@@ -159,20 +162,85 @@ pub fn duplicate_page(doc: &mut Document, from: u32) -> Result<Duplicated, Probl
     let id = next_id(doc)?;
     let source = doc.pages.get(at).ok_or_else(|| Problem::failed("the page went away"))?;
     // A picture or an object of a file is copied with the shapes: a save gives the copy's part the rows its shapes name.
-    let name = copy_name(doc, &source.name).ok_or_else(|| Problem::failed("no name was left for the copy"))?;
+    let name = copy_name(doc, &source.name, None).ok_or_else(|| Problem::failed("no name was left for the copy"))?;
     check_given_page_name(&name).map_err(from_doc)?;
+    let mut copy = copied_page(source, id, &name);
+    let background = source.back_page.and_then(|back| doc.page(back)).filter(|back| !source.background && size_tracks_page(back, source));
+    let background = if let Some(back) = background {
+        if doc.pages.len().saturating_add(2) > MAX_PAGES {
+            return Err(from_doc(DocError::TooManyPages));
+        }
+        let back_id = id.checked_add(1).ok_or_else(|| from_doc(DocError::IdsExhausted))?;
+        let back_name = copy_name(doc, &back.name, Some(&name)).ok_or_else(|| Problem::failed("no name was left for the background copy"))?;
+        let mut back = copied_page(back, back_id, &back_name);
+        let universal =
+            doc.free_page_universal_name(&id.to_string()).ok_or_else(|| Problem::failed("no universal name was left for the page copy"))?;
+        copy.name_u = Some(Arc::from(universal.as_str()));
+        for key in ["PageWidth", "PageHeight"] {
+            let cell = Arc::make_mut(&mut back.sheet).cells.get_mut(key).ok_or_else(|| Problem::failed("the background size cell went away"))?;
+            // Numeric indices resolve only universal names, never mutable display aliases.
+            let text = format!("Pages[{universal}]!{key}");
+            cell.formula = diacraft_doc::Cell::with_formula(&text, None).formula;
+        }
+        copy.back_page = Some(back_id);
+        copy.raw = without(&copy.raw, "BackPage");
+        Some(back)
+    } else {
+        None
+    };
+    doc.pages.insert(at.saturating_add(1), Arc::new(copy)).map_err(|_| Problem::failed("the list of pages went away"))?;
+    if let Some(back) = background {
+        doc.pages.insert(background_place(doc), Arc::new(back)).map_err(|_| Problem::failed("the list of pages went away"))?;
+    }
+    Ok(Duplicated { id, name })
+}
+
+/// Copy package-independent content without changing the source or its shared cells.
+fn copied_page(source: &Page, id: u32, name: &str) -> Page {
     let mut copy = Page::clone(source);
     copy.id = id;
-    copy.name = Arc::from(name.as_str());
-    copy.name_u = Some(Arc::from(name.as_str()));
+    copy.name = Arc::from(name);
+    copy.name_u = Some(Arc::from(name));
     // What the page's part in its package held is not the copy's, and the unknown markup of an ODF page element names that element.
     crate::stencil::refs::leave_package_for_copy(&mut copy);
     if copy.ext.get().is_some_and(|data| !data.odf.kept.raw.is_empty() || !data.odf.kept.kept.is_empty()) {
         copy.ext.make_mut().odf.kept = Kept::default();
         copy.ext.tidy();
     }
-    doc.pages.insert(at.saturating_add(1), Arc::new(copy)).map_err(|_| Problem::failed("the list of pages went away"))?;
-    Ok(Duplicated { id, name })
+    copy
+}
+
+/// A background explicitly sized by its foreground belongs to that page instance.
+/// Ordinary shared backgrounds retain their existing duplication behavior.
+fn size_tracks_page(back: &Page, source: &Page) -> bool {
+    use diacraft_doc::FormulaSlot;
+    use diacraft_formula::{Expr, Index, Qualifier};
+    ["PageWidth", "PageHeight"].iter().all(|key| {
+        let Some(cell) = back.sheet.cells.get(*key) else {
+            return false;
+        };
+        let FormulaSlot::Local(formula) = &cell.formula else {
+            return false;
+        };
+        let Ok(Expr::Ref(reference)) = &formula.ast else {
+            return false;
+        };
+        let [field] = reference.path.as_slice() else {
+            return false;
+        };
+        let [Qualifier::Path(qualifier)] = reference.qualifiers.as_slice() else {
+            return false;
+        };
+        let [page] = qualifier.as_slice() else {
+            return false;
+        };
+        let tracks = match &page.index {
+            Some(Index::Name(name)) => name == &source.name || source.name_u.as_ref() == Some(name),
+            Some(Index::Number(n)) => source.name_u.as_deref() == Some(n.to_string().as_str()),
+            None => false,
+        };
+        field.name.eq_ignore_ascii_case(key) && field.index.is_none() && page.name.eq_ignore_ascii_case("Pages") && tracks
+    })
 }
 
 /// The name a background page added without one is given: `VBackground-N` for the first number from 1 that no page has taken.
