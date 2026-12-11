@@ -1,11 +1,13 @@
 ---
 id: shape-reports
 title: List the shapes of a page in a report
-summary: Run one of nine reports on the page: doors, windows, spaces, assets, moves, equipment, pipelines, valves or instruments, placed as a table.
+summary: Run a report on the current page and place it as a table, including a bill of materials with part quantities.
 keywords: report, shape report, schedule, door schedule, window schedule, equipment list, valve list, table, inventory, shape data
 site: no
 ---
-A shape report lists the shapes of one kind on the page, with their text and their Shape Data, one row each. DiaCraft places the list on the page as a table that you can move, restyle and type in.
+A shape report lists the shapes of one kind on the page, with their text and their Shape Data, one row each. The **Bill of materials** instead counts instances of each master. DiaCraft places the list on the page as a table that you can move, restyle and type in.
+
+The bill of materials counts a part placed from a stencil once, not the shapes that make up its drawing. It does not count freehand shapes or other report tables. For building services, open **Plumbing** or **Pipes and Valves** under [Building Plan stencils](topic:building-services). For a breaker box, start with a [Residential Electrical Panel enclosure](topic:electrical-panels).
 
 ## Run a report
 
@@ -44,4 +46,4 @@ A report's own table is never listed by a later report.
 
 ## What is not available yet {#not-yet}
 
-You cannot make, change, remove or browse for report definitions yet. A report cannot be written to a workbook, a web page or an XML file, and there are no subtotals, grouping or sorting. Programs can run a report with [Run Shape Report](cmd:report.run) and list the reports with [List Shape Reports](cmd:report.list).
+You cannot make, change, remove or browse for report definitions yet. A report cannot be written to a workbook, a web page or an XML file, and there are no subtotals or custom grouping and sorting. Programs can run a report with [Run Shape Report](cmd:report.run) and list the reports with [List Shape Reports](cmd:report.list).

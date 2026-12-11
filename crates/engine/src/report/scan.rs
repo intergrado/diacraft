@@ -9,11 +9,12 @@
 //! separator, the object replacement character and the two non-characters become a blank, and the text is cut at [`MAX_CELL_CHARS`]
 //! characters with an ellipsis.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use diacraft_doc::{CellAddr, Document, MAX_SHAPE_DEPTH, Owner, RowKey, ShapeList, ShapeRef, SheetRef, TextPart};
 
-use super::defs::{Column, Match, Report, Section, Source};
+use super::defs::{BILL_OF_MATERIALS, Column, Match, Report, Section, Source};
 use crate::draw::Problem;
 use crate::draw::shapedata::{Field, read_at};
 use crate::draw::worked::Worked;
@@ -119,6 +120,8 @@ fn cell(worked: &Worked<'_>, at: &ShapeRef, fields: &[Field], column: &Column) -
             .map(|f| f.shown.clone())
             .unwrap_or_default(),
         Source::User(row) => row_value(worked, at, "User", row).unwrap_or_default(),
+        // These are populated from the grouped scan, not from an individual shape.
+        Source::MasterName | Source::Quantity => String::new(),
     };
     plain(&raw)
 }
@@ -128,6 +131,8 @@ pub fn scan(doc: &Document, page: u32, report: &Report) -> Result<Scanned, Probl
     let top = &doc.page(page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?.shapes;
     let worked = Worked::new(doc);
     let mut out = Scanned::default();
+    let inventory = report.id == BILL_OF_MATERIALS.id;
+    let mut quantities = BTreeMap::<u32, usize>::new();
     let mut unread = 0_usize;
     let mut stack: Vec<(&ShapeList, usize)> = vec![(top, 0)];
     let mut path: Vec<u32> = Vec::new();
@@ -149,10 +154,23 @@ pub fn scan(doc: &Document, page: u32, report: &Report) -> Result<Scanned, Probl
         path.push(u32::try_from(at).unwrap_or(u32::MAX));
         let here = ShapeRef { owner: Owner::Page(page), path: path.clone() };
         // A report's own table is not read, nor its members.
-        if is_table(&worked, &here) {
+        if is_table(&worked, &here) || (inventory && shape.del) {
             continue;
         }
-        if passes(&worked, &here, report.filter) {
+        if inventory && let Some(master) = shape.master {
+            out.matched += 1;
+            if let Some(quantity) = quantities.get_mut(&master) {
+                *quantity += 1;
+            } else if quantities.len() < MAX_REPORT_ROWS {
+                quantities.insert(master, 1);
+            } else if !out.cut {
+                out.cut = true;
+                out.notes.push(format!("More than {MAX_REPORT_ROWS} parts match: the report keeps the first {MAX_REPORT_ROWS} master types."));
+            }
+            // A whole instance is one part; its internal drawing elements are not parts.
+            continue;
+        }
+        if !inventory && passes(&worked, &here, report.filter) {
             out.matched = out.matched.saturating_add(1);
             if out.kept.len() < MAX_REPORT_ROWS {
                 let fields = match read_at(doc, &here) {
@@ -171,6 +189,19 @@ pub fn scan(doc: &Document, page: u32, report: &Report) -> Result<Scanned, Probl
         if depth < MAX_SHAPE_DEPTH && !shape.children.is_empty() {
             stack.push((&shape.children, 0));
         }
+    }
+    if inventory {
+        // Resolve names in one pass over the master table. Keep the first entry if a file repeats an ID.
+        let mut names = BTreeMap::new();
+        for master in doc.masters.iter() {
+            if quantities.contains_key(&master.id) {
+                names.entry(master.id).or_insert_with(|| master.name.as_deref().or(master.name_u.as_deref()).map(plain));
+            }
+        }
+        out.kept.extend(quantities.into_iter().map(|(id, quantity)| {
+            let name = names.remove(&id).flatten().filter(|name| !name.is_empty()).unwrap_or_else(|| format!("Master {id}"));
+            vec![name, quantity.to_string()]
+        }));
     }
     if unread > 0 {
         out.notes.push(format!("The Shape Data of {unread} shapes could not be read whole, and their cells are empty."));

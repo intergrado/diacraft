@@ -3,12 +3,12 @@
 //! report and places nothing else (`cmd/shape.rs`); the window's Review > Shape Reports opens the Reports dialog over the same
 //! commands.
 //!
-//! * [`defs`]: the nine definitions, DiaCraft's own and provisional.
+//! * [`defs`]: the built-in definitions, including the bill of materials grouped by master.
 //! * [`scan`]: one bounded scan of a page.
 //! * [`table`]: the table a run places.
 //!
 //! What is not built: definitions a person makes, changes, removes or browses for, a report written to a file (a workbook, a web page, XML),
-//! subtotals, grouping and sorting.
+//! subtotals and user-defined grouping or sorting.
 
 mod defs;
 mod scan;

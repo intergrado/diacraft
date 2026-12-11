@@ -1,4 +1,4 @@
-//! In the window: Review > Reports > Shape Reports opens DiaCraft's Reports dialog over its nine reports; Run places the chosen report's
+//! In the window: Review > Reports > Shape Reports opens DiaCraft's Reports dialog; Run places the chosen report's
 //! table on the page on view as one undo step and selects it; a report that matches nothing says so in the dialog and changes nothing; Close and
 //! Escape change nothing. A drop of a report master's tile places the table at the drop point, or says in the status bar that nothing matched.
 //! The shapes come from the tests' own fixture family (`stencil::synthetic::reports`), installed on the test's thread before the window is made.
@@ -48,7 +48,7 @@ fn open_from_ribbon(w: &mut Window) {
 }
 
 #[test]
-fn shape_reports_opens_the_dialog_with_the_nine_reports_and_changes_nothing() {
+fn shape_reports_opens_the_dialog_with_the_built_in_reports_and_changes_nothing() {
     let (_held, mut w) = window_with_fixtures();
     let revision = w.state().session().revision();
     open_from_ribbon(&mut w);

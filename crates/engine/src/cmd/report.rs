@@ -27,12 +27,12 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             ["Review", "Reports"],
             None,
             "report: text, the id of a report that report.list gives (door-schedule, window-schedule, space-report, asset-report, move-report, equipment-list, pipeline-list, \
-             valve-list or instrument-list) or its name in any letter case; \
+             valve-list, instrument-list or bill-of-materials) or its name in any letter case; \
              page: whole number, optional, the id of the page read (default: the first page that is not a background); \
              place: true or false, optional, whether the table is placed on the page as well, as one undo step (default false); \
              at: array of two numbers, optional, with place: where the table's centre goes, in inches from the page's left edge and from its bottom edge (default: the page's centre). \
              Answers {report, name, page, matched, columns, rows, read, cut, notes, message, id, width, height}: matched the shapes of the report's class, columns {key, label} in order, \
-             rows the cells of each match as plain text, at most 500 rows of at most 16 columns and 160 characters a cell, read the shapes the scan read (at most 20000, top-level \
+             rows the report cells as plain text (one row per master with its quantity for bill-of-materials), at most 500 rows of at most 16 columns and 160 characters a cell, read the shapes the scan read (at most 20000, top-level \
              shapes and members), cut whether a cap stopped it, and with place the table's id and its size in inches. A run that matches nothing answers matched 0 and message, \
              places nothing and records no undo step",
             has_document,

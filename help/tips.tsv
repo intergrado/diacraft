@@ -102,9 +102,9 @@ shape.move_control	Drags a control handle of a shape to a place or by a distance
 shape.move	Moves shapes by a distance, in one undo step. A shape locked against moving stays on its locked axis, and the status bar says why. One two-dimensional shape moved onto a connector splits it in two and goes between them.	move drag nudge arrow keys shift position lock locked shapes split connector insert between
 shape.place	Puts the pin of each shape at the X or Y you type in Size & Position. A shape locked against moving on that axis stays, and the status bar says why.	position x y place pin size and position lock locked
 shape.align	Lines shapes up with the first one selected: left, centre, right, top, middle or bottom. A shape locked against moving on that axis stays where it is.	align line up left center centre right top middle bottom lock locked
-ShapeReports	Opens the Reports dialog: choose one of nine reports and Run it to place a table of the page's shapes of that kind and their data.	report reports shape report schedule door window space asset move equipment pipeline valve instrument list table inventory
+ShapeReports	Opens the Reports dialog. Run a report to place an editable table, or choose Bill of materials to count parts by master.	report reports shape report schedule door window space asset move equipment pipeline valve instrument list table inventory bill materials quantities
 report.run	Runs a report on a page: its rows of text and Shape Data, and with place a table on the page as one undo step.	report run schedule list table shape data
-report.list	Lists the nine reports, their descriptions and their columns.	report list reports columns
+report.list	Lists the built-in reports, their descriptions and their columns.	report list reports columns
 OrgChartDataImport	Builds an editable chart from employee and supervisor columns in a table.	organization chart import employee file supervisor
 orgchart.import	Imports a table of employee records as positions with reporting connectors.	organization chart import hierarchy employees workbook
 calendar.configure	Builds a calendar again for the month, year, days or date given, with the first weekday, weekend shading, title and language asked, or sets an appointment's or an event's dates.	calendar month week year day appointment event dates configure schedule

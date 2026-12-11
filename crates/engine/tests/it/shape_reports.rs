@@ -89,7 +89,7 @@ fn user_text(shape: &Shape, row: &str) -> Option<String> {
 // ------------------------------------------------------------------------------------------------------------------------------- the list
 
 #[test]
-fn report_list_gives_the_nine_definitions_in_order_each_provisional_within_the_column_cap() {
+fn report_list_gives_the_definitions_in_order_within_the_column_cap() {
     let mut s = Session::isolated();
     let listed = run(&mut s, "report.list", json!({}));
     let ids: Vec<&str> = listed["reports"].as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap()).collect();
@@ -104,7 +104,8 @@ fn report_list_gives_the_nine_definitions_in_order_each_provisional_within_the_c
             "equipment-list",
             "pipeline-list",
             "valve-list",
-            "instrument-list"
+            "instrument-list",
+            "bill-of-materials",
         ]
     );
     let names: Vec<&str> = listed["reports"].as_array().unwrap().iter().map(|r| r["name"].as_str().unwrap()).collect();
@@ -119,17 +120,36 @@ fn report_list_gives_the_nine_definitions_in_order_each_provisional_within_the_c
             "Equipment list",
             "Pipeline list",
             "Valve list",
-            "Instrument list"
+            "Instrument list",
+            "Bill of materials",
         ]
     );
     for r in listed["reports"].as_array().unwrap() {
-        assert_eq!(r["provisional"], true, "{}: no source gives the columns, so every definition is provisional", r["id"]);
+        assert_eq!(r["provisional"], r["id"] != "bill-of-materials", "{}", r["id"]);
         let columns = r["columns"].as_array().unwrap();
         assert!(!columns.is_empty() && columns.len() <= report::MAX_REPORT_COLUMNS, "{}", r["id"]);
-        assert_eq!(columns[0]["key"], "text", "the shape's text comes first");
+        let first = if r["id"] == "bill-of-materials" { "part" } else { "text" };
+        assert_eq!(columns[0]["key"], first);
         assert!(!r["description"].as_str().unwrap().is_empty());
     }
     assert_eq!(listed["caps"], json!({"shapes": 20000, "rows": 500, "columns": 16, "cell_chars": 160}));
+}
+
+#[test]
+fn bill_of_materials_counts_instances_of_the_same_master() {
+    let (_held, mut s) = fixture();
+    drop(&mut s, reports::VESSEL, 2.0, 3.0);
+    drop(&mut s, reports::VESSEL, 4.0, 3.0);
+    drop(&mut s, reports::DOOR, 6.0, 3.0);
+    let answer = report_run(&mut s, "bill-of-materials", json!({"place": true}));
+    assert_eq!(answer["matched"], 3);
+    assert_eq!(answer["rows"].as_array().unwrap().len(), 2);
+    let mut quantities = answer["rows"].as_array().unwrap().iter().map(|row| row[1].as_str().unwrap()).collect::<Vec<_>>();
+    quantities.sort_unstable();
+    assert_eq!(quantities, ["1", "2"]);
+    assert!(answer["id"].as_u64().is_some(), "the result is an editable table");
+    let again = report_run(&mut s, "bill-of-materials", json!({}));
+    assert_eq!(again["rows"], answer["rows"], "the report does not count its own table");
 }
 
 #[test]

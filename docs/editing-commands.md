@@ -3284,13 +3284,13 @@ those is invented; see the design record's "What is not decided". A person may r
 
 Review, Reports, **Shape Reports** (`ShapeReports`) opens DiaCraft's own Reports dialog, and the report masters of the floor-plan and process stencils run a report when
 they are dropped. A report reads the shapes of a page of one class and lists their text and Shape Data; a run can
-place the list on the page as a table, DiaCraft's own figure. **The nine report definitions, their columns and their order are DiaCraft's provisional targets**: no source gives the
+place the list on the page as a table, DiaCraft's own figure. **Bill of materials** is an additional DiaCraft report that groups placed parts by master ID and puts one row per master in ID order: part name and quantity. It counts a whole master instance once, walks into groups with no master, and skips report tables. **The nine class-based report definitions, their columns and their order are DiaCraft's provisional targets**: no source gives the
 columns of the reference's definitions (PA Q5), what its Move report reports, or how its definitions are held. Nothing is written to a file. Code: `crates/engine/src/report/` (the
 definitions, the scan and the table), `cmd/report.rs` (the commands), the report branch of `cmd/shape.rs` and `crates/ui-egui/src/reports_dialog.rs` (the dialog).
 
 | Command | Parameters | Answer and effect |
 |---|---|---|
-| `report.list` | none | a query: `{reports: [{id, name, description, provisional, columns: [{key, label}]}], caps: {shapes, rows, columns, cell_chars}}`, the nine in the dialog's order |
+| `report.list` | none | a query: `{reports: [{id, name, description, provisional, columns: [{key, label}]}], caps: {shapes, rows, columns, cell_chars}}`, in the dialog's order |
 | `report.run` | `report`, `page`?, `place`?, `at`? | `{report, name, page, matched, columns, rows, read, cut, notes?, message?, id?, width?, height?}`: `report` is an id or a name in any letter case; the page read is `page` or the first page that is not a background. `rows` hold each match's cells as plain text in the order of `columns`. With `place: true` the table is placed centred at `at` ([x, y] paper inches) or at the page's centre, as one undo step, and the answer adds its `id` and its size in inches. A run that matches nothing answers `matched: 0` and `message`, places nothing and records no undo step |
 | `shape.drop` of a report master | as `shape.drop` | the answer of `report.run` with `place` at the drop point, and `master` null |
 
@@ -3325,10 +3325,10 @@ definitions, the scan and the table), `cmd/report.rs` (the commands), the report
   records no undo step and answers `matched: 0` and the message; the window shows the message in the status bar. The window's drag, Ctrl+Enter and every program drop through the same
   command, and a programmatic drop opens no dialog. `stencil.list` and `stencil.search` give such a master `report` (the report's id); the window draws its tile from its own
   figure and never runs its report for it, and the sweeps that drop every built-in master pass report masters over.
-* **The Reports dialog.** The nine reports by name, the description and the columns of the one chosen, **Run** (`report.run` with `place` on the page on view: the table at the page's
+* **The Reports dialog.** The reports by name, the description and the columns of the one chosen, **Run** (`report.run` with `place` on the page on view: the table at the page's
   centre, selected, and a notice) and **Close**. A report that matches nothing says so in the dialog, which stays open. Escape is Close and Enter is Run.
 * **Not built.** Report definitions a person makes, changes, removes or browses for (the reference's wizard, New, Modify, Remove and Browse), a report written to a workbook, a web page,
-  an XML file or an embedded workbook, subtotals, grouping, sorting and a scope other than the page.
+  an XML file or an embedded workbook, subtotals, custom grouping or sorting, and a scope other than the page.
 
 ## The Building Plan stencils
 
@@ -6285,6 +6285,7 @@ thousands of pages or masters (the reader's own tests hold that), and a Shapes w
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-11 | minor | Document the bill of materials, grouped and listed by master ID |
 | 2026-12-08 | minor |: font entry 3 of DiaCraft's own themes is the theme's dark colour, and the five styles whose fill is the plain or gradient theme colour draw their words with it; new: the words typed on 21 masters stand where they can be read, and those masters write new identities |
 | 2026-12-08 | minor | Places a position's words to fit DiaCraft's own card: the title's block stands on the name's line and grows upward, both clear of the family's bars, tabs, panels and rule; the master holds the picture flag at 1, so a card with no picture shows its words widened and centred (owner ruling 2026-12-08) |
 | 2026-12-07 | minor |: a fill or line colour of fixed numbers that the file holds is no loss, so a save after choosing a colour names nothing for it |

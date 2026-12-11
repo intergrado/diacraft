@@ -1,6 +1,6 @@
-//! The nine report definitions DiaCraft ships, as data: a name, the class of shapes a report reads and its columns.
+//! DiaCraft's built-in report definitions: a name, the shapes a report reads and its columns.
 //!
-//! **Every definition is DiaCraft's own and provisional.** No source gives the columns of the reference's report definitions or their order
+//! **Every definition is DiaCraft's own.** The class-based reports are provisional. No source gives the columns of the reference's report definitions or their order
 //! What its Move report reports, or the format its definitions are held in. The
 //! columns are the shape's text and the shown Shape Data rows of the class the report reads, in the order the stencil specifications give them
 //! (the D rows and each master's M10), and a hidden row is left out unless a column says otherwise ([`Column::even_hidden`]).
@@ -25,6 +25,10 @@ pub enum Source {
     Prop(&'static str),
     /// The value of the `User` row of this name.
     User(&'static str),
+    /// The name of a master in an inventory grouped by its ID.
+    MasterName,
+    /// The number of instances in that inventory group.
+    Quantity,
 }
 
 /// One column of a report.
@@ -68,7 +72,7 @@ pub struct Report {
     /// The shapes it reads: a shape that passes any one test.
     pub filter: &'static [Match],
     pub columns: &'static [Column],
-    /// Whether the definition is DiaCraft's provisional target, which no source confirms: every one of the nine is.
+    /// Whether the definition is DiaCraft's provisional target, which no source confirms.
     pub provisional: bool,
 }
 
@@ -279,9 +283,31 @@ pub static INSTRUMENT_LIST: Report = Report {
     provisional: true,
 };
 
-/// The nine definitions, in the order the Reports dialog lists them: the floor plan's five, then the process lists.
-pub static REPORTS: [&Report; 9] =
-    [&DOOR_SCHEDULE, &WINDOW_SCHEDULE, &SPACE_REPORT, &ASSET_REPORT, &MOVE_REPORT, &EQUIPMENT_LIST, &PIPELINE_LIST, &VALVE_LIST, &INSTRUMENT_LIST];
+pub(super) static BILL_OF_MATERIALS: Report = Report {
+    id: "bill-of-materials",
+    name: "Bill of materials",
+    description: "Counts installed shapes by their master on the current page. Freehand shapes and report tables are not counted.",
+    filter: &[],
+    columns: &[
+        Column { key: "part", label: "Part", source: Source::MasterName, even_hidden: false },
+        Column { key: "quantity", label: "Quantity", source: Source::Quantity, even_hidden: false },
+    ],
+    provisional: false,
+};
+
+/// The definitions in the order the Reports dialog lists them.
+pub static REPORTS: [&Report; 10] = [
+    &DOOR_SCHEDULE,
+    &WINDOW_SCHEDULE,
+    &SPACE_REPORT,
+    &ASSET_REPORT,
+    &MOVE_REPORT,
+    &EQUIPMENT_LIST,
+    &PIPELINE_LIST,
+    &VALVE_LIST,
+    &INSTRUMENT_LIST,
+    &BILL_OF_MATERIALS,
+];
 
 /// The definition a program or a person names: by its id, or by its name in any letter case.
 pub fn find(key: &str) -> Option<&'static Report> {
