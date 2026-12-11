@@ -1044,6 +1044,45 @@ fn in_order(doc: &Document, page: u32) -> Vec<(u32, usize)> {
     out
 }
 
+#[test]
+fn the_flowchart_templates_themed_shapes_and_connector_keep_their_paints() {
+    let mut s = blank_session();
+    run(&mut s, "file.new", json!({"template": "basic_flowchart", "units": "us"}));
+    let drop = |s: &mut diacraft_engine::Session, master: &str, x: f64| {
+        let placed = run(s, "shape.drop", json!({"master": master, "stencil": "flowchart", "page": 1, "x": x, "y": 4.0}));
+        u32::try_from(placed["id"].as_u64().unwrap()).unwrap()
+    };
+    let process = drop(&mut s, "process", 3.0);
+    let decision = drop(&mut s, "decision", 7.0);
+    let joined = run(&mut s, "connector.add", json!({"from": {"id": process}, "to": {"id": decision}}));
+    let connector = u32::try_from(joined["id"].as_u64().unwrap()).unwrap();
+    let doc = s.document().unwrap();
+    let ids = [process, decision, connector];
+    let looks = diacraft_engine::formatting::look_of(doc, 1, &ids).unwrap();
+    let (xml, _) = save(doc);
+    let round_trip = reopen(&xml);
+    // The writer puts the connector's layer first. A read assigns new IDs in file order.
+    let reopened_ids: Vec<_> = round_trip.page(1).unwrap().shapes.iter().map(|shape| shape.id).collect();
+    let round_looks = diacraft_engine::formatting::look_of(&round_trip, 1, &reopened_ids).unwrap();
+    let paints = |looks: &[diacraft_engine::formatting::ShapeLook]| {
+        let mut pairs: Vec<_> = looks.iter().map(|look| (look.fill.map(|c| c.hex()), look.line.map(|c| c.hex()))).collect();
+        pairs.sort_unstable();
+        pairs
+    };
+    assert_eq!(paints(&looks), paints(&round_looks), "the visible fills and strokes after reopening");
+    for (id, look) in ids.into_iter().zip(&looks) {
+        let cell = format!("s{id}");
+        for (key, colour) in [("fillColor", look.fill), ("strokeColor", look.line)] {
+            if let Some(colour) = colour {
+                let exported = key_of(&xml, &cell, key).unwrap_or_else(|| panic!("{cell}: missing {key}"));
+                assert_eq!(exported.to_ascii_lowercase(), colour.hex(), "{cell}: {key}");
+            }
+        }
+        assert!(look.line.is_some(), "{cell} must draw a line");
+        assert_eq!(look.fill.is_some(), id != connector);
+    }
+}
+
 /// A colour cell as `#RRGGBB`: its own text, or the colour of the drawing's table that its number names.
 fn rgb(doc: &Document, page: u32, id: u32, name: &str) -> Option<String> {
     let text = text_of_cell(doc, page, id, name)?;

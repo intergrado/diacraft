@@ -100,6 +100,7 @@ impl Node {
 /// What the walk of a page keeps while it maps the shapes.
 pub(super) struct Mapper<'a, 'd> {
     pub reader: &'a Reader<'d>,
+    pub look: &'a crate::formatting::LookReader<'d, 'static>,
     /// The page's height in its drawing units.
     pub height: f64,
     /// The cell id of each shape written, by its `ID`.
@@ -126,6 +127,15 @@ impl<'a, 'd> Mapper<'a, 'd> {
     pub(super) fn n(&self, sheet: &SheetRef, name: &str) -> f64 {
         let n = self.reader.number(sheet, name);
         if n.is_finite() { n } else { 0.0 }
+    }
+
+    /// A paint setting as it is drawn, including a cell whose saved value is a theme marker.
+    pub(super) fn paint_number(&self, sheet: &SheetRef, name: &str) -> f64 {
+        self.look.num(sheet, &CellAddr::direct(name), 0.0)
+    }
+
+    fn paint_colour(&self, sheet: &SheetRef, name: &str) -> Option<String> {
+        self.look.colour(sheet, &CellAddr::direct(name)).map(|colour| colour.hex().to_ascii_uppercase())
     }
 
     /// A point of the page in px, y down from the page's top, less `origin`.
@@ -186,18 +196,18 @@ impl<'a, 'd> Mapper<'a, 'd> {
     /// The keys of a shape's fill.
     pub(super) fn fill(&mut self, sheet: &SheetRef, shape: &Shape, sections: &[Section], style: &mut Vec<(&'static str, String)>) {
         let no_fill = !sections.is_empty() && sections.iter().all(|s| s.no_fill);
-        let pattern = self.n(sheet, "FillPattern").round();
+        let pattern = self.paint_number(sheet, "FillPattern").round();
         if no_fill || pattern == 0.0 {
             style.push(("fillColor", "none".to_owned()));
             return;
         }
-        if self.n(sheet, "FillGradientEnabled") != 0.0 {
+        if self.paint_number(sheet, "FillGradientEnabled") != 0.0 {
             self.gradient(sheet, shape, style);
         } else {
             if pattern != 1.0 {
                 self.count("drawio_write_fill_pattern", shape);
             }
-            if let Some(colour) = paint(self.reader, sheet, "FillForegnd") {
+            if let Some(colour) = self.paint_colour(sheet, "FillForegnd") {
                 style.push(("fillColor", colour));
             }
         }
@@ -206,14 +216,14 @@ impl<'a, 'd> Mapper<'a, 'd> {
 
     /// A gradient as the two colours and the nearest of the four directions the file holds, counted where that is not what the shape draws.
     fn gradient(&mut self, sheet: &SheetRef, shape: &Shape, style: &mut Vec<(&'static str, String)>) {
-        let stops = gradient_stops(self.reader, sheet);
-        let degrees = self.n(sheet, "FillGradientAngle").to_degrees().rem_euclid(360.0);
+        let stops = gradient_stops(self.reader, self.look, sheet);
+        let degrees = self.paint_number(sheet, "FillGradientAngle").to_degrees().rem_euclid(360.0);
         let quarter = ((degrees / 90.0).round() as i64).rem_euclid(4);
-        let exact = self.n(sheet, "FillGradientDir") == 0.0 && stops.len() == 2 && (degrees - (degrees / 90.0).round() * 90.0).abs() < 0.5;
+        let exact = self.paint_number(sheet, "FillGradientDir") == 0.0 && stops.len() == 2 && (degrees - (degrees / 90.0).round() * 90.0).abs() < 0.5;
         if !exact {
             self.count("drawio_write_gradient_approximated", shape);
         }
-        let first = stops.first().cloned().or_else(|| paint(self.reader, sheet, "FillForegnd"));
+        let first = stops.first().cloned().or_else(|| self.paint_colour(sheet, "FillForegnd"));
         let Some(first) = first else { return };
         let last = stops.last().cloned().unwrap_or_else(|| first.clone());
         style.push(("fillColor", first));
@@ -223,15 +233,15 @@ impl<'a, 'd> Mapper<'a, 'd> {
 
     /// The keys of a shape's line. `effect` is set when the line pattern is one the file does not have.
     pub(super) fn line(&self, sheet: &SheetRef, none: bool, style: &mut Vec<(&'static str, String)>, effect: &mut bool) {
-        let pattern = self.n(sheet, "LinePattern").round();
+        let pattern = self.paint_number(sheet, "LinePattern").round();
         if none || pattern == 0.0 {
             style.push(("strokeColor", "none".to_owned()));
             return;
         }
-        if let Some(colour) = paint(self.reader, sheet, "LineColor") {
+        if let Some(colour) = self.paint_colour(sheet, "LineColor") {
             style.push(("strokeColor", colour));
         }
-        style.push(("strokeWidth", number(self.n(sheet, "LineWeight") * PX)));
+        style.push(("strokeWidth", number(self.paint_number(sheet, "LineWeight") * PX)));
         if pattern > 1.0 {
             style.push(("dashed", "1".to_owned()));
             match diacraft_render::line_pattern_lengths(pattern as i64) {
@@ -478,7 +488,7 @@ pub(super) fn paint_at(reader: &Reader<'_>, sheet: &SheetRef, addr: &CellAddr) -
 
 /// The `…Opacity` key of the transparency a cell holds: 100 times what is left, a whole number, only when below 100 (S-W2).
 fn opacity(mapper: &Mapper<'_, '_>, sheet: &SheetRef, cell: &str, key: &'static str, style: &mut Vec<(&'static str, String)>) {
-    let t = mapper.n(sheet, cell).clamp(0.0, 1.0);
+    let t = mapper.paint_number(sheet, cell).clamp(0.0, 1.0);
     let left = (100.0 * (1.0 - t)).round();
     if left < 100.0 {
         style.push((key, number(left)));
@@ -486,14 +496,14 @@ fn opacity(mapper: &Mapper<'_, '_>, sheet: &SheetRef, cell: &str, key: &'static 
 }
 
 /// The colours of the gradient's stops, in the order of their positions.
-fn gradient_stops(reader: &Reader<'_>, sheet: &SheetRef) -> Vec<String> {
+fn gradient_stops(reader: &Reader<'_>, look: &crate::formatting::LookReader<'_, '_>, sheet: &SheetRef) -> Vec<String> {
     let Some(Ok(rows)) = reader.resolver().effective_rows_within(sheet, &SectionKey::new("FillGradient", None), 100) else { return Vec::new() };
     let mut stops: Vec<(f64, String)> = rows
         .iter()
         .filter_map(|row| {
             let addr = |name: &str| CellAddr::in_row("FillGradient", None, row.key.clone(), name);
-            let position = reader.addr_number(sheet, &addr("GradientStopPosition"));
-            paint_at(reader, sheet, &addr("GradientStopColor")).map(|c| (if position.is_finite() { position } else { 0.0 }, c))
+            let position = look.num(sheet, &addr("GradientStopPosition"), 0.0);
+            look.colour(sheet, &addr("GradientStopColor")).map(|c| (position, c.hex().to_ascii_uppercase()))
         })
         .collect();
     stops.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -617,8 +627,8 @@ impl<'d> Mapper<'_, 'd> {
             style.extend(keys);
             return;
         }
-        let has_fill = self.n(sheet, "FillPattern") != 0.0;
-        let has_line = self.n(sheet, "LinePattern") != 0.0;
+        let has_fill = self.paint_number(sheet, "FillPattern") != 0.0;
+        let has_line = self.paint_number(sheet, "LinePattern") != 0.0;
         let mut parts = Vec::new();
         let mut failed = cut;
         for (section, steps) in sections.iter().zip(walked) {

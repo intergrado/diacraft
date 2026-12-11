@@ -93,6 +93,13 @@ impl Drop for Reader<'_, '_> {
     }
 }
 
+impl<'a> Reader<'a, 'static> {
+    /// Reads formatting throughout an operation with its own evaluation budget.
+    pub(crate) fn owning(doc: &'a Document) -> Self {
+        Self::with_evaluator(doc, Evaluator::owning(doc, eval_ctx()))
+    }
+}
+
 impl<'a, 'c> Reader<'a, 'c> {
     /// The document the reader reads.
     pub(crate) fn doc(&self) -> &'a Document {
@@ -100,10 +107,14 @@ impl<'a, 'c> Reader<'a, 'c> {
     }
 
     pub(crate) fn new(doc: &'a Document, ctx: &'c mut EvalCtx) -> Reader<'a, 'c> {
+        Self::with_evaluator(doc, Evaluator::new(doc, ctx))
+    }
+
+    fn with_evaluator(doc: &'a Document, evaluator: Evaluator<'a, 'c>) -> Self {
         Reader {
             doc,
             res: Resolver::new(doc),
-            ev: RefCell::new(Evaluator::new(doc, ctx)),
+            ev: RefCell::new(evaluator),
             themed: RefCell::new(HashMap::new()),
             own: RefCell::new(unsaved_ctx(diacraft_render::UNSAVED_STEPS)),
             lent: None,

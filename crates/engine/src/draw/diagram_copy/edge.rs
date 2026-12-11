@@ -147,7 +147,7 @@ fn as_vertex(mapper: &mut Mapper<'_, '_>, place: Place<'_, '_>, label: text::Lab
     let kind = Kind::Vertex { x: rect.x0 - origin.0, y: rect.y0 - origin.1, width: rect.width(), height: rect.height() };
     let (head, tail) = label.style.split_at(usize::from(label.html));
     let mut style: Vec<(&'static str, String)> = head.to_vec();
-    let has_line = mapper.n(&sheet, "LinePattern") != 0.0;
+    let has_line = mapper.paint_number(&sheet, "LinePattern") != 0.0;
     let local = Affine::translate((-rect.x0, -rect.y0)) * to_px;
     let mut parts = Vec::new();
     let mut failed = false;
@@ -172,7 +172,7 @@ fn as_vertex(mapper: &mut Mapper<'_, '_>, place: Place<'_, '_>, label: text::Lab
     }
     mapper.locks(&sheet, &mut style);
     style.push(("fillColor", "none".to_owned()));
-    let mut effect = mapper.n(&sheet, "BeginArrow") != 0.0 || mapper.n(&sheet, "EndArrow") != 0.0;
+    let mut effect = mapper.paint_number(&sheet, "BeginArrow") != 0.0 || mapper.paint_number(&sheet, "EndArrow") != 0.0;
     mapper.line(&sheet, false, &mut style, &mut effect);
     mapper.shadow_and_effects(&sheet, shape, &mut style, effect);
     if !tail.iter().any(|(key, _)| *key == "whiteSpace") {
@@ -417,11 +417,11 @@ fn control_points(rows: &[GeomRow], size: Size) -> (Vec<(f64, f64)>, bool) {
 
 /// The marks of the two ends, their sizes in px.
 fn line_ends(mapper: &mut Mapper<'_, '_>, sheet: &SheetRef, shape: &diacraft_doc::Shape, style: &mut Vec<(&'static str, String)>) {
-    let weight = mapper.n(sheet, "LineWeight");
+    let weight = mapper.paint_number(sheet, "LineWeight");
     for (cell, size_cell, mark, fill, size_key) in
         [("BeginArrow", "BeginArrowSize", "startArrow", "startFill", "startSize"), ("EndArrow", "EndArrowSize", "endArrow", "endFill", "endSize")]
     {
-        let end = mapper.n(sheet, cell);
+        let end = mapper.paint_number(sheet, cell);
         let (name, filled) = super::arrow(end);
         if !super::has_mark(end) {
             mapper.count("drawio_write_line_end_approximated", shape);
@@ -431,7 +431,7 @@ fn line_ends(mapper: &mut Mapper<'_, '_>, sheet: &SheetRef, shape: &diacraft_doc
             style.push((fill, "0".to_owned()));
         }
         if name != "none" {
-            let class = if mapper.reader.is_set(sheet, &CellAddr::direct(size_cell)) { mapper.n(sheet, size_cell) } else { 2.0 };
+            let class = if mapper.reader.is_set(sheet, &CellAddr::direct(size_cell)) { mapper.paint_number(sheet, size_cell) } else { 2.0 };
             style.push((size_key, number(mark_size(class, weight))));
         }
     }

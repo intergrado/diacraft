@@ -104,6 +104,7 @@ fn written_drawing(
         return Err(Problem::failed("a stencil is not saved as a draw.io diagram"));
     }
     let reader = Reader::new(doc);
+    let look = crate::formatting::LookReader::owning(doc);
     let rows = outline::RowBudget::new(budgets.geometry);
     let point_rows = outline::RowBudget::new(budgets.points);
     let data_rows = outline::RowBudget::new(budgets.data);
@@ -125,6 +126,7 @@ fn written_drawing(
         }
         let mapper = Mapper {
             reader: &reader,
+            look: &look,
             height: sheet.height,
             ids: HashMap::new(),
             refs: shape_refs(page),

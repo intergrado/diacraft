@@ -97,6 +97,7 @@ fn shape_refs(page: &diacraft_doc::Page) -> HashMap<u32, ShapeRef> {
 pub fn copy_diagram(doc: &Document, page: u32, ids: &[u32]) -> Result<DiagramCopy, Problem> {
     let held = doc.page(page).ok_or_else(|| Problem::failed("the page is not in the drawing"))?;
     let reader = Reader::new(doc);
+    let look = crate::formatting::LookReader::owning(doc);
     let height = reader.number(&SheetRef::Page(page), "PageHeight");
     let refs = shape_refs(held);
     let mut tops: Vec<ShapeRef> = Vec::new();
@@ -118,6 +119,7 @@ pub fn copy_diagram(doc: &Document, page: u32, ids: &[u32]) -> Result<DiagramCop
     let data_rows = outline::RowBudget::new(outline::DRAWING_DATA_ROWS);
     let mut mapper = Mapper {
         reader: &reader,
+        look: &look,
         height,
         ids: HashMap::new(),
         refs,
