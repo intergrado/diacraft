@@ -44,6 +44,10 @@ In a browser that only downloads files, a card asks for the name. If you give th
 
 Export writes a copy with every page, whichever page is on view. The drawing, its file and its unsaved changes stay as they were. An export never writes the drawing's own file. A macro project is left out, and the card says so.
 
+## Export the current page as Excalidraw {#excalidraw}
+
+Choose **Export**, then **Excalidraw scene** to create an editable copy of the page on view. Choose **Editable Excalidraw SVG** or **Editable Excalidraw PNG** to embed the scene in a picture of that page. Other pages and DiaCraft's formulas and master shapes are not included. Keep a DiaCraft drawing for work you want to open and edit here.
+
 ## Read the card {#card}
 
 After each save or export of a diagram, inside a picture or not, a card over the drawing says what the file could not keep, with counts. Its first sentence is always there: formulas, master shapes and other ShapeSheet data are not in the file. Close the card with its button. It takes no keys from the drawing.

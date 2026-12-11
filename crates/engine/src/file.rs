@@ -519,6 +519,39 @@ pub const DRAWIO_SAVE_TYPES: [&str; 1] = ["drawio"];
 /// The other name of a `.drawio` file: taken where it is typed, and listed nowhere (W-R1).
 pub const DRAWIO_OTHER_TYPE: &str = "dio";
 
+/// One exported page as an editable scene, optionally embedded in its picture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExcalidrawExport {
+    Scene,
+    Svg,
+    Png,
+}
+
+impl ExcalidrawExport {
+    pub const ALL: [Self; 3] = [Self::Scene, Self::Svg, Self::Png];
+
+    pub const fn extension(self) -> &'static str {
+        match self {
+            Self::Scene => "excalidraw",
+            Self::Svg => "excalidraw.svg",
+            Self::Png => "excalidraw.png",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Scene => "Excalidraw scene (.excalidraw)",
+            Self::Svg => "Editable Excalidraw SVG (.excalidraw.svg)",
+            Self::Png => "Editable Excalidraw PNG (.excalidraw.png)",
+        }
+    }
+
+    pub fn of_path(path: &Path) -> Option<Self> {
+        let name = path.file_name()?.to_str()?.to_ascii_lowercase();
+        Self::ALL.into_iter().find(|format| name.strip_suffix(format.extension()).is_some_and(|stem| stem.ends_with('.')))
+    }
+}
+
 /// A draw.io diagram inside a picture (W-R14): a `.drawio.svg` or a `.drawio.png`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DrawioImage {

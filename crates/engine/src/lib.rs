@@ -26,6 +26,7 @@ pub mod draw;
 pub mod drawiofile;
 mod drop_kind;
 pub mod error;
+pub mod excalidraw;
 pub mod external;
 pub mod svgfile;
 pub use diacraft_data as data;

@@ -46,6 +46,15 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             copy_drawio
         ),
         cmd!(
+            "edit.copy_excalidraw",
+            "Copy Page as Excalidraw",
+            ["Home", "Clipboard"],
+            None,
+            "page: whole number, optional, the id of the page to copy, defaulting to the first foreground page. Returns editable Excalidraw clipboard JSON in text. The drawing is not changed.",
+            has_document,
+            copy_excalidraw
+        ),
+        cmd!(
             "edit.cut",
             "Cut",
             ["Home", "Clipboard"],
@@ -224,6 +233,20 @@ fn copy_drawio(s: &mut Session, p: &Value) -> Result<Value> {
         answer["notes"] = json!(copy.notes);
     }
     Ok(answer)
+}
+
+fn copy_excalidraw(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "edit.copy_excalidraw";
+    let doc = s.document().ok_or_else(|| failed(ID, "no document open"))?;
+    let page = super::params::page_for(doc, optional_whole(p, "page", ID)?, &[], ID)?;
+    let mut renderer = diacraft_render::Renderer::with_shared_fonts(crate::measure::renderer_fonts());
+    let scene = crate::excalidraw::copy_page(&mut renderer, doc, page).map_err(|why| failed(ID, why))?;
+    if scene.elements == 0 {
+        return Err(failed(ID, "the page has no shapes to copy as an editable scene"));
+    }
+    let text = String::from_utf8(scene.bytes).map_err(|_| failed(ID, "the clipboard scene was not UTF-8"))?;
+    s.clipboard_handed_over();
+    Ok(json!({"page": page, "text": text, "notes": scene.notes}))
 }
 
 /// **Why a Cut differs from a Delete**: a delete that the locks leave nothing to remove fails, while a cut of the same shapes answers `Ok`, because it still copies

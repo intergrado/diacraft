@@ -6281,10 +6281,13 @@ thousands of pages or masters (the reader's own tests hold that), and a Shapes w
 * A file's modified time can be set back to what it was by whatever changed it, and a change that keeps the size and the time (an edit within one
   tick of the file system's clock) is not seen: the check for a file changed on the disk is the size and the time, not the bytes.
 
+`file.export` writes one page as `.excalidraw`, `.excalidraw.svg` or `.excalidraw.png`. Editable scene coordinates follow CSS pixels. An image option affects the rendered picture only, not the embedded scene. `edit.copy_excalidraw` returns editable clipboard JSON in `text`, with `notes` for unsupported content. Neither path changes the drawing or binds an Excalidraw file to Save.
+
 ## Revision history
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-11 | minor | Add Excalidraw page export and outbound clipboard command |
 | 2026-12-08 | minor |: font entry 3 of DiaCraft's own themes is the theme's dark colour, and the five styles whose fill is the plain or gradient theme colour draw their words with it; new: the words typed on 21 masters stand where they can be read, and those masters write new identities |
 | 2026-12-08 | minor | Places a position's words to fit DiaCraft's own card: the title's block stands on the name's line and grows upward, both clear of the family's bars, tabs, panels and rule; the master holds the picture flag at 1, so a card with no picture shows its words widened and centred (owner ruling 2026-12-08) |
 | 2026-12-07 | minor |: a fill or line colour of fixed numbers that the file holds is no loss, so a save after choosing a colour names nothing for it |

@@ -72,7 +72,12 @@ pub fn drawing_type(path: &str) -> Option<&'static str> {
 
 /// The types written, as a sentence names them: `.diacraft, .vsdx, ... .pdf`, with the last joined by `or`, for the words of a mistake in the line.
 pub fn type_words() -> String {
-    let mut names: Vec<String> = drawing_types().into_iter().chain(["png", "svg", "pdf"]).map(|name| format!(".{name}")).collect();
+    let mut names: Vec<String> = drawing_types()
+        .into_iter()
+        .chain(["png", "svg", "pdf"])
+        .chain(diacraft_engine::file::ExcalidrawExport::ALL.map(diacraft_engine::file::ExcalidrawExport::extension))
+        .map(|name| format!(".{name}"))
+        .collect();
     match names.pop() {
         Some(last) => format!("{} or {last}", names.join(", ")),
         None => String::new(),

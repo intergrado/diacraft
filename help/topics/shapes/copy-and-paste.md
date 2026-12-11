@@ -97,6 +97,10 @@ In the web app, Copy and Cut put the shapes and their picture on the browser's c
 - Some browsers carry DiaCraft shapes only within the tab that copied them: another tab then gets their picture.
 - A page opened over plain HTTP, and a browser without the newer clipboard, get the picture and the labels as HTML only; there the shapes paste in the tab they came from.
 
+## Copy a page as an editable scene {#excalidraw-page}
+
+Right-click empty paper and choose **Copy Page as Excalidraw**. Paste into Excalidraw to edit the copied elements. This copies the entire page, not just a selection. It does not import scenes from the clipboard into DiaCraft. The original drawing stays unchanged.
+
 ## Where shapes stay {#limits}
 
 - A desktop whose system clipboard DiaCraft cannot reach pastes shapes only into the drawing they came from.

@@ -19,8 +19,8 @@ use crate::across::{self, Carried, Options};
 use crate::check;
 use crate::error::{OpenProblem, bad, cannot_open, changed_on_disk, failed, internal, macros_not_allowed, shown};
 use crate::file::{
-    DrawioImage, FileError, FileFormat, FileStamp, OpenFile, drawio_extension, package_file_cap, read_file_stamped, resolved_link, save_target,
-    write_target,
+    DrawioImage, ExcalidrawExport, FileError, FileFormat, FileStamp, OpenFile, drawio_extension, package_file_cap, read_file_stamped, resolved_link,
+    save_target, write_target,
 };
 use crate::memory::Reservation;
 use crate::nativefile::{self, NativeState};
@@ -103,8 +103,9 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Export",
             ["File"],
             None,
-            "path: where to write the picture, and its extension (.png, .svg or .pdf, in any case) says which, or a .drawio or .dio file, a copy of every page of the drawing as one diagram file, whose `written` field says what the file could not keep (a stencil is refused, a macro project is left out and said there), or a .drawio.svg or .drawio.png, the picture of one page with that diagram file inside it; \
-             page: the ID of the page to export (the first page that is not a background when left out, ignored for a .drawio file, which holds every page, and the page drawn by a .drawio.svg or .drawio.png); \
+            "path: where to write the picture, and its extension (.png, .svg or .pdf, in any case) says which, or a .drawio or .dio file, a copy of every page of the drawing as one diagram file, whose `written` field says what the file could not keep (a stencil is refused, a macro project is left out and said there), or a .drawio.svg or .drawio.png, the picture of one page with that diagram file inside it. \
+             .excalidraw writes one editable scene, and .excalidraw.svg or .excalidraw.png embeds the scene inside a picture of that page; \
+             page: the ID of the page to export (the first page that is not a background when left out, ignored for a .drawio file, which holds every page); \
              dpi: pixels to the inch of a PNG (96 when left out, above 0 and at most 2400, refused for a .drawio file); \
              text: for an SVG or a PDF, `text` (the default: letters are text where the font allows it) or `outlines` (every letter as paths), refused for a .drawio file; \
              transparent: true for no white paper under the drawing, refused for a .drawio file; \
@@ -214,15 +215,22 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
     let compressed = flag(p, "compressed", ID)?;
     // The file that would be written, and what it is: a link is refused unless it leads to the open drawing, and then the drawing itself is.
     let target = save_target(path, s.path()).map_err(|e| failed(ID, format!("the picture could not be saved: {e}")))?;
+    if is_the_open_drawing(&target, s.path()) {
+        return Err(failed(ID, "the picture could not be saved: that is the drawing's own file, which an export never writes"));
+    }
+    if let Some(scene) = ExcalidrawExport::of_path(&target) {
+        let format = match scene {
+            ExcalidrawExport::Scene | ExcalidrawExport::Svg => Picture::Svg,
+            ExcalidrawExport::Png => Picture::Png,
+        };
+        return excalidraw::export(s, ID, p, &target, scene, page, &Drawing { format, dpi, text, transparent });
+    }
     // A draw.io file is no picture: it is a copy of every page of the drawing, written by [`drawio::export`]. A diagram inside a picture is that picture of a page, holding the file.
     let (format, image) = match Target::of_path(&target) {
         Target::Drawio => (None, None),
         Target::DrawioImage(image) => (Some(Picture::holding(image)), Some(image)),
         _ => (Some(Picture::of(&target).ok_or_else(|| bad(ID, "the file name must end in .png, .svg, .pdf or .drawio"))?), None),
     };
-    if is_the_open_drawing(&target, s.path()) {
-        return Err(failed(ID, "the picture could not be saved: that is the drawing's own file, which an export never writes"));
-    }
     let Some(format) = format else { return drawio::export(s, ID, p, path, &target, compressed) };
     if dpi.is_some() && format != Picture::Png {
         return Err(bad(ID, "`dpi` is for a PNG: an SVG is in CSS pixels and a PDF in points"));
@@ -2394,6 +2402,7 @@ fn describe(cmd: &str, s: &Session) -> Result<Value> {
 
 mod check_before;
 mod drawio;
+mod excalidraw;
 mod save_types;
 mod stencil_meta;
 pub use save_types::save_as_allows;

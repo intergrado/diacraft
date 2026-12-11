@@ -117,6 +117,7 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     ("edit.copy", WithEmptyParams::NeedsShapes),
     // With no shapes named it takes the page's, as edit.copy does.
     ("edit.copy_drawio", WithEmptyParams::NeedsShapes),
+    ("edit.copy_excalidraw", WithEmptyParams::NeedsShapes),
     ("edit.find", WithEmptyParams::NeedsParams),
     ("edit.replace", WithEmptyParams::NeedsParams),
     ("edit.cut", WithEmptyParams::NeedsParams),
@@ -467,6 +468,7 @@ const EXCLUDED: &[(&str, &str)] = &[
         "edit.copy_drawio",
         "answers the shapes as a diagram's text for the system clipboard; the document and the session's copy are not changed, so there is nothing to take back",
     ),
+    ("edit.copy_excalidraw", "answers editable scene text without changing the drawing"),
     (
         "window.settings.set",
         "changes the drawing's window settings (grid, rulers, guides, connection points) and marks it unsaved, but is no undo step by the owner's ruling: undo and redo leave the settings alone",
@@ -1095,6 +1097,7 @@ fn every_command_has_unique_id_and_doc() {
             "document.next_formatting",
             "edit.copy",
             "edit.copy_drawio",
+            "edit.copy_excalidraw",
             "edit.cut",
             "edit.find",
             "edit.paste",

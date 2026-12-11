@@ -108,13 +108,16 @@ pub fn save_picker() -> SavePicker {
 const EXPORT_TITLE: &str = "Export";
 
 /// The filters of the Export dialog, in the order it lists them: the three pictures of a page, then a diagram of the whole drawing, alone and inside a picture of a page (the label is the owner's).
-const EXPORT_FILTERS: [(&str, &[&str]); 6] = [
+const EXPORT_FILTERS: [(&str, &[&str]); 9] = [
     ("PNG image (.png)", &["png"]),
     ("SVG drawing (.svg)", &["svg"]),
     ("PDF document (.pdf)", &["pdf"]),
     ("draw.io diagram (.drawio)", &["drawio"]),
     ("draw.io diagram in an SVG image (.drawio.svg)", &["drawio.svg"]),
     ("draw.io diagram in a PNG image (.drawio.png)", &["drawio.png"]),
+    (diacraft_engine::file::ExcalidrawExport::Scene.label(), &["excalidraw"]),
+    (diacraft_engine::file::ExcalidrawExport::Svg.label(), &["excalidraw.svg"]),
+    (diacraft_engine::file::ExcalidrawExport::Png.label(), &["excalidraw.png"]),
 ];
 
 /// The chooser for File, Export: a name to start with (the drawing's, as a PNG) and the kinds the engine writes as the filters ([`EXPORT_FILTERS`]). As in [`save_picker`], the dialog gives the name
@@ -245,7 +248,7 @@ mod tests {
     fn the_export_filters_list_the_diagram_after_the_pictures() {
         assert_eq!(EXPORT_TITLE, "Export");
         let extensions: Vec<&str> = EXPORT_FILTERS.iter().flat_map(|(_, e)| e.iter().copied()).collect();
-        assert_eq!(extensions, ["png", "svg", "pdf", "drawio", "drawio.svg", "drawio.png"]);
+        assert_eq!(extensions, ["png", "svg", "pdf", "drawio", "drawio.svg", "drawio.png", "excalidraw", "excalidraw.svg", "excalidraw.png"]);
         assert_eq!(EXPORT_FILTERS.get(3).map(|f| f.0), Some("draw.io diagram (.drawio)")); // brand-ok: a test names the label to hold it
         assert_eq!(EXPORT_FILTERS.get(4).map(|f| f.0), Some("draw.io diagram in an SVG image (.drawio.svg)")); // brand-ok: a test names the label to hold it
         assert_eq!(EXPORT_FILTERS.get(5).map(|f| f.0), Some("draw.io diagram in a PNG image (.drawio.png)")); // brand-ok: a test names the label to hold it

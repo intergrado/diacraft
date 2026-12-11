@@ -51,6 +51,7 @@ pub mod canon;
 pub mod inflate;
 pub mod limits;
 pub mod par;
+pub mod png_text;
 pub mod spare;
 pub mod work;
 pub mod xml;

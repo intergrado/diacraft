@@ -842,11 +842,12 @@ pub const CANVAS_PASTE_SPECIAL: Ctl = c("CanvasPasteSpecial", i(Base::Clipboard)
 /// **Hyperlink...** in the menu of a shape with links: **Edit Hyperlinks...**, after the links listed by name (`link_rows.rs`; item 6).
 pub const CANVAS_EDIT_HYPERLINKS: Ctl = c("CanvasHyperlink", i(Base::Link)).l("Edit Hyperlinks...").cmd("window.hyperlinks");
 
-/// The short menu a right click on no shape opens: Cut, Copy, Paste, Paste Special...,
+/// The short menu a right click on no shape opens: Cut, Copy, Copy Page as Excalidraw, Paste, Paste Special...,
 /// Hyperlink... and Add Comment, and nothing of a shape. **Paste Special...** opens the Paste Special dialog.
 pub const EMPTY_CANVAS_MENU: &[Ctl] = &[
     c("CanvasCut", i(Base::Scissors)).l("Cut").cmd("clipboard.cut"),
     c("CanvasCopy", i(Base::Pages)).l("Copy").cmd("clipboard.copy"),
+    c("CanvasCopyExcalidrawPage", i(Base::Pages)).g("Copy Page as Excalidraw").cmd("clipboard.copyExcalidraw"),
     c("CanvasPaste", i(Base::Clipboard)).l("Paste").cmd("clipboard.paste"),
     CANVAS_PASTE_SPECIAL,
     c("CanvasHyperlink", i(Base::Link)).l("Hyperlink...").cmd("window.hyperlinks"),

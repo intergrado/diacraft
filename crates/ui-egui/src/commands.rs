@@ -1041,6 +1041,13 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         shortcut: None,
         params: "none: `edit.copy_drawio` of the selection, or of the page on view when nothing is selected, and its text put on the system clipboard as text alone",
     },
+    UiCommand {
+        id: "clipboard.copyExcalidraw",
+        label: "Copy Page as Excalidraw",
+        menu: &["Home", "Clipboard"],
+        shortcut: None,
+        params: "none: put the page on view on the system clipboard as editable Excalidraw scene text",
+    },
     UiCommand { id: "clipboard.cut", label: "Cut", menu: &["Home", "Clipboard"], shortcut: None, params: "none" },
     UiCommand {
         id: "clipboard.paste",
@@ -1281,6 +1288,7 @@ pub(crate) fn ends_text_edit(id: &str) -> bool {
                 | "arrange.convert_to_group"
                 | "clipboard.copy"
                 | "clipboard.copyDrawio"
+                | "clipboard.copyExcalidraw"
                 | "clipboard.cut"
                 | "clipboard.paste"
                 | "window.pasteSpecial"
@@ -1640,7 +1648,7 @@ impl DiacraftApp {
             }
             // Copy, Cut and Paste of the ribbon and the keys leave the text of an open box to the box. Copy with nothing selected takes the page
             // on view, when it has a shape; Cut takes only what is selected.
-            "clipboard.copy" | "clipboard.copyDrawio" | "clipboard.cut" => {
+            "clipboard.copy" | "clipboard.copyDrawio" | "clipboard.copyExcalidraw" | "clipboard.cut" => {
                 if self.session().document().is_none() {
                     Err("no document open".to_owned())
                 } else if self.ui.edit.editing_text() {
@@ -2272,6 +2280,7 @@ impl DiacraftApp {
             }
             "clipboard.copy" => self.clipboard_copy()?,
             "clipboard.copyDrawio" => self.clipboard_copy_drawio()?,
+            "clipboard.copyExcalidraw" => self.clipboard_copy_excalidraw()?,
             "clipboard.cut" => self.clipboard_cut()?,
             "clipboard.paste" => self.clipboard_paste(number(id, p, "x")?, number(id, p, "y")?)?,
             "window.pasteSpecial" => {

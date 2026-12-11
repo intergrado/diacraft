@@ -62,6 +62,21 @@ fn converted(input: &Path, out: &Path, extra: &[&str]) -> Value {
     line
 }
 
+#[test]
+fn convert_to_excalidraw_uses_the_requested_page_and_leaves_the_input_alone() {
+    let dir = TempDir::new("excalidraw-convert");
+    let input = dir.path("scene-source.vsdx");
+    let source = vsdx();
+    std::fs::write(&input, &source).unwrap();
+    let out = dir.path("page.excalidraw");
+    let answer = converted(&input, &out, &["--page", "2"]);
+    assert_eq!(answer["format"], "excalidraw");
+    assert_eq!(answer["page"]["name"], "Second page");
+    let scene: Value = serde_json::from_slice(&std::fs::read(&out).unwrap()).unwrap();
+    assert_eq!(scene["type"], "excalidraw");
+    assert_eq!(std::fs::read(input).unwrap(), source);
+}
+
 /// The names of the files in the folder, sorted: what a failed or a finished run left.
 fn files_in(dir: &TempDir) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(dir.path("")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();

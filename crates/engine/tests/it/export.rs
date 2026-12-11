@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use diacraft_engine::{EngineError, Session};
 use diacraft_testkit::package::{PageSpec, VsdxBuilder};
 use serde_json::{Value, json};
@@ -81,6 +82,53 @@ fn a_page_is_written_as_each_format_and_the_drawing_is_not_touched() {
     // Journaled, as a save is: it is a thing a macro may do.
     assert_eq!(s.journal().last().map(|(id, _)| id.as_str()), Some("file.export"));
     check_session(&s).unwrap();
+}
+
+#[test]
+fn excalidraw_export_writes_an_editable_page_without_changing_the_document() {
+    let dir = Dir::new();
+    let mut s = session_with_a_shape();
+    let before = untouched(&s);
+    let output = dir.path("scene.Excalidraw");
+    let result = run(&mut s, "file.export", json!({"path": output, "page": 1}));
+    let scene: Value = serde_json::from_slice(&std::fs::read(&output).unwrap()).unwrap();
+    assert_eq!(scene["type"], "excalidraw");
+    assert!(!scene["elements"].as_array().unwrap().is_empty());
+    assert_eq!(result["format"], "excalidraw");
+    assert_eq!(untouched(&s), before);
+}
+
+#[test]
+fn excalidraw_embedded_images_keep_their_picture_and_the_scene() {
+    let dir = Dir::new();
+    let mut s = session_with_a_shape();
+    let svg = dir.path("scene.excalidraw.svg");
+    run(&mut s, "file.export", json!({"path": svg}));
+    let contents = std::fs::read_to_string(&svg).unwrap();
+    assert!(contents.contains("payload-type:application/vnd.excalidraw+json"));
+    let (_, payload) = contents.split_once("<!-- payload-start -->").unwrap();
+    let (payload, _) = payload.split_once("<!-- payload-end -->").unwrap();
+    let svg_scene: Value = serde_json::from_slice(&STANDARD.decode(payload).unwrap()).unwrap();
+    let png = dir.path("scene.excalidraw.png");
+    run(&mut s, "file.export", json!({"path": png}));
+    let contents = std::fs::read(&png).unwrap();
+    assert!(contents.starts_with(b"\x89PNG\r\n\x1a\n"));
+    let reader = png::Decoder::new(std::io::Cursor::new(contents)).read_info().unwrap();
+    let chunk = reader.info().uncompressed_latin1_text.first().unwrap();
+    assert_eq!(chunk.keyword, "application/vnd.excalidraw+json");
+    let png_scene: Value = serde_json::from_str(&chunk.text).unwrap();
+    assert_eq!(svg_scene, png_scene, "both pictures contain the same editable scene");
+}
+
+#[test]
+fn excalidraw_clipboard_copies_editable_elements_without_changing_the_document() {
+    let mut s = session_with_a_shape();
+    let before = untouched(&s);
+    let answer = run(&mut s, "edit.copy_excalidraw", json!({"page": 1}));
+    let payload: Value = serde_json::from_str(answer["text"].as_str().unwrap()).unwrap();
+    assert_eq!(payload["type"], "excalidraw/clipboard");
+    assert!(!payload["elements"].as_array().unwrap().is_empty());
+    assert_eq!(untouched(&s), before);
 }
 
 #[test]

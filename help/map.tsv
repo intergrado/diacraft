@@ -14,6 +14,8 @@ cmd:edit.paste_hyperlink	paste-as-hyperlink
 ribbon:PasteDuplicate	copy-and-paste#copy	
 cmd:edit.copy	copy-and-paste#copy	
 cmd:edit.copy_drawio	copy-and-paste#diagram-text	
+cmd:edit.copy_excalidraw	copy-and-paste#excalidraw-page	copy the page as scene text
+ribbon:CanvasCopyExcalidrawPage	copy-and-paste#excalidraw-page	the blank-paper menu
 cmd:edit.cut	copy-and-paste#copy	
 cmd:edit.paste	copy-and-paste#between	
 group:GroupZoom	zoom-and-pan	

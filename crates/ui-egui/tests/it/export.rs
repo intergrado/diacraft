@@ -62,6 +62,21 @@ fn export_in_the_file_view_writes_each_kind_and_leaves_the_drawing_alone() {
     }
 }
 
+#[test]
+fn stencil_cannot_be_exported_as_an_excalidraw_scene_through_the_window() {
+    let dir = TempDir::new("export-stencil");
+    let output = dir.file("stencil.excalidraw");
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let mut w = exporting_window(Some(output.clone()), &asked);
+    run_command(&mut w, "file.save_as", json!({"path": dir.file("source.diacraft-stencil")}));
+    assert!(w.state().session().source().is_some_and(diacraft_engine::file::OpenFile::is_stencil));
+    open_file_view(&mut w);
+    press(&mut w, "backstage.Export");
+    w.rest();
+    assert!(!output.exists());
+    assert!(w.state().open_error().is_some_and(|error| error.contains("a stencil cannot be exported as a scene")));
+}
+
 /// The View tab's Export group has the same button.
 #[test]
 fn the_view_tabs_export_group_has_the_same_button() {

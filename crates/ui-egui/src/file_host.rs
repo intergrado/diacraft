@@ -560,6 +560,10 @@ impl DiacraftApp {
                 kinds.extend(kind_of(extension));
             }
         }
+        if !self.session().source().is_some_and(diacraft_engine::file::OpenFile::is_stencil) {
+            kinds
+                .extend(diacraft_engine::file::ExcalidrawExport::ALL.map(|format| SaveKind { label: format.label(), extension: format.extension() }));
+        }
         kinds
     }
 

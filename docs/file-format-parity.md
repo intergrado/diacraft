@@ -58,10 +58,15 @@ The twelve families of the Org Chart tab ([Editing commands](editing-commands.md
 | `.odg` written from the model (Save As of a drawing from another format) | The same look for all twelve families: fill, stops, line, shadow, paths with their flags, text colour, size, alignment and block, and the people and links | A position's picture and its text are one shape, which `.odg` cannot hold: the save is refused in words and nothing is written, with any family or none |
 | `.odg` opened from a file, saved into it | The default look of a styled chart, and each of the twelve families put on a chart of the default look or changed to another (since ORG.GROUPS.ODG: an outline of a shape of the file is written with its sets, a section not filled, not stroked or not shown, and its arcs, or by its values, and a run's colour or size a formula gives as its value, each formula the markup cannot say in DiaCraft's data) | None found |
 
+## Excalidraw export
+
+The editor and CLI can export one page as editable scene JSON (`.excalidraw`) or as a rendered image with the scene embedded (`.excalidraw.svg`, `.excalidraw.png`). `diacraft-cli convert input.diacraft --out page.excalidraw --page 2` selects page 2 by CLI page number; `file.export` selects by page ID. **Copy Page as Excalidraw** also puts the page on the clipboard as editable scene text. The export is a copy, not a working-file format. Paint and editable geometry are mapped from rendered output; formulas, native masters and live glue are not exported. Unsupported visual content is reported. Import, libraries, inbound clipboard exchange and the hand-drawn style remain separate work.
+
 ## Revision history
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-11 | minor | Document one-page Excalidraw file, embedded image and clipboard export |
 | 2026-12-07 | minor | The draw.io row says inline stencils open as outlines with their connection points, a `.drawio` name is offered first when such a file is saved, and the window's Save As, Save and Export write it |
 | 2026-12-07 | minor | The OpenDocument Graphics row says what a Save As to `.odg` of another drawing brings back, refuses and checks |
 | 2026-12-07 | minor | The OpenDocument Graphics row says a save into the file brings a turned or flipped shape's connection points back and refuses a flip of a turned outline glued at a standard point |

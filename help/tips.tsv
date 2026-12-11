@@ -6,6 +6,8 @@ theme.color_set	Gives a page one of the theme colour sets: colours only, so the 
 ThemeColorsGallery	The colour variants of the page's theme or colour set, and the 24 colour sets, each with its name, landscape and swatches. A row under the pointer previews it.	colors colours colour set palette theme variant scheme accents
 edit.copy	Copies the shapes you name, or the whole page when you name none, to the clipboard. The drawing is not changed.	copy clipboard shapes page duplicate
 edit.copy_drawio	Copies the shapes you name, or the whole page when you name none, as diagram text that another diagram editor pastes as shapes. The drawing is not changed.	copy diagram text xml drawio editor export clipboard
+edit.copy_excalidraw	Copies one page as editable Excalidraw scene text without changing the drawing.	copy page excalidraw clipboard scene
+CanvasCopyExcalidrawPage	Copies the current page to the clipboard as editable Excalidraw scene text.	copy page excalidraw clipboard scene
 edit.cut	Copies the shapes you name to the clipboard and deletes them, in one undo step. A shape locked against deletion is copied and stays on the page, also when it is in a container that goes. A container locked against deletion stays, and its free shapes go.	cut clipboard shapes remove move lock locked container
 edit.paste	Pastes the clipboard on a page, with the masters, styles and pictures shapes from another drawing use.	paste clipboard shapes insert
 edit.paste_external	Puts on a page the picture, text or files a window read from another program, as one step.	paste clipboard picture text files other program
@@ -223,4 +225,4 @@ shape.drop	Drops a shape of a stencil on the page with its middle at a point. Dr
 garden.repeat	Places a block of plants of one variety, one spacing apart, in one undo step. The plant needs a spacing.	repeat plants block rows columns garden raised bed spacing
 panel.inspect	Reads what each space of each enclosure holds, the circuit symbols and any part with no space. It changes nothing.	electrical panel breaker spaces circuit symbols inspect enclosure
 file.save_as	Saves the drawing under a name and type you choose, a .drawio diagram of every page among them, on its own or inside an SVG or PNG picture.	save as type format drawio diagram svg png picture
-file.export	Writes a copy as a PNG, SVG or PDF picture, or a .drawio diagram of every page, alone or inside a picture; the drawing is not changed.	export picture copy drawio diagram png svg pdf
+file.export	Writes a picture, a .drawio diagram of every page, or an editable Excalidraw copy of the current page. The drawing is not changed.	export picture copy drawio diagram excalidraw scene png svg pdf

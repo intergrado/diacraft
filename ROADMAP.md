@@ -44,7 +44,7 @@ Also planned are DXF import and export, single-page HTML export, Edit Points on 
 
 ### 0.2.9 — planned
 
-- Excalidraw support covers opening, saving, exporting and command-line conversion, two-way clipboard exchange, libraries as stencils, editable PNG and SVG scenes, and a hand-drawn shape style.
+- Excalidraw support covers opening, saving, exporting and command-line conversion, two-way clipboard exchange, libraries as stencils, editable PNG and SVG scenes, and a hand-drawn shape style. The export can write one page as a scene, embed it in an image, or copy it to the clipboard. Reading scenes and libraries, saving back to an opened scene, inbound clipboard exchange and the hand-drawn style are separate work.
 - Older drawing, stencil and template files open as new drawings. The XML formats are `.vdx`, `.vsx` and `.vtx`. The binary formats are `.vsd`, `.vss` and `.vst`, subject to feasibility from public documentation and samples.
 - Live SharePoint and SQL connections include connecting to a test service, loading data and refreshing linked rows.
 - Hardware-only pen pressure and touch gestures need testing on a device with a digitizer.
@@ -78,6 +78,7 @@ Also planned are DXF import and export, single-page HTML export, Edit Points on 
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-11 | minor | Record the first Excalidraw page export, image embedding and outbound clipboard support |
 | 2026-12-08 | minor | 0.2.6 is the latest published release (8 December 2026) |
 | 2026-12-07 | minor | The catalogue row counts 6,883 masters and 51 hidden ones, as the README does |
 | 2026-12-07 | minor | The registry is 252 commands (`shape.convert_to_group`, `list.info`, `list.insert` and `list.reorder` since `fc875ecd1`) and the catalogue, unchanged, measured again on the 0.2.6 head `42deba660`; the File formats row says draw.io's inline stencils open as outlines with their connection points |

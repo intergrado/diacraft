@@ -189,7 +189,18 @@ impl DiacraftApp {
                 json!({"ids": ids, "page": page})
             }
         };
-        let answer = self.execute("edit.copy_drawio", &params)?;
+        self.copy_diagram_text("edit.copy_drawio", &params)
+    }
+
+    pub(crate) fn clipboard_copy_excalidraw(&mut self) -> Result<()> {
+        let page = self
+            .current_page()
+            .ok_or_else(|| EngineError::BadParams { cmd: "clipboard.copyExcalidraw".to_owned(), msg: "no page open".to_owned() })?;
+        self.copy_diagram_text("edit.copy_excalidraw", &json!({"page": page}))
+    }
+
+    fn copy_diagram_text(&mut self, command: &str, params: &Value) -> Result<()> {
+        let answer = self.execute(command, params)?;
         let text = answer.get("text").and_then(Value::as_str).unwrap_or_default().to_owned();
         let notes: Vec<&str> = answer.get("notes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
         if !notes.is_empty() {

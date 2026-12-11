@@ -64,7 +64,7 @@ pub const PAGE: &[Entry] = &[
         package is a report with its class, and the exit status is 0."),
     blank(),
     synopsis("diacraft-cli export FILE --out PATH [--page N] [--dpi N] [--text text|outlines] [--transparent] [--bundled-fonts]"),
-    para("export.about", 6, "Writes one page of the drawing FILE as a picture, a vector file or a PDF, by the extension of PATH: .png, .svg or .pdf. Prints one\n\
+    para("export.about", 6, "Writes one page of the drawing FILE as .png, .svg, .pdf, or as an editable scene: .excalidraw, .excalidraw.svg or .excalidraw.png. Prints one\n\
         JSON line: where it wrote, the page, the size, and what was left out or drawn by a stand-in, as the window counts it."),
     row("export.out", 8, "--out PATH", 24, "where to write (replaced if it is there; never the drawing itself). Written whole or not at all."),
     row("export.page", 8, "--page N", 24, "the page's number, from 1: the pages that are not backgrounds in the file's order, then the background pages (the default is 1)"),
@@ -79,7 +79,8 @@ pub const PAGE: &[Entry] = &[
         format, bytes, ...}: in is the type FILE is (told by its bytes), format the type written.\n\
         The types written are DiaCraft's own .diacraft, .diacraft-stencil and .diacraft-template,\n\
         the Visio types .vsdx, .vsdm, .vssx, .vssm, .vstx and .vstm, the OpenDocument drawing .odg and template .otg, and the pictures .png, .svg and\n\
-        .pdf, and the diagram file .drawio (also called .dio). Any other extension is a mistake in the command line (exit status 2, nothing written).\n\
+        .pdf, and the diagram file .drawio (also called .dio). Excalidraw output (.excalidraw, .excalidraw.svg, .excalidraw.png) exports a single page.\n\
+        Any other extension is a mistake in the command line (exit status 2, nothing written).\n\
         A drawing type is a Save As: FILE is opened (a template as the file itself) and saved by the engine's own file.open and file.save_as, so what the\n\
         engine does not write for this drawing is refused in its words (exit status 1, nothing written, a file that was at PATH left as it was): for\n\
         example a stencil is never saved as an .odg, and a macro project is not written into a VSDX type that allows none. A drawing of a VSDX file is\n\

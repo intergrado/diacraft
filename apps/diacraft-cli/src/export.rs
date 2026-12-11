@@ -43,7 +43,10 @@ pub fn run(args: ExportArgs) -> Result<(), Failure> {
 
 /// Reads the drawing, draws the page and writes the picture (`export` and `convert` to a picture type): the line `export` prints, and the type of the drawing that was read, as `file.open` names it
 /// (`vsdx`, `diacraft-stencil`, `odg`...; `None` for a package that is none of the six VSDX types).
-pub fn make(args: &ExportArgs) -> Result<(Value, Option<&'static str>), Failure> {
+pub fn make(args: &ExportArgs) -> Result<(Value, Option<String>), Failure> {
+    if matches!(args.format, Format::Excalidraw(_)) {
+        return scene(args);
+    }
     let limits = Limits::default();
     let max = limits.opc.max_package_bytes.saturating_add(FILE_SLACK);
     let bytes = read_file(Path::new(&args.file), max).map_err(|e| Failure::Message(format!("cannot read the drawing: {e}")))?;
@@ -92,6 +95,7 @@ pub fn make(args: &ExportArgs) -> Result<(Value, Option<&'static str>), Failure>
         Format::Png => export_png(&mut renderer, &doc, page.id, args.dpi.unwrap_or(DEFAULT_DPI)),
         Format::Svg => diacraft_svg::export_page(&mut renderer, &doc, page.id, &SvgOptions { paper, text, title, ..SvgOptions::default() }),
         Format::Pdf => diacraft_pdf::export_page(&mut renderer, &doc, page.id, &PdfOptions { paper, text, title, ..PdfOptions::default() }),
+        Format::Excalidraw(_) => return scene(args),
     };
     let exported = made.map_err(|e| Failure::Message(e.to_string()))?;
     atomic_write(Path::new(&args.out), &exported.bytes).map_err(|e| Failure::Message(format!("cannot write the file: {}", describe(&e))))?;
@@ -107,7 +111,30 @@ pub fn make(args: &ExportArgs) -> Result<(Value, Option<&'static str>), Failure>
         "bytes": exported.bytes.len(),
         "skipped": skipped,
     });
-    Ok((line, input))
+    Ok((line, input.map(str::to_owned)))
+}
+
+fn scene(args: &ExportArgs) -> Result<(Value, Option<String>), Failure> {
+    refuse_the_drawing_itself(&args.file, &args.out)?;
+    let mut session = crate::new_session();
+    let error = |e: diacraft_engine::EngineError| Failure::Message(shown(&e.to_string(), MOST_SHOWN));
+    let opened = session.execute("file.open", &json!({"path": args.file})).map_err(error)?;
+    let number = args.page.unwrap_or(1);
+    let page = session.document().and_then(|doc| doc.page_numbered(number)).ok_or_else(|| Failure::Message(format!("there is no page {number}")))?;
+    let mut params = json!({"path": args.out, "page": page.id});
+    if let Some(dpi) = args.dpi {
+        params["dpi"] = json!(dpi);
+    }
+    if args.outlines {
+        params["text"] = json!("outlines");
+    }
+    if args.transparent {
+        params["transparent"] = json!(true);
+    }
+    let mut answer = session.execute("file.export", &params).map_err(error)?;
+    answer["out"] = json!(args.out);
+    let input = opened["file"]["variant"].as_str().map(str::to_owned);
+    Ok((answer, input))
 }
 
 /// `out` must not be the drawing `file`: writing over it would replace a drawing with a picture of itself, or with a copy of itself that nothing asked for. The two are the same when

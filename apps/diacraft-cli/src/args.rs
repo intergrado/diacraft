@@ -170,11 +170,15 @@ pub enum Format {
     Png,
     Svg,
     Pdf,
+    Excalidraw(diacraft_engine::file::ExcalidrawExport),
 }
 
 impl Format {
     /// The format an output path's extension names, in any case; `None` for any other.
     pub fn of(path: &str) -> Option<Format> {
+        if let Some(scene) = diacraft_engine::file::ExcalidrawExport::of_path(std::path::Path::new(path)) {
+            return Some(Format::Excalidraw(scene));
+        }
         let extension = std::path::Path::new(path).extension()?.to_str()?;
         match extension.to_ascii_lowercase().as_str() {
             "png" => Some(Format::Png),
@@ -189,6 +193,7 @@ impl Format {
             Format::Png => "png",
             Format::Svg => "svg",
             Format::Pdf => "pdf",
+            Format::Excalidraw(scene) => scene.extension(),
         }
     }
 }
@@ -475,14 +480,24 @@ fn export(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<ExportArgs, String
     let file = single_file(sub, "`export` takes one drawing: a second file was given")?;
     let file = file.ok_or_else(|| "nothing to export: give the drawing's file".to_owned())?;
     let out = one(sub, "out")?.ok_or_else(|| "nowhere to write: give --out PATH".to_owned())?;
-    let format = Format::of(&out).ok_or_else(|| "--out must end in .png, .svg or .pdf: that says what to write".to_owned())?;
-    if dpi.is_some() && format != Format::Png {
+    let format = Format::of(&out).ok_or_else(|| "--out must end in .png, .svg, .pdf or an Excalidraw export extension".to_owned())?;
+    check_export_options(format, dpi, text.is_some(), transparent)?;
+    Ok(ExportArgs { file, page, out, format, dpi, outlines: text.as_deref() == Some("outlines"), transparent })
+}
+
+fn check_export_options(format: Format, dpi: Option<f64>, text: bool, transparent: bool) -> Result<(), String> {
+    use diacraft_engine::file::ExcalidrawExport;
+    if format == Format::Excalidraw(ExcalidrawExport::Scene) && (dpi.is_some() || text || transparent) {
+        return Err("--dpi, --text and --transparent are picture options, not .excalidraw options".to_owned());
+    }
+    let png = matches!(format, Format::Png | Format::Excalidraw(ExcalidrawExport::Png));
+    if dpi.is_some() && !png {
         return Err("--dpi is for a PNG: an SVG is in CSS pixels and a PDF in points".to_owned());
     }
-    if text.is_some() && format == Format::Png {
+    if text && png {
         return Err("--text is for an SVG or a PDF: a PNG has only pixels".to_owned());
     }
-    Ok(ExportArgs { file, page, out, format, dpi, outlines: text.as_deref() == Some("outlines"), transparent })
+    Ok(())
 }
 
 /// The one file a command was given, if it was given one, and the refusal `second` if it was given more.
@@ -507,12 +522,7 @@ fn convert(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<ConvertArgs, Stri
     // The type is the extension of `--out`: a picture is `export`'s, with its options; a drawing type is the engine's Save As, which has none of them.
     // A name ending in `.drawio.svg` or `.drawio.png` is a diagram inside that picture: a drawing type, and not the picture.
     if let Some(format) = Format::of(&out).filter(|_| crate::convert::drawing_type(&out).is_none()) {
-        if dpi.is_some() && format != Format::Png {
-            return Err("--dpi is for a PNG: an SVG is in CSS pixels and a PDF in points".to_owned());
-        }
-        if text.is_some() && format == Format::Png {
-            return Err("--text is for an SVG or a PDF: a PNG has only pixels".to_owned());
-        }
+        check_export_options(format, dpi, text.is_some(), transparent)?;
         let to = ConvertTo::Picture(ExportArgs {
             file: file.clone(),
             page,

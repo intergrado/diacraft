@@ -52,8 +52,8 @@ pub const DRAWINGS: [&str; 16] = [
     "svgz",
 ];
 
-/// The types of picture `export` writes.
-pub const PICTURES: [&str; 3] = ["png", "svg", "pdf"];
+/// The one-page formats `export` writes.
+pub const PICTURES: [&str; 6] = ["png", "svg", "pdf", "excalidraw", "excalidraw.svg", "excalidraw.png"];
 
 /// What a completion script offers where a command takes a file, by the type of file, as (command, argument, extensions in lower case without the dot). The arguments of no row
 /// complete every file: a script of steps, which can be called anything. A drawing is any type [`DRAWINGS`] names; `oracle` and `compare` read the types their help says.
@@ -80,6 +80,9 @@ pub const FILE_TYPES: &[(&str, &str, &[&str])] = &[
             "png",
             "svg",
             "pdf",
+            "excalidraw",
+            "excalidraw.svg",
+            "excalidraw.png",
         ],
     ),
     ("roundtrip", "file", &DRAWINGS),

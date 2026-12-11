@@ -23,7 +23,7 @@
 //!
 //! **draw.io diagrams** (M-OUT-WARN). A write of a diagram answers a `written` field, and the card shows the
 //! engine's sentences for it ([`diacraft_engine::drawiofile::written::words`]), the first always. It is shown after every such write, a Save and an Export among them, named after the file written.
-//! An export of a picture leaves the card of a save as it is.
+//! An editable Excalidraw export reports the engine's scene notes in the same card. An ordinary picture export leaves the card of a save as it is.
 //!
 //! **Once for each save.** A save that carries something sets the note, replacing the last; a save that carries nothing takes the last away; another drawing (a New, an Open) takes it
 //! away. A frame draws the card that is there and adds none. The ODF decision-8 note (what a LibreOffice save would drop, once in a session, in the banner: `save.rs`) is the engine's `notes`
@@ -42,6 +42,7 @@ use crate::widgets;
 
 /// The most characters of one part the window keeps: the engine's longest note is far below it (its classes are a fixed vocabulary), so this only holds a result that is not the engine's to a limit.
 const PART_CHARS: usize = 2000;
+const MAX_SCENE_NOTES: usize = 32;
 
 /// What the window keeps of a save note while it is on the screen.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -131,7 +132,19 @@ impl DiacraftApp {
 
     /// An export of the file `name` worked: a diagram's summary replaces the last note. An export that has none leaves the note as it is.
     pub(crate) fn set_export_note(&mut self, done: &Value, name: &str) {
-        let parts = written_parts(done);
+        let parts = if done.get("format").and_then(Value::as_str) == Some("excalidraw") {
+            done.get("notes")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .take(MAX_SCENE_NOTES)
+                .filter_map(Value::as_str)
+                .filter(|note| !note.trim().is_empty())
+                .map(|note| diacraft_engine::shown(note, PART_CHARS))
+                .collect()
+        } else {
+            written_parts(done)
+        };
         if !parts.is_empty() {
             self.show_note(name.to_owned(), parts);
         }
@@ -372,5 +385,15 @@ mod tests {
         let parts = parts_of(Some(FileFormat::Vsdx), &field(&[long.as_str()], false, false, 0));
         assert_eq!(parts.len(), 1);
         assert!(parts[0].chars().count() <= PART_CHARS + 8, "{}", parts[0].chars().count());
+    }
+    #[test]
+    fn a_scene_export_explains_which_content_was_omitted() {
+        let mut app = DiacraftApp::new(diacraft_engine::Session::new(), None);
+        let result = json!({
+            "format": "excalidraw",
+            "notes": ["Raster pictures were omitted.", null, "Connector bindings were omitted."],
+        });
+        app.set_export_note(&result, "drawing.excalidraw");
+        assert_eq!(app.save_note().unwrap(), ["Raster pictures were omitted.", "Connector bindings were omitted."]);
     }
 }

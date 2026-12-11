@@ -84,6 +84,7 @@ pub fn mime_of(name: &str) -> &'static str {
     match std::path::Path::new(name).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
         Some("png") => "image/png",
         Some("svg") => "image/svg+xml",
+        Some("excalidraw") => "application/vnd.excalidraw+json",
         Some("pdf") => "application/pdf",
         _ => "application/octet-stream",
     }
