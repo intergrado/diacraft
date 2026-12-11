@@ -289,6 +289,46 @@ fn a_bmp_is_read_bottom_up_and_a_huge_one_is_refused_before_its_pixels_are_alloc
     assert_eq!(pic.r.count(SkipKind::PictureUndecoded), 1);
 }
 
+/// One row of 32-bit BI_RGB pixels, with each test colour wide enough to sample away from filtering at an edge.
+fn bmp32(colors: &[[u8; 4]]) -> Vec<u8> {
+    let width = 4 * u32::try_from(colors.len()).unwrap();
+    let mut bmp = b"BM".to_vec();
+    bmp.extend_from_slice(&(54 + width * 4).to_le_bytes());
+    bmp.extend_from_slice(&0u32.to_le_bytes());
+    bmp.extend_from_slice(&54u32.to_le_bytes());
+    bmp.extend_from_slice(&40u32.to_le_bytes());
+    bmp.extend_from_slice(&width.to_le_bytes());
+    bmp.extend_from_slice(&1u32.to_le_bytes());
+    bmp.extend_from_slice(&1u16.to_le_bytes());
+    bmp.extend_from_slice(&32u16.to_le_bytes());
+    bmp.extend_from_slice(&[0; 24]);
+    for color in colors {
+        for _ in 0..4 {
+            bmp.extend_from_slice(color);
+        }
+    }
+    bmp
+}
+
+#[test]
+fn a_bmp_can_hold_transparent_and_translucent_pixels() {
+    // All colours are BGRA. The half-red edge occurs in both of the conventions seen in alpha bitmaps.
+    for (name, edge_red) in [("premultiplied", 128), ("straight", 255)] {
+        let bytes = bmp32(&[[0, 0, 0, 0], [0, 0, edge_red, 128], [0, 0, 255, 255]]);
+        let pic = draw(&one_page(vec![picture(1.0, 1.0, 3.0, 2.0, foreign("Bitmap", "image/bmp", bytes))]));
+        assert!(pic.is_white(1.5, 2.0), "{name}: a transparent pixel lets the page show through");
+        assert!(pic.is(2.5, 2.0, (255, 127, 127), 4), "{name}: half-opacity red over white");
+        assert!(pic.is_red(3.5, 2.0), "{name}: the solid part stays red");
+    }
+}
+
+#[test]
+fn a_zero_fourth_byte_throughout_a_bmp_leaves_it_opaque() {
+    let bytes = bmp32(&[[255, 0, 0, 0], [0, 255, 0, 0], [0, 0, 255, 0]]);
+    let pic = draw(&one_page(vec![picture(1.0, 1.0, 3.0, 2.0, foreign("Bitmap", "image/bmp", bytes))]));
+    assert!(pic.is(1.5, 2.0, (0, 0, 255), 4) && pic.is(2.5, 2.0, (0, 255, 0), 4) && pic.is_red(3.5, 2.0));
+}
+
 #[test]
 fn an_ink_shape_draws_its_fallback_picture_or_nothing_with_a_warning() {
     let with = foreign("Ink", "image/png", quadrants());

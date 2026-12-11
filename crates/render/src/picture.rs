@@ -356,7 +356,7 @@ pub(crate) fn decode_jpeg(bytes: &[u8], expect: Option<(u32, u32)>) -> Result<Ra
 
 /// A BMP file: the file header, then a core (12), `BITMAPINFOHEADER` (40) or later (108, 124) header, an optional palette or masks, and
 /// rows bottom-up unless the height is negative. 1, 4, 8, 16, 24 and 32 bits, uncompressed or by bit fields; run-length coding is not
-/// decoded. The top byte of a 32-bit pixel is not alpha (Windows documents it as unused).
+/// decoded. For 32-bit BI_RGB with an info header, a nonzero fourth byte marks per-pixel alpha. An all-zero fourth byte is the unused BGRX byte.
 pub(crate) fn decode_bmp(bytes: &[u8], expect: Option<(u32, u32)>) -> Result<Raw, String> {
     let le16 = |at: usize| bytes.get(at..at + 2).map(|b| u32::from(u16::from_le_bytes([b[0], b[1]])));
     let le32 = |at: usize| bytes.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
@@ -416,6 +416,9 @@ pub(crate) fn decode_bmp(bytes: &[u8], expect: Option<(u32, u32)>) -> Result<Raw
         (((value & mask) >> shift) * 255 / max.max(1)) as u8
     };
     let mut rgba = vec![0u8; width as usize * height as usize * 4];
+    let has_fourth_byte = header >= 40 && bits == 32 && compression == 0;
+    let mut has_alpha = false;
+    let mut can_be_premultiplied = true;
     for row in 0..height as usize {
         let source_row = if top_down { row } else { height as usize - 1 - row };
         let line = bytes.get(data_at + source_row * stride..data_at + (source_row + 1) * stride).ok_or_else(bad)?;
@@ -436,7 +439,30 @@ pub(crate) fn decode_bmp(bytes: &[u8], expect: Option<(u32, u32)>) -> Result<Raw
                 }
             };
             rgba[out..out + 3].copy_from_slice(&px);
-            rgba[out + 3] = 255;
+            rgba[out + 3] = if has_fourth_byte {
+                let a = *line.get(x * 4 + 3).ok_or_else(bad)?;
+                has_alpha |= a != 0;
+                can_be_premultiplied &= px.iter().all(|&channel| channel <= a);
+                a
+            } else {
+                255
+            };
+        }
+    }
+    if has_fourth_byte && !has_alpha {
+        for [_, _, _, a] in rgba.as_chunks_mut::<4>().0 {
+            *a = 255;
+        }
+    } else if has_fourth_byte && can_be_premultiplied {
+        // BI_RGB has no alpha convention in its header. If every colour channel fits within alpha, assume premultiplied BGRA.
+        // Raw holds straight RGBA; leaving the channels premultiplied here would darken translucent pixels when painted.
+        for [r, g, b, a] in rgba.as_chunks_mut::<4>().0 {
+            let a = u32::from(*a);
+            if a != 0 && a != 255 {
+                for channel in [r, g, b] {
+                    *channel = ((u32::from(*channel) * 255 + a / 2) / a) as u8;
+                }
+            }
         }
     }
     Ok(Raw { width, height, rgba })
