@@ -50,7 +50,9 @@ fn menu_names(w: &Window) -> Vec<String> {
 
 /// More Shapes, then each folder of `path` in turn.
 fn open_folder(w: &mut Window, path: &[&str]) {
-    hit(w, "shapes.more");
+    if !drawn(w, "shapes.moreMenu.myShapes") {
+        hit(w, "shapes.more");
+    }
     for folder in path {
         hit(w, &format!("shapes.category.{folder}"));
     }
@@ -139,12 +141,10 @@ fn general_has_basic_shapes_and_flowchart_opens_bpmn_exactly_once() {
     hit(&mut w, "shapes.more.BPMN Shapes");
     assert_eq!(shown_stencil(&w), "bpmn");
     // Chosen again, checked, it closes; chosen once more it opens again, once.
-    open_folder(&mut w, &["Flowchart"]);
     assert!(drawn(&w, "shapes.open.BPMN Shapes"), "now it is checked");
     hit(&mut w, "shapes.more.BPMN Shapes");
     assert!(!engine_open(&mut w).iter().any(|id| id == "bpmn"), "the checked entry closes it");
     assert!(!titles(&mut w).iter().any(|n| n == "BPMN Shapes"));
-    open_folder(&mut w, &["Flowchart"]);
     assert!(!drawn(&w, "shapes.open.BPMN Shapes"));
     hit(&mut w, "shapes.more.BPMN Shapes");
     assert_eq!(shown_stencil(&w), "bpmn");
@@ -154,6 +154,32 @@ fn general_has_basic_shapes_and_flowchart_opens_bpmn_exactly_once() {
     assert_eq!(titles(&mut w).iter().filter(|n| *n == "BPMN Shapes").count(), 1);
     assert!(w.state().element("shapes.tile.Task").is_some(), "its masters are on view");
     assert_eq!(w.state().ui_panics(), 0);
+}
+
+#[test]
+fn more_shapes_keeps_the_folder_open_and_marks_categories_until_the_last_stencil_closes() {
+    let mut w = edit_window(SIZE);
+    let category_check = "shapes.categoryOpen.Infographics";
+    open_folder(&mut w, &["Infographics"]);
+    assert!(!drawn(&w, category_check), "no stencil in the category is open");
+
+    hit(&mut w, "shapes.more.Pictogram");
+    assert!(drawn(&w, "shapes.open.Pictogram"), "the menu stays open and shows the new check");
+    assert!(drawn(&w, category_check), "the category shows a check");
+    hit(&mut w, "shapes.more.Statistical Infographic");
+    assert!(drawn(&w, "shapes.open.Statistical Infographic"), "a second stencil opens without reopening the menu");
+
+    hit(&mut w, "shapes.more.Pictogram");
+    assert!(!drawn(&w, "shapes.open.Pictogram"));
+    assert!(drawn(&w, category_check), "another stencil in the category is still open");
+    hit(&mut w, "shapes.more.Statistical Infographic");
+    assert!(!drawn(&w, category_check), "the last open stencil was closed");
+    assert!(drawn(&w, "shapes.more.Statistical Infographic"), "closing a stencil also keeps the menu open");
+
+    let canvas = rect_of(&w, "canvas");
+    click(&mut w, canvas.right_center() - vec2(20.0, 0.0));
+    w.rest();
+    assert!(!drawn(&w, "shapes.category.Infographics"), "clicking the drawing closes the menu");
 }
 
 #[test]
@@ -174,6 +200,7 @@ fn nested_folders_open_one_after_another_and_a_row_acts_by_its_id() {
     close_menus(&mut w);
     open_folder(&mut w, &["Maps and Floor Plans", "Building Plan"]);
     assert!(drawn(&w, "shapes.more.Test Walls") && drawn(&w, "shapes.open.Test Walls"));
+    assert!(drawn(&w, "shapes.categoryOpen.Maps and Floor Plans") && drawn(&w, "shapes.categoryOpen.Building Plan"));
     // Checked, the choice closes it: the id goes to the engine, which has no such stencil open and says so, naming it.
     hit(&mut w, "shapes.more.Test Walls");
     assert!(w.state().notice().is_some_and(|n| n.contains("t-walls")), "{:?}", w.state().notice());

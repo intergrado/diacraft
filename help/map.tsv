@@ -59,9 +59,9 @@ cmd:window.statusBar	customize-the-status-bar#customize	the menu as a command
 ribbon:ShapesWindow	shapes-window	its ribbon control
 cmd:window.shapes	shapes-window	shows or hides the pane
 cmd:window.stencil	shapes-window#stencils	a title shows its stencil
-cmd:stencil.open	shapes-window#more	More Shapes
+cmd:stencil.open	shapes-window#more	unchecked built-in stencil in More Shapes
 cmd:shapes.openStencil	shapes-window#stencils	a stencil file
-cmd:stencil.close	shapes-window#stencils	checked built-in stencil in More Shapes
+cmd:stencil.close	shapes-window#more	checked built-in stencil in More Shapes
 cmd:shapes.closeStencil	shapes-window#stencils	Close on a title and reopen from the empty gallery
 cmd:shapes.moveStencil	shapes-window#stencils	the order of the titles
 cmd:shapes.insertSelected	shapes-window#place	Ctrl+Enter, up to 256 selected masters

@@ -360,6 +360,7 @@ fn open_from_more(w: &mut Window, path: &[&str], title: &str) {
         }
     }
     hit(w, &row);
+    key(w, Key::Escape, Modifiers::NONE);
 }
 
 /// What the card of the drop holds of each field it asks: its row and its value.

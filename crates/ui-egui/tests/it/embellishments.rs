@@ -51,9 +51,7 @@ fn more_shapes_files_it_under_general_closed_and_a_choice_shows_all_forty_one_ti
     work::reset();
     hit(&mut w, "shapes.more.Embellishments");
     assert_eq!(w.state().window_state()["stencil"], "embellishments");
-    // Reopened, the menu checks it and still lists it once.
-    hit(&mut w, "shapes.more");
-    hit(&mut w, "shapes.category.General");
+    // The menu stays open, checks it, and still lists it once.
     assert!(w.state().element("shapes.open.Embellishments").is_some(), "open now: checked");
     assert_eq!(elements_named(&w, "shapes.more.Embellishments").len(), 1);
     for _ in 0..3 {

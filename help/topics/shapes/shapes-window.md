@@ -24,7 +24,7 @@ The Shapes window at the left of the drawing area holds your stencils. It has th
 2. Point at a category to see its stencils. A folder inside a category opens the same way.
 3. Choose a stencil. It opens if it is not open, and its shapes show.
 
-A check mark is on each stencil that is open. Choosing one of those shows it, and opens nothing twice. A stencil can be in more than one folder: **Arrow Shapes** is under **Flowchart** and under **Business**, **Business Process**, and either one shows the same stencil. Only categories and folders that hold a stencil are listed. Stencil files you opened are in the title list, not in **More Shapes**.
+A check mark is on each open stencil and on each category or folder that contains one. Choose a checked stencil to close it. The menu stays open so you can choose more stencils; click the drawing or press Esc to close the menu. A stencil can be in more than one folder: **Arrow Shapes** is under **Flowchart** and under **Business**, **Business Process**, and either one shows the same stencil. Only categories and folders that hold a stencil are listed. Stencil files you opened are in the title list, not in **More Shapes**.
 
 With the keys, [F6](key:F6) goes into the Shapes window and [Tab](key:Tab) moves to **More Shapes**. [Enter](key:Enter) opens the menu. [Down](key:Down) and [Up](key:Up) move between its rows, [Right](key:Right) opens a category or a folder, [Left](key:Left) goes back, [Enter](key:Enter) chooses, and [Esc](key:Escape) closes the menu. The row you are on has a ring.
 

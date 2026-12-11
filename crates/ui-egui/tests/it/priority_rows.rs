@@ -238,8 +238,10 @@ fn drawn_names(w: &Window, prefix: &str) -> Vec<String> {
 }
 
 fn open_more_shapes(w: &mut Window) {
-    click_on(w, "shapes.more");
-    w.rest();
+    if w.state().element("shapes.moreMenu.myShapes").is_none() {
+        click_on(w, "shapes.more");
+        w.rest();
+    }
 }
 
 /// A category menu opens any stencil in any drawing, with check marks on those that

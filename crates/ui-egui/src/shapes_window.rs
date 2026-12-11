@@ -215,12 +215,9 @@ impl DiacraftApp {
         }
         let available = Arc::clone(&self.ui.stencils.available);
         let mut chosen = None;
-        egui::Popup::menu(&resp)
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .show(|ui| chosen = self.more_menu(ui, t, stencils, &available));
+        menus::more_popup(&resp).show(|ui| chosen = self.more_menu(ui, t, stencils, &available));
         if let Some(choice) = chosen {
-            egui::Popup::close_all(ui.ctx());
-            self.do_more_choice(choice);
+            self.do_more_choice(ui.ctx(), choice);
         }
     }
 

@@ -69,6 +69,8 @@ pub struct Folder<'a> {
     pub name: &'a str,
     pub folders: Vec<Folder<'a>>,
     pub stencils: Vec<Offered<'a>>,
+    /// A stencil is open in this folder or any of its descendants.
+    pub has_open: bool,
 }
 
 /// What More Shapes lists: the categories, and the stencils of a list that names no folder.
@@ -93,7 +95,11 @@ impl<'a> Making<'a> {
         sorted.sort_by_cached_key(|(id, making)| (making.last, making.name.to_lowercase(), *id));
         sorted
             .into_iter()
-            .map(|(id, making)| Folder { id, name: making.name, folders: Making::sorted(making.folders), stencils: making.stencils })
+            .map(|(id, making)| {
+                let folders = Making::sorted(making.folders);
+                let has_open = making.stencils.iter().any(|stencil| stencil.open) || folders.iter().any(|folder| folder.has_open);
+                Folder { id, name: making.name, folders, stencils: making.stencils, has_open }
+            })
             .collect()
     }
 }

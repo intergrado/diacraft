@@ -4,7 +4,8 @@
 //! **A command DiaCraft does not have yet is drawn disabled, in its place** (and -21). The menus' items answer what the person
 //! chose, and the window does it after the menu is drawn.
 
-use egui::{CornerRadius, Painter, Pos2, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
+use egui::containers::menu::MenuConfig;
+use egui::{Context, CornerRadius, Painter, Popup, PopupCloseBehavior, Pos2, Rect, Response, Sense, Stroke, Ui, UiKind, UiStackInfo, pos2, vec2};
 
 use crate::app::DiacraftApp;
 use crate::stencils::tree::{self, Folder, Offered};
@@ -93,6 +94,13 @@ fn line(ui: &mut Ui, t: &Tokens) {
     ui.painter().hline(r.left() + 6.0..=r.right() - 6.0, r.center().y, Stroke::new(1.0, t.separator));
 }
 
+/// Set the close behavior on the popup and on the menu config its descendant submenus inherit.
+pub(super) fn more_popup(response: &Response) -> Popup<'_> {
+    let behavior = PopupCloseBehavior::CloseOnClickOutside;
+    let config = MenuConfig::new().close_behavior(behavior);
+    Popup::menu(response).close_behavior(behavior).info(UiStackInfo::new(UiKind::Menu).with_tag_value(MenuConfig::MENU_CONFIG_TAG, config))
+}
+
 /// What More Shapes was asked to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum MoreChoice {
@@ -136,8 +144,12 @@ impl DiacraftApp {
     fn folder_rows(&mut self, ui: &mut Ui, t: &Tokens, folders: &[Folder<'_>], depth: usize) -> Option<MoreChoice> {
         let mut chosen = None;
         for folder in folders {
-            let resp = kept_row(ui, t, folder.name, Marks { checked: false, opens: true }, ("folder", folder.id));
+            let resp = kept_row(ui, t, folder.name, Marks { checked: folder.has_open, opens: true }, ("folder", folder.id));
             self.note(format!("shapes.category.{}", folder.name), resp.rect, true);
+            if folder.has_open {
+                let mark = pos2(resp.rect.left() + MARK / 2.0, resp.rect.center().y);
+                self.note(format!("shapes.categoryOpen.{}", folder.name), Rect::from_center_size(mark, vec2(12.0, 12.0)), true);
+            }
             let inner = egui::containers::menu::SubMenu::new().show(ui, &resp, |ui| {
                 let list = menu_list(ui, |ui| {
                     let inside = if depth < tree::MAX_DEPTH { self.folder_rows(ui, t, &folder.folders, depth + 1) } else { None };
@@ -222,7 +234,10 @@ impl DiacraftApp {
     }
 
     /// What the More Shapes menu chose.
-    pub(super) fn do_more_choice(&mut self, choice: MoreChoice) {
+    pub(super) fn do_more_choice(&mut self, ctx: &Context, choice: MoreChoice) {
+        if matches!(choice, MoreChoice::Show(_) | MoreChoice::OpenFile) {
+            Popup::close_all(ctx);
+        }
         let result = match choice {
             MoreChoice::Show(id) => self.execute("window.stencil", &serde_json::json!({ "stencil": id })),
             MoreChoice::Open(id) => self
@@ -232,6 +247,7 @@ impl DiacraftApp {
             MoreChoice::OpenFile => self.execute("shapes.openStencil", &serde_json::json!({})),
         };
         if let Err(e) = result {
+            Popup::close_all(ctx);
             self.set_notice(&e.to_string());
         }
     }

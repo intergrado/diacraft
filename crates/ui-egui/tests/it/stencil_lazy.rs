@@ -169,6 +169,8 @@ fn a_closed_family_opened_from_more_shapes_shows_its_masters_and_draws_those_in_
     let c = work::counts();
     assert!((1..=VIEW).contains(&c.masters), "the tiles in view and no other: {c:?}");
     assert!(w.state().tiles_read() <= VIEW as usize, "{}", w.state().tiles_read());
+    // Dismiss More Shapes before scrolling the gallery.
+    key(&mut w, Key::Escape, Modifiers::NONE);
     // Scrolled to the end, the late match is a tile, and it was drawn when it came into view and no sooner.
     work::reset();
     wheel(&mut w, 100_000.0);

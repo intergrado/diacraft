@@ -49,9 +49,9 @@ shape.restore_default_size	Puts a shape back to the default width and height its
 ShapesWindow	Shows or hides the Shapes window, which holds the stencils and their shapes.	shapes window stencils masters show hide pane
 window.stencil	Shows the shapes of one stencil in the Shapes window.	stencil show shapes switch
 shapes.openStencil	Opens a stencil file and shows its shapes.	open stencil file shapes masters
-stencil.open	Choose an unchecked built-in stencil in More Shapes, under its category or folder, to open it and show its shapes; a stencil file opens too.	more shapes category folder open reopen stencil group built in
+stencil.open	Choose an unchecked built-in stencil in More Shapes, under its category or folder, to open it and show its shapes. The menu stays open for more choices. A stencil file opens too.	more shapes category folder open reopen stencil group built in
 shapes.closeStencil	Closes the stencil. Choose More Shapes to reopen a built-in stencil, including when the list is empty.	close stencil remove list
-stencil.close	Choose a checked built-in stencil in More Shapes to close it. Shapes already on the drawing stay there.	more shapes close uncheck stencil group
+stencil.close	Choose a checked built-in stencil in More Shapes to close it without closing the menu. Shapes already on the drawing stay there.	more shapes close uncheck stencil group
 shapes.moveStencil	Moves a stencil up or down in the title list of the Shapes window.	reorder move stencil up down order
 shapes.insertSelected	Inserts up to 256 selected shapes in the middle of the view in one undo step.	insert place selected shapes masters keyboard
 shapes.search	Searches every stencil for shapes whose names or search words hold the words.	search find shapes stencils
