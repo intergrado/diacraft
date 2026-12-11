@@ -88,9 +88,16 @@ impl Outline {
 /// The outline of a shape of `family` with `style` in a box of `w` by `h` px; `flip` mirrors it (a group's outline is built mirrored, a shape's mirror is its cell's).
 pub(super) fn outline(family: Family, style: &Style, w: f64, h: f64, flip: (bool, bool)) -> Outline {
     match family {
-        Family::Box | Family::Image | Family::Stencil | Family::Stand | Family::Swimlane | Family::Process | Family::PartialRect | Family::Line => {
-            Outline::Rect
-        }
+        Family::Box
+        | Family::Image
+        | Family::Stencil
+        | Family::Stand
+        | Family::Swimlane
+        | Family::Process
+        | Family::PartialRect
+        | Family::Annotation
+        | Family::AnnotationWithLeader
+        | Family::Line => Outline::Rect,
         Family::Ellipse | Family::DoubleEllipse => Outline::Ellipse { rx: w * 0.5, ry: h * 0.5 },
         Family::Waypoint => Outline::Ellipse { rx: WAYPOINT_RADIUS, ry: WAYPOINT_RADIUS },
         Family::Rhombus

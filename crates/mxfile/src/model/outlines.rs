@@ -32,6 +32,8 @@ pub(super) enum Family {
     Step,
     Process,
     Note,
+    Annotation,
+    AnnotationWithLeader,
     Card,
     /// `cylinder3`, `cylinder2`, `cylinder` and `datastore`.
     Cylinder,
@@ -63,6 +65,8 @@ impl Family {
             Some("step") => Family::Step,
             Some("process") => Family::Process,
             Some("note") => Family::Note,
+            Some("mxgraph.flowchart.annotation_1") => Family::Annotation,
+            Some("mxgraph.flowchart.annotation_2") => Family::AnnotationWithLeader,
             Some("card") => Family::Card,
             Some("cylinder3" | "cylinder2" | "cylinder" | "datastore") => Family::Cylinder,
             Some("document") => Family::Document,
@@ -90,7 +94,14 @@ impl Family {
             | Family::Card
             | Family::Document => Some(Corners::Polygon),
             // A stencil draws its own corners; draw.io rounds none of them for `rounded=1`.
-            Family::Ellipse | Family::DoubleEllipse | Family::Cylinder | Family::Line | Family::Waypoint | Family::Stencil => None,
+            Family::Ellipse
+            | Family::DoubleEllipse
+            | Family::Cylinder
+            | Family::Annotation
+            | Family::AnnotationWithLeader
+            | Family::Line
+            | Family::Waypoint
+            | Family::Stencil => None,
         }
     }
 }
@@ -404,6 +415,15 @@ fn paths_of(family: Family, cx: &Ctx<'_>) -> Vec<Path> {
                 Path::polygon(&[(0.0, 0.0), (1.0 - dx, 0.0), (1.0, dy), (1.0, 1.0), (0.0, 1.0)]),
                 Path::new(false, true, vec![Seg::Move(1.0 - dx, 0.0), Seg::Line(1.0 - dx, dy), Seg::Line(1.0, dy)]),
             ]
+        }
+        Family::Annotation | Family::AnnotationWithLeader => {
+            let has_leader = family == Family::AnnotationWithLeader;
+            let spine = if has_leader { 0.5 } else { 0.0 };
+            let mut segments = vec![Seg::Move(1.0, 0.0), Seg::Line(spine, 0.0), Seg::Line(spine, 1.0), Seg::Line(1.0, 1.0)];
+            if has_leader {
+                segments.extend([Seg::Move(0.0, 0.5), Seg::Line(spine, 0.5)]);
+            }
+            vec![Path::new(false, true, segments)]
         }
         Family::Card => {
             let (dx, dy) = (px_share(style, 30.0, w), px_share(style, 30.0, h));

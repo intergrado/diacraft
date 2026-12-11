@@ -869,6 +869,36 @@ pub(crate) mod shapes_model {
     }
 
     #[test]
+    fn flowchart_annotations_open_as_unfilled_brackets_with_their_own_label_positions() {
+        let cases = [
+            ("mxgraph.flowchart.annotation_1", "center", &[(1.0, 0.0), (0.0, 0.0), (0.0, 1.0), (1.0, 1.0)][..]),
+            ("mxgraph.flowchart.annotation_2", "right", &[(1.0, 0.0), (0.5, 0.0), (0.5, 1.0), (1.0, 1.0), (0.0, 0.5), (0.5, 0.5)][..]),
+        ];
+        for (name, label_position, points) in cases {
+            let style = format!("shape={name};align=left;labelPosition={label_position};strokeColor=#39405A;strokeWidth=2;fillColor=#FF9900");
+            let xml = vtx("2", "1", &style, 30.0, 60.0, 80.0, 100.0).replace("value=\"\"", "value=\"Check the request\"");
+            let read = read_cells(&xml);
+            let shape = only(&read);
+            let s = S(&shape);
+            let geometry = s.geo();
+            assert_eq!(geometry.len(), 1);
+            let path = &geometry[0];
+            assert!(path.flag("NoFill"), "{name} must not draw a filled box");
+            assert!(!path.flag("NoLine"), "{name} must draw a stroke");
+            same_points(&path.draw(), points, name);
+            assert_eq!(path.kinds().iter().filter(|kind| *kind == "MoveTo").count(), if label_position == "right" { 2 } else { 1 });
+            assert_eq!(s.t("LineColor").as_deref(), Some("#39405A"));
+            assert!(shape.text.is_some(), "{name} keeps editable text");
+            if label_position == "right" {
+                assert_eq!(s.f("TxtPinX").as_deref(), Some("Width*1.5"));
+            } else {
+                assert_eq!(s.n("TxtPinX"), 0.0, "the text is on the left inside the bracket");
+            }
+            assert_eq!(warning(&read, "drawio_shape_approximated").0, 0, "{name} is recognized");
+        }
+    }
+
+    #[test]
     fn m_warn_the_twenty_most_frequent_names_of_the_stand_ins_are_named() {
         let mut cells = String::new();
         // Twenty-five names: `n00` once, `n01` twice and so on.
