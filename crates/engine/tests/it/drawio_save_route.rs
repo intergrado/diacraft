@@ -239,6 +239,38 @@ fn an_opened_drawio_file_is_a_new_drawing_until_a_save_as_makes_it_the_drawings_
     assert_eq!(read_back(&path), (vec![2], "compressed".to_owned()));
 }
 
+#[test]
+fn mermaid_import_opens_as_a_new_editable_drawing_and_refusal_keeps_it() {
+    let dir = Dir::new();
+    let mut s = drawing();
+    let path = dir.path("flow.mmd");
+    let source = b"flowchart TD\nA[Start] --> B[End]";
+    std::fs::write(&path, source).unwrap();
+    let opened = run(&mut s, "file.open", json!({"path": path}));
+    assert_eq!(opened["file"]["variant"], "mermaid");
+    assert_eq!(status(&mut s)["has_file"], false);
+    assert_eq!(s.document().unwrap().page(1).unwrap().shapes.len(), 3);
+    assert_eq!(std::fs::read(&path).unwrap(), source);
+    let before = s.document().unwrap().clone();
+    std::fs::write(&path, b"sequenceDiagram\nA->>B: Ping").unwrap();
+    assert!(refusal(s.execute("file.open", &json!({"path": path}))).contains("only Mermaid flowcharts"));
+    assert_eq!(s.document(), Some(&before));
+}
+
+#[test]
+fn existing_drawio_content_opens_by_bytes_with_a_mermaid_suffix() {
+    let dir = Dir::new();
+    let mut s = drawing();
+    let path = dir.path("regular-diagram.mmd");
+    let source = br#"<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+<mxCell id="2" parent="1" vertex="1"><mxGeometry x="0" y="0" width="80" height="40" as="geometry"/></mxCell></root></mxGraphModel>"#;
+    std::fs::write(&path, source).unwrap();
+    let opened = run(&mut s, "file.open", json!({"path": path}));
+    assert_eq!(opened["file"]["variant"], "drawio");
+    let read = diacraft_engine::drawiofile::read_unattended(source, "regular-diagram.mmd").unwrap().unwrap().0;
+    assert_eq!(read.page(1).unwrap().shapes.len(), 1);
+}
+
 /// A `.drawio` that something else changed on the disk after it was written is saved over only with `force`.
 #[test]
 fn a_drawio_file_changed_on_the_disk_is_saved_over_only_with_force() {

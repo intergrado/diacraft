@@ -20,6 +20,7 @@
 //! * `paper` (`paper.rs`): which family of paper a page's size is, which decides the units of a page that says none.
 
 pub mod finish;
+pub(crate) mod mermaid;
 pub(crate) mod paper;
 pub(crate) mod room;
 pub mod words;
@@ -42,7 +43,7 @@ pub use words::{CASES_KEPT, Imported, MAX_NOTES, Note, what_changed, words};
 pub use written::Written;
 
 /// The extensions a draw.io file's name has that are taken off to make the drawing's own name, longest first, in any case.
-const NAME_ENDS: [&str; 5] = [".drawio.png", ".drawio.svg", ".drawio", ".dio", ".xml"];
+const NAME_ENDS: [&str; 7] = [".drawio.png", ".drawio.svg", ".drawio", ".dio", ".xml", ".mermaid", ".mmd"];
 
 /// The longest the drawing's name is, in characters.
 const NAME_CHARS: usize = 128;
@@ -102,8 +103,11 @@ pub(crate) fn open(s: &mut Session, cmd: &str, path: &str, bytes: Vec<u8>, reser
 /// The words of the refusal, for a file that is a draw.io file the reader will not open.
 pub fn read_unattended(bytes: &[u8], name: &str) -> std::result::Result<Option<(diacraft_doc::Document, Imported)>, String> {
     let reservation = crate::memory::reserve_read();
-    let live_room = reservation.bytes().saturating_sub(u64::try_from(bytes.len()).unwrap_or(u64::MAX));
-    read_unattended_with(bytes, name, &limits_of(&reservation, bytes.len()), live_room)
+    let converted = mermaid::file_is_mermaid(name, bytes).then(|| mermaid::graph(bytes)).transpose()?;
+    let input = converted.as_ref().map_or(bytes, |graph| graph.as_bytes());
+    let held = bytes.len().saturating_add(converted.as_ref().map_or(0, String::len));
+    let live_room = reservation.bytes().saturating_sub(u64::try_from(held).unwrap_or(u64::MAX));
+    read_unattended_with(input, name, &limits_of(&reservation, held), live_room)
         .map_err(|e| refused(&e, &HeldMemory { process: reservation.beside(), ..HeldMemory::default() }, reservation.beside_reads()))
 }
 

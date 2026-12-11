@@ -60,6 +60,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              or an OpenDocument drawing (.odg) or drawing template (.otg): the file's own type decides, not its extension, and a flat drawing .fodg is read, saved back as a flat file by file.save, and saved by file.save_as as a .diacraft file, an .odg or a VSDX type, as any drawing is, but never as a .fodg, \
              or a draw.io diagram (.drawio or .dio, and any file whose bytes are one, a .xml among them, and an SVG or a PNG image that holds a diagram, since the bytes decide and the window's Open dialog lists only .drawio and .dio): it opens as a new drawing that has no file, \
              clean and with nothing to undo, and the result's imported field says what the open left out, drew plainly or routed again (an opened diagram is a new drawing: file.save_as writes it as a .drawio file too, or as a .diacraft file, an .odg or a VSDX type, and its own file is written only by a save or an export that names it), \
+             or a supported Mermaid flowchart (.mmd or .mermaid) as a new editable drawing, \
              or an SVG drawing (.svg or .svgz, told by its bytes) that holds no diagram, which opens as a new drawing holding it as one picture in the middle of its page, with no file, clean and with nothing to undo, \
              the result's warnings saying why a picture shows as a placeholder; \
              edit_template: true to open a template file itself, to change the template (false when left out: a template opens as a new drawing made from it, \
@@ -1833,6 +1834,20 @@ fn open_file(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some(variant) = diacraft_odg::sniff(&loaded.bytes) {
         // An `.odg` is read by its own reader within its own limits; the file it holds is held under the reservation all the same, which is given back after it.
         return open_odg(s, cmd, path, loaded, variant, edit_template);
+    }
+    if crate::drawiofile::mermaid::file_is_mermaid(path, &loaded.bytes) {
+        let size = loaded.bytes.len();
+        let graph = crate::drawiofile::mermaid::graph(&loaded.bytes).map_err(|words| failed(cmd, words))?;
+        drop(loaded.bytes);
+        let imported = crate::drawiofile::open(s, cmd, path, graph.into_bytes(), &loaded.room)?;
+        let crate::drawiofile::Outcome::Done(mut done) = imported else {
+            return Err(failed(cmd, "the Mermaid flowchart could not be converted to an editable drawing"));
+        };
+        done.bytes = size;
+        done.form = "source";
+        let mut result = open_drawio_result(cmd, s, &done)?;
+        result["file"]["variant"] = json!("mermaid");
+        return Ok(result);
     }
     // A draw.io file: its root says so, whatever the file is called. It opens as a new drawing; a file the reader says is no drawing of its kind (an image that holds none) goes on
     // to the readers below.

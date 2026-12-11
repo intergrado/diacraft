@@ -70,6 +70,19 @@ pub(crate) fn paste(s: &mut Session, content: &Arc<External>, params: Value) -> 
     answer["ids"].as_array().unwrap().iter().map(|v| u32::try_from(v.as_u64().unwrap()).unwrap()).collect()
 }
 
+#[test]
+fn mermaid_source_pastes_as_shapes_and_a_glued_connector() {
+    for source in ["flowchart LR\nA[Start] --> B{Decide}", "flowchart LR; \r\nA[Start] --> B{Decide}"] {
+        let content = shapes_of(Kind::Text, source.as_bytes());
+        let mut s = blank_session();
+        let ids = paste(&mut s, &content, json!({"page": 1}));
+        assert_eq!(ids.len(), 3);
+        let drawing = doc(&s);
+        assert!(ids.iter().any(|&id| words_of(drawing, 1, id) == "Decide"));
+        assert!(!drawing.page(1).unwrap().connects.is_empty());
+    }
+}
+
 pub(crate) fn words_of(d: &Document, page: u32, id: u32) -> String {
     let res = Resolver::new(d);
     let at = d.find_shape(Owner::Page(page), id).unwrap();

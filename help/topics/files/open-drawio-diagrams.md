@@ -26,6 +26,10 @@ Some programs save a diagram inside a picture: an SVG or a PNG that shows the dr
 
 The drawing is made from the diagram inside, and the picture around it is not kept. The drawing takes the file's name without its picture type, so `flow.drawio.png` is `flow`. A picture that holds no diagram is not opened as a diagram.
 
+## Import a Mermaid flowchart {#mermaid}
+
+Open or drop a `.mmd` or `.mermaid` file to make a new editable drawing. You can also paste source beginning with an explicit header such as `flowchart LR` into an open drawing. The importer supports basic rectangles, decisions, `-->` arrows and arrow labels, with one statement per line. It lays out the result by node order, not exactly as the original renderer does. Other diagram types, subgraphs and custom styles are refused rather than silently left out. Save the result as a DiaCraft drawing; the source stays unchanged.
+
 ## What opens
 
 - Every page, with its layers.

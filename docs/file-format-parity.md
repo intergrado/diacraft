@@ -58,10 +58,15 @@ The twelve families of the Org Chart tab ([Editing commands](editing-commands.md
 | `.odg` written from the model (Save As of a drawing from another format) | The same look for all twelve families: fill, stops, line, shadow, paths with their flags, text colour, size, alignment and block, and the people and links | A position's picture and its text are one shape, which `.odg` cannot hold: the save is refused in words and nothing is written, with any family or none |
 | `.odg` opened from a file, saved into it | The default look of a styled chart, and each of the twelve families put on a chart of the default look or changed to another (since ORG.GROUPS.ODG: an outline of a shape of the file is written with its sets, a section not filled, not stroked or not shown, and its arcs, or by its values, and a run's colour or size a formula gives as its value, each formula the markup cannot say in DiaCraft's data) | None found |
 
+## Mermaid flowcharts
+
+The editor can open `.mmd` and `.mermaid` files as new editable drawings and paste supported flowchart source as editable shapes. It accepts a bounded subset of the [public flowchart syntax](https://mermaid.js.org/syntax/flowchart.html): declarations, rectangles, decisions, simple arrows and arrow labels, with one statement per line and at most 64 nodes and 128 links. Layout follows declaration order, not the original renderer. Unsupported syntax is refused; import does not execute directives or fetch resources. There is no Mermaid writer.
+
 ## Revision history
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-11 | minor | Document the bounded Mermaid flowchart reader and editable paste |
 | 2026-12-07 | minor | The draw.io row says inline stencils open as outlines with their connection points, a `.drawio` name is offered first when such a file is saved, and the window's Save As, Save and Export write it |
 | 2026-12-07 | minor | The OpenDocument Graphics row says what a Save As to `.odg` of another drawing brings back, refuses and checks |
 | 2026-12-07 | minor | The OpenDocument Graphics row says a save into the file brings a turned or flipped shape's connection points back and refuses a flip of a turned outline glued at a standard point |

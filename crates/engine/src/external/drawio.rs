@@ -46,11 +46,23 @@ pub(super) enum Form {
     Encoded,
     /// The XML as it is.
     Bare,
+    /// Mermaid flowchart source.
+    Mermaid,
 }
 
 /// Whether `text` holds a diagram's model, and in which form. Looks at no more than the reader's sniff does.
 pub(super) fn claim(text: &str) -> Option<Form> {
     let head = text.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{FEFF}');
+    let first_line = head.as_bytes().iter().take(128).position(|byte| *byte == b'\n').or_else(|| (head.len() < 128).then_some(head.len()));
+    if let Some(line) = first_line.and_then(|end| head.get(..end)) {
+        let mut words = line.trim_end().trim_end_matches(';').split_ascii_whitespace();
+        if matches!(words.next(), Some("flowchart" | "graph"))
+            && matches!(words.next(), Some("TB" | "TD" | "BT" | "LR" | "RL"))
+            && words.next().is_none()
+        {
+            return Some(Form::Mermaid);
+        }
+    }
     if ENCODED_ROOTS.iter().any(|root| starts_encoded(head, root)) {
         return Some(Form::Encoded);
     }
@@ -95,6 +107,10 @@ pub(super) fn read(text: &str, form: Form) -> Result<Option<Read>, String> {
     let decoded;
     let xml = match form {
         Form::Bare => text.trim(),
+        Form::Mermaid => {
+            decoded = crate::drawiofile::mermaid::graph(text.as_bytes())?;
+            &decoded
+        }
         Form::Encoded => {
             // White space around it is no part of the encoding; inside it, it is a broken one.
             decoded = diacraft_mxfile::decode::uri_decode(text.trim().as_bytes())
