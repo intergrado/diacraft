@@ -12,7 +12,7 @@ use diacraft_ui_egui::splash::{ART_SIZE, SHOWN_FOR, SplashKind};
 use diacraft_ui_egui::{Asset, AssetHost, Bytes, DiacraftApp, Fetch};
 use egui::{Context, Key, Modifiers};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
 use crate::editing::key;
@@ -87,6 +87,21 @@ fn no_splash_window(host: &Arc<Fake>) -> Window {
     // The drawing the edit windows of the tests open, with the stencils they read: a blank `file.new {}` takes the system's measurement region and opens the template's stencils.
     let session = diacraft_testkit::fixtures::landscape_session();
     window(DiacraftApp::new(session, None).with_asset_host(host.clone()), [1280.0, 800.0])
+}
+
+#[test]
+fn help_tab_opens_about_with_the_version_and_project_link() {
+    let host = Arc::new(Fake::default());
+    let mut w = no_splash_window(&host);
+    w.get_by_label("Help").click();
+    w.rest();
+    w.get_by_label("About DiaCraft").click();
+    w.rest();
+    assert_eq!(w.state().splash_kind(), Some(SplashKind::About));
+    w.get_by_label(&format!("DiaCraft {}", env!("CARGO_PKG_VERSION")));
+    let link = w.state().element("splash.link.project").expect("the project link").rect;
+    let zone = w.state().element("splash.zone").unwrap().rect;
+    assert!(zone.contains_rect(link), "the project link fits in the artwork's text zone");
 }
 
 // ----------------------------------------------------------------------------------------------------------------------------------- the splash

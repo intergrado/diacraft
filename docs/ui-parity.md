@@ -112,10 +112,13 @@ A local filter searches only the current stencil's master names, case-insensitiv
 
 This is original DiaCraft UI presentation, not a change to document styling or a claim of complete catalogue search. **Shape search adds, on top of this:** the box reads **Search shapes** and has a magnifier at its right, typing still narrows the stencil on view by name, and **Enter or the magnifier searches every stencil**: the results are a stencil of their own (a title row after Quick Shapes, whose menu's Close clears them) with each stencil's matches under its name. A stencil's first masters are its **Quick Shapes**, above a thin divider that has no label (an emptied group shows **Drop Quick Shapes here**), a **Quick Shapes** stencil gathers every open stencil's group under its name, a tile's right-click menu adds or removes one, a tile dragged and let go inside the window changes its group, **Reset Stencil** is on the stencil title's menu, and the AutoConnect flyout offers them. The Search for shapes and Quick Shapes parity rows are done. Native light/dark, compact/wide, picker/filter and placement checks accompany the implementation.
 
+Help > About DiaCraft opens the same version and licence panel as File > About. Its GitHub link opens the project repository.
+
 ## Revision history
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-11 | minor | Add Help > About and the link to the project repository |
 | 2026-12-07 | minor | The Save As paragraph says that on Windows the name keeps the whole extension of the kind chosen after a switch (the `rfd` fork sets it again on the dialog's change of kind), and that a name typed with an extension of the person's own gets the chosen kind's extension from the dialog itself after a switch (`notes.txt` becomes `notes.vsdx`), and names the macOS known issue of the format list opened with an accessibility tool |
 | 2026-12-07 | minor | Opening a draw.io diagram: Save offers the draw.io type first (`<stem>.drawio`, or the picture the diagram came in), not `<stem>.diacraft` |
 | 2026-12-07 | minor | A file saved or exported as a diagram inside a picture gets the whole `.drawio.svg` or `.drawio.png` name (the `rfd` fork; the macOS panel can still show only the last part while one chooses, so a line under its format list says "Saved as .drawio.svg" or "Saved as .drawio.png"), and a Save As name that ends in `.svg` or `.png` alone is saved as that diagram picture |

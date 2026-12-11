@@ -7,6 +7,8 @@ site: no
 ---
 When a topic does not answer your question, there are three places to look, in this order.
 
+To see which version you are running, choose **Help** > [About DiaCraft](ctl:DiaCraftAbout). The About panel shows the version and build, and its **GitHub** link opens the project repository.
+
 ## Search the help {#search}
 
 Search the help for the words you would use: the keywords of a topic hold the words people try, not only the words the topic itself uses. See [Use help](topic:use-help) for how search and links work.

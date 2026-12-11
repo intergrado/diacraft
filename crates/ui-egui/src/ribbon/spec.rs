@@ -2007,6 +2007,7 @@ static HELP: Tab = Tab {
         i(Base::Help),
         &[
             Slot::Big(c("Help", i(Base::Help)).g("Help")),
+            Slot::Big(c("DiaCraftAbout", i(Base::Help)).g("About DiaCraft").cmd("app.about")),
             Slot::Stack(&[
                 c("ContactUs", i(Base::Bubble)).g("Contact Support"),
                 c("OfficeFeedbackHelpTab", i(Base::Bubble)).g("Feedback"),

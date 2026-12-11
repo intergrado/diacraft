@@ -55,6 +55,8 @@ pub const MIT_URL: &str = "https://opensource.org/license/mit";
 /// The page of the Apache License 2.0, where its name links to.
 pub const APACHE_URL: &str = "https://www.apache.org/licenses/LICENSE-2.0";
 
+const PROJECT_URL: &str = "https://github.com/intergrado/diacraft";
+
 /// What the link to the third-party licences says when the pointer rests on it.
 pub const LICENSES_HINT: &str = if cfg!(target_arch = "wasm32") {
     "THIRD-PARTY-LICENSES-WEB.txt: the libraries the web version of DiaCraft is built from and the licences they are under"
@@ -438,9 +440,19 @@ impl DiacraftApp {
             rects.push(("splash.licence", licence.response.rect));
             // The third-party licences: a link under the licence line that runs `app.licenses` (`licenses.rs`).
             ui.add_space(GROUP_GAPS[2] * k);
-            let third = link(ui, "Third-party licences", LICENSES_HINT, font(LINE_SIZE), t.splash_link);
-            rects.push(("splash.link.licenses", third.0));
-            *licenses = third.1;
+            ui.horizontal(|ui| {
+                let third = link(ui, "Third-party licences", LICENSES_HINT, font(LINE_SIZE), t.splash_link);
+                rects.push(("splash.link.licenses", third.0));
+                *licenses = third.1;
+                if about {
+                    ui.add_space(12.0 * k);
+                    let project = link(ui, "GitHub", PROJECT_URL, font(LINE_SIZE), t.splash_link);
+                    rects.push(("splash.link.project", project.0));
+                    if project.1 {
+                        *opened = Some(PROJECT_URL);
+                    }
+                }
+            });
         });
         if about {
             // The notice, About's alone: wrapped in its own zone, the clear corner over the picture's title, at the size that holds it whole in that zone.
