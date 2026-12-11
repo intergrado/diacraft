@@ -13,6 +13,7 @@ names the builds that carry it. Both builds run the same window (`crates/ui-egui
 
 | Path | Author | Source (URL, version) | Licence | Use |
 |---|---|---|---|---|
+| `i18n/ui/de/ribbon.tsv` | Original AI-assisted translation for DiaCraft | [DiaCraft source](https://github.com/intergrado/diacraft), 2026-12-11 | MIT OR Apache-2.0, to the extent rights apply | German ribbon labels |
 | `crates/engine/src/line_styles/designs.rs` | Original AI-assisted artwork for DiaCraft | [Reed Spear, R1 C1](docs/design/decorative-sets/0.2.6/connector-styles/markers-01.png), 2026-11-28 | MIT OR Apache-2.0, to the extent rights apply | Connector line end rebuilt in Rust (`END_DESIGNS`, `reed-spear`) |
 | `crates/engine/src/line_styles/designs.rs` | Original AI-assisted artwork for DiaCraft | [Silt Delta, R1 C2](docs/design/decorative-sets/0.2.6/connector-styles/markers-01.png), 2026-11-28 | MIT OR Apache-2.0, to the extent rights apply | Connector line end rebuilt in Rust (`END_DESIGNS`, `silt-delta`) |
 | `crates/engine/src/line_styles/designs.rs` | Original AI-assisted artwork for DiaCraft | [Gull Fork, R1 C3](docs/design/decorative-sets/0.2.6/connector-styles/markers-01.png), 2026-11-28 | MIT OR Apache-2.0, to the extent rights apply | Connector line end rebuilt in Rust (`END_DESIGNS`, `gull-fork`) |

@@ -51,6 +51,7 @@ diacraft-vsdx = { path = "crates/vsdx" }
 # intergrado organisation (the owner's ruling of 2026-11-29; `xtask/tests/it/workspace.rs` holds the lock and the manifests to it). No craft-update: it forces
 # another app's id.
 craft-atomic = { git = "https://github.com/intergrado/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
+craft-i18n = { git = "https://github.com/intergrado/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
 craft-pdf = { git = "https://github.com/intergrado/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
 craft-print = { git = "https://github.com/intergrado/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a" }
 craft-window = { git = "https://github.com/intergrado/craft-libs", rev = "de690f250338bb4f191f44154b505d21e166898a", features = ["ui"] }

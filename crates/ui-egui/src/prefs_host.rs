@@ -8,7 +8,7 @@
 //!
 //! **Room for the other designs' keys.** [`WindowPrefs`] holds the engine's sections (`[proofing]`, `[autocorrect]`, `[language]`: the command line and the MCP server read the
 //! same ones) and the window's own, which are fields of [`InterfacePrefs`] (`[interface]`) and of sections beside it: CPDOUBLE's minimum distance is one
-//! (`connection_min_gap`), the Shapes window's tips another (`shapes_window_tips`), the number of recent drawings a third (`recent_count`), whether the start shows Home a fourth (`new_screen_on_launch`), and the parts the status bar shows a table of them (`[interface.status_bar]`, `status_menu.rs`). The display language and region and the other tip and search settings (`screentip_style`, `other_tips`,
+//! (`connection_min_gap`), the Shapes window's tips another (`shapes_window_tips`), the number of recent drawings a third (`recent_count`), whether the start shows Home a fourth (`new_screen_on_launch`), and the parts the status bar shows a table of them (`[interface.status_bar]`, `status_menu.rs`). The ribbon reads `display_language`. The region and other tip and search settings (`screentip_style`, `other_tips`,
 //! `tip_keys`, `collapse_search`, `recent_search`, `last_seen_version`) each add their fields there, with `#[serde(default)]` and a default, and change nothing in the
 //! store. A key a build does not know stays in the file.
 
@@ -38,6 +38,8 @@ pub struct WindowPrefs {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct InterfacePrefs {
+    /// Interface locale, or "auto" to use the system language. English by default. This is separate from the drawing's text language.
+    pub display_language: String,
     /// The least distance between the points a doubling of connection points makes, in paper inches, from [`MIN_MIN_GAP`] to [`MAX_MIN_GAP`] (File, Options, Advanced;  `window.connectionMinGap`).
     /// A file that has none reads the default, 3 mm.
     pub connection_min_gap: f64,
@@ -58,6 +60,7 @@ pub struct InterfacePrefs {
 impl Default for InterfacePrefs {
     fn default() -> InterfacePrefs {
         InterfacePrefs {
+            display_language: "en".to_owned(),
             connection_min_gap: DEFAULT_MIN_GAP,
             shapes_window_tips: true,
             recent_count: crate::recent_menu::DEFAULT_RECENT_COUNT,

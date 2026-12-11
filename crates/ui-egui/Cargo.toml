@@ -37,6 +37,8 @@ diacraft-units = { workspace = true }
 kurbo = { workspace = true }
 # Write the screenshot file atomically.
 craft-atomic = { workspace = true }
+# Localized interface labels and system locale matching.
+craft-i18n = { workspace = true }
 # No `default_fonts` feature: it registers an icon font with the Windows and Apple logos and embeds its bytes
 # whatever the app installs. The two text typefaces are taken from `epaint_default_fonts` instead (src/fonts.rs).
 egui = { workspace = true }

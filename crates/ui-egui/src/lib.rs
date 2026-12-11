@@ -68,6 +68,7 @@ mod launch;
 pub mod layers_dialog;
 pub mod licenses;
 mod link_open;
+mod localization;
 mod measure;
 pub mod new_page;
 pub mod notice;

@@ -160,7 +160,7 @@ cmd:shape.set_end	locked-shapes#ends	an end typed in Size & Position, which leav
 cmd:shape.set_length	locked-shapes#ends	a length typed in Size & Position, which leaves a locked end
 cmd:window.hyperlinks	add-hyperlinks	Link, Ctrl+K or the shape's Hyperlink... row, for one shape or more
 cmd:window.newComment	shape-menu-and-data#menu	New Comment, the shape's Add Comment row or the page's short menu
-cmd:window.ribbon	the-ribbon#fold	Collapse the Ribbon
+cmd:window.ribbon	the-ribbon#fold	Collapse or expand the Ribbon
 cmd:window.options	the-ribbon#customize	Customize the Ribbon...
 cmd:window.editText	shape-menu-and-data#menu	the shape's or a connector's Edit Text row
 ribbon:ConnectorsGallery	connectors-and-line-jumps	the Connectors menu

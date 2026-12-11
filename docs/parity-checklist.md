@@ -1324,6 +1324,8 @@ The Data bar graphic and Text callout graphic rows include the field-bound gauge
 | Review | Horizontal in vertical text | P2 | M |
 | Review | Reconvert East Asian text | P2 | M |
 
+The [starter German UI translation](localization-parity.md) is a display-language setting read from the profile. It does not add the Review language preferences UI, change the language of shape text or translate document text, so those rows keep their scores.
+
 ### Backstage: Open, save and close
 
 | Area | Feature | Priority | Status |
@@ -1510,6 +1512,7 @@ The Data bar graphic and Text callout graphic rows include the field-bound gauge
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-11 | minor | The Review language rows distinguish the display-language setting from language and proofing controls; no score changes |
 | 2026-12-07 | minor | Last reviewed on 2026-12-06, the day of the last score move; no score changes |
 | 2026-12-06 | minor | Connector to connector stays P; the window takes a line the Line tool drew as a target of a place too; no score changes |
 | 2026-12-06 | minor | Connector to connector moves from M to P (an end let go on another connector's line glues to a connection point added there, in the engine, the commands, the window and the `.diacraft`, VSDX, `.drawio` and `.odg` files; the reference's own gesture waits for census), so the headline breadth is 47% weighted (P0 99%, P1 60%, P2 20%; measured: `cargo xtask parity`) |
