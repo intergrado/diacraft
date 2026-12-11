@@ -1,6 +1,6 @@
 # Parity checklist
 
-> **Last reviewed:** 2026-12-06
+> **Last reviewed:** 2026-12-11
 
 The target is the reference app's desktop edition. The reference app was never taken apart: what it does comes from public documentation and public sample files, and the files DiaCraft writes are being tested by opening them in it, in LibreOffice Draw and in draw.io. This is the backlog: one row for each row of the feature inventories in `/` (`inventory-*.md`), with the inventory's area, feature name and priority, scored by what the code does on the date above. Feature rows are scored D (done), P (partial) or M (missing), and weighted P0, P1 or P2. The summary comes from `cargo xtask parity`: D counts 1, P counts a half, M counts 0, and a P0 weighs 3, a P1 2 and a P2 1.
 
@@ -22,9 +22,9 @@ The first additional stencil batch (2026-11-12) moved the Gane-Sarson notation r
 
 The accepted stencil presentation is a compact chooser, fixed square icon cards and name-only tooltips. The More Shapes and search checks cover all 41 original Embellishments. Its filter covers only the current stencil, and Enter in the box (or its magnifier) searches every stencil, which is what the Search for shapes row scores: that row and Quick Shapes are D, and Shape search options is P.
 
-**Scheduled next** (owner, 2026-11-25), after the 0.3 items, in the order the owner listed them ([roadmap](roadmap.md#current-focus)). All four are designed and under way (the roadmap's Current focus says what each has built), and each row keeps its score until the work that closes it lands:
+**Scheduled next** (owner, 2026-11-25), after the 0.3 items, in the order the owner listed them ([roadmap](roadmap.md#current-focus)). All four are designed and under way (the roadmap's Current focus says what each has built):
 
-1. Connectors that route around shapes, and are routed again when a shape moves: under Connectors: Routing, Automatic reroute on moving shapes (P0, P, the one open P0 item) and Route around placeable shapes (P1, M). Text on a connector covers four native Text Block cases on straight and bent routes. Target moves, undo, redo and native reopen exercise position and directed angle. Pointer-event tests also drag the visible native label at its original size on both routes. In the align-and-return command replay, the free route recovers its centred bend and the hand-edited route recovers its displaced leg.
+1. Connectors that route around shapes, and are routed again when a shape moves: under Connectors: Routing, Automatic reroute on moving shapes (P0, P, the one open P0 item) and Route around placeable shapes (P1, P). The editor can now detour around unrelated placeable shapes when it routes top-level right-angle connectors, but import-time routing does not use the detour. Dropping or moving only the obstacle still does not trigger a reroute. Text on a connector covers four native Text Block cases on straight and bent routes. Target moves, undo, redo and native reopen exercise position and directed angle. Pointer-event tests also drag the visible native label at its original size on both routes. In the align-and-return command replay, the free route recovers its centred bend and the hand-edited route recovers its displaced leg.
 2. The ShapeSheet window, with a command that sets any cell: the rows under ShapeSheet: Opening a sheet, Reading a sheet and Editing formulas (built the window's reading, its editing and its rows and sections, and they scored the rows they cover; Insert Function, Insert Cell Name, AutoComplete and reference by click stay M; built the commands that write rows and sections).
 3. The Common diagram formats row tracks opening draw.io files and their compressed form, and saving and exporting them, as files and inside SVG and PNG images, including upright connector labels and explicit rotation on plain and shaped child labels. Each page of such a file takes its measurement units from DiaCraft's own attribute, else from its paper size. The feature inventories have no row for this import. A freshly imported connector's own label keeps its explicit placement relative to the route through a target move and a `.diacraft` reopen. The OpenDocument Graphics row covers a separate import rule. An untransformed page-level ODG connector label defaults to a rightward horizontal baseline through a target move and ODG reopen. On ODG export, one-sided padding keeps an upright label editable on a symmetric bend. Draw retained its +6.00 mm horizontal offset as the target moved. The synthetic ODG return test keeps the hand-edited middle leg and checks both the editable endpoint and rendered arrow tip against the moved target’s glue point. The same-format save tests check the unedited RGB-bearing ODG byte-for-byte, reopen its exact expression after editing another label, and check the source and destination bytes after rejecting a destructive edit. Kani checked row membership for one recorded shape and one unrecorded shape over every optional section and row index. Blink also confirmed both original ODG copies retained the line and fill expressions on reopen, with an external stroke edit taking precedence only on its own cell. [`file-format-parity.md`](file-format-parity.md)
 4. DiaCraft's own UML, BPMN, C4, network and database stencils, drawn by the project with no copied art: they give shapes to the rows under Diagram kinds: UML, Networks and cloud and Database diagrams and to the BPMN rows under Diagram kinds: Flowcharts. Nineteen of those rows are partial since the network, UML, BPMN and database stencils were built (UMLCLASS, UMLSEQ, BPMN and ERD: the two network templates, nine UML rows, four BPMN rows and four database rows), beside the Gane-Sarson row, which was P before; a stencil alone makes none of those rows done, and no row names C4.
@@ -35,14 +35,14 @@ The accepted stencil presentation is a compact chooser, fixed square icon cards 
 | Priority | Features | Done | Partial | Missing | Parity |
 |---|---|---|---|---|---|
 | P0 | 56 | 55 | 1 | 0 | 99% |
-| P1 | 296 | 131 | 92 | 73 | 60% |
+| P1 | 296 | 131 | 93 | 72 | 60% |
 | P2 | 626 | 65 | 118 | 443 | 20% |
 
 | Area | Parity |
 |---|---|
 | Document | 71% |
 | Shapes | 69% |
-| Connectors | 60% |
+| Connectors | 62% |
 | ShapeSheet | 53% |
 | Styling | 68% |
 | Diagram kinds | 38% |
@@ -440,7 +440,7 @@ The partial grade for Container heading position includes the two OpenDocument h
 | Connectors | Default connector type for a page | P1 | D |
 | Connectors | Routing style per page and connector | P1 | P |
 | Connectors | Automatic reroute on moving shapes | P0 | P |
-| Connectors | Route around placeable shapes | P1 | M |
+| Connectors | Route around placeable shapes | P1 | P |
 | Connectors | Reset Connector | P1 | D |
 | Connectors | Edit a connector path by hand | P0 | D |
 | Connectors | Reverse Ends | P1 | D |
@@ -1510,6 +1510,7 @@ The Data bar graphic and Text callout graphic rows include the field-bound gauge
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-11 | minor | Route around placeable shapes moves from M to P for top-level right-angle routing in the editor; Automatic reroute on moving shapes stays P because obstacle-only edits do not trigger it |
 | 2026-12-07 | minor | Last reviewed on 2026-12-06, the day of the last score move; no score changes |
 | 2026-12-06 | minor | Connector to connector stays P; the window takes a line the Line tool drew as a target of a place too; no score changes |
 | 2026-12-06 | minor | Connector to connector moves from M to P (an end let go on another connector's line glues to a connection point added there, in the engine, the commands, the window and the `.diacraft`, VSDX, `.drawio` and `.odg` files; the reference's own gesture waits for census), so the headline breadth is 47% weighted (P0 99%, P1 60%, P2 20%; measured: `cargo xtask parity`) |

@@ -10,7 +10,7 @@ use super::{assert_same, plenty};
 use crate::draw::route_scene::{Caps, LegsState, MAX_SCENE_LINES, MAX_SCENE_ROUTE_ROWS, MAX_SCENE_ROWS_EACH, MAX_SCENE_SHAPES, Scene};
 
 fn small(shapes: usize, route_rows: usize, rows_each: usize, connect_rows: usize) -> Caps {
-    Caps { shapes, lines: MAX_SCENE_LINES, route_rows, rows_each, connect_rows }
+    Caps { shapes, lines: MAX_SCENE_LINES, route_rows, rows_each, connect_rows, ..Caps::default() }
 }
 
 /// The same line with another `ID`, holding the very sheet (rows and all) of the first: how the model holds copies, so that 100 routes of 4,000 rows are one.
@@ -23,6 +23,20 @@ fn copy_of(doc: &Document, id: u32, new: u32) -> Arc<Shape> {
 fn long_route(id: u32, y: f64, rows: usize) -> diacraft_testkit::build::ShapeBuilder {
     let points: Vec<(f64, f64)> = (0..rows).map(|k| (k as f64 * 0.001, y)).collect();
     ours(line(id, &points))
+}
+
+#[test]
+fn an_obstacle_scene_skips_wire_rows_without_hiding_shapes_after_wires() {
+    let doc = page(vec![long_route(1, 0.5, 4000), long_route(2, 1.5, 4000), placeable(3, (5.0, 0.0, 1.0, 1.0))], Vec::new());
+    let caps = Caps { read_wires: false, shapes: 1, lines: 2, ..Caps::default() };
+    let mut scene = Scene::with_caps(1, caps);
+    for _ in 0..2 {
+        scene.put_right(&doc, 1, &mut plenty());
+        assert!(scene.obstacles().get(3).is_some());
+        assert_eq!(scene.reads().route_rows, 0);
+        assert_eq!(scene.wires().len(), 0);
+        assert!(scene.take_notice().is_none(), "leaving out wires is intentional");
+    }
 }
 
 /// A shape past the cap is no obstacle, in page order; the cut is said once, again after it was put right and arose again, and the scene is the one read whole at every edit.

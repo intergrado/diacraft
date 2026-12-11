@@ -167,7 +167,7 @@ impl Scene {
             added: Vec::new(),
             reports: Vec::new(),
             bulk: Bulk { on: fresh, obstacles: Vec::new(), wires: Vec::new() },
-            budgets: Budgets { shapes: caps.shapes, lines: caps.lines, rows: caps.route_rows, rows_cut: false },
+            budgets: Budgets { shapes: caps.shapes, lines: if caps.read_wires { caps.lines } else { 0 }, rows: caps.route_rows, rows_cut: false },
             cut: Cut::default(),
             collided: false,
         };
@@ -339,7 +339,7 @@ impl Scene {
             Class::OneD => {
                 if matches!(top.body, Body::Skipped(_)) {
                     if pass.budgets.lines == 0 {
-                        pass.cut.lines = true;
+                        pass.cut.lines |= self.caps.read_wires;
                         true
                     } else {
                         false
@@ -486,7 +486,7 @@ impl Scene {
     }
 
     fn skip_one_d(&mut self, id: u32, mark: Mark<Shape>, pass: &mut Pass<'_>, work: &mut Work) -> Result<(), Stop> {
-        pass.cut.lines = true;
+        pass.cut.lines |= self.caps.read_wires;
         self.skipped(id, mark, Class::OneD, work)
     }
 

@@ -99,6 +99,20 @@ fn assert_clear(d: &Document, a: u32, p: u32, b: u32, q: u32, c: u32, what: &str
 }
 
 #[test]
+fn a_new_right_angle_connector_avoids_an_unrelated_placeable_shape() {
+    let mut s = blank_session();
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 4.0);
+    let obstacle = drop_shape(&mut s, "legacy.rectangle", 6.0, 4.0);
+    run(&mut s, "shape.set_behavior", json!({"ids": [obstacle], "placement": "route_around"}));
+    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
+    let drawing = doc(&s);
+    let points = route(drawing, c);
+    assert_clear(drawing, a, 3, b, 1, c, "new connector");
+    assert!(enters(&points, &corners_of(drawing, obstacle)).is_none(), "route crosses the unrelated shape: {points:?}");
+}
+
+#[test]
 fn a_flipped_target_is_gone_round_and_not_through() {
     // A's right point (3.75, 4) to B's left point (8.25, 4); a flip carries B's left point to B's right side, (9.75, 4), facing right.
     let (mut s, a, b, c) = joined((3.0, 4.0), (9.0, 4.0), 3, 1);

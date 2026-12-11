@@ -28,7 +28,7 @@ use diacraft_doc::{
 };
 
 use super::read::{GluedPoints, Pose, Reader};
-use super::reroute::MAX_CROSSING_POINT_ROWS;
+use super::reroute::{MAX_CROSSING_POINT_ROWS, ToRoute};
 use super::route::{Dir, P};
 use super::route_clear;
 use super::rows;
@@ -898,15 +898,16 @@ pub(crate) struct Planned {
 /// the cell) is an error for a connector of ours, which the edit that caused it takes back, and leaves a connector of a file alone (`None`), whose saved cells are not
 /// ours to refuse an edit for. A connector of ours that holds `ConFixedCode` 3 is taken back to 0 (a route made again is no longer as a hand edit left it)
 /// unless `keep_setting`: the route was made because a leg crossed a shape it is glued to, which is what 3 as a setting, on crossover, says to do.
-pub(crate) fn plan_route(
+pub(super) fn plan_route(
     reader: &Reader<'_>,
     page: u32,
-    id: u32,
+    next: &ToRoute,
     at: &ShapeRef,
-    keep_setting: bool,
     index: &mut super::reroute::EndIndex,
     located: &super::scan::Located,
+    detours: Option<&mut super::settle::ObstacleRouting<'_>>,
 ) -> Result<Option<Planned>, Problem> {
+    let id = next.id;
     let sheet = SheetRef::Shape(at.clone());
     if ["BeginX", "BeginY", "EndX", "EndY", "PinX", "Width", "Angle"].iter().any(|name| has_error(reader, &sheet, name)) {
         return if reader.is_routed(&sheet) { Err(Problem::failed(format!("the ends of connector {id} could not be worked out"))) } else { Ok(None) };
@@ -915,13 +916,24 @@ pub(crate) fn plan_route(
     let (begin, end) =
         ((reader.number(&sheet, "BeginX"), reader.number(&sheet, "BeginY")), (reader.number(&sheet, "EndX"), reader.number(&sheet, "EndY")));
     let style = style::path_style(reader, page, &sheet);
+    let ours = reader.is_routed(&sheet);
     // A right-angle route, and the polygon a curve is drawn through, leave each end the way its point faces and go round the shapes the ends are
     // glued to (rule 7); a straight one is the two ends joined.
     let points = match style {
         PathStyle::Straight | PathStyle::CentreToCentre => vec![begin, end],
         PathStyle::RightAngle | PathStyle::Curved => {
             let (from, to) = index.end_facts(reader, located, at, id, begin, end);
-            route_clear::route_clear(begin, from.dir, end, to.dir, from.quad.as_ref(), to.quad.as_ref())
+            let points = route_clear::route_clear(begin, from.dir, end, to.dir, from.quad.as_ref(), to.quad.as_ref());
+            if style == PathStyle::RightAngle
+                && ours
+                && at.path.len() == 1
+                && let Some(detours) = detours
+                && let Some(points) = detours.try_route(reader.doc(), page, &points, [&from, &to], index.targets(id))
+            {
+                points
+            } else {
+                points
+            }
         }
     };
     let local: Vec<P> = points.iter().map(|p| pose.down(*p)).collect();
@@ -929,9 +941,8 @@ pub(crate) fn plan_route(
         return Ok(None);
     }
     let segs = if style == PathStyle::Curved { rows::curve(&local) } else { rows::polyline(&local) };
-    let ours = reader.is_routed(&sheet);
     // A connector of ours that a command routes again is no longer as a hand edit left it.
-    let hand_edited = ours && !keep_setting && (reader.number(&sheet, "ConFixedCode") - super::hand::HAND_EDITED).abs() < 0.5;
+    let hand_edited = ours && !next.check && (reader.number(&sheet, "ConFixedCode") - super::hand::HAND_EDITED).abs() < 0.5;
     let routable = super::routable::lack_when_routed(reader, &sheet).map(|lack| (sheet.clone(), lack));
     Ok(Some(Planned {
         id,

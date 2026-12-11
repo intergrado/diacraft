@@ -105,6 +105,7 @@ pub mod move_lock;
 pub(crate) mod names;
 mod nested;
 mod obstacle;
+mod obstacle_detour;
 mod odg_glue;
 mod page_fit;
 pub(crate) mod page_index;

@@ -8,7 +8,7 @@ use serde_json::json;
 use super::build::{placeable, row_of_boxes};
 use super::{assert_same, plenty};
 use crate::Session;
-use crate::draw::route_scene::{InUse, KeptScenes, Reads, Scene, with_scene};
+use crate::draw::route_scene::{InUse, KeptScenes, Reads, Scene, with_obstacle_scene, with_scene};
 
 fn put_right(doc: &diacraft_doc::Document, page: u32) -> crate::draw::route_scene::Changed {
     with_scene(page, |scene| scene.put_right(doc, page, &mut plenty()))
@@ -187,6 +187,22 @@ fn a_scene_a_panic_left_is_not_trusted() {
     assert_eq!(reads_of(1), Reads::default(), "the scene a panic left is gone: the next call has a scene that read nothing");
     put_right(&doc, 1);
     assert_eq!(reads_of(1).whole, 1, "and the scenes work again");
+}
+
+#[test]
+fn sync_does_not_read_an_obstacle_scene_that_routing_never_used() {
+    let doc = super::build::page(row_of_boxes(1, 6), Vec::new());
+    let kept = KeptScenes::default();
+    let _in_use = InUse::enter(&kept);
+    // A round with no eligible connector visits the cache but does not refresh its scene.
+    with_obstacle_scene(1, |_| {});
+    kept.sync(&doc);
+    assert_eq!(kept.len(), 0, "sync must not read a page that never needed obstacles");
+    assert_eq!(kept.held_bytes(), 0);
+
+    let changed = with_obstacle_scene(1, |scene| scene.put_right(&doc, 1, &mut plenty()));
+    assert_eq!(changed.obstacles.len(), 6);
+    assert_eq!(kept.len(), 1, "an initialized obstacle scene is still cached");
 }
 
 /// The scenes of a session are kept within a number of bytes: past it the page used longest ago is let go, and the scene in use never is.

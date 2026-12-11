@@ -37,6 +37,15 @@ fn level_pair() -> (diacraft_engine::Session, u32, u32, u32) {
     (s, a, b, c)
 }
 
+/// A level pair with an unrelated placeable rectangle above the initial route. Its box is
+/// (5.25, 4.75) to (6.75, 5.75): a Z with its middle at x = 6 will cross it when B moves up.
+fn pair_with_obstacle() -> (diacraft_engine::Session, u32, u32) {
+    let (mut s, _, b, c) = level_pair();
+    let obstacle = drop_shape(&mut s, "legacy.rectangle", 6.0, 5.25);
+    run(&mut s, "shape.set_behavior", json!({"ids": [obstacle], "placement": "route_around"}));
+    (s, b, c)
+}
+
 fn mode(d: &Document, id: u32) -> Option<Reroute> {
     connector_reroute(d, 1, id)
 }
@@ -220,6 +229,55 @@ fn a_connector_set_freely_is_routed_again_by_any_move_as_before() {
     assert_eq!(route(doc(&s), c).len(), 6);
     run(&mut s, "shape.move", json!({"ids": [b], "dx": 1.0, "dy": 0.0}));
     assert_route(&route(doc(&s), c), &[(3.75, 4.0), (9.25, 4.0)]);
+}
+
+#[test]
+fn moving_a_glued_end_routes_around_an_unrelated_placeable_shape_in_one_undo_step() {
+    let (mut s, b, c) = pair_with_obstacle();
+    let before = quiet(&s);
+    assert_route(&route(doc(&s), c), &[(3.75, 4.0), (8.25, 4.0)]);
+
+    run(&mut s, "shape.move", json!({"ids": [b], "dx": 0.0, "dy": 2.0}));
+    let points = route(doc(&s), c);
+    assert!(near_point(points[0], (3.75, 4.0)), "{points:?}");
+    assert!(near_point(*points.last().unwrap(), (8.25, 6.0)), "{points:?}");
+    for pair in points.windows(2) {
+        let [(ax, ay), (bx, by)] = pair else { continue };
+        let level = near(*ay, *by);
+        let upright = near(*ax, *bx);
+        assert!(level ^ upright, "a leg must be axis-aligned and have length: {pair:?} in {points:?}");
+        let enters = if level {
+            *ay > 4.75 && *ay < 5.75 && ax.max(*bx) > 5.25 && ax.min(*bx) < 6.75
+        } else {
+            *ax > 5.25 && *ax < 6.75 && ay.max(*by) > 4.75 && ay.min(*by) < 5.75
+        };
+        assert!(!enters, "route leg {pair:?} enters the unrelated obstacle: {points:?}");
+    }
+    assert_eq!(quiet(&s).undo_steps, before.undo_steps + 1);
+
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(quiet(&s).document, before.document);
+    run(&mut s, "edit.redo", json!({}));
+    assert_route(&route(doc(&s), c), &points);
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+#[test]
+fn a_fixed_hand_route_and_a_straight_route_can_still_cross_an_unrelated_obstacle() {
+    let (mut s, b, c) = pair_with_obstacle();
+    run(&mut s, "connector.edit_path", json!({"id": c, "leg": 0, "to": 5.25}));
+    run(&mut s, "connector.reroute", json!({"ids": [c], "mode": "never"}));
+    let mut fixed = route(doc(&s), c);
+    assert_route(&fixed, &[(3.75, 4.0), (4.0, 4.0), (4.0, 5.25), (8.0, 5.25), (8.0, 4.0), (8.25, 4.0)]);
+    run(&mut s, "shape.move", json!({"ids": [b], "dx": 1.0, "dy": 0.0}));
+    *fixed.last_mut().unwrap() = (9.25, 4.0);
+    assert_route(&route(doc(&s), c), &fixed);
+    assert_eq!(mode(doc(&s), c), Some(Reroute::Never));
+
+    let (mut s, b, c) = pair_with_obstacle();
+    run(&mut s, "connector.style", json!({"ids": [c], "style": "straight"}));
+    run(&mut s, "shape.move", json!({"ids": [b], "dx": 0.0, "dy": 2.0}));
+    assert_route(&route(doc(&s), c), &[(3.75, 4.0), (8.25, 6.0)]);
 }
 
 #[test]

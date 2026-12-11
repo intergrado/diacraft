@@ -203,6 +203,11 @@ pub(crate) struct EndIndex {
 }
 
 impl EndIndex {
+    /// The shapes connector `id` is glued to, begin then end.
+    pub(super) fn targets(&self, id: u32) -> [Option<u32>; 2] {
+        self.ends.get(&id).copied().unwrap_or_default().map(|end| end.map(|glued| glued.to))
+    }
+
     /// The glue of connectors `ids` of page `page`, and the shapes it names looked up in `located` (one walk of the page for those not looked up yet).
     pub(crate) fn new(doc: &Document, page: u32, ids: &HashSet<u32>, located: &mut Located) -> Result<EndIndex, Problem> {
         let mut ends: HashMap<u32, [Option<Glued>; 2]> = HashMap::new();

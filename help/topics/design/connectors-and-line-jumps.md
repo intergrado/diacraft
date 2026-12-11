@@ -14,6 +14,10 @@ Choose [Right-Angle](ctl:ConnectorRightAngle), [Straight Lines](ctl:ConnectorStr
 - With connectors selected, the style changes those connectors.
 - With no connector selected, it becomes the page's style for new connectors. The menu marks the page's style.
 
+## Route around shapes {#obstacles}
+
+When DiaCraft routes one of its right-angle connectors directly on the page, not inside a group, it tries to go around other shapes marked as obstacles. The ends stay where they are glued. Moving only an obstacle does not change an existing route. To have DiaCraft try again, select the connector and choose **Reset Connector**; this replaces manually drawn bends too.
+
 ## Show line jumps {#jumps}
 
 Where two connectors cross, one of them can jump over the other with a small arc, so that you can see they are not joined.

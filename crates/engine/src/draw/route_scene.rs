@@ -2,7 +2,8 @@
 //!
 //! **What it is.** For one page, what the router needs and the cells would otherwise be read for at every edit: each shape a route may go round, as the router's
 //! [`Obstacles`], and the legs of the page's connectors, as its [`Wires`], with the glue of their ends, their setting and their style; and the page's routing cells.
-//! Nothing here routes. [`Scene::put_right`] makes the scene the drawing's, [`Scene::obstacles`] and [`Scene::wires`] are what a search is given, [`Scene::set_legs`] lets a
+//! Nothing here routes. [`Scene::put_right`] makes the scene the drawing's. The engine's first detour search consumes [`Scene::obstacles`]; [`Scene::wires`] is for wire spacing.
+//! [`Scene::set_legs`] lets a
 //! route made in an edit be a wire to the next, and [`Scene::settings`] gives the router the page's clearances and spacings, its costs in drawing units and the one paper
 //! inch its first area reaches past the ends (`diacraft_route::Settings::margin`).
 //!
@@ -45,10 +46,7 @@
 //! **What it holds** is counted by [`Scene::held_bytes`] (the counts of what it keeps at the prices of `route_scene/price.rs`, pinned by tests and measured by an ignored one), and
 //! is charged to the session's hold on the process's ledger (`kept.rs`).
 
-#![allow(
-    dead_code,
-    reason = "used by the routing of connectors and by the trigger that routes again, which are not built yet: until then the scene is kept and counted by the session and read by its tests"
-)]
+#![allow(dead_code, reason = "the first detour uses the obstacles; wire spacing and the obstacle-only reroute trigger are not built yet")]
 
 mod kept;
 mod price;
@@ -66,8 +64,9 @@ use super::obstacle::ObstacleFacts;
 use super::reroute::Reroute;
 use super::style::PathStyle;
 
-#[allow(unused_imports, reason = "with_scene is the call the routing of connectors and its trigger make; until then the tests make it")]
-pub(crate) use kept::{InUse, KeptScenes, with_scene};
+#[cfg(test)]
+pub(crate) use kept::with_scene;
+pub(crate) use kept::{InUse, KeptScenes, with_obstacle_scene};
 
 /// The most two-dimensional top-level shapes and group members the scene reads as obstacle candidates, in page order (the snap index's `MAX_INDEXED`). A shape past it is no
 /// obstacle, and the first edit that meets the cut says so once.
@@ -86,6 +85,8 @@ pub const MAX_SCENE_CONNECT_ROWS: usize = 400_000;
 /// What a scene reads at most (the numbers above; a test gives smaller ones to see each cap met).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Caps {
+    /// False for a scene that only supplies obstacles.
+    pub read_wires: bool,
     pub shapes: usize,
     pub lines: usize,
     pub route_rows: usize,
@@ -96,6 +97,7 @@ pub(crate) struct Caps {
 impl Default for Caps {
     fn default() -> Caps {
         Caps {
+            read_wires: true,
             shapes: MAX_SCENE_SHAPES,
             lines: MAX_SCENE_LINES,
             route_rows: MAX_SCENE_ROUTE_ROWS,

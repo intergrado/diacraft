@@ -166,6 +166,7 @@ cmd:window.editText	shape-menu-and-data#menu	the shape's or a connector's Edit T
 ribbon:ConnectorsGallery	connectors-and-line-jumps	the Connectors menu
 ribbon:ConnectorShowLineJumps	connectors-and-line-jumps#jumps	Show Line Jumps
 cmd:connector.line_jumps	connectors-and-line-jumps#jumps	the page's line jumps
+cmd:connector.reset	connectors-and-line-jumps#obstacles	Reset Connector and route around shapes
 ribbon:HyperlinkInsert	add-hyperlinks	
 cmd:hyperlink.add	add-hyperlinks#several	
 cmd:hyperlink.set	add-hyperlinks#one	

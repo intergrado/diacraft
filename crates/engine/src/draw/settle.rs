@@ -4,17 +4,20 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use diacraft_calc::{Budget, Changes, PageNames, PartNames};
 use diacraft_doc::{CellAddr, Document, Lookup, Owner, Resolver, SectionKey, ShapeRef, SheetRef, Value};
+use diacraft_route::Work;
 
 use crate::calc_index::{changes_between, commit_changed};
 
 use super::connector_glue;
-use super::connectors::{Planned, Routed, plan_route, plan_squared, write_planned};
+use super::connectors::{EndFacts, Planned, Routed, plan_route, plan_squared, write_planned};
 use super::glue;
 use super::jumps;
 use super::label;
 use super::read::Reader;
 use super::refit::{Left, MAX_LEFT_LISTED};
 use super::reroute::{EndIndex, Fate, connectors_to_route};
+use super::route::P;
+use super::route_scene::{Scene, with_obstacle_scene};
 use super::scan::Located;
 use super::shapes::subtree_ids;
 use super::sheet::{changed_pages, comparison_base, moves_shape};
@@ -341,7 +344,12 @@ fn grant(left: usize, want: usize) -> (usize, usize) {
 thread_local! {
     /// How many calls that settle an edit are running one inside another on this thread ([`CallScope`]).
     static CALL_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// Scene and search work left for every obstacle detour of the edit, including nested commits.
+    static OBSTACLE_STEPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
+
+/// One shared allowance for refreshing scenes and searching for detours. An individual search also has the router's own cap.
+const MAX_OBSTACLE_STEPS: u64 = 20_000_000;
 
 /// For as long as it lives, the call that settles an edit is running (`settle`, a commit, the routing of the connectors, a refit): **the outermost one of a call outside an edit gives the shapes
 /// whose fields the pages it reaches may refresh their allowance, and none inside it does again** (an allowance given again by each commit inside the call was one for each of them, and not for the
@@ -353,6 +361,7 @@ impl CallScope {
         let depth = CALL_DEPTH.with(std::cell::Cell::get);
         if depth == 0 && EDIT.with(|edit| edit.borrow().is_none()) {
             FIELD_SHAPES.with(|left| left.set(super::fields::MAX_AUTO_SHAPES));
+            OBSTACLE_STEPS.with(|left| left.set(MAX_OBSTACLE_STEPS));
         }
         CALL_DEPTH.with(|d| d.set(depth.saturating_add(1)));
         CallScope
@@ -409,6 +418,7 @@ impl EditRoutes {
         });
         if entered {
             FIELD_SHAPES.with(|left| left.set(super::fields::MAX_AUTO_SHAPES));
+            OBSTACLE_STEPS.with(|left| left.set(MAX_OBSTACLE_STEPS));
         }
         EditRoutes { entered }
     }
@@ -454,6 +464,26 @@ pub(super) struct Rerouted {
     pub attempted: usize,
     /// How many of the connectors tried came back with a route that was written.
     pub routed: usize,
+}
+
+/// The scene is refreshed only if a connector in this round actually needs an obstacle check.
+pub(super) struct ObstacleRouting<'a> {
+    scene: &'a mut Scene,
+    work: &'a mut Work,
+    refreshed: bool,
+}
+
+impl ObstacleRouting<'_> {
+    pub(super) fn try_route(&mut self, doc: &Document, page: u32, points: &[P], ends: [&EndFacts; 2], targets: [Option<u32>; 2]) -> Option<Vec<P>> {
+        if self.work.left() == 0 {
+            return None;
+        }
+        if !self.refreshed {
+            self.scene.put_right(doc, page, self.work);
+            self.refreshed = true;
+        }
+        super::obstacle_detour::detour(self.scene, self.work, points, ends, targets)
+    }
 }
 
 /// [`route_after`] within what `routing` allows: the recalculations it makes take their steps off, **whether or not they finish** (a call that routes again has only what the steps before it left), a
@@ -529,7 +559,7 @@ pub(super) fn route_after_within(
         // The tests of the fixed routes set to reroute as needed or on crossover, the routes and the labels are worked out on one reading of the page as it is before any
         // connector is routed again here (a route reads its connector, the page's cells and the shapes its ends are glued to, which no other route or label writes), and
         // then written.
-        let (mut plans, labels) = {
+        let mut plan = |mut detours: Option<ObstacleRouting<'_>>| -> Result<_, Problem> {
             let reader = Reader::new(doc);
             let mut plans = Vec::new();
             let mut labels = Vec::new();
@@ -548,7 +578,7 @@ pub(super) fn route_after_within(
                     }
                     Fate::Square(moved) => (plan_squared(&reader, next.id, at, moved.route.points), moved.bend_fraction),
                     // A connector routed again because a leg crossed a shape it is glued to keeps the setting that asked for it.
-                    Fate::Route => (plan_route(&reader, page, next.id, at, next.check, &mut index, &located)?, None),
+                    Fate::Route => (plan_route(&reader, page, next, at, &mut index, &located, detours.as_mut())?, None),
                 };
                 if let Some(plan) = planned {
                     labels.extend(super::hand::bend_write(&reader, at, bend_fraction));
@@ -559,7 +589,16 @@ pub(super) fn route_after_within(
                     plans.push(plan);
                 }
             }
-            (plans, labels)
+            Ok((plans, labels))
+        };
+        let available = OBSTACLE_STEPS.with(std::cell::Cell::get);
+        let (mut plans, labels) = if tried.is_empty() || anchors.is_some() || available == 0 {
+            plan(None)?
+        } else {
+            let mut work = Work::new(available);
+            let result = with_obstacle_scene(page, |scene| plan(Some(ObstacleRouting { scene, work: &mut work, refreshed: false })));
+            OBSTACLE_STEPS.with(|left| left.set(work.left()));
+            result?
         };
         let routable_cells = write_planned(doc, page, &mut plans)?;
         let mut round_cells: Vec<(SheetRef, CellAddr)> = labels.iter().map(|(sheet, write)| (sheet.clone(), write.addr.clone())).collect();

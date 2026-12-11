@@ -1,7 +1,7 @@
 //! The scenes a session keeps: one for each page it has routed on, entered for the time of an edit (as `calc_index` keeps the readers of the page's cells).
 //!
 //! The commands make their routings deep in `draw`, where a document is held and no session, so the session **enters its scenes for the time an edit runs** ([`InUse`], taken by
-//! `Session::edit_if` around the command's closure and the refit that follows), and [`with_scene`] is the one call the routings make: it gives the scene of the page of the session that is
+//! `Session::edit_if` around the command's closure and the refit that follows), and [`with_obstacle_scene`] gives routing the scene of the page of the session that is
 //! editing, and with none (a call outside an edit, a document no session holds) it makes a scene for the call.
 //!
 //! **Nothing depends on a kept scene being right.** [`Scene::put_right`] makes it the document's by pointer whatever happened between: an undo, a redo, a command that failed and was put
@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use diacraft_doc::Document;
 use diacraft_route::Work;
 
-use super::Scene;
+use super::{Caps, Scene};
 
 /// About the most bytes the scenes of a session hold in all, by [`Scene::held_bytes`]: checked after each use, past it the page used longest ago is let go. A scene at the caps is about
 /// 40 MiB (a page of 10,000 shapes and 10,000 connectors, about 10), so two or three big pages are kept and a drawing of many pages keeps the ones in use.
@@ -146,13 +146,22 @@ fn current() -> Option<Arc<Mutex<Kept>>> {
     CURRENT.with(|current| current.borrow().clone())
 }
 
-/// Runs `f` on the scene of `page`: the session's, kept for the next edit, or, with no session editing, one made for the call.
-///
-/// `f` holds the session's scenes for as long as it runs: a call to `with_scene` inside it (on the same thread) finds them held and is given a scene of its own, which it makes whole and
-/// nobody keeps, rather than waiting for itself.
+/// A full scene, including wires, for testing the cache.
+#[cfg(test)]
 pub(crate) fn with_scene<R>(page: u32, f: impl FnOnce(&mut Scene) -> R) -> R {
+    with_caps(page, Caps::default(), f)
+}
+
+/// The first detour pass needs obstacle boxes, not the geometry of every existing connector.
+/// Keep the full shape and glue limits so many connectors before an obstacle do not hide it.
+pub(crate) fn with_obstacle_scene<R>(page: u32, f: impl FnOnce(&mut Scene) -> R) -> R {
+    with_caps(page, Caps { read_wires: false, ..Caps::default() }, f)
+}
+
+/// Runs `f` on the session's scene, or a temporary one if there is no session or the caller already holds its scenes.
+fn with_caps<R>(page: u32, caps: Caps, f: impl FnOnce(&mut Scene) -> R) -> R {
     let Some(kept) = current() else {
-        let mut scene = Scene::new(page);
+        let mut scene = Scene::with_caps(page, caps);
         return f(&mut scene);
     };
     let mut guard = match kept.try_lock() {
@@ -162,17 +171,27 @@ pub(crate) fn with_scene<R>(page: u32, f: impl FnOnce(&mut Scene) -> R) -> R {
             lock(&kept)
         }
         Err(TryLockError::WouldBlock) => {
-            let mut scene = Scene::new(page);
+            let mut scene = Scene::with_caps(page, caps);
             return f(&mut scene);
         }
     };
     guard.tick = guard.tick.saturating_add(1);
     let tick = guard.tick;
-    let out = {
-        let entry = guard.scenes.entry(page).or_insert_with(|| Entry { scene: Scene::new(page), used: tick });
+    let (out, populated) = {
+        let entry = guard.scenes.entry(page).or_insert_with(|| Entry { scene: Scene::with_caps(page, caps), used: tick });
+        if entry.scene.caps != caps {
+            entry.scene = Scene::with_caps(page, caps);
+        }
         entry.used = tick;
-        f(&mut entry.scene)
+        let out = f(&mut entry.scene);
+        (out, entry.scene.inputs.is_some())
     };
-    guard.trim(page);
+    if populated {
+        guard.trim(page);
+    } else {
+        // A route round can ask for a scene but need no obstacles. In that case
+        // there is nothing to keep or to rebuild on a subsequent undo or rollback.
+        guard.scenes.remove(&page);
+    }
     out
 }
