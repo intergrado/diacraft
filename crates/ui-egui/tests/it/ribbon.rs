@@ -1,7 +1,11 @@
 //! The tab row and the ribbon: the order of the tabs and of the groups on each tab (test vectors),
 //! what is enabled and what is not, and how the ribbon fits a window of any width.
 
+use std::sync::Arc;
+
+use diacraft_ui_egui::DiacraftApp;
 use diacraft_ui_egui::commands::known;
+use diacraft_ui_egui::prefs_host::{LocaleSource, MemoryHost, PrefsHost, Profile, WindowPrefs};
 use diacraft_ui_egui::ribbon::spec::{self, Ctl, TabContext, all_tabs, tab_names, visible_tabs};
 use egui::Rect;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -40,6 +44,23 @@ fn the_drawn_tab_row_follows_the_table() {
     // On one row.
     let y = drawn[0].1.center().y;
     assert!(drawn.iter().all(|(_, r, _)| (r.center().y - y).abs() < 1.0));
+}
+
+#[test]
+fn ribbon_tab_labels_follow_the_interface_language_without_renaming_controls() {
+    let host = Arc::new(MemoryHost::default());
+    host.write_config("schema_version = 1\n[interface]\ndisplay_language = \"de-DE\"\n").unwrap();
+    let (profile, _) = Profile::<WindowPrefs>::open_host(host, LocaleSource::Fixed(None));
+    let app = DiacraftApp::new(diacraft_engine::Session::new(), None).with_prefs(profile);
+    let mut w = crate::support::window(app, [1280.0, 720.0]);
+
+    w.get_by_label("Datei");
+    w.get_by_label("Einfügen");
+    assert!(w.state().element("tab.File").is_some());
+    assert!(w.state().element("tab.Insert").is_some());
+    w.get_by_label("Einfügen").click();
+    w.step();
+    assert_eq!(w.state().window_state()["tab"], "Insert");
 }
 
 /// A search box in the title bar and none on the tab row; Comments, Share (disabled) at the right end of the row.

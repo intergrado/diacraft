@@ -271,6 +271,7 @@ Every known shortfall, one row each, ranked within each section by user impact. 
 | U64 | **A Shape Data field with an empty label has no accessible name in the Shape Data window (found; older than the garden work).** A file from another program may hold such a row | `crates/ui-egui/src/panes/shape_data.rs` (`data_row`) | A screen reader says nothing for the field |
 | U22 | A stencil file is read on the window's thread (`stencil.open` is the engine's command on the window's session, and the engine cannot be given a stencil read elsewhere), so a very large stencil holds the window while it is read, up to the most a drawing file may be; a stencil file is also read a second time, by the session that draws its tiles from the masters' outlines, when a tile needs it. The path is kept for every `stencil.open` the window runs, a program's included, and a stencil whose file is changed or gone after it was opened is drawn as boxes and is not opened again when a drawing is read | | Opening a stencil of tens of megabytes freezes the window for the time it takes; stencils are small in practice |
 | U6 | The browser tab icon is supplied; the application icon is kept in the OS window decoration and the duplicate in-app mark removed. Still open: in the browser, a panic leaves a frozen canvas with no message, and the wasm gate compiles and lints but cannot see standard-library calls that only fail at run time | | Web use only |
+| U65 | **The ribbon has starter translations for Danish, French, German, Italian, Spanish and Swedish.** The desktop and browser profiles select a language for the ribbon's tab names, overflow, expand button, Comments and Share. English is the default and supplies the rest. There is no in-app language picker yet | [Localization parity](localization-parity.md) | The profile setting changes those labels but not the rest of the interface, the website or document text |
 
 ## Platforms
 
@@ -315,6 +316,8 @@ Every known shortfall, one row each, ranked within each section by user impact. 
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-11 | minor | U65 names the five added ribbon languages and keeps the remaining interface gap open |
+| 2026-12-11 | minor | U65 tracks the scope and limits of the German ribbon translation and profile setting |
 | 2026-12-07 | minor | F6's known limit says a label of 12 pt or less sits about one line lower after the Ungroup, with no figure, since the distance may depend on the picture's size |
 | 2026-12-07 | minor | F23 states the owner's exception to of 2026-12-07: an `RGB(r,g,b)` fill or line formula of fixed numbers whose colour an `.odg` holds is no loss |
 | 2026-12-07 | minor | F221 says inline stencils open as outlines with their connection points and the window saves `.drawio`; F233, new: an end glued to the whole of a shape with no connection point is placed by DiaCraft's own rule, a known limit of 0.2.6 |
