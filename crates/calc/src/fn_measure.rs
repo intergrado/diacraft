@@ -286,9 +286,11 @@ impl Evaluator<'_, '_> {
 
     fn char_format(&mut self, sheet: &SheetRef, ix: u32) -> Result<CharFormat, Value> {
         let cell = |name: &str| row_cell("Character", ix, name);
-        let mut font = self.face_name(sheet, &cell("Font"))?;
-        if font.is_empty() {
-            // `Font` of 0 takes the root style's.
+        let mut font = self.format_text(sheet, &cell("Font"))?;
+        if font == "0" {
+            // A zero font selects the application's default instead of the root style's named face.
+            font.clear();
+        } else if font.is_empty() {
             let root = self.read_cell(&SheetRef::Style(0), &cell("Font"));
             if let Value::Text(t) = &root.view {
                 font = capped(t).to_string();

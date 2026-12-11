@@ -667,7 +667,7 @@ again (nothing moves). Connectors take the same cells as any shape.
   blank for a shape with text. **One function reads it for both**: `diacraft_render::FaceReader::named_font` is the renderer's own reading of the run's face (`render/src/face.rs`, which its layout calls too), so the
   query and the picture cannot read different cells. It is the `Font` cell of the run's `Character` row found through the shape's own cells, its master and the style chain; the theme's font where
   the cell holds the marker, which `calc` answers by running the cell's own `THEMEVAL` call (a theme that cannot answer, or no theme, leaves the root style's cell); and the **root style's `Font`** where the
-  cell is 0 or empty (the file's default, not the first entry of the font table). **The name is the document's or the theme's, as written**: `Calibri` stays `Calibri` where Carlito draws it
+  cell is missing or empty. A cell of 0 selects the application's default face; it does not name a font-table entry. **The name is the document's or the theme's, as written**: `Calibri` stays `Calibri` where Carlito draws it
   (keeps the cell and the font table as they are), and a name no face on the machine has is still the name. **When no cell names a face** the renderer asks its font database for the default of an
   unnamed run, `FontDb::resolve("")`: the first of Carlito, Calibri, Liberation Sans, Arimo and Arial the database holds (each open twin before the face it matches), else a face whose name says it is sans, else a bundled face (`fonts/src/standin.rs`
   `class_defaults`), and `font` is the family of that face (`FontDb::default_family`). That is a name of what is drawn, and **depends on the faces the machine has**, since nothing in the document names one.
@@ -6285,6 +6285,7 @@ thousands of pages or masters (the reader's own tests hold that), and a Shapes w
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-11 | minor | An explicit zero Font selects the application's default face for drawing and measuring text; a missing or empty cell can use the root style's face |
 | 2026-12-08 | minor |: font entry 3 of DiaCraft's own themes is the theme's dark colour, and the five styles whose fill is the plain or gradient theme colour draw their words with it; new: the words typed on 21 masters stand where they can be read, and those masters write new identities |
 | 2026-12-08 | minor | Places a position's words to fit DiaCraft's own card: the title's block stands on the name's line and grows upward, both clear of the family's bars, tabs, panels and rule; the master holds the picture flag at 1, so a card with no picture shows its words widened and centred (owner ruling 2026-12-08) |
 | 2026-12-07 | minor |: a fill or line colour of fixed numbers that the file holds is no loss, so a save after choosing a colour names nothing for it |

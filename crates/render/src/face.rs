@@ -3,38 +3,46 @@
 //!
 //! **The rule**: the `Font` cell of the run's
 //! `Character` row, found through the shape's own cells, its master and the style chain, the theme's font when the cell holds the marker (`calc`
-//! runs the cell's own `THEMEVAL` call), and for a shape with no style link the root style's cell. A name that is empty or the number 0 says no font
-//! is specified, and the run then takes the **root style's** `Font`, read the same way. When that names none either, the run
-//! names no face: the layout asks the font database for the default of its kind (`FontDb::resolve("")`, `FontDb::default_family`).
+//! runs the cell's own `THEMEVAL` call), and for a shape with no style link the root style's cell. A missing or empty value uses the root style's
+//! `Font`, read the same way. A `Font` of 0 instead names no face: the layout asks the font database for the default of its kind
+//! (`FontDb::resolve("")`, `FontDb::default_family`), just as when the root fallback names none.
 //!
 //! The name is the document's, or the theme's, as it is written: Calibri stays Calibri where Carlito draws it. Which face a name is drawn with is the
 //! font database's (`FontDb::resolve`: the name, then its stand-in, then the default), and not read here.
 
 use diacraft_doc::{CellAddr, Document, RowKey, SectionKey, SheetRef};
 
-use crate::read::{Cx, eval_ctx};
+use crate::read::{Cx, Val, eval_ctx};
 
 /// A cell of a row of a section.
 pub(crate) fn row_cell(section: &str, ix: u32, name: &str) -> CellAddr {
     CellAddr { section: Some(SectionKey::new(section, None)), row: Some(RowKey::Ix(ix)), cell: diacraft_doc::CellName::new(name) }
 }
 
-/// A face name cell: `0` and empty say none is specified.
-pub(crate) fn face_name(cx: &Cx<'_, '_>, at: &SheetRef, addr: &CellAddr) -> String {
-    let name = cx.text_at(at, addr).map(|t| t.to_string()).unwrap_or_default();
-    if name == "0" { String::new() } else { name }
+/// A face name cell, distinguishing an explicit default (zero) from a missing or empty value.
+fn face_at(cx: &Cx<'_, '_>, at: &SheetRef, addr: &CellAddr) -> Option<String> {
+    let value = cx.val(at, addr);
+    // Compare the number before converting it to text, so both signs of floating-point zero agree.
+    if matches!(value, Val::Num(n) if n == 0.0) {
+        return Some(String::new());
+    }
+    match value.into_text().as_deref() {
+        Some("0") => Some(String::new()),
+        None | Some("") => None,
+        Some(name) => Some(name.to_owned()),
+    }
 }
 
-/// The face the run `ix` of the shape `at` names for its text: its `Font` cell, and when that names none the root style's. Empty when no
-/// cell names a face. **The one function the renderer's layout and the readers of [`FaceReader`] both use.**
+/// A face name cell: zero and empty name no particular face.
+pub(crate) fn face_name(cx: &Cx<'_, '_>, at: &SheetRef, addr: &CellAddr) -> String {
+    face_at(cx, at, addr).unwrap_or_default()
+}
+
+/// The face that run `ix` of shape `at` names for its text. A zero value selects the application's default, while a missing or empty
+/// value uses the root style's face when it names one. The renderer's layout and [`FaceReader`] use the same reading.
 pub(crate) fn run_font(cx: &Cx<'_, '_>, at: &SheetRef, ix: u32) -> String {
     let cell = row_cell("Character", ix, "Font");
-    let font = face_name(cx, at, &cell);
-    if font.is_empty() {
-        // `Font` of 0 takes the root style's.
-        return face_name(cx, &SheetRef::Style(0), &cell);
-    }
-    font
+    face_at(cx, at, &cell).unwrap_or_else(|| face_name(cx, &SheetRef::Style(0), &cell))
 }
 
 /// Reads the faces the renderer sets text in, from a document, as the renderer reads them. Made by [`with_face_reader`].

@@ -47,6 +47,18 @@ pub enum Val {
     Text(Arc<str>),
 }
 
+impl Val {
+    /// The text representation used by the renderer's format cells.
+    pub(crate) fn into_text(self) -> Option<Arc<str>> {
+        match self {
+            Self::Text(text) => Some(text),
+            Self::Num(number) => Some(Arc::from(number.to_string())),
+            Self::Color(color) => Some(Arc::from(color.hex())),
+            Self::Missing => None,
+        }
+    }
+}
+
 impl Drop for Cx<'_, '_> {
     /// Charges the cache of the document the steps this reading spent on cells with no saved value. A context that is borrowed (a panic that met it so) is not looked at:
     /// the steps it spent are not charged, which is the most that can be said of a frame that was lost.
@@ -422,12 +434,7 @@ impl<'a, 'c> Cx<'a, 'c> {
     }
 
     pub(crate) fn text_at(&self, at: &SheetRef, addr: &CellAddr) -> Option<Arc<str>> {
-        match self.val(at, addr) {
-            Val::Text(t) => Some(t),
-            Val::Num(n) => Some(Arc::from(n.to_string())),
-            Val::Color(c) => Some(Arc::from(c.hex())),
-            Val::Missing => None,
-        }
+        self.val(at, addr).into_text()
     }
 
     /// A colour cell: `#RRGGBB`, or an index of the fixed palette or the document's colour table.

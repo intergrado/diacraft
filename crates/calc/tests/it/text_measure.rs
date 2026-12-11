@@ -428,6 +428,40 @@ fn in_font(font: &str, text: &str) -> ShapeBuilder {
     shape("", 12.0).row_cell("Character", None, RowKey::Ix(0), "Font", font).text_parts(parts(text))
 }
 
+#[test]
+fn an_explicit_zero_font_measures_in_the_default_face_not_the_root_face() {
+    let db = db_of(&[SynthFont::new("Body Sans").ascii(500), SynthFont::new("Root Face").ascii(1000)]);
+    assert_eq!(db.default_family().as_deref(), Some("Body Sans"));
+    let fonts = Fonts::new(db);
+    let measure = |font: Option<&str>, formula: &str| {
+        let run = RowKey::Ix(0);
+        let mut label = ShapeBuilder::new(1)
+            .text_parts(parts("AAAA AAAA"))
+            .row_cell("Character", None, run.clone(), "Size", &pt(12.0).to_string())
+            .cell("LeftMargin", "0")
+            .cell("RightMargin", "0")
+            .row_formula("User", None, RowKey::name("Probe"), "Value", formula, "0");
+        if let Some(font) = font {
+            label = label.row_cell("Character", None, run.clone(), "Font", font);
+        }
+        let doc =
+            DocBuilder::new().root(|r| r.row_cell("Character", None, run, "Font", "Root Face")).page(1, PageBuilder::new().shape(label)).build();
+        let at = CellAddress::new(SheetRef::Shape(ShapeRef::top(Owner::Page(1), 0)), probe_addr());
+        let mut ctx = EvalCtx::new(options(fonts.clone()), Budget::default());
+        let Value::Number(q) = Evaluator::new(&doc, &mut ctx).evaluate(&at) else { panic!("{formula}: not a number") };
+        q.stored
+    };
+    for formula in ["TEXTWIDTH(TheText)", "TEXTHEIGHT(TheText,1.1 in)"] {
+        let default = measure(Some("Body Sans"), formula);
+        let root = measure(None, formula);
+        assert!(!near(default, root), "{formula}: the inherited root face must measure differently");
+        for value in ["0", "-0"] {
+            let zero = measure(Some(value), formula);
+            assert!(near(zero, default), "{formula}: {value} must match the default face, got {zero}, wanted {default}");
+        }
+    }
+}
+
 /// A name the database holds is measured in it and the cell is not flagged; the name of a face whose open twin the database holds
 /// (Calibri, Carlito) is measured in the twin and is not flagged; a name with no twin and no face is measured in a stand-in and flagged. The
 /// flag is the cell's: the oracle leaves a flagged cell out of the score and says so.

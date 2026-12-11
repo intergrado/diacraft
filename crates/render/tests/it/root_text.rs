@@ -179,6 +179,43 @@ fn text_with_no_alignment_anywhere_is_centred_with_and_without_the_cells() {
     }
 }
 
+#[test]
+fn an_explicit_zero_font_uses_the_default_face_not_the_root_face() {
+    let drawing = |font: Option<&str>| {
+        let run = RowKey::Ix(0);
+        let mut label = rect(1, 0.1, 0.1, 1.1, 0.8).cell("FillPattern", "0").cell("LinePattern", "0").text("AAAA AAAA").row_cell(
+            "Character",
+            None,
+            run.clone(),
+            "Size",
+            "0.1666666667",
+        );
+        if let Some(font) = font {
+            label = label.row_cell("Character", None, run.clone(), "Font", font);
+        }
+        base().root(|r| r.row_cell("Character", None, run, "Font", "Root Face")).page(1, page(2.0, 1.5).shape(label)).build()
+    };
+    let zeroes = ["0", "-0"].map(|value| drawing(Some(value)));
+    let inherited = drawing(None);
+    let at = diacraft_doc::ShapeRef::top(diacraft_doc::Owner::Page(1), 0);
+    for zero in &zeroes {
+        assert_eq!(diacraft_render::with_face_reader(zero, |faces| faces.named_font(&at, 0)), None, "either sign of zero names no face");
+    }
+    assert_eq!(diacraft_render::with_face_reader(&inherited, |faces| faces.named_font(&at, 0)).as_deref(), Some("Root Face"));
+
+    let mut db = diacraft_fonts::FontDb::empty();
+    db.add_font_data(diacraft_fonts::synth::SynthFont::new("Body Sans").ascii(500).build());
+    db.add_font_data(diacraft_fonts::synth::SynthFont::new("Root Face").ascii(1000).build());
+    assert_eq!(db.default_family().as_deref(), Some("Body Sans"));
+    let mut renderer = Renderer::with_fonts(db);
+    let default = draw_with(&mut renderer, &drawing(Some("Body Sans"))).r.rgba_premul;
+    let root = draw_with(&mut renderer, &inherited).r.rgba_premul;
+    assert!(default != root, "the inherited root face is visibly different");
+    for zero in &zeroes {
+        assert!(draw_with(&mut renderer, zero).r.rgba_premul == default, "either sign of zero draws the application's default face");
+    }
+}
+
 // ----------------------------------------------------------------------------------------------------------------------- a row past the first
 
 /// A text row's own cells: `(section, IX, [(cell, value)])`.
