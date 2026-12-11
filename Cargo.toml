@@ -45,6 +45,7 @@ diacraft-testkit = { path = "crates/testkit" }
 diacraft-text = { path = "crates/text" }
 diacraft-ui-egui = { path = "crates/ui-egui" }
 diacraft-units = { path = "crates/units" }
+diacraft-vdx = { path = "crates/vdx" }
 diacraft-vsdx = { path = "crates/vsdx" }
 
 # craft-libs, pinned to an immutable revision, from the intergrado fork of storytold/craft-libs. Every Git source of this manifest is a repository of the

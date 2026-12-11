@@ -25,6 +25,10 @@ Each row shows the file's name, its folder and when you last opened or saved it:
 
 [Ctrl+F12](key:Cmd+F12) shows the Open dialog at once, without the Open page.
 
+### Open legacy XML files
+
+Choose **Legacy XML drawings, stencils and templates** in the Open dialog to import a `.vdx`, `.vsx` or `.vtx` as a new drawing. If a stencil has masters but no drawing pages, each master with shapes opens on its own page. DiaCraft reports elements it could not import. Use **Save As** with a different name to keep the drawing. DiaCraft does not save in the legacy XML format.
+
 ## Use the keyboard {#keys}
 
 [Ctrl+O](key:Cmd+O) puts the focus on the newest drawing. [Down](key:Down) and [Up](key:Up) move from row to row, [Home](key:Home) and [End](key:End) go to the first and the last, and [Enter](key:Enter) opens the drawing. [Escape](key:Escape) leaves the File view.

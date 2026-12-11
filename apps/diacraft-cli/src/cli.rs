@@ -33,7 +33,7 @@ pub const COMMANDS: [&str; 10] = ["mcp", "run", "commands", "oracle", "export", 
 pub const SHELLS: [&str; 5] = ["bash", "zsh", "fish", "powershell", "elvish"];
 
 /// The types of drawing, stencil and template that `file.open` reads.
-pub const DRAWINGS: [&str; 16] = [
+pub const DRAWINGS: [&str; 19] = [
     "diacraft",
     "diacraft-stencil",
     "diacraft-template",
@@ -50,7 +50,13 @@ pub const DRAWINGS: [&str; 16] = [
     "dio",
     "svg",
     "svgz",
+    "vdx",
+    "vsx",
+    "vtx",
 ];
+
+// Export and roundtrip do not dispatch through file.open for these imports.
+const WITHOUT_LEGACY_XML: &[&str] = DRAWINGS.split_at(16).0;
 
 /// The types of picture `export` writes.
 pub const PICTURES: [&str; 3] = ["png", "svg", "pdf"];
@@ -58,7 +64,7 @@ pub const PICTURES: [&str; 3] = ["png", "svg", "pdf"];
 /// What a completion script offers where a command takes a file, by the type of file, as (command, argument, extensions in lower case without the dot). The arguments of no row
 /// complete every file: a script of steps, which can be called anything. A drawing is any type [`DRAWINGS`] names; `oracle` and `compare` read the types their help says.
 pub const FILE_TYPES: &[(&str, &str, &[&str])] = &[
-    ("export", "file", &DRAWINGS),
+    ("export", "file", WITHOUT_LEGACY_XML),
     ("export", "out", &PICTURES),
     ("convert", "file", &DRAWINGS),
     (
@@ -82,7 +88,7 @@ pub const FILE_TYPES: &[(&str, &str, &[&str])] = &[
             "pdf",
         ],
     ),
-    ("roundtrip", "file", &DRAWINGS),
+    ("roundtrip", "file", WITHOUT_LEGACY_XML),
     ("roundtrip", "out", &["vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "fodg"]),
     ("oracle", "file", &["vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "jsonl", "json"]),
     ("compare", "file", &["vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "fodg"]),

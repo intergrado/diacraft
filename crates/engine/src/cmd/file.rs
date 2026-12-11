@@ -60,6 +60,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              or an OpenDocument drawing (.odg) or drawing template (.otg): the file's own type decides, not its extension, and a flat drawing .fodg is read, saved back as a flat file by file.save, and saved by file.save_as as a .diacraft file, an .odg or a VSDX type, as any drawing is, but never as a .fodg, \
              or a draw.io diagram (.drawio or .dio, and any file whose bytes are one, a .xml among them, and an SVG or a PNG image that holds a diagram, since the bytes decide and the window's Open dialog lists only .drawio and .dio): it opens as a new drawing that has no file, \
              clean and with nothing to undo, and the result's imported field says what the open left out, drew plainly or routed again (an opened diagram is a new drawing: file.save_as writes it as a .drawio file too, or as a .diacraft file, an .odg or a VSDX type, and its own file is written only by a save or an export that names it), \
+             or a legacy XML drawing, stencil or template (.vdx, .vsx or .vtx), opened as a new editable drawing, with a page per nonempty master when there are no drawing pages, with unsupported content counted and no legacy writer, \
              or an SVG drawing (.svg or .svgz, told by its bytes) that holds no diagram, which opens as a new drawing holding it as one picture in the middle of its page, with no file, clean and with nothing to undo, \
              the result's warnings saying why a picture shows as a placeholder; \
              edit_template: true to open a template file itself, to change the template (false when left out: a template opens as a new drawing made from it, \
@@ -1846,6 +1847,11 @@ fn open_file(s: &mut Session, p: &Value) -> Result<Value> {
     if crate::svgfile::is_ours(&loaded.bytes) {
         return open_svg(s, cmd, path, loaded);
     }
+    // The root namespace identifies the format. In a legacy-named XML file the wrong
+    // namespace or a damaged header should get the legacy reader's explicit error.
+    if diacraft_vdx::sniff(&loaded.bytes) || legacy_xml_named(Path::new(path), &loaded.bytes) {
+        return open_legacy_xml(s, cmd, path, loaded);
+    }
     // The read holds the memory it may use while it runs, and the session's file makes its own hold: the reservation is kept until it has, and is given back before the stencils are opened.
     let (doc, report, as_read) = read_package_as_read(s, cmd, &loaded.bytes, &loaded.room)?;
     let size = loaded.bytes.len();
@@ -1914,6 +1920,70 @@ fn open_file(s: &mut Session, p: &Value) -> Result<Value> {
         "skipped_count": skipped_count,
         "diacraft": diacraft,
     });
+    Ok(result)
+}
+
+fn legacy_xml_named(path: &Path, bytes: &[u8]) -> bool {
+    let named =
+        path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ["vdx", "vsx", "vtx"].iter().any(|kind| ext.eq_ignore_ascii_case(kind)));
+    let head = bytes.get(..bytes.len().min(8_192)).unwrap_or_default();
+    let text = head.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(head);
+    named && (diacraft_container::xml_scan::is_utf16(head) || text.iter().find(|byte| !byte.is_ascii_whitespace()) == Some(&b'<'))
+}
+
+/// Legacy XML is an import, not a file the session can save back into.
+fn open_legacy_xml(s: &mut Session, cmd: &str, path: &str, loaded: Loaded) -> Result<Value> {
+    use diacraft_container::xml::XmlError;
+    use diacraft_vdx::Error;
+
+    let size = loaded.bytes.len();
+    let imported = diacraft_vdx::read(&loaded.bytes, loaded.room.bytes()).map_err(|error| {
+        let problem = match &error {
+            Error::WrongRoot => OpenProblem::NotAPackage,
+            Error::TooLarge | Error::Model(_) => OpenProblem::TooBig,
+            Error::NoRoom => OpenProblem::OutOfMemory,
+            Error::Xml(XmlError::TooDeep { .. } | XmlError::TooManyNodes { .. } | XmlError::AttributeTooLarge { .. }) => OpenProblem::TooBig,
+            Error::Xml(_) | Error::Invalid(_) => OpenProblem::Damaged,
+        };
+        cannot_open(cmd, problem, format!("legacy XML import: {error}"))
+    })?;
+    drop(loaded.bytes);
+    let diacraft_vdx::Imported { mut document, skipped, master_pages } = imported;
+    if document.title.is_empty() {
+        let stem = Path::new(path).file_stem().and_then(|text| text.to_str()).filter(|text| !text.is_empty()).unwrap_or("Untitled");
+        document.title = Arc::from(shown(stem));
+    }
+    let pages = document.pages.len();
+    let plan = Plan::of(&document, StencilList::Drawing);
+    s.replace_document(cmd, document)?;
+    let stencils = plan.open(s, Some(loaded.room));
+
+    let mut warnings = Vec::new();
+    if skipped != 0 {
+        warnings.push(format!("Left out {skipped} unsupported elements from the legacy XML file."));
+    }
+    if master_pages != 0 {
+        warnings.push(format!("Opened {master_pages} legacy masters as editable drawing pages, not as a stencil."));
+    }
+    if let Some(note) = stencils.words() {
+        warnings.push(note);
+    }
+    let mut result = describe(cmd, s)?;
+    result["file"] = json!({
+        "variant": "vdx",
+        "kind": "drawing",
+        "new_from_import": true,
+        "bytes": size,
+        "pages": pages,
+        "master_pages": master_pages,
+        "warnings": warnings,
+        "warning_count": warnings.len(),
+        "skipped_count": skipped,
+        "diacraft": { "state": "absent" },
+    });
+    if stencils.report {
+        result["stencils"] = stencils_json(s, stencils.ignored);
+    }
     Ok(result)
 }
 

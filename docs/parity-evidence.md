@@ -417,7 +417,7 @@ No row of this area is scored D or P (28 rows).
 
 ## Backstage
 
-19 of 90 rows are scored D or P.
+20 of 90 rows are scored D or P.
 
 | Feature | Priority | Score | Evidence |
 |---|---|---|---|
@@ -427,6 +427,7 @@ No row of this area is scored D or P (28 rows).
 | Recent drawings list | P1 | P | Home's Open section (tabs Recent and Favorites, ten rows, More drawings) and the File view's Open page (Recent's Drawings tab with the favourites by name above the recent rows, This PC, Browse; `window.openView`, Ctrl+O) list the drawings the person opens and saves in the window, newest first, from `recent.toml` in the platform's folder for state; a click or Enter opens one after the question about unsaved changes, a gone file says so with Remove from list (`recent.rs`, `open_page.rs`, `crates/prefs/src/recent.rs`; tests `crates/ui-egui/tests/it/recent.rs`). Missing: the row's menu and a way to mark a favourite, and the Options number, the Folders tab. |
 | Start screen | P1 | P | DiaCraft starts on a new blank drawing (`crates/ui-egui/src/launch.rs`, in the desktop app and the browser app). With Show New screen on launch on (File, Options, Advanced; `window.newScreenOnLaunch`, off at first by the owner's choice of 2026-12-03), a start that names no file shows the File view's Home page with that drawing behind it: recent drawings (desktop) and a blank drawing, no template tiles and no More templates link (`tests/it/launch.rs`). |
 | Exit the app | P1 | D | Closing the window quits the app and asks about unsaved changes first (`save.rs`); the File view has no Exit entry. |
+| Open and edit older binary and XML formats | P1 | P | `file.open` imports the supported `2003/core` XML subset into the editable model; each nonempty master of a stencil with no pages is shown as a drawing page. The source is read as an import, not a save target. Binary formats and writing legacy XML are not supported. Tests are hand-authored: `crates/engine/tests/it/legacy_xml_open.rs`. |
 | Export a page or selection to a graphic | P1 | P | `file.export` writes one page as PNG, SVG or PDF (File view Export, View, Export, Picture); the selection alone cannot be exported. |
 | Export to PDF | P1 | P | `file.export` .pdf of one page (`page`, `text`); no all-pages PDF and no options. |
 | Export to PNG | P1 | P | `file.export` .png with `dpi` and `transparent`; the window sends neither; no interlace, colour depth or background colour. |
@@ -468,6 +469,7 @@ Draw's VSDX importer preserved the callout outlines, gauge fill, tag point and r
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-11 | minor | Records the partial legacy XML import evidence and the missing binary and legacy write paths |
 | 2026-12-06 | trivial | The Tab stops row says OK gives each shape the stops of the slots that changed and keeps its own in the others; no score moves |
 | 2026-12-06 | trivial | The drag-a-master, AutoConnect flyout and drop-on-an-arrow rows say what a page-sized master does; no score moves |
 | 2026-12-06 | trivial | The Tab stops row says what the Text dialog does on a selected group and on a text with several paragraphs' stops; no score moves |

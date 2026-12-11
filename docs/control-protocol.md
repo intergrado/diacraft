@@ -144,6 +144,8 @@ the file is read, and, for a file that could not be opened, a message in plain w
 
 If the current drawing changes while the new file is being read, DiaCraft keeps the changed drawing and completes the pending open request with an error. The client can ask to open the file again.
 
+Opening a legacy XML drawing, stencil or template (`.vdx`, `.vsx`, `.vtx`) returns `file.variant: "vdx"` and `file.new_from_import: true`, with the number of skipped elements and masters shown as pages. It has no working file until Save As, which writes a supported format rather than legacy XML.
+
 **Saving draw.io files** (`docs/editing-commands.md`, to 5). `engine.execute` of `file.save_as` and `file.export` take `compressed` (true or false, false when left out) beside the params they have. With a name ending in `.drawio` or `.dio` they answer `format: "drawio"`, `variant` (`drawio` or `dio`), `pages` and `written` (`{name, pages, notes: [{class, count, cases}]}`: what the file could not keep, counted by class), and `file.save` of a drawing whose own file is a `.drawio` answers the same. A save answers `{format, variant, kind: "drawing", pages, written, bytes, dirty: false, macros_dropped, carried, checked: null, warnings: [], warning_count: 0}`; an export answers `{format, variant, pages, written, bytes, skipped: []}`. `file.status` then says `format: "drawio"`, `variant: "drawio"` (or `"dio"`) and `kind: "drawing"`, and `file.check_compatibility` of such a name answers `writer: "drawio_model"` with nothing written. A write root covers these writes as it covers every other. **Inside a picture**: a name ending in `.drawio.svg` or `.drawio.png` answers `variant: "drawio_svg"` or `"drawio_png"` with `skipped` for the picture, an export also `page`, `width` and `height`, and `file.status` then says that `variant`.
 ```
 {"id":1,"method":"engine.execute","params":{"command":"file.new","params":{}}}
@@ -432,6 +434,7 @@ A window start that crashed or hung before its window was ready is logged by the
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-11 | minor | Legacy XML import through file.open reports the format and the scope of the editable copy |
 | 2026-12-06 | minor | `format.text` takes `tabs_slots {from, to}`, the stops the Text dialog's Tabs tab opened with and ended with: each shape takes the slots that changed and keeps its own stops in the others (`text.format`, [Editing commands](editing-commands.md)) |
 | 2026-12-06 | minor | The answers of saves and exports of `.drawio.svg` and `.drawio.png`, and their `file.status` variants |
 | 2026-12-06 | minor | `text.settings` answers a group's `tabs` from the group itself, and `format.text` `tabs` and `tabs_add` give a group and every shape inside it one list, and a text with several tab rows one row (`text.format`, [Editing commands](editing-commands.md)) |

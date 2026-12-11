@@ -1,0 +1,15 @@
+[package]
+name = "diacraft-vdx"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Bounded import of legacy DatadiagramML documents into DiaCraft's model"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+diacraft-container = { workspace = true }
+diacraft-doc = { workspace = true }

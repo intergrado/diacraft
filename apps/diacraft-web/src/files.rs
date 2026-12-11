@@ -23,7 +23,7 @@ const MAX_ACCEPT_EXTENSION: usize = 16;
 
 /// The extensions of DiaCraft's own files, of VSDX and OpenDocument drawings, stencils and templates, and of draw.io diagrams (`.drawio` and `.dio`, as the desktop's Open dialog
 /// lists them), and the SVG types, which open as a new drawing holding one picture: what `file.open` takes (a test holds this to the engine's own list).
-const DRAWING_EXTENSIONS: [&str; 16] = [
+const DRAWING_EXTENSIONS: [&str; 19] = [
     "diacraft",
     "diacraft-template",
     "diacraft-stencil",
@@ -40,6 +40,9 @@ const DRAWING_EXTENSIONS: [&str; 16] = [
     "dio",
     "svg",
     "svgz",
+    "vdx",
+    "vsx",
+    "vtx",
 ];
 
 /// The extensions of the stencil files `stencil.open` takes.
@@ -193,7 +196,7 @@ mod tests {
         for extension in extensions(Want::Stencil) {
             assert!(names(stencil, extension), ".{extension} is not in the engine's doc of stencil.open: {stencil}");
         }
-        assert_eq!(extensions(Want::Drawing).len(), 16);
+        assert_eq!(extensions(Want::Drawing).len(), 19);
         assert!(extensions(Want::Picture).contains(&"png") && extensions(Want::Picture).contains(&"jpeg"));
         assert!(extensions(Want::Drawing).contains(&"svg") && extensions(Want::Drawing).contains(&"svgz"), "SVG-OPEN");
         assert!(extensions(Want::Picture).contains(&"svg") && extensions(Want::Picture).contains(&"svgz"), "PICTURE-SVG-UI");

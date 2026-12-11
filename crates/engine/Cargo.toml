@@ -40,6 +40,8 @@ diacraft-svg = { workspace = true }
 diacraft-emf = { workspace = true }
 diacraft-units = { workspace = true }
 diacraft-vsdx = { workspace = true }
+# Legacy XML diagrams, stencils, and templates open as new drawings; they are never written back.
+diacraft-vdx = { workspace = true }
 # `.odg` files: `file.open` reads one and `file.save` splices an edit into its bytes.
 diacraft-odg = { workspace = true }
 # `.diacraft`, DiaCraft's own format: `file.open` reads one and `file.save` writes one, through `nativefile`.

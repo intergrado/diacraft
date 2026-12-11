@@ -1,0 +1,23 @@
+[package]
+name = "diacraft-vdx-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.13"
+arbitrary = "=1.5.0"
+diacraft-vdx = { path = ".." }
+
+[workspace]
+
+[[bin]]
+name = "legacy_xml"
+path = "fuzz_targets/legacy_xml.rs"
+test = false
+doc = false
+bench = false

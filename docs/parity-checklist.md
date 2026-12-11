@@ -1,6 +1,6 @@
 # Parity checklist
 
-> **Last reviewed:** 2026-12-06
+> **Last reviewed:** 2026-12-11
 
 The target is the reference app's desktop edition. The reference app was never taken apart: what it does comes from public documentation and public sample files, and the files DiaCraft writes are being tested by opening them in it, in LibreOffice Draw and in draw.io. This is the backlog: one row for each row of the feature inventories in `/` (`inventory-*.md`), with the inventory's area, feature name and priority, scored by what the code does on the date above. Feature rows are scored D (done), P (partial) or M (missing), and weighted P0, P1 or P2. The summary comes from `cargo xtask parity`: D counts 1, P counts a half, M counts 0, and a P0 weighs 3, a P1 2 and a P2 1.
 
@@ -35,7 +35,7 @@ The accepted stencil presentation is a compact chooser, fixed square icon cards 
 | Priority | Features | Done | Partial | Missing | Parity |
 |---|---|---|---|---|---|
 | P0 | 56 | 55 | 1 | 0 | 99% |
-| P1 | 296 | 131 | 92 | 73 | 60% |
+| P1 | 296 | 131 | 93 | 72 | 60% |
 | P2 | 626 | 65 | 118 | 443 | 20% |
 
 | Area | Parity |
@@ -1354,7 +1354,7 @@ The Data bar graphic and Text callout graphic rows include the field-bound gauge
 
 | Area | Feature | Priority | Status |
 |---|---|---|---|
-| Backstage | Open and edit older binary and XML formats | P1 | M |
+| Backstage | Open and edit older binary and XML formats | P1 | P |
 | Backstage | Compatibility Mode | P2 | M |
 | Backstage | Convert to the current format | P2 | M |
 | Backstage | Save in the older format | P2 | M |
@@ -1510,6 +1510,7 @@ The Data bar graphic and Text callout graphic rows include the field-bound gauge
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-11 | minor | Open and edit older binary and XML formats moves to P: supported legacy XML opens for editing, binary stays missing |
 | 2026-12-07 | minor | Last reviewed on 2026-12-06, the day of the last score move; no score changes |
 | 2026-12-06 | minor | Connector to connector stays P; the window takes a line the Line tool drew as a target of a place too; no score changes |
 | 2026-12-06 | minor | Connector to connector moves from M to P (an end let go on another connector's line glues to a connection point added there, in the engine, the commands, the window and the `.diacraft`, VSDX, `.drawio` and `.odg` files; the reference's own gesture waits for census), so the headline breadth is 47% weighted (P0 99%, P1 60%, P2 20%; measured: `cargo xtask parity`) |

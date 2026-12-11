@@ -178,6 +178,7 @@ mod layers_files;
 mod layers_locked_edits;
 mod layers_locked_last;
 mod layers_locked_more;
+mod legacy_xml_open;
 mod list_fixups;
 mod lockcell;
 mod lockform;

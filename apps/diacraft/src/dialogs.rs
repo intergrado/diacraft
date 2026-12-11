@@ -28,12 +28,13 @@ const SVG_EXTENSIONS: [&str; 2] = ["svg", "svgz"];
 /// The filters of the Open dialog, in the order it lists them, the first the one it selects: DiaCraft's own files, then the other formats as they were before 0.2 (named by
 /// the product of the VSDX types, as the Save dialog's labels are: owner, 2026-11-23), then draw.io diagrams (the label is the owner's, 2026-11-26, once the terms of the name were read),
 /// then SVG, which opens as a new drawing holding one picture, then every file so a file with another name can be tried (the window says plainly if it is not a drawing).
-fn open_filters() -> [(&'static str, &'static [&'static str]); 5] {
+fn open_filters() -> [(&'static str, &'static [&'static str]); 6] {
     [
         ("DiaCraft drawings", &DIACRAFT_EXTENSIONS),
         ("Visio and OpenDocument drawings, stencils and templates", &OTHER_EXTENSIONS),
         ("draw.io diagrams (*.drawio, *.dio)", &DRAWIO_EXTENSIONS),
         ("SVG drawings (*.svg, *.svgz)", &SVG_EXTENSIONS),
+        ("Legacy XML drawings, stencils and templates", &["vdx", "vsx", "vtx"]),
         ("All files", &["*"]),
     ]
 }
@@ -188,7 +189,7 @@ mod tests {
     #[test]
     fn the_open_filter_lists_diacraft_drawings_first() {
         let filters = open_filters();
-        assert_eq!(filters.len(), 5, "DiaCraft's own, the other formats, draw.io diagrams, SVG, and every file");
+        assert_eq!(filters.len(), 6, "DiaCraft's own, the other formats, draw.io diagrams, SVG, legacy XML, and every file");
         assert_eq!(filters[0], ("DiaCraft drawings", &["diacraft", "diacraft-template", "diacraft-stencil"][..]));
         assert_eq!(
             filters[1].1,
@@ -200,13 +201,14 @@ mod tests {
         // The owner, 2026-11-26 (done, Q1 settled): the label and its two types, between the other formats and "All files".
         assert_eq!(filters.get(2), Some(&("draw.io diagrams (*.drawio, *.dio)", &["drawio", "dio"][..])), "draw.io diagrams: those two types only");
         assert_eq!(filters.get(3), Some(&("SVG drawings (*.svg, *.svgz)", &["svg", "svgz"][..])), "SVG in a filter of its own");
-        assert_eq!(filters.get(4), Some(&("All files", &["*"][..])), "and every file last");
-        let mut listed: Vec<&str> = filters.iter().take(4).flat_map(|(_, extensions)| extensions.iter().copied()).collect();
+        assert_eq!(filters.get(4), Some(&("Legacy XML drawings, stencils and templates", &["vdx", "vsx", "vtx"][..])));
+        assert_eq!(filters.get(5), Some(&("All files", &["*"][..])), "and every file last");
+        let mut listed: Vec<&str> = filters.iter().take(5).flat_map(|(_, extensions)| extensions.iter().copied()).collect();
         let count = listed.len();
         listed.sort_unstable();
         listed.dedup();
         assert_eq!(listed.len(), count, "no type is in two filters");
-        assert_eq!(count, 16, "the three of DiaCraft's own, the nine of the other formats, the two of draw.io and the two of SVG");
+        assert_eq!(count, 19, "every extension the chooser names is unique");
     }
 
     /// The Open Stencil dialog takes DiaCraft's stencil beside the VSDX ones, and these are exactly the types `stencil.open` takes.
