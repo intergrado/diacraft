@@ -25,7 +25,11 @@ view.zoomOut	Zooms out to the next zoom of the list that is at least a fifth sma
 ZoomDialog	Opens the Zoom dialog on the zoom the drawing has now: choose a listed zoom, Page width or Whole page, or type a whole percentage from 1 to the page's top.	zoom dialog percentage magnification whole page page width
 ZoomFitToWindow	Shows the whole page in the drawing area, centred. The page stays fitted as the window is resized, until you zoom or move it.	fit fit to window whole page zoom
 ZoomPageWidth	Makes the page as wide as the drawing area, from its top.	page width fit width zoom
-ShowGrid	Shows or hides the drawing grid on the page. The grid's lines follow the zoom and the page's units, and shapes snap to the lines you see.	grid gridlines lines show hide snap spacing subdivisions
+ShowGrid	Shows or hides the drawing grid on the page without changing snapping. The lines follow the zoom and the page's units.	grid gridlines lines show hide snap spacing subdivisions
+CanvasGridMenu	Opens shortcuts to grid visibility, grid snapping and grid settings. Right-click a blank part of the drawing area to find it.	grid context menu drawing area show hide snap settings
+CanvasShowGrid	Shows or hides the drawing grid without changing snapping.	grid gridlines show hide visibility
+CanvasSnapToGrid	Turns grid snapping on or off. The main Snap switch must also be on for shapes to snap.	grid snap align place
+CanvasGridSettings	Opens the Ruler & Grid dialog for the page on view.	grid settings ruler spacing origin
 RulerAndGridDialog	Opens the Ruler & Grid dialog on the page on view: the rulers' subdivisions and zero, and the grid's spacing, minimum spacing and origin, each horizontal and vertical.	ruler grid dialog subdivisions ruler zero spacing minimum spacing origin fixed fine normal coarse
 page.ruler_grid	Sets a page's grid kind, minimum spacing and origin and its rulers' subdivisions and zero, each per axis, in one undo step. Lengths are in inches on paper.	ruler grid spacing origin subdivisions zero fixed fine normal coarse page
 BackgroundsGallery	Puts one of 24 backgrounds behind the page, or removes it. The choice is one undo step.	background design page gallery paper decoration

@@ -842,9 +842,17 @@ pub const CANVAS_PASTE_SPECIAL: Ctl = c("CanvasPasteSpecial", i(Base::Clipboard)
 /// **Hyperlink...** in the menu of a shape with links: **Edit Hyperlinks...**, after the links listed by name (`link_rows.rs`; item 6).
 pub const CANVAS_EDIT_HYPERLINKS: Ctl = c("CanvasHyperlink", i(Base::Link)).l("Edit Hyperlinks...").cmd("window.hyperlinks");
 
-/// The short menu a right click on no shape opens: Cut, Copy, Paste, Paste Special...,
-/// Hyperlink... and Add Comment, and nothing of a shape. **Paste Special...** opens the Paste Special dialog.
+/// Shortcuts to the existing drawing grid controls, without opening the View tab.
+const CANVAS_GRID_ITEMS: &[Ctl] = &[
+    c("CanvasShowGrid", i(Base::Grid)).l("Show Grid").check().cmd("view.grid"),
+    c("CanvasSnapToGrid", i(Base::Magnet)).l("Snap to Grid").check().cmd_with("snap.set", r#"{"grid":true}"#),
+    c("CanvasGridSettings", i(Base::Ruler)).l("Grid Settings...").cmd("window.rulerGrid"),
+];
+
+/// The menu a right click on no shape opens: grid controls and page-level actions, but no shape formatting.
+/// **Paste Special...** opens the Paste Special dialog.
 pub const EMPTY_CANVAS_MENU: &[Ctl] = &[
+    c("CanvasGridMenu", i(Base::Grid)).l("Grid").menu(CANVAS_GRID_ITEMS),
     c("CanvasCut", i(Base::Scissors)).l("Cut").cmd("clipboard.cut"),
     c("CanvasCopy", i(Base::Pages)).l("Copy").cmd("clipboard.copy"),
     c("CanvasPaste", i(Base::Clipboard)).l("Paste").cmd("clipboard.paste"),

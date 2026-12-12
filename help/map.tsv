@@ -26,6 +26,10 @@ cmd:view.zoom	zoom-and-pan
 cmd:view.zoomIn	zoom-and-pan#keys	
 cmd:view.zoomOut	zoom-and-pan#keys	
 ribbon:ShowGrid	use-the-grid	
+ribbon:CanvasGridMenu	use-the-grid#grid-menu	The Grid submenu of the blank drawing area.
+ribbon:CanvasShowGrid	use-the-grid#grid-menu	Shows or hides the drawing grid.
+ribbon:CanvasSnapToGrid	use-the-grid#grid-menu	Turns grid snapping on or off.
+ribbon:CanvasGridSettings	ruler-and-grid	Opens the page settings from the Grid submenu.
 ribbon:RulerAndGridDialog	ruler-and-grid	
 dialog:ruler_grid	ruler-and-grid	
 cmd:window.rulerGrid	ruler-and-grid	

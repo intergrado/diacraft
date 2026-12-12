@@ -14,6 +14,8 @@ The Ruler & Grid dialog sets how the rulers and the grid of a page look. These s
 2. Choose the small arrow at the corner of the Show group, [Ruler & Grid](ctl:RulerAndGridDialog). The dialog shows the settings of the page on view.
 3. Change what you need, then choose OK.
 
+You can also right-click a blank part of the drawing area and choose **Grid** > **Grid Settings...**.
+
 ## The settings
 
 Each setting has a Horizontal and a Vertical column, so the two directions can differ.

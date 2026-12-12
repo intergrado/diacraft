@@ -8,6 +8,14 @@ site: no
 ---
 The grid is a set of thin gray lines over the page that help you place shapes. It is drawn on the page only and under the shapes. It is not part of the drawing: exported pictures do not show it.
 
+## From the drawing area {#grid-menu}
+
+Right-click a blank part of the drawing area and open **Grid**.
+
+- **Show Grid** turns the lines on or off without changing snapping.
+- **Snap to Grid** turns grid snapping on or off. The main [Snap](ctl:SnapToggle) switch must also be on for shapes to snap.
+- **Grid Settings...** opens [Ruler & Grid](topic:ruler-and-grid) for the page on view.
+
 ## Show or hide the grid
 
 1. Open the View tab.
