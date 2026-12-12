@@ -115,6 +115,18 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             has_document,
             duplicate
         ),
+        cmd!(
+            "shape.transfer_page",
+            "Move Shapes to Page",
+            ["Home", "Clipboard"],
+            None,
+            "ids: array of whole numbers, the shapes to transfer (with everything inside them); \
+             page: whole number, optional, source page id (default: first page holding all shapes); \
+             to: whole number, the id of another page; \
+             copy: true or false, optional, keep the originals (default false). The clipboard is not changed",
+            has_document,
+            transfer_page
+        ),
     ]
 }
 
@@ -285,6 +297,22 @@ fn paste_answer(page: u32, pasted: &draw::Pasted) -> Value {
         answer["notes"] = json!(pasted.notes);
     }
     answer
+}
+
+fn transfer_page(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "shape.transfer_page";
+    let ids = required_ids(p, "ids", ID)?;
+    let source = target_page(s, p, &ids, ID)?;
+    let target = optional_whole(p, "to", ID)?.ok_or_else(|| bad(ID, "missing `to`"))?;
+    if source == target {
+        return Err(bad(ID, "the destination must be a different page"));
+    }
+    let copy = optional_bool(p, "copy", ID)?.unwrap_or(false);
+    let above = s.id_floor(target);
+    let undo = if copy { "Copy Shapes to Page" } else { "Move Shapes to Page" };
+    let pasted = s.edit(undo, |doc| draw::transfer_shapes(doc, source, target, &ids, copy, above).map_err(|problem| problem.into_engine(ID)))?;
+    s.note_id(target, pasted.highest);
+    Ok(paste_answer(target, &pasted))
 }
 
 /// Pastes the clipboard → `{page, ids, created}`, and `notes` when it left something out (see [`paste_answer`]): the `ID`s of the shapes pasted (not their members), and how many shapes were made in all.

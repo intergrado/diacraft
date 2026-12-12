@@ -7,6 +7,8 @@
 //! The menu a right click opens has the six rows, each wired to the command that does it; a row that cannot run now is quiet and says why in its
 //! tooltip. The Insert tab's Pages group (`run_pages_control`) works on the page in view.
 
+use std::time::Duration;
+
 use diacraft_engine::shown;
 use diacraft_engine::stencil::Units;
 use egui::text::CCursorRange;
@@ -29,6 +31,19 @@ const NAME_CHARS: usize = 40;
 pub struct TabsState {
     drag: Option<TabDrag>,
     rename: Option<Rename>,
+    transfer: Option<(u32, Duration)>,
+}
+
+const TRANSFER_DWELL: Duration = Duration::from_millis(400);
+
+impl TabsState {
+    pub(crate) fn transfer_target(&self) -> Option<u32> {
+        self.transfer.map(|(page, _)| page)
+    }
+
+    pub(crate) fn transfer_preview(&self, now: Duration) -> Option<u32> {
+        self.transfer.filter(|(_, since)| now.saturating_sub(*since) >= TRANSFER_DWELL).map(|(page, _)| page)
+    }
 }
 
 /// A foreground tab on its way to another place among the foreground tabs: the place it had and the place it would take if let go now.
@@ -125,6 +140,10 @@ impl DiacraftApp {
         let (pages, widths, foreground) = tabs;
         let font = theme::font(size::BAR);
         let mut moved: Option<(u32, usize)> = None;
+        let pointer = ui.input(|input| input.pointer.latest_pos());
+        let now = self.clock.now();
+        let carrying = self.is_moving_shapes_to_tab();
+        let mut transfer = None;
         egui::ScrollArea::horizontal()
             .id_salt("page_tab_scroll")
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
@@ -166,6 +185,10 @@ impl DiacraftApp {
                     self.note(format!("page-tab.{id}"), r, true);
                     let lifted = self.ui.tabs.drag.as_ref().is_some_and(|d| d.id == *id);
                     paint_tab(ui, t, r, name, active, lifted, &resp, &font);
+                    if carrying && !active && pointer.is_some_and(|p| r.intersect(ui.clip_rect()).contains(p)) {
+                        transfer = Some(*id);
+                        ui.painter().hline(r.x_range(), r.top(), Stroke::new(2.0, t.accent));
+                    }
                     // Brought into view once, when the page changes: a scroll asked for every frame can ask for what a narrow
                     // row can never give and keep the window repainting.
                     if active && self.ui.tab_scrolled_to != Some(*id) {
@@ -196,6 +219,15 @@ impl DiacraftApp {
                     paint_drop_marker(ui, t, &layout, foreground, drag);
                 }
             });
+        self.ui.tabs.transfer = transfer.map(|target| match self.ui.tabs.transfer {
+            Some((prior, since)) if prior == target => (target, since),
+            _ => (target, now),
+        });
+        if let Some((_, since)) = self.ui.tabs.transfer
+            && let Some(remaining) = TRANSFER_DWELL.checked_sub(now.saturating_sub(since)).filter(|remaining| !remaining.is_zero())
+        {
+            ui.ctx().request_repaint_after(remaining);
+        }
         if let Some((id, to)) = moved {
             self.move_page_tab(id, to);
         }

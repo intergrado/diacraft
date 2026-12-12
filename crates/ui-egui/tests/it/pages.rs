@@ -12,6 +12,32 @@ fn tab_names(window: &crate::support::Window) -> Vec<String> {
     tabs.into_iter().map(|(n, ..)| n).collect()
 }
 
+#[test]
+fn dragging_a_shape_to_a_page_tab_previews_then_transfers_to_the_other_page() {
+    let mut window = drawing_window([1280.0, 720.0]);
+    run_command(&mut window, "page.add", json!({"name":"Destination"}));
+    run_command(&mut window, "page.size", json!({"page":2, "width":4, "height":4}));
+    run_command(&mut window, "shape.drop", json!({"page":1,"master":"rectangle","x":2,"y":2}));
+    run_command(&mut window, "page.select", json!({"id":1}));
+    let from = window.state().screen_point_at((2.0, 2.0)).unwrap();
+    let tab = window.state().element("page-tab.2").unwrap().rect.center();
+    let source_paper = window.state().canvas_report().page.unwrap();
+    move_to(&mut window, from);
+    crate::support::button(&mut window, from, true);
+    move_to(&mut window, from + vec2(0.0, 20.0));
+    move_to(&mut window, tab);
+    window.advance(std::time::Duration::from_secs(1));
+    window.step();
+    assert_eq!(window.state().window_state()["page"], 1, "preview does not change the edit page");
+    assert_ne!(window.state().canvas_report().page.unwrap(), source_paper, "the destination paper is visible");
+    crate::support::button(&mut window, tab, false);
+    window.rest();
+    assert_eq!(window.state().window_state()["page"], 2);
+    let doc = window.state().session().document().unwrap();
+    assert!(doc.page(1).unwrap().shapes.is_empty());
+    assert_eq!(doc.page(2).unwrap().shapes.len(), 1);
+}
+
 /// With two pages the row holds two tabs, then All, then the add button, left to right.
 #[test]
 fn the_page_row_holds_a_tab_per_page_then_all_then_add() {

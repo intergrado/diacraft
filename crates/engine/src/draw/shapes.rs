@@ -905,7 +905,7 @@ fn delete_inner(doc: &mut Document, page: u32, mut paths: Vec<Vec<u32>>, gone: &
 
 /// The `ID`s of `gone` (those of the shapes at `paths` and of everything inside them) whose first shape on the page, in document order, is one of them: what
 /// a `Connect` row or a reference that names the `ID` finds. On a page whose `ID`s are all different that is every one of `gone`.
-fn named_by(doc: &Document, page: u32, paths: &[Vec<u32>], gone: &BTreeSet<u32>) -> Result<BTreeSet<u32>, Problem> {
+pub(super) fn named_by(doc: &Document, page: u32, paths: &[Vec<u32>], gone: &BTreeSet<u32>) -> Result<BTreeSet<u32>, Problem> {
     let wanted: HashSet<u32> = gone.iter().copied().collect();
     let found = scan::scan(doc, page, &wanted)?;
     // A shape is one of those taken out when a path of theirs is the start of its own: its depth's worth of lookups, whatever the number of paths.

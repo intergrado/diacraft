@@ -1265,7 +1265,13 @@ impl DiacraftApp {
         match gesture.mode.clone() {
             Mode::Marquee { additive, base } => self.finish_marquee(cx, &gesture, additive, base),
             Mode::Lasso { base, trail } => self.finish_lasso(cx, base, trail),
-            Mode::Move { ids, copy, .. } => self.finish_move(cx, &gesture, &ids, copy),
+            Mode::Move { ids, copy, .. } => {
+                if let Some(page) = self.ui.tabs.transfer_target() {
+                    self.finish_page_transfer(cx.page, page, &ids, copy);
+                } else {
+                    self.finish_move(cx, &gesture, &ids, copy);
+                }
+            }
             Mode::Resize { id, basis, .. } => self.finish_resize(cx, &gesture, id, basis),
             Mode::Rotate { id, pin, grab, start } => self.finish_rotate(cx, &gesture, id, (pin, grab, start)),
             Mode::ResizeSet { ids, basis, .. } => self.finish_resize_set(cx, &gesture, &ids, basis),
@@ -1300,6 +1306,21 @@ impl DiacraftApp {
         let base = if additive { base } else { Vec::new() };
         self.select_region(cx.page, &[lo, (hi.0, lo.1), hi, (lo.0, hi.1)], base);
         self.use_up_select_tool();
+    }
+
+    pub(crate) fn is_moving_shapes_to_tab(&self) -> bool {
+        self.ui.edit.gesture.as_ref().is_some_and(|gesture| gesture.active && matches!(gesture.mode, Mode::Move { .. }))
+    }
+
+    fn finish_page_transfer(&mut self, source: u32, page: u32, ids: &[u32], copy: bool) {
+        let Some(answer) = self.run_edit("shape.transfer_page", &json!({"page":source, "to":page, "ids":ids, "copy":copy})) else { return };
+        if let Err(error) = self.execute("page.select", &json!({"id":page})) {
+            self.set_notice(&error.to_string());
+            return;
+        }
+        let made: Vec<u32> =
+            answer["ids"].as_array().into_iter().flatten().filter_map(|id| id.as_u64().and_then(|id| u32::try_from(id).ok())).collect();
+        self.select(&made);
     }
 
     fn finish_move(&mut self, cx: &Cx, gesture: &Gesture, ids: &[u32], copy: bool) {

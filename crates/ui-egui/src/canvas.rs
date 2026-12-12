@@ -76,7 +76,15 @@ impl DiacraftApp {
                 egui::Popup::context_menu(&response).show(|ui| self.canvas_menu_rows(ui));
             }
             magnifier::cursor(ui, &response);
-            self.paint_canvas(ui, &t, Where { bounds, area, page }, &view, &settings);
+            if self.is_moving_shapes_to_tab()
+                && let Some(target) = self.ui.tabs.transfer_preview(self.clock.now())
+                && let Some(settings) = self.page_settings_now(target)
+            {
+                let view = self.ui.views.get(&target).copied().filter(|view| !view.fitted).unwrap_or_else(|| View::fit_page(area, settings.size));
+                self.paint_canvas(ui, &t, Where { bounds, area, page: target }, &view, &settings);
+            } else {
+                self.paint_canvas(ui, &t, Where { bounds, area, page }, &view, &settings);
+            }
         });
     }
 
@@ -148,10 +156,14 @@ impl DiacraftApp {
         }
         let cx = crate::edit::Cx { area, view: *view, page, settings: *settings };
         // The text edited in place, or just committed, over the picture and under every mark (`edit/text_view.rs`).
-        self.paint_text_editor(&in_area, t, &cx, PageFrame { id: page, rect: frame.rect, scale: frame.scale }, settings);
+        if self.current_page() == Some(page) {
+            self.paint_text_editor(&in_area, t, &cx, PageFrame { id: page, rect: frame.rect, scale: frame.scale }, settings);
+        }
         // The guides over the picture (they are never in it: the renderer leaves them out), and the editing layer over them.
         self.paint_guides(&in_area, t, &cx);
-        self.paint_edit(&in_area, t, &cx);
+        if self.current_page() == Some(page) {
+            self.paint_edit(&in_area, t, &cx);
+        }
         // A page that lost everything says so on the page, in words: a small mark in the status bar is not enough.
         let lost = self.ui.pictures.lost(page).map(str::to_owned);
         if let Some(words) = &lost {

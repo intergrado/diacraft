@@ -29,17 +29,23 @@ pub(crate) struct Affine {
     flip_x: bool,
     flip_y: bool,
     t: P,
+    scale: f64,
 }
 
 impl Affine {
     /// A move by (`dx`, `dy`).
     pub fn translation(dx: f64, dy: f64) -> Affine {
-        Affine { angle: 0.0, flip_x: false, flip_y: false, t: (dx, dy) }
+        Affine { angle: 0.0, flip_x: false, flip_y: false, t: (dx, dy), scale: 1.0 }
+    }
+
+    /// Maps paper positions from one drawing scale to another.
+    pub fn page_scale(scale: f64) -> Affine {
+        Affine { scale, ..Self::translation(0.0, 0.0) }
     }
 
     /// The map from a shape's frame to its parent's.
     pub fn of_pose(pose: &Pose) -> Affine {
-        Affine { angle: pose.angle, flip_x: pose.flip_x, flip_y: pose.flip_y, t: pose.up((0.0, 0.0)) }.normal()
+        Affine { angle: pose.angle, flip_x: pose.flip_x, flip_y: pose.flip_y, t: pose.up((0.0, 0.0)), scale: 1.0 }.normal()
     }
 
     fn normal(mut self) -> Affine {
@@ -51,19 +57,28 @@ impl Affine {
         self
     }
 
-    /// The parts of the map, for a copy that carries it to another drawing: the angle, the flips, and the move.
+    fn at(&self, point: P) -> Result<P, Problem> {
+        let point = self.apply(point);
+        if self.scale != 1.0 {
+            super::checked("x", point.0)?;
+            super::checked("y", point.1)?;
+        }
+        Ok(point)
+    }
+
+    /// The rigid parts of a copied member's map: the angle, the flips, and the move. Copies store no page-scale mapping.
     pub fn parts(&self) -> (f64, bool, bool, P) {
         (self.angle, self.flip_x, self.flip_y, self.t)
     }
 
     /// The map whose parts are these ([`Affine::parts`]).
     pub fn from_parts(angle: f64, flip_x: bool, flip_y: bool, t: P) -> Affine {
-        Affine { angle, flip_x, flip_y, t }.normal()
+        Affine { angle, flip_x, flip_y, t, scale: 1.0 }.normal()
     }
 
     /// Where a point goes.
     pub fn apply(&self, p: P) -> P {
-        Pose { pin: self.t, loc: (0.0, 0.0), angle: self.angle, flip_x: self.flip_x, flip_y: self.flip_y }.up(p)
+        Pose { pin: self.t, loc: (0.0, 0.0), angle: self.angle, flip_x: self.flip_x, flip_y: self.flip_y }.up((p.0 * self.scale, p.1 * self.scale))
     }
 
     /// Whether the map mirrors: a turn and a move do not.
@@ -79,15 +94,16 @@ impl Affine {
             flip_x: outer.flip_x != self.flip_x,
             flip_y: outer.flip_y != self.flip_y,
             t: outer.apply(self.t),
+            scale: self.scale * outer.scale,
         }
         .normal()
     }
 
     /// The pose a shape with pose `own` has once its parent's frame is carried through this map: the pin, the angle and the two flips
     /// The local pin does not change.
-    pub fn lift(&self, own: &Pose) -> (P, f64, bool, bool) {
+    pub fn lift(&self, own: &Pose) -> Result<(P, f64, bool, bool), Problem> {
         let sign = if self.reflects() { -1.0 } else { 1.0 };
-        (self.apply(own.pin), self.angle + sign * own.angle, own.flip_x != self.flip_x, own.flip_y != self.flip_y)
+        Ok((self.at(own.pin)?, self.angle + sign * own.angle, own.flip_x != self.flip_x, own.flip_y != self.flip_y))
     }
 }
 
@@ -133,7 +149,7 @@ fn plan_one(reader: &Reader<'_>, item: &Lift, glued: &HashSet<(u32, bool)>, plan
         }
         for (end, x_cell, y_cell) in [(false, "BeginX", "BeginY"), (true, "EndX", "EndY")] {
             let was = (reader.number(&sheet, x_cell), reader.number(&sheet, y_cell));
-            let now = item.by.apply(was);
+            let now = item.by.at(was)?;
             if glued.contains(&(item.id, end)) {
                 for (name, was, now) in [(x_cell, was.0, now.0), (y_cell, was.1, now.1)] {
                     if (now - was).abs() > SAME_PLACE {
@@ -147,7 +163,7 @@ fn plan_one(reader: &Reader<'_>, item: &Lift, glued: &HashSet<(u32, bool)>, plan
         }
         // The cells a recalculation gives from the ends are left to it; the others are carried.
         if !has_formula(reader, &sheet, "PinX") && !has_formula(reader, &sheet, "PinY") {
-            let now = item.by.apply(pose.pin);
+            let now = item.by.at(pose.pin)?;
             push_length(writes, &sheet, "PinX", pose.pin.0, now.0);
             push_length(writes, &sheet, "PinY", pose.pin.1, now.1);
         }
@@ -159,7 +175,7 @@ fn plan_one(reader: &Reader<'_>, item: &Lift, glued: &HashSet<(u32, bool)>, plan
         }
         return Ok(());
     }
-    let (pin, angle, flip_x, flip_y) = item.by.lift(&pose);
+    let (pin, angle, flip_x, flip_y) = item.by.lift(&pose)?;
     push_length(writes, &sheet, "PinX", pose.pin.0, pin.0);
     push_length(writes, &sheet, "PinY", pose.pin.1, pin.1);
     let angle = tidy_angle(angle);
@@ -271,7 +287,7 @@ mod tests {
         for own in poses() {
             for outer in poses() {
                 let map = Affine::of_pose(&outer);
-                let (pin, angle, flip_x, flip_y) = map.lift(&own);
+                let (pin, angle, flip_x, flip_y) = map.lift(&own).unwrap();
                 let lifted = Pose { pin, loc: own.loc, angle, flip_x, flip_y };
                 for p in [(0.0, 0.0), (2.0, 1.0), (-3.5, 7.25), (0.3, 0.9)] {
                     assert!(near(lifted.up(p), map.apply(own.up(p))), "{own:?} lifted by {outer:?} at {p:?}");

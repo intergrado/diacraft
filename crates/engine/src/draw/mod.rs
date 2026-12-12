@@ -174,7 +174,7 @@ pub use clipboard::{
     Clipboard, ClipboardPicture, MAX_COPY_SHAPES, MAX_PICTURE_PIXELS, MAX_PICTURE_SIDE, PICTURE_PPI, PICTURE_TIME, PasteRoute, Pasted, PictureBudget,
     PictureError, Placement, Raster, copy_page, copy_shapes, cut_takes, duplicate_shapes, page_shapes, paste_shapes,
 };
-pub(crate) use clipboard::{check_cut, cut_copy, cut_remove, paste_step};
+pub(crate) use clipboard::{check_cut, cut_copy, cut_remove, paste_step, transfer_shapes};
 pub use connectors::{
     ConnectorInfo, End, EndGlue, Which, add_connector, add_connector_above, attach_connector, attach_connector_above, connector_info,
     reconnect_connector,

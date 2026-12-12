@@ -8,7 +8,7 @@ The target is the reference app's desktop edition. The reference app was never t
 
 ## Document
 
-57 of 85 rows are scored D or P.
+58 of 85 rows are scored D or P.
 
 | Feature | Priority | Score | Evidence |
 |---|---|---|---|
@@ -20,6 +20,7 @@ The target is the reference app's desktop edition. The reference app was never t
 | Reorder pages with renumbering | P1 | D | Reorder Pages (the tab menu, Ctrl+Alt+P, `window.reorderPages`): Move Up and Move Down send `page.move`, and a box sets `renumber` (`page_setup.rs`). |
 | Duplicate a page | P1 | D | `page.duplicate {id}`: a copy of the page right after it, with its shapes, connections, layers and page cells and the background it names, named for the page and a number (ours), one undo step; the page tab's menu (Duplicate) and Insert, New Page, Duplicate This Page send it and show the copy (`page_tabs.rs`). A page with a picture or an embedded object that a VSDX file names in the part of the page is copied with them: both VSDX writers give the copy's part a row to each part its shapes name, so both pages show them after a save and a reopen (tests `vsdx/tests/it/new_page_pictures.rs`, `engine/tests/it/page_copy.rs`). |
 | Move between pages | P1 | D | A click on a tab, `page.select` and the All menu (`page_tabs.rs`); no Ctrl+Page Down or Ctrl+Page Up. |
+| Drag shapes to another page tab | P1 | P | Resting over another tab while moving shapes previews its page. Releasing runs `shape.transfer_page`: the selection moves, its internal glue and paper positions stay, and undo reverses it in one step. A transfer with the copy flag leaves the originals (`crates/engine/tests/it/clipboard.rs`, `crates/ui-egui/tests/it/pages.rs`). An embedded object or an unrecognized page-scoped relationship cannot be transferred. |
 | Copy shapes between pages and files | P1 | P | `edit.copy` and `edit.paste {page}` carry shapes to another page of the same drawing. In the desktop app a copy goes on the system clipboard in DiaCraft's shapes format and pastes in another drawing or DiaCraft window with its masters, styles, pictures, layers and glue, in one undo step (to 4; `crates/engine/tests/it/clip_shapes.rs`, `crates/native/tests/it/fragment.rs`, `crates/ui-egui/tests/it/clipboard_shapes.rs`, `apps/diacraft/tests/it/system_clipboard.rs`; the clipboard was a test's own, no real one was touched). Open: the web app and a control-channel copy paste within the drawing only; this drawing's pictures paste on their own page only. |
 | Create a background page | P1 | D | `page.add {background: true}` (a page named `VBackground-N` of Type Background, put before the pages that are not backgrounds as a file lists them); Insert, New Page, Background Page... opens Page Setup on Page Properties for the new page's draft (`Background-N` for the first free N, Background None, the drawing's units, as the census saw it, F375) and its OK adds the page in one undo step and shows it, where Cancel adds nothing; the tab is at the right of the others, set apart and not dragged; it saves and reopens through VSDX and `.diacraft` (a drawing opened from an `.odg` refuses it at the save in words); a VSDX file the model writes lists the background pages first, and a plain save keeps the order the file has. |
 | Turn a foreground page into a background | P2 | D | `page.type {type: background}`: Page Setup's Page Properties, Type; the drawing keeps one page that is not a background, and the page goes with the backgrounds. |
@@ -468,6 +469,7 @@ Draw's VSDX importer preserved the callout outlines, gauge fill, tag point and r
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | minor | Records transfer of shapes and connector glue across pages, with CLI and window regression coverage; opaque page-scoped relationships are refused. |
 | 2026-12-06 | trivial | The Tab stops row says OK gives each shape the stops of the slots that changed and keeps its own in the others; no score moves |
 | 2026-12-06 | trivial | The drag-a-master, AutoConnect flyout and drop-on-an-arrow rows say what a page-sized master does; no score moves |
 | 2026-12-06 | trivial | The Tab stops row says what the Text dialog does on a selected group and on a text with several paragraphs' stops; no score moves |

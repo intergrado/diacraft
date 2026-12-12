@@ -226,6 +226,7 @@ dialog:pagesetup/drawing-scale	drawing-scales
 dialog:pagesetup/page-size	page-setup#size	
 dialog:pagesetup/print-setup	page-setup#paper	
 cmd:page.size	page-setup#size	
+cmd:shape.transfer_page	page-setup#transfer	Both the tab gesture and the engine command use this operation.
 cmd:page.auto_size	page-setup#size	
 cmd:page.orientation	page-setup#size	
 cmd:page.paper	page-setup#paper	

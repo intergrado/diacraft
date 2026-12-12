@@ -70,3 +70,9 @@ Under it, three lines say what the page will be after OK. On a page with no draw
 ## From a program
 
 A program or a script sets the size with [page.size](cmd:page.size), the paper with [page.paper](cmd:page.paper), the way the page is held with [page.orientation](cmd:page.orientation) and Auto Size with [page.auto_size](cmd:page.auto_size), fits the page to its shapes with [page.fit_to_drawing](cmd:page.fit_to_drawing), and reads all of it with [page.setup](cmd:page.setup).
+
+## Move shapes to another page {#transfer}
+
+Drag the selected shapes onto another page's tab. Rest there to see that page, then let go to move the shapes to it. Move back over the drawing before letting go to finish an ordinary move instead. Hold [Ctrl](key:Ctrl) while starting the drag to leave the originals on their page.
+
+The shapes keep their positions on paper. Connectors keep the ends glued to shapes that travel with them and lose the glue to shapes on the other page. Undo puts the shapes back in one step. A program can do the same with [shape.transfer_page](cmd:shape.transfer_page), without changing the clipboard.

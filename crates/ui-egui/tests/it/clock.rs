@@ -124,7 +124,7 @@ fn nothing_but_the_clock_and_what_is_about_real_time_reads_the_time() {
 /// machine's time. The files that ask for one are listed with what each wakes up for; another file that does asks the person who adds it to look at this.
 #[test]
 fn a_timed_repaint_is_asked_for_only_where_it_is_known_what_it_wakes_up() {
-    let known: [(&str, &str); 19] = [
+    let known: [(&str, &str); 20] = [
         (
             "app.rs",
             "a frame after a panic, so that the notice shows, and while the shared scan of the faces goes, so that the Font box reads them when it ends",
@@ -146,6 +146,7 @@ fn a_timed_repaint_is_asked_for_only_where_it_is_known_what_it_wakes_up() {
         ("insert_picture.rs", "the thread of the picture file chooser"),
         ("link_open.rs", "the thread that hands an address to the web browser"),
         ("notice.rs", "the end of the status bar's notice, by the window's clock"),
+        ("page_tabs.rs", "the end of the rest over a destination tab, by the window's clock"),
         (
             "prefs_host.rs",
             "a change of the person's settings that waits out its quiet period before it is saved; a profile over a host has no wait but the one after a failed write",
@@ -160,7 +161,7 @@ fn a_timed_repaint_is_asked_for_only_where_it_is_known_what_it_wakes_up() {
     let mut found = Vec::new();
     for (path, text) in source_files() {
         if text.lines().any(|l| l.split("//").next().unwrap_or_default().contains("request_repaint_after("))
-            && !known.iter().any(|(f, _)| path.ends_with(f))
+            && !known.iter().any(|(file, _)| std::path::Path::new(&path).ends_with(file))
         {
             found.push(path);
         }

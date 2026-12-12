@@ -882,6 +882,10 @@ two shapes are: the others move to the first), and the word of the refusal is th
 
 ## Clipboard, duplicate and group from the window
 
+Dragging selected shapes onto another page's tab previews that page after a short rest. Dropping there runs `shape.transfer_page {page, to, ids, copy?}` as one undo step, without writing either clipboard. The new IDs are returned in drawing order and selected on the destination page. Move the pointer back over the drawing before releasing to finish an ordinary move. Starting the drag with Ctrl held copies instead.
+
+The transfer keeps each shape's anchor at its paper position and keeps glue and shape comments within the moved selection. A connector not moved stays on its page with a free end if its target moved. A selection that would remove an unselected dependent is refused, as is a shape holding an embedded object or an unrecognized page-scoped relationship.
+
 The window's `clipboard.copy`, `clipboard.cut`, `clipboard.paste` (`x`, `y`), `clipboard.duplicate` (`dx`, `dy`), `arrange.group` and `arrange.ungroup` name the
 selection and the page on view and send `edit.copy`, `edit.cut`, `edit.paste`, `shape.duplicate`, `shape.group` and `shape.ungroup`. They are listed by
 `engine.commands` and are one undo step each (a copy is none). They cannot run while a text box is open (copy, cut, paste: its text has its own keys), while nothing
@@ -6285,6 +6289,7 @@ thousands of pages or masters (the reader's own tests hold that), and a Shapes w
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | minor | Adds drag-to-tab transfer and the shape transfer command. |
 | 2026-12-08 | minor |: font entry 3 of DiaCraft's own themes is the theme's dark colour, and the five styles whose fill is the plain or gradient theme colour draw their words with it; new: the words typed on 21 masters stand where they can be read, and those masters write new identities |
 | 2026-12-08 | minor | Places a position's words to fit DiaCraft's own card: the title's block stands on the name's line and grows upward, both clear of the family's bars, tabs, panels and rule; the master holds the picture flag at 1, so a card with no picture shows its words widened and centred (owner ruling 2026-12-08) |
 | 2026-12-07 | minor |: a fill or line colour of fixed numbers that the file holds is no loss, so a save after choosing a colour names nothing for it |

@@ -126,6 +126,7 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     // The link's address is named.
     ("edit.paste_hyperlink", WithEmptyParams::NeedsParams),
     ("shape.duplicate", WithEmptyParams::NeedsParams),
+    ("shape.transfer_page", WithEmptyParams::NeedsParams),
     ("shape.group", WithEmptyParams::NeedsParams),
     ("shape.ungroup", WithEmptyParams::NeedsParams),
     ("shape.convert_to_group", WithEmptyParams::NeedsParams),
@@ -647,6 +648,7 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("edit.paste", json!({})),
         ("edit.paste_hyperlink", json!({"address": "https://sweep.example/a"})),
         ("shape.duplicate", json!({"ids": [1, 2, 3]})),
+        ("shape.transfer_page", json!({"ids": [1, 2, 3], "page": 1, "to": 2})),
         ("shape.group", json!({"ids": [1, 2]})),
         ("shape.ungroup", json!({"ids": [4]})),
         ("shape.convert_to_group", json!({"ids": [4]})),
@@ -965,6 +967,9 @@ pub(crate) fn setup_for(id: &str) -> Vec<(&'static str, Value)> {
         json!({"master": "ellipse", "page": 1, "x": 6, "y": 4})
     };
     let mut setup = vec![("shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2})), ("shape.drop", second)];
+    if id == "shape.transfer_page" {
+        setup.push(("page.add", json!({"name":"Destination"})));
+    }
     if id != "connector.add" {
         setup.push(("connector.add", json!({"from": {"id": 1}, "to": {"id": 2}})));
     }
@@ -1234,6 +1239,7 @@ fn every_command_has_unique_id_and_doc() {
             "shape.shadow",
             "shape.size",
             "shape.subtract",
+            "shape.transfer_page",
             "shape.trim",
             "shape.ungroup",
             "shape.union",
@@ -1540,6 +1546,7 @@ fn the_params_docs_name_the_keys_of_the_clipboard_group_and_stencil_commands() {
     assert_eq!(keys("edit.cut"), ["ids", "page", "copy_only", "keep_clipboard"]);
     assert_eq!(keys("edit.paste"), ["page", "x", "y", "selected"]);
     assert_eq!(keys("shape.duplicate"), ["ids", "dx", "dy", "page"]);
+    assert_eq!(keys("shape.transfer_page"), ["ids", "page", "to", "copy"]);
     assert_eq!(keys("shape.group"), ["ids", "page"]);
     assert_eq!(keys("shape.ungroup"), ["ids", "page"]);
     // The stencil commands.
