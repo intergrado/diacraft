@@ -215,6 +215,7 @@ fn the_drawing_types_are_the_ones_the_apps_open_dialog_lists() {
     dialog.extend(quoted(source, "DRAWIO_EXTENSIONS"));
     // `export` and `convert` read an SVG or an SVGZ as `file.open` does.
     dialog.extend(quoted(source, "SVG_EXTENSIONS"));
+    dialog.extend(quoted(source, "BPMN_EXTENSIONS"));
     // The dialog lists the template before the stencil; the set is what counts.
     let mut drawings: Vec<String> = DRAWINGS.iter().map(|extension| (*extension).to_owned()).collect();
     drawings.sort();

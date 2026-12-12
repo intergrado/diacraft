@@ -142,6 +142,9 @@ fn types_entry(description: &str, extensions: &[&str]) -> Option<Object> {
 async fn take_file(file: File, keep: Keep) -> Result<PathBuf, String> {
     let name = file.name();
     let size = files::size_of(file.size()).ok_or_else(|| files::unreadable(&name))?;
+    if diacraft_engine::bpmnfile::file_limit(&name).is_some_and(|limit| size > limit) {
+        return Err(files::refused(&name, diacraft_engine::OpenProblem::TooBig));
+    }
     if let Err(problem) = memfs::admit(size) {
         return Err(files::refused(&name, problem));
     }

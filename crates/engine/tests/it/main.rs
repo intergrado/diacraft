@@ -15,6 +15,7 @@ mod batch;
 mod book_inherited_fields;
 mod book_template_dates;
 mod bpmn_inherit;
+mod bpmn_open;
 mod business_process;
 mod callout_decor;
 mod callout_fields;

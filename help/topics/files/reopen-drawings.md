@@ -17,6 +17,8 @@ Each row shows the file's name, its folder and when you last opened or saved it:
 
 ## The Open page {#open-page}
 
+File > Open also accepts BPMN process models (`.bpmn`). The elements and flows become editable shapes and glued connectors. DiaCraft uses the model's diagram positions and bends where present, and reports items it cannot represent. Save As creates a drawing without changing the source process file.
+
 [Open](cmd:window.openView) ([Ctrl+O](key:Cmd+O)) opens the File view on its Open page. Its places are:
 
 - **Recent**: the **Drawings** tab, with your favourites by name at the top and then the recent drawings, newest first, as many as Options says (fifty at first).

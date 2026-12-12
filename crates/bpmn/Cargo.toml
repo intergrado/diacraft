@@ -1,0 +1,14 @@
+[package]
+name = "diacraft-bpmn"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Bounded reader of BPMN 2.0 models and diagram interchange"
+publish = false
+
+[dependencies]
+diacraft-container = { workspace = true }
+
+[lints]
+workspace = true

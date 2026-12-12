@@ -1379,6 +1379,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "diacraft-bpmn"
+version = "0.2.6"
+dependencies = [
+ "diacraft-container",
+]
+
+[[package]]
 name = "diacraft-calc"
 version = "0.2.6"
 dependencies = [
@@ -1510,6 +1517,7 @@ dependencies = [
  "craft-pathops",
  "craft-pdf",
  "craft-snap",
+ "diacraft-bpmn",
  "diacraft-calc",
  "diacraft-color",
  "diacraft-container",

@@ -72,6 +72,7 @@ pub mod conn_refs;
 pub(crate) mod connector_glue;
 pub(crate) mod connector_split;
 mod connectors;
+pub(crate) use connectors::imported_connector;
 pub mod container;
 pub mod controls;
 pub mod convert_group;

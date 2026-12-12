@@ -72,6 +72,7 @@ const fn say_named(class: &'static str, text: &'static str) -> Say {
 
 /// The sentences, in M-WARN's order. Each ends with no full stop: [`sentence`] adds the names, then it.
 const SAYS: &[Say] = &[
+    say("bpmn_omitted", "{n} BPMN item{s} could not be represented and {was} left out"),
     // The mapping's (M-WARN).
     say_named("drawio_shape_approximated", "{n} shape{s} from shape libraries DiaCraft does not have {is} shown as rectangles"),
     say_named("drawio_style_keys_ignored", "{n} style setting{s} that DiaCraft does not use {was} ignored"),

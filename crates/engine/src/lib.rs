@@ -18,6 +18,7 @@
 use diacraft_mxfile as _;
 
 pub mod across;
+pub mod bpmnfile;
 pub mod build_info;
 mod calc_index;
 pub mod check;

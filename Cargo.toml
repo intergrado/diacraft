@@ -17,6 +17,7 @@ repository = "https://github.com/intergrado/diacraft"
 # internal: one `diacraft-<short> = { path = "crates/<short>" }` line per crate, added with the crate
 # (every crate must also be registered in xtask/src/layers.rs TABLE)
 diacraft-calc = { path = "crates/calc" }
+diacraft-bpmn = { path = "crates/bpmn" }
 diacraft-clipboard = { path = "crates/clipboard" }
 diacraft-color = { path = "crates/color" }
 diacraft-container = { path = "crates/container" }

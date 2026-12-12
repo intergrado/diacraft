@@ -457,6 +457,8 @@ A mistake in the line (no `--out`, an extension that is not one of the three, an
 
 ## `convert`
 
+Convert a BPMN 2.0 process with `diacraft-cli convert process.bpmn --out process.diacraft`. The output is editable, and `diacraft-cli export process.bpmn --out process.svg` draws a picture of the imported model. BPMN itself is input only.
+
 Writes a drawing as another type, by the extension of `--out`. A drawing type is the engine's own Save As, so what is refused is refused in the engine's words; a picture type is `export`'s:
 
 ```
@@ -642,6 +644,7 @@ When `SOURCE_DATE_EPOCH` is set to a whole number of seconds, the times written 
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | minor | Adds editable BPMN process input to convert and export. |
 | 2026-12-06 | minor | `convert`'s and `file.check_compatibility`'s `checked` cover a save that splices into an `.odg` too |
 | 2026-12-06 | minor | `file.warnings` names a callout, a dimension line, a 3-D scene or a form control that a save writes as a custom shape in its place (`object_stand_in`), and the open's note counts form controls alone |
 | 2026-12-06 | minor | `file.warnings` names a turned 3-D scene whose box could not be worked out in the note `scene_turn_approximate` |
