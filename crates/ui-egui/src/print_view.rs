@@ -27,7 +27,6 @@ use crate::app::DiacraftApp;
 use crate::print::{Destination, Duplex, MAX_COPIES, MAX_ZOOM, MIN_ZOOM, PageRange, Spinner, spin};
 
 /// What the quiet controls' tips say: why DiaCraft does not do it yet.
-const HEADER_FOOTER_TIP: &str = "Edit Header & Footer: DiaCraft does not print headers or footers yet (not available yet)";
 const ADD_PRINTER_TIP: &str =
     "Add Printer...: DiaCraft does not add printers yet. Add one in your system's settings, then press Refresh (not available yet)";
 const PRINT_TO_FILE_TIP: &str =
@@ -319,26 +318,30 @@ impl DiacraftApp {
             .wrap(),
         );
         // The page's own paper, orientation and scale are changed in the Page Setup dialog, which opens over this view. Edit Header & Footer
-        // comes first, as R23 has them, and is quiet: no header or footer is built.
+        // opens the separate document-wide print settings.
         ui.add_space(4.0);
         let can_set_up = self.command_enabled("window.pageSetup").is_ok();
+        let can_edit_header_footer = self.session().document().is_some();
         let (header_footer, set_up) = ui
             .horizontal_wrapped(|ui| {
-                let quiet = ui
+                let header_footer = ui
                     .add_enabled(
-                        false,
+                        can_edit_header_footer,
                         egui::Button::new(egui::RichText::new("Edit Header & Footer").font(theme::font(size::LABEL)))
                             .min_size(egui::vec2(140.0, 24.0)),
                     )
-                    .on_disabled_hover_text(HEADER_FOOTER_TIP);
+                    .on_disabled_hover_text("Open a drawing to edit its print header and footer.");
                 let set_up = ui.add_enabled(
                     can_set_up,
                     egui::Button::new(egui::RichText::new("Page Setup...").font(theme::font(size::LABEL))).min_size(egui::vec2(110.0, 24.0)),
                 );
-                (quiet, set_up)
+                (header_footer, set_up)
             })
             .inner;
-        self.note("print.headerFooter", header_footer.rect, false);
+        self.note("print.headerFooter", header_footer.rect, can_edit_header_footer);
+        if header_footer.clicked() {
+            self.open_print_header_footer();
+        }
         self.note("print.page_setup", set_up.rect, can_set_up);
         if set_up.clicked()
             && let Err(e) = self.execute("window.pageSetup", &serde_json::json!({"tab": "Print Setup"}))

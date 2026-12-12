@@ -1038,6 +1038,9 @@ impl DiacraftApp {
 
     /// The dialogs of page setup over the window: Page Setup and Reorder Pages.
     pub(crate) fn page_dialogs(&mut self, ctx: &Context, t: Tokens) {
+        if self.ui.print.header_footer.is_some() {
+            self.print_header_footer_dialog(ctx, t);
+        }
         if self.ui.page_setup.dialog.is_some() {
             self.page_setup_dialog(ctx, t);
         }

@@ -110,6 +110,7 @@ impl DiacraftApp {
             || self.opening_now().is_some()
             || self.ui.new_page.wizard.is_some()
             || self.ui.page_setup.dialog.is_some()
+            || self.ui.print.header_footer.is_some()
             || self.ui.page_setup.reorder.is_some()
             || self.ui.text_dialog.is_some()
             || self.ui.snap_dialog.is_some()

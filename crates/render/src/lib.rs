@@ -477,8 +477,9 @@ impl Renderer {
         w: u16,
         h: u16,
         to_px: Affine,
-        clip: Option<&kurbo::BezPath>,
+        sheet: Option<&print::Sheet>,
     ) -> Result<(Vec<u8>, Skips), String> {
+        let clip = sheet.map(print::Sheet::clip_in_page);
         let threads = self.par.usable_threads();
         // The frame's time is its own, however many times the walk is started: a walk done in order after one that was shared out has what the
         // first left.
@@ -486,17 +487,22 @@ impl Renderer {
         // A print of a selection is walked in order: its shapes are few, and the shares would walk the page's others to leave them off.
         if threads > 1 && self.only.is_none() && self.shapes_of(doc, page) >= self.par.min_shapes {
             let mut recorder = record::Recorder::new(w, h, to_px);
-            if let Some(clip) = clip {
+            let mark = recorder.mark();
+            if let Some(clip) = &clip {
                 recorder.push_clip(clip);
             }
             let shared = self.walk_shared(doc, page, &mut recorder, threads, started);
             if shared.is_none() {
                 self.stats.abandoned_time += self.clock.since(started);
             }
-            if let Some(skips) = shared {
+            if let Some(mut skips) = shared {
                 self.stats.walks_shared += 1;
                 if skips.has(SkipKind::Cancelled) {
                     return Ok((Vec::new(), skips));
+                }
+                recorder.rewind(mark);
+                if let Some(sheet) = sheet {
+                    skips.absorb(self.paint_sheet_labels(doc, sheet, &mut recorder));
                 }
                 let walked = self.clock.since(started);
                 let recording = recorder.finish();
@@ -513,12 +519,17 @@ impl Renderer {
             self.stats.walks_in_order += 1;
         }
         let mut canvas = Canvas::new(w, h, to_px);
-        if let Some(clip) = clip {
+        let mark = canvas.mark();
+        if let Some(clip) = &clip {
             canvas.push_clip(clip);
         }
-        let skips = self.walk_started(doc, page, &mut canvas, started, None);
+        let mut skips = self.walk_started(doc, page, &mut canvas, started, None);
         if skips.has(SkipKind::Cancelled) {
             return Ok((Vec::new(), skips));
+        }
+        canvas.rewind(mark);
+        if let Some(sheet) = sheet {
+            skips.absorb(self.paint_sheet_labels(doc, sheet, &mut canvas));
         }
         Ok((canvas.finish(), skips))
     }

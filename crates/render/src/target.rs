@@ -166,6 +166,10 @@ pub trait Target {
         true
     }
 
+    /// Narrows or expands a print writer's path culling to a drawing or to sheet furniture.
+    /// This does not change the actual clip or reset the writer's budget.
+    fn print_ink_bounds(&mut self, _bounds: Rect) {}
+
     /// Clips what is drawn until [`Target::pop_clip`] to `path` (paper inches).
     fn push_clip(&mut self, path: &BezPath);
 

@@ -334,3 +334,32 @@ fn a_print_in_black_and_white_writes_every_colour_as_its_grey_and_leaves_nothing
     }
     assert!(grey.text().contains("Yellow"), "the words are still text: {}", grey.text());
 }
+
+#[test]
+fn print_header_and_footer_live_outside_the_pdf_drawing_clip() {
+    use diacraft_color::Rgba;
+    use diacraft_doc::print_header_footer::HeaderFooterEdit;
+    use diacraft_pdf::TextMode;
+    use diacraft_render::print::PrintFields;
+    let mut doc =
+        base().page(1, with(page(14.0, 7.0), &[("PrintPageOrientation", "1"), ("PageTopMargin", "0.6"), ("PageBottomMargin", "0.6")])).build();
+    let edit = HeaderFooterEdit {
+        text: [[None, Some("Sheet &p of &P".to_owned()), None], [Some("Inspection".to_owned()), None, None]],
+        margins: [Some(0.1), Some(0.1)],
+        color: Some(Rgba::rgb(38, 67, 102)),
+        ..HeaderFooterEdit::default()
+    };
+    assert!(doc.edit_print_header_footer(&edit));
+    let mut plan = plan_job(&doc, &[1]).unwrap();
+    plan.prepare_header_footer(&doc, PrintFields::default());
+    let options = PrintOptions { text: TextMode::AsOutlines, ..plain_print() };
+    let printed = export_sheets(&mut Renderer::new(), &doc, &all_sheets(&plan), &options).unwrap();
+    assert_eq!(printed.sheets, 2);
+    for index in 0..printed.sheets {
+        let sheet = read_page(&printed.bytes, index);
+        let ink = sheet.with_colour([38, 67, 102]);
+        assert!(ink.iter().any(|path| path.bbox.y0 >= 7.0 && path.bbox.y1 < 43.2 && path.bbox.x0 > 200.0), "{ink:?}");
+        assert!(ink.iter().any(|path| path.bbox.y0 > 792.0 - 43.2 && path.bbox.y1 < 785.0 && path.bbox.x0 < 200.0), "{ink:?}");
+        assert_eq!(sheet.open_clips, 0);
+    }
+}

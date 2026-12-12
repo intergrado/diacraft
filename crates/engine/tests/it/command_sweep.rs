@@ -39,6 +39,8 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     ("file.export", WithEmptyParams::NeedsParams),
     ("file.print", WithEmptyParams::NeedsParams),
     ("file.print_preview", WithEmptyParams::Succeeds),
+    ("file.print_header_footer", WithEmptyParams::Succeeds),
+    ("file.set_print_header_footer", WithEmptyParams::Succeeds),
     ("file.save", WithEmptyParams::NeedsAFile),
     ("file.save_as", WithEmptyParams::NeedsParams),
     // With no path it asks about the drawing's own file, as `file.save` does, which a new drawing does not have.
@@ -352,6 +354,7 @@ const QUERIES: &[&str] = &[
     "document.inspect",
     "document.next_formatting",
     "file.print_preview",
+    "file.print_header_footer",
     "file.status",
     "file.check_compatibility",
     "shape.formatting",
@@ -537,6 +540,7 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         // A run that places its table on the page: shape 1 is of the instrument class (`report_setup`).
         ("report.run", json!({"report": "instrument-list", "place": true})),
         ("data_graphic.remove", json!({"ids": [1]})),
+        ("file.set_print_header_footer", json!({"header_left": "Sweep &p"})),
         ("page.size", json!({"preset": "a4"})),
         ("page.orientation", json!({"orientation": "portrait"})),
         ("page.scale", json!({"preset": "arch_1_4"})),
@@ -1108,9 +1112,11 @@ fn every_command_has_unique_id_and_doc() {
             "file.new",
             "file.open",
             "file.print",
+            "file.print_header_footer",
             "file.print_preview",
             "file.save",
             "file.save_as",
+            "file.set_print_header_footer",
             "file.status",
             "gantt.chart",
             "gantt.task",
@@ -1341,6 +1347,25 @@ fn the_params_docs_name_the_keys_of_the_page_file_and_batch_commands() {
     assert_eq!(keys("file.export"), ["path", "page", "dpi", "text", "transparent", "compressed"]);
     assert_eq!(keys("file.print"), ["path", "page", "text", "color", "scope", "view", "shapes", "from", "to"]);
     assert_eq!(keys("file.print_preview"), ["page", "scope", "view", "shapes", "from", "to"]);
+    assert!(keys("file.print_header_footer").is_empty());
+    assert_eq!(
+        keys("file.set_print_header_footer"),
+        [
+            "header_left",
+            "header_center",
+            "header_right",
+            "footer_left",
+            "footer_center",
+            "footer_right",
+            "header_margin",
+            "footer_margin",
+            "font_family",
+            "font_points",
+            "bold",
+            "italic",
+            "color"
+        ]
+    );
     assert_eq!(keys("file.new"), ["template", "units", "wizard"]);
     assert_eq!(keys("stencil.list"), ["page"]);
     assert_eq!(keys("shape.actions"), ["id", "page"]);

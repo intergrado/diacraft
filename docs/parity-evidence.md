@@ -8,7 +8,7 @@ The target is the reference app's desktop edition. The reference app was never t
 
 ## Document
 
-57 of 85 rows are scored D or P.
+58 of 85 rows are scored D or P.
 
 | Feature | Priority | Score | Evidence |
 |---|---|---|---|
@@ -56,6 +56,7 @@ The target is the reference app's desktop edition. The reference app was never t
 | Print range | P1 | D | Print All Pages (in file order without the background and hidden pages), Print Current Page, Current View (the part of the page the drawing area shows), Print Selection (the shapes selected, nothing else) and Custom Print (Pages to to) in the Print view, `print.set {pages, from, to}` and `file.print {scope}`; tested against a stand-in printer, the PDFs read back by another reader. Current View has no fit to a single sheet (its own row). |
 | Print preview | P1 | P | A sheet of the print as the printer is given it, drawn off the window's thread, a map of the sheets of a tiled page, a sheet control, a zoom control and a drag to pan (`print_view.rs`); no double-click on a tile to zoom to it, and the page's sheet divisions are not drawn over the page on the canvas. |
 | Tiling across sheets | P1 | D | A page larger than the printable part of its paper takes as many sheets as it needs, left to right and then down, up to 1,024 to a page and 4,096 to a print (`diacraft_render::print`, `file.print_preview`). |
+| Printed headers and footers | P1 | D | File, Print, Edit Header & Footer edits six positions, paper offsets, font and colour in one undo step; fields resolve on each physical sheet in the bitmap preview and printer PDF, outside the drawing clip. VSDX retains its document element, and `.diacraft` and packaged `.odg` reopen the settings. Engine, raster, PDF and window print tests; reference behaviour documented, not observed. |
 | Print zoom Adjust to | P1 | P | `ScaleX` is read and the page prints at it, line weights with it; nothing in the window sets it. |
 | Print zoom Fit to sheets | P1 | P | `OnPage`, `PagesX` and `PagesY` are read: the page fills that many sheets and takes only those its proportions need; nothing in the window sets them. |
 | Printer paper size and orientation | P1 | D | `PaperKind` and `PrintPageOrientation` of each page decide the sheet (Page Setup's Size and Orientation write them); a job to a printer is one per run of sheets that share a paper. |
@@ -468,6 +469,7 @@ Draw's VSDX importer preserved the callout outlines, gauge fill, tag point and r
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | minor | Document evidence adds printed headers and footers and records 58 scored rows |
 | 2026-12-06 | trivial | The Tab stops row says OK gives each shape the stops of the slots that changed and keeps its own in the others; no score moves |
 | 2026-12-06 | trivial | The drag-a-master, AutoConnect flyout and drop-on-an-arrow rows say what a page-sized master does; no score moves |
 | 2026-12-06 | trivial | The Tab stops row says what the Text dialog does on a selected group and on a text with several paragraphs' stops; no score moves |

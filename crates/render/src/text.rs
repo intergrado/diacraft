@@ -573,7 +573,7 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         Some(laid)
     }
 
-    fn note_text(&self, laid: &Laid, who: &dyn Fn() -> String) {
+    pub(crate) fn note_text(&self, laid: &Laid, who: &dyn Fn() -> String) {
         for note in &laid.notes {
             match note {
                 Note::MissingGlyphs { clusters } => {

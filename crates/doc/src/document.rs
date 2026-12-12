@@ -93,8 +93,8 @@ pub struct Document {
     pub fonts: Arc<Vec<FaceName>>,
     /// The `DocumentSheet`.
     pub sheet: Arc<Sheet>,
-    /// Elements of `VisioDocument` the model has no field for: `DocumentSettings`, `EventList`, `HeaderFooter`,
-    /// `DataTransferInfo`, `PublishSettings`, and anything in another namespace.
+    /// Retained elements of `VisioDocument`, including the source of the Snap & Glue words and print header/footer settings:
+    /// `DocumentSettings`, `EventList`, `HeaderFooter`, `DataTransferInfo`, `PublishSettings`, and foreign elements.
     pub passthrough: Passthrough,
     /// The `Data` element of the DiaCraft solution part (`SolutionXML Name="DiaCraft"`), as read: the application's own data,
     /// which has no cell in the ShapeSheet (the Snap & Glue options no specification gives a bit for). `None` for a file

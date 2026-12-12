@@ -1189,9 +1189,9 @@ fn document_same(doc: &Document, base: &Document, flat: bool, file: &[crate::ext
         // In a package a style sheet added last is carried (`newstyles.rs`); in a flat drawing, which has no document file for what it holds, the styles are
         // compared whole.
         && (if flat { super::newstyles::styles_same(doc, base) } else { super::newstyles::plan(doc, base, file, steps, model_path).is_ok() })
-        // In a package the Snap & Glue words of `DocumentSettings` are carried by DiaCraft's document file (`ext::docfile`), and are no part of what is compared;
+        // The package's document file carries Snap & Glue words and the print header/footer; those settings are compared by its own writer;
         // a flat drawing has no such file, so its whole `passthrough` is.
-        && (if flat { doc.passthrough == base.passthrough } else { doc.same_but_snap_words(base) })
+        && (if flat { doc.passthrough == base.passthrough } else { doc.same_but_snap_and_print_settings(base) })
         // A flat drawing has no document file (a package entry): what that file carries has no place in it, and a change of it is refused. DiaCraft's own data
         // (`diacraft`) is no part of this either way: the document file carries it in a package, and a flat drawing's extension is the save's to write.
         && (!flat
@@ -1215,7 +1215,7 @@ fn document_difference(doc: &Document, base: &Document, flat: bool) -> &'static 
         "a change of the document's own fields (its title)"
     } else if !props_same(&doc.props, &base.props) {
         "a change of the document's own fields (a property)"
-    } else if !doc.same_but_snap_words(base) {
+    } else if !doc.same_but_snap_and_print_settings(base) {
         "a change of the document's own fields (the elements of its root)"
     } else {
         "a change of the document's own fields, styles or masters"

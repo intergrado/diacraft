@@ -376,6 +376,12 @@ impl Target for PdfTarget<'_> {
         false
     }
 
+    fn print_ink_bounds(&mut self, bounds: Rect) {
+        if let Some(limits) = &mut self.print {
+            limits.clip = bounds;
+        }
+    }
+
     fn push_clip(&mut self, path: &BezPath) {
         // A print's sheet writes nothing once its budget is spent, a clip no more than a fill: the clip is pushed as one that leaves nothing, so
         // that its pop balances it and nothing reaches the surface for it. (Inside a clip that leaves nothing nothing can show, and the clip is

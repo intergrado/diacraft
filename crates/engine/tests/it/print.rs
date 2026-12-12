@@ -480,3 +480,126 @@ fn a_selection_print_keeps_the_sheets_the_selections_outline_reaches_past_its_bo
     }
     assert!(sheets(&s) > 1, "the sheet the outline reaches is printed: {}", sheets(&s));
 }
+
+#[test]
+fn print_header_and_footer_are_partial_one_step_document_settings() {
+    let mut s = blank_session();
+    let before = run(&mut s, "file.print_header_footer", json!({}));
+    assert_eq!(before["header"], json!(["", "", ""]));
+    assert_eq!(before["footer"], json!(["", "", ""]));
+    let n = snapshot(&s).undo_steps;
+    let settings = run(
+        &mut s,
+        "file.set_print_header_footer",
+        json!({
+            "header_left": "Field notes",
+            "header_center": "&n",
+            "footer_right": "&p / &P",
+            "header_margin": 0.125,
+            "footer_margin": 0.2,
+            "font_family": "Moss Sans",
+            "font_points": 12,
+            "color": "#274268"
+        }),
+    );
+    assert_eq!(settings["header"], json!(["Field notes", "&n", ""]));
+    assert_eq!(settings["footer"], json!(["", "", "&p / &P"]));
+    assert_eq!(settings["font_family"], "Moss Sans");
+    assert_eq!(settings["font_points"], 12);
+    assert_eq!(settings["color"], "#274268");
+    assert_eq!(settings["header_margin"], 0.125);
+    assert_eq!(settings["footer_margin"], 0.2);
+    assert_eq!(snapshot(&s).undo_steps, n + 1);
+    let unchanged = run(&mut s, "file.set_print_header_footer", json!({"header_left": "Field notes"}));
+    assert_eq!(unchanged, settings);
+    assert_eq!(snapshot(&s).undo_steps, n + 1);
+    let refused = fails(&mut s, "file.set_print_header_footer", json!({"header_left": "changes nothing", "footer_margin": -1}));
+    assert!(refused.to_string().contains("footer_margin"), "{refused}");
+    assert_eq!(run(&mut s, "file.print_header_footer", json!({})), settings);
+    let refused = fails(&mut s, "file.set_print_header_footer", json!({"header_left": "\u{fffe}"}));
+    assert!(refused.to_string().contains("not allowed in document XML"), "{refused}");
+    assert_eq!(snapshot(&s).undo_steps, n + 1);
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(run(&mut s, "file.print_header_footer", json!({})), before);
+}
+
+#[test]
+fn print_header_and_footer_reopen_in_native_vsdx_and_packaged_odg() {
+    let dir = Dir::new();
+    for extension in ["diacraft", "vsdx", "odg"] {
+        let path = dir.path(&format!("field-notes.{extension}"));
+        let mut s = blank_session();
+        let wanted = run(
+            &mut s,
+            "file.set_print_header_footer",
+            json!({
+                "header_left": "Mûre & olive",
+                "header_right": "&n",
+                "footer_center": "&p / &P",
+                "header_margin": 0.125,
+                "font_family": "Moss Sans",
+                "font_points": 11,
+                "color": "#274268"
+            }),
+        );
+        run(&mut s, "file.save_as", json!({"path": path}));
+        run(&mut s, "file.open", json!({"path": path}));
+        assert_eq!(run(&mut s, "file.print_header_footer", json!({})), wanted, "{extension}");
+        let updated = run(&mut s, "file.set_print_header_footer", json!({"footer_center": "Checked &d"}));
+        run(&mut s, "file.save", json!({}));
+        run(&mut s, "file.open", json!({"path": path}));
+        assert_eq!(run(&mut s, "file.print_header_footer", json!({})), updated, "{extension} save in place");
+    }
+}
+
+#[test]
+fn print_header_and_footer_import_does_not_replace_untouched_vsdx_markup() {
+    use diacraft_doc::RawNode;
+    let dir = Dir::new();
+    let path = dir.path("header-import.vsdx");
+    let header = r#"<HeaderFooter xmlns:vendor="urn:fixture" vendor:key="a">
+          <HeaderLeft vendor:keep="yes"> Original &amp;p </HeaderLeft>
+          <HeaderFooterFont FaceName="Moss Sans" Height="-11" Quality="4"/>
+          <vendor:FooterRight vendor:keep="yes"> Foreign </vendor:FooterRight>
+          <FooterCenter>Previous</FooterCenter>
+        </HeaderFooter>"#;
+    let fake = r#"<q:HeaderFooter><q:HeaderLeft>foreign root</q:HeaderLeft></q:HeaderFooter>"#;
+    let bytes = VsdxBuilder::new()
+        .document_extra(&format!("{fake}{header}"))
+        .page(PageSpec::new(1, "Notes"))
+        .pkg()
+        .map_parts(|name, bytes| {
+            if name.ends_with("visio/document.xml") {
+                let xml = std::str::from_utf8(bytes).unwrap();
+                *bytes = xml.replacen("<VisioDocument ", "<VisioDocument xmlns:q=\"urn:fixture-root\" ", 1).into_bytes();
+            }
+        })
+        .build();
+    std::fs::write(&path, bytes).unwrap();
+    let mut s = Session::isolated();
+    let raw = |s: &Session| {
+        s.document()
+            .unwrap()
+            .passthrough
+            .iter()
+            .find_map(|p| match &p.node {
+                RawNode::Element(el) if el.name.as_ref() == "HeaderFooter" => Some(el.clone()),
+                _ => None,
+            })
+            .unwrap()
+    };
+    run(&mut s, "file.open", json!({"path": path}));
+    let before = raw(&s);
+    let read = run(&mut s, "file.print_header_footer", json!({}));
+    assert_eq!(read["header"][0], " Original &p ");
+    assert_eq!(read["footer"][2], "", "foreign element is not a value");
+    let new = run(&mut s, "file.set_print_header_footer", json!({"footer_center": "Changed &P"}));
+    assert_eq!(new["footer"][1], "Changed &P");
+    run(&mut s, "file.save", json!({}));
+    run(&mut s, "file.open", json!({"path": path}));
+    let after = raw(&s);
+    let especially = |node: &RawNode| matches!(node, RawNode::Element(el) if el.name.as_ref() != "FooterCenter");
+    assert_eq!(before.attrs, after.attrs);
+    assert!(before.children.iter().filter(|n| especially(n)).eq(after.children.iter().filter(|n| especially(n))));
+    assert_eq!(run(&mut s, "file.print_header_footer", json!({})), new);
+}

@@ -31,11 +31,18 @@ The preview follows the choice at once. Use the arrows under it, or [Page Down](
 4. Choose the two-sided setting and Color or Black and white.
 5. Choose Print, or Save as PDF.
 
+## Print headers and footers {#header-footer}
+
+Choose **Edit Header & Footer** under Settings. Enter text on the left, in the centre or on the right, at the top or bottom of a sheet. Leave a box empty to print nothing there.
+
+Use **Insert Field** beside a box to add the sheet number, the number of sheets in the job, the drawing page's name, the file name, the date or the time. DiaCraft fills them in when it prepares the print. Date and time use Coordinated Universal Time (UTC). Type two ampersands to print a single ampersand.
+
+Set the shared font, size and colour. The two margins are distances in inches from the top and bottom edges of the sheet to the text. If needed, the print reserves room for a line there without changing the page setup saved in the drawing. These settings belong to the whole drawing and appear on every printed sheet and in the print preview, not on the drawing canvas. **OK** keeps the changes; **Cancel** leaves them alone.
+
 ## What is not available yet {#not-yet}
 
 These are shown but greyed, and their tips say why:
 
-- **Edit Header & Footer**: DiaCraft does not print headers or footers yet.
 - **Add Printer...** in the Printer list: DiaCraft does not add printers. Add one in the system's settings, then choose Refresh.
 - **Print to File** in the Printer list: not available yet. Save as PDF writes what a printer would be given.
 
@@ -45,4 +52,4 @@ The paper and the way it is held belong to each page. The Print view shows them 
 
 ## Print from a program {#programs}
 
-The command [file.print](cmd:file.print) writes the PDF a printer would be given, and [file.print_preview](cmd:file.print_preview) says what a print puts on paper. Both take `scope`: `all`, `current`, `view`, `selection` or `custom`, with the page, the part in view, the shapes or the first and last page that the scope needs. They never open the Print view. In the window, [print.set](cmd:print.set) makes the same choices as the controls.
+The command [file.print](cmd:file.print) writes the PDF a printer would be given, and [file.print_preview](cmd:file.print_preview) says what a print puts on paper. Both take `scope`: `all`, `current`, `view`, `selection` or `custom`, with the page, the part in view, the shapes or the first and last page that the scope needs. They never open the Print view. In the window, [print.set](cmd:print.set) makes the same choices as the controls. Read the stored text with [file.print_header_footer](cmd:file.print_header_footer), and edit it with [file.set_print_header_footer](cmd:file.set_print_header_footer).

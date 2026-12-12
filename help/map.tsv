@@ -211,6 +211,9 @@ cmd:print.set	print-a-drawing#what
 cmd:print.start	print-a-drawing#printer	
 cmd:file.print	print-a-drawing#programs	
 cmd:file.print_preview	print-a-drawing#programs	
+dialog:print-header-footer	print-a-drawing#header-footer	document-wide print settings
+cmd:file.print_header_footer	print-a-drawing#header-footer	reads the stored settings
+cmd:file.set_print_header_footer	print-a-drawing#header-footer	edits the supplied settings
 ribbon:DrawingToolsMenu	draw-shapes#button	
 ribbon:DeveloperDrawingTools	draw-shapes#button	
 ribbon:RectangleTool	draw-shapes#tools	

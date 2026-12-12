@@ -1128,6 +1128,19 @@ Home, Editing, **Change Shape** (Change Shape; the ShapeSheet index's `LockRepla
 * **Files.** The change is cells, the shape's `master` and its members, so it is saved and read back in `.diacraft`, in VSDX (the model writer, and the splice into the file the drawing came from) and in `.odg` (the outline as the format draws it; an `.odg` has no masters, so the shape's master is not named in it).
 * **What is left.** The gallery lists the masters of every open stencil that fit, and not "related shapes" (the specification gives no rule for what is related). A group master's new members are the master's: what was edited in the old members is gone. `ReplaceCopyCells` is read only on a master of one shape (a group master names nothing, as it says nothing of the locks). A shape on a locked layer is refused, in words that name the layer, as every command that changes the drawing refuses one it names (**Layers**).
 
+## Printed headers and footers
+
+File, Print, **Edit Header & Footer** works on the drawing as a whole. OK sends one edit and Cancel sends none. The preview and PDF for a printer paint the header and footer outside the drawing's clip in physical sheet inches, including on tiled sheets and when printing a selection. A margin that would leave less than a line of room for the text is enlarged in the print plan (not in the drawing). Text too tall for the margin is clipped rather than overprinting the drawing. Headers and footers do not appear in the drawing itself.
+
+| Command | Parameters | Result |
+|---|---|---|
+| `file.print_header_footer` | none | `header` and `footer`, three stored texts each (left, centre, right); `header_margin`, `footer_margin` in paper inches; `font_family`, `font_points`, `bold`, `italic` and `color` |
+| `file.set_print_header_footer` | optional `header_left`, `header_center`, `header_right`, `footer_left`, `footer_center`, `footer_right` (128 characters each); `header_margin`, `footer_margin` (0 to 10 inches); `font_family`, `font_points` (1 to 144), `bold`, `italic`, `color` (#rrggbb) | same answer; omitted settings stay as they are, empty text clears a position, and the change is one undo step |
+
+Fields are case-sensitive: `&p` is the physical sheet number from 1, `&P` the number of sheets in the chosen job, `&n` the drawing page name, `&f` the source file stem (the drawing title if unsaved), `&e` its extension with the dot, `&d` or `&D` the short or long date, and `&t` or `&T` the time. Date and time use one UTC snapshot. `&&` prints a literal ampersand; unknown codes stay as text.
+
+The document's retained `HeaderFooter` is the source for VSDX, `.diacraft` and packaged `.odg`. Only the settings changed by an edit are written; other attributes and children stay as the reader held them. DiaCraft writes the signed logical font height at 72 points per inch. Flat `.fodg` has no packaged document extension for an edited header or footer.
+
 ## Page setup and text from the window
 
 The window sends the commands of "Page setup" and of "Text boxes and the text block" from these controls (`docs/ui-parity.md` says what a person sees; the window's own commands are in `docs/control-protocol.md`):
@@ -6285,6 +6298,7 @@ thousands of pages or masters (the reader's own tests hold that), and a Shapes w
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | minor | Describe the print header/footer commands, field codes, placement and persistence |
 | 2026-12-08 | minor |: font entry 3 of DiaCraft's own themes is the theme's dark colour, and the five styles whose fill is the plain or gradient theme colour draw their words with it; new: the words typed on 21 masters stand where they can be read, and those masters write new identities |
 | 2026-12-08 | minor | Places a position's words to fit DiaCraft's own card: the title's block stands on the name's line and grows upward, both clear of the family's bars, tabs, panels and rule; the master holds the picture flag at 1, so a card with no picture shows its words widened and centred (owner ruling 2026-12-08) |
 | 2026-12-07 | minor |: a fill or line colour of fixed numbers that the file holds is no loss, so a save after choosing a colour names nothing for it |

@@ -82,6 +82,7 @@ mod params;
 mod path;
 mod placement;
 mod print;
+pub use print::print_snapshot;
 mod protect;
 mod protection;
 mod relayout;

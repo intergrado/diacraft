@@ -1276,8 +1276,8 @@ fn what_diacraft_does_not_have_yet_is_drawn_quiet_with_its_name() {
     let mut w = window_on(blank(), [1280.0, 800.0], Some(Arc::new(office())), None);
     open_print(&mut w);
     w.rest();
-    // The Edit Header & Footer link, beside Page Setup: no header or footer is built.
-    assert!(!enabled(&w, "print.headerFooter"), "Edit Header & Footer is quiet");
+    // The Edit Header & Footer link, beside Page Setup, now opens the editor.
+    assert!(enabled(&w, "print.headerFooter"));
     assert!(w.query_by_label("Edit Header & Footer").is_some());
     // The printer list's own two rows: Add Printer... and the Print to File toggle, off.
     press(&mut w, "print.printer");
@@ -1336,4 +1336,35 @@ fn print_set_answers_with_the_sheets_of_the_new_scope() {
     let answer = w.state_mut().execute("print.set", &json!({"pages": "all"})).unwrap();
     assert_eq!(answer["print"]["sheets"], 2, "{}", answer["print"]);
     assert_eq!(w.state().ui_panics(), 0);
+}
+
+#[test]
+fn print_edit_header_footer_runs_one_command_on_ok_and_none_on_cancel() {
+    use crate::editing::type_text;
+
+    let mut w = window_on(blank(), [1280.0, 800.0], Some(Arc::new(office())), None);
+    open_print(&mut w);
+    press(&mut w, "print.headerFooter");
+    w.rest();
+    assert!(w.state().is_modal_open());
+    press(&mut w, "print.headerFooter.header_left");
+    type_text(&mut w, "Inspection");
+    press(&mut w, "print.headerFooter.field.header_left");
+    w.rest();
+    w.get_by_label("Page number").click();
+    w.rest();
+    press(&mut w, "print.headerFooter.ok");
+    w.rest();
+    assert!(!w.state().is_modal_open());
+    let before = w.state_mut().execute("file.print_header_footer", &json!({})).unwrap();
+    assert_eq!(before["header"][0], "Inspection&p");
+    press(&mut w, "print.headerFooter");
+    w.rest();
+    press(&mut w, "print.headerFooter.footer_left");
+    type_text(&mut w, "Do not keep");
+    press(&mut w, "print.headerFooter.cancel");
+    w.rest();
+    assert_eq!(w.state_mut().execute("file.print_header_footer", &json!({})).unwrap(), before);
+    run_command(&mut w, "edit.undo", json!({}));
+    assert_eq!(w.state_mut().execute("file.print_header_footer", &json!({})).unwrap()["header"][0], "");
 }

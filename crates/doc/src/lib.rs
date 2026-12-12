@@ -52,6 +52,7 @@ pub mod package;
 mod page_names;
 mod part;
 mod places;
+pub mod print_header_footer;
 mod raw;
 mod resolve;
 pub mod root_text;
