@@ -133,6 +133,7 @@ mod saving;
 mod scale_family;
 mod scene_reuse;
 mod schedule_dialogs;
+mod screen_tip;
 mod select_tools;
 mod selection_look;
 mod selection_multi;

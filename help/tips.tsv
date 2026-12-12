@@ -149,6 +149,10 @@ window.ribbon	Folds the ribbon to the tab row and unfolds it, from the ribbon's 
 window.options	Opens the Options dialog on Customize Ribbon or Advanced, from File, Options or the ribbon's Customize the Ribbon... row.	options customize ribbon developer advanced settings
 window.editText	Opens the text of the shape or connector you right-clicked, or of the one shape selected, so that you can type, as F2 and a double-click do. A connector's box opens on the line. It is greyed when the text is locked, or when several shapes are selected and none is named.	edit text type label words caption rename F2 locked connector line
 ConnectorShowLineJumps	Turns the line jumps of the page on or off. It is ticked while the page draws jumps where connectors cross, as Page Setup's Add line jumps to says.	line jumps jump crossing connectors hop arc bridge page setup routing
+ScreenTip	Edits the selected shape's ScreenTip. The text shows when the pointer rests on the shape and does not print.	screen tip tooltip hover shape comment
+window.screenTip	Opens the ScreenTip editor for one shape, or closes it without changing the shape.	screen tip tooltip shape dialog
+shape.screen_tip	Reads the text the pointer shows on a shape, including a tip inherited from its master.	screen tip tooltip read shape comment
+shape.set_screen_tip	Sets a shape's ScreenTip in one undo step. An empty text removes the tip.	screen tip tooltip set clear shape comment
 HyperlinkInsert	Opens the Hyperlinks dialog for the shapes selected: one shape's links to change, or a new link to add to several shapes at once.	hyperlink link address url web mail page several shapes
 hyperlink.add	Adds the same links to several shapes in one step of Undo. Each shape keeps the links it has, and a shape on a locked layer is skipped and listed.	hyperlink link add several shapes many locked
 hyperlink.set	Sets the whole list of one shape's hyperlinks: a link it names is changed, a link it leaves out is taken away.	hyperlink link set list shape

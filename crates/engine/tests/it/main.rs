@@ -367,6 +367,7 @@ mod save_check_remaining;
 mod save_check_splice;
 mod save_disk;
 mod scale_follow;
+mod screen_tip;
 mod select;
 mod setf_edit;
 mod shape_places;

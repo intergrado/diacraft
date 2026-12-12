@@ -61,6 +61,7 @@ mod insert_callout;
 mod insert_field;
 mod insert_links;
 mod insert_picture;
+mod insert_screen_tip;
 mod insert_symbol;
 #[cfg(kani)]
 mod kani_proofs;

@@ -117,6 +117,24 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             delete
         ),
         cmd!(
+            query "shape.screen_tip",
+            "Read ScreenTip",
+            ["Insert", "Text"],
+            None,
+            "id: whole number, the shape; page: whole number, optional, the id of the page (default: the first page with the shape). Answers the effective Comment text, cut to at most 4096 bytes with truncated true when cut",
+            has_document,
+            screen_tip
+        ),
+        cmd!(
+            "shape.set_screen_tip",
+            "Set ScreenTip",
+            ["Insert", "Text"],
+            None,
+            "id: whole number, the shape; text: text, at most 4096 bytes, an empty text clears the tip; page: whole number, optional, the id of the page (default: the first page with the shape). Changes only the Comment cell as one undo step",
+            has_document,
+            set_screen_tip
+        ),
+        cmd!(
             "shape.set_text",
             "Set Shape Text",
             ["Home", "Shape"],
@@ -915,6 +933,28 @@ fn set_text(s: &mut Session, p: &Value) -> Result<Value> {
         }
         .map_err(|problem| problem.into_engine(ID))?;
         Ok((json!({ "page": page, "id": id }), changed))
+    })
+}
+
+/// Reads the text for a ScreenTip dialog or hover.
+fn screen_tip(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "shape.screen_tip";
+    let id = required_u32(p, "id", ID)?;
+    let page = target_page(s, p, &[id], ID)?;
+    let doc = s.document().ok_or_else(|| failed(ID, "no document open"))?;
+    let tip = draw::screen_tip::read(doc, page, id).map_err(|why| why.into_engine(ID))?;
+    Ok(json!({"page": page, "id": id, "text": tip.text, "truncated": tip.truncated}))
+}
+
+/// Changes only a shape's Comment, without replacing the shape or its label.
+fn set_screen_tip(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "shape.set_screen_tip";
+    let id = required_u32(p, "id", ID)?;
+    let page = target_page(s, p, &[id], ID)?;
+    let text = required_text(p, "text", ID)?;
+    s.edit_if("Set ScreenTip", |doc| {
+        let changed = draw::screen_tip::set(doc, page, id, text).map_err(|why| why.into_engine(ID))?;
+        Ok((json!({"page": page, "id": id, "changed": changed}), changed))
     })
 }
 

@@ -3164,7 +3164,9 @@ Ten stencils of the Drawing Aids category, from `/` (the project's written descr
 
 ## The Insert tab
 
-Insert, Illustrations, **Pictures**; Insert, Links, **Link**; Insert, Text, **Field** and **Symbol**. A picture is a Foreign shape, a link is a row of the shape's `Hyperlink` section, a field is a `fld` of the
+**ScreenTip.** With one shape selected, choose Insert, Text, ScreenTip to edit the shape's current tip. OK changes the `Comment` cell; Cancel changes nothing. A long imported tip is kept when the bounded draft is confirmed unchanged. A canvas overlay shows the tip once the pointer rests on the shape. It is not painted into exported images or a print. The cell is retained in `.diacraft`, VSDX and `.odg`; a draw.io tooltip is still imported and exported as metadata.
+
+Insert, Illustrations, **Pictures**; Insert, Links, **Link**; Insert, Text, **Field**, **Symbol** and **ScreenTip**. A picture is a Foreign shape, a link is a row of the shape's `Hyperlink` section, a field is a `fld` of the
 shape's text and a row of its `Field` section, and a symbol is characters put into the text. Every command is one undo step, and one that is refused changes nothing. The reference app was never taken apart: the rules marked
 **ours** are DiaCraft's own, and each is a row in the check list.
 
@@ -3176,6 +3178,8 @@ shape's text and a row of its `Field` section, and a symbol is characters put in
 | `hyperlink.list` | `id`, `page`? | a query: `{page, id, links}`, each link `{name, description, address, sub_address, extra_info, frame, new_window, default, invisible, sort_key, kind, menu, menu_label}`, `kind` where it goes (`page`, `shape`, `web`, `mail`, or what is refused), `menu` its place in the shape's right-click menu from 0 (`null` for an invisible link; the lowest `SortKey` first, then row order) and `menu_label` what the menu calls it: its description, else where it goes |
 | `hyperlink.follow` | `id`, `link`?, `page`? | a query: `{page, id, link, new_window, kind, ...}` with `target_page` and `target_shape` for a link of this drawing and `url` for a web or mail address; it goes nowhere itself |
 | `text.insert_field` | `id`, `category`, `field`?, `formula`?, `format`?, `at`?, `page`? | `{page, id, ix, at, category, field, formula, format, type, shown}`: a `fld` in the text at character `at` and a row in the shape's `Field` section |
+| `shape.screen_tip` | `id`, `page`? | A query: `{page, id, text, truncated}`, the effective `Comment` text, read through the master and styles; at most 4,096 bytes, cut on a character boundary. |
+| `shape.set_screen_tip` | `id`, `text`, `page`? | `{page, id, changed}`. Writes or clears `Comment` with one undo step when it changes. Empty text hides an inherited tip. Text is plain, at most 4,096 bytes; a locked layer or guarded `Comment` refuses the write. |
 | `text.field_choices` | `id`?, `page`? (default: the first page with the shape, else the first page that is not a background) | a query: `{page, categories, formats}`, the dialog's eight categories each with its fields `{id, label, formula, type, format}`, and the date, number and text formats the Data Format list offers |
 | `text.field_sample` | `id`, `category`, `field`?, `formula`?, `format`?, `page`? | a query: the answer of `text.insert_field` for the field as it would be made, `shown` being what it would show; nothing changes |
 | `text.update_fields` | `id`?, `page`? | `{updated, examined, skipped}`: the text of each field worked out again from its row; a field of a master's text that a shape shows is worked out on the shape and kept in the shape's own row, and no text is written into the shape |
@@ -6285,6 +6289,7 @@ thousands of pages or masters (the reader's own tests hold that), and a Shapes w
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | minor | Documents the Comment-backed ScreenTip commands and window behaviour |
 | 2026-12-08 | minor |: font entry 3 of DiaCraft's own themes is the theme's dark colour, and the five styles whose fill is the plain or gradient theme colour draw their words with it; new: the words typed on 21 masters stand where they can be read, and those masters write new identities |
 | 2026-12-08 | minor | Places a position's words to fit DiaCraft's own card: the title's block stands on the name's line and grows upward, both clear of the family's bars, tabs, panels and rule; the master holds the picture flag at 1, so a card with no picture shows its words widened and centred (owner ruling 2026-12-08) |
 | 2026-12-07 | minor |: a fill or line colour of fixed numbers that the file holds is no loss, so a save after choosing a colour names nothing for it |

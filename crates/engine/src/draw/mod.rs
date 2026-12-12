@@ -138,6 +138,7 @@ mod rows;
 pub mod ruler_grid;
 mod scale;
 mod scan;
+pub mod screen_tip;
 mod select;
 mod settle;
 pub mod shapedata;

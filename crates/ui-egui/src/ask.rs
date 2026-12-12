@@ -133,6 +133,7 @@ impl DiacraftApp {
             || self.ui.repeat_plants.is_some()
             || self.ui.org_arrange.is_some()
             || self.ui.insert.links.is_some()
+            || self.ui.insert.screen_tip.is_some()
             || self.ui.insert.field.is_some()
             || self.ui.insert.symbol.is_some()
             || self.sheet_card_open()

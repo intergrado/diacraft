@@ -33,6 +33,8 @@ pub struct InsertState {
     pub org_target: Option<u32>,
     /// The Hyperlinks dialog while it is open (`insert_links.rs`).
     pub links: Option<crate::insert_links::LinksDialog>,
+    pub(crate) screen_tip: Option<crate::insert_screen_tip::ScreenTipDialog>,
+    pub(crate) screen_tip_hover: Option<crate::insert_screen_tip::ScreenTipHover>,
     /// The Field dialog while it is open (`insert_field.rs`).
     pub field: Option<crate::insert_field::FieldDialog>,
     /// The Symbol dialog while it is open (`insert_symbol.rs`).

@@ -1,7 +1,7 @@
 ---
 id: shape-menu-and-data
 title: Use a shape's own menu and data
-summary: Right-click a flowchart shape to open its Properties, and set its cost, owner, dates and status in the Shape Data window.
+summary: Use a shape's menu, set its Shape Data, or add a ScreenTip that appears when you point to the shape.
 keywords: decision, flowchart, shape data, properties, right-click, menu, status, cost, owner, metric, millimetres, edit text, connector label
 site: no
 ---
@@ -21,6 +21,13 @@ The units of a page are those of its drawing scale. To measure a page in millime
 ## Join the shapes
 
 Drag with the [Connector Tool](ctl:ConnectorTool) from one shape to another. The connector it draws has 8 point text and goes on the layer **Connector**.
+
+## Add a ScreenTip {#screen-tip}
+
+1. Select one shape.
+2. On Insert, choose [ScreenTip](ctl:ScreenTip).
+3. Type or edit the text, then choose **OK**. To remove an existing tip, empty the box and choose **OK**. **Cancel** does not change the tip.
+4. Rest the pointer on the shape to see its tip. The tip is not part of the drawing you print or export as a picture.
 
 ## Use the shape's menu {#menu}
 

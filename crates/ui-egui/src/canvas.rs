@@ -75,6 +75,7 @@ impl DiacraftApp {
                 // The menu a right click opens: Cut, Copy, Paste (at the click), Duplicate, a Group submenu, Container, Hyperlink..., Add Comment and the rest (`ribbon/spec.rs`, `CANVAS_MENU`); a click on no shape opens the short `EMPTY_CANVAS_MENU`.
                 egui::Popup::context_menu(&response).show(|ui| self.canvas_menu_rows(ui));
             }
+            self.hover_screen_tip(&response, &cx, magnifying);
             magnifier::cursor(ui, &response);
             self.paint_canvas(ui, &t, Where { bounds, area, page }, &view, &settings);
         });

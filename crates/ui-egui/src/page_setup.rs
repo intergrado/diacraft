@@ -1099,6 +1099,9 @@ impl DiacraftApp {
         if self.ui.insert.links.is_some() {
             self.links_dialog(ctx, t);
         }
+        if self.ui.insert.screen_tip.is_some() {
+            self.screen_tip_dialog(ctx, t);
+        }
         if self.ui.insert.field.is_some() {
             self.field_dialog(ctx, t);
         }

@@ -166,6 +166,11 @@ cmd:window.editText	shape-menu-and-data#menu	the shape's or a connector's Edit T
 ribbon:ConnectorsGallery	connectors-and-line-jumps	the Connectors menu
 ribbon:ConnectorShowLineJumps	connectors-and-line-jumps#jumps	Show Line Jumps
 cmd:connector.line_jumps	connectors-and-line-jumps#jumps	the page's line jumps
+ribbon:ScreenTip	shape-menu-and-data#screen-tip	ScreenTip on the Insert tab
+dialog:screen_tip	shape-menu-and-data#screen-tip	The ScreenTip dialog
+cmd:window.screenTip	shape-menu-and-data#screen-tip	Edit one shape's ScreenTip
+cmd:shape.screen_tip	shape-menu-and-data#screen-tip	Read a shape's ScreenTip
+cmd:shape.set_screen_tip	shape-menu-and-data#screen-tip	Set or clear a shape's ScreenTip
 ribbon:HyperlinkInsert	add-hyperlinks	
 cmd:hyperlink.add	add-hyperlinks#several	
 cmd:hyperlink.set	add-hyperlinks#one	

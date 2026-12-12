@@ -759,6 +759,13 @@ pub const UI_COMMANDS: &[UiCommand] = &[
                  a shape on a locked layer with a notice), and Cancel sends nothing. A program gives links to shapes with `hyperlink.add` and no dialog",
     },
     UiCommand {
+        id: "window.screenTip",
+        label: "ScreenTip",
+        menu: &["Insert", "Text"],
+        shortcut: None,
+        params: "close: true closes the ScreenTip dialog without changing a shape. Otherwise opens it for the one shape selected. OK sends shape.set_screen_tip. A program can set that cell without a dialog.",
+    },
+    UiCommand {
         id: "window.followLink",
         label: "Follow Hyperlink",
         menu: &["Insert", "Links"],
@@ -1399,6 +1406,7 @@ impl DiacraftApp {
                     | "window.spacingOptions"
                     | "window.find"
                     | "window.hyperlinks"
+                    | "window.screenTip"
                     | "window.field"
                     | "window.symbols"
                     | "window.sheetInsertSection"
@@ -1562,6 +1570,7 @@ impl DiacraftApp {
             // The detail of a template makes the drawing with `file.new`.
             "window.templateDetail" => self.command_enabled("file.new"),
             "window.hyperlinks" => self.links_enabled(),
+            "window.screenTip" => self.screen_tip_enabled(),
             // Edit Text opens the text of the one shape selected, unless it is locked (`edit/text.rs`).
             "window.editText" => self.edit_text_verdict(None).map(|_| ()),
             "window.followLink" => self.command_enabled("hyperlink.follow"),
@@ -2124,6 +2133,13 @@ impl DiacraftApp {
                     self.open_links()?;
                 }
             }
+            "window.screenTip" => {
+                if flag(id, p, "close")?.unwrap_or(false) {
+                    self.close_screen_tip();
+                } else {
+                    self.open_screen_tip()?;
+                }
+            }
             "window.followLink" => {
                 let shape = number(id, p, "id")?
                     .filter(|n| *n >= 0.0 && n.fract() == 0.0 && *n <= f64::from(u32::MAX))
@@ -2427,6 +2443,7 @@ impl DiacraftApp {
             map.insert("find".to_owned(), self.find_state());
             // The Insert tab: the dialogs of Link, Field and Symbol (`null` when closed), whether the picture chooser is asked for or on the screen, and the last address handed to the system.
             map.insert("hyperlinks".to_owned(), self.links_state());
+            map.insert("screenTip".to_owned(), self.screen_tip_state());
             map.insert("field".to_owned(), self.field_state());
             map.insert("symbols".to_owned(), self.symbol_state());
             map.insert("pictureDialog".to_owned(), json!(self.picture_dialog_open()));

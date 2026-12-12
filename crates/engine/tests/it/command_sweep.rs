@@ -85,6 +85,8 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     ("shape.move", WithEmptyParams::NeedsParams),
     ("shape.resize", WithEmptyParams::NeedsParams),
     ("shape.delete", WithEmptyParams::NeedsParams),
+    ("shape.screen_tip", WithEmptyParams::NeedsParams),
+    ("shape.set_screen_tip", WithEmptyParams::NeedsParams),
     ("shape.set_text", WithEmptyParams::NeedsParams),
     ("connector.add", WithEmptyParams::NeedsParams),
     ("connector.reconnect", WithEmptyParams::NeedsParams),
@@ -372,6 +374,7 @@ const QUERIES: &[&str] = &[
     "theme.preview",
     "shape.placement",
     "shape.behavior",
+    "shape.screen_tip",
     "shape.protection",
     "shape.connection_edges",
     "shape.controls",
@@ -567,6 +570,7 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("shape.move", json!({"ids": [1], "dx": 1, "dy": 1})),
         ("shape.resize", json!({"id": 1, "x": 1, "y": 1, "width": 3, "height": 2})),
         ("shape.delete", json!({"ids": [2]})),
+        ("shape.set_screen_tip", json!({"id": 1, "text": "A small tip"})),
         ("shape.set_text", json!({"id": 1, "text": "Hello"})),
         ("edit.replace", json!({"what": "Hello", "with": "Jello", "scope": "all"})),
         ("connector.add", json!({"from": {"id": 1}, "to": {"id": 2}})),
@@ -1227,9 +1231,11 @@ fn every_command_has_unique_id_and_doc() {
             "shape.restore_default_size",
             "shape.rotate",
             "shape.run_action",
+            "shape.screen_tip",
             "shape.set_behavior",
             "shape.set_end",
             "shape.set_length",
+            "shape.set_screen_tip",
             "shape.set_text",
             "shape.shadow",
             "shape.size",
@@ -1358,6 +1364,8 @@ fn the_params_docs_name_the_keys_of_the_shape_and_connector_commands() {
     assert_eq!(keys("shape.move"), ["ids", "dx", "dy", "page", "keys", "snap"]);
     assert_eq!(keys("shape.resize"), ["id", "ids", "x", "y", "width", "height", "page", "snap"]);
     assert_eq!(keys("shape.delete"), ["ids", "connectors", "page"]);
+    assert_eq!(keys("shape.screen_tip"), ["id", "page"]);
+    assert_eq!(keys("shape.set_screen_tip"), ["id", "text", "page"]);
     assert_eq!(keys("shape.set_text"), ["id", "text", "start", "end", "page"]);
     assert_eq!(keys("connector.add"), ["from", "to", "page", "snap", "context"]);
     assert_eq!(keys("connector.reconnect"), ["id", "end", "target", "page", "snap"]);

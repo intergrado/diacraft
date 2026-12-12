@@ -1167,7 +1167,7 @@ static INSERT: Tab = Tab {
             &[
                 Slot::Big(c("TextBoxInsertMenu", i(Base::TextBlock)).l("Text Box").split(TEXT_BOX_ITEMS).cmd("tool.text")),
                 Slot::Stack(&[
-                    c("ScreenTip", i(Base::Callout)).l("ScreenTip"),
+                    c("ScreenTip", i(Base::Callout)).l("ScreenTip").cmd("window.screenTip"),
                     c("OleObjectctInsert", i(Base::Window)).l("Object"),
                     c("FieldInsert", i(Base::Mark)).l("Field").cmd("window.field"),
                 ]),
