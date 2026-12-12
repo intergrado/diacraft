@@ -601,6 +601,8 @@ impl PageDiff {
 pub(crate) struct Diff {
     /// One entry for each page of the model, in its order.
     pub pages: Vec<PageDiff>,
+    /// The packaged drawing's document properties have changed.
+    pub metadata: bool,
     /// What the model did to the pages: which it added, took away, moved and renamed.
     pub structure: super::structure::Structure,
     /// What the save does to DiaCraft's document file, when the model holds other document-level data than the file does.
@@ -618,7 +620,8 @@ pub(crate) struct Diff {
 
 impl Diff {
     pub(crate) fn any(&self) -> bool {
-        self.pages.iter().any(PageDiff::any)
+        self.metadata
+            || self.pages.iter().any(PageDiff::any)
             || self.docfile.is_some()
             || self.structure.any()
             || !self.styles.is_empty()
@@ -1184,8 +1187,7 @@ fn frame_change(pair: &Pair<'_>, one_d: bool) -> Result<FrameChange, WriteError>
 /// a save that refused it refused what it could write.
 fn document_same(doc: &Document, base: &Document, flat: bool, file: &[crate::ext::docfile::NativeStyle], steps: &mut u64, model_path: bool) -> bool {
     doc.version == base.version
-        && doc.title == base.title
-        && props_same(&doc.props, &base.props)
+        && (!flat || (doc.title == base.title && props_same(&doc.props, &base.props)))
         // In a package a style sheet added last is carried (`newstyles.rs`); in a flat drawing, which has no document file for what it holds, the styles are
         // compared whole.
         && (if flat { super::newstyles::styles_same(doc, base) } else { super::newstyles::plan(doc, base, file, steps, model_path).is_ok() })
@@ -1258,7 +1260,7 @@ fn props_same(doc: &diacraft_doc::DocProps, base: &diacraft_doc::DocProps) -> bo
         && *modified == base.modified
         && *last_printed == base.last_printed
         && *language == base.language
-        && *custom == base.custom
+        && (custom == &base.custom || custom.iter().map(super::model::meta::odf_custom).eq(base.custom.iter().map(super::model::meta::odf_custom)))
 }
 
 /// The page's fields besides its shapes and its connections.
@@ -1341,7 +1343,8 @@ pub(crate) fn compare_with(
         return Err(WriteError::Mismatch("the index does not hold the pages of the drawing"));
     }
     let structure = super::structure::of(doc, base, held, fresh, flat, limits, work)?;
-    let mut diff = Diff { structure, ..Diff::default() };
+    let metadata = !flat && (doc.title != base.title || !props_same(&doc.props, &base.props));
+    let mut diff = Diff { structure, metadata, ..Diff::default() };
     // The layers the model's pages have that no page of the file reads (a layer added in DiaCraft): the save declares them in the document's layer set, so that another
     // program sees them. A flat drawing carries no page's layers, and is given none.
     // Only a page whose rows are not the very rows its markup gives it can hold such a layer: a save that changed no page's layers looks at none of them (the cost).

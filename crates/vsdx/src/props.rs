@@ -9,7 +9,7 @@
 //! field reads, in `VsdxHeld::props_rest` (`held.rs`), and the custom properties are `DocProps::custom`.
 //!
 //! Fields are direct children of the root. The title is the first Dublin Core title, with the first namespace-free title as a legacy fallback.
-//! Other fields use the first matching local name.
+//! Other fields also prefer their own namespace over unqualified legacy fields.
 
 use std::sync::Arc;
 
@@ -90,9 +90,42 @@ pub(crate) struct Props {
     pub application: Option<String>,
 }
 
-/// The text of the first child of `root` whose local name is `local`.
+/// The text of the child owned by the property field.
 fn element_text(root: &El, local: &str) -> Option<Arc<str>> {
-    root.child(local).map(|e| Arc::from(e.text()))
+    owned_field(root, local).map(|(_, element)| Arc::from(element.text()))
+}
+
+/// Resolves the namespaces of direct children (including declarations on the child).
+pub(crate) fn owned_field<'a>(root: &'a El, local: &str) -> Option<(usize, &'a El)> {
+    if local == "title" && root.is("coreProperties") {
+        return core_title(root);
+    }
+    let expected = if root.is("coreProperties") {
+        match local {
+            "subject" | "creator" | "description" | "language" => NS_DC,
+            "created" | "modified" => NS_TERMS,
+            _ => NS_CORE,
+        }
+    } else {
+        NS_APP
+    };
+    let mut legacy = None;
+    for (index, node) in root.children.iter().enumerate() {
+        let Node::El(el) = node else { continue };
+        if !el.is(local) {
+            continue;
+        }
+        let prefix = el.prefix();
+        let binding = if prefix.is_empty() { "xmlns".to_owned() } else { format!("xmlns:{prefix}") };
+        let namespace = el.attr(&binding).or_else(|| root.attr(&binding));
+        if namespace == Some(expected) {
+            return Some((index, el));
+        }
+        if legacy.is_none() && prefix.is_empty() && namespace.is_none_or(str::is_empty) {
+            legacy = Some((index, el));
+        }
+    }
+    legacy
 }
 
 /// A title is a direct child, so only its own declarations and the root's can apply. Index just

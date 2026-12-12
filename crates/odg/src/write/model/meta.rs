@@ -39,7 +39,9 @@ pub(crate) const PART: &str = "meta.xml";
 /// The ODF type nearest to a VSDX property's type: strings are strings, numbers floats and truth values booleans; any other type (a date as VSDX spells it, a blob) is a string, which holds
 /// its text exactly.
 fn odf_type(vsdx: &str) -> &'static str {
-    match vsdx.to_ascii_lowercase().as_str() {
+    let local = vsdx.rsplit(':').next().unwrap_or(vsdx);
+    match local.to_ascii_lowercase().as_str() {
+        "filetime" | "date" => "date",
         "i1" | "i2" | "i4" | "i8" | "int" | "ui1" | "ui2" | "ui4" | "ui8" | "uint" | "r4" | "r8" | "decimal" | "float" | "double" | "number"
         | "cy" => "float",
         "bool" | "boolean" => "boolean",
@@ -94,6 +96,19 @@ fn typed_fields(doc: &Document) -> Vec<El> {
     // The drawing's language is the core language as the model holds it, and, where it holds none, `DocLangID` when that is a language tag.
     let language = p.language.as_deref().map(str::to_owned).or_else(|| crate::lang::declared(doc).map(|tag| tag.to_string()));
     put("dc:language", language.as_deref().unwrap_or_default());
+    for (name, value) in [("category", &p.category), ("company", &p.company), ("manager", &p.manager)] {
+        if let Some(value) = value.as_deref() {
+            out.push(El {
+                name: "meta:user-defined".to_owned(),
+                attrs: vec![
+                    ("meta:name".to_owned(), format!("DiaCraft.{name}")),
+                    ("meta:value-type".to_owned(), "string".to_owned()),
+                    ("dia:summary-property".to_owned(), name.to_owned()),
+                ],
+                children: vec![Node::Text(value.to_owned())],
+            });
+        }
+    }
     for custom in &p.custom {
         let prop = odf_custom(custom);
         let mut attrs = vec![("meta:name".to_owned(), prop.name.to_string())];
@@ -118,10 +133,14 @@ fn meta_prefixes(declared: &Declared) -> Vec<&str> {
 }
 
 /// `meta.xml` as the model says it. `keep_generator` says to write the generator the model holds as it is (the content is as it was read).
-pub(super) fn write(doc: &Document, keep_generator: bool, limits: &Limits, work: &mut WriteWork) -> Result<Vec<u8>, WriteError> {
+pub(in crate::write) fn write(doc: &Document, keep_generator: bool, limits: &Limits, work: &mut WriteWork) -> Result<Vec<u8>, WriteError> {
     let held = doc.ext.get().map(|d| &d.odf);
     let mut attrs = root_of(held.map(|o| o.roots.as_slice()), PART, VERSION);
-    let declared = ensure_declarations(&mut attrs, &[("office", OFFICE_URI), ("meta", META_URI), ("dc", DC_URI)])?;
+    let mut namespaces = vec![("office", OFFICE_URI), ("meta", META_URI), ("dc", DC_URI)];
+    if doc.props.category.is_some() || doc.props.company.is_some() || doc.props.manager.is_some() {
+        namespaces.push(("dia", diacraft_doc::DIACRAFT_URN));
+    }
+    let declared = ensure_declarations(&mut attrs, &namespaces)?;
     set_version(&mut attrs, &declared, OFFICE_URI, VERSION);
     let kept: Vec<&Placed> = held.map(|o| o.meta.iter().collect()).unwrap_or_default();
     work.charge_steps(kept.len().saturating_add(doc.props.custom.len()))?;
@@ -178,6 +197,9 @@ fn typed_fields_bytes(doc: &Document) -> usize {
         p.modified.as_ref(),
         p.last_printed.as_ref(),
         p.language.as_ref(),
+        p.category.as_ref(),
+        p.company.as_ref(),
+        p.manager.as_ref(),
     ];
     let mut total = fields.iter().fold(0usize, |sum, s| sum.saturating_add(s.map_or(0, |s| s.len())).saturating_add(FIELD));
     // The language `DocLangID` says when the model holds no core language.
@@ -211,7 +233,7 @@ mod tests {
             ("decimal", "float"),
             ("bool", "boolean"),
             ("Boolean", "boolean"),
-            ("filetime", "string"),
+            ("filetime", "date"),
             ("", "string"),
             ("anything else", "string"),
         ] {

@@ -82,6 +82,7 @@ mod params;
 mod path;
 mod placement;
 mod print;
+mod properties;
 mod protect;
 mod protection;
 mod relayout;
@@ -212,6 +213,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         let mut specs = Vec::new();
         specs.extend(app::specs());
         specs.extend(file::specs());
+        specs.extend(properties::specs());
         specs.extend(edit::specs());
         specs.extend(find::specs());
         specs.extend(page::specs());

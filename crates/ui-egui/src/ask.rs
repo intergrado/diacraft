@@ -126,6 +126,7 @@ impl DiacraftApp {
             || self.ui.relayout.dialog.is_some()
             || self.ui.relayout.spacing.is_some()
             || self.ui.options_dialog.is_some()
+            || self.ui.doc_properties.is_some()
             || self.ui.select_by_type.is_some()
             || self.ui.protection.is_some()
             || self.ui.callout_fields.is_some()

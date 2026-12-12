@@ -12,6 +12,24 @@ fn tab_names(window: &crate::support::Window) -> Vec<String> {
     tabs.into_iter().map(|(n, ..)| n).collect()
 }
 
+#[test]
+fn document_properties_apply_only_when_the_dialog_accepts() {
+    let mut w = drawing_window([1280.0, 800.0]);
+    run_command(&mut w, "window.backstage", json!({"page":"home"}));
+    crate::support::press(&mut w, "backstage.Properties");
+    crate::support::press(&mut w, "doc-properties.author");
+    crate::editing::type_text(&mut w, "A. Author");
+    crate::support::press(&mut w, "doc-properties.cancel");
+    assert!(w.state().session().document().unwrap().props.creator.is_none());
+    crate::support::press(&mut w, "backstage.Properties");
+    crate::support::press(&mut w, "doc-properties.author");
+    crate::editing::type_text(&mut w, "A. Author");
+    crate::support::press(&mut w, "doc-properties.ok");
+    assert_eq!(w.state().session().document().unwrap().props.creator.as_deref(), Some("A. Author"));
+    run_command(&mut w, "edit.undo", json!({}));
+    assert!(w.state().session().document().unwrap().props.creator.is_none());
+}
+
 /// With two pages the row holds two tabs, then All, then the add button, left to right.
 #[test]
 fn the_page_row_holds_a_tab_per_page_then_all_then_add() {

@@ -32,7 +32,7 @@ mod document;
 mod forms;
 mod layer_set;
 mod manifest;
-mod meta;
+pub(super) mod meta;
 mod objects;
 mod package;
 mod plan;

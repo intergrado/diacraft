@@ -38,6 +38,7 @@ mod comments_ui;
 mod container_ui;
 pub mod control;
 mod data_graphic_ui;
+mod doc_properties;
 #[cfg(not(target_arch = "wasm32"))]
 mod document_opens;
 mod drop_dialogs;

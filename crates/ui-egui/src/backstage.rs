@@ -43,6 +43,7 @@ enum Act {
     SaveAs,
     /// The Export dialog and `file.export`: the page on view as a PNG, an SVG or a PDF, or the drawing as a diagram.
     Export,
+    Properties,
     /// The Options dialog (`window.options`), where the Developer tab is turned on: the File view closes behind it.
     Options,
     /// `app.about`: the About panel over the File view, which stays.
@@ -59,7 +60,7 @@ struct Entry {
     act: Act,
 }
 
-const TOP: [Entry; 7] = [
+const TOP: [Entry; 8] = [
     Entry { label: "Home", icon: Icon::of(Base::Page), page: Some(BackstagePage::Home), act: Act::Nothing },
     Entry { label: "New", icon: Icon::of(Base::Page).with(Badge::Plus), page: Some(BackstagePage::New), act: Act::Nothing },
     Entry { label: "Open", icon: Icon::of(Base::FolderOpen), page: Some(BackstagePage::Open), act: Act::Open },
@@ -67,6 +68,7 @@ const TOP: [Entry; 7] = [
     Entry { label: "Save As", icon: Icon::of(Base::Save).with(Badge::Plus), page: None, act: Act::SaveAs },
     Entry { label: "Print", icon: Icon::of(Base::Printer), page: Some(BackstagePage::Print), act: Act::Nothing },
     Entry { label: "Export", icon: Icon::of(Base::Picture).with(Badge::Arrow), page: None, act: Act::Export },
+    Entry { label: "Properties", icon: Icon::of(Base::Page), page: None, act: Act::Properties },
 ];
 
 const BOTTOM: [Entry; 3] = [
@@ -170,6 +172,7 @@ impl DiacraftApp {
                 Act::Save => self.can_save(),
                 Act::SaveAs => self.can_save_as(),
                 Act::Export => self.can_export(),
+                Act::Properties => self.session().document().is_some(),
                 // The dialog works on a window setting and needs no drawing.
                 Act::Options => true,
                 // The panel needs nothing: no drawing, no dialog.
@@ -214,6 +217,7 @@ impl DiacraftApp {
                 Act::Save => self.save(ui.ctx()),
                 Act::SaveAs => self.save_as(ui.ctx()),
                 Act::Export => self.export_dialog(ui.ctx()),
+                Act::Properties => self.open_doc_properties(),
                 Act::Options => self.open_options_dialog(crate::options_dialog::OptionsTab::CustomizeRibbon),
                 Act::About => {
                     if let Err(e) = self.execute("app.about", &serde_json::json!({})) {

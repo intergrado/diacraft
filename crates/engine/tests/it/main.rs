@@ -79,6 +79,7 @@ mod data_graphic;
 mod decor_lines;
 mod decor_lines_render;
 mod delete_connectors;
+mod doc_properties;
 mod double_click;
 mod draw_tools;
 mod drawio_curves;

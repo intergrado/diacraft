@@ -5128,6 +5128,10 @@ DiaCraft's own feature. A **part** is a top-level shape whose `User.DiaCraftPart
 
 ## What each one does to the document
 
+### Drawing properties
+
+`document.properties` reads the summary fields and the first 256 custom properties, with an index for each and a count of the full list. File > Properties uses it to open a draft. `document.set_properties` accepts changed summary text and a custom operation list. An existing row is identified by its original index; a new one has no index. Use `remove: true` with an original index to delete a row. Types are `text`, `number`, `date` and `yes_no`; dates use ISO text and yes/no takes `true` or `false` as text. Accepting applies one undo step. An opaque property that the command cannot safely edit stays unchanged.
+
 * **Masters.** `shape.drop` copies the master into the document's masters if the document does not hold it (by the master match rule above: its `UniqueID`, and its `BaseID` where that says it is the same master; for a master of an opened stencil see **Stencil files**) (every master of the built-in stencils has a
   fixed GUID, **ours**: `{D1AC0001-…}` for Basic Shapes, `{D1AC0002-…}` for Basic Flowchart, `{D1AC0004-…}` to `{D1AC0006-…}` for Decorative Shapes, Arrow Shapes and Gane-Sarson, `{D1AC0007-…}` for the Cross-Functional Flowchart Shapes and `{D1AC0008-…}` for the Organization Chart Shapes, numbered from 1 in stencil order: each library has a series of its own: these are the masters' `BaseID`s, and the `UniqueID` is a GUID of its own; `{D1AC0003-…}` is the text 0.2.3 gave a master copied into a drawing when its own `UniqueID` was taken there), then adds an instance that holds only `PinX` and `PinY` (a master dropped beyond the range of eight of the page's drawing scale also gets `Width`, `Height` and `DropOnPageScale` on it: **Dropping a master on a page of another drawing scale**). The rest is inherited; a resize makes the
   instance hold `Width` and `Height` and `Inh` cells with the results that now differ from the master's. Masters stay in the
@@ -6285,6 +6289,7 @@ thousands of pages or masters (the reader's own tests hold that), and a Shapes w
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | minor | Adds document properties and typed custom property edits. |
 | 2026-12-08 | minor |: font entry 3 of DiaCraft's own themes is the theme's dark colour, and the five styles whose fill is the plain or gradient theme colour draw their words with it; new: the words typed on 21 masters stand where they can be read, and those masters write new identities |
 | 2026-12-08 | minor | Places a position's words to fit DiaCraft's own card: the title's block stands on the name's line and grows upward, both clear of the family's bars, tabs, panels and rule; the master holds the picture flag at 1, so a card with no picture shows its words widened and centred (owner ruling 2026-12-08) |
 | 2026-12-07 | minor |: a fill or line colour of fixed numbers that the file holds is no loss, so a save after choosing a colour names nothing for it |

@@ -1958,6 +1958,20 @@ fn edited(opened: &mut Opened<'_>, original: &OriginalPackage<'_>, saving: Savin
             rows_gone.insert(folder.to_owned());
         }
     }
+    if diff.metadata {
+        if doc.parts.iter().any(|part| part.format == diacraft_doc::Format::Odf && part.name.trim_start_matches('/') == "meta.xml") {
+            return Err(WriteError::Unsupported("opaque metadata cannot be replaced"));
+        }
+        let metadata = model::meta::write(doc, false, limits, work)?;
+        if opened.archive.position("meta.xml").is_some() {
+            changes.replace.insert("meta.xml".to_owned(), metadata);
+        } else {
+            changes.add.push(("meta.xml".to_owned(), metadata, Method::Deflated));
+            if opened.manifest.entry("meta.xml").is_none() {
+                rows_new.push(("meta.xml".to_owned(), "text/xml".to_owned()));
+            }
+        }
+    }
     package_changes(opened, options, version, &rows_gone, rows_new, &mut changes, &mut notes, work)?;
     if opened.signed {
         notes.push(SaveNote::SignatureStale);
@@ -2711,7 +2725,9 @@ fn package_changes(
     let limits = &options.limits;
     let mut rows: Vec<(String, String)> = new_rows;
     // The generator, unless the model writer says the content is as it was read and the package it made holds the generator the model holds.
+    let metadata_written = changes.replace.contains_key("meta.xml") || changes.add.iter().any(|(name, _, _)| name == "meta.xml");
     match opened.archive.position("meta.xml") {
+        _ if metadata_written => {}
         // The model writer wrote `meta.xml` as the model holds it: it is left as it is.
         Some(_) if work.keep_meta => {}
         Some(at) => {

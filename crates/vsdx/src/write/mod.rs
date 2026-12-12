@@ -1720,6 +1720,16 @@ impl<'a> Plan<'a> {
             self.warnings.push("the file was digitally signed, and the signature no longer holds".to_owned());
         }
         let time = self.opts.now.and_then(props::format_time);
+        let app_rel = rel_type(OD, "extended-properties");
+        if !self.new_file
+            && (base.props.manager != doc.props.manager || base.props.company != doc.props.company)
+            && self.property_part(&app_rel, CT_APP).is_none()
+        {
+            let pages = doc.pages.iter().map(|page| page.name.to_string()).collect();
+            let masters = doc.masters.iter().filter_map(|master| master.name.as_deref().map(str::to_owned)).collect();
+            let tree = props::new_app(&doc.props, pages, masters);
+            self.add_property_part("app", &app_rel, CT_APP, tree)?;
+        }
         if let Some(part) = self.property_part(&rel_type(OD, "extended-properties"), CT_APP)
             && let Some(mut tree) = self.property_tree(&part, "Properties")?
         {
@@ -1738,7 +1748,8 @@ impl<'a> Plan<'a> {
             }
             self.warnings.append(&mut warnings);
         }
-        if let Some(part) = self.property_part(&rel_type(PK, "core-properties"), CT_CORE) {
+        let core_rel = rel_type(PK, "core-properties");
+        if let Some(part) = self.property_part(&core_rel, CT_CORE) {
             let title = (!self.new_file && base.title != doc.title).then_some(&*doc.title);
             // **A stencil with no title has no `dc:title`**: a save that takes a stencil's title away takes the element out. One that changes no title leaves it as it is (a Save As changes only the document's type).
             let untitled = title.is_some_and(str::is_empty) && self.stencil_written;
@@ -1762,13 +1773,15 @@ impl<'a> Plan<'a> {
                     self.set_part(&part, out, None);
                 }
             }
+        } else if !self.new_file && (fields_changed || base.title != doc.title) {
+            let tree = props::new_core(Some(&doc.title), &doc.props, doc.props.created.as_deref(), time.as_deref());
+            self.add_property_part("core", &core_rel, CT_CORE, tree)?;
         }
-        // The custom properties are written when the model lists some that are not the file's. A model with none is **not** a change: the model of a drawing that was never saved holds none, where
-        // the file the first save made holds the build number and the unit system a new drawing has, and neither is an edit (so a list taken down to nothing is not written: no command does it).
+        // A list taken down to nothing still differs from the original and is written.
         // **The part holds the VSDX custom properties, and only they are compared** (the vector): the user-defined fields of an `.odg` ride in DiaCraft's part, which compares
         // them. A drawing made from an `.otg` that has some held them alone, so its list was not empty and not the file's, and an unedited Save wrote the part again from the VSDX ones, none: the
         // build number and the unit system the first save wrote were taken out.
-        if !self.new_file && vsdx_custom(&doc.props).next().is_some() && !vsdx_custom(&base.props).eq(vsdx_custom(&doc.props)) {
+        if !self.new_file && !vsdx_custom(&base.props).eq(vsdx_custom(&doc.props)) {
             self.write_custom_list()?;
         }
         if self.opts.recalc_document {
@@ -1804,18 +1817,33 @@ impl<'a> Plan<'a> {
         };
         match self.property_part(&rel_type(OD, "custom-properties"), CT_CUSTOM) {
             Some(part) => {
+                if self.base.parts.iter().any(|held| held.format == Format::Vsdx && held.name.eq_ignore_ascii_case(&part)) {
+                    return Err(WriteError::Mismatch("opaque custom properties cannot be replaced"));
+                }
                 let out = tree.bytes(&part)?;
                 self.set_part(&part, out, None);
             }
             None => {
-                let part = "/docProps/custom.xml".to_owned();
-                self.set_part(&part, tree.bytes(&part)?, Some(CT_CUSTOM));
-                let rels = self.rels_mut("/")?;
-                let id = rels.next_id();
-                rels.add(&id, &rel_type(OD, "custom-properties"), "docProps/custom.xml");
+                self.add_property_part("custom", &rel_type(OD, "custom-properties"), CT_CUSTOM, tree)?;
             }
         }
         self.edited = true;
+        Ok(())
+    }
+
+    fn add_property_part(&mut self, stem: &'static str, rel: &str, content_type: &'static str, tree: Tree) -> R<()> {
+        let preferred = format!("/docProps/{stem}.xml");
+        let key = fold(&preferred);
+        let part = if self.present.contains_key(&key) || self.reserved.contains(&key) {
+            self.next_name(&mut NameWalk::new("/docProps/", stem, ".xml")).ok_or(WriteError::Limit("no name was left for a properties part"))?
+        } else {
+            preferred
+        };
+        let bytes = tree.bytes(&part)?;
+        self.set_part(&part, bytes, Some(content_type));
+        let rels = self.rels_mut("/")?;
+        let id = rels.next_id();
+        rels.add(&id, rel, part.trim_start_matches('/'));
         Ok(())
     }
 

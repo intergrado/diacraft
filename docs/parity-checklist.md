@@ -35,7 +35,7 @@ The accepted stencil presentation is a compact chooser, fixed square icon cards 
 | Priority | Features | Done | Partial | Missing | Parity |
 |---|---|---|---|---|---|
 | P0 | 56 | 55 | 1 | 0 | 99% |
-| P1 | 296 | 131 | 92 | 73 | 60% |
+| P1 | 296 | 131 | 93 | 72 | 60% |
 | P2 | 626 | 65 | 118 | 443 | 20% |
 
 | Area | Parity |
@@ -1364,7 +1364,7 @@ The Data bar graphic and Text callout graphic rows include the field-bound gauge
 
 | Area | Feature | Priority | Status |
 |---|---|---|---|
-| Backstage | File properties | P1 | M |
+| Backstage | File properties | P1 | P |
 | Backstage | Preview picture in the file | P2 | M |
 | Backstage | Reduce file size | P2 | M |
 | Backstage | Remove personal information | P2 | M |
@@ -1510,6 +1510,7 @@ The Data bar graphic and Text callout graphic rows include the field-bound gauge
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | minor | File > Properties edits summary and supported custom fields. |
 | 2026-12-07 | minor | Last reviewed on 2026-12-06, the day of the last score move; no score changes |
 | 2026-12-06 | minor | Connector to connector stays P; the window takes a line the Line tool drew as a target of a place too; no score changes |
 | 2026-12-06 | minor | Connector to connector moves from M to P (an end let go on another connector's line glues to a connection point added there, in the engine, the commands, the window and the `.diacraft`, VSDX, `.drawio` and `.odg` files; the reference's own gesture waits for census), so the headline breadth is 47% weighted (P0 99%, P1 60%, P2 20%; measured: `cargo xtask parity`) |

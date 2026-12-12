@@ -252,6 +252,7 @@ pub struct UiState {
     pub new_screen_on_launch: bool,
     /// The Options dialog, while it is open (`options_dialog.rs`).
     pub options_dialog: Option<crate::options_dialog::OptionsDialog>,
+    pub doc_properties: Option<crate::doc_properties::DocProperties>,
     /// The heading of the File > New page on view, and the templates it lists (`new_page.rs`).
     pub new_page: crate::new_page::NewPageState,
     /// The splash popup or the About panel, while it is up (`splash.rs`).
@@ -498,6 +499,7 @@ impl Default for UiState {
             connection_min_gap: diacraft_engine::draw::conn_points::DEFAULT_MIN_GAP,
             new_screen_on_launch: false,
             options_dialog: None,
+            doc_properties: None,
             new_page: Default::default(),
             splash: None,
             palette: None,

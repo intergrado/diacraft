@@ -683,6 +683,7 @@ impl DiacraftApp {
         }
         // The dialogs of page setup, then the questions over them: a question asked while a dialog is open is the one to answer first.
         self.page_dialogs(&ui.ctx().clone(), tokens);
+        self.doc_properties_dialog(ui.ctx(), tokens);
         self.wizard_dialog(ui.ctx(), tokens);
         self.questions(&ui.ctx().clone(), tokens);
         // The card that offers to open a drawing among pasted files (`system_clipboard/paste_offer.rs`).

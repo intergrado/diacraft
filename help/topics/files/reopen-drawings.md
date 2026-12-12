@@ -56,3 +56,8 @@ A portable copy of DiaCraft keeps it beside its settings, and so does a run with
 DiaCraft writes to no list of the operating system. A system file dialog may remember the files it chose on its own.
 
 > The browser version keeps no list of recent drawings, and Home says so. Open there is the browser's own file chooser.
+## Edit the drawing's properties {#properties}
+
+In the File view, choose **Properties**. Edit the title, subject, author, manager, company, category, keywords or comments. The custom list accepts text, numbers, dates and yes/no values. An unsupported custom property is shown read-only.
+
+OK applies the edits in one undo step; Cancel leaves the drawing unchanged. Saving a drawing keeps its properties. Automation can read them with [document.properties](cmd:document.properties) and change them with [document.set_properties](cmd:document.set_properties).

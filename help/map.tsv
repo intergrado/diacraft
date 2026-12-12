@@ -196,6 +196,8 @@ group:GroupParagraph	next-shape-formatting#controls
 group:GroupShapeStyles	next-shape-formatting#controls	
 cmd:document.next_format	next-shape-formatting#set	
 cmd:document.next_formatting	next-shape-formatting#saving	
+cmd:document.properties	reopen-drawings#properties	The drawing properties displayed by File > Properties.
+cmd:document.set_properties	reopen-drawings#properties	The engine edit applied when Properties is accepted.
 cmd:format.shape	next-shape-formatting#controls	
 cmd:format.text	next-shape-formatting#controls	
 cmd:format.toggle	next-shape-formatting#controls	

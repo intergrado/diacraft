@@ -597,7 +597,7 @@ fn patch_field(root: &mut El, local: &str, qualified: &str, old: Option<&str>, n
     if old == new {
         return false;
     }
-    match (root.children.iter().position(|n| matches!(n, Node::El(e) if e.is(local))), new) {
+    match (crate::props::owned_field(root, local).map(|(index, _)| index), new) {
         (Some(at), Some(text)) => match root.children.get_mut(at) {
             Some(Node::El(e)) => set_text(e, text),
             _ => false,
@@ -610,7 +610,7 @@ fn patch_field(root: &mut El, local: &str, qualified: &str, old: Option<&str>, n
             let decls: Vec<(&str, &str)> = match qualified.split_once(':').map(|(prefix, _)| prefix) {
                 Some("dc") => vec![("xmlns:dc", NS_DC)],
                 Some("cp") => vec![("xmlns:cp", NS_CORE)],
-                _ => vec![],
+                _ => vec![("xmlns", NS_APP)],
             };
             root.children.push(leaf(qualified, decls, text));
             true
