@@ -424,6 +424,8 @@ formula cells, a score that is not its counts, a score under a control or a real
 
 ## `export`
 
+For a presentation, use `diacraft-cli export plan.diacraft --out plan.pptx`. Every foreground page becomes one widescreen slide in page order, with the drawing as a fitted image. Picture options such as `--page`, `--dpi`, `--text` and `--transparent` do not apply. The result lists the slides and any rendering skips for each.
+
 Writes one page of a drawing as a picture, a vector file or a PDF, by the extension of `--out`:
 
 ```
@@ -642,6 +644,7 @@ When `SOURCE_DATE_EPOCH` is set to a whole number of seconds, the times written 
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | minor | Adds `.pptx` export of all foreground pages. |
 | 2026-12-06 | minor | `convert`'s and `file.check_compatibility`'s `checked` cover a save that splices into an `.odg` too |
 | 2026-12-06 | minor | `file.warnings` names a callout, a dimension line, a 3-D scene or a form control that a save writes as a custom shape in its place (`object_stand_in`), and the open's note counts form controls alone |
 | 2026-12-06 | minor | `file.warnings` names a turned 3-D scene whose box could not be worked out in the note `scene_turn_approximate` |

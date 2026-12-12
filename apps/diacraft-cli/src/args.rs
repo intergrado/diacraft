@@ -170,6 +170,7 @@ pub enum Format {
     Png,
     Svg,
     Pdf,
+    Pptx,
 }
 
 impl Format {
@@ -180,6 +181,7 @@ impl Format {
             "png" => Some(Format::Png),
             "svg" => Some(Format::Svg),
             "pdf" => Some(Format::Pdf),
+            "pptx" => Some(Format::Pptx),
             _ => None,
         }
     }
@@ -189,6 +191,7 @@ impl Format {
             Format::Png => "png",
             Format::Svg => "svg",
             Format::Pdf => "pdf",
+            Format::Pptx => "pptx",
         }
     }
 }
@@ -475,7 +478,8 @@ fn export(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<ExportArgs, String
     let file = single_file(sub, "`export` takes one drawing: a second file was given")?;
     let file = file.ok_or_else(|| "nothing to export: give the drawing's file".to_owned())?;
     let out = one(sub, "out")?.ok_or_else(|| "nowhere to write: give --out PATH".to_owned())?;
-    let format = Format::of(&out).ok_or_else(|| "--out must end in .png, .svg or .pdf: that says what to write".to_owned())?;
+    let format = Format::of(&out).ok_or_else(|| "--out must end in .png, .svg, .pdf or .pptx: that says what to write".to_owned())?;
+    check_presentation_options(format, page, dpi, text.as_deref(), transparent)?;
     if dpi.is_some() && format != Format::Png {
         return Err("--dpi is for a PNG: an SVG is in CSS pixels and a PDF in points".to_owned());
     }
@@ -483,6 +487,13 @@ fn export(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<ExportArgs, String
         return Err("--text is for an SVG or a PDF: a PNG has only pixels".to_owned());
     }
     Ok(ExportArgs { file, page, out, format, dpi, outlines: text.as_deref() == Some("outlines"), transparent })
+}
+
+fn check_presentation_options(format: Format, page: Option<usize>, dpi: Option<f64>, text: Option<&str>, transparent: bool) -> Result<(), String> {
+    if format == Format::Pptx && (page.is_some() || dpi.is_some() || text.is_some() || transparent) {
+        return Err("a .pptx presentation exports every foreground page and takes no picture options".to_owned());
+    }
+    Ok(())
 }
 
 /// The one file a command was given, if it was given one, and the refusal `second` if it was given more.
@@ -507,6 +518,7 @@ fn convert(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<ConvertArgs, Stri
     // The type is the extension of `--out`: a picture is `export`'s, with its options; a drawing type is the engine's Save As, which has none of them.
     // A name ending in `.drawio.svg` or `.drawio.png` is a diagram inside that picture: a drawing type, and not the picture.
     if let Some(format) = Format::of(&out).filter(|_| crate::convert::drawing_type(&out).is_none()) {
+        check_presentation_options(format, page, dpi, text.as_deref(), transparent)?;
         if dpi.is_some() && format != Format::Png {
             return Err("--dpi is for a PNG: an SVG is in CSS pixels and a PDF in points".to_owned());
         }

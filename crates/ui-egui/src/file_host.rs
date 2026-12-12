@@ -560,6 +560,7 @@ impl DiacraftApp {
                 kinds.extend(kind_of(extension));
             }
         }
+        kinds.push(SaveKind { label: "Presentation (.pptx)", extension: "pptx" });
         kinds
     }
 

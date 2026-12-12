@@ -104,7 +104,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             ["File"],
             None,
             "path: where to write the picture, and its extension (.png, .svg or .pdf, in any case) says which, or a .drawio or .dio file, a copy of every page of the drawing as one diagram file, whose `written` field says what the file could not keep (a stencil is refused, a macro project is left out and said there), or a .drawio.svg or .drawio.png, the picture of one page with that diagram file inside it; \
-             page: the ID of the page to export (the first page that is not a background when left out, ignored for a .drawio file, which holds every page, and the page drawn by a .drawio.svg or .drawio.png); \
+             page: the ID of the page to export (the first page that is not a background when left out, ignored for a .drawio file, which holds every page, and the page drawn by a .drawio.svg or .drawio.png). A .pptx presentation exports every foreground page in page order and takes no picture options; \
              dpi: pixels to the inch of a PNG (96 when left out, above 0 and at most 2400, refused for a .drawio file); \
              text: for an SVG or a PDF, `text` (the default: letters are text where the font allows it) or `outlines` (every letter as paths), refused for a .drawio file; \
              transparent: true for no white paper under the drawing, refused for a .drawio file; \
@@ -214,15 +214,21 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
     let compressed = flag(p, "compressed", ID)?;
     // The file that would be written, and what it is: a link is refused unless it leads to the open drawing, and then the drawing itself is.
     let target = save_target(path, s.path()).map_err(|e| failed(ID, format!("the picture could not be saved: {e}")))?;
+    if is_the_open_drawing(&target, s.path()) {
+        return Err(failed(ID, "the picture could not be saved: that is the drawing's own file, which an export never writes"));
+    }
+    if target.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("pptx")) {
+        if page.is_some() || dpi.is_some() || p.get("text").is_some_and(|value| !value.is_null()) || transparent || compressed {
+            return Err(bad(ID, "a presentation exports all foreground pages and takes no picture or diagram options"));
+        }
+        return export_presentation(s, ID, &target);
+    }
     // A draw.io file is no picture: it is a copy of every page of the drawing, written by [`drawio::export`]. A diagram inside a picture is that picture of a page, holding the file.
     let (format, image) = match Target::of_path(&target) {
         Target::Drawio => (None, None),
         Target::DrawioImage(image) => (Some(Picture::holding(image)), Some(image)),
-        _ => (Some(Picture::of(&target).ok_or_else(|| bad(ID, "the file name must end in .png, .svg, .pdf or .drawio"))?), None),
+        _ => (Some(Picture::of(&target).ok_or_else(|| bad(ID, "the file name must end in .png, .svg, .pdf, .drawio or .pptx"))?), None),
     };
-    if is_the_open_drawing(&target, s.path()) {
-        return Err(failed(ID, "the picture could not be saved: that is the drawing's own file, which an export never writes"));
-    }
     let Some(format) = format else { return drawio::export(s, ID, p, path, &target, compressed) };
     if dpi.is_some() && format != Picture::Png {
         return Err(bad(ID, "`dpi` is for a PNG: an SVG is in CSS pixels and a PDF in points"));
@@ -248,6 +254,42 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
         "bytes": exported.bytes.len(),
         "skipped": skipped_json(&exported.skipped),
     }))
+}
+
+/// Render and pack one page at a time; the final package alone is written, atomically.
+fn export_presentation(s: &Session, cmd: &str, target: &Path) -> Result<Value> {
+    const LONGEST_SIDE: f64 = 2_400.0;
+    const PREFERRED_DPI: f64 = 144.0;
+    const MAX_PIXELS: f64 = 120_000_000.0;
+    const MAX_TIME: std::time::Duration = std::time::Duration::from_secs(180);
+    let doc = s.document().ok_or_else(|| failed(cmd, "no document open"))?;
+    let pages = doc.pages.iter().filter(|page| !page.background);
+    let count = pages.clone().count();
+    let mut deck = diacraft_pptx::Deck::new(count).map_err(|why| failed(cmd, why.to_string()))?;
+    let started = web_time::Instant::now();
+    let mut pixels = 0.0;
+    let mut slides = Vec::with_capacity(count);
+    for page in pages {
+        let (width, height) = diacraft_render::page_paper_size(doc, page.id).ok_or_else(|| failed(cmd, "a presentation page has no paper size"))?;
+        let dpi = PREFERRED_DPI.min(LONGEST_SIDE / width.max(height));
+        pixels += (width * dpi).ceil() * (height * dpi).ceil();
+        if pixels > MAX_PIXELS {
+            return Err(failed(cmd, "the presentation exceeds the total page image size limit"));
+        }
+        if started.elapsed() > MAX_TIME {
+            return Err(failed(cmd, "the presentation could not finish within its export time limit"));
+        }
+        let drawing = Drawing { dpi: Some(dpi), ..Drawing::plain(Picture::Png) };
+        let output = draw_page(cmd, doc, Some(page.id), &drawing)?.exported;
+        if started.elapsed() > MAX_TIME {
+            return Err(failed(cmd, "the presentation could not finish within its export time limit"));
+        }
+        deck.add(&page.name, output.width, output.height, &output.bytes).map_err(|why| failed(cmd, why.to_string()))?;
+        slides.push(json!({"id": page.id, "name": page.name, "skipped": skipped_json(&output.skipped)}));
+    }
+    let bytes = deck.finish().map_err(|why| failed(cmd, why.to_string()))?;
+    write_target(target, &bytes).map_err(|why| failed(cmd, format!("the presentation could not be saved: {why}")))?;
+    Ok(json!({"format": "pptx", "slides": slides, "bytes": bytes.len()}))
 }
 
 /// How a page is drawn as a picture: the type, and the choices `file.export` takes for it.

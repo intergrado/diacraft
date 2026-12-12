@@ -223,4 +223,4 @@ shape.drop	Drops a shape of a stencil on the page with its middle at a point. Dr
 garden.repeat	Places a block of plants of one variety, one spacing apart, in one undo step. The plant needs a spacing.	repeat plants block rows columns garden raised bed spacing
 panel.inspect	Reads what each space of each enclosure holds, the circuit symbols and any part with no space. It changes nothing.	electrical panel breaker spaces circuit symbols inspect enclosure
 file.save_as	Saves the drawing under a name and type you choose, a .drawio diagram of every page among them, on its own or inside an SVG or PNG picture.	save as type format drawio diagram svg png picture
-file.export	Writes a copy as a PNG, SVG or PDF picture, or a .drawio diagram of every page, alone or inside a picture; the drawing is not changed.	export picture copy drawio diagram png svg pdf
+file.export	Writes a page picture, a .drawio diagram or a presentation with one slide per foreground page. The drawing is not changed.	export picture copy drawio diagram png svg pdf pptx slides presentation

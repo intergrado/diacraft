@@ -228,6 +228,7 @@ fn export_takes_a_drawing_an_output_and_the_options_that_suit_the_format() {
         transparent: false,
     };
     assert_eq!(parse(&["export", "d.vsdx", "--out", "p.svg"]), Ok(Action::Export(make("d.vsdx", None, "p.svg", Format::Svg))));
+    assert_eq!(parse(&["export", "d.vsdx", "--out", "p.pptx"]), Ok(Action::Export(make("d.vsdx", None, "p.pptx", Format::Pptx))));
     assert_eq!(parse(&["export", "--page", "3", "d.vsdx", "--out=p.PDF"]), Ok(Action::Export(make("d.vsdx", Some(3), "p.PDF", Format::Pdf))));
     assert_eq!(
         parse(&["export", "d.vsdx", "--out", "p.png", "--dpi", "150.5", "--transparent"]),
@@ -246,6 +247,7 @@ fn export_takes_a_drawing_an_output_and_the_options_that_suit_the_format() {
         &["export", "d.vsdx", "--out", "p"],
         &["export", "d.vsdx", "--out", "p.svg", "--out", "q.svg"],
         &["export", "d.vsdx", "--out", "p.svg", "--page", "0"],
+        &["export", "d.vsdx", "--out", "p.pptx", "--page", "1"],
         &["export", "d.vsdx", "--out", "p.svg", "--page", "-1"],
         &["export", "d.vsdx", "--out", "p.svg", "--page", "+1"],
         &["export", "d.vsdx", "--out", "p.svg", "--page", "1", "--page", "2"],

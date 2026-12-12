@@ -72,7 +72,7 @@ pub fn drawing_type(path: &str) -> Option<&'static str> {
 
 /// The types written, as a sentence names them: `.diacraft, .vsdx, ... .pdf`, with the last joined by `or`, for the words of a mistake in the line.
 pub fn type_words() -> String {
-    let mut names: Vec<String> = drawing_types().into_iter().chain(["png", "svg", "pdf"]).map(|name| format!(".{name}")).collect();
+    let mut names: Vec<String> = drawing_types().into_iter().chain(["png", "svg", "pdf", "pptx"]).map(|name| format!(".{name}")).collect();
     match names.pop() {
         Some(last) => format!("{} or {last}", names.join(", ")),
         None => String::new(),
@@ -96,7 +96,7 @@ pub fn run(args: ConvertArgs) -> Result<(), Failure> {
 }
 
 /// The words of an engine error as a person is given them: its own, and not the command's name round them. A bug (`Internal`) is told whole, with the request to report it.
-fn engine_words(error: &EngineError) -> String {
+pub(crate) fn engine_words(error: &EngineError) -> String {
     match error {
         EngineError::BadParams { msg, .. }
         | EngineError::Failed { msg, .. }

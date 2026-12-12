@@ -53,7 +53,7 @@ pub const DRAWINGS: [&str; 16] = [
 ];
 
 /// The types of picture `export` writes.
-pub const PICTURES: [&str; 3] = ["png", "svg", "pdf"];
+pub const PICTURES: [&str; 4] = ["png", "svg", "pdf", "pptx"];
 
 /// What a completion script offers where a command takes a file, by the type of file, as (command, argument, extensions in lower case without the dot). The arguments of no row
 /// complete every file: a script of steps, which can be called anything. A drawing is any type [`DRAWINGS`] names; `oracle` and `compare` read the types their help says.
@@ -80,6 +80,7 @@ pub const FILE_TYPES: &[(&str, &str, &[&str])] = &[
             "png",
             "svg",
             "pdf",
+            "pptx",
         ],
     ),
     ("roundtrip", "file", &DRAWINGS),
@@ -243,7 +244,7 @@ pub fn command(registry: Option<&[CommandId]>) -> Command {
                 .arg(option("oracle", "cap", "N").help("with --aggregate, the most files one source adds to the capped figure (5 by default)")),
         )
         .subcommand(
-            sub("export", "Write one page of a drawing as a PNG, an SVG or a PDF")
+            sub("export", "Write a page as a picture or all foreground pages as a presentation")
                 .arg(file_arg(words("file", "FILE", "the drawing to read")))
                 .arg(option("export", "out", "PATH").value_hint(ValueHint::FilePath))
                 .arg(option("export", "page", "N"))

@@ -83,6 +83,19 @@ fn variant_of(path: &Path) -> Value {
     opened["file"]["variant"].clone()
 }
 
+#[test]
+fn pptx_convert_reports_the_native_template_input_type() {
+    let dir = TempDir::new("conv-pptx-template");
+    let source = dir.path("plan.diacraft-template");
+    let mut session = Session::new();
+    session.execute("file.new", &json!({})).unwrap();
+    session.execute("file.save_as", &json!({"path":source})).unwrap();
+    let output = converted(&source, &dir.path("plan.pptx"), &[]);
+    assert_eq!(output["in"], "diacraft-template");
+    assert_eq!(output["format"], "pptx");
+    assert_eq!(output["slides"].as_array().unwrap().len(), 1);
+}
+
 /// A drawing the engine wrote: a new drawing with a rectangle, an ellipse and a second page, saved as `name` (by its extension), through `run`.
 fn made_by_the_engine(dir: &TempDir, name: &str) -> std::path::PathBuf {
     let path = dir.path(name);

@@ -238,7 +238,7 @@ cmd:garden.repeat	raised-bed-gardens#repeat-plants	Place a block of plants one s
 dialog:repeat_plants	raised-bed-gardens#repeat-plants	the Repeat Plants card
 cmd:panel.inspect	electrical-panels#ask-a-program	Read an enclosure's spaces and circuit symbols
 cmd:file.save_as	save-drawio-diagrams#save-as	the Save As types, .drawio and the pictures holding a diagram among them
-cmd:file.export	save-drawio-diagrams#export	the Export types, .drawio and the pictures holding a diagram among them
+cmd:file.export	save-drawio-diagrams#export	The Export types, including presentations and diagrams inside pictures.
 ribbon:PictureInsertFromFile	pictures#insert	Insert, Pictures
 cmd:insert.picture	pictures#insert	
 cmd:window.dropFiles	pictures#drop	does what a drop does

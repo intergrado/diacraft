@@ -1527,6 +1527,7 @@ dependencies = [
  "diacraft-odg",
  "diacraft-opc",
  "diacraft-pdf",
+ "diacraft-pptx",
  "diacraft-prefs",
  "diacraft-render",
  "diacraft-route",
@@ -1687,6 +1688,13 @@ dependencies = [
  "kurbo",
  "png",
  "web-time",
+]
+
+[[package]]
+name = "diacraft-pptx"
+version = "0.2.6"
+dependencies = [
+ "diacraft-opc",
 ]
 
 [[package]]

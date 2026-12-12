@@ -64,6 +64,7 @@ jiff = { workspace = true }
 craft-atomic = { workspace = true }
 # The person's settings: `config.toml`, the dictionaries and the AutoCorrect lists, saved atomically and bounded. The engine re-exports the crate as `prefs`.
 diacraft-prefs = { workspace = true }
+diacraft-pptx = { workspace = true }
 # Path operations on kurbo paths: Union, Fragment, Intersect and Subtract work on the areas the shapes' paths fill.
 craft-pathops = { workspace = true }
 # Snapping on kurbo types: the targets of a page, the query, the marks. `snap/adapter.rs` is the engine's side of it.

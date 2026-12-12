@@ -62,6 +62,35 @@ fn fails(s: &mut Session, params: Value) -> EngineError {
 }
 
 #[test]
+fn a_presentation_writes_all_and_only_foreground_pages_in_order() {
+    let dir = Dir::new();
+    let path = dir.path("slides.pptx");
+    let mut s = session_with_a_shape();
+    let background = run(&mut s, "page.add", json!({"name":"Backdrop","background":true}))["id"].clone();
+    run(&mut s, "page.background", json!({"page":2,"background":background}));
+    let before = untouched(&s);
+    let reply = run(&mut s, "file.export", json!({"path":path}));
+    assert_eq!(reply["format"], "pptx");
+    let slides = reply["slides"].as_array().unwrap();
+    assert_eq!(slides.len(), 2);
+    assert_eq!(slides[0]["id"], 1);
+    assert_eq!(slides[1]["name"], "Second");
+    assert_eq!(untouched(&s), before);
+    let package_bytes = std::fs::read(&path).unwrap();
+    let package = diacraft_opc::Package::read(&package_bytes, &diacraft_opc::Limits::default()).unwrap();
+    for (number, name) in [(1, "Page-1"), (2, "Second")] {
+        let slide = format!("/ppt/slides/slide{number}.xml");
+        let png = format!("/ppt/media/image{number}.png");
+        assert!(package.rels(&slide).unwrap().items.iter().any(|row| row.target.as_deref() == Some(png.as_str())));
+        assert!(std::str::from_utf8(package.part(&slide).unwrap()).unwrap().contains(name));
+        assert!(package.part(&png).unwrap().starts_with(b"\x89PNG\r\n\x1a\n"));
+    }
+    let refusal = fails(&mut s, json!({"path":path,"page":1}));
+    assert!(refusal.to_string().contains("all foreground pages"));
+    assert_eq!(std::fs::read(path).unwrap(), package_bytes);
+}
+
+#[test]
 fn a_page_is_written_as_each_format_and_the_drawing_is_not_touched() {
     let dir = Dir::new();
     let mut s = session_with_a_shape();

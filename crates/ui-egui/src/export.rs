@@ -29,7 +29,7 @@ pub type ExportPicker = Arc<dyn Fn(String) -> Option<PathBuf> + Send + Sync>;
 
 /// The kinds of file the engine writes an export as, by extension: the pictures of a page, and a diagram of the drawing. The Save dialog's filters and the window's check of a chosen name are
 /// these (a diagram called `.dio` is taken too).
-pub const EXPORT_EXTENSIONS: [&str; 4] = ["png", "svg", "pdf", "drawio"];
+pub const EXPORT_EXTENSIONS: [&str; 5] = ["png", "svg", "pdf", "drawio", "pptx"];
 
 /// The extension a name chosen without one gets: a picture of the page the people can open anywhere.
 pub const DEFAULT_EXTENSION: &str = "png";
@@ -225,7 +225,7 @@ impl DiacraftApp {
 
 /// The parameters of the export to `text`. **A diagram holds every page, so it is given none**; a picture is of the page on view, and with no page there is nothing to export.
 fn export_params(text: &str, page: Option<u32>) -> Option<Value> {
-    if Path::new(text).extension().and_then(|e| e.to_str()).is_some_and(is_drawio) {
+    if Path::new(text).extension().and_then(|e| e.to_str()).is_some_and(|ext| is_drawio(ext) || ext.eq_ignore_ascii_case("pptx")) {
         return Some(json!({ "path": text }));
     }
     page.map(|page| json!({ "path": text, "page": page }))
@@ -276,22 +276,35 @@ pub(crate) fn chosen_extension(path: &Path) -> Chosen {
 
 /// What a person is told when the name they chose ends in something an export is not written as.
 pub(crate) fn other_extension_text(name: &str, extension: &str) -> String {
-    format!(
-        "{name} was not exported: Export writes a PNG, SVG or PDF picture of a page, or a .drawio copy of the drawing, and \".{extension}\" is none of them. Name the file with .png, .svg, .pdf or .drawio."
-    )
+    format!("{name} was not exported: \".{extension}\" is not an export type. Name the file with .png, .svg, .pdf, .drawio or .pptx.")
 }
 
 /// "Exported plan.png." and, when the page has things DiaCraft left out or drew approximately, how many kinds.
 pub(crate) fn exported_text(name: &str, done: &Value) -> String {
-    let kinds = done
-        .get("skipped")
-        .and_then(Value::as_array)
-        .map_or(0, |list| list.iter().filter(|s| s.get("kind").and_then(Value::as_str).is_some_and(|k| k != "Guide")).count());
-    match kinds {
+    if let Some(slides) = done.get("slides").and_then(Value::as_array) {
+        let count = slides.len();
+        let incomplete = slides.iter().filter(|slide| skipped_kinds(slide) > 0).count();
+        let mut words = if count == 1 { format!("Exported {name} with 1 slide.") } else { format!("Exported {name} with {count} slides.") };
+        if incomplete > 0 {
+            words.push_str(if incomplete == 1 {
+                " One slide uses approximations or leaves out some content."
+            } else {
+                " Some slides use approximations or leave out some content."
+            });
+        }
+        return words;
+    }
+    match skipped_kinds(done) {
         0 => format!("Exported {name}."),
         1 => format!("Exported {name}. One kind of thing on the page was left out or drawn approximately."),
         n => format!("Exported {name}. {n} kinds of things on the page were left out or drawn approximately."),
     }
+}
+
+fn skipped_kinds(done: &Value) -> usize {
+    done.get("skipped")
+        .and_then(Value::as_array)
+        .map_or(0, |list| list.iter().filter(|s| s.get("kind").and_then(Value::as_str).is_some_and(|k| k != "Guide")).count())
 }
 
 /// What a person is told when an export did not work: the engine's own words (they hold no path and no class), as a sentence.
@@ -365,7 +378,7 @@ mod tests {
         let bug = export_failure_text("a.pdf", &EngineError::Internal { cmd: "file.export".into(), msg: "index out of bounds: secret".into() });
         assert!(bug.contains("internal problem") && !bug.contains("secret"), "{bug}");
         let other = other_extension_text("plan.jpg", "jpg");
-        assert!(other.contains(".png, .svg, .pdf or .drawio") && other.contains("plan.jpg"), "{other}");
+        assert!(other.contains(".png, .svg, .pdf, .drawio or .pptx") && other.contains("plan.jpg"), "{other}");
     }
 
     /// A diagram holds every page and is given none; a picture is of the page on view, and with no page there is nothing to export.
@@ -377,6 +390,7 @@ mod tests {
         }
         assert_eq!(export_params("a.png", Some(3)), Some(json!({ "path": "a.png", "page": 3 })));
         assert_eq!(export_params("a.png", None), None);
+        assert_eq!(export_params("deck.pptx", Some(3)), Some(json!({"path":"deck.pptx"})));
     }
 
     #[test]

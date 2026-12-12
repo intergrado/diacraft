@@ -44,6 +44,9 @@ pub fn run(args: ExportArgs) -> Result<(), Failure> {
 /// Reads the drawing, draws the page and writes the picture (`export` and `convert` to a picture type): the line `export` prints, and the type of the drawing that was read, as `file.open` names it
 /// (`vsdx`, `diacraft-stencil`, `odg`...; `None` for a package that is none of the six VSDX types).
 pub fn make(args: &ExportArgs) -> Result<(Value, Option<&'static str>), Failure> {
+    if args.format == Format::Pptx {
+        return presentation(args);
+    }
     let limits = Limits::default();
     let max = limits.opc.max_package_bytes.saturating_add(FILE_SLACK);
     let bytes = read_file(Path::new(&args.file), max).map_err(|e| Failure::Message(format!("cannot read the drawing: {e}")))?;
@@ -92,6 +95,7 @@ pub fn make(args: &ExportArgs) -> Result<(Value, Option<&'static str>), Failure>
         Format::Png => export_png(&mut renderer, &doc, page.id, args.dpi.unwrap_or(DEFAULT_DPI)),
         Format::Svg => diacraft_svg::export_page(&mut renderer, &doc, page.id, &SvgOptions { paper, text, title, ..SvgOptions::default() }),
         Format::Pdf => diacraft_pdf::export_page(&mut renderer, &doc, page.id, &PdfOptions { paper, text, title, ..PdfOptions::default() }),
+        Format::Pptx => return Err(Failure::Message("a presentation cannot be made from one page".to_owned())),
     };
     let exported = made.map_err(|e| Failure::Message(e.to_string()))?;
     atomic_write(Path::new(&args.out), &exported.bytes).map_err(|e| Failure::Message(format!("cannot write the file: {}", describe(&e))))?;
@@ -108,6 +112,18 @@ pub fn make(args: &ExportArgs) -> Result<(Value, Option<&'static str>), Failure>
         "skipped": skipped,
     });
     Ok((line, input))
+}
+
+fn presentation(args: &ExportArgs) -> Result<(Value, Option<&'static str>), Failure> {
+    refuse_the_drawing_itself(&args.file, &args.out)?;
+    let mut session = crate::new_session();
+    let file = session
+        .execute("file.open", &json!({"path":args.file,"edit_template":true}))
+        .map_err(|why| Failure::Message(format!("cannot open the drawing: {}", crate::convert::engine_words(&why))))?;
+    let mut result = session.execute("file.export", &json!({"path":args.out})).map_err(|why| Failure::Message(crate::convert::engine_words(&why)))?;
+    let input = crate::convert::drawing_types().into_iter().chain(["svg"]).find(|variant| file["file"]["variant"] == *variant);
+    result["out"] = json!(args.out);
+    Ok((result, input))
 }
 
 /// `out` must not be the drawing `file`: writing over it would replace a drawing with a picture of itself, or with a copy of itself that nothing asked for. The two are the same when

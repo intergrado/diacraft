@@ -37,6 +37,7 @@ diacraft-odg = { path = "crates/odg" }
 diacraft-opc = { path = "crates/opc" }
 diacraft-pdf = { path = "crates/pdf" }
 diacraft-prefs = { path = "crates/prefs" }
+diacraft-pptx = { path = "crates/pptx" }
 diacraft-render = { path = "crates/render" }
 diacraft-route = { path = "crates/route" }
 diacraft-sheetxml = { path = "crates/sheetxml" }
