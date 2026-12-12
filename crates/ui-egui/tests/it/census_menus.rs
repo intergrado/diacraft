@@ -243,6 +243,7 @@ fn a_right_click_on_no_shape_opens_the_short_empty_page_menu() {
     let on_shape = at(&w, 4.0, 5.0);
     right_click(&mut w, on_shape);
     assert!(w.state().element("menu.CanvasGroupMenu").is_some(), "the rectangle's menu still has Group");
+    assert!(w.state().element("menu.CanvasGridMenu").is_none(), "Grid belongs to the blank drawing area's menu");
 }
 
 // ----: the ribbon's right-click menu --------------------------------------------------------------------------------
