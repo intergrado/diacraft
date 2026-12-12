@@ -25,6 +25,10 @@ Each row shows the file's name, its folder and when you last opened or saved it:
 
 [Ctrl+F12](key:Cmd+F12) shows the Open dialog at once, without the Open page.
 
+## Open a GraphML drawing {#graphml}
+
+Choose a `.graphml` file in Open. DiaCraft makes a new drawing with editable shapes, grouped shapes, connectors and Shape Data. It keeps the positions and styling it can read, or arranges shapes that have no positions. If anything was simplified or left out, the window says so. Use Save As to keep the drawing; DiaCraft does not overwrite the GraphML source.
+
 ## Use the keyboard {#keys}
 
 [Ctrl+O](key:Cmd+O) puts the focus on the newest drawing. [Down](key:Down) and [Up](key:Up) move from row to row, [Home](key:Home) and [End](key:End) go to the first and the last, and [Enter](key:Enter) opens the drawing. [Escape](key:Escape) leaves the File view.

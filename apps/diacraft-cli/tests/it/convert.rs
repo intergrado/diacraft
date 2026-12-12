@@ -935,3 +935,29 @@ fn drawio_refusals_at_the_command_line() {
     let line = converted(&macros, &dir.path("m.drawio"), &["--drop-macros"]);
     assert_eq!(line["macros_dropped"], 1, "{line}");
 }
+
+#[test]
+fn graphml_uses_the_editable_convert_and_picture_export_doors() {
+    let dir = TempDir::new("graphml-cli");
+    let input = dir.write(
+        "workshop.graphml",
+        br#"<graphml xmlns="http://graphml.graphdrawing.org/xmlns">
+       <graph edgedefault="directed">
+         <node id="Valves"/><node id="Record"/><edge source="Valves" target="Record"/><hyperedge/>
+       </graph>
+    </graphml>"#,
+    );
+    let native = dir.path("editable.diacraft");
+    let info = converted(&input, &native, &[]);
+    assert_eq!(info["in"], "graphml");
+    assert_eq!(variant_of(&native), "diacraft");
+    assert_eq!(info["imported"]["notes"][0]["class"], "graphml_hyperedges");
+    let out = dir.path("preview.png");
+    let run = cli(&["export", s(&input), "--out", s(&out)], None);
+    assert!(run.status.success(), "{}", text(&run.stderr));
+    let line = json_lines(&run.stdout).remove(0);
+    assert_eq!(line["format"], "png");
+    assert_eq!(line["imported"]["notes"][0]["class"], "graphml_hyperedges");
+    assert!(line["warnings"][0].as_str().unwrap().contains("hyperedge"), "{line}");
+    assert!(std::fs::read(out).unwrap().starts_with(b"\x89PNG\r\n\x1a\n"));
+}

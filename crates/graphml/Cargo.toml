@@ -1,0 +1,16 @@
+[package]
+name = "diacraft-graphml"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Bounded reader of GraphML topology and the GraphML graphics extension"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+diacraft-color = { workspace = true }
+diacraft-container = { workspace = true }
+diacraft-sheetxml = { workspace = true }

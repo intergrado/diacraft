@@ -175,6 +175,7 @@ pub use clipboard::{
     PictureError, Placement, Raster, copy_page, copy_shapes, cut_takes, duplicate_shapes, page_shapes, paste_shapes,
 };
 pub(crate) use clipboard::{check_cut, cut_copy, cut_remove, paste_step};
+pub(crate) use connectors::imported_connector;
 pub use connectors::{
     ConnectorInfo, End, EndGlue, Which, add_connector, add_connector_above, attach_connector, attach_connector_above, connector_info,
     reconnect_connector,

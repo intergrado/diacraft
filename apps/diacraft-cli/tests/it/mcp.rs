@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
-use crate::{BIN, cli, json_lines, text};
+use crate::{BIN, TempDir, cli, json_lines, s, text};
 
 fn line(id: u64, method: &str, params: Value) -> String {
     format!("{}\n", json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}))
@@ -106,6 +106,43 @@ fn headless_mcp_writes_nothing_but_protocol_on_stdout() {
     // What a person starting it by hand wants to read is on stderr.
     let stderr = text(&out.stderr);
     assert!(stderr.contains("MCP server on stdio") && stderr.contains("headless"), "{stderr}");
+}
+
+#[test]
+fn headless_mcp_opens_graphml_as_an_editable_unsaved_drawing() {
+    let dir = TempDir::new("graphml-mcp");
+    let original = br#"<graphml xmlns="http://graphml.graphdrawing.org/xmlns">
+      <graph edgedefault="directed">
+        <node id="intake"/><node id="dispatch"/><edge source="intake" target="dispatch"/>
+      </graph>
+    </graphml>"#;
+    let path = dir.write("workshop.graphml", original);
+    let input = [
+        call(1, "command_run", json!({"id": "file.open", "params": {"path": path}})),
+        call(2, "command_run", json!({"id": "shape.move", "params": {"ids": [1], "dx": 0.5, "dy": 0}})),
+        call(3, "command_run", json!({"id": "file.status"})),
+    ]
+    .concat();
+    let root = dir.path("");
+    let out = run_with_log(&["mcp", "--headless", "--automation-read-root", s(&root)], &input, None);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let replies = json_lines(&out.stdout);
+    assert_eq!(replies.len(), 3, "{replies:?}");
+    let result = |i: usize| -> Value {
+        let reply = &replies[i];
+        assert_eq!(reply["id"], i + 1, "{reply}");
+        assert_eq!(reply["result"]["isError"], false, "{reply}");
+        serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap()).unwrap()
+    };
+    let opened = result(0);
+    assert_eq!(opened["file"]["variant"], "graphml");
+    assert_eq!(opened["title"], "workshop");
+    assert_eq!(opened["history"]["undo"], 0);
+    assert_eq!(result(1)["moved"], 1);
+    let status = result(2);
+    assert_eq!(status["has_file"], false);
+    assert_eq!(status["dirty"], true);
+    assert_eq!(std::fs::read(path).unwrap(), original);
 }
 
 #[test]

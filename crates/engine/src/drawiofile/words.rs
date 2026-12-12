@@ -72,6 +72,14 @@ const fn say_named(class: &'static str, text: &'static str) -> Say {
 
 /// The sentences, in M-WARN's order. Each ends with no full stop: [`sentence`] adds the names, then it.
 const SAYS: &[Say] = &[
+    say("graphml_foreign", "{n} unsupported GraphML element{s} {was} ignored"),
+    say("graphml_data_text", "{n} GraphML data value{s} {was} kept as text rather than as its declared type or markup"),
+    say("graphml_shapes", "{n} unsupported GraphML shape{s} {was} drawn as a plain rectangle"),
+    say("graphml_styles", "{n} GraphML drawing detail{s} {was} simplified or left out"),
+    say("graphml_labels", "{n} additional GraphML label{s} or label detail{s} {was} left out"),
+    say("graphml_ports", "{n} GraphML port declaration{s} or reference{s} {was} attached to the whole node instead"),
+    say("graphml_hyperedges", "{n} GraphML hyperedge{s} {was} left out"),
+    say("graphml_groups", "{n} collapsed GraphML group{s} {was} opened to show its editable members"),
     // The mapping's (M-WARN).
     say_named("drawio_shape_approximated", "{n} shape{s} from shape libraries DiaCraft does not have {is} shown as rectangles"),
     say_named("drawio_style_keys_ignored", "{n} style setting{s} that DiaCraft does not use {was} ignored"),

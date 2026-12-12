@@ -424,6 +424,8 @@ formula cells, a score that is not its counts, a score under a control or a real
 
 ## `export`
 
+A `.graphml` input exports like a drawing; its import report names unsupported details beside the export's skipped items.
+
 Writes one page of a drawing as a picture, a vector file or a PDF, by the extension of `--out`:
 
 ```
@@ -456,6 +458,8 @@ What each format holds:
 A mistake in the line (no `--out`, an extension that is not one of the three, an option for another format, a page below 1) is status 2 and writes nothing. A drawing that cannot be read or opened, a page the drawing does not have, a page too large for the format and a file that cannot be written are status 1, named on standard error.
 
 ## `convert`
+
+Use a `.graphml` input to convert a graph to an editable `.diacraft` drawing or to a picture. The drawing conversion keeps supported graph styling, glue, nested groups and Shape Data, and reports what the import left out. It does not write GraphML.
 
 Writes a drawing as another type, by the extension of `--out`. A drawing type is the engine's own Save As, so what is refused is refused in the engine's words; a picture type is `export`'s:
 
@@ -642,6 +646,7 @@ When `SOURCE_DATE_EPOCH` is set to a whole number of seconds, the times written 
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | minor | Describe GraphML inputs to convert and export |
 | 2026-12-06 | minor | `convert`'s and `file.check_compatibility`'s `checked` cover a save that splices into an `.odg` too |
 | 2026-12-06 | minor | `file.warnings` names a callout, a dimension line, a 3-D scene or a form control that a save writes as a custom shape in its place (`object_stand_in`), and the open's note counts form controls alone |
 | 2026-12-06 | minor | `file.warnings` names a turned 3-D scene whose box could not be worked out in the note `scene_turn_approximate` |

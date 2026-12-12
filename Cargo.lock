@@ -1520,6 +1520,7 @@ dependencies = [
  "diacraft-fonts",
  "diacraft-formula",
  "diacraft-geom",
+ "diacraft-graphml",
  "diacraft-layout",
  "diacraft-metafile",
  "diacraft-mxfile",
@@ -1578,6 +1579,15 @@ dependencies = [
  "kurbo",
  "proptest",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "diacraft-graphml"
+version = "0.2.6"
+dependencies = [
+ "diacraft-color",
+ "diacraft-container",
+ "diacraft-sheetxml",
 ]
 
 [[package]]

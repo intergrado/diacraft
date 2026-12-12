@@ -151,6 +151,7 @@ mod garden_panel_fuzzed;
 mod garden_panel_hooks;
 mod general_rectangle;
 mod glyph_fallback;
+mod graphml_open;
 mod grid_look;
 mod group;
 mod group_frame;

@@ -32,6 +32,7 @@ diacraft-layout = { path = "crates/layout" }
 diacraft-mcp = { path = "crates/mcp" }
 diacraft-metafile = { path = "crates/metafile" }
 diacraft-mxfile = { path = "crates/mxfile" }
+diacraft-graphml = { path = "crates/graphml" }
 diacraft-native = { path = "crates/native" }
 diacraft-odg = { path = "crates/odg" }
 diacraft-opc = { path = "crates/opc" }

@@ -15,7 +15,7 @@
 //!
 //! **A picture type goes through [`export`]'s own path** and its options (`--page`, `--dpi`, `--text`, `--transparent`, `--bundled-fonts`): the bytes are the ones `export` writes.
 //!
-//! **The line** is one JSON object: `in` (the type of the input: the type `file.open` says it is, told by its bytes and not its name), `out` (the path as given), `format` (the type written)
+//! **The line** is one JSON object: `in` (the type of the input: the type the matching reader reports), `out` (the path as given), `format` (the type written)
 //! and `bytes`. For a drawing, the save's own counts follow: `variant`, `macros_dropped`, `parts` (`kept`, `rewritten`, `added`, `removed`: a VSDX save counts parts, any other is `null`), `copied`
 //! (the entries of a `.diacraft` package copied as they were: any other save is `null`), `carried` (what the file carries) and `checked` (what the check after the save found: the file read back and compared
 //! with the drawing, `{done, classes: [{class, words, count}], as_values, reason}`, or `null` for a save that is not through a model writer), `warning_count` and `warnings`, each `{class, words}` (the class word `roundtrip` tells it by, and what changed and where). For a picture, `export`'s
@@ -139,8 +139,8 @@ pub(crate) fn drawing(
                 .collect()
         })
         .unwrap_or_default();
-    let said = saved.get("written").and_then(Written::from_json).map(|what| written::words(&what)).unwrap_or_default();
-    let line = json!({
+    let mut said = saved.get("written").and_then(Written::from_json).map(|what| written::words(&what)).unwrap_or_default();
+    let mut line = json!({
         "in": opened["file"]["variant"],
         "out": out,
         "format": extension,
@@ -156,5 +156,11 @@ pub(crate) fn drawing(
         "warning_count": saved["warning_count"],
         "warnings": warnings,
     });
+    if opened["file"]["variant"] == "graphml"
+        && let Some(imported) = opened.get("imported").and_then(diacraft_engine::import::Imported::from_json)
+    {
+        said.extend(diacraft_engine::import::what_changed(&imported));
+        line["imported"] = imported.to_json();
+    }
     Ok((line, said))
 }

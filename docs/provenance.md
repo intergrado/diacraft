@@ -14,6 +14,10 @@ those of 8 words with vectorcraft's). The pages in `docs/` share table headers a
 sentence of `docs/gaps.md` that its row names (and the specification pages two phrases of ordinary English of 7 words, named in the
 report).
 
+## Reuse within DiaCraft
+
+The GraphML importer reuses the native connector-and-glue constructor in `crates/engine/src/draw/connectors.rs` and its crate-local re-export from DiaCraft's DOT work (`intergrado/diacraft`, `884e33c13aba9f6f7138e3d1370d02401d73844f`). It adapts the same file-opening and CLI/chooser admission pattern for `.graphml`. No DOT reader, model-building module or feature branch is a dependency.
+
 ## Reference app
 
 The reference app has never been taken apart: nothing was read from an install, and behaviour comes from public information
@@ -275,6 +279,7 @@ The WordCraft screenshot supplied by the owner is a reference for that sibling's
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | minor | Identify the small native connector helper and file-door pattern reused by GraphML |
 | 2026-12-07 | minor | The `rfd` fork's row names revision `735ebd918020ee174fe14b8a574cf59d32707241` (it was `b55b43bc0f7c7c4deee2de32f5eb7d4c82ac4d82`), whose one commit more sets the name in the Windows Save dialog again after a switch of format, so that it ends in the whole extension of the format chosen; no code is copied |
 | 2026-12-07 | minor | The `rfd` fork's row names revision `b55b43bc0f7c7c4deee2de32f5eb7d4c82ac4d82` (it was `d50172ebff10481f733d8fce4d6104228661aac8`), which takes an extension of two parts as one in the save dialogs and names it in a line in the macOS panel; no code is copied |
 | 2026-12-04 | minor | The `rfd` fork's row names revision `d50172ebff10481f733d8fce4d6104228661aac8` on the branch `craft/0.18.0-saveext` (it was `8a7a7551ad0beabadb5c1c65facbeab99bd919da`), whose macOS part gives a format its own extension where an installed application declares a type that prefers another; no code is copied |

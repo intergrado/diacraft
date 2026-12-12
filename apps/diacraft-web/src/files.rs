@@ -23,7 +23,7 @@ const MAX_ACCEPT_EXTENSION: usize = 16;
 
 /// The extensions of DiaCraft's own files, of VSDX and OpenDocument drawings, stencils and templates, and of draw.io diagrams (`.drawio` and `.dio`, as the desktop's Open dialog
 /// lists them), and the SVG types, which open as a new drawing holding one picture: what `file.open` takes (a test holds this to the engine's own list).
-const DRAWING_EXTENSIONS: [&str; 16] = [
+const DRAWING_EXTENSIONS: [&str; 17] = [
     "diacraft",
     "diacraft-template",
     "diacraft-stencil",
@@ -40,6 +40,7 @@ const DRAWING_EXTENSIONS: [&str; 16] = [
     "dio",
     "svg",
     "svgz",
+    "graphml",
 ];
 
 /// The extensions of the stencil files `stencil.open` takes.
@@ -222,7 +223,7 @@ mod tests {
     #[test]
     fn the_accept_list_of_an_input_has_dots_and_commas() {
         assert!(input_accept(Want::Drawing).starts_with(".diacraft,.diacraft-template,"));
-        assert!(input_accept(Want::Drawing).ends_with(",.odg,.otg,.fodg,.drawio,.dio,.svg,.svgz"));
+        assert!(input_accept(Want::Drawing).ends_with(",.odg,.otg,.fodg,.drawio,.dio,.svg,.svgz,.graphml"));
         assert_eq!(input_accept(Want::Stencil), ".diacraft-stencil,.vssx,.vssm");
     }
 
@@ -247,7 +248,7 @@ mod tests {
 
     #[test]
     fn a_refusal_is_the_desktops_words_with_the_files_name_escaped_and_cut_short() {
-        assert_eq!(refused("big.vsdx", OpenProblem::TooBig), "big.vsdx is too big to open safely: it holds more than DiaCraft will read.");
+        assert_eq!(refused("big.vsdx", OpenProblem::FileTooLarge), "big.vsdx is too big to open safely: it holds more than DiaCraft will read.");
         assert_eq!(refused("big.vsdx", OpenProblem::OutOfMemory), "There is not enough memory to open big.vsdx.");
         let hostile = refused(&format!("a\u{1b}[31m{}\u{202e}.vsdx", "x".repeat(500)), OpenProblem::FileTooLarge);
         assert!(!hostile.chars().any(|c| c.is_control() || c == '\u{202e}'), "{hostile:?}");
