@@ -38,7 +38,7 @@ const DEFAULT_DPI: f64 = 96.0;
 
 pub fn run(args: ExportArgs) -> Result<(), Failure> {
     let (line, _input) = make(&args)?;
-    write_line(&serde_json::to_string(&line).map_err(|e| Failure::Message(format!("cannot encode the result: {e}")))?)
+    write_line(&diacraft_mcp::json_line(&line).map_err(|e| Failure::Message(format!("cannot encode the result: {e}")))?)
 }
 
 /// Reads the drawing, draws the page and writes the picture (`export` and `convert` to a picture type): the line `export` prints, and the type of the drawing that was read, as `file.open` names it
