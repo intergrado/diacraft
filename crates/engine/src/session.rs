@@ -973,6 +973,32 @@ impl Session {
         self.state.as_ref().map_or_else(Weak::new, |s| Arc::downgrade(&s.doc))
     }
 
+    /// A snapshot of the dirty drawing that a recovery worker can save without changing this session.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn recovery_capture(&self) -> Option<crate::recovery::Capture> {
+        let state = self.state.as_ref().filter(|state| !state.doc.pages.is_empty() && !Arc::ptr_eq(&state.doc, &state.clean))?;
+        Some(crate::recovery::Capture {
+            doc: Arc::clone(&state.doc),
+            baseline: state.baseline.clone(),
+            ids: state.given_ids.clone(),
+            _memory: crate::memory::Hold::new(state.held.bytes),
+        })
+    }
+
+    /// Open a recovered model already read by the worker, with no bound file or fabricated undo step.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn accept_recovery(&mut self, recovered: crate::recovery::Recovered, name: &str) -> Result<()> {
+        let crate::recovery::Recovered { read: mut recovered, _memory } = recovered;
+        recovered.doc.title = Arc::from(format!("{} (Recovered)", crate::shown(name, 48)));
+        self.replace_document("recovery.open", recovered.doc)?;
+        let state = self.state.as_mut().ok_or_else(|| failed("recovery.open", "the recovered drawing was not installed"))?;
+        state.given_ids = recovered.opened.state.ledger.0;
+        state.clean = Arc::new(Document::new_blank());
+        state.held = Held::of([&*state.doc, &*state.clean]);
+        self.publish_held();
+        Ok(())
+    }
+
     /// The file the open document was read from: its path and bytes as they were read. `None` when there is no document, or it was made
     /// by `file.new`. Undo and redo do not change it: they move the document, and the file is what it was opened from. **A new drawing keeps no
     /// file's bytes** (NP10): a drawing made from a template, a built-in one or a template file, has `None` too, and its model carries

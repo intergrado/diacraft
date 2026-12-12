@@ -48,6 +48,8 @@ mod open_threads;
 pub mod org_import;
 mod picture_standin;
 pub mod print;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod recovery;
 pub mod report;
 pub mod schedule;
 mod session;

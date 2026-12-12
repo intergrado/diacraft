@@ -97,6 +97,8 @@ mod print_view;
 mod protection_dialog;
 mod recent;
 pub mod recent_menu;
+#[cfg(not(target_arch = "wasm32"))]
+mod recovery;
 mod relayout_ui;
 pub mod render_worker;
 mod reports_dialog;

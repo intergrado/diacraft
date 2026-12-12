@@ -312,6 +312,10 @@ fn create_app(
         app = app.with_notice(notice);
     }
     app = app.with_prefs(launch.profile).with_recent(launch.recent);
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(root) = launch.copies.as_deref().and_then(std::path::Path::parent) {
+        app = app.with_recovery(root.join("Recovery"));
+    }
     // The window takes the clipboard's keys itself, as the native options ask the toolkit to give them.
     app = app.with_raw_clipboard_keys();
     // Copy and Cut of shapes hand the system clipboard one item in several formats, and Paste reads it (CLIP.LIB); with none, the window gives their text to egui's.

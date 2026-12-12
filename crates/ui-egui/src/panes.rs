@@ -495,6 +495,8 @@ impl DiacraftApp {
     /// keyed by the revision alone would show the old drawing's numbers for the new one until the first edit. The questions about saving the old drawing are
     /// closed too (`forget_save_questions`).
     pub(crate) fn drawing_replaced(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.retire_recovery();
         self.ui.generation = self.ui.generation.wrapping_add(1);
         self.close_wizard();
         // A new or an opened drawing closes stencils: the sessions that draw their tiles must not keep their models alive.

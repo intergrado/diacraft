@@ -50,6 +50,8 @@ pub struct InterfacePrefs {
     /// Show New screen on launch (File, Options, Advanced; `window.newScreenOnLaunch`): the next start shows the File view on Home, with the new blank drawing behind it.
     /// A file that has none reads the default, off.
     pub new_screen_on_launch: bool,
+    /// Minutes between desktop recovery copies; zero disables recovery.
+    pub recovery_minutes: u16,
     /// `[interface.status_bar]`: which parts of the status bar are shown (Customize Status Bar, a right click on the bar; `window.statusBar`). A file that has none
     /// of a key reads that part shown.
     pub status_bar: crate::status_menu::StatusBarPrefs,
@@ -62,6 +64,7 @@ impl Default for InterfacePrefs {
             shapes_window_tips: true,
             recent_count: crate::recent_menu::DEFAULT_RECENT_COUNT,
             new_screen_on_launch: false,
+            recovery_minutes: 10,
             status_bar: crate::status_menu::StatusBarPrefs::default(),
         }
     }
@@ -71,6 +74,10 @@ impl InterfacePrefs {
     /// Brings every value into range, and says, in words for the person, what it changed: nothing for values in range.
     fn bring_into_range(&mut self) -> Vec<String> {
         let mut notes = Vec::new();
+        if self.recovery_minutes > 60 {
+            self.recovery_minutes = 60;
+            notes.push("the AutoRecover interval was more than 60 minutes; it is 60 now".to_owned());
+        }
         let min_gap = bounded_min_gap(self.connection_min_gap);
         if min_gap != self.connection_min_gap {
             self.connection_min_gap = min_gap;

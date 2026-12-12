@@ -98,6 +98,10 @@ impl DiacraftApp {
 
     /// The startup splash lets a file load behind it. Other modal work must finish first.
     pub(crate) fn modal_besides_splash(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.recovery_modal_open() {
+            return true;
+        }
         self.saving.asking.is_some()
             || self.saving.replacing.is_some()
             || self.saving.changed.is_some()

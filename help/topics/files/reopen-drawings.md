@@ -56,3 +56,8 @@ A portable copy of DiaCraft keeps it beside its settings, and so does a run with
 DiaCraft writes to no list of the operating system. A system file dialog may remember the files it chose on its own.
 
 > The browser version keeps no list of recent drawings, and Home says so. Open there is the browser's own file chooser.
+## Recover work after an unexpected close {#recovery}
+
+The desktop app writes local recovery copies of drawings with unsaved changes, ten minutes apart by default. In File > Options > Advanced, [AutoRecover Interval](cmd:window.recoveryInterval) changes the number of minutes. Zero turns it off. A recovery copy never changes your drawing file.
+
+After an unexpected close, choose **Open** to recover a copy as an unsaved drawing, **Discard** to remove a copy or **Later** to review the list afterward in File > [Recover Drawings](cmd:window.recover). Save As to give the recovered drawing its own file. Saving normally or intentionally closing a drawing retires its recovery copy. The browser does not write these copies.

@@ -87,6 +87,7 @@ libc = { workspace = true }
 same-file = { workspace = true }
 
 [dev-dependencies]
+tempfile = "3.27.0"
 # This crate's own tests read the synthetic catalogue and its counts, so they turn its `test-support` feature on, whichever package is tested.
 diacraft-engine = { workspace = true, features = ["test-support"] }
 # The counts of the work the model and the recalculation do (`work` in each), which the tests of what a command costs read: a count does not move

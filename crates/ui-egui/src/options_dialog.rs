@@ -90,6 +90,8 @@ pub struct OptionsDialog {
     recent: String,
     /// Why OK was refused: the box of the number of recent drawings holds no whole number from 0 to 50. Said under the box, and the dialog stays open.
     recent_error: Option<String>,
+    #[cfg(not(target_arch = "wasm32"))]
+    recovery_minutes: Option<u16>,
 }
 
 /// What a press in the dialog chose, taken after the card is drawn.
@@ -151,6 +153,8 @@ impl DiacraftApp {
                 let tips = self.shapes_tips();
                 let new_screen = self.new_screen_on_launch();
                 let recent = self.recent_count().to_string();
+                #[cfg(not(target_arch = "wasm32"))]
+                let recovery_minutes = self.recovery_enabled().then(|| self.recovery_interval());
                 self.ui.options_dialog = Some(OptionsDialog {
                     tab,
                     start: on,
@@ -167,6 +171,8 @@ impl DiacraftApp {
                     recent_start: recent.clone(),
                     recent,
                     recent_error: None,
+                    #[cfg(not(target_arch = "wasm32"))]
+                    recovery_minutes,
                 });
             }
         }
@@ -209,6 +215,13 @@ impl DiacraftApp {
         };
         let tips = self.ui.options_dialog.as_ref().filter(|d| d.tips != d.tips_start).map(|d| d.tips);
         let new_screen = self.ui.options_dialog.as_ref().filter(|d| d.new_screen != d.new_screen_start).map(|d| d.new_screen);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(minutes) = self.ui.options_dialog.as_ref().and_then(|draft| draft.recovery_minutes)
+            && minutes != self.recovery_interval()
+            && let Err(error) = self.execute("window.recoveryInterval", &json!({"minutes":minutes}))
+        {
+            self.set_notice(&error.to_string());
+        }
         self.close_options_dialog();
         if let Some(count) = recent
             && let Err(e) = self.execute("window.recentNumber", &json!({"count": count}))
@@ -383,6 +396,15 @@ fn advanced_page(ui: &mut Ui, t: &Tokens, dialog: &mut OptionsDialog, seen: &mut
     ui.add_space(6.0);
     min_gap_row(ui, t, dialog, seen);
     ui.add_space(8.0);
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(minutes) = &mut dialog.recovery_minutes {
+        ui.horizontal_wrapped(|ui| {
+            let caption = ui.label("AutoRecover interval (minutes; 0 turns it off)");
+            let interval = ui.add(egui::DragValue::new(minutes).range(0..=60)).labelled_by(caption.id);
+            seen.push(("options.recoveryMinutes".to_owned(), interval.rect, true));
+        });
+        ui.add_space(8.0);
+    }
     ui.label(RichText::new("Display").font(theme::font(size::LABEL)).color(t.text_dim));
     if check_row(ui, t, "Show Shapes window ScreenTips", dialog.tips, true, "options.shapesTips".to_owned(), "", seen) {
         dialog.tips = !dialog.tips;

@@ -417,10 +417,12 @@ No row of this area is scored D or P (28 rows).
 
 ## Backstage
 
-19 of 90 rows are scored D or P.
+21 of 90 rows are scored D or P.
 
 | Feature | Priority | Score | Evidence |
 |---|---|---|---|
+| AutoRecover on an interval | P1 | P | The desktop app snapshots unsaved drawings off the UI thread, at ten minutes by default. File > Options sets the interval or disables it. Copies are private to the application state directory and bounded in number and size. The browser does not take snapshots. |
+| Reopen after a crash | P1 | P | The desktop recovery list offers orphaned copies as detached unsaved drawings, allows discarding an invalid copy and excludes slots still owned by a running window. The browser does not take snapshots. |
 | Open a drawing | P0 | D | `file.open` (.vsdx, .vsdm, .vssx, .vssm, .vstx, .vstm, the OpenDocument drawings `.odg` and `.fodg` and the drawing template `.otg`, and DiaCraft's own `.diacraft`, `.diacraft-template` and `.diacraft-stencil`, which the dialog's filter lists first); File view Open and Ctrl+O show the Open page, whose Browse and Ctrl+F12 show the native dialog (`apps/diacraft/src/dialogs.rs`) and the file is read off the UI thread (`file_open.rs`); an unreadable file leaves the open drawing as it was. |
 | Save a drawing | P0 | D | `file.save` (Ctrl+S, the Quick Access Toolbar's Save, File view Save) writes the drawing in its own format (a `.vsdx` as a `.vsdx`, an `.odg` as an `.odg`, a `.diacraft` as a `.diacraft`); the window asks before it replaces a file changed on the disk (`save.rs`, `ask.rs`). |
 | Save As another name or location | P0 | D | `file.save_as {path}` (Ctrl+Shift+S, File view Save As); the dialog's type list is the drawing's own type first, then the types the engine writes for it (`.diacraft` and `.diacraft-template`, the OpenDocument drawing and template `.odg` and `.otg`, and the VSDX types Drawing, Macro-enabled drawing, Stencil and Template); a save across the VSDX and OpenDocument formats says what the file carries in a card over the drawing, in the engine's words (`save_note.rs`). |
@@ -468,6 +470,7 @@ Draw's VSDX importer preserved the callout outlines, gauge fill, tag point and r
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | minor | Records desktop AutoRecover, including the guarded reopen and discard path. |
 | 2026-12-06 | trivial | The Tab stops row says OK gives each shape the stops of the slots that changed and keeps its own in the others; no score moves |
 | 2026-12-06 | trivial | The drag-a-master, AutoConnect flyout and drop-on-an-arrow rows say what a page-sized master does; no score moves |
 | 2026-12-06 | trivial | The Tab stops row says what the Text dialog does on a selected group and on a text with several paragraphs' stops; no score moves |

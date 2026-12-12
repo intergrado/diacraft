@@ -448,6 +448,10 @@ impl DiacraftApp {
 
     /// A save worked: say so, and go on with what the question was about.
     fn after_save(&mut self, ctx: &Context, done: &Value) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if !self.session().is_dirty() {
+            self.retire_recovery();
+        }
         let notes = done.get("warning_count").and_then(Value::as_u64).unwrap_or(0);
         if notes > 0 {
             log::warn!("saving {} gave {notes} notes", self.display_name());

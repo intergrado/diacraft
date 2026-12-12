@@ -272,6 +272,16 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         params: "count: whole number from 0 to 50, how many recent drawings the File views show: Home the first ten at most, the Open view this many, and 0 none, \
                  while the list keeps every entry and the favourites show whatever the number. The program-wide setting, 50 at first, saved with the person's settings (File, Options, Advanced)",
     },
+    #[cfg(not(target_arch = "wasm32"))]
+    UiCommand {
+        id: "window.recoveryInterval",
+        label: "AutoRecover Interval",
+        menu: &["File", "Options", "Advanced"],
+        shortcut: None,
+        params: "minutes: whole number from 0 to 60, with zero disabling desktop recovery copies and 10 the default",
+    },
+    #[cfg(not(target_arch = "wasm32"))]
+    UiCommand { id: "window.recover", label: "Recover Drawings", menu: &["File"], shortcut: None, params: "none" },
     UiCommand {
         id: "window.swimlaneDo",
         label: "Swimlanes",
@@ -1925,6 +1935,18 @@ impl DiacraftApp {
                     .ok_or_else(|| bad(id, format!("`count` must be a whole number from 0 to {most}")))?;
                 self.set_recent_count(count);
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            "window.recoveryInterval" => {
+                let minutes = p
+                    .get("minutes")
+                    .and_then(Value::as_u64)
+                    .and_then(|value| u16::try_from(value).ok())
+                    .filter(|value| *value <= 60)
+                    .ok_or_else(|| bad(id, "minutes must be a whole number from 0 to 60"))?;
+                self.set_recovery_interval(minutes);
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            "window.recover" => self.show_recovery(),
             "window.newScreenOnLaunch" => {
                 let on = flag(id, p, "on")?.unwrap_or(!self.new_screen_on_launch());
                 self.set_new_screen_on_launch(on);

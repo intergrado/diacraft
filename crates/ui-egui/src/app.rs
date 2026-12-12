@@ -94,6 +94,8 @@ pub struct Element {
 /// The DiaCraft window.
 pub struct DiacraftApp {
     pub(crate) session: Session,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) recovery: crate::recovery::Recovery,
     pub(crate) artwork: crate::branding::Artwork,
     /// Where the artwork and the licence list come from: the host of the browser, which fetches them, or (with none) the program itself (`asset_host.rs`).
     pub(crate) assets: crate::asset_host::Source,
@@ -174,6 +176,8 @@ impl DiacraftApp {
         let drawing_number = u32::from(session.document().is_some());
         let mut app = DiacraftApp {
             session,
+            #[cfg(not(target_arch = "wasm32"))]
+            recovery: crate::recovery::Recovery::default(),
             artwork: crate::branding::Artwork::default(),
             assets: crate::asset_host::Source::default(),
             licence_list: crate::licenses::Listing::default(),
@@ -267,6 +271,10 @@ impl DiacraftApp {
         };
         // Something done takes away the notice it follows (`notice.rs`), before what this command says itself is put in its place.
         if result.is_ok() {
+            #[cfg(not(target_arch = "wasm32"))]
+            if matches!(id, "file.save" | "file.save_as") && !self.session().is_dirty() {
+                self.retire_recovery();
+            }
             self.notice_after_command(id);
             // What a picture inserted by the window command, or a change of the Org Chart tab, says of itself goes in the place of the notice the command took away.
             if matches!(id, "window.insertPicture" | "window.orgChartDo" | "window.dropFiles") {
@@ -683,6 +691,8 @@ impl DiacraftApp {
         }
         // The dialogs of page setup, then the questions over them: a question asked while a dialog is open is the one to answer first.
         self.page_dialogs(&ui.ctx().clone(), tokens);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.recovery_dialog(ui.ctx(), tokens);
         self.wizard_dialog(ui.ctx(), tokens);
         self.questions(&ui.ctx().clone(), tokens);
         // The card that offers to open a drawing among pasted files (`system_clipboard/paste_offer.rs`).
@@ -786,6 +796,8 @@ impl eframe::App for DiacraftApp {
             // After what a click asked: a web address waits for the window's activation token (`link_open.rs`).
             app.advance_activation(ctx, frame);
             app.advance_prefs(ctx);
+            #[cfg(not(target_arch = "wasm32"))]
+            app.advance_recovery(ctx);
             app.drain_control(ctx);
             app.advance_screenshot(ctx);
             app.advance_quit(ctx);
@@ -796,6 +808,10 @@ impl eframe::App for DiacraftApp {
 
     /// The window closes: the settings are saved now, whatever the quiet period says, and the host's clipboard is let go, which hands over what it holds.
     fn on_exit(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if !std::thread::panicking() {
+            self.retire_recovery();
+        }
         self.flush_prefs();
         // What waits for an answer is let go before the host.
         self.board = Default::default();

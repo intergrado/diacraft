@@ -43,6 +43,8 @@ enum Act {
     SaveAs,
     /// The Export dialog and `file.export`: the page on view as a PNG, an SVG or a PDF, or the drawing as a diagram.
     Export,
+    #[cfg(not(target_arch = "wasm32"))]
+    Recover,
     /// The Options dialog (`window.options`), where the Developer tab is turned on: the File view closes behind it.
     Options,
     /// `app.about`: the About panel over the File view, which stays.
@@ -59,7 +61,7 @@ struct Entry {
     act: Act,
 }
 
-const TOP: [Entry; 7] = [
+const TOP: &[Entry] = &[
     Entry { label: "Home", icon: Icon::of(Base::Page), page: Some(BackstagePage::Home), act: Act::Nothing },
     Entry { label: "New", icon: Icon::of(Base::Page).with(Badge::Plus), page: Some(BackstagePage::New), act: Act::Nothing },
     Entry { label: "Open", icon: Icon::of(Base::FolderOpen), page: Some(BackstagePage::Open), act: Act::Open },
@@ -67,6 +69,8 @@ const TOP: [Entry; 7] = [
     Entry { label: "Save As", icon: Icon::of(Base::Save).with(Badge::Plus), page: None, act: Act::SaveAs },
     Entry { label: "Print", icon: Icon::of(Base::Printer), page: Some(BackstagePage::Print), act: Act::Nothing },
     Entry { label: "Export", icon: Icon::of(Base::Picture).with(Badge::Arrow), page: None, act: Act::Export },
+    #[cfg(not(target_arch = "wasm32"))]
+    Entry { label: "Recover", icon: Icon::of(Base::Page), page: None, act: Act::Recover },
 ];
 
 const BOTTOM: [Entry; 3] = [
@@ -132,7 +136,7 @@ impl DiacraftApp {
         let h = ((rail.height() - 88.0) / (TOP.len() + BOTTOM.len()) as f32).clamp(MIN_ENTRY_H, ENTRY_H);
         if rail.height() - 88.0 >= h * (TOP.len() + BOTTOM.len()) as f32 {
             let mut y = rail.top() + 80.0;
-            for entry in TOP {
+            for entry in TOP.iter().copied() {
                 self.rail_entry(ui, t, Rect::from_min_size(pos2(rail.left(), y), vec2(RAIL_W, h)), entry, open);
                 y += h;
             }
@@ -150,7 +154,7 @@ impl DiacraftApp {
                 .auto_shrink([false, false])
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
                 .show(ui, |ui| {
-                    for entry in TOP.into_iter().chain(BOTTOM) {
+                    for entry in TOP.iter().copied().chain(BOTTOM) {
                         let (r, _) = ui.allocate_exact_size(vec2(RAIL_W, h), Sense::hover());
                         self.rail_entry(ui, t, r, entry, open);
                     }
@@ -170,6 +174,8 @@ impl DiacraftApp {
                 Act::Save => self.can_save(),
                 Act::SaveAs => self.can_save_as(),
                 Act::Export => self.can_export(),
+                #[cfg(not(target_arch = "wasm32"))]
+                Act::Recover => self.recovery_available(),
                 // The dialog works on a window setting and needs no drawing.
                 Act::Options => true,
                 // The panel needs nothing: no drawing, no dialog.
@@ -214,6 +220,12 @@ impl DiacraftApp {
                 Act::Save => self.save(ui.ctx()),
                 Act::SaveAs => self.save_as(ui.ctx()),
                 Act::Export => self.export_dialog(ui.ctx()),
+                #[cfg(not(target_arch = "wasm32"))]
+                Act::Recover => {
+                    if let Err(error) = self.execute("window.recover", &serde_json::json!({})) {
+                        self.set_notice(&error.to_string());
+                    }
+                }
                 Act::Options => self.open_options_dialog(crate::options_dialog::OptionsTab::CustomizeRibbon),
                 Act::About => {
                     if let Err(e) = self.execute("app.about", &serde_json::json!({})) {

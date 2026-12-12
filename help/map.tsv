@@ -162,6 +162,8 @@ cmd:window.hyperlinks	add-hyperlinks	Link, Ctrl+K or the shape's Hyperlink... ro
 cmd:window.newComment	shape-menu-and-data#menu	New Comment, the shape's Add Comment row or the page's short menu
 cmd:window.ribbon	the-ribbon#fold	Collapse the Ribbon
 cmd:window.options	the-ribbon#customize	Customize the Ribbon...
+cmd:window.recoveryInterval	reopen-drawings#recovery	File > Options > Advanced
+cmd:window.recover	reopen-drawings#recovery	The desktop recovery list.
 cmd:window.editText	shape-menu-and-data#menu	the shape's or a connector's Edit Text row
 ribbon:ConnectorsGallery	connectors-and-line-jumps	the Connectors menu
 ribbon:ConnectorShowLineJumps	connectors-and-line-jumps#jumps	Show Line Jumps
