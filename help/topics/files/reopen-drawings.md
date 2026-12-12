@@ -17,6 +17,8 @@ Each row shows the file's name, its folder and when you last opened or saved it:
 
 ## The Open page {#open-page}
 
+File > Open also opens a DOT graph (`.dot` or `.gv`) as a new drawing. Its nodes and labels are editable shapes; its edges are glued connectors. If the file does not give a layout, DiaCraft lays out the nodes. Save As writes the drawing in one of DiaCraft's drawing formats, without changing the original graph file.
+
 [Open](cmd:window.openView) ([Ctrl+O](key:Cmd+O)) opens the File view on its Open page. Its places are:
 
 - **Recent**: the **Drawings** tab, with your favourites by name at the top and then the recent drawings, newest first, as many as Options says (fifty at first).

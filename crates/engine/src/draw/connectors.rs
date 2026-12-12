@@ -432,6 +432,15 @@ fn connect_row(from: u32, which: Which, glue: EndGlue) -> Connect {
     }
 }
 
+/// Makes one native connector and its two glue rows for a bulk reader.
+pub(crate) fn imported_connector(id: u32, begin: (u32, u32, P), end: (u32, u32, P)) -> (Shape, [Connect; 2]) {
+    let glue_begin = EndGlue::Point { shape: begin.0, index: begin.1 };
+    let glue_end = EndGlue::Point { shape: end.0, index: end.1 };
+    let anchor = |glue, at| Anchor { glue: Some(glue), at, side: None, taken: false, new_row: None };
+    let shape = connector_shape(id, &anchor(glue_begin, begin.2), &anchor(glue_end, end.2));
+    (shape, [connect_row(id, Which::Begin, glue_begin), connect_row(id, Which::End, glue_end)])
+}
+
 /// Makes the `Connect` rows of one end of a connector what `glue` says: none for a free end, one for a glued one.
 pub(super) fn set_glue(doc: &mut Document, page: u32, id: u32, which: Which, glue: Option<EndGlue>) -> Result<(), Problem> {
     let p = page_mut(doc, page).ok_or_else(|| Problem::failed("the page went away"))?;

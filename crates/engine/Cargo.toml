@@ -48,6 +48,7 @@ diacraft-native = { workspace = true }
 diacraft-sheetxml = { workspace = true }
 # draw.io files: `file.open` reads one by its bytes and opens it as a new drawing (`drawiofile`). Layer 3, a file format, as `odg` and `native` are.
 diacraft-mxfile = { workspace = true }
+diacraft-dot = { workspace = true }
 # Data another program put on the system clipboard (`external/`): a metafile is read whole before it is pasted and a device-independent bitmap
 # decoded by the metafile reader; a TIFF is decoded and both are kept as PNG; HTML's embedded picture is a base64 `data:` address.
 diacraft-metafile = { workspace = true }

@@ -72,6 +72,14 @@ const fn say_named(class: &'static str, text: &'static str) -> Say {
 
 /// The sentences, in M-WARN's order. Each ends with no full stop: [`sentence`] adds the names, then it.
 const SAYS: &[Say] = &[
+    say("dot_clusters", "{n} DOT cluster frame{s} {was} left out"),
+    say("dot_ports", "{n} DOT port reference{s} {was} attached to the whole node instead"),
+    say("dot_shapes", "{n} DOT shape{s} {was} drawn as a plain rectangle"),
+    say("dot_positions", "{n} invalid DOT position{s} {was} replaced by the layout"),
+    say("dot_routes", "{n} DOT edge route{s} could not be read and {was} redrawn"),
+    say("dot_styles", "{n} DOT style setting{s} {was} not used"),
+    say("dot_colors", "{n} DOT colour value{s} {was} not recognized"),
+    say("dot_attributes", "{n} unsupported DOT attribute{s} {was} ignored"),
     // The mapping's (M-WARN).
     say_named("drawio_shape_approximated", "{n} shape{s} from shape libraries DiaCraft does not have {is} shown as rectangles"),
     say_named("drawio_style_keys_ignored", "{n} style setting{s} that DiaCraft does not use {was} ignored"),

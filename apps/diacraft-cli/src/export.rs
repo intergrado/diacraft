@@ -45,12 +45,13 @@ pub fn run(args: ExportArgs) -> Result<(), Failure> {
 /// (`vsdx`, `diacraft-stencil`, `odg`...; `None` for a package that is none of the six VSDX types).
 pub fn make(args: &ExportArgs) -> Result<(Value, Option<&'static str>), Failure> {
     let limits = Limits::default();
-    let max = limits.opc.max_package_bytes.saturating_add(FILE_SLACK);
+    let max = diacraft_engine::dotfile::file_limit(&args.file).unwrap_or_else(|| limits.opc.max_package_bytes.saturating_add(FILE_SLACK));
     let bytes = read_file(Path::new(&args.file), max).map_err(|e| Failure::Message(format!("cannot read the drawing: {e}")))?;
     let cannot = |e: &dyn std::fmt::Display| Failure::Message(format!("cannot open the drawing: {}", shown(&e.to_string(), MOST_SHOWN)));
     // The file's own bytes decide, as for `file.open`, and in its order: a `.diacraft` file is read by its own reader (within what the process leaves of the memory budget), then an
     // OpenDocument drawing, then a draw.io file (finished as `file.open` finishes it), then an SVG or SVGZ (the new drawing `file.open` makes of it), then a VSDX package.
     let name = Path::new(&args.file).file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    let mut import_report = None;
     let (mut doc, input) = if diacraft_engine::nativefile::sniff(&bytes).is_some() {
         let limits = diacraft_engine::nativefile::Limits::beside(diacraft_engine::memory::held());
         let read = diacraft_engine::nativefile::read_native(&bytes, &limits).map_err(|e| cannot(&e))?;
@@ -62,6 +63,9 @@ pub fn make(args: &ExportArgs) -> Result<(Value, Option<&'static str>), Failure>
         (doc, Some("drawio"))
     } else if let Some(doc) = diacraft_engine::svgfile::read_unattended(&bytes, name).map_err(|e| cannot(&e))? {
         (doc, Some("svg"))
+    } else if let Some((doc, imported)) = diacraft_engine::dotfile::read_unattended(&bytes, name).map_err(|e| cannot(&e))? {
+        import_report = Some(imported.to_json());
+        (doc, Some("dot"))
     } else {
         let (doc, report) = diacraft_vsdx::read(&bytes, &limits).map_err(|e| cannot(&e))?;
         (doc, report.variant.map(|variant| variant.extension()))
@@ -98,7 +102,7 @@ pub fn make(args: &ExportArgs) -> Result<(Value, Option<&'static str>), Failure>
 
     let skipped: Vec<Value> =
         exported.skipped.iter().map(|s| json!({"kind": format!("{:?}", s.kind), "count": s.count, "first": shown(&s.first, MOST_SHOWN)})).collect();
-    let line = json!({
+    let mut line = json!({
         "out": args.out,
         "format": args.format.name(),
         "page": {"id": page.id, "name": shown(&page.name, MOST_SHOWN)},
@@ -107,6 +111,9 @@ pub fn make(args: &ExportArgs) -> Result<(Value, Option<&'static str>), Failure>
         "bytes": exported.bytes.len(),
         "skipped": skipped,
     });
+    if let Some(imported) = import_report {
+        line["imported"] = imported;
+    }
     Ok((line, input))
 }
 

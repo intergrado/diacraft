@@ -1,0 +1,11 @@
+[package]
+name = "diacraft-dot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Bounded DOT reader for graph interchange"
+publish = false
+
+[lints]
+workspace = true

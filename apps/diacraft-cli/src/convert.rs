@@ -139,8 +139,8 @@ pub(crate) fn drawing(
                 .collect()
         })
         .unwrap_or_default();
-    let said = saved.get("written").and_then(Written::from_json).map(|what| written::words(&what)).unwrap_or_default();
-    let line = json!({
+    let mut said = saved.get("written").and_then(Written::from_json).map(|what| written::words(&what)).unwrap_or_default();
+    let mut line = json!({
         "in": opened["file"]["variant"],
         "out": out,
         "format": extension,
@@ -156,5 +156,11 @@ pub(crate) fn drawing(
         "warning_count": saved["warning_count"],
         "warnings": warnings,
     });
+    if opened["file"]["variant"] == "dot"
+        && let Some(imported) = opened.get("imported").and_then(diacraft_engine::import::Imported::from_json)
+    {
+        said.extend(diacraft_engine::import::what_changed(&imported));
+        line["imported"] = imported.to_json();
+    }
     Ok((line, said))
 }

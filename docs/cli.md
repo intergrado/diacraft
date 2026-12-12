@@ -459,6 +459,8 @@ A mistake in the line (no `--out`, an extension that is not one of the three, an
 
 Writes a drawing as another type, by the extension of `--out`. A drawing type is the engine's own Save As, so what is refused is refused in the engine's words; a picture type is `export`'s:
 
+Use `diacraft-cli convert graph.dot --out graph.diacraft` to keep the graph as editable shapes and glued connectors, or `diacraft-cli export graph.gv --out graph.svg` for a picture. DOT is input only.
+
 ```
 $ diacraft-cli convert drawing.vsdx --out drawing.diacraft
 {"bytes":4446,"carried":{"classes":[],"document_level":false,"macros":false,"objects":false,"signatures_stale":0},"checked":{"as_values":false,"classes":[],"done":true,"reason":null},"copied":0,"format":"diacraft","in":"vsdx","macros_dropped":0,"out":"drawing.diacraft","parts":null,"variant":"diacraft","warning_count":0,"warnings":[]}
@@ -642,6 +644,7 @@ When `SOURCE_DATE_EPOCH` is set to a whole number of seconds, the times written 
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | minor | Includes DOT graphs as input to convert and export. |
 | 2026-12-06 | minor | `convert`'s and `file.check_compatibility`'s `checked` cover a save that splices into an `.odg` too |
 | 2026-12-06 | minor | `file.warnings` names a callout, a dimension line, a 3-D scene or a form control that a save writes as a custom shape in its place (`object_stand_in`), and the open's note counts form controls alone |
 | 2026-12-06 | minor | `file.warnings` names a turned 3-D scene whose box could not be worked out in the note `scene_turn_approximate` |

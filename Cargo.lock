@@ -1488,6 +1488,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "diacraft-dot"
+version = "0.2.6"
+
+[[package]]
 name = "diacraft-emf"
 version = "0.2.6"
 dependencies = [
@@ -1515,6 +1519,7 @@ dependencies = [
  "diacraft-container",
  "diacraft-data",
  "diacraft-doc",
+ "diacraft-dot",
  "diacraft-emf",
  "diacraft-engine",
  "diacraft-fonts",

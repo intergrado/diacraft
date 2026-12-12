@@ -22,6 +22,7 @@ pub mod build_info;
 mod calc_index;
 pub mod check;
 pub mod cmd;
+pub mod dotfile;
 pub mod draw;
 pub mod drawiofile;
 mod drop_kind;

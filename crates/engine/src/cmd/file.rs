@@ -61,7 +61,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              or a draw.io diagram (.drawio or .dio, and any file whose bytes are one, a .xml among them, and an SVG or a PNG image that holds a diagram, since the bytes decide and the window's Open dialog lists only .drawio and .dio): it opens as a new drawing that has no file, \
              clean and with nothing to undo, and the result's imported field says what the open left out, drew plainly or routed again (an opened diagram is a new drawing: file.save_as writes it as a .drawio file too, or as a .diacraft file, an .odg or a VSDX type, and its own file is written only by a save or an export that names it), \
              or an SVG drawing (.svg or .svgz, told by its bytes) that holds no diagram, which opens as a new drawing holding it as one picture in the middle of its page, with no file, clean and with nothing to undo, \
-             the result's warnings saying why a picture shows as a placeholder; \
+             the result's warnings saying why a picture shows as a placeholder, or a DOT graph (.dot or .gv) as a new drawing with editable shapes and glued connectors; \
              edit_template: true to open a template file itself, to change the template (false when left out: a template opens as a new drawing made from it, \
              which has no file until it is saved with file.save_as); \
              as_copy: true to open the file as a copy (Open a copy on a recent drawing's row): a new drawing that holds what the file holds, has no file, is clean and has nothing to undo, and that file.save_as \
@@ -1846,6 +1846,21 @@ fn open_file(s: &mut Session, p: &Value) -> Result<Value> {
     if crate::svgfile::is_ours(&loaded.bytes) {
         return open_svg(s, cmd, path, loaded);
     }
+    if crate::dotfile::matches(path) {
+        let size = loaded.bytes.len();
+        let (doc, imported) =
+            crate::dotfile::read(&loaded.bytes, path, loaded.room.bytes()).map_err(|why| failed(cmd, format!("cannot open the DOT graph: {why}")))?;
+        drop(loaded.bytes);
+        s.replace_document(cmd, doc)?;
+        let mut result = describe(cmd, s)?;
+        let warnings: Vec<String> = crate::import::what_changed(&imported).into_iter().take(WARNINGS_SHOWN).collect();
+        result["file"] = json!({
+            "variant": "dot", "kind": "drawing", "form": "text", "new_from_import": true, "bytes": size, "pages": 1,
+            "warnings": warnings, "warning_count": imported.warning_count(), "skipped_count": 0, "diacraft": {"state": "absent"},
+        });
+        result["imported"] = imported.to_json();
+        return Ok(result);
+    }
     // The read holds the memory it may use while it runs, and the session's file makes its own hold: the reservation is kept until it has, and is given back before the stencils are opened.
     let (doc, report, as_read) = read_package_as_read(s, cmd, &loaded.bytes, &loaded.room)?;
     let size = loaded.bytes.len();
@@ -2297,7 +2312,8 @@ pub(super) struct Loaded {
 /// Before this, the file was loaded whole to the package cap before the read took or waited for its room, and two large opens at the same moment held two files beside a budget one of them held.
 pub(super) fn load_for_read(s: &Session, cmd: &str, path: &Path, take: impl FnOnce() -> Reservation) -> Result<Loaded> {
     let unreadable = |e: FileError| cannot_open(cmd, file_problem(&e), can_not_open(&e));
-    let cap = package_file_cap(&diacraft_vsdx::Limits::default());
+    let package_cap = package_file_cap(&diacraft_vsdx::Limits::default());
+    let cap = if cmd == "file.open" { path.to_str().and_then(crate::dotfile::file_limit).unwrap_or(package_cap) } else { package_cap };
     let size = crate::file::file_len(path).map_err(unreadable)?;
     if size > cap {
         return Err(unreadable(FileError::TooLarge { limit: cap }));
