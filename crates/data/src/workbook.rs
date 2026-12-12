@@ -243,10 +243,14 @@ fn read_rows(data: &El, selected: Option<Area>, shared: &[Arc<str>]) -> Result<V
             if selected.is_some_and(|area| !area.contains(a)) {
                 continue;
             }
+            let value = cell_value(cell, shared)?;
+            // Formatting-only cells do not extend the data rectangle in a whole-sheet selection.
+            if selected.is_none() && matches!(value, Cell::Blank) {
+                continue;
+            }
             let bounds = used.get_or_insert(Area { first: a, last: a });
             bounds.extend(a);
             bounds.dimensions()?;
-            let value = cell_value(cell, shared)?;
             text_bytes += value.text_bytes();
             if text_bytes > MAX_TABLE_TEXT_BYTES {
                 return Err(Error::Limit("selected cell text bytes"));
