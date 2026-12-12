@@ -16,6 +16,7 @@ use crate::theme::{self, Tokens, size};
 pub mod grid;
 mod magnifier;
 pub mod page_drawing;
+mod page_resize;
 pub mod picture;
 pub mod view;
 
@@ -46,22 +47,30 @@ impl DiacraftApp {
                 ui.painter().text(rect.center(), Align2::CENTER_CENTER, message, theme::font(size::TAB), t.text_dim);
                 return;
             };
-            let settings = self.page_settings_now(page).unwrap_or_default();
+            let mut settings = self.page_settings_now(page).unwrap_or_default();
             let rulers = if self.ui.show_rulers { grid::RULER_THICKNESS } else { 0.0 };
             let area = Rect::from_min_max(bounds.min + vec2(rulers, rulers), bounds.max);
             let area =
                 if area.width() < MIN_AREA || area.height() < MIN_AREA { Rect::from_min_size(area.min, vec2(MIN_AREA, MIN_AREA)) } else { area };
             self.ui.canvas_rect = Some(area);
             let mut view = self.ui.views.get(&page).copied().unwrap_or_else(|| View::fit_page(area, settings.size));
-            // A view made by Fit follows the window as it is resized.
-            if view.fitted {
+            let resizing = page_resize::active(ui.ctx());
+            // A view made by Fit follows the window as it is resized, except during an active paper drag.
+            if view.fitted && !resizing {
                 view = View::fit_page(area, settings.size);
             }
             let response = ui.interact(area, ui.scope_id().with("canvas"), Sense::click_and_drag());
             self.note("canvas", area, true);
-            self.canvas_input(ui, &response, area, &mut view);
-            // With Ctrl and Shift held a press is the magnifier's, not the drawing's: what it starts is neither a selection nor the menu.
-            let magnifying = self.magnifier_input(ui, &t, &response, page, area, &mut view);
+            if !resizing {
+                self.canvas_input(ui, &response, area, &mut view);
+            }
+            // Ctrl+Shift belongs to the magnifier; Ctrl on a paper edge belongs to the page only with the Pointer Tool.
+            let magnifying = !resizing && self.magnifier_input(ui, &t, &response, page, area, &mut view);
+            let resize =
+                if magnifying { page_resize::Input::default() } else { self.resize_page_input(&response, page, area, settings.size, &mut view) };
+            if resize.committed {
+                settings = self.page_settings_now(page).unwrap_or(settings);
+            }
             self.ui.views.insert(page, view);
             let cx = crate::edit::Cx { area, view, page, settings };
             // A guide is dragged out of a ruler (`edit/guides.rs`).
@@ -70,13 +79,19 @@ impl DiacraftApp {
             } else {
                 self.ui.edit.forget_ruler_drag();
             }
-            if !magnifying {
+            if !magnifying && !resize.captured {
                 self.edit_canvas(ui, &response, &cx);
                 // The menu a right click opens: Cut, Copy, Paste (at the click), Duplicate, a Group submenu, Container, Hyperlink..., Add Comment and the rest (`ribbon/spec.rs`, `CANVAS_MENU`); a click on no shape opens the short `EMPTY_CANVAS_MENU`.
                 egui::Popup::context_menu(&response).show(|ui| self.canvas_menu_rows(ui));
             }
             magnifier::cursor(ui, &response);
+            if let Some(cursor) = resize.cursor {
+                ui.ctx().set_cursor_icon(cursor);
+            }
             self.paint_canvas(ui, &t, Where { bounds, area, page }, &view, &settings);
+            if let Some(preview) = resize.preview {
+                self.paint_page_resize(ui, area, &t, preview);
+            }
         });
     }
 

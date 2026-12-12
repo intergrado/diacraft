@@ -885,7 +885,7 @@ impl DiacraftApp {
 
 /// The keys held: the ones egui was told of, and the ones the press itself carries (a press given by the control channel has them on the
 /// event and sends no separate word of them).
-fn held_keys(i: &egui::InputState) -> egui::Modifiers {
+pub(crate) fn held_keys(i: &egui::InputState) -> egui::Modifiers {
     let on_press = i.events.iter().rev().find_map(|e| match e {
         egui::Event::PointerButton { button: egui::PointerButton::Primary, pressed: true, modifiers, .. } => Some(*modifiers),
         _ => None,

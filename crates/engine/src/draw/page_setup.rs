@@ -9,8 +9,8 @@
 //! **Project rules** (ours; no specification settles them, and the check list lists them):
 //!
 //! * A named size is portrait here (width at most height); choosing one gives the page that size **in the orientation it has**
-//!   (a landscape page becomes the size turned). A custom size is taken as given. No shape moves when the size changes
-//!   (the page grows from its lower-left corner).
+//!   (a landscape page becomes the size turned). A custom size is taken as given. By default the origin does not move. A custom
+//!   size with an explicit new origin carries the page's contents so they stay in place on paper.
 //! * A named size that is a paper of the table (`paper::PAPERS`) also sets `PaperKind` and `PrintPageOrientation`, so that the
 //!   page is one sheet. A custom size, and a named size with no paper (A0, the ARCH sizes), leave the paper alone.
 //! * A page whose sheet names no paper, or a paper the table has no size for, prints on US Letter. A page whose
@@ -36,7 +36,7 @@ use diacraft_doc::{Cell, CellAddr, CellEdit, Document, SheetRef, Value};
 use diacraft_units::Unit;
 
 use super::paper::{self, DEFAULT_PAPER, Orientation, Paper, SCALES, ScalePreset, SizePreset};
-use super::read::{Reader, units_per_inch};
+use super::read::Reader;
 use super::settle::{route_recalculated, settle_kept};
 use super::{MAX_COORD, Problem, write_cells};
 use crate::stencil::number_text;
@@ -100,7 +100,7 @@ pub struct PageSetup {
     /// `PageWidth` and `PageHeight`.
     pub drawing_width: f64,
     pub drawing_height: f64,
-    /// Drawing units to a paper inch: `DrawingScale` over `PageScale` (1 for a scale that cannot be read).
+    /// Drawing units to a paper inch: `DrawingScale` over `PageScale` (each defaults to 1 when it cannot be read).
     pub units_per_inch: f64,
     pub orientation: Orientation,
     /// The named size the page is, in either orientation.
@@ -210,7 +210,13 @@ pub(crate) fn geometry(doc: &Document, reader: &Reader<'_>, page: u32) -> Result
     if !(width.is_finite() && height.is_finite() && width > 0.0 && height > 0.0) {
         return Err(Problem::failed("the page has no size: PageWidth and PageHeight must be more than 0"));
     }
-    let k = units_per_inch(doc, page);
+    // Use the paper scale the renderer shows, including a drawing with only one valid scale cell.
+    let positive = |name| {
+        let n = reader.number(&sheet, name);
+        if n.is_finite() && n > 0.0 { n } else { 1.0 }
+    };
+    let scale = positive("DrawingScale") / positive("PageScale");
+    let k = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
     let paper = paper_of(reader, &sheet, Orientation::of(width, height));
     Ok(Geometry { width, height, k, paper })
 }
@@ -345,6 +351,11 @@ pub enum SizeChoice {
 
 /// Gives the page a size. → whether the document changed.
 pub fn set_size(doc: &mut Document, page: u32, choice: SizeChoice) -> Result<bool, Problem> {
+    set_size_with_origin(doc, page, choice, (0.0, 0.0))
+}
+
+/// Also changes the origin, given in paper inches from its old place.
+pub(crate) fn set_size_with_origin(doc: &mut Document, page: u32, choice: SizeChoice, origin: (f64, f64)) -> Result<bool, Problem> {
     let g = geometry(doc, &Reader::new(doc), page)?;
     let landscape = Orientation::of(g.width, g.height) == Orientation::Landscape;
     let (width, height) = match choice {
@@ -357,6 +368,13 @@ pub fn set_size(doc: &mut Document, page: u32, choice: SizeChoice) -> Result<boo
     let (drawing_width, drawing_height) = (width * g.k, height * g.k);
     if drawing_width > MAX_COORD || drawing_height > MAX_COORD {
         return Err(Problem::failed(format!("that size is more than {MAX_COORD} drawing units on this page's drawing scale")));
+    }
+    if ![origin.0, origin.1].into_iter().all(|inch| inch.is_finite() && inch.abs() <= MAX_PAGE_INCHES) {
+        return Err(Problem::bad(format!("the new origin must lie within {MAX_PAGE_INCHES} paper inches of the old one")));
+    }
+    let carry = (-origin.0 * g.k, -origin.1 * g.k);
+    if carry.0.abs() > MAX_COORD || carry.1.abs() > MAX_COORD {
+        return Err(Problem::bad(format!("the origin moves more than {MAX_COORD} drawing units at this page's scale")));
     }
     let mut cells = vec![Put::plain("PageWidth", drawing_width), Put::plain("PageHeight", drawing_height)];
     let label = match choice {
@@ -372,7 +390,18 @@ pub fn set_size(doc: &mut Document, page: u32, choice: SizeChoice) -> Result<boo
     };
     cells.extend(keep_auto_size(doc, page));
     cells.push(Put::plain("DrawingSizeType", label));
-    apply(doc, page, &cells)
+    let resized = apply(doc, page, &cells)?;
+    if carry.0.abs() < SAME && carry.1.abs() < SAME {
+        return Ok(resized);
+    }
+    // Size-dependent shapes have already recalculated. Changing the origin carries all of them together,
+    // guides and glued ends included, without routing that move twice.
+    let cells = super::page_fit::shift_contents(doc, page, carry)?;
+    let carried = !cells.is_empty();
+    if carried {
+        settle_kept(doc, page, &Changes { cells, ..Changes::default() })?;
+    }
+    Ok(resized || carried)
 }
 
 /// Turns the page and its paper. → whether the document changed.

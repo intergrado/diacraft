@@ -200,6 +200,7 @@ pub use local::MAX_LOCALISED_WORK;
 pub(crate) use local::{below, charge_all, localise_geometry};
 pub(crate) use nested::tie_to_group;
 pub use page_fit::{MAX_SHIFT_SHAPES, enlarge_page, fit_page};
+pub(crate) use page_setup::set_size_with_origin;
 pub use page_setup::{
     MAX_PAGE_INCHES, MIN_PAGE_INCHES, PageSetup, PaperChoice, PaperSetup, ScaleChoice, ScaleSetup, SizeChoice, copy_setup, length_unit, read_setup,
     set_auto_size, set_orientation, set_paper, set_scale, set_size, set_units,

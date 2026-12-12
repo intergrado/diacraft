@@ -225,7 +225,7 @@ cmd:page.units	page-measurement-units
 dialog:pagesetup/drawing-scale	drawing-scales	
 dialog:pagesetup/page-size	page-setup#size	
 dialog:pagesetup/print-setup	page-setup#paper	
-cmd:page.size	page-setup#size	
+cmd:page.size	page-setup#size	Includes resizing from the canvas with the Pointer Tool.
 cmd:page.auto_size	page-setup#size	
 cmd:page.orientation	page-setup#size	
 cmd:page.paper	page-setup#paper	

@@ -44,6 +44,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              the printer paper follows; \
              width: number, optional, with height a custom size in inches on paper (give a preset, or both width and height); \
              height: number, optional, see width; \
+             origin_x: number, optional, with a custom size moves the origin horizontally in inches on paper, positive to the right, and carries the shapes by the opposite amount; \
+             origin_y: number, optional, with a custom size moves the origin up in inches on paper, and carries the shapes by the opposite amount; \
              page: whole number, optional, the id of the page (default: the first page that is not a background)",
             has_document,
             size
@@ -313,8 +315,12 @@ fn size(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "page.size";
     let page = target_page(s, p, ID)?;
     let choice = size_choice(p, ID)?;
+    let (x, y) = (optional_number(p, "origin_x", ID)?, optional_number(p, "origin_y", ID)?);
+    if matches!(choice, SizeChoice::Preset(_)) && (x.is_some() || y.is_some()) {
+        return Err(bad(ID, "origin_x and origin_y are for a custom width and height, not a preset"));
+    }
     s.edit_if("Page size", |doc| {
-        let changed = draw::set_size(doc, page, choice).map_err(|e| e.into_engine(ID))?;
+        let changed = draw::set_size_with_origin(doc, page, choice, (x.unwrap_or_default(), y.unwrap_or_default())).map_err(|e| e.into_engine(ID))?;
         Ok((answer(doc, page, ID)?, changed))
     })
 }

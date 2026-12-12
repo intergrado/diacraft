@@ -1015,3 +1015,84 @@ fn the_two_simple_variants_are_styles_with_no_direction() {
     assert_eq!(route_style_code(&mut w, page), 22, "Simple Vertical-Horizontal writes upright first's 22");
     assert_eq!(w.state().ui_panics(), 0);
 }
+
+fn drag_page_edge(w: &mut Window, from_left: bool, inches: f64, ctrl: bool) {
+    let setup = setup(w);
+    let [x, y, width, height] = w.state().shown_page_rect().unwrap();
+    let start = Pos2::new(if from_left { x } else { x + width }, y + height * 0.66);
+    let end = start + vec2((inches / number(&setup["width"])) as f32 * width, 0.0);
+    let modifiers = if ctrl { Modifiers { ctrl: true, command: true, ..Modifiers::NONE } } else { Modifiers::NONE };
+    move_to(w, start);
+    input(w, Event::PointerButton { pos: start, button: PointerButton::Primary, pressed: true, modifiers });
+    move_to(w, end);
+    w.step();
+    if ctrl {
+        assert!(w.state().element("canvas.resizePage").is_some(), "the page's draft size is visible while dragging");
+    }
+    input(w, Event::PointerButton { pos: end, button: PointerButton::Primary, pressed: false, modifiers });
+    w.rest();
+}
+
+#[test]
+fn ctrl_drags_resize_the_page_from_right_and_left_but_an_ordinary_drag_does_not() {
+    let mut w = edit_window([1280.0, 900.0]);
+    run_command(&mut w, "page.size", json!({"page": 1, "width": 8, "height": 6}));
+    drag_tile_to(&mut w, "Rectangle", 4.0, 3.0);
+    let id = shape_ids(&w)[0];
+    run_command(&mut w, "page.auto_size", json!({"page": 1, "on": true}));
+    // Both paper edges must be visible after changing the landscape fixture's size.
+    run_command(&mut w, "view.fitPage", json!({}));
+    let pin_x = |w: &Window| diacraft_engine::draw::shape_frame(w.state().session().document().unwrap(), 1, id).unwrap().pin_x;
+    let before = pin_x(&w);
+    let original_screen = at(&w, before, 3.0);
+
+    drag_page_edge(&mut w, false, 1.0, false);
+    assert!(near(number(&setup(&mut w)["width"]), 8.0));
+    drag_page_edge(&mut w, false, 1.0, true);
+    let right = setup(&mut w);
+    assert!(near(number(&right["width"]), 9.0));
+    assert_eq!(right["auto_size"], false);
+    assert!(near(pin_x(&w), before));
+
+    drag_page_edge(&mut w, true, 1.0, true);
+    assert!(near(number(&setup(&mut w)["width"]), 8.0));
+    assert!(near(pin_x(&w), before - 1.0));
+    let screen = at(&w, before - 1.0, 3.0);
+    assert!(screen.distance(original_screen) < 0.15, "left-edge carry keeps the shape on the same spot on screen");
+}
+
+#[test]
+fn ctrl_drag_the_page_corner_previews_the_minimum_and_escape_keeps_the_page() {
+    let mut w = edit_window([1280.0, 900.0]);
+    run_command(&mut w, "page.size", json!({"page": 1, "width": 8, "height": 6}));
+    run_command(&mut w, "page.auto_size", json!({"page": 1, "on": true}));
+    let before = setup(&mut w);
+    let [x, y, width, height] = w.state().shown_page_rect().unwrap();
+    let top_right = Pos2::new(x + width, y);
+    let past_opposite = Pos2::new(x - 15.0, y + height + 15.0);
+    // macOS reports Command, not Ctrl, in a pointer event.
+    let mods = Modifiers { command: true, mac_cmd: true, ..Modifiers::NONE };
+    let start = |w: &mut Window| {
+        move_to(w, top_right);
+        input(w, Event::PointerButton { pos: top_right, button: PointerButton::Primary, pressed: true, modifiers: mods });
+        move_to(w, past_opposite);
+        w.step();
+        assert!(w.state().element("canvas.resizePage").is_some());
+    };
+    let release = |w: &mut Window| {
+        input(w, Event::PointerButton { pos: past_opposite, button: PointerButton::Primary, pressed: false, modifiers: mods });
+        w.rest();
+    };
+    start(&mut w);
+    assert_eq!(setup(&mut w), before, "the preview does not edit the page");
+    key(&mut w, Key::Escape, mods);
+    release(&mut w);
+    assert_eq!(setup(&mut w), before);
+    start(&mut w);
+    release(&mut w);
+    let resized = setup(&mut w);
+    let minimum = diacraft_engine::draw::MIN_PAGE_INCHES;
+    assert!(near(number(&resized["width"]), minimum));
+    assert!(near(number(&resized["height"]), minimum));
+    assert_eq!(resized["auto_size"], false);
+}

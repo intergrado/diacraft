@@ -8,7 +8,7 @@ The target is the reference app's desktop edition. The reference app was never t
 
 ## Document
 
-57 of 85 rows are scored D or P.
+58 of 85 rows are scored D or P.
 
 | Feature | Priority | Score | Evidence |
 |---|---|---|---|
@@ -27,6 +27,7 @@ The target is the reference app's desktop edition. The reference app was never t
 | Background shapes are read-only from the foreground | P1 | D | The pointer meets only the shapes of the page on view (`edit/scene.rs`); a background page draws behind it and is opened from its own tab. |
 | Page size independent of printer paper | P1 | D | Page Setup's Print Setup tab sets the printer paper and the way it is held (`page.paper`) apart from the page's size; the Page Size tab's **Same as printer paper size** gives the page the paper's size, and a **Preview** on the Print Setup, Page Size and Drawing Scale tabs draws the paper with the page on it and the sheets it takes, with the Printer paper, Drawing page and Print zoom lines, read from the draft before OK (owner ruling 2026-11-30, Q36 (a); `crates/ui-egui/tests/it/page_setup_rest.rs`: the Preview's page and paper are what OK makes, and its sheets are the print plan's). |
 | Page size presets and custom size | P0 | D | Design, Page Setup, Size lists the engine's named sizes in their groups with the page's marked (`page.size {preset}`), and the Page Size tab of Page Setup takes a named size from a family box over a size box, a custom size in inches, the printer paper's size, or Auto Size (More Page Sizes... opens it); the page is put in view after it changes (`ribbon/pickers.rs`, `page_setup.rs`; owner ruling 2026-11-30). |
+| Resize the page by dragging its edge | P1 | D | With the Pointer Tool, Ctrl-drag an edge or corner: the resize cursor and paper-size preview follow the pointer, and release turns Auto Size off and makes one undo step. The left and bottom edges carry the active page's shapes and guides with the changed origin, including at a drawing scale; the right and top keep the origin. Escape cancels. Engine and window tests in `tests/it/page_setup.rs` (reference shortcut documented, not observed). |
 | Page orientation | P0 | D | Design, Page Setup, Orientation: Portrait and Landscape with the way the page is held marked (`page.orientation`); the Page Size tab has the same choice. |
 | Auto Size extends the page | P0 | D | Design, Page Setup, Auto Size is a toggle pressed while the page grows by itself (`page.auto_size`); a drop or a move past the edge grows it by whole sheets of its printer paper, and the window reads the drawing again and, for a view of its own, follows a drawing carried by a growth on the left or the bottom (`page_setup.rs`). **The page breaks that show the sheet divisions are drawn** (View, Show, Page Breaks draws dashed lines where the page passes the printer paper, `page.breaks`; `crates/ui-egui/tests/it/relayout.rs`, `the_page_breaks_box_draws_dashed_lines_where_the_page_passes_the_paper_and_is_no_undo_step`), **and the paper size and orientation set them** (re-scored with evidence: `auto_size_grows_the_page_by_whole_sheets_and_the_page_breaks_show_their_borders` grows a page by a whole sheet of its paper, finds the one break at the border of the first sheet and, with the paper turned to portrait, more breaks that fall sooner). The row said P for a break view that has been there. |
 | Fit page to drawing | P1 | D | Design, Page Setup, Size, **Fit to Drawing** and Page Setup's Page Size tab's **Size to fit drawing contents** send `page.fit_to_drawing`: the page takes the size of the box round the shapes it shows (not its guides, nor the shapes of hidden layers; the paths they draw, their lines' widths in) with the page's print margins round it as white space, the shapes are carried so that the box sits inside the margins, and Auto Size goes off; one undo step, and in the dialog the Preview shows the fitted page before OK (owner ruling 2026-11-30, Q36 (a); `crates/engine/tests/it/fit_to_drawing.rs`, `crates/ui-egui/tests/it/fit_to_drawing.rs`). |
@@ -468,6 +469,7 @@ Draw's VSDX importer preserved the callout outlines, gauge fill, tag point and r
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | minor | Document evidence adds the Ctrl-drag page resize and records 58 scored rows |
 | 2026-12-06 | trivial | The Tab stops row says OK gives each shape the stops of the slots that changed and keeps its own in the others; no score moves |
 | 2026-12-06 | trivial | The drag-a-master, AutoConnect flyout and drop-on-an-arrow rows say what a page-sized master does; no score moves |
 | 2026-12-06 | trivial | The Tab stops row says what the Text dialog does on a selected group and on a text with several paragraphs' stops; no score moves |

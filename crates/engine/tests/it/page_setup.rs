@@ -1115,3 +1115,57 @@ fn the_architectural_sixteenth_scale_is_gone_and_a_page_at_it_names_no_preset() 
     assert_eq!((cell(&s, 1, "PageScale").as_deref(), cell(&s, 1, "DrawingScale").as_deref()), (Some("0.0625"), Some("12")));
     assert!(r["scale"]["preset"].is_null(), "the page is no listed scale: {r}");
 }
+
+#[test]
+fn resizing_paper_left_and_bottom_carries_the_page_on_a_scale_in_one_undo_step() {
+    let mut s = blank_session();
+    run(&mut s, "page.size", json!({"page": 1, "width": 8, "height": 6}));
+    run(&mut s, "page.scale", json!({"page": 1, "paper": 1, "drawing": 2}));
+    let a = drop_at(&mut s, 2.0, 3.0);
+    let b = drop_at(&mut s, 6.0, 3.0);
+    let connector = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": a}, "to": {"id": b}}));
+    let connector = u32::try_from(connector["id"].as_u64().unwrap()).unwrap();
+    auto_size_on(&mut s);
+    let before = s.document().unwrap().clone();
+    let steps = undo_steps(&s);
+    let start = pin(&s, 1, a);
+    let path = crate::edit::route(&before, connector);
+
+    run(
+        &mut s,
+        "command.batch",
+        json!({
+            "commands": [
+                {"command": "page.auto_size", "params": {"page": 1, "on": false}},
+                {"command": "page.size", "params": {"page": 1, "width": 9, "height": 5, "origin_x": -1, "origin_y": 1}}
+            ], "label": "Resize page"
+        }),
+    );
+    let setup = run(&mut s, "page.setup", json!({"page": 1}));
+    close(&setup["width"], 9.0);
+    close(&setup["height"], 5.0);
+    assert_eq!(setup["auto_size"], false);
+    let pin = pin(&s, 1, a);
+    assert!(near(pin.0 - start.0, 2.0) && near(pin.1 - start.1, -2.0), "{pin:?}, from {start:?}");
+    let after_path = crate::edit::route(s.document().unwrap(), connector);
+    assert_eq!(path.len(), after_path.len(), "a change of origin is not a new route");
+    for (old, new) in path.iter().zip(after_path) {
+        assert!(near(new.0 - old.0, 2.0) && near(new.1 - old.1, -2.0), "{old:?} -> {new:?}");
+    }
+    assert_eq!(undo_steps(&s), steps + 1);
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.document().unwrap(), &before);
+}
+
+#[test]
+fn resize_uses_the_rendered_paper_size_when_one_scale_cell_is_zero() {
+    let mut s = blank_session();
+    set_cells(&mut s, 1, &[("PageWidth", "16"), ("PageHeight", "12"), ("PageScale", "0"), ("DrawingScale", "2")]);
+    let paper = |s: &Session| diacraft_render::page_paper_size(s.document().unwrap(), 1).unwrap();
+    assert_eq!(paper(&s), (8.0, 6.0));
+    let result = run(&mut s, "page.size", json!({"page": 1, "width": 9, "height": 6, "origin_x": 0}));
+    close(&result["width"], 9.0);
+    close(&result["height"], 6.0);
+    assert_eq!(paper(&s), (9.0, 6.0));
+    assert_eq!(cell(&s, 1, "PageScale").as_deref(), Some("0"));
+}

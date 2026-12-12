@@ -1313,7 +1313,7 @@ fn the_params_doc_names_the_keys_of_page_units() {
 #[test]
 fn the_params_docs_name_the_keys_of_the_page_setup_commands() {
     // Page setup: a page is `page`, left out the first that is not a background; the page list commands name theirs `id`.
-    assert_eq!(keys("page.size"), ["preset", "width", "height", "page"]);
+    assert_eq!(keys("page.size"), ["preset", "width", "height", "origin_x", "origin_y", "page"]);
     assert_eq!(keys("page.orientation"), ["orientation", "page"]);
     assert_eq!(keys("page.scale"), ["preset", "paper", "paper_unit", "drawing", "drawing_unit", "page"]);
     assert_eq!(keys("page.paper"), ["preset", "kind", "orientation", "page"]);

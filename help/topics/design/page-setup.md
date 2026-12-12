@@ -41,6 +41,12 @@ The second box writes each size width first while the page is upright, and heigh
 
 A size that is also a paper, such as Letter or A4, sets the printer paper too, so the page prints on one sheet of it.
 
+## Resize with the pointer {#drag}
+
+With the Pointer Tool active, hold Ctrl and point at a page edge or corner. On a Mac, use Command. When the resize cursor appears, drag to change the paper size. The preview shows its width and height in inches. Release to keep the size and turn off [Auto Size](ctl:AutoSizePage), or press Esc to cancel.
+
+The opposite edge stays put. Dragging the left or bottom edge moves the page origin without moving the shapes on screen. Undo restores the previous size and Auto Size setting.
+
 ## Fit the page to its drawing {#fit}
 
 To make the page just big enough for its shapes, on the Design tab choose [Size](ctl:PageSize), then [Fit to Drawing](ctl:PageFitToDrawing). Or choose **Size to fit drawing contents** on the Page Size tab of Page Setup, then OK.
