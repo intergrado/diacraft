@@ -379,6 +379,16 @@ fn the_browser_is_asked_to_ask_before_the_page_is_left_only_while_the_drawing_ha
     run_command(&mut w, "file.save", json!({}));
     assert!(!*page.guard.lock().unwrap(), "saved by a command: the browser asks nothing");
     assert_eq!(page.guard_told.lock().unwrap().len(), 6);
+
+    // Text in a live editor has not reached the engine yet, but leaving the tab would lose it.
+    let label = crate::editing::at(&w, 4.0, 4.0);
+    click(&mut w, label);
+    key(&mut w, Key::F2, egui::Modifiers::NONE);
+    crate::editing::type_text(&mut w, "An unsent label");
+    assert!(!w.state().is_dirty() && w.state().has_unsent_text());
+    assert!(*page.guard.lock().unwrap(), "the browser asks about the unsent label");
+    key(&mut w, Key::Escape, egui::Modifiers::NONE);
+    assert!(!*page.guard.lock().unwrap(), "cancelling the text edit leaves nothing to lose");
 }
 
 /// A new drawing, and a drawing opened in place of the changed one, leave nothing to lose: the browser asks nothing after them.

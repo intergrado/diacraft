@@ -235,6 +235,8 @@ struct Deferred {
 pub(crate) struct Hosting {
     pub(crate) host: Option<Arc<dyn FileHost>>,
     card: Option<NameCard>,
+    /// The current drawing's save, which must finish before the drawing can be replaced.
+    save_delivery: Option<(Delivery, ScopeHandle)>,
     deliveries: Vec<Delivery>,
     deferred: Vec<Deferred>,
     /// Files dropped on the page that have not had their turn.
@@ -249,7 +251,7 @@ const KINDS_HEIGHT: f32 = 334.0;
 /// The frames that are drawn between work being asked for and being done: one at least, so the progress card is on the screen before the page is held.
 const FRAMES_BEFORE_WORK: u64 = 2;
 
-/// The most deliveries and deferred jobs the window keeps: a person cannot save faster than the page hands over, and none is kept past this.
+/// The most export/print deliveries and deferred jobs the window keeps. The drawing's save has one slot of its own.
 const MOST_PENDING: usize = 16;
 
 impl DiacraftApp {
@@ -342,24 +344,9 @@ impl DiacraftApp {
         let mut waiting = Vec::new();
         for delivery in std::mem::take(&mut self.hosting.deliveries) {
             match delivery.rx.try_recv() {
-                Ok(Ok(how)) => {
-                    let Delivery { head, tail, .. } = delivery;
-                    let clause = match &how {
-                        Delivered::Downloaded | Delivered::Fallback(_) => "Your browser has downloaded the file.",
-                        Delivered::Wrote => "It was written to the file you chose.",
-                    };
-                    self.set_drawing_notice(&if tail.is_empty() { format!("{head} {clause}") } else { format!("{head} {clause} {tail}") });
-                    // What went wrong with the file the person chose is too long for the status bar: it is said over the drawing, where the words wrap.
-                    if let Delivered::Fallback(why) = how {
-                        self.opening.banner = Some(format!(
-                            "The file could not be written where you chose ({}), so your browser downloaded it instead.",
-                            diacraft_engine::shown(&why, 160)
-                        ));
-                    }
-                }
+                Ok(Ok(how)) => self.report_delivery(delivery, how),
                 Ok(Err(why)) => {
-                    self.opening.banner =
-                        Some(format!("The file could not be handed over: {why} The drawing is saved in this window, and was not changed."));
+                    self.opening.banner = Some(format!("The file could not be handed over: {why} The drawing was not changed."));
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => waiting.push(delivery),
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -371,16 +358,68 @@ impl DiacraftApp {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
         self.hosting.deliveries = waiting;
+        self.advance_save_delivery(ctx);
+    }
+
+    fn report_delivery(&mut self, delivery: Delivery, how: Delivered) {
+        let Delivery { head, tail, .. } = delivery;
+        let clause = match &how {
+            Delivered::Downloaded | Delivered::Fallback(_) => "Your browser has downloaded the file.",
+            Delivered::Wrote => "It was written to the file you chose.",
+        };
+        self.set_drawing_notice(&if tail.is_empty() { format!("{head} {clause}") } else { format!("{head} {clause} {tail}") });
+        if let Delivered::Fallback(why) = how {
+            self.opening.banner = Some(format!(
+                "The file could not be written where you chose ({}), so your browser downloaded it instead.",
+                diacraft_engine::shown(&why, 160)
+            ));
+        }
+    }
+
+    fn advance_save_delivery(&mut self, ctx: &Context) {
+        let Some((delivery, scope)) = self.hosting.save_delivery.take() else { return };
+        let failure = match delivery.rx.try_recv() {
+            Ok(Ok(how)) => {
+                self.report_delivery(delivery, how);
+                scope.run_beneath(|| self.finish_browser_save(ctx, None));
+                return;
+            }
+            Ok(Err(why)) => diacraft_engine::shown(&why, 160),
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => "the browser gave no answer".to_owned(),
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                self.hosting.save_delivery = Some((delivery, scope));
+                ctx.request_repaint_after(std::time::Duration::from_millis(250));
+                return;
+            }
+        };
+        self.finish_browser_save(ctx, Some(&failure));
+    }
+
+    pub(crate) fn save_delivery_pending(&self) -> bool {
+        self.hosting.save_delivery.is_some()
+    }
+
+    pub(crate) fn forget_save_delivery(&mut self) {
+        // A program replaced the drawing; the old delivery must not continue an action on the new drawing.
+        self.hosting.save_delivery = None;
+    }
+
+    /// Starts a delivery of the drawing itself. Unlike an export, it keeps the drawing open and dirty until the host answers.
+    pub(crate) fn hand_over_save(&mut self, ctx: &Context, path: &Path, head: &str, tail: &str) {
+        let Some(host) = &self.hosting.host else { return };
+        let rx = host.deliver(ctx, path);
+        self.hosting.save_delivery = Some((Delivery { head: head.to_owned(), tail: tail.to_owned(), rx }, ScopeHandle::capture()));
+        ctx.request_repaint();
     }
 
     /// Queues the files of a drop. Under a question or a file being read nothing is taken: they are let go, and said.
     fn take_drops(&mut self, host: &Arc<dyn FileHost>, dropped: Vec<DroppedFile>) {
-        if self.is_modal_open() || !self.hosting.drops.is_empty() {
+        if self.is_modal_open() || self.save_delivery_pending() || !self.hosting.drops.is_empty() {
             for file in &dropped {
                 host.release(&file.path);
             }
             self.set_notice(
-                "A file dropped on the page was not opened: answer the question on the screen, or wait for the file being read, and drop it again.",
+                "A file dropped on the page was not opened: answer the question or wait for the file being read or saved, and drop it again.",
             );
             return;
         }
@@ -392,7 +431,7 @@ impl DiacraftApp {
 
     /// Gives the next dropped file its turn: a picture is placed under where it was let go, a drawing opens (after the question about unsaved changes), and the ones after it wait for it.
     fn advance_drops(&mut self, ctx: &Context, host: &Arc<dyn FileHost>) {
-        if self.hosting.drops.is_empty() || self.is_modal_open() {
+        if self.hosting.drops.is_empty() || self.is_modal_open() || self.save_delivery_pending() {
             if !self.hosting.drops.is_empty() {
                 ctx.request_repaint();
             }

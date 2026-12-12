@@ -242,7 +242,7 @@ impl DiacraftApp {
     /// start of every frame and again at the end of the window's drawing, so that an edit, a save or a new drawing is known to the browser in the frame that made it, and not one later.
     pub(crate) fn sync_leave_guard(&mut self) {
         let Some(host) = self.page.host().cloned() else { return };
-        let dirty = self.is_dirty();
+        let dirty = self.is_dirty() || self.has_unsent_text();
         if dirty != self.page.guarding {
             self.page.guarding = dirty;
             host.guard_leaving(dirty);
