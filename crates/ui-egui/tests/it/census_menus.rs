@@ -176,6 +176,48 @@ fn the_group_submenu_of_the_shape_menu_groups_the_two_rectangles() {
 
 // ----: the short menu of a click on no shape ------------------------------------------------------------------------
 
+#[test]
+fn the_blank_canvas_grid_menu_uses_the_existing_view_snap_and_page_settings() {
+    let mut w = edit_window([1280.0, 900.0]);
+    run_command(&mut w, "view.grid", json!({"on": true}));
+    run_command(&mut w, "snap.set", json!({"snap": false, "grid": true}));
+    assert_ne!(w.state().canvas_report().grid_lines, (0, 0), "the grid is drawn at the start");
+
+    let open_grid = |w: &mut Window| {
+        let blank = at(w, 3.0, 4.0);
+        right_click(w, blank);
+        click_row(w, "menu.CanvasGridMenu");
+        for name in ["menu.CanvasShowGrid", "menu.CanvasSnapToGrid", "menu.CanvasGridSettings"] {
+            assert!(is_enabled(w, name), "{name} is available without the View tab");
+        }
+    };
+    open_grid(&mut w);
+    click_row(&mut w, "menu.CanvasShowGrid");
+    assert_eq!(state(&w)["grid"], false);
+    assert_eq!(w.state().canvas_report().grid_lines, (0, 0));
+
+    open_grid(&mut w);
+    click_row(&mut w, "menu.CanvasShowGrid");
+    assert_eq!(state(&w)["grid"], true);
+    assert_ne!(w.state().canvas_report().grid_lines, (0, 0));
+
+    open_grid(&mut w);
+    click_row(&mut w, "menu.CanvasSnapToGrid");
+    let snap = w.state_mut().execute("snap.settings", &json!({})).unwrap();
+    assert_eq!(snap["grid"], false, "the menu turns off just Snap to Grid");
+    assert_eq!(snap["snap"], false, "the master Snap switch is untouched");
+    assert_eq!(state(&w)["grid"], true, "the grid stays visible");
+
+    run_command(&mut w, "page.add", json!({"name": "Second"}));
+    run_command(&mut w, "page.ruler_grid", json!({"page": 2, "grid_x": "fixed", "min_spacing_x": 0.5}));
+    run_command(&mut w, "page.select", json!({"id": 2}));
+    open_grid(&mut w);
+    click_row(&mut w, "menu.CanvasGridSettings");
+    let dialog = state(&w)["rulerGrid"].clone();
+    assert_eq!(dialog["page"], 2, "the menu opens the settings of the page on view");
+    assert_eq!(dialog["x"]["grid"], "fixed");
+}
+
 /// A right click on a blank area of a page with one rectangle, nothing selected, gives the short menu: Copy live, Cut greyed, no
 /// Group row; a right click on the rectangle still shows Group.
 #[test]
@@ -201,6 +243,7 @@ fn a_right_click_on_no_shape_opens_the_short_empty_page_menu() {
     let on_shape = at(&w, 4.0, 5.0);
     right_click(&mut w, on_shape);
     assert!(w.state().element("menu.CanvasGroupMenu").is_some(), "the rectangle's menu still has Group");
+    assert!(w.state().element("menu.CanvasGridMenu").is_none(), "Grid belongs to the blank drawing area's menu");
 }
 
 // ----: the ribbon's right-click menu --------------------------------------------------------------------------------

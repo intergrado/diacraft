@@ -887,7 +887,7 @@ selection and the page on view and send `edit.copy`, `edit.cut`, `edit.paste`, `
 `engine.commands` and are one undo step each (a copy is none). They cannot run while a text box is open (copy, cut, paste: its text has its own keys), while nothing
 is selected (Copy then takes the page on view, and cannot run only on a page with no shape), while the session's clipboard is empty (Paste, in a window with no system clipboard of its own and for the control channel), with fewer than two shapes selected or shapes in different groups (Group), or with no group selected (Ungroup);
 the word of the refusal is the tooltip. Paste, Cut and Copy are the Home tab's Clipboard group; Paste is a split button, the face pastes and the arrow lists Paste, Paste Special...
-(which opens the Paste Special dialog), Paste as Hyperlink (a link to the address the clipboard's text is or to the saved drawing copied shapes came from) and Paste Duplicate (which duplicates); Group and Ungroup are in the Arrange group's Group menu. A right click on the page selects the shape under it (if it is not selected; what a click there selects) and opens a menu of Cut, Copy, Paste, Duplicate, a Group submenu (Group, Ungroup, Add to Group, Remove from Group and Convert to Group), Container, Hyperlink..., Add Comment, Connection Points, Data, Format Shape and Edit Alt Text...; a lane's or a phase's menu has those rows too, with Swimlane after Group and no Connection Points submenu, and a right click on no shape opens the short menu of Cut, Copy, Paste, Paste Special..., Hyperlink... and Add Comment, and a picture's menu also has Paste Special... after Paste. Add to Group, Remove from Group and Convert to Group stay quiet (gap U20); Format Painter works. The reference app was never
+(which opens the Paste Special dialog), Paste as Hyperlink (a link to the address the clipboard's text is or to the saved drawing copied shapes came from) and Paste Duplicate (which duplicates); Group and Ungroup are in the Arrange group's Group menu. A right click on the page selects the shape under it (if it is not selected; what a click there selects) and opens a menu of Cut, Copy, Paste, Duplicate, a Group submenu (Group, Ungroup, Add to Group, Remove from Group and Convert to Group), Container, Hyperlink..., Add Comment, Connection Points, Data, Format Shape and Edit Alt Text...; a lane's or a phase's menu has those rows too, with Swimlane after Group and no Connection Points submenu, and a right click on no shape opens the short menu of Grid, Cut, Copy, Paste, Paste Special..., Hyperlink... and Add Comment, and a picture's menu also has Paste Special... after Paste. Add to Group, Remove from Group and Convert to Group stay quiet (gap U20); Format Painter works. The reference app was never
 taken apart: the rules below are **ours**.
 
 * What is selected afterwards is what the command made: the shapes **pasted** or **duplicated**, the **group** after Group, the **members**
@@ -3064,7 +3064,7 @@ The document's own Snap switch off (`snap.set {snap: false}`) makes `snap` do no
 
 ## Ruler & Grid
 
-The commands behind the **Ruler & Grid** dialog that View, Show's launcher opens. They read and write
+The commands behind the **Ruler & Grid** dialog, opened from View, Show's launcher or **Grid > Grid Settings...** in the blank drawing area's context menu. They read and write
 the page's ten `Ruler & Grid` cells, each per axis: the grid's kind (`XGridDensity`, `YGridDensity`), its minimum spacing
 (`XGridSpacing`, `YGridSpacing`) and origin (`XGridOrigin`, `YGridOrigin`), and the rulers' subdivisions (`XRulerDensity`, `YRulerDensity`) and zero (`XRulerOrigin`,
 `YRulerOrigin`). Code: `crates/engine/src/draw/ruler_grid.rs` and `cmd/ruler_grid.rs`; the dialog is `crates/ui-egui/src/ruler_grid_dialog.rs`. Every length is in
@@ -6285,6 +6285,7 @@ thousands of pages or masters (the reader's own tests hold that), and a Shapes w
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | minor | The blank drawing area's Grid submenu shows or hides the grid, changes grid snapping or opens the current page's Ruler & Grid dialog. |
 | 2026-12-08 | minor |: font entry 3 of DiaCraft's own themes is the theme's dark colour, and the five styles whose fill is the plain or gradient theme colour draw their words with it; new: the words typed on 21 masters stand where they can be read, and those masters write new identities |
 | 2026-12-08 | minor | Places a position's words to fit DiaCraft's own card: the title's block stands on the name's line and grows upward, both clear of the family's bars, tabs, panels and rule; the master holds the picture flag at 1, so a card with no picture shows its words widened and centred (owner ruling 2026-12-08) |
 | 2026-12-07 | minor |: a fill or line colour of fixed numbers that the file holds is no loss, so a save after choosing a colour names nothing for it |
