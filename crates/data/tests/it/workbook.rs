@@ -72,6 +72,26 @@ fn workbook_cell_types_and_sparse_holes_survive_selection() {
 }
 
 #[test]
+fn whole_sheet_bounds_ignore_formatted_blanks_but_named_range_keeps_its_rectangle() {
+    let rows = r#"<row r="1"><c r="A1" s="1"/></row>
+        <row r="2"><c r="B2" t="str"><v>Category</v></c><c r="C2" t="str"><v>Amount</v></c></row>
+        <row r="3"><c r="B3" t="str"><v>North</v></c><c r="C3"><v>2</v></c></row>
+        <row r="4"><c r="D4" s="1"/></row>"#;
+    let names = r#"<definedName name="Data">'Year''s data'!$A$1:$D$4</definedName>"#;
+    let bytes = workbook(rows, names);
+    let source = Source::open(Format::Xlsx, &bytes).unwrap();
+    let sheet = source.table(0, true).unwrap();
+    assert_eq!(sheet.headers, ["Category", "Amount"]);
+    assert_eq!(sheet.rows, [vec![Cell::Text("North".into()), Cell::Number(2.0)]]);
+
+    let named = source.table(2, false).unwrap();
+    assert_eq!(named.rows.len(), 4);
+    assert_eq!(named.rows[0], vec![Cell::Blank; 4]);
+    assert_eq!(named.rows[3], vec![Cell::Blank; 4]);
+    assert_eq!(named.rows[2][2], Cell::Number(2.0));
+}
+
+#[test]
 fn rejects_invalid_values_coordinates_and_oversized_sparse_grid() {
     for rows in [
         r#"<row><c t="s"><v>4</v></c></row>"#,
@@ -80,7 +100,7 @@ fn rejects_invalid_values_coordinates_and_oversized_sparse_grid() {
         r#"<row><c><f>42</f></c></row>"#,
         r#"<row><c r="A1"/><c r="A1"/></row>"#,
         r#"<row><c r="A7"/></row>"#,
-        r#"<row><c r="A1"/></row><row r="1048576"><c r="XFD1048576"/></row>"#,
+        r#"<row><c r="A1"><v>1</v></c></row><row r="1048576"><c r="XFD1048576"><v>2</v></c></row>"#,
     ] {
         let source = Source::open(Format::Xlsx, &workbook(rows, "")).unwrap();
         assert!(source.table(0, false).is_err(), "{rows}");

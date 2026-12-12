@@ -152,7 +152,7 @@ pub struct ClientConfig {
     /// How long a request may take in all: sending it (a peer that takes its bytes slowly is waited for only this long, not
     /// for each write) and then waiting for the reply's newline. The app gives up on a request after 60 seconds of its own.
     pub reply: Duration,
-    /// The longest reply line read, in bytes. Longer, and the connection is dropped.
+    /// The longest reply line read, in bytes without its line ending. Longer, and the connection is dropped.
     pub max_reply: usize,
 }
 
@@ -234,8 +234,8 @@ impl Conn {
         write_by(&mut self.writer, request, until)?;
         self.reader.get_mut().until = until;
         let mut line = Vec::new();
-        // One byte more than the limit is read, to tell a line at the limit from a longer one.
-        let limit = u64::try_from(max).unwrap_or(u64::MAX).saturating_add(1);
+        // A reply at the limit may still have a two-byte CRLF ending.
+        let limit = u64::try_from(max).unwrap_or(u64::MAX).saturating_add(2);
         let n = (&mut self.reader).take(limit).read_until(b'\n', &mut line)?;
         if n == 0 {
             return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "the connection was closed"));
@@ -250,6 +250,9 @@ impl Conn {
         line.pop();
         if line.last() == Some(&b'\r') {
             line.pop();
+        }
+        if line.len() > max {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, format!("a reply line longer than {max} bytes")));
         }
         // The app answers each request with one line. More is not the answer to anything asked.
         if !self.reader.buffer().is_empty() {

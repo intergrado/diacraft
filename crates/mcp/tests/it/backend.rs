@@ -339,6 +339,18 @@ fn the_tools_reach_the_app_by_the_methods_of_the_control_protocol() {
 // ---------- when the other end is wrong ----------
 
 #[test]
+fn a_reply_at_the_byte_limit_accepts_either_line_ending() {
+    let result = json!("a".repeat(128));
+    let reply = json!({"id": 2, "ok": true, "result": result}).to_string();
+    for ending in ["\n", "\r\n"] {
+        let bytes = format!("{reply}{ending}").into_bytes();
+        let app = FakeApp::with("diacraft", move |method, _| (method == "document.inspect").then(|| Act::Raw(bytes.clone())));
+        let mut client = ControlClient::connect_with(&app.addr, ClientConfig { max_reply: reply.len(), ..quick() }).unwrap();
+        assert_eq!(client.call("document.inspect", &json!({})).unwrap(), result);
+    }
+}
+
+#[test]
 fn connect_to_nothing_is_refused() {
     let gone = {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();

@@ -25,6 +25,8 @@ Each row shows the file's name, its folder and when you last opened or saved it:
 
 [Ctrl+F12](key:Cmd+F12) shows the Open dialog at once, without the Open page.
 
+In a browser, see [Open or leave a drawing in the browser](#browser).
+
 ## Use the keyboard {#keys}
 
 [Ctrl+O](key:Cmd+O) puts the focus on the newest drawing. [Down](key:Down) and [Up](key:Up) move from row to row, [Home](key:Home) and [End](key:End) go to the first and the last, and [Enter](key:Enter) opens the drawing. [Escape](key:Escape) leaves the File view.
@@ -55,4 +57,8 @@ A portable copy of DiaCraft keeps it beside its settings, and so does a run with
 
 DiaCraft writes to no list of the operating system. A system file dialog may remember the files it chose on its own.
 
-> The browser version keeps no list of recent drawings, and Home says so. Open there is the browser's own file chooser.
+## Open or leave a drawing in the browser {#browser}
+
+In the browser, **Open** uses the browser's file chooser. DiaCraft keeps no list of recent drawings there.
+
+If you choose **Save** before opening another drawing, starting a new one or closing DiaCraft, wait for the browser to write the file or start the download. If the save fails, your drawing stays open with its changes. Save it again before replacing it or closing the tab.

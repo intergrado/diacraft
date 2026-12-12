@@ -88,7 +88,7 @@ pub fn run(args: ConvertArgs) -> Result<(), Failure> {
         }
         ConvertTo::Drawing(extension) => drawing(&args.file, &args.out, extension, (args.drop_macros, args.drop_objects, args.compressed))?,
     };
-    write_line(&serde_json::to_string(&line).map_err(|e| Failure::Message(format!("cannot encode the result: {e}")))?)?;
+    write_line(&diacraft_mcp::json_line(&line).map_err(|e| Failure::Message(format!("cannot encode the result: {e}")))?)?;
     for sentence in said {
         say(std::io::stderr(), &format!("{sentence}\n"));
     }

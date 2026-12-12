@@ -198,6 +198,21 @@ fn a_writer_refuses_what_the_tree_writer_refuses() {
 }
 
 #[test]
+fn a_refused_element_leaves_no_bytes_in_the_stream() {
+    let root = El { name: "root".to_owned(), ..El::default() };
+    let element = El {
+        name: "child".to_owned(),
+        children: vec![Node::Text("some text".to_owned()), Node::El(El { name: "not a name".to_owned(), ..El::default() })],
+        ..El::default()
+    };
+    let mut writer = RootWriter::begin(&root, false).unwrap();
+    let error = writer.child(&Node::El(element)).unwrap_err();
+    assert_eq!(error.to_string(), "\"not a name\" is not an XML name");
+    writer.child(&Node::Text("replacement".to_owned())).unwrap();
+    assert_eq!(writer.finish(), b"<root>replacement</root>");
+}
+
+#[test]
 fn what_a_stream_costs_in_events_is_what_a_tree_costs_and_a_refused_stream_has_counted_what_it_read() {
     let doc = DOCS[3];
     let mut work = diacraft_container::Work::default();

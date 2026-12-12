@@ -32,6 +32,15 @@ fn digits(bytes: &[u8], from: usize) -> usize {
     from + bytes.get(from..).map_or(0, |b| b.iter().take_while(|c| c.is_ascii_digit()).count())
 }
 
+/// The first exponent digit after a number, if an exponent starts at `end`. A bare E can instead begin a unit, as in `1EM`.
+fn exponent_start(bytes: &[u8], end: usize) -> Option<usize> {
+    if !matches!(bytes.get(end), Some(b'e' | b'E')) {
+        return None;
+    }
+    let start = end + 1 + usize::from(matches!(bytes.get(end + 1), Some(b'+' | b'-')));
+    bytes.get(start).is_some_and(u8::is_ascii_digit).then_some(start)
+}
+
 impl<'a> Parser<'a> {
     /// A number literal, with whatever unit follows it. The next character is a digit, or a point and a digit.
     pub(super) fn number(&mut self) -> Res<Node> {
@@ -54,14 +63,9 @@ impl<'a> Parser<'a> {
             end = digits(bytes, end + 1);
             whole = false;
         }
-        if matches!(bytes.get(end), Some(b'e' | b'E')) {
-            // An exponent has digits; without them the letter is not part of the number (`1EM` is a unit).
-            let sign = usize::from(matches!(bytes.get(end + 1), Some(b'+' | b'-')));
-            let exponent_end = digits(bytes, end + 1 + sign);
-            if exponent_end > end + 1 + sign {
-                end = exponent_end;
-                whole = false;
-            }
+        if let Some(start) = exponent_start(bytes, end) {
+            end = digits(bytes, start);
+            whole = false;
         }
         if end > MAX_NUMBER_TEXT {
             return self.fail(ParseErrorKind::NumberOutOfRange);
@@ -214,8 +218,8 @@ impl<'a> Parser<'a> {
         Ok(Some(Expr::Number(Number::Measured { value, unit, power })))
     }
 
-    /// A whole power straight after a unit (`^2`, `^-1`): it belongs to the unit. A power that is not a whole number
-    /// (`^1.5`), or has a blank before it or after the `^`, or is not a number at all, is the operator `^`.
+    /// A plain integer power straight after a unit (`^2`, `^-1`) belongs to the unit. A decimal or exponent notation,
+    /// whitespace before or after the `^`, or a non-numeric operand makes it the operator `^`.
     fn unit_power(&mut self) -> Res<Option<i32>> {
         let rest = self.rest();
         let bytes = rest.as_bytes();
@@ -226,7 +230,7 @@ impl<'a> Parser<'a> {
         // E11 leaves a sign `unknown`; it belongs to the power, as the negative powers need.
         let start = if matches!(sign, Some(b'+' | b'-')) { 2 } else { 1 };
         let end = digits(bytes, start);
-        if end == start || (bytes.get(end) == Some(&b'.') && bytes.get(end + 1).is_some_and(u8::is_ascii_digit)) {
+        if end == start || bytes.get(end) == Some(&b'.') || exponent_start(bytes, end).is_some() {
             return Ok(None);
         }
         if end - start > MAX_POWER_DIGITS {

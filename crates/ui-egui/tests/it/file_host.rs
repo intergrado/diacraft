@@ -4,7 +4,7 @@
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
 use diacraft_engine::memfs::{self, Keep};
@@ -61,6 +61,9 @@ struct Page {
     released: Mutex<Vec<PathBuf>>,
     /// A reason the next delivery fails with.
     fail: Mutex<Option<String>>,
+    /// A test can separate starting a delivery from the browser's answer.
+    delay_delivery: bool,
+    delivery_answers: Mutex<VecDeque<Sender<Result<Delivered, String>>>>,
 }
 
 impl Page {
@@ -129,7 +132,11 @@ impl FileHost for Page {
             }
             (_, None) => Err("there was nothing to hand over.".to_owned()),
         };
-        tx.send(answer).unwrap();
+        if self.delay_delivery {
+            self.delivery_answers.lock().unwrap().push_back(tx);
+        } else {
+            tx.send(answer).unwrap();
+        }
         ctx.request_repaint();
         rx
     }
@@ -428,6 +435,53 @@ fn a_drawing_opened_edited_and_saved_is_handed_over_and_opens_again() {
     page.will_pick("again.vsdx", bytes);
     open_dialog(&mut w);
     assert_eq!(page_names(&w), ["Renamed", "Again"]);
+}
+
+#[test]
+fn new_waits_until_the_browser_confirms_that_the_saved_drawing_was_delivered() {
+    let _memory = Memory::on();
+    let page = Arc::new(Page { delay_delivery: true, ..Page::default() });
+    page.will_pick("plans.vsdx", fixture::two_pages_vsdx());
+    let mut w = window_with(&page);
+    open_dialog(&mut w);
+    run_command(&mut w, "page.rename", json!({"id": 1, "name": "Keep these edits"}));
+
+    let request_new_and_save = |w: &mut Window| {
+        key(w, Key::N, ctrl());
+        assert!(w.state().prompt_open());
+        press(w, "prompt.save");
+        w.rest_holding();
+        assert_eq!(page_names(w)[0], "Keep these edits", "the browser has not confirmed the save");
+        assert!(w.state().is_dirty());
+        page.delivery_answers.lock().unwrap().pop_front().unwrap()
+    };
+
+    page.will_pick("replacement.vsdx", fixture::two_pages_vsdx());
+    open_dialog(&mut w);
+    assert!(w.state().prompt_open());
+    press(&mut w, "prompt.save");
+    w.rest_holding();
+    assert_eq!(page_names(&w)[0], "Keep these edits", "the browser has not confirmed the save");
+    assert!(memfs::bytes_held() > 0, "the replacement is staged while it waits on the save");
+    let answer = page.delivery_answers.lock().unwrap().pop_front().unwrap();
+    answer.send(Err("the browser could not download the file".to_owned())).unwrap();
+    w.rest();
+    assert_eq!(page_names(&w)[0], "Keep these edits");
+    assert!(w.state().is_dirty(), "the failed delivery still needs a save");
+    assert!(w.state().open_error().unwrap().contains("The browser could not download the file"));
+    assert_eq!(memfs::bytes_held(), 0, "the cancelled open releases the staged drawing");
+
+    let answer = request_new_and_save(&mut w);
+    run_command(&mut w, "page.rename", json!({"id": 1, "name": "Edited during the save"}));
+    answer.send(Ok(Delivered::Downloaded)).unwrap();
+    w.rest();
+    assert!(w.state().prompt_open(), "a save must not discard edits made while it was in flight");
+    assert_eq!(page_names(&w)[0], "Edited during the save");
+    press(&mut w, "prompt.save");
+    page.delivery_answers.lock().unwrap().pop_front().unwrap().send(Ok(Delivered::Downloaded)).unwrap();
+    w.rest();
+    assert!(!w.state().is_dirty());
+    assert!(w.state().session().path().is_none(), "New ran after the confirmed delivery");
 }
 
 #[test]

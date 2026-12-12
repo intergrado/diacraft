@@ -47,6 +47,23 @@ fn be32(bytes: &[u8], at: usize) -> u32 {
 }
 
 #[test]
+fn export_and_convert_keep_unicode_line_breaks_in_the_path_inside_one_json_record() {
+    let dir = TempDir::new("export-json-line");
+    let drawing = dir.write("d.vsdx", &drawing());
+    for (command, name) in [("export", "a\u{2028}b\u{2029}c.svg"), ("convert", "a\u{2028}b\u{2029}c.diacraft")] {
+        let out = dir.path(name);
+        let run = cli(&[command, s(&drawing), "--out", s(&out)], None);
+        assert!(run.status.success(), "{}", text(&run.stderr));
+        let stdout = text(&run.stdout);
+        assert!(!stdout.contains(['\u{2028}', '\u{2029}']), "{command} broke JSON line framing");
+        let lines = json_lines(&run.stdout);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0]["out"], s(&out));
+        assert!(out.is_file());
+    }
+}
+
+#[test]
 fn an_svg_is_written_and_the_line_says_where_what_page_how_big_and_what_was_left_out() {
     let dir = TempDir::new("export-svg");
     let drawing = dir.write("d.vsdx", &drawing());
