@@ -2899,9 +2899,11 @@ DiaCraft has 30 line ends and 20 dash styles of its own, from the owner-approved
 
 File > New opens Featured. Its entries lead to the same templates as the category catalogue. Select Templates to browse by category, then choose a drawing, its units and Create. A single-variant template offers its own units. An unsuccessful creation leaves the current drawing and its open stencils in place.
 
+The search above Featured and Templates looks through the entire built-in catalogue. Every typed word must start a word in the template's name, category, ID, description or keywords, without regard to case. Escape clears a search, Down focuses its first result, and Enter opens that template's details.
+
 | Command | Parameters | Result |
 |---|---|---|
-| `template.list` | none | The entries whose stencils have shipped, their categories and their ordered Featured IDs. Each entry has its default page, theme and stencils, the available `variants` and a `starts` entry per variant with the ordered pages, paper dimensions in inches and stencil IDs. |
+| `template.list` | `query` (optional text, at most 128 characters) | The matching entries whose stencils have shipped, their categories and their ordered Featured IDs. Without search terms it lists every available entry. Each entry has its default page, theme and stencils, the available `variants` and a `starts` entry per variant with the ordered pages, paper dimensions in inches and stencil IDs. |
 | `file.new` | optional `template` and `units` | Select a built-in by ID or name, or give a template file path. A built-in accepts `metric` or `us`. With no units it uses the measurement region. With no template it creates a blank portrait drawing with Basic Shapes open. An external template file supplies its own setup. |
 | `file.open` | a template path, optionally `edit_template: true` | Opens the template as a new drawing, or opens the file itself for editing. |
 | `document.inspect` | none | Includes `source_template` with the ID and units when the drawing's extended properties record a known template filename. |
@@ -6222,7 +6224,7 @@ thousands of pages or masters (the reader's own tests hold that), and a Shapes w
 ## What is left
 
 * **Templates**: the built-in templates only (Basic Diagram, Basic Flowchart, Cross-Functional Flowchart, Organization Chart and Data Flow Model (Gane-Sarson), and the second stencil batch's as their stencils ship); no thumbnail; no choice of metric or US units when starting (the page is Letter; "Choose metric or US units when starting" is P1); no starter
-  diagrams or samples (P2); no search (the window filters the list, which has the `category` of each); a template file is started from by its path, and the folders of templates (File Locations) and the recent templates list are
+  diagrams or samples (P2); the built-in catalogue supports local search. A template file is started from by its path, and the folders of templates (File Locations) and the recent templates list are
   the window's and the settings'. A built-in stencil can be closed and reopened by its id, and closes from its title's menu. Its placed masters stay in the drawing. Basic Diagram offers the Basic Shapes and the Arrow Shapes. A template names
   only built-in stencils; the stencil files open at the moment of a Save As are not kept. A drawing that came from a template opens the stencils its list names. A third
   save of a new drawing is gap F14, not this task's.
@@ -6285,6 +6287,7 @@ thousands of pages or masters (the reader's own tests hold that), and a Shapes w
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | minor | File > New and `template.list` search the built-in template catalogue. |
 | 2026-12-08 | minor |: font entry 3 of DiaCraft's own themes is the theme's dark colour, and the five styles whose fill is the plain or gradient theme colour draw their words with it; new: the words typed on 21 masters stand where they can be read, and those masters write new identities |
 | 2026-12-08 | minor | Places a position's words to fit DiaCraft's own card: the title's block stands on the name's line and grows upward, both clear of the family's bars, tabs, panels and rule; the master holds the picture flag at 1, so a card with no picture shows its words widened and centred (owner ruling 2026-12-08) |
 | 2026-12-07 | minor |: a fill or line colour of fixed numbers that the file holds is no loss, so a save after choosing a colour names nothing for it |

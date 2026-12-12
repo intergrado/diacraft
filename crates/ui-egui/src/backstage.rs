@@ -105,6 +105,11 @@ impl DiacraftApp {
                 if open == BackstagePage::New && self.ui.new_page.detail.take().is_some() {
                     return;
                 }
+                if open == BackstagePage::New && !self.ui.new_page.query.is_empty() {
+                    self.ui.new_page.query.clear();
+                    ui.ctx().request_repaint();
+                    return;
+                }
                 self.ui.backstage = None;
             }
         });

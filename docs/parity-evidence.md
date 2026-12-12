@@ -292,6 +292,8 @@ The target is the reference app's desktop edition. The reference app was never t
 
 ## Diagram kinds
 
+The local template search in File, New uses the same case-insensitive word-prefix matcher as `template.list {query}`. The command tests name, category, keywords and no match; the window test exercises typing, focusing the first result, opening its detail and clearing the search. No online search is used.
+
 32 of 279 rows are scored D or P.
 
 | Feature | Priority | Score | Evidence |
@@ -468,6 +470,7 @@ Draw's VSDX importer preserved the callout outlines, gauge fill, tag point and r
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | minor | Add command and window evidence for local template search |
 | 2026-12-06 | trivial | The Tab stops row says OK gives each shape the stops of the slots that changed and keeps its own in the others; no score moves |
 | 2026-12-06 | trivial | The drag-a-master, AutoConnect flyout and drop-on-an-arrow rows say what a page-sized master does; no score moves |
 | 2026-12-06 | trivial | The Tab stops row says what the Text dialog does on a selected group and on a text with several paragraphs' stops; no score moves |

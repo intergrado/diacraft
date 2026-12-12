@@ -1,5 +1,5 @@
 //! File > New and command clients share the same inventory and default units.
-use super::{CommandSpec, always};
+use super::{CommandSpec, always, optional_text};
 use crate::draw::paper::{Orientation, size_preset};
 use crate::error::Result;
 use crate::template::{self, PageSpec, Start, TemplateSpec};
@@ -7,7 +7,9 @@ use crate::{Session, stencil, theme};
 use serde_json::{Value, json};
 
 pub(super) fn specs() -> Vec<CommandSpec> {
-    vec![cmd!(query "template.list", "Templates", ["File", "New"], None, "none", always, list)]
+    vec![cmd!(query "template.list", "Templates", ["File", "New"], None,
+        "query: text, optional, at most 128 characters. Each word must prefix a word in the template's name, category, ID, description or keywords, ignoring case. Omit it or use empty text for the full catalogue.",
+        always, list)]
 }
 
 fn page_json(page: &PageSpec) -> Value {
@@ -47,11 +49,14 @@ fn template_json(t: &TemplateSpec, units: stencil::Units) -> Value {
     entry
 }
 
-fn list(_: &mut Session, _: &Value) -> Result<Value> {
-    let templates = template::templates();
+fn list(_: &mut Session, params: &Value) -> Result<Value> {
+    const ID: &str = "template.list";
+    let query = optional_text(params, "query", ID)?.unwrap_or_default();
+    let templates = template::search(query)
+        .ok_or_else(|| crate::error::bad(ID, format!("`query` must hold at most {} characters", template::MAX_SEARCH_CHARS)))?;
     let units = template::system_units();
     let mut categories = Vec::new();
-    for t in templates {
+    for t in &templates {
         if !categories.contains(&t.category) {
             categories.push(t.category);
         }

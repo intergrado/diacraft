@@ -82,6 +82,7 @@ pub struct NewPageState {
     pub(crate) wizard_worker: std::sync::Weak<()>,
     pub(crate) initial_blank: Option<u64>,
     pub(crate) employee_picker: Option<crate::FilePicker>,
+    pub(crate) query: String,
     category: Option<String>,
     units: Option<Units>,
     cards: Option<Arc<Vec<Card>>>,
@@ -212,12 +213,21 @@ impl DiacraftApp {
             if resp.on_hover_text(tip(heading, enabled)).clicked() && enabled {
                 self.ui.new_page.tab = tab;
                 self.ui.new_page.detail = None;
+                if tab == NewTab::Samples {
+                    self.ui.new_page.query.clear();
+                }
             }
             x += w + 36.0;
         }
         ui.painter().hline(body.left()..=body.right(), y + 30.0, Stroke::new(1.0, t.separator));
         let area = Rect::from_min_max(pos2(body.left(), y + 42.0), body.max);
         let tab = self.ui.new_page.tab;
+        if tab == NewTab::Samples {
+            ui.scope_builder(UiBuilder::new().max_rect(area), |ui| {
+                ui.label(egui::RichText::new("No sample diagrams are built yet.").font(theme::font(size::LABEL + 1.0)).color(t.text_disabled));
+            });
+            return;
+        }
         let cards = self.template_cards();
         // The detail of a template, in place of the gallery (a template the engine no longer lists has none to show).
         let detail = self.ui.new_page.detail.clone().and_then(|id| cards.iter().find(|c| c.id == id).cloned());
@@ -229,11 +239,42 @@ impl DiacraftApp {
             return;
         }
         ui.scope_builder(UiBuilder::new().max_rect(area), |ui| {
+            let search_id = ui.scope_id().with("template-search");
+            let focus_first = ui.memory(|memory| memory.has_focus(search_id))
+                && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown));
+            let search = ui
+                .horizontal(|ui| {
+                    let caption = ui.label("Search templates");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.ui.new_page.query)
+                            .id(search_id)
+                            .char_limit(diacraft_engine::template::MAX_SEARCH_CHARS)
+                            .desired_width(ui.available_width().min(330.0)),
+                    )
+                    .labelled_by(caption.id)
+                })
+                .inner;
+            self.note("backstage.template.search", search.rect, true);
+            ui.add_space(GAP);
+            if !self.ui.new_page.query.trim().is_empty() {
+                let matches = diacraft_engine::template::search(&self.ui.new_page.query).unwrap_or_default();
+                let results: Vec<_> = cards.iter().filter(|card| matches.iter().any(|entry| entry.id == card.id)).collect();
+                egui::ScrollArea::vertical().id_salt("new_search_scroll").auto_shrink([false, false]).show(ui, |ui| {
+                    if results.is_empty() {
+                        let label = ui.label("No templates match");
+                        self.note("backstage.template.no_matches", label.rect, false);
+                    } else {
+                        self.template_tiles(ui, t, results, focus_first);
+                    }
+                });
+                return;
+            }
             egui::ScrollArea::vertical().id_salt("new_scroll").auto_shrink([false, false]).show(ui, |ui| match tab {
                 NewTab::Featured => self.template_tiles(
                     ui,
                     t,
                     diacraft_engine::template::FEATURED.iter().filter_map(|id| cards.iter().find(|c| c.id == *id)).collect(),
+                    focus_first,
                 ),
                 NewTab::Templates => {
                     let mut categories = Vec::new();
@@ -253,19 +294,16 @@ impl DiacraftApp {
                     ui.add_space(GAP);
                     let filtered = cards.iter().filter(|c| selected.as_deref().is_none_or(|category| category == c.category)).collect();
                     self.note("backstage.template.category", combo.response.rect, true);
-                    self.template_tiles(ui, t, filtered);
+                    self.template_tiles(ui, t, filtered, focus_first);
                 }
-                NewTab::Samples => {
-                    ui.label(egui::RichText::new("No sample diagrams are built yet.").font(theme::font(size::LABEL + 1.0)).color(t.text_disabled));
-                }
-                NewTab::Personal => {}
+                NewTab::Samples | NewTab::Personal => {}
             });
         });
     }
 
     /// Lay out the chosen inventory in catalogue or Featured order. With no card to lay out (`template.list` failed, and the notice says why) the Blank drawing tile of
     /// the Home page stays: a blank drawing needs no list.
-    fn template_tiles(&mut self, ui: &mut Ui, t: &Tokens, cards: Vec<&Card>) {
+    fn template_tiles(&mut self, ui: &mut Ui, t: &Tokens, cards: Vec<&Card>, focus_first: bool) {
         if cards.is_empty() {
             let (tile, _) = ui.allocate_exact_size(vec2(TILE_W, TILE_H), Sense::hover());
             self.blank_tile(ui, t, tile);
@@ -282,6 +320,10 @@ impl DiacraftApp {
         let enabled = self.command_enabled("file.new").is_ok();
         for (n, card) in cards.into_iter().enumerate() {
             let key = if card.id == "blank_drawing" { "blank".to_owned() } else { format!("template.{}", card.id) };
+            if n == 0 && focus_first && enabled {
+                let id = ui.scope_id().with(("new_tile", &key));
+                ui.memory_mut(|memory| memory.request_focus(id));
+            }
             let words = if card.description.is_empty() { card.name.clone() } else { format!("{}: {}", card.name, card.description) };
             let picture = |painter: &Painter, pic: Rect, _: &Tokens| paint_preview(painter, pic, card);
             if self.tile(ui, t, cell(n), &key, &card.name, Some(&card.category), &words, enabled, picture) {

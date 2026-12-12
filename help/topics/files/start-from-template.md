@@ -20,6 +20,10 @@ Blank Drawing starts with an empty portrait page and the Basic Shapes stencil. [
 
 Opening a template file also starts a new drawing made from it. The template file itself is not changed.
 
+## Find a template {#search}
+
+Type in **Search templates** to filter the local catalogue by name, category, description, ID or keyword. Every search word must match the beginning of a word. Press [Down](key:Down) to reach the first result and [Enter](key:Enter) to open its details. [Escape](key:Escape) clears a search and restores the gallery. Programs can search the same catalogue with [Templates](cmd:template.list).
+
 ## When DiaCraft starts {#at-start}
 
 DiaCraft starts on a new blank drawing that is not saved. Close it, or open a file, and DiaCraft asks nothing while you have changed nothing in it. When you start DiaCraft with a file, it shows that file. To start on the File view's Home page instead, choose File, Options, Advanced, and tick **Show New screen on launch** ([Show New screen on launch](cmd:window.newScreenOnLaunch)). The choice is kept with your settings and takes effect at the next start. Back, or Escape, then shows the new drawing.
@@ -62,4 +66,4 @@ Other templates show two boxes joined to a third. The frame has the same shape w
 
 ## What is not available yet
 
-The New page has no search, no sample diagrams and no folder of your own templates.
+The New page has no sample diagrams and no folder of your own templates.

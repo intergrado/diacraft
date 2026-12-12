@@ -85,6 +85,25 @@ fn parts(bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
 // ---- the list ---------------------------------------------------------------------------------------------------------------------------
 
 #[test]
+fn template_list_matches_every_prefix_across_name_category_and_keywords() {
+    let mut s = Session::isolated();
+    let all = run(&mut s, "template.list", json!({}));
+    let blank = run(&mut s, "template.list", json!({"query":"  "}));
+    assert_eq!(all, blank);
+    for query in ["GaN SchE", "GaN proj", "GaN dep"] {
+        let matched = run(&mut s, "template.list", json!({"query":query}));
+        assert_eq!(ids_of(&matched, "templates"), ["gantt_chart"]);
+        assert_eq!(matched["categories"], json!(["Schedule"]));
+    }
+    let org = run(&mut s, "template.list", json!({"query":"org hierarchy"}));
+    assert_eq!(ids_of(&org, "templates"), ["organization_chart"]);
+    let none = run(&mut s, "template.list", json!({"query":"gantt unicorn"}));
+    assert_eq!(none, json!({"templates":[],"categories":[],"featured":[]}));
+    let error = s.execute("template.list", &json!({"query":"x".repeat(129)})).unwrap_err();
+    assert!(error.to_string().contains("at most 128 characters"));
+}
+
+#[test]
 fn template_list_tells_the_templates_with_their_page_theme_and_stencils_and_needs_no_document() {
     let mut s = Session::isolated();
     let r = run(&mut s, "template.list", json!({}));

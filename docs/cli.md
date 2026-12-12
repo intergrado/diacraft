@@ -154,6 +154,8 @@ $ diacraft-cli run --cmd file.new --cmd page.add --params '{"name":"Second"}' --
 session starts with no document: begin with `--cmd file.new` (a hidden `file.new` would make the first line of output
 something nobody asked for). The commands that read a file are `file.open {path}` (a drawing, stencil or template: the six VSDX types, a draw.io diagram (`.drawio`, `.dio`), which opens as a new drawing, the three `.diacraft` kinds, an `.odg`, an `.otg` or a flat `.fodg`, below, and an SVG or SVGZ, which opens as a new drawing holding it as one picture), `file.new {template: path}`, `stencil.open {path}` and `insert.picture {path}`; `file.save` and `file.save_as {path}` write a drawing: a drawing is written whole beside its file and renamed over it, so a failed save leaves the old file, and a link at the path is refused unless it leads to the drawing's own file (gaps A5). A file that cannot be opened is an error that names the kind of trouble and never the path, and the document that was open stays open.
 
+**Finding a template.** `diacraft-cli run --cmd template.list --params '{"query":"gantt sched"}'` uses the same local catalogue search as File > New and needs no open drawing.
+
 **Reading a ShapeSheet**. `sheet.read`, `sheet.cell`, `sheet.sections` and `sheet.evaluate` read a sheet and write nothing (a query is no step of the history and is not journaled): `diacraft-cli run --cmd file.new --cmd shape.drop --params '{"master":"process","page":1,"x":5,"y":4}' --cmd sheet.cell --params '{"id":1,"cell":"Width"}' --cmd sheet.evaluate --params '{"id":1,"formula":"1+"}'` drops a Process shape and prints, for its width and for a formula that does not finish, lines such as
 
 ```
@@ -642,6 +644,7 @@ When `SOURCE_DATE_EPOCH` is set to a whole number of seconds, the times written 
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | minor | Documents the local template catalogue search. |
 | 2026-12-06 | minor | `convert`'s and `file.check_compatibility`'s `checked` cover a save that splices into an `.odg` too |
 | 2026-12-06 | minor | `file.warnings` names a callout, a dimension line, a 3-D scene or a form control that a save writes as a custom shape in its place (`object_stand_in`), and the open's note counts form controls alone |
 | 2026-12-06 | minor | `file.warnings` names a turned 3-D scene whose box could not be worked out in the note `scene_turn_approximate` |

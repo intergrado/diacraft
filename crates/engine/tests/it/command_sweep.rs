@@ -1555,8 +1555,8 @@ fn the_params_docs_name_the_keys_of_the_clipboard_group_and_stencil_commands() {
 
 #[test]
 fn the_params_docs_name_the_keys_of_the_template_commands() {
-    // File > New: a template is `template`, an id of `template.list` or the path of a template file; the list takes nothing.
-    assert!(keys("template.list").is_empty());
+    // File > New uses the catalogue list, with an optional search query.
+    assert_eq!(keys("template.list"), ["query"]);
 }
 
 #[test]

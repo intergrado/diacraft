@@ -34,6 +34,41 @@ fn rect_of(w: &Window, name: &str) -> Rect {
 }
 
 #[test]
+fn a_template_query_filters_the_gallery_and_down_focuses_the_first_result() {
+    use crate::editing::{key, type_text};
+    use egui::{Key, Modifiers};
+
+    let mut w = new_page(WIDE);
+    w.rest();
+    press(&mut w, "backstage.template.search");
+    type_text(&mut w, "GaN SchE");
+    w.rest();
+    assert!(w.state().element("backstage.tile.template.gantt_chart").is_some());
+    assert!(w.state().element("backstage.tile.blank").is_none());
+    key(&mut w, Key::ArrowDown, Modifiers::NONE);
+    key(&mut w, Key::Enter, Modifiers::NONE);
+    w.rest();
+    assert!(w.state().element("backstage.detail.create").is_some(), "Enter opens the result's detail");
+
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    press(&mut w, "backstage.template.search");
+    type_text(&mut w, " unicorn");
+    w.rest();
+    assert!(w.state().element("backstage.template.no_matches").is_some());
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    w.rest();
+    assert!(w.state().element("backstage.template.search").is_some());
+    assert!(w.state().element("backstage.tile.blank").is_some());
+
+    press(&mut w, "backstage.template.search");
+    type_text(&mut w, "gantt");
+    press(&mut w, "backstage.heading.Sample Diagrams");
+    w.rest();
+    assert!(w.state().element("backstage.template.search").is_none());
+    assert!(w.state().element("backstage.tile.template.gantt_chart").is_none());
+}
+
+#[test]
 fn wizard_host_chooser_keeps_the_current_drawing_until_finish() {
     let mut w = new_page(WIDE);
     let original = w.state().session().document().unwrap().clone();

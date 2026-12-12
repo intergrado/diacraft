@@ -44,7 +44,7 @@ cmd:window.reorderPages	none	the Reorder Pages dialog has no topic yet
 backstage:New	start-from-template	Featured, Templates and the choice of units
 dialog:template_setup	start-from-template#template-setup	Finish, return to the template, stop a supported scan, or cancel setup
 cmd:file.new	start-from-template	Start a blank drawing or a template variant
-cmd:template.list	start-from-template	The available drawings and units
+cmd:template.list	start-from-template#search	Search available drawings and units
 cmd:shape.actions	shape-menu-and-data#menu	
 cmd:shape.run_action	shape-menu-and-data#menu	
 cmd:shape.restore_default_size	shape-menu-and-data#menu	
