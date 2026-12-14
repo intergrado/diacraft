@@ -310,7 +310,7 @@ backstage:Home	reopen-drawings#home	Home's Open section and its recent drawings
 backstage:Open	reopen-drawings#open-page	The Open page: Recent, This PC and Browse
 cmd:window.openView	reopen-drawings#open-page	
 cmd:window.recent	reopen-drawings#what	
-cmd:file.open	open-a-drawing#open	the Open dialog (Ctrl+F12), and the Open page's Browse
+cmd:file.open	open-a-drawing#open	the Open dialog (Ctrl+F12), including legacy XML import, and the Open page's Browse
 cmd:window.recentNumber	manage-the-recent-list#number	Options, Advanced, Show this number of Recent Documents
 cmd:window.newScreenOnLaunch	start-from-template#at-start	Options, Advanced, Show New screen on launch
 group:GroupFont	text-font	

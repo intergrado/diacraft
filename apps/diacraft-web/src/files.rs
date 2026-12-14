@@ -57,8 +57,8 @@ impl Turns {
 const MAX_ACCEPT_EXTENSION: usize = 16;
 
 /// The extensions of DiaCraft's own files, of VSDX and OpenDocument drawings, stencils and templates, and of draw.io diagrams (`.drawio` and `.dio`, as the desktop's Open dialog
-/// lists them), and the SVG types, which open as a new drawing holding one picture, and scene JSON (`.excalidraw` and `.json`): what `file.open` takes (a test holds this to the engine's own list).
-const DRAWING_EXTENSIONS: [&str; 18] = [
+/// lists them), SVG pictures, scene JSON drawings and legacy XML files. A test holds this to the engine's own list.
+const DRAWING_EXTENSIONS: [&str; 21] = [
     "diacraft",
     "diacraft-template",
     "diacraft-stencil",
@@ -77,6 +77,9 @@ const DRAWING_EXTENSIONS: [&str; 18] = [
     "svgz",
     "excalidraw",
     "json",
+    "vdx",
+    "vsx",
+    "vtx",
 ];
 
 /// The extensions of the stencil files `stencil.open` takes.
@@ -240,7 +243,7 @@ mod tests {
         for extension in extensions(Want::Stencil) {
             assert!(names(stencil, extension), ".{extension} is not in the engine's doc of stencil.open: {stencil}");
         }
-        assert_eq!(extensions(Want::Drawing).len(), 18);
+        assert_eq!(extensions(Want::Drawing).len(), 21);
         assert!(extensions(Want::Drawing).contains(&"excalidraw") && extensions(Want::Drawing).contains(&"json"), "scene JSON");
         assert!(extensions(Want::Picture).contains(&"png") && extensions(Want::Picture).contains(&"jpeg"));
         assert!(extensions(Want::Drawing).contains(&"svg") && extensions(Want::Drawing).contains(&"svgz"), "SVG-OPEN");
@@ -282,7 +285,7 @@ mod tests {
     #[test]
     fn the_accept_list_of_an_input_has_dots_and_commas() {
         assert!(input_accept(Want::Drawing).starts_with(".diacraft,.diacraft-template,"));
-        assert!(input_accept(Want::Drawing).ends_with(",.odg,.otg,.fodg,.drawio,.dio,.svg,.svgz,.excalidraw,.json"));
+        assert!(input_accept(Want::Drawing).ends_with(",.odg,.otg,.fodg,.drawio,.dio,.svg,.svgz,.excalidraw,.json,.vdx,.vsx,.vtx"));
         assert_eq!(input_accept(Want::Stencil), ".diacraft-stencil,.vssx,.vssm");
     }
 

@@ -33,7 +33,7 @@ pub const COMMANDS: [&str; 11] = ["mcp", "run", "commands", "oracle", "export", 
 pub const SHELLS: [&str; 5] = ["bash", "zsh", "fish", "powershell", "elvish"];
 
 /// The types of drawing, stencil and template that `file.open` reads.
-pub const DRAWINGS: [&str; 18] = [
+pub const DRAWINGS: [&str; 21] = [
     "diacraft",
     "diacraft-stencil",
     "diacraft-template",
@@ -52,9 +52,15 @@ pub const DRAWINGS: [&str; 18] = [
     "svgz",
     "excalidraw",
     "json",
+    "vdx",
+    "vsx",
+    "vtx",
 ];
 
-/// Input formats supported by the round-trip reader (scene import is not part of that command).
+// The standalone export reader accepts scenes but does not open legacy XML files.
+const EXPORT_DRAWINGS: &[&str] = DRAWINGS.split_at(DRAWINGS.len() - 3).0;
+
+/// Input formats supported by the round-trip reader (scene and legacy XML imports are not part of that command).
 pub const ROUNDTRIP_DRAWINGS: [&str; 16] = [
     "diacraft",
     "diacraft-stencil",
@@ -80,7 +86,7 @@ pub const EXPORT_TYPES: [&str; 5] = ["png", "svg", "pdf", "html", "htm"];
 /// What a completion script offers where a command takes a file, by the type of file, as (command, argument, extensions in lower case without the dot). The arguments of no row
 /// complete every file: a script of steps, which can be called anything. A drawing is any type [`DRAWINGS`] names; `oracle` and `compare` read the types their help says.
 pub const FILE_TYPES: &[(&str, &str, &[&str])] = &[
-    ("export", "file", &DRAWINGS),
+    ("export", "file", EXPORT_DRAWINGS),
     ("export", "out", &EXPORT_TYPES),
     ("report", "file", &DRAWINGS),
     ("report", "out", &["csv"]),

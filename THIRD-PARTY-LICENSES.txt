@@ -25,7 +25,7 @@ This file is made by `cargo xtask licenses` from Cargo.lock and the crates' own 
   macOS (Apple silicon)  257 crates (diacraft 243, diacraft-cli 166), 10 licences, 134 texts
   macOS (Intel)          257 crates (diacraft 243, diacraft-cli 166), 10 licences, 134 texts
 
-The counts leave out DiaCraft's own 33 crates, which are under DiaCraft's licence. A crate that
+The counts leave out DiaCraft's own 34 crates, which are under DiaCraft's licence. A crate that
 offers a choice of licences (MIT OR Apache-2.0) is listed under the one DiaCraft uses it under:
 MIT where it is offered, then Apache-2.0. The programs also use the computer's own libraries
 (its C library, the window system and the graphics drivers), which are not part of the download.

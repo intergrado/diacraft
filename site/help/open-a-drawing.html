@@ -83,7 +83,7 @@
         </section>
         <section id="types">
           <h2>The types DiaCraft opens</h2>
-          <p>The Open dialog lists DiaCraft's own files first, then the VSDX and OpenDocument types, then <code>.drawio</code> and <code>.dio</code> diagrams, then SVG pictures, then scene JSON drawings, and last <strong>All files</strong>.</p>
+          <p>The Open dialog lists DiaCraft's own files first, then the VSDX and OpenDocument types, then <code>.drawio</code> and <code>.dio</code> diagrams, then SVG pictures, then scene JSON drawings, then legacy XML files, and last <strong>All files</strong>.</p>
           <div class="table-scroll" tabindex="0" role="group" aria-label="The types DiaCraft opens">
             <table>
               <thead>
@@ -96,6 +96,7 @@
                 <tr><th scope="row">A diagram: <code>.drawio</code>, <code>.dio</code>, <code>.drawio.svg</code> or <code>.drawio.png</code></th><td>A new drawing, with a card that says what was left out.</td></tr>
                 <tr><th scope="row">An SVG picture: <code>.svg</code> or <code>.svgz</code></th><td>A new drawing with the picture in the middle of its page.</td></tr>
                 <tr><th scope="row">A scene JSON drawing: <code>.excalidraw</code> or <code>.json</code></th><td>A new drawing of editable shapes, with a card that says what was approximated or left out. See Open a scene JSON drawing.</td></tr>
+                <tr><th scope="row">A legacy XML drawing, stencil or template: <code>.vdx</code>, <code>.vsx</code> or <code>.vtx</code></th><td>A new drawing with the pages and shapes DiaCraft can read. If there are no drawing pages, each master with shapes opens on its own page. Use Save As (Ctrl+Shift+S, or ⇧⌘S on a Mac) to save the result in a supported format.</td></tr>
               </tbody>
             </table>
           </div>
@@ -122,7 +123,7 @@
         </section>
         <section id="programs">
           <h2>From a program</h2>
-          <p>A program opens a file with <code>file.open</code> and its <code>path</code>. It can also open a template file itself, to change the template, with <code>edit_template</code> set to true: the window has no control for that. See <a href="/help/use-diacraft-cli.html">Run DiaCraft from the command line</a>.</p>
+          <p>A program opens a file with <code>file.open</code> and its <code>path</code>. It can also open a writable template file itself, to change the template, with <code>edit_template</code> set to true: the window has no control for that. See <a href="/help/use-diacraft-cli.html">Run DiaCraft from the command line</a>.</p>
         </section>
       </article>
       <aside class="rail">

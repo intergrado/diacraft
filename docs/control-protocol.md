@@ -140,7 +140,9 @@ and first warnings, and `stencil_notes`, a list of sentences, when a stencil the
 for it to finish.`). A file that cannot be opened leaves the open drawing as it was. **A file opened while a cancelled read is still parsing waits for it** (a read holds the memory a read may use while it runs; the wait is up to 30 seconds) and is then read against what that read left: it is refused in words as `out_of_memory` only where the two do not fit together or the wait ends. The window itself shows a progress card while
 the file is read, and, for a file that could not be opened, a message in plain words that is dismissed with a button.
 
-`file.open` takes `path` and the optional `edit_template` the engine's command takes: `true` opens a template file itself, to change it (the drawing keeps that file, `file.status` gives its template `variant` and `kind`, and `file.save` writes the same file back as that template); `false`, left out or `null` opens a template as a new drawing made from it, which has no file until `file.save_as` gives it one. Any other value, or a key `file.open` does not take, is an error before the file is read, and the drawing that is open stays as it was.
+`file.open` takes `path` and the optional `edit_template` the engine's command takes: `true` opens a writable template file itself, to change it (the drawing keeps that file, `file.status` gives its template `variant` and `kind`, and `file.save` writes the same file back as that template); `false`, left out or `null` opens a template as a new drawing made from it, which has no file until `file.save_as` gives it one. Any other value, or a key `file.open` does not take, is an error before the file is read, and the drawing that is open stays as it was.
+
+Opening a legacy XML drawing, stencil or template (`.vdx`, `.vsx`, `.vtx`) returns `file.variant: "vdx"` and `file.new_from_import: true`, with the number of skipped elements and masters shown as pages. A legacy XML template always opens as a copy, even with `edit_template: true`. The copy has no working file until Save As writes it in a supported format.
 
 If the current drawing changes while the new file is being read, DiaCraft keeps the changed drawing and completes the pending open request with an error. The client can ask to open the file again.
 
@@ -505,6 +507,7 @@ A window start that crashed or hung before its window was ready is logged by the
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-14 | minor | A legacy XML template always opens as a copy. |
 | 2026-12-13 | minor | `pageSetupSize` has `unit`, the unit the Custom size boxes `pagesetup.size.width` and `pagesetup.size.height` are in (the page's measurement unit when it is a unit of paper, else inches or millimetres), and `custom` holds their text in it, where it held inches |
 | 2026-12-13 | minor | `window.showLinkedRow` takes `set`, and a shape's menu lists the data sets as `menu.CanvasShowLinkedRow.<set id>`; `window.renameDataSet` opens an editor in the tab (the elements `externaldata.rename.ok` and `.cancel` are gone, and the window state no longer counts it as a dialog) |
 | 2026-12-12 | minor | `window.headerFooter {close?}` opens Edit Header & Footer; its elements `print.headerFooter.*`; the link `print.headerFooter` is no longer quiet |

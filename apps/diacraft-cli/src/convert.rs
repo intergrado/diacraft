@@ -19,7 +19,7 @@
 //! and `bytes`. For a drawing, the save's own counts follow: `variant`, `macros_dropped`, `parts` (`kept`, `rewritten`, `added`, `removed`: a VSDX save counts parts, any other is `null`), `copied`
 //! (the entries of a `.diacraft` package copied as they were: any other save is `null`), `carried` (what the file carries) and `checked` (what the check after the save found: the file read back and compared
 //! with the drawing, `{done, classes: [{class, words, count}], as_values, reason}`, or `null` for a save that is not through a model writer), `warning_count` and `warnings`, each `{class, words}` (the class word `roundtrip` tells it by, and what changed and where). For a picture, `export`'s
-//! own fields follow.
+//! own fields follow. For legacy XML imports the warnings include the reader's notes first, and `skipped_count` reports the omissions the reader counted.
 //!
 //! **A draw.io file** is written plain, or compressed with `--compressed`, and after its line the sentences of what the file could not keep go to standard error, one a line, in the engine's words (`drawiofile::written::words`).
 //!
@@ -127,20 +127,24 @@ pub(crate) fn drawing(
     let saved = session
         .execute("file.save_as", &json!({ "path": out, "drop_macros": drop_macros, "drop_objects": drop_objects, "compressed": compressed }))
         .map_err(|e| Failure::Message(format!("cannot save the drawing as .{extension}: {}", engine_words(&e))))?;
-    // The save's own fields, picked: a warning is told by its class and in words (`warning_class`: the engine's own sentence where it holds words and numbers only, a sentence of the class where it
-    // may name a part), and `other` is only a warning no class knows.
-    let warnings: Vec<Value> = saved["warnings"]
-        .as_array()
-        .map(|w| {
-            w.iter()
-                .filter_map(Value::as_str)
-                .map(|text| {
-                    let told = warning_class::told(text);
-                    json!({ "class": told.class, "words": told.words })
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    // Legacy XML import notes contain counts and built-in stencil diagnostics, never the source XML.
+    // Other readers can name parts of the input, so do not pass through their text.
+    let input = &opened["file"];
+    let legacy = input["variant"] == "vdx";
+    let mut warnings = Vec::new();
+    if legacy && let Some(notes) = input["warnings"].as_array() {
+        for text in notes.iter().filter_map(Value::as_str) {
+            warnings.push(json!({ "class": "legacy_xml_import", "words": shown(text, MOST_WORDS) }));
+        }
+    }
+    let count = saved["warning_count"].as_u64().unwrap_or_default().saturating_add(warnings.len() as u64);
+    // Keep the command's limit of 20 messages, and the total even when the save listed only its first 20.
+    if let Some(notes) = saved["warnings"].as_array() {
+        for text in notes.iter().filter_map(Value::as_str).take(20_usize.saturating_sub(warnings.len())) {
+            let told = warning_class::told(text);
+            warnings.push(json!({ "class": told.class, "words": told.words }));
+        }
+    }
     let said = saved.get("written").and_then(Written::from_json).map(|what| written::words(&what)).unwrap_or_default();
     let mut line = json!({
         "in": opened["file"]["variant"],
@@ -155,10 +159,12 @@ pub(crate) fn drawing(
         "carried": saved.get("carried").cloned().unwrap_or(Value::Null),
         // What the check after the save found: the file read back and compared with the drawing, class by class; `null` for a save that is not checked.
         "checked": saved.get("checked").cloned().unwrap_or(Value::Null),
-        "warning_count": saved["warning_count"],
+        "warning_count": count,
         "warnings": warnings,
     });
-    if opened["file"]["variant"] == "excalidraw"
+    if legacy {
+        line["skipped_count"] = input["skipped_count"].clone();
+    } else if opened["file"]["variant"] == "excalidraw"
         && let Some(imported) = opened.get("imported")
     {
         line["imported"] = imported.clone();

@@ -26,19 +26,23 @@ const DRAWIO_EXTENSIONS: [&str; 2] = ["drawio", "dio"];
 /// The extensions of an SVG: File, Open of one starts a new drawing holding one picture.
 const SVG_EXTENSIONS: [&str; 2] = ["svg", "svgz"];
 
+/// Legacy XML drawings, stencils and templates open as copies.
+const LEGACY_XML_EXTENSIONS: [&str; 3] = ["vdx", "vsx", "vtx"];
+
 /// Scene drawings and saved clipboard payloads, recognized by their JSON contents.
 const SCENE_EXTENSIONS: [&str; 2] = ["excalidraw", "json"];
 
 /// The filters of the Open dialog, in the order it lists them, the first the one it selects: DiaCraft's own files, then the other formats as they were before 0.2 (named by
 /// the product of the VSDX types, as the Save dialog's labels are: owner, 2026-11-23), then draw.io diagrams (the label is the owner's, 2026-11-26, once the terms of the name were read),
-/// then SVG, which opens as a new drawing holding one picture, then scene JSON, then every file so a file with another name can be tried (the window says plainly if it is not a drawing).
-fn open_filters() -> [(&'static str, &'static [&'static str]); 6] {
+/// then SVG, which opens as a new drawing holding one picture, then scene JSON and legacy XML, then every file so a file with another name can be tried (the window says plainly if it is not a drawing).
+fn open_filters() -> [(&'static str, &'static [&'static str]); 7] {
     [
         ("DiaCraft drawings", &DIACRAFT_EXTENSIONS),
         ("Visio and OpenDocument drawings, stencils and templates", &OTHER_EXTENSIONS),
         ("draw.io diagrams (*.drawio, *.dio)", &DRAWIO_EXTENSIONS),
         ("SVG drawings (*.svg, *.svgz)", &SVG_EXTENSIONS),
         ("Scene JSON drawings (*.excalidraw, *.json)", &SCENE_EXTENSIONS),
+        ("Legacy XML drawings, stencils and templates", &LEGACY_XML_EXTENSIONS),
         ("All files", &["*"]),
     ]
 }
@@ -247,7 +251,7 @@ mod tests {
     #[test]
     fn the_open_filter_lists_diacraft_drawings_first() {
         let filters = open_filters();
-        assert_eq!(filters.len(), 6, "DiaCraft's own, the other formats, draw.io diagrams, SVG, scene JSON drawings, and every file");
+        assert_eq!(filters.len(), 7, "DiaCraft's own, the other formats, draw.io diagrams, SVG, scene JSON drawings, legacy XML, and every file");
         assert_eq!(filters[0], ("DiaCraft drawings", &["diacraft", "diacraft-template", "diacraft-stencil"][..]));
         assert_eq!(
             filters[1].1,
@@ -260,16 +264,14 @@ mod tests {
         assert_eq!(filters.get(2), Some(&("draw.io diagrams (*.drawio, *.dio)", &["drawio", "dio"][..])), "draw.io diagrams: those two types only");
         assert_eq!(filters.get(3), Some(&("SVG drawings (*.svg, *.svgz)", &["svg", "svgz"][..])), "SVG in a filter of its own");
         assert_eq!(filters.get(4), Some(&("Scene JSON drawings (*.excalidraw, *.json)", &["excalidraw", "json"][..])));
-        assert_eq!(filters.get(5), Some(&("All files", &["*"][..])), "and every file last");
-        let mut listed: Vec<&str> = filters.iter().take(5).flat_map(|(_, extensions)| extensions.iter().copied()).collect();
+        assert_eq!(filters.get(5), Some(&("Legacy XML drawings, stencils and templates", &["vdx", "vsx", "vtx"][..])));
+        assert_eq!(filters.get(6), Some(&("All files", &["*"][..])), "and every file last");
+        let mut listed: Vec<&str> = filters.iter().take(6).flat_map(|(_, extensions)| extensions.iter().copied()).collect();
         let count = listed.len();
         listed.sort_unstable();
         listed.dedup();
         assert_eq!(listed.len(), count, "no type is in two filters");
-        assert_eq!(
-            count, 18,
-            "the three of DiaCraft's own, the nine of the other formats, the two of draw.io, the two of SVG and the two of scene JSON"
-        );
+        assert_eq!(count, 21, "every extension the chooser names is unique");
     }
 
     /// The Open Stencil dialog takes DiaCraft's stencil beside the VSDX ones, and these are exactly the types `stencil.open` takes.

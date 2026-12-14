@@ -1553,6 +1553,7 @@ dependencies = [
  "diacraft-svg",
  "diacraft-testkit",
  "diacraft-units",
+ "diacraft-vdx",
  "diacraft-vsdx",
  "flate2",
  "image-webp",
@@ -1899,6 +1900,14 @@ dependencies = [
 [[package]]
 name = "diacraft-units"
 version = "0.2.7"
+
+[[package]]
+name = "diacraft-vdx"
+version = "0.2.7"
+dependencies = [
+ "diacraft-container",
+ "diacraft-doc",
+]
 
 [[package]]
 name = "diacraft-vsdx"

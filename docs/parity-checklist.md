@@ -1,6 +1,6 @@
 # Parity checklist
 
-> **Last reviewed:** 2026-12-13
+> **Last reviewed:** 2026-12-14
 
 The target is the reference app's desktop edition. The reference app was never taken apart: what it does comes from public documentation and public sample files, and the files DiaCraft writes are being tested by opening them in it, in LibreOffice Draw and in draw.io. This is the backlog: one row for each row of the feature inventories in `/` (`inventory-*.md`), with the inventory's area, feature name and priority, scored by what the code does on the date above. Feature rows are scored D (done), P (partial) or M (missing), and weighted P0, P1 or P2. The summary comes from `cargo xtask parity`: D counts 1, P counts a half, M counts 0, and a P0 weighs 3, a P1 2 and a P2 1.
 
@@ -30,12 +30,12 @@ The accepted stencil presentation is a compact chooser, fixed square icon cards 
 4. DiaCraft's own UML, BPMN, C4, network and database stencils, drawn by the project with no copied art: they give shapes to the rows under Diagram kinds: UML, Networks and cloud and Database diagrams and to the BPMN rows under Diagram kinds: Flowcharts. Nineteen of those rows are partial since the network, UML, BPMN and database stencils were built (UMLCLASS, UMLSEQ, BPMN and ERD: the two network templates, nine UML rows, four BPMN rows and four database rows), beside the Gane-Sarson row, which was P before; a stencil alone makes none of those rows done, and no row names C4.
 
 <!-- SUMMARY -->
-**Weighted breadth parity: 56%** over 978 features.
+**Weighted breadth parity: 57%** over 978 features.
 
 | Priority | Features | Done | Partial | Missing | Parity |
 |---|---|---|---|---|---|
 | P0 | 56 | 55 | 1 | 0 | 99% |
-| P1 | 296 | 167 | 92 | 37 | 72% |
+| P1 | 296 | 167 | 93 | 36 | 72% |
 | P2 | 626 | 117 | 147 | 362 | 30% |
 
 | Area | Parity |
@@ -50,7 +50,7 @@ The accepted stencil presentation is a compact chooser, fixed square icon cards 
 | Process | 41% |
 | Automation | 11% |
 | Review | 36% |
-| Backstage | 34% |
+| Backstage | 35% |
 | Cloud | 0% |
 
 Open P0 items: Automatic reroute on moving shapes.
@@ -1356,7 +1356,7 @@ The [starter UI translations](localization-parity.md) cover the ribbon tab row i
 
 | Area | Feature | Priority | Status |
 |---|---|---|---|
-| Backstage | Open and edit older binary and XML formats | P1 | M |
+| Backstage | Open and edit older binary and XML formats | P1 | P |
 | Backstage | Compatibility Mode | P2 | M |
 | Backstage | Convert to the current format | P2 | M |
 | Backstage | Save in the older format | P2 | M |
@@ -1512,6 +1512,7 @@ The [starter UI translations](localization-parity.md) cover the ribbon tab row i
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-14 | minor | Open and edit older binary and XML formats moves to P. Supported legacy XML files open for editing. Binary support is missing. |
 | 2026-12-13 | trivial | Measure tool shapes from P to D: its length follows a glued shape that moves (gap F242 fixed) |
 | 2026-12-13 | minor | Six rows read again with the built command line and their tests: Apply a theme to one page or all, Zoom and pan by Ctrl+Shift, Move, resize and format a picture and Swimlane orientation from P to D; Measure tool shapes (its length goes stale when a glued shape moves, gap F242) and Move connector text along the line (no handle on DiaCraft's own connectors) from M to P |
 | 2026-12-13 | minor | The 34 template rows still scored M although their templates and stencils ship (since 0.2.6) are read against their grades: 17 to D and 17 to P, each with an evidence line that names what is missing. Browse templates by category from D to P: no arrows step from one template's detail to the next |

@@ -532,11 +532,12 @@ The local template search in File, New uses the same case-insensitive word-prefi
 
 ## Backstage
 
-31 of 90 rows are scored D or P.
+32 of 90 rows are scored D or P.
 
 | Feature | Priority | Score | Evidence |
 |---|---|---|---|
 | File properties | P1 | P | File > Info (after Open, key I) shows the summary fields and edits each in place, and its Custom Properties button opens a dialog for the custom list; each edit is one undo step. The same operations are exposed by `document.properties` and `document.set_properties`; native, VSDX and packaged ODF persist the supported fields. Opaque properties cannot be edited and flat OpenDocument does not support this metadata edit path. |
+| Open and edit older binary and XML formats | P1 | P | `file.open` imports the supported `2003/core` XML subset into the editable model. Each nonempty master of a stencil with no pages is shown as a drawing page. The source file stays unchanged. Binary formats and writing legacy XML are unsupported. Hand-authored tests in `crates/engine/tests/it/legacy_xml_open.rs`. |
 | Open a drawing | P0 | D | `file.open` (.vsdx, .vsdm, .vssx, .vssm, .vstx, .vstm, the OpenDocument drawings `.odg` and `.fodg` and the drawing template `.otg`, and DiaCraft's own `.diacraft`, `.diacraft-template` and `.diacraft-stencil`, which the dialog's filter lists first); File view Open and Ctrl+O show the Open page, whose Browse and Ctrl+F12 show the native dialog (`apps/diacraft/src/dialogs.rs`) and the file is read off the UI thread (`file_open.rs`); an unreadable file leaves the open drawing as it was. |
 | Save a drawing | P0 | D | `file.save` (Ctrl+S, the Quick Access Toolbar's Save, File view Save) writes the drawing in its own format (a `.vsdx` as a `.vsdx`, an `.odg` as an `.odg`, a `.diacraft` as a `.diacraft`); the window asks before it replaces a file changed on the disk (`save.rs`, `ask.rs`). |
 | Save As another name or location | P0 | D | `file.save_as {path}` (Ctrl+Shift+S, File view Save As); the dialog's type list is the drawing's own type first, then the types the engine writes for it (`.diacraft` and `.diacraft-template`, the OpenDocument drawing and template `.odg` and `.otg`, and the VSDX types Drawing, Macro-enabled drawing, Stencil and Template); a save across the VSDX and OpenDocument formats says what the file carries in a card over the drawing, in the engine's words (`save_note.rs`). |
@@ -595,6 +596,7 @@ Draw's VSDX importer preserved the callout outlines, gauge fill, tag point and r
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-14 | minor | Adds the hand-authored legacy XML tests and states the limits on binary and XML formats. |
 | 2026-12-13 | minor | Page size presets and custom size: the Custom size boxes read the page's measurement unit (or a unit typed), not inches always; no score moves |
 | 2026-12-13 | minor | Apply a data set to shapes says a shape's field of another label under a set's row name stays and the set's field gets a row of its own; no score moves |
 | 2026-12-13 | trivial | Measure tool shapes to D: the length shown follows a glued shape that moves (gap F242 fixed); Dimension shapes stays P for what gap F161 says |

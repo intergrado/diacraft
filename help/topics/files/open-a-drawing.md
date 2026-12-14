@@ -2,7 +2,7 @@
 id: open-a-drawing
 title: Open a drawing
 summary: Open a drawing, a template or a stencil file with the Open page, the Open dialog or a drop, and see what each type of file opens as.
-keywords: open, file, drawing, open dialog, browse, drop, drag, import, load, vsdx, vsdm, odg, otg, fodg, drawio, svg, diacraft, template, stencil, types, formats, ctrl+o, ctrl+f12
+keywords: open, file, drawing, open dialog, browse, drop, drag, import, load, vsdx, vsdm, odg, otg, fodg, drawio, vdx, vsx, vtx, svg, diacraft, template, stencil, types, formats, ctrl+o, ctrl+f12
 description: Open DiaCraft, VSDX, OpenDocument, .drawio and SVG files in DiaCraft from the Open page, the Open dialog or a drop, and see what each type opens as.
 ---
 DiaCraft opens its own files and the files of other diagram programs. Opening reads a file and never changes it: the file changes only when you save.
@@ -19,7 +19,7 @@ If the drawing you have open has unsaved changes, DiaCraft asks about them once 
 
 ## The types DiaCraft opens {#types}
 
-The Open dialog lists DiaCraft's own files first, then the VSDX and OpenDocument types, then `.drawio` and `.dio` diagrams, then SVG pictures, then scene JSON drawings, and last **All files**.
+The Open dialog lists DiaCraft's own files first, then the VSDX and OpenDocument types, then `.drawio` and `.dio` diagrams, then SVG pictures, then scene JSON drawings, then legacy XML files, and last **All files**.
 
 | The file | Opens as |
 |---|---|
@@ -29,6 +29,7 @@ The Open dialog lists DiaCraft's own files first, then the VSDX and OpenDocument
 | A diagram: `.drawio`, `.dio`, `.drawio.svg` or `.drawio.png` | A new drawing, with a card that says what was left out. |
 | An SVG picture: `.svg` or `.svgz` | A new drawing with the picture in the middle of its page. |
 | A scene JSON drawing: `.excalidraw` or `.json` | A new drawing of editable shapes, with a card that says what was approximated or left out. See [Open a scene JSON drawing](topic:open-scene-json). |
+| A legacy XML drawing, stencil or template: `.vdx`, `.vsx` or `.vtx` | A new drawing with the pages and shapes DiaCraft can read. If there are no drawing pages, each master with shapes opens on its own page. Use [Save As](cmd:file.save_as) to save the result in a supported format. |
 
 DiaCraft reads what is in a file, not its name. A drawing whose name ends in another type still opens as what it is, so a file that the dialog does not list can be opened from **All files**. A file that is no drawing is refused in words.
 
@@ -56,4 +57,4 @@ To start a new drawing from a file without touching the file, right-click it on 
 
 ## From a program {#programs}
 
-A program opens a file with `file.open` and its `path`. It can also open a template file itself, to change the template, with `edit_template` set to true: the window has no control for that. See [Run DiaCraft from the command line](topic:use-diacraft-cli).
+A program opens a file with `file.open` and its `path`. It can also open a writable template file itself, to change the template, with `edit_template` set to true: the window has no control for that. See [Run DiaCraft from the command line](topic:use-diacraft-cli).
