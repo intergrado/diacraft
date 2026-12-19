@@ -933,7 +933,13 @@ mod tests {
                     let line = shape.sheet.cell("BeginX").is_some();
                     assert_eq!(line, ["arrows.notched", "arrows.striped"].contains(&row.target), "{}: whether {} is a line", row.key, row.target);
                 }
-                library::Kind::Figure => assert!(["ellipse"].contains(&row.target), "{}: {} is no outline of the reader's", row.key, row.target),
+                // An outline the reader draws, which a save can build again to tell whether a shape is still that figure.
+                library::Kind::Figure => assert!(
+                    library::figure_sections(row.key, None, 1.0, 1.0).is_some_and(|sections| !sections.is_empty()),
+                    "{}: {} is no outline of the reader's",
+                    row.key,
+                    row.target
+                ),
             }
         }
     }
@@ -1237,7 +1243,7 @@ mod tests {
 
     #[test]
     fn a_file_with_no_mark_is_left_alone() {
-        let mut made = read(page(&vertex("a", "shape=cloud;", 0.0, 0.0)).as_bytes(), &Limits::default()).expect("reads");
+        let mut made = read(page(&vertex("a", "shape=tape;", 0.0, 0.0)).as_bytes(), &Limits::default()).expect("reads");
         let before = made.doc.clone();
         swap_library_shapes(&mut made.doc, &mut made.report, u64::MAX);
         assert_eq!(made.doc, before);

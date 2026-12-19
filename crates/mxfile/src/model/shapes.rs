@@ -10,7 +10,8 @@
 //! * **A hidden cell** (`visible="0"`) is kept hidden: `NoShow` 1 on each of its sections and `HideText` 1, unless it is a child of a container that was folded.
 //! * **A stand-in** (S-R13): a shape the table does not name is the box, counted by its name (`drawio_shape_approximated`), with the name kept in a `User` row `drawio_shape` and the
 //!   icon it names (`resIcon`, `prIcon`, `grIcon`) in `drawio_icon`, with the key it came from in `drawio_icon_key` (M-KEEP). A block arrow keeps its `direction`, `dy` and `notch` too
-//!   (`library::ARROW_VALUES_ROW`), and a BPMN or C4 shape the values that drew it (`library::VALUES_ROW`).
+//!   (`library::ARROW_VALUES_ROW`), and a BPMN or C4 shape the values that drew it (`library::VALUES_ROW`). A shape a `figure` row draws keeps its name too, and an outline draw.io
+//!   draws itself the numbers that drew it in the same row.
 //! * The effects that have no place (`glass`, `sketch`, `comic`, `rough`) are counted, one for each a cell turns on, and the shape is drawn plain.
 //! * **A picture** (M-IMAGE, [`images`](super::images)): a `shape=image` is a `Foreign` shape, and an `image` on another shape makes it a group of itself and the picture.
 //!
@@ -94,6 +95,17 @@ impl Cx<'_> {
     fn direction(&self) -> Direction {
         if self.turned.is_some() { Direction::East } else { self.style.direction() }
     }
+
+    /// What the shape's outline is built from.
+    fn outline(&self, body_filled: bool) -> Ctx<'_> {
+        let (w, h) = self.frame_px();
+        Ctx { style: self.style, w, h, direction: self.direction(), body_filled }
+    }
+
+    /// The flips that mirror the outline itself: a group's, whose frame holds none ([`Cx::flips`]).
+    fn outline_flips(&self) -> (bool, bool) {
+        if self.group { (self.style.flag(Key::FlipH), self.style.flag(Key::FlipV)) } else { (false, false) }
+    }
 }
 
 /// How the `direction` of an annotation that opens as its master turns its frame: a number of quarter turns clockwise.
@@ -176,12 +188,14 @@ fn keep_names(sheet: &mut Sheet, style: &Style) {
 }
 
 /// The row of the key table that the vertex of `style` is drawn by, or `None` (S-R50): its shape, with the icon it names if any, has a row whose condition the
-/// style's values meet (a row with none asks that `direction` not turn the shape inside its box), and the cell holds no member (`group`) and no picture.
+/// style's values meet (a row with none asks that `direction` not turn the shape inside its box), and the cell holds no picture and no member (`group`), unless the row is one of
+/// draw.io's own outlines ([`library::Row::is_own_outline`]): a group has that outline too, so it keeps its name and its values.
 fn library_row(style: &Style, group: bool) -> Option<&'static library::Row> {
-    if group || style.text(Key::Image).is_some() {
+    if style.text(Key::Image).is_some() {
         return None;
     }
-    library::choose(style.text(Key::Shape)?, icon_of(style).map(|(_, icon)| icon), |name| library_value(style, name))
+    let row = library::choose(style.text(Key::Shape)?, icon_of(style).map(|(_, icon)| icon), |name| library_value(style, name))?;
+    (!group || row.is_own_outline()).then_some(row)
 }
 
 /// What the style of a library shape gives the key `name`, of those that choose its master or draw it (`direction`, `dy`, `notch`, `outline`, `symbol`, `bpmnShapeType`).
@@ -195,10 +209,12 @@ fn library_value<'s>(style: &'s Style, name: &str) -> Option<&'s str> {
     }
 }
 
-/// What a box keeps of the key `name` for the save: as [`library_value`], but a `none` as it was written.
+/// What a box keeps of the key `name` for the save: as [`library_value`], but a `none` as it was written, and a `perimeter` the named style gives too (an older cloud begins with
+/// `ellipse`, a name the save does not write), unless it is the box's, which every shape has by default.
 fn box_value<'s>(style: &'s Style, name: &str) -> Option<&'s str> {
     match name {
         "direction" => style.text(Key::Direction),
+        "perimeter" => style.text(Key::Perimeter).filter(|perimeter| *perimeter != "rectanglePerimeter"),
         _ => style.written_value(name),
     }
 }
@@ -273,7 +289,7 @@ impl Builder {
         }))
     }
 
-    /// The text of the shape (M-TEXT): its own box is the text block, or the header of a swimlane.
+    /// The text of the shape (M-TEXT): its own box is the text block, or the header of a swimlane, or the part of an outline draw.io lays its label out in.
     fn write_text(
         &mut self,
         reading: &mut Reading<'_>,
@@ -283,10 +299,12 @@ impl Builder {
         cid: CellId,
     ) -> Result<(), DrawioError> {
         let rect = cx.place.rect;
-        let header = (Family::of(cx.style.text(Key::Shape)) == Family::Swimlane).then(|| cx.style.header_size());
+        let family = Family::of(cx.style.text(Key::Shape));
+        let header = (family == Family::Swimlane).then(|| cx.style.header_size());
+        let inset = outlines::label_inset(family, &cx.outline(false), cx.outline_flips());
         // The label is placed in the cell's box, in the frame the box is turned and mirrored into.
         let turn = Turn { quarters: cx.turned.map_or(0, Turned::quarters), flip: cx.flips() };
-        let block = Block::Own { w: round9(rect.width / PX_PER_IN), h: round9(rect.height / PX_PER_IN), header, turn };
+        let block = Block::Own { w: round9(rect.width / PX_PER_IN), h: round9(rect.height / PX_PER_IN), header, inset, turn };
         text::write(self, reading, out, page, TextIn { cell: cx.cell, cid, style: cx.style, paints: &cx.paints, block, own: true })
     }
 
@@ -372,15 +390,25 @@ impl Builder {
         if family == Family::Stand {
             self.stand_in(sheet, cx);
         } else if let Some((row, _)) = figure {
-            // Drawn, and saved back under its name.
-            self.drawn.add(row.key);
+            // Drawn, and saved back under its name with the values that drew it, while its outline is still the one they build.
+            if family == Family::Lifeline && !outlines::lifeline_head_is_drawn(style) {
+                self.approx.add(row.key);
+            } else {
+                self.drawn.add(row.key);
+            }
             keep_names(sheet, style);
+            if row.is_own_outline() {
+                kit::user_row(sheet, library::FIGURE_ROW, "1");
+            }
+            if let Some(values) = style.text(Key::Shape).and_then(|name| library::box_values(name, |key| box_value(style, key))) {
+                kit::user_row(sheet, library::VALUES_ROW, &values);
+            }
         }
         Ok(())
     }
 
     /// The paths of the shape: the table's for its name or its stencil's (M-STENCIL), the box for a stand-in, a picture's frame and a stencil that cannot be drawn; none for a group that draws nothing, which has
-    /// no `Geometry` section. A swimlane whose body has a colour of its own loses it, and says so. Beside them, the family whose corners the outline has: a
+    /// no `Geometry` section. A swimlane or a frame whose body has a colour of its own loses it, and says so. Beside them, the family whose corners the outline has: a
     /// stencil that cannot be drawn is the default shape (S-R14), which `rounded=1` rounds as a stand-in's box.
     fn paths(
         &mut self,
@@ -389,15 +417,13 @@ impl Builder {
         family: Family,
         look: fill::Look,
     ) -> Result<(Vec<outlines::Path>, Family), DrawioError> {
-        let style = cx.style;
-        let (frame_w, frame_h) = cx.frame_px();
-        let body_filled = family == Family::Swimlane && cx.paints.swimlane_fill.is_some() && cx.paints.swimlane_fill == cx.paints.fill;
-        if family == Family::Swimlane && cx.paints.swimlane_fill.is_some() && !body_filled {
+        let with_body = matches!(family, Family::Swimlane | Family::UmlFrame);
+        let body_filled = with_body && cx.paints.swimlane_fill.is_some() && cx.paints.swimlane_fill == cx.paints.fill;
+        if with_body && cx.paints.swimlane_fill.is_some() && !body_filled {
             let label = &self.label;
             reading.note_lazy(super::warn::SWIMLANE_FILL_DROPPED, || crate::report::page_case(label, &cx.cell.id));
         }
-        let ctx = Ctx { style, w: frame_w, h: frame_h, direction: cx.direction(), body_filled };
-        let flip = if cx.group { (style.flag(Key::FlipH), style.flag(Key::FlipV)) } else { (false, false) };
+        let (ctx, flip) = (cx.outline(body_filled), cx.outline_flips());
         let drawn = if family == Family::Stencil { stencil::outline(self, reading, cx.cell, &ctx, flip)? } else { None };
         let drawn_as = if family == Family::Stencil && drawn.is_none() { Family::Stand } else { family };
         let paths = drawn.unwrap_or_else(|| outlines::paths(family, &ctx, flip));

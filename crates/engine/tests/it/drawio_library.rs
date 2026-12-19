@@ -124,7 +124,7 @@ fn has_section(shape: &Shape, name: &str) -> bool {
 
 /// Whether the shape holds an outline of its own: a `Geometry` section with a cell of its own. An instance's worked-out cells are the master's formulas inherited with their values here, which
 /// are no outline of the shape's.
-fn has_own_outline(shape: &Shape) -> bool {
+pub(crate) fn has_own_outline(shape: &Shape) -> bool {
     let own = |cell: &Cell| cell.origin() == diacraft_doc::Origin::Local;
     shape
         .sheet
@@ -140,7 +140,7 @@ pub(crate) fn counted(result: &Json, class: &str) -> Option<u64> {
 }
 
 /// The cases of a class in the `imported` field of an open's result.
-fn cases(result: &Json, class: &str) -> Vec<String> {
+pub(crate) fn cases(result: &Json, class: &str) -> Vec<String> {
     result["imported"]["notes"]
         .as_array()
         .and_then(|notes| notes.iter().find(|n| n["class"] == class))
@@ -154,7 +154,7 @@ pub(crate) fn close(a: f64, b: f64, what: &str) {
 }
 
 /// The marks the reader puts on a shape for the engine's step: none is left in a drawing.
-const MARKS: [&str; 3] = ["library_master", "library_master_points", "library_master_text"];
+pub(crate) const MARKS: [&str; 3] = ["library_master", "library_master_points", "library_master_text"];
 
 fn assert_instance_of_the_text_annotation(doc: &Document, shape: &Shape) {
     assert_eq!(master_name(doc, shape).as_deref(), Some("Text Annotation"), "an instance of the Text Annotation");
@@ -526,8 +526,10 @@ fn dlib_v19_no_key_is_found_by_the_search_or_listed() {
     let found_masters = |answer: &Json| -> usize {
         answer["results"].as_array().map_or(0, |stencils| stencils.iter().map(|st| st["masters"].as_array().map_or(0, Vec::len)).sum())
     };
-    // The names of the table are the file's, not DiaCraft's words: no master is found by them, and the listing does not hold them.
-    for text in std::iter::once("mxgraph").chain(diacraft_mxfile::library::rows().iter().map(|row| row.key)) {
+    // The names of the table are the file's, not DiaCraft's words: no master is found by them, and the listing does not hold them. draw.io's own outlines are named
+    // with plain words (`cloud`) that DiaCraft's masters may be named with too: they are left out, and the other keys show that the table gives the search no word.
+    let keys = diacraft_mxfile::library::rows().iter().filter(|row| row.kind == diacraft_mxfile::library::Kind::Master || row.key.contains('.'));
+    for text in std::iter::once("mxgraph").chain(keys.map(|row| row.key)) {
         let found = run(&mut s, "stencil.search", json!({ "text": text }));
         assert_eq!(found_masters(&found), 0, "{text}: {found}");
     }
@@ -724,7 +726,7 @@ fn base_ids(id: &str) -> Vec<String> {
 }
 
 /// Whether `shape` is an instance of the built-in master `id`.
-fn is_instance_of(doc: &Document, shape: &Shape, id: &str) -> bool {
+pub(crate) fn is_instance_of(doc: &Document, shape: &Shape, id: &str) -> bool {
     let base = shape.master.and_then(|m| doc.master(m)).and_then(|m| m.raw.get("BaseID"));
     base.is_some_and(|base| base_ids(id).iter().any(|want| want == base))
 }
@@ -1951,7 +1953,7 @@ fn a_name_typed_on_a_bpmn_shape_stays_with_the_shape_and_the_library_name_is_kep
 }
 
 /// The four margins a save writes for a shape, as the file says them.
-fn margins_written(xml: &str, shape: &Shape) -> Vec<Option<String>> {
+pub(crate) fn margins_written(xml: &str, shape: &Shape) -> Vec<Option<String>> {
     let id = format!("s{}", shape.id);
     ["spacingLeft", "spacingRight", "spacingTop", "spacingBottom"].iter().map(|key| key_of(xml, &id, key)).collect()
 }
@@ -2025,12 +2027,12 @@ const BLOCK_CELLS: [&str; 10] =
     ["TxtPinX", "TxtPinY", "TxtLocPinX", "TxtLocPinY", "TxtWidth", "TxtHeight", "LeftMargin", "RightMargin", "TopMargin", "BottomMargin"];
 
 /// What each of [`BLOCK_CELLS`] reads on the shapes of `doc` that keep a draw.io name, and the formula of the width.
-fn blocks_of(doc: &Document) -> Vec<(Vec<String>, Option<String>)> {
+pub(crate) fn blocks_of(doc: &Document) -> Vec<(Vec<String>, Option<String>)> {
     named(doc).iter().map(|s| (BLOCK_CELLS.iter().map(|cell| reads(doc, s.id, cell)).collect(), formula(s, "TxtWidth"))).collect()
 }
 
 /// The saved cell `s<id>` of the `index`th shape that keeps a draw.io name.
-fn cell_id(doc: &Document, index: usize) -> String {
+pub(crate) fn cell_id(doc: &Document, index: usize) -> String {
     format!("s{}", named(doc)[index].id)
 }
 

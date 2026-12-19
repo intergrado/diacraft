@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::{CellAddr, Connect, Member, RowKey, SectionKey, Shape, ShapeRef, ShapeType, SheetRef};
+use diacraft_geom::GeomRow;
 use diacraft_geom::kurbo::{Rect, Size};
 use diacraft_mxfile::library;
 use diacraft_mxfile::write::{Cell, Shape as Kind, number, share};
@@ -261,8 +262,11 @@ impl<'a, 'd> Mapper<'a, 'd> {
         let turned = if one_d || tied.is_some() { None } else { self.turned_node(node, &sheet, shape) };
         let node = turned.as_ref().unwrap_or(node);
         // A label cell's text is placed as a connector's: its box does not hold it as a shape's does.
+        let line_like = one_d || tied.is_some();
         let hidden = self.is_hidden(&sheet);
-        let label = text::label(reader, node, &props, one_d || tied.is_some(), &mut self.written, hidden);
+        let shown = if line_like { (Vec::new(), false) } else { outline::shown_for(reader, &sheet, self.rows, hidden) };
+        let bounds = if line_like { None } else { self.label_bounds(node, &sheet, shape, &shown) };
+        let label = text::label(reader, node, &props, line_like, &mut self.written, hidden, bounds);
         self.count_losses(&sheet, shape);
         if way == Some(edge::GroupWay::Line) {
             self.count("drawio_write_group_as_line", shape);
@@ -271,7 +275,7 @@ impl<'a, 'd> Mapper<'a, 'd> {
         let ((mut cell, label_place, visible), text_cell) = match tied {
             Some(tied) => (self.tied_label(place, label, tied), None),
             None if one_d => self.one_d(place, label)?,
-            None => (self.two_d(place, label)?, None),
+            None => (self.two_d(place, label, shown)?, None),
         };
         cell.link = link;
         let text_cell = text_cell.map(|(cell, placeholders)| FileCell {
@@ -669,8 +673,8 @@ pub(super) struct Place<'n, 'd> {
 }
 
 impl<'d> Mapper<'_, 'd> {
-    /// A two-dimensional shape: a vertex.
-    fn two_d(&mut self, place: Place<'_, 'd>, label: text::Label) -> Result<Drawn, Problem> {
+    /// A two-dimensional shape: a vertex. `sections` and `cut` are its outline as [`outline::shown_for`] reads it.
+    fn two_d(&mut self, place: Place<'_, 'd>, label: text::Label, (sections, cut): (Vec<Section>, bool)) -> Result<Drawn, Problem> {
         let reader = self.reader;
         let Place { node, id, parent, origin, shape, sheet } = place;
         let (w, h) = (self.n(&sheet, "Width"), self.n(&sheet, "Height"));
@@ -680,7 +684,6 @@ impl<'d> Mapper<'_, 'd> {
         let kind = Kind::Vertex { x: centre.0 - width / 2.0, y: centre.1 - height / 2.0, width, height };
         let (head, tail) = label.style.split_at(usize::from(label.html));
         let mut style: Vec<(&'static str, String)> = head.to_vec();
-        let (sections, cut) = outline::shown_for(reader, &sheet, self.rows, self.is_hidden(&sheet));
         let has_members = shape.kind == ShapeType::Group && reader.resolver().effective_members(node.at()).is_some_and(|m| !m.is_empty());
         let size = Size::new(w, h);
         let mut group = false;
@@ -787,6 +790,53 @@ impl<'d> Mapper<'_, 'd> {
         sections.is_empty() && !cut || named.is_some_and(|keys| keys.iter().any(|(k, _)| *k == "rounded"))
     }
 
+    /// Whether the shape is a library shape of draw.io's, or one of draw.io's own outlines, that a `figure` row drew and still is (S-R52): it has no master (a
+    /// Replace Shape gives it one), and either `named`, the keys of the one outline it shows, name the figure of `row`, the row of its draw.io name, or the sections it shows, all
+    /// read, are those the open writes for that name, the values it kept and its size now.
+    fn drawn_as_figure(
+        &self,
+        sheet: &SheetRef,
+        shape: &Shape,
+        row: &library::Row,
+        named: Option<&[(&'static str, String)]>,
+        (sections, cut, size, rounding): (&[Section], bool, Size, f64),
+    ) -> bool {
+        // A `Rounding` given to a figure with straight corners that draw.io does not round so (a folder's tab) is an edit of its outline.
+        let straight = || sections.iter().any(|section| section.rows.iter().any(|row| matches!(row, GeomRow::LineTo { .. })));
+        if shape.master.is_some() || rounding > 0.0 && !row.takes_rounding() && straight() {
+            return false;
+        }
+        if named.is_some_and(|keys| keys.iter().any(|(key, _)| *key == row.target)) {
+            return true;
+        }
+        let kept = user_text(self.reader, sheet, library::VALUES_ROW);
+        !cut && library::figure_sections(row.key, kept.as_deref(), size.width, size.height)
+            .is_some_and(|rebuilt| outline::is_figure(sections, &rebuilt, size))
+    }
+
+    /// How far in from the left, the right, the top and the bottom of its cell's box, in inches, draw.io lays out the label of a shape that is written as a figure with its label in a
+    /// part of it (the front of a cube), mirrored by the flips the cell is written with. `None` for every other shape. `sections` and `cut` are its outline, as [`Mapper::two_d`] has it.
+    fn label_bounds(&self, node: &Node, sheet: &SheetRef, shape: &Shape, (sections, cut): &(Vec<Section>, bool)) -> Option<[f64; 4]> {
+        if shape.foreign.is_some() {
+            return None;
+        }
+        let reader = self.reader;
+        let (name, icon) = stand_in(reader, sheet)?;
+        let row = figure_row(&name, icon.as_ref().map(|(_, value)| value.as_str()))?;
+        let size = Size::new(self.n(sheet, "Width"), self.n(sheet, "Height"));
+        let kept = user_text(reader, sheet, library::VALUES_ROW);
+        let [left, top, right, bottom] = library::figure_label_inset(row.key, kept.as_deref(), size.width.abs(), size.height.abs())?;
+        // A figure that shows no outline is written by its name too ([`Mapper::outline`]).
+        let shows_none = sections.is_empty() && !cut && shape.master.is_none() && is_marked_figure(reader, sheet);
+        if !shows_none && !self.drawn_as_figure(sheet, shape, row, None, (sections, *cut, size, self.n(sheet, "Rounding").max(0.0))) {
+            return None;
+        }
+        let (flip_x, flip_y) = node.flips(reader);
+        let (left, right) = if flip_x { (right, left) } else { (left, right) };
+        let (top, bottom) = if flip_y { (bottom, top) } else { (top, bottom) };
+        Some([left, right, top, bottom])
+    }
+
     /// The keys of the outline of a shape that is no picture (M-OUT-GEO).
     fn outline(&mut self, sheet: &SheetRef, shape: &Shape, sections: &[Section], cut: bool, size: Size, style: &mut Vec<(&'static str, String)>) {
         let reader = self.reader;
@@ -803,9 +853,12 @@ impl<'d> Mapper<'_, 'd> {
         let master_drawn = master_row.is_some();
         if let Some((name, icon)) = stand_in(reader, sheet) {
             // So does one drawn as a figure, while its outline is still the figure's: the outline's own key would draw over the library shape's, so it is not written.
-            let figure_drawn = drawn_as_figure(shape, &name, icon.as_ref().map(|(_, value)| value.as_str()), named.as_deref());
+            let figure = figure_row(&name, icon.as_ref().map(|(_, value)| value.as_str()));
+            let figure_drawn = figure.filter(|row| self.drawn_as_figure(sheet, shape, row, named.as_deref(), (sections, cut, size, rounding)));
             // A stand-in has no master: one that was drawn as a master and no longer is (an edit, a Replace Shape) is written by its outline.
-            if master_drawn || figure_drawn || shape.master.is_none() && (sections.is_empty() && !cut || is_box) {
+            // A figure made the box is an edit of its outline. A box with a figure's name and no mark is a stand-in an older version made, and keeps the name.
+            let stays_the_box = is_box && !(figure.is_some() && is_marked_figure(reader, sheet));
+            if master_drawn || figure_drawn.is_some() || shape.master.is_none() && (sections.is_empty() && !cut || stays_the_box) {
                 style.push(("shape", name.clone()));
                 if let Some((key, value)) = icon {
                     style.push((key, value));
@@ -822,8 +875,12 @@ impl<'d> Mapper<'_, 'd> {
                         style.extend(library::values_of(&name, &kept).map(|(key, value)| (key, value.to_owned())));
                     }
                 }
-                if !master_drawn && !figure_drawn {
+                if !master_drawn && figure_drawn.is_none() {
                     style.extend(named.into_iter().flatten().filter(|(k, v)| !(*k == "rounded" && v == "0")));
+                } else if rounding > 0.0 && figure_drawn.is_some_and(library::Row::takes_rounding) {
+                    // A figure's corners are rounded as draw.io rounds a polygon's: by half its `arcSize` in px.
+                    style.push(("rounded", "1".to_owned()));
+                    style.push(("arcSize", number(rounding * 2.0 * PX)));
                 }
                 return;
             }
@@ -924,13 +981,6 @@ fn parts_are_the_masters(shape: &Shape) -> bool {
     true
 }
 
-/// Whether the shape is a library shape of draw.io's that a `figure` row drew and still is (S-R52): it has no master (a Replace Shape gives it one), and `named`, the keys of
-/// the one outline it shows, name the figure the key table gives its draw.io name.
-fn drawn_as_figure(shape: &Shape, name: &str, icon: Option<&str>, named: Option<&[(&'static str, String)]>) -> bool {
-    let Some(row) = library::find(name, icon).filter(|row| row.kind == library::Kind::Figure) else { return false };
-    shape.master.is_none() && named.is_some_and(|keys| keys.iter().any(|(key, _)| *key == row.target))
-}
-
 /// Whether a `Geometry` section of a shape's own sheet is an edit of its outline: it is taken out, or holds a cell of its own (a formula or a value, not the master's formula inherited
 /// with the value it works out to on the shape, which every instance holds once its cells are worked out), or a row taken out.
 fn edits_outline(section: &diacraft_doc::Section) -> bool {
@@ -941,6 +991,16 @@ fn edits_outline(section: &diacraft_doc::Section) -> bool {
 /// Whether the shape keeps the name of a draw.io library shape (`User.drawio_shape`): it was read from one, a stand-in or a master's instance, and a save writes it back under that name.
 pub(super) fn keeps_library_name(reader: &Reader<'_>, sheet: &SheetRef) -> bool {
     user_text(reader, sheet, "drawio_shape").is_some()
+}
+
+/// Whether the open drew the shape as one of the outlines draw.io draws itself ([`library::FIGURE_ROW`]).
+fn is_marked_figure(reader: &Reader<'_>, sheet: &SheetRef) -> bool {
+    user_text(reader, sheet, library::FIGURE_ROW).is_some()
+}
+
+/// The `figure` row of the key table for the draw.io name `name` with its icon: an outline the open draws, and no master's.
+fn figure_row(name: &str, icon: Option<&str>) -> Option<&'static library::Row> {
+    library::find(name, icon).filter(|row| row.kind == library::Kind::Figure)
 }
 
 /// The text of the `User` row `name` of a shape, if it holds one.

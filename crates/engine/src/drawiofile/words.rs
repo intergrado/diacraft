@@ -53,7 +53,7 @@ const SAYS: &[Say] = &[
         "drawio_stencil_style_dropped",
         "{n} shape{s} drawn from a stencil of the file lose{keeps_s} the colours, line styles, text and pictures the stencil sets inside",
     ),
-    say("drawio_swimlane_fill_dropped", "{n} swimlane{s} had a body colour of {its} own, which is not kept"),
+    say("drawio_swimlane_fill_dropped", "{n} swimlane{s} or frame{s} had a body colour of {its} own, which is not kept"),
     say("drawio_effect_dropped", "{n} hand-drawn, glass or comic look{s} {is} drawn plain"),
     say("drawio_picture_not_embedded", "{n} picture{s} named by a web address {is} not shown; each address is kept as the shape's link"),
     say("drawio_end_unresolved", "{n} connector end{s} named no shape that the page holds and {is} left free"),

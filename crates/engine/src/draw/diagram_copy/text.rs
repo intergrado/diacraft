@@ -56,8 +56,17 @@ pub(super) struct Label {
     pub style: Vec<(&'static str, String)>,
 }
 
-/// The label of the shape of `node` and its keys. `props` is the name each `Prop` row was written under, for the placeholders.
-pub(super) fn label(reader: &Reader<'_>, node: &Node, props: &PropNames, one_d: bool, written: &mut Written, hidden: bool) -> Label {
+/// The label of the shape of `node` and its keys. `props` is the name each `Prop` row was written under, for the placeholders. `bounds` is how far in from the left, the right, the top
+/// and the bottom of the cell's box, in inches, draw.io lays out the label of the shape the cell is written as: none for the whole box.
+pub(super) fn label(
+    reader: &Reader<'_>,
+    node: &Node,
+    props: &PropNames,
+    one_d: bool,
+    written: &mut Written,
+    hidden: bool,
+    bounds: Option<[f64; 4]>,
+) -> Label {
     let at = node.at();
     let sheet = node.sheet();
     let case = case_of(reader, at);
@@ -100,7 +109,7 @@ pub(super) fn label(reader: &Reader<'_>, node: &Node, props: &PropNames, one_d: 
     };
     let html = !empty && !plain;
 
-    let mut block = block_of(reader, node, &sheet, one_d);
+    let mut block = block_of(reader, node, &sheet, one_d, bounds);
     // A shape with no text has nothing to place.
     if blank {
         block.inset = None;
@@ -562,7 +571,7 @@ struct Block {
     quarter: bool,
     /// The block is somewhere, or of a size, the file cannot say.
     moved: bool,
-    /// How far inside the box each side of a block that stands elsewhere in it is, left, right, top and bottom in px (negative past the box).
+    /// How far inside the box, or the part of it draw.io lays the label out in, each side of a block that stands elsewhere in it is, left, right, top and bottom in px (negative past it).
     inset: Option<[f64; 4]>,
     hidden: bool,
     /// `LeftMargin`, `RightMargin`, `TopMargin` and `BottomMargin` in px.
@@ -574,14 +583,14 @@ struct Block {
     lost: bool,
 }
 
-fn block_of(reader: &Reader<'_>, node: &Node, sheet: &SheetRef, one_d: bool) -> Block {
+fn block_of(reader: &Reader<'_>, node: &Node, sheet: &SheetRef, one_d: bool, bounds: Option<[f64; 4]>) -> Block {
     let n = |name: &str| number_at(reader, sheet, &CellAddr::direct(name));
     let valign = match n("VerticalAlign").map_or(1, |v| v as i64) {
         1 => "middle",
         2 => "bottom",
         _ => "top",
     };
-    let margins = ["LeftMargin", "RightMargin", "TopMargin", "BottomMargin"].map(|name| n(name).unwrap_or(0.0).max(0.0) * PX);
+    let margins = ["LeftMargin", "RightMargin", "TopMargin", "BottomMargin"].map(|name| n(name).unwrap_or(0.0) * PX);
     let background = background_of(reader, sheet);
     let angle = node.label_turn(reader, sheet);
     let quarter = (angle - std::f64::consts::FRAC_PI_2).abs() < 1e-4 || (angle - 3.0 * std::f64::consts::FRAC_PI_2).abs() < 1e-4;
@@ -598,7 +607,7 @@ fn block_of(reader: &Reader<'_>, node: &Node, sheet: &SheetRef, one_d: bool) -> 
     };
     if !one_d {
         if level || quarter {
-            place(reader, node, sheet, &mut block);
+            place(reader, node, sheet, bounds, &mut block);
         } else {
             block.moved = true;
         }
@@ -608,8 +617,9 @@ fn block_of(reader: &Reader<'_>, node: &Node, sheet: &SheetRef, one_d: bool) -> 
 
 /// Where the block of a two-dimensional shape is: in the box, in one of the four places outside it (as high as the box and as wide as it, or wider: a label as wide as its text that the
 /// reader put there, which is written with no wrap), level in the box somewhere else or of another size (the margins say it), or anywhere else, which is counted. The block is looked at as the cell's box stands on the page, turned back by the shape's turn: the box a draw.io cell's label is laid out in, which a
-/// flip does not mirror.
-fn place(reader: &Reader<'_>, node: &Node, sheet: &SheetRef, block: &mut Block) {
+/// flip does not mirror. A block that fills the `bounds` draw.io gives the label is in its place as one that fills the box is elsewhere, and any other is measured from them, since
+/// draw.io takes them off itself; it gives a label outside the box none.
+fn place(reader: &Reader<'_>, node: &Node, sheet: &SheetRef, bounds: Option<[f64; 4]>, block: &mut Block) {
     let (w, h) = (reader.number(sheet, "Width"), reader.number(sheet, "Height"));
     // The block's frame takes the flips of the shape and its groups together, as the picture's text does.
     let (flip_x, flip_y) = node.frame_flips(reader);
@@ -629,6 +639,10 @@ fn place(reader: &Reader<'_>, node: &Node, sheet: &SheetRef, block: &mut Block) 
     let (w, h) = if node.swaps_sides() { (h.abs(), w.abs()) } else { (w.abs(), h.abs()) };
     let tol = 1e-4 + 1e-9 * w.max(h);
     let near = |a: f64, b: f64| (a - b).abs() <= tol;
+    let sides = [x0 + w / 2.0, w / 2.0 - x1, h / 2.0 - y1, y0 + h / 2.0];
+    if bounds.is_some_and(|bounds| sides.iter().zip(bounds).all(|(side, bound)| near(*side, bound))) {
+        return;
+    }
     let (across, down) = (x1 - x0, y1 - y0);
     if !(across.is_finite() && down.is_finite() && across > tol && down > tol) {
         block.moved = true;
@@ -639,7 +653,7 @@ fn place(reader: &Reader<'_>, node: &Node, sheet: &SheetRef, block: &mut Block) 
     if near(down, h) && (near(across, w) || wide && !block.quarter) {
         let middle = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
         let at = |x: f64, y: f64| near(middle.0, w * x) && near(middle.1, h * y);
-        if !wide && at(0.0, 0.0) {
+        if !wide && at(0.0, 0.0) && bounds.is_none() {
             return;
         }
         let outside = [
@@ -659,7 +673,9 @@ fn place(reader: &Reader<'_>, node: &Node, sheet: &SheetRef, block: &mut Block) 
         block.moved = true;
         return;
     }
-    block.inset = Some([x0 + w / 2.0, w / 2.0 - x1, h / 2.0 - y1, y0 + h / 2.0].map(|side| side * PX));
+    let [left, right, top, bottom] = bounds.unwrap_or_default();
+    let [from_left, from_right, from_top, from_bottom] = sides;
+    block.inset = Some([from_left - left, from_right - right, from_top - top, from_bottom - bottom].map(|side| side * PX));
 }
 
 /// The colour of the block's background (`TextBkgnd`), as the renderer reads it: a `#RRGGBB`, or a colour of the drawing's table one less than the number; 0 and 255 are none.

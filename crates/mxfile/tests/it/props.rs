@@ -29,6 +29,13 @@ const NAMES: &[&str] = &[
     "shape=partialRectangle",
     "shape=swimlane",
     "shape=mxgraph.aws4.something",
+    "shape=cube",
+    "shape=umlFrame",
+    "shape=callout",
+    "shape=callout;rounded=1;position=0.95;base=70",
+    "shape=umlLifeline;perimeter=lifelinePerimeter",
+    "shape=umlLifeline;participant=umlActor;lifelineMirror=1;perimeter=lifelinePerimeter",
+    "shape=umlLifeline;rounded=1;lifelineMirror=1",
 ];
 
 /// A number of the file a style key takes: a few that matter and a few that do not.
@@ -141,6 +148,36 @@ proptest! {
                 return Err(TestCaseError::fail("an empty value".to_owned()));
             }
         }
+    }
+
+    /// A folder's tab and corners are where draw.io's own arithmetic in px puts them, at any box, and the whole is closed and inside its box.
+    #[test]
+    fn a_folder_of_any_measures_is_the_one_draw_io_draws_and_stays_in_its_box(
+        (tab_w, tab_h) in (-50.0f64..600.0, -50.0f64..600.0),
+        (arc, absolute, rounded) in (prop_oneof![0.0f64..1.0, 0.0f64..60.0], any::<bool>(), any::<bool>()),
+        left in any::<bool>(),
+        (w, h) in (1.0f64..800.0, 1.0f64..800.0),
+    ) {
+        let position = if left { "left" } else { "right" };
+        let style = format!(
+            "shape=folder;tabWidth={tab_w};tabHeight={tab_h};tabPosition={position};arcSize={arc};absoluteArcSize={};rounded={}",
+            u8::from(absolute),
+            u8::from(rounded)
+        );
+        let shape = only(&read_xml(&model("", &vtx("2", "1", &style, 10.0, 10.0, w, h))));
+        if let Err(e) = in_box(&shape) { return Err(TestCaseError::fail(format!("{style} {w}x{h}: {e}"))); }
+        // draw.io's arithmetic (`FolderShape`, `Shapes.js`, Apache License 2.0, Copyright (c) 2006-2015, JGraph Holdings Ltd), in px: see `docs/provenance.md`.
+        let dy = tab_h.min(h).max(0.0);
+        let corner = (if absolute { arc } else { w.min(h) * arc }).min(w * 0.5).min((h - dy) * 0.5);
+        let dx = tab_w.min(w).max(0.0).max(corner).min(w - corner);
+        let r = if rounded { corner } else { 0.0 };
+        let (from, to) = if left { (r, dx) } else { (w - dx, w - r) };
+        let points: Vec<(f64, f64)> = S(&shape).geo()[0].draw().iter().map(|p| (p.0 * w, p.1 * h)).collect();
+        let near = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 1e-5 && (a.1 - b.1).abs() < 1e-5;
+        for (got, want) in points.iter().zip([(from, dy), (from, 0.0), (to, 0.0), (to, dy), (from, dy), (0.0, dy + r)]) {
+            prop_assert!(near(*got, want), "{} {}x{}: {:?} is not {:?}", style, w, h, got, want);
+        }
+        prop_assert!(near(points[5], points[points.len() - 1]), "{} {}x{}: the body is closed", style, w, h);
     }
 
     /// Every shape is on the page as the grid of tiles makes it: its box, turned, is inside the page, and its pin is where the spec's formula puts it.

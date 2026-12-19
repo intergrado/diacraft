@@ -115,6 +115,7 @@ mod draw_tools;
 mod drawio_curves;
 mod drawio_edge_glue;
 mod drawio_embed;
+mod drawio_figures;
 mod drawio_label_line;
 mod drawio_library;
 mod drawio_library_cloud;

@@ -181,6 +181,14 @@ with its strokes and dashes drawn as their outlines and the light grey #eeeeee d
 generated stencil nor its pictures, nor the Kubernetes logo. Kubernetes is a registered trademark of The Linux Foundation; DiaCraft is not affiliated
 with or endorsed by The Linux Foundation.
 
+draw.io's outlines. The outlines of the `cloud`, `singleArrow`, `doubleArrow`, `curlyBracket`, `module`, `folder`, `cube`, `umlFrame`, `callout` and `umlLifeline` shapes that
+the draw.io reader draws (crates/mxfile/src/model/outlines/figures.rs), the place of the label of the last five (crates/mxfile/src/model/outlines/label_place.rs), the
+perimeters of the last two (crates/mxfile/src/model/perimeter.rs), and the numbers their tests hold (crates/mxfile/tests/it/figure_outlines.rs, figure_labels.rs and edge_vectors.rs) are
+adapted from draw.io (https://github.com/jgraph/drawio, commit 2b09b3e228467cb4b74c2318ad364d5542ec76fb), under the Apache License, Version 2.0, whose text is in LICENSE-APACHE: the
+cloud from src/main/webapp/mxgraph/src/shape/mxCloud.js, Copyright (c) 2006-2015, JGraph Holdings Ltd, Copyright (c) 2006-2015, draw.io AG, and the others from
+src/main/webapp/js/grapheditor/Shapes.js, Copyright (c) 2006-2015, JGraph Holdings Ltd. DiaCraft keeps their points and writes them as shares of the shape's box or as lengths in it;
+the files that hold them say so. draw.io's repository has no NOTICE file.
+
 English spelling data. The programs that check spelling read English through craft-proof (storytold/craft-libs, taken from its fork intergrado/craft-libs,
 MIT OR Apache-2.0). A release builds in the SCOWL Hunspell dictionaries of American, British, Canadian and Australian English (https://wordlist.aspell.net, Copyright
 2000-2026 by Kevin Atkinson, with the Ispell BSD licence of the affix files and Benjamin Titze's notice for the Australian data), unchanged, from the language data of

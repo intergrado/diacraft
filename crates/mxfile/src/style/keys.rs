@@ -89,6 +89,10 @@ keys! {
     Container = "container" => Ty::Flag(false),
     /// `curved`: a connector's route is a smooth curve (S-R28).
     Curved = "curved" => Ty::Flag(false),
+    /// `boundedLbl`: the label of a `cube` is laid out on its front, and that of a `folder` in its body.
+    BoundedLbl = "boundedLbl" => Ty::Flag(false),
+    /// `labelInHeader`: with `boundedLbl`, the label of a `folder` is laid out in its tab.
+    LabelInHeader = "labelInHeader" => Ty::Flag(false),
     /// `fixedSize`: `size` is in px, not a share (S-R11).
     FixedSize = "fixedSize" => Ty::Flag(false),
     /// `flipH`: the drawing is mirrored left to right (S-R20).
@@ -176,6 +180,32 @@ keys! {
     Size = "size" => Ty::Num(None),
     /// `margin`: the inset of a `doubleEllipse`'s inner ellipse. No built-in value here: the outline gives it.
     Margin = "margin" => Ty::Num(None),
+    /// `arrowWidth`: the shaft of a `singleArrow` or a `doubleArrow`, a share of its height. No built-in value here: the outline gives it.
+    ArrowWidth = "arrowWidth" => Ty::Num(None),
+    /// `arrowSize`: the head of a `singleArrow` or each head of a `doubleArrow`, a share of its width. No built-in value here: the outline gives it.
+    ArrowSize = "arrowSize" => Ty::Num(None),
+    /// `jettyWidth`: how wide a `module`'s jetties are, in px. No built-in value here: the outline gives it.
+    JettyWidth = "jettyWidth" => Ty::Num(None),
+    /// `jettyHeight`: how high a `module`'s jetties are, in px. No built-in value here: the outline gives it.
+    JettyHeight = "jettyHeight" => Ty::Num(None),
+    /// `tabWidth`: how wide a `folder`'s tab is, in px. No built-in value here: the outline gives it.
+    TabWidth = "tabWidth" => Ty::Num(None),
+    /// `tabHeight`: how high a `folder`'s tab is, in px. No built-in value here: the outline gives it.
+    TabHeight = "tabHeight" => Ty::Num(None),
+    /// `width`: how wide a `umlFrame`'s tab is, in px. No built-in value here: the outline gives it.
+    Width = "width" => Ty::Num(None),
+    /// `height`: how high a `umlFrame`'s tab is, in px. No built-in value here: the outline gives it.
+    Height = "height" => Ty::Num(None),
+    /// `base`: how wide the tail of a `callout` is at its root, in px. No built-in value here: the outline gives it.
+    Base = "base" => Ty::Num(None),
+    /// `position`: where the root of a `callout`'s tail begins, a share of its width. No built-in value here: the outline gives it.
+    Position = "position" => Ty::Num(None),
+    /// `position2`: where the tip of a `callout`'s tail is, a share of its width. No built-in value here: the outline gives it.
+    Position2 = "position2" => Ty::Num(None),
+    /// `participant`: the shape draw.io draws as the head of a `umlLifeline`, a box when the style names none.
+    Participant = "participant" => Ty::Text,
+    /// `lifelineMirror`: whether a `umlLifeline` has its head at its foot too.
+    LifelineMirror = "lifelineMirror" => Ty::Flag(false),
     /// `startSize`: a connector's start mark (S-R29, 6 px) or a swimlane's header (S-R9, 40 px). No built-in value: it depends on the cell.
     StartSize = "startSize" => Ty::Num(None),
     /// `endSize`: a connector's end mark in px (S-R29, 6 by default).
@@ -232,6 +262,10 @@ keys! {
     Elbow = "elbow" => Ty::OneOf(ELBOW),
     /// `shape`: the drawing's name, or `stencil(...)` (S-R10, S-R14).
     Shape = "shape" => Ty::Text,
+    /// `tabPosition`: `left` puts a `folder`'s tab at the left; any other word at the right.
+    TabPosition = "tabPosition" => Ty::Text,
+    /// `folderSymbol`: `triangle` draws one in a `folder`'s body; any other word draws nothing.
+    FolderSymbol = "folderSymbol" => Ty::Text,
     /// `edgeStyle`: how a connector's route is made (S-R28).
     EdgeStyle = "edgeStyle" => Ty::Text,
     /// `perimeter`: how connectors meet the outline (S-R7).

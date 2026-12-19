@@ -29,6 +29,8 @@ use diacraft_doc::{Cell as ModelCell, Cells, Row, Section, Text, TextPart, Value
 use super::fill::{transparency, with_alpha};
 use super::fixups::What;
 use super::kit::{self, Forms, angle, length, plain, put, round9, text as text_cell, value};
+use super::lengths::Len;
+use super::outlines::Inset;
 use super::placeholders::{Expander, Kind, Piece};
 use super::{Builder, PageFacts, ShapeOut, cost, data};
 use crate::cells::{Cell, CellId};
@@ -89,10 +91,11 @@ impl Turn {
 }
 
 /// Where the text block of a shape is.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) enum Block {
-    /// The shape's own box, `w` by `h` inches, and the height in px of a swimlane's header when the shape is one: this writer places the block, in the frame `turn` says.
-    Own { w: f64, h: f64, header: Option<f64>, turn: Turn },
+    /// The shape's own box, `w` by `h` inches, the height in px of a swimlane's header when the shape is one, and how far in from the sides of its frame an outline that has its label in a
+    /// part of it has it (`inset`): this writer places the block, in the frame `turn` says.
+    Own { w: f64, h: f64, header: Option<f64>, inset: Option<Inset>, turn: Turn },
     /// The text of a label cell that is a shape of its own: the connector pass gave the block its box, and the background is this writer's.
     Label,
     /// A connector's own text: the connector pass places the block and sets its background.
@@ -558,8 +561,8 @@ fn block_cells(forms: &mut Forms<'_>, cells: &mut Cells, style: &Style, paints: 
     if style.flag(Key::NoLabel) {
         put(cells, "HideText", plain(1.0));
     }
-    if let Block::Own { w, h, header, turn } = block {
-        own_block(forms, cells, style, (w, h), header, turn)?;
+    if let Block::Own { w, h, header, inset, turn } = block {
+        own_block(forms, cells, style, (w, h), (header, inset.as_ref()), turn)?;
     }
     Ok(())
 }
@@ -595,7 +598,7 @@ fn own_block(
     cells: &mut Cells,
     style: &Style,
     (w, h): (f64, f64),
-    header: Option<f64>,
+    (header, inset): (Option<f64>, Option<&Inset>),
     turn: Turn,
 ) -> Result<(), DrawioError> {
     let turned = !style.flag(Key::Horizontal);
@@ -613,6 +616,10 @@ fn own_block(
     }
     let (place_v, place_h) = (style.vertical_label_position(), style.label_position());
     let outside = place_v != VAlign::Middle || place_h != HAlign::Center;
+    // draw.io bounds a label that is in its box alone. No shape whose frame is turned has such bounds.
+    if let Some(inset) = inset.filter(|_| !outside && turn.quarters == 0) {
+        return inset_block(forms, cells, style, (w, h), inset, (turned, turn.flip.0));
+    }
     if outside || turned || turn.swaps() || !style.wraps() {
         put(cells, "TxtWidth", forms.length(&width, across)?);
     }
@@ -652,6 +659,39 @@ fn own_block(
         // The block's own pin is a place of the block, which no flip moves.
         put(cells, "TxtLocPinX", if right < 0.0 { length(0.0) } else { forms.length("TxtWidth", w)? });
     }
+    Ok(())
+}
+
+/// The text block of an outline that has its label in a part of its box, `inset` from the sides of the shape's frame, whose flips mirror it with the outline: formulas of the box, so that
+/// it stays in that part as the box is resized. A label that does not wrap is as wide as its text, from the side of the part it is aligned to on the page (`flip_x` mirrors the frame).
+fn inset_block(
+    forms: &mut Forms<'_>,
+    cells: &mut Cells,
+    style: &Style,
+    (w, h): (f64, f64),
+    inset: &Inset,
+    (turned, flip_x): (bool, bool),
+) -> Result<(), DrawioError> {
+    let ((wide, high), (x, y)) = (inset.size(), inset.middle());
+    let (across, down) = if turned { (high, wide) } else { (wide, high) };
+    let width = across.value(w, h);
+    let width_cell =
+        if style.wraps() { across.cell(forms, w, h)? } else { forms.length(&format!("MAX({},TEXTWIDTH(TheText))", across.text()), width)? };
+    put(cells, "TxtWidth", width_cell);
+    put(cells, "TxtHeight", down.cell(forms, w, h)?);
+    let align = if style.wraps() || turned { HAlign::Center } else { style.align() };
+    let (pin, loc) = match align {
+        HAlign::Center => (x, forms.length("TxtWidth*0.5", width * 0.5)?),
+        side => {
+            let at_left = (side == HAlign::Left) != flip_x;
+            let pin = if at_left { inset.left.clone() } else { Len::WIDTH.minus(&inset.right) };
+            (pin, if side == HAlign::Left { length(0.0) } else { forms.length("TxtWidth", width)? })
+        }
+    };
+    put(cells, "TxtPinX", pin.cell(forms, w, h)?);
+    put(cells, "TxtPinY", y.cell(forms, w, h)?);
+    put(cells, "TxtLocPinX", loc);
+    put(cells, "TxtLocPinY", forms.length("TxtHeight*0.5", down.value(w, h) * 0.5)?);
     Ok(())
 }
 

@@ -918,10 +918,42 @@ mod style_strings {
             assert!(Key::from_name(name).is_some(), "{name} is a key the mapping spec reads");
         }
         // Beyond the table: the effects the model task counts, the stencil icons that M-KEEP keeps, the direction of a label's paragraphs (S-R40), the aspect that
-        // `LockAspect` is written as (S-R21) and the border that makes a connector's label cell a box (the owner's ruling of 2026-12-10).
+        // `LockAspect` is written as (S-R21), the border that makes a connector's label cell a box (the owner's ruling of 2026-12-10) and the parameters of draw.io's arrows,
+        // module, folder, frame, callout and lifeline, which the outline table draws, with the two that say where the label of a cube or a folder is.
         let extra: Vec<&str> = names.iter().copied().filter(|n| !table.contains(n)).collect();
-        assert_eq!(extra, ["aspect", "comic", "glass", "grIcon", "labelBorderColor", "prIcon", "resIcon", "rough", "sketch", "textDirection"]);
-        assert_eq!(Key::ALL.len(), 89 + 10);
+        assert_eq!(
+            extra,
+            [
+                "arrowSize",
+                "arrowWidth",
+                "aspect",
+                "base",
+                "boundedLbl",
+                "comic",
+                "folderSymbol",
+                "glass",
+                "grIcon",
+                "height",
+                "jettyHeight",
+                "jettyWidth",
+                "labelBorderColor",
+                "labelInHeader",
+                "lifelineMirror",
+                "participant",
+                "position",
+                "position2",
+                "prIcon",
+                "resIcon",
+                "rough",
+                "sketch",
+                "tabHeight",
+                "tabPosition",
+                "tabWidth",
+                "textDirection",
+                "width"
+            ]
+        );
+        assert_eq!(Key::ALL.len(), 89 + 27);
         for name in ["", "Html", "fillcolor", "fillColor ", "pointerEvents", "jettySize", "libavoidRouting", "childLayout", "fontSource"] {
             assert!(Key::from_name(name).is_none(), "{name:?}");
         }

@@ -752,3 +752,14 @@ mxgraph.gcp2.hexIcon|app_engine	cloud-compute.application-platform	master
 mxgraph.gcp2.search	cloud.search	master
 mxgraph.mscae.alerts	cloud-management.alerts	master
 mxgraph.mscae.solutions	cloud-management.solutions	master
+umlActor	uml-usecase.actor	master
+cloud	cloud	figure
+singleArrow	singleArrow	figure
+doubleArrow	doubleArrow	figure
+curlyBracket	curlyBracket	figure
+module	module	figure
+folder	folder	figure
+cube	cube	figure
+umlFrame	umlFrame	figure
+callout	callout	figure
+umlLifeline	umlLifeline	figure

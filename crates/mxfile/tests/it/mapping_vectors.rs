@@ -14,7 +14,7 @@ pub(crate) mod shapes_model {
     use diacraft_mxfile::{Limits, Read, read};
 
     /// A tolerance for numbers that went through a division by 100.
-    const EPS: f64 = 1e-9;
+    pub(crate) const EPS: f64 = 1e-9;
 
     pub(crate) fn close(a: f64, b: f64, what: &str) {
         assert!((a - b).abs() < EPS, "{what}: {a} is not {b}");
@@ -843,7 +843,7 @@ pub(crate) mod shapes_model {
             "{}{}{}{}{}",
             vtx("a", "1", "shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.gear;fillColor=#ff9900", 0.0, 0.0, 50.0, 50.0),
             vtx("b", "1", "shape=mxgraph.aws4.resourceIcon", 100.0, 0.0, 50.0, 50.0),
-            vtx("c", "1", "shape=cloud", 200.0, 0.0, 50.0, 50.0),
+            vtx("c", "1", "shape=tape", 200.0, 0.0, 50.0, 50.0),
             vtx("d", "1", "shape=rectangle", 300.0, 0.0, 50.0, 50.0),
             vtx("e", "1", "shape=mxgraph.flowchart.loop_limit;fillColor=none;strokeColor=none", 400.0, 0.0, 50.0, 50.0)
         );
@@ -865,7 +865,7 @@ pub(crate) mod shapes_model {
         // The report counts the four stand-ins by name, the most frequent first, then by name.
         let (count, cases) = warning(&read, "drawio_shape_approximated");
         assert_eq!(count, 4);
-        assert_eq!(cases, ["mxgraph.aws4.resourceIcon 2", "cloud 1", "mxgraph.flowchart.loop_limit 1"]);
+        assert_eq!(cases, ["mxgraph.aws4.resourceIcon 2", "mxgraph.flowchart.loop_limit 1", "tape 1"]);
     }
 
     #[test]

@@ -430,14 +430,16 @@ impl Builder {
         Ok(())
     }
 
-    /// The third step: the floating ends, which aim at what the ones before them found. A loop leaves the right side: the source by its upper quarter, the target by its lower.
+    /// The third step: the floating ends, which aim at what the ones before them found. A loop leaves the right side: the source by its upper quarter, the target by its lower
+    /// ([`perimeter::loop_end`]).
     fn place_floating(reading: &mut Reading<'_>, pair: &[Spec<'_>; 2], conn: &Conn<'_>, st: &mut Placing) -> Result<(), DrawioError> {
         for w in BOTH {
             let Some(spec) = pair.get(w.index()) else { continue };
             let Some(tgt) = spec.tgt.as_ref().filter(|_| st.end(w).is_none()) else { continue };
             let at = if conn.looped {
-                let (c, dy) = (tgt.xf.centre, tgt.xf.h * 0.25);
-                Pt { x: clamp_px(c.x + tgt.xf.w * 0.5), y: clamp_px(if w == Which::Source { c.y - dy } else { c.y + dy }) }
+                let outline = tgt.outline();
+                reading.charge(Unit::ModelItems, 8u64.saturating_add(u64::try_from(outline.size()).unwrap_or(u64::MAX)))?;
+                perimeter::loop_end(&outline, tgt.xf, w == Which::Target)
             } else {
                 Self::floating_point(reading, tgt, st.toward(conn, w, tgt))?
             };

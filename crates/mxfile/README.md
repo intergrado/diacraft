@@ -106,7 +106,10 @@ drawing; the second, children first, makes each vertex a `Shape` that holds its 
   of the box, rounded to nine places, a bare `Width` or `Height` for 1 and the constant 0 for 0): box, ellipse, double ellipse, rhombus, triangle, hexagon, parallelogram, trapezoid, step,
   process, note, card, the four cylinders, document (two quadratic curves of 16 rows each), line, partial rectangle, waypoint, and the swimlane (header and body). `size` is a share, or px
   with `fixedSize=1`, held to what keeps the outline in its box; `direction` turns the points after the shape is built in a box of swapped sides for a quarter turn; `rounded` gives
-  `Rounding` (a share of the shorter side as `MIN(Width,Height)*0.15`, or a length). Every other name, `mxgraph.*` included, is **the box as a stand-in**, counted by name
+  `Rounding` (a share of the shorter side as `MIN(Width,Height)*0.15`, or a length). Ten more are adapted from draw.io's source (`outlines/figures.rs`): `cloud` (`RelCubBezTo` rows),
+  `singleArrow`, `doubleArrow`, `curlyBracket`, `module`, `folder`, `cube`, `umlFrame`, `callout` and `umlLifeline`. Their measures in px are lengths, held in the box (`lengths.rs`). The label of
+  some of them has a part of the box (`outlines/label_place.rs`). Each keeps its name, the values that shape it (`drawio_library_values`) and the mark `drawio_figure`, by which a save
+  writes it back. Every other name, `mxgraph.*` included, is **the box as a stand-in**, counted by name
   (`drawio_shape_approximated`, the 20 most frequent) and kept in a `User` row `drawio_shape` (and `drawio_icon` for the icon it names, with the key it came from in `drawio_icon_key`).
 * **Fill, line, shadow**. `FillPattern`, `FillForegnd` and `FillForegndTrans`, a linear gradient (`FillGradientEnabled`, `FillGradientAngle` by the direction, two `FillGradient`
   rows), `LinePattern` (the dash codes), `LineColor`, `LineWeight`, `LineColorTrans`, and a shadow of 2 px by 3 at a quarter of the black. **A colour's own opacity is part of the
@@ -137,8 +140,8 @@ The connectors of a page are made **before its shapes** (`Builder::make_edges`),
 the `User` row `DiaCraftRoute` of `connector.add` (a test compares them with its own), `ObjType` 2 and `GlueType` 2, **`FillPattern` 0** (No Fill, as every connector DiaCraft makes has, the owner's ruling of 2026-11-26: a file gives a connector no fill), and `Connect` rows for the page, the begin's before the end's in the order of the connectors.
 
 * **The ends** (`ends`, `perimeter`). A **floating** end (no `exitX` and `exitY`) lies where the line from its shape's centre toward the next point of the route (the first waypoint for
-  the source, the last for the target, else the other end) crosses the shape's outline (the box, an ellipse, or the polygon M-GEO builds, its arcs flattened to sixteen steps; carried through the shape's
-  turn and mirror), and is glued to **the whole shape** (`ToPart` 3, plain values). A **fixed** end lies at its box point plus `exitDx` and `exitDy`, moved to the outline along the ray from the centre
+  the source, the last for the target, else the other end) crosses the shape's outline (the box, an ellipse, or the polygon M-GEO builds, its arcs and curves flattened to sixteen steps; for a callout or a lifeline whose style names its own perimeter, the body or the
+  nearest point of the stem; carried through the shape's turn and mirror), and is glued to **the whole shape** (`ToPart` 3, plain values). A **fixed** end lies at its box point plus `exitDx` and `exitDy`, moved to the outline along the ray from the centre
   unless `exitPerimeter=0`, and is glued by **point glue**, the formula `PAR(PNT(Sheet.<id>!Connections.X<n>,Sheet.<id>!Connections.Y<n>))` in both cells, to the connection row at that place within
   0.5 px, or to a **row the reader adds** with the outward direction of the side it is nearest. A floating end on a shape with a `portConstraint` (or the connector's `sourcePortConstraint` or
   `targetPortConstraint`: the words `north`, `south`, `east` and `west` are looked for anywhere) is glued by point glue to the nearest side the words allow. An end that names no shape, or a cell
@@ -148,7 +151,7 @@ the `User` row `DiaCraftRoute` of `connector.add` (a test compares them with its
 * **The route** (`route`), approximate since draw.io's routers are not documented: no `edgeStyle` is straight through the waypoints; a right-angle style goes through each waypoint by a
   level leg and an upright one (the first leg leaves a fixed source by its side, the last arrives at a fixed target by its side, the others turn after the leg before; `ConFixedCode` 3 when there are
   waypoints), and with none it is a provisional route that the engine replaces: the connector is **listed in `Report::to_route`** with `ConFixedCode` 0 and the place of its own label; `curved=1` is a
-  quadratic spline over the same points; `loopEdgeStyle` and a connector whose ends are one shape (with no waypoint) are a loop 20 px out of the right side. `rounded` (on by default) gives `Rounding`.
+  quadratic spline over the same points; `loopEdgeStyle` and a connector whose ends are one shape (with no waypoint) are a loop 20 px out of the right side, or out of the body of such a callout or the stem of such a lifeline. `rounded` (on by default) gives `Rounding`.
 * **Line ends** (`arrows`): `startArrow` and `endArrow` as the model's numbered line ends by the table, filled or hollow, in the size class whose base is nearest
   `0.005 * (size + width) - 0.01 * width` inches; a mark the model draws as something near is counted (`drawio_arrow_approximated`), and `jumpStyle` is lost and counted (`drawio_jump_dropped`).
 * **Labels** (`labels`): the connector's own label, or else its first label cell, is its text, its block centred at the label's anchor (a share along the route, to a whole px as draw.io has it,
