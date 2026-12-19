@@ -112,6 +112,7 @@ mod dot_open;
 mod dot_vectors;
 mod double_click;
 mod draw_tools;
+mod drawio_container_members;
 mod drawio_curves;
 mod drawio_edge_glue;
 mod drawio_embed;

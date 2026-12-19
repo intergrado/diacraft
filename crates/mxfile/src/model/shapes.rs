@@ -13,6 +13,7 @@
 //!   (`library::ARROW_VALUES_ROW`), and a BPMN or C4 shape the values that drew it (`library::VALUES_ROW`).
 //! * The effects that have no place (`glass`, `sketch`, `comic`, `rough`) are counted, one for each a cell turns on, and the shape is drawn plain.
 //! * **A picture** (M-IMAGE, [`images`](super::images)): a `shape=image` is a `Foreign` shape, and an `image` on another shape makes it a group of itself and the picture.
+//! * **A group** is drawn behind its members (`DisplayMode` 1), its words with it: those of a label are under its picture where the two overlap.
 //!
 //! Each shape is charged to the model after it is made, by what its sheet holds, before the next is begun: the read goes past its budget of memory by one shape at the most.
 
@@ -233,6 +234,10 @@ impl Builder {
             props: data::Props::default(),
         };
         self.frame(&mut out.sheet, &cx)?;
+        if group {
+            // draw.io draws a cell and its label, then what it holds over them; a group whose sheet says nothing draws its own figure over its members.
+            put(&mut out.sheet.cells, "DisplayMode", plain(1.0));
+        }
         if page.layered {
             put(&mut out.sheet.cells, "LayerMember", text(&place.layer.to_string()));
         }

@@ -111,7 +111,7 @@ drawing; the second, children first, makes each vertex a `Shape` that holds its 
 * **Fill, line, shadow**. `FillPattern`, `FillForegnd` and `FillForegndTrans`, a linear gradient (`FillGradientEnabled`, `FillGradientAngle` by the direction, two `FillGradient`
   rows), `LinePattern` (the dash codes), `LineColor`, `LineWeight`, `LineColorTrans`, and a shadow of 2 px by 3 at a quarter of the black. **A colour's own opacity is part of the
   transparency**, which does not say. `glass`, `sketch`, `comic` and `rough` are counted once for each a cell turns on and the shape is drawn plain (`drawio_effect_dropped`).
-* **Groups**. **A member is measured in its group's frame**, and in a turned group it is put where it was before the turn (its centre's offset from the group's, turned back
+* **Groups**. **A group is drawn behind its members** (`DisplayMode` 1), as draw.io draws a cell behind what it holds. The picture of a label is a member too, so the words are under it where the two overlap. **A member is measured in its group's frame**, and in a turned group it is put where it was before the turn (its centre's offset from the group's, turned back
   by the group's rotation; its own `Angle` less the group's), so the model's group transform reaches it where the file saved it. A collapsed container opens expanded in its alternate box
   (`drawio_container_expanded`), its children moved with it.
 * **Protection** (M-PROTECT). `movable`, `resizable`, `rotatable`, `deletable`, `editable` and `locked` give the `Lock...` cells that are on.

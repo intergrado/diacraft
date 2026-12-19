@@ -15,6 +15,7 @@ mod embed_vectors;
 mod embed_write;
 mod file_vectors;
 mod fuzz;
+mod group_order;
 mod hostile;
 mod html_document;
 mod label_fuzz;
