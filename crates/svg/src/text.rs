@@ -76,7 +76,6 @@ pub(crate) fn write_run(target: &mut SvgTarget, run: &TextRun<'_>) -> bool {
     }
     // The element's frame: x right in output units over the stretch, y down in output units; the block's frame is x right and y up in
     // inches. `to_local` takes the element's frame to the block's.
-    let first_y = run.glyphs.first().map_or(0.0, |g| g.y);
     let to_local = Affine::new([run.x_scale / k, 0.0, 0.0, -1.0 / k, 0.0, 0.0]);
     let m = target.to_px_matrix() * run.to_paper * to_local;
     let coeffs = m.as_coeffs();
@@ -84,8 +83,7 @@ pub(crate) fn write_run(target: &mut SvgTarget, run: &TextRun<'_>) -> bool {
         return false;
     }
     let xs: Vec<String> = run.glyphs.iter().map(|g| coord(g.x * k / run.x_scale)).collect();
-    let same_baseline = run.glyphs.iter().all(|g| (g.y - first_y).abs() < 1.0e-9);
-    let ys = if same_baseline { coord(-first_y * k) } else { run.glyphs.iter().map(|g| coord(-g.y * k)).collect::<Vec<_>>().join(" ") };
+    let ys: Vec<String> = run.glyphs.iter().map(|g| coord(-g.y * k)).collect();
     let mut s = format!(
         "<text transform=\"{}\" font-family=\"{}, {}\" font-size=\"{}\"",
         matrix(coeffs),
@@ -106,7 +104,7 @@ pub(crate) fn write_run(target: &mut SvgTarget, run: &TextRun<'_>) -> bool {
     if let Some(o) = opacity(color.a) {
         s.push_str(&format!(" fill-opacity=\"{o}\""));
     }
-    s.push_str(&format!(" x=\"{}\" y=\"{ys}\" xml:space=\"preserve\">{}</text>\n", xs.join(" "), escape(&letters)));
+    s.push_str(&format!(" x=\"{}\" y=\"{}\" xml:space=\"preserve\">{}</text>\n", xs.join(" "), ys.join(" "), escape(&letters)));
     target.put(&s);
     true
 }
