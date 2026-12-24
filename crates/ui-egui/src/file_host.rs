@@ -202,13 +202,13 @@ pub(crate) struct NameCard {
 
 impl NameCard {
     fn new(purpose: Purpose, request: SaveRequest) -> NameCard {
-        let kind = extension_of(&request.name).and_then(|e| request.kinds.iter().position(|k| names_kind(k.extension, e))).unwrap_or(0);
+        let kind = extension_of(request.name.trim()).and_then(|e| request.kinds.iter().position(|k| names_kind(k.extension, e))).unwrap_or(0);
         NameCard { purpose, name: request.name.clone(), request, kind, fresh: true }
     }
 
     /// The offered kind the name's extension names, if it names one.
     fn kind_named(&self) -> Option<usize> {
-        let extension = extension_of(&self.name)?;
+        let extension = extension_of(self.name.trim())?;
         self.request.kinds.iter().position(|k| names_kind(k.extension, extension))
     }
 
@@ -217,10 +217,10 @@ impl NameCard {
         let Some(kind) = self.request.kinds.get(n) else { return };
         let stem = match self.kind_named() {
             Some(_) => {
-                let file = Path::new(&self.name).file_name().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+                let file = Path::new(self.name.trim()).file_name().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
                 stem_of(&file).to_owned()
             }
-            None => self.name.trim_end_matches('.').to_owned(),
+            None => self.name.trim().trim_end_matches('.').to_owned(),
         };
         self.name = format!("{stem}.{}", kind.extension);
         self.kind = n;
@@ -739,6 +739,16 @@ mod tests {
         assert_eq!(card.name, "my.plan.vsdx");
         let named_odg = NameCard::new(Purpose::Save, SaveRequest { name: "x.ODG".to_owned(), ..request() });
         assert_eq!(named_odg.kind, 1, "in any case");
+    }
+
+    #[test]
+    fn the_card_reads_and_changes_the_type_of_a_name_with_spaces_at_its_ends() {
+        let mut card = NameCard::new(Purpose::Save, request());
+        card.name = "  plan.ODG  ".to_owned();
+        assert_eq!(card.answer().as_deref(), Some("plan.ODG"));
+        assert_eq!(card.kind_named(), Some(1));
+        card.choose_kind(2);
+        assert_eq!(card.name, "plan.vsdx");
     }
 
     #[test]
