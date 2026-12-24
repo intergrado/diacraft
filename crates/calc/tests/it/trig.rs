@@ -135,6 +135,13 @@ fn tan_at_a_quarter_turn_is_finite_and_huge() {
 }
 
 #[test]
+fn converting_large_degrees_to_radians_keeps_a_finite_angle() {
+    let diacraft_calc::Value::Number(q) = eval("RAD(1E308)") else { panic!() };
+    assert_eq!(q.unit, Radian);
+    assert!((q.stored / deg(1E308) - 1.0).abs() < 1E-12);
+}
+
+#[test]
 fn deg_and_rad() {
     check_table(&[
         ("DEG", "DEG(PI()/4)", E::U(FRAC_PI_4, Degree)),
