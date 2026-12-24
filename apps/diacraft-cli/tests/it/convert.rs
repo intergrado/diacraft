@@ -416,6 +416,17 @@ fn a_picture_of_an_odg_and_of_a_diacraft_file() {
     assert!(text(&run.stderr).contains("there is no page 1"), "{}", text(&run.stderr));
 }
 
+#[test]
+fn a_picture_of_an_open_document_template_reports_the_package_type() {
+    let dir = TempDir::new("conv-template-picture");
+    let template = made_by_the_engine(&dir, "plan.otg");
+    let renamed = dir.path("plan.odg");
+    std::fs::rename(template, &renamed).unwrap();
+    let line = converted(&renamed, &dir.path("plan.svg"), &["--bundled-fonts"]);
+    assert_eq!(line["in"], "otg", "{line}");
+    assert_eq!(line["format"], "svg");
+}
+
 /// `--page` past the drawing's pages is an error in export's words, and writes nothing.
 #[test]
 fn a_page_the_drawing_lacks_is_an_error_and_writes_nothing() {

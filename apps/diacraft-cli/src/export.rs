@@ -67,9 +67,9 @@ pub fn make(args: &ExportArgs) -> Result<(Value, Option<String>), Failure> {
         let limits = diacraft_engine::nativefile::Limits::beside(diacraft_engine::memory::held());
         let read = diacraft_engine::nativefile::read_native(&bytes, &limits).map_err(|e| cannot(&e))?;
         (read.doc, Some(diacraft_engine::nativefile::variant_word(read.opened.kind)))
-    } else if diacraft_odg::sniff(&bytes).is_some() {
+    } else if let Some(variant) = diacraft_odg::sniff(&bytes) {
         let (doc, _report) = diacraft_engine::odgfile::read_odg(&bytes, &diacraft_odg::Limits::default()).map_err(|e| cannot(&e))?;
-        (doc, Some("odg"))
+        (doc, Some(variant.extension()))
     } else if let Some((doc, _imported)) = diacraft_engine::drawiofile::read_unattended(&bytes, name).map_err(|e| cannot(&e))? {
         (doc, Some("drawio"))
     } else if let Some((doc, imported)) = diacraft_engine::scenejsonfile::read_unattended(&bytes, name).map_err(|e| cannot(&e))? {
