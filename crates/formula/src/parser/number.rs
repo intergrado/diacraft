@@ -283,9 +283,19 @@ impl<'a> Parser<'a> {
     /// `10°`, `10°15'`, `10°15'30"`. The position is at the degree sign.
     fn degrees(&mut self, degrees: f64) -> Option<Expr> {
         self.pos += '\u{b0}'.len_utf8();
-        let minutes = self.marked('\'');
-        let seconds = self.marked('"');
-        Some(Expr::Number(Number::DegreesMinutesSeconds { degrees, minutes: minutes.unwrap_or(0.0), seconds: seconds.unwrap_or(0.0) }))
+        let (minutes, seconds) = self.minutes_seconds();
+        Some(Expr::Number(Number::DegreesMinutesSeconds { degrees, minutes, seconds }))
+    }
+
+    /// How many bytes after a degree sign belong to the angle, for a scan that needs no tree.
+    pub(crate) fn angle_suffix_len(source: &'a str) -> usize {
+        let mut parser = Self::new(source, 0, None, false);
+        parser.minutes_seconds();
+        parser.pos
+    }
+
+    fn minutes_seconds(&mut self) -> (f64, f64) {
+        (self.marked('\'').unwrap_or(0.0), self.marked('"').unwrap_or(0.0))
     }
 
     /// A plain number and then `mark`; puts the position back if either is missing.

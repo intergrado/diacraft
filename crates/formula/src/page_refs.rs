@@ -8,7 +8,7 @@
 use std::ops::Range;
 
 use crate::Index;
-use crate::parser::{MAX_INDEX_BYTES, MAX_NAME_BYTES};
+use crate::parser::{MAX_INDEX_BYTES, MAX_NAME_BYTES, Parser};
 
 /// The word before the bracket, in any case.
 const WORD: &[u8] = b"pages";
@@ -33,6 +33,13 @@ pub fn page_index_spans(source: &str) -> Vec<PageIndexSpan> {
     let (mut at, mut in_text, mut in_name) = (0_usize, false, false);
     while let Some(&b) = bytes.get(at) {
         match b {
+            // The marks in 10°15'30" belong to the angle and do not open a name or a string.
+            _ if !b.is_ascii() && !in_text && !in_name => {
+                if let Some(rest) = source.get(at..).and_then(|s| s.strip_prefix('°')) {
+                    at += '°'.len_utf8() + Parser::angle_suffix_len(rest);
+                    continue;
+                }
+            }
             b'"' if !in_name => in_text = !in_text,
             b'\'' if !in_text => in_name = !in_name,
             b'P' | b'p' if !in_text && !in_name && starts_qualifier(bytes, at) => {

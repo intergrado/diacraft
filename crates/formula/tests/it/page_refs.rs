@@ -71,6 +71,15 @@ fn what_is_not_a_page_qualifier_is_not_found() {
 }
 
 #[test]
+fn minute_and_second_marks_do_not_hide_a_page_reference() {
+    for angle in ["10°15'", r#"10°30""#, r#"10°15'30.5""#] {
+        let source = format!("{angle} + Pages[A]!Sheet.1!Angle");
+        assert!(parse(&source).is_parsed(), "{source}");
+        assert_eq!(found(&source), [("A".to_owned(), name("A"))], "{source}");
+    }
+}
+
+#[test]
 fn text_after_a_string_or_a_quoted_name_is_looked_at_again() {
     assert_eq!(found(r#"IF("a"="b",Pages[A]!Sheet.1!Width,'Pages[B]'!Width)"#), [("A".to_owned(), name("A"))]);
     // A doubled quote in a string, and a doubled apostrophe in a quoted name, do not end them early.
