@@ -124,6 +124,10 @@ fn number(text: &str) -> Option<f64> {
     if !(mantissa_reads && exponent_reads) {
         return None;
     }
+    // Keep a plain integer outside the range where every integer is exact as text. Otherwise two different row keys can become the same number.
+    if body == whole && whole.parse::<u64>().ok()? > 1_u64 << f64::MANTISSA_DIGITS {
+        return None;
+    }
     text.parse::<f64>().ok().filter(|n| n.is_finite())
 }
 
