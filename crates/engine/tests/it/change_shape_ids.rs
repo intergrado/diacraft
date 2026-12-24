@@ -511,6 +511,27 @@ fn a_changed_connector_takes_a_new_id_and_stays_glued_at_both_ends() {
 }
 
 #[test]
+fn spaces_around_bangs_keep_the_width_of_the_shape_on_the_other_page() {
+    let mut s = blank_session();
+    let a = drop_shape(&mut s, "rectangle", 3.0, 3.0);
+    let b = drop_shape(&mut s, "rectangle", 7.0, 3.0);
+    run(&mut s, "page.add", json!({"name": "Other"}));
+    let first = id_on(&mut s, 2, "rectangle", 2.0, 3.0);
+    assert_eq!(first, a);
+    set_formula(&mut s, 2, first, "Width", "73 mm");
+    id_on(&mut s, 2, "rectangle", 4.0, 3.0);
+    let third = id_on(&mut s, 2, "rectangle", 6.0, 3.0);
+    set_formula(&mut s, 2, third, "Width", "58 mm");
+    let text = format!("Pages[Other]! Sheet.{a}!Width");
+    set_formula(&mut s, 1, b, "Width", &text);
+    let had = value(doc(&s), 1, b, "Width");
+    let r = run(&mut s, "shape.change", json!({"page": 1, "ids": [a], "master": "ellipse"}));
+    assert_eq!(now_of(&r, a), third);
+    assert_eq!(formula(doc(&s), 1, b, "Width"), Some(text));
+    assert!(near(value(doc(&s), 1, b, "Width"), had));
+}
+
+#[test]
 fn formulas_naming_the_shape_name_its_new_id_on_its_page_and_one_on_another_page_keeps_its_value() {
     let mut s = blank_session();
     let a = drop_shape(&mut s, "rectangle", 3.0, 3.0);

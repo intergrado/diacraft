@@ -18,20 +18,33 @@ use diacraft_doc::{Cell, CellAddr, FormulaSlot, Sheet};
 use diacraft_formula::Qualifier;
 use diacraft_sort::SharedSort as _;
 
-/// The longest `ID` in digits (`u32::MAX` has ten).
-const MAX_DIGITS: usize = 10;
-
-/// Whether the byte can be part of a name: a letter, a digit or `_`.
-fn is_name_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_'
+/// Whether a `Sheet.` that starts at `at` starts a qualifier: nothing before it joins it to a name or to another qualifier.
+fn starts_qualifier(source: &str, at: usize) -> bool {
+    let Some(before) = source.get(..at) else { return false };
+    if before.trim_end().ends_with('!') {
+        return false;
+    }
+    before.chars().next_back().is_none_or(|c| !(c.is_alphanumeric() || matches!(c, '_' | '.' | '[' | ']' | '\'' | '"')))
 }
 
-/// Whether a `Sheet.` that starts at `at` starts a qualifier: nothing before it joins it to a name or to another qualifier.
-fn starts_qualifier(bytes: &[u8], at: usize) -> bool {
-    match at.checked_sub(1).and_then(|before| bytes.get(before)) {
-        None => true,
-        Some(b) => !(is_name_byte(*b) || matches!(b, b'.' | b'!' | b'[' | b']' | b'\'' | b'"')),
+/// A `Sheet.<id>!` starting at `at`. The parser allows blanks before the bang and a number may have leading zeroes.
+pub(super) fn sheet_at(source: &str, at: usize) -> Option<(usize, usize, u32)> {
+    let start = at.checked_add("Sheet.".len())?;
+    if !source.get(at..start)?.eq_ignore_ascii_case("Sheet.") {
+        return None;
     }
+    let digits = source.get(start..)?.bytes().take_while(u8::is_ascii_digit).count();
+    let end = start.checked_add(digits)?;
+    source.get(end..)?.trim_start().strip_prefix('!')?;
+    let id = source.get(start..end)?.parse().ok()?;
+    Some((start, end, id))
+}
+
+/// Whether a quote outside a string or a name marks the minutes or seconds of an angle (`10°15'30"`).
+fn angle_mark(before: &str) -> bool {
+    let number = |c: char| c.is_ascii_digit() || c == '.';
+    let head = before.trim_end_matches(number);
+    head.len() < before.len() && (head.ends_with('°') || head.strip_suffix('\'').is_some_and(|s| s.trim_end_matches(number).ends_with('°')))
 }
 
 /// The `Sheet.<id>!` references in a formula that name a shape of the page the formula is on: where the digits start and end, and the `ID`. Not the
@@ -42,19 +55,23 @@ pub(crate) fn sheet_refs(source: &str) -> Vec<(usize, usize, u32)> {
     let (mut i, mut in_text, mut in_name) = (0_usize, false, false);
     while let Some(&b) = bytes.get(i) {
         match b {
+            b'"' | b'\'' if !in_text && !in_name && source.get(..i).is_some_and(angle_mark) => {}
             b'"' if !in_name => in_text = !in_text,
             b'\'' if !in_text => in_name = !in_name,
-            b'S' | b's' if !in_text && !in_name && starts_qualifier(bytes, i) => {
-                let digits_at = i + "Sheet.".len();
-                if bytes.get(i..digits_at).is_some_and(|word| word.eq_ignore_ascii_case(b"sheet.")) {
-                    let digits = bytes.get(digits_at..).map_or(0, |rest| rest.iter().take_while(|d| d.is_ascii_digit()).count());
-                    let end = digits_at + digits;
-                    let id = source.get(digits_at..end).filter(|_| (1..=MAX_DIGITS).contains(&digits)).and_then(|text| text.parse::<u32>().ok());
-                    if let (Some(id), Some(&b'!')) = (id, bytes.get(end)) {
-                        out.push((digits_at, end, id));
-                        i = end;
-                        continue;
-                    }
+            // An unquoted index is text up to the first closing bracket, even when it contains a quote or a shape name.
+            // A quoted index follows the usual name rule above, so a bracket inside its quotes does not end it.
+            b'[' if !in_text && !in_name => {
+                let Some(rest) = source.get(i + 1..) else { break };
+                if !rest.trim_start().starts_with('\'') {
+                    let Some(close) = rest.find(']') else { break };
+                    i += 1 + close;
+                }
+            }
+            b'S' | b's' if !in_text && !in_name && starts_qualifier(source, i) => {
+                if let Some(found) = sheet_at(source, i) {
+                    i = found.1;
+                    out.push(found);
+                    continue;
                 }
             }
             _ => {}
@@ -92,11 +109,17 @@ pub(crate) fn refers_outside(source: &str, map: &HashMap<u32, u32>) -> bool {
 pub(crate) fn may_name_by_id(source: &str) -> bool {
     let bytes = source.as_bytes();
     bytes.iter().enumerate().filter(|(_, b)| **b == b'!').any(|(bang, _)| {
-        let head = bytes.get(..bang).unwrap_or_default().trim_ascii_end();
+        let head = source.get(..bang).unwrap_or_default().trim_end().as_bytes();
         let head = head.strip_suffix(b"'").unwrap_or(head);
         let digits = head.iter().rev().take_while(|b| b.is_ascii_digit()).count();
         digits > 0 && head.len().checked_sub(digits.saturating_add(1)).and_then(|at| head.get(at)) == Some(&b'.')
     })
+}
+
+/// The end of the last qualifier of a reference, keeping the blanks on either side of its `!` outside the replacement.
+pub(super) fn qualifier_end(source: &str, span: &diacraft_formula::RefSpan) -> Option<usize> {
+    let head = source.get(..span.segments.first()?.name.start)?;
+    Some(head.trim_end().strip_suffix('!')?.trim_end().len())
 }
 
 /// `source` with the text from `start` to `end` of each of `edits` taken out and `text` put in its place, in the order of the text; an edit that begins inside the one before is
@@ -131,9 +154,9 @@ fn instance_refs(source: &str, stems: &HashMap<u32, Arc<str>>, map: &HashMap<u32
         let Some((stem, id)) = diacraft_calc::name_and_id(&whole) else { continue };
         let (Some(new), true) = (map.get(&id), stems.get(&id).is_some_and(|held| **held == *stem)) else { continue };
         // The qualifier is the text from where the reference begins to the `!` before its path.
-        let Some(bang) = span.segments.first().and_then(|s| s.name.start.checked_sub(1)) else { continue };
-        if source.as_bytes().get(bang) == Some(&b'!') && span.start < bang {
-            edits.push((span.start, bang, format!("Sheet.{new}")));
+        let Some(end) = qualifier_end(source, &span) else { continue };
+        if span.start < end {
+            edits.push((span.start, end, format!("Sheet.{new}")));
         }
     }
     if edits.is_empty() { None } else { splice(source, edits) }
@@ -293,6 +316,27 @@ mod tests {
         assert_eq!(rewrite_refs("Sheet.4!SheetRef()", &map).unwrap(), "Sheet.40!SheetRef()");
         // A shape that is kept under its own number still counts as a rewrite only if the number changed text: 7 stays 7.
         assert_eq!(rewrite_refs("Sheet.7!PinX", &map).unwrap(), "Sheet.7!PinX");
+    }
+
+    #[test]
+    fn sheet_references_allow_spaces_and_leading_zeroes_and_follow_angle_literals() {
+        let map = map();
+        for angle in ["10°15'", "10°15'30\"", "10°12.5\""] {
+            let text = |id: &str, other| format!("IF({angle}>0,Sheet.{id}\u{a0}! Width,Sheet.{other}\t!SheetRef())");
+            assert_eq!(rewrite_refs(&text("00000000004", 12), &map), Some(text("40", 120)));
+        }
+        assert_eq!(rewrite_refs("Pages[Other]! Sheet.4!Width+ThePage!\tSheet.4!Height", &map), None);
+        assert_eq!(rewrite_refs("éSheet.4!Width", &map), None);
+        assert_eq!(rewrite_refs(r#""10°15' Sheet.4!Width"&Sheet.4!Width"#, &map).as_deref(), Some(r#""10°15' Sheet.4!Width"&Sheet.40!Width"#));
+    }
+
+    #[test]
+    fn a_sheet_name_in_an_index_is_text_and_the_next_local_reference_still_moves() {
+        let map = map();
+        for index in ["Plan Sheet.4 !", "Sheet.4!Width", "Plan's Sheet.4 !", "  'A] Sheet.4 !'  "] {
+            let text = |id| format!("Pages[{index}]! Sheet.4!Width+Sheet.{id} !Width");
+            assert_eq!(rewrite_refs(&text(4), &map), Some(text(40)), "{index}");
+        }
     }
 
     #[test]

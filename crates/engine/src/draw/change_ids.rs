@@ -49,7 +49,7 @@ use diacraft_doc::{
 use diacraft_formula::{Index, Qualifier, Segment};
 use diacraft_sort::SharedSort as _;
 
-use super::remap::{cells, frozen, may_name_by_id, sheet_refs, splice, with_cells};
+use super::remap::{cells, frozen, may_name_by_id, qualifier_end, sheet_at, sheet_refs, splice, with_cells};
 use super::{Problem, page_mut, shape_mut};
 
 /// The longest `ID` in digits (`u32::MAX` has ten).
@@ -459,27 +459,20 @@ pub(super) fn holds(source: &str, needle: &[u8]) -> bool {
 /// The `Pages[..]!Sheet.<id>!` references of a formula: the page the brackets name (as the parser reads them), where the digits start and end, and the `ID`. Not the ones in
 /// a string or a quoted name (`diacraft_formula::page_index_spans` says where each `Pages[..]` is).
 pub(crate) fn page_sheet_refs(source: &str) -> Vec<(Index, usize, usize, u32)> {
-    let bytes = source.as_bytes();
-    let mut out = Vec::new();
-    for span in diacraft_formula::page_index_spans(source) {
-        // `]`, then `!`, then `Sheet.`, the digits and `!`.
-        let bang = span.inside.end.saturating_add(1);
-        if bytes.get(bang) != Some(&b'!') {
-            continue;
-        }
-        let word = bang.saturating_add(1);
-        let digits_at = word.saturating_add("Sheet.".len());
-        if !bytes.get(word..digits_at).is_some_and(|w| w.eq_ignore_ascii_case(b"sheet.")) {
-            continue;
-        }
-        let digits = bytes.get(digits_at..).map_or(0, |rest| rest.iter().take_while(|d| d.is_ascii_digit()).count());
-        let end = digits_at.saturating_add(digits);
-        let id = source.get(digits_at..end).filter(|_| (1..=MAX_DIGITS).contains(&digits)).and_then(|t| t.parse::<u32>().ok());
-        if let (Some(id), Some(&b'!')) = (id, bytes.get(end)) {
-            out.push((span.index, digits_at, end, id));
-        }
-    }
-    out
+    diacraft_formula::page_index_spans(source)
+        .into_iter()
+        .filter_map(|span| {
+            let at = after_bracket(source, span.inside.end)?;
+            let (start, end, id) = sheet_at(source, at)?;
+            Some((span.index, start, end, id))
+        })
+        .collect()
+}
+
+/// The first name after the closing bracket of `Pages[..]!`, skipping blanks on either side of the bang.
+fn after_bracket(source: &str, close: usize) -> Option<usize> {
+    let rest = source.get(close.checked_add(1)?..)?.trim_start().strip_prefix('!')?.trim_start();
+    source.len().checked_sub(rest.len())
 }
 
 /// Whether a name reads as one part of a qualifier: a letter or `_` and then letters, digits and `_`.
@@ -540,9 +533,7 @@ fn names_page(on: &[Segment], page: u32, names: &PageNames) -> bool {
 fn after_page(source: &str, pages: &[diacraft_formula::PageIndexSpan], start: usize) -> Option<usize> {
     let open = start.checked_add("Pages[".len())?;
     let found = pages.get(pages.binary_search_by_key(&open, |p| p.inside.start).ok()?)?;
-    // `]`, then `!`, with blanks that the parser passes over.
-    let rest = source.get(found.inside.end.checked_add(1)?..)?.trim_start().strip_prefix('!')?.trim_start();
-    source.len().checked_sub(rest.len())
+    after_bracket(source, found.inside.end)
 }
 
 /// The formula of page `page` with each reference by name to a changed shape, `<old name>!`, naming it by the name it has now (census answer (c)): a name of
@@ -560,12 +551,12 @@ fn renamed_refs(source: &str, page: u32, names: &PageNames, peers: Option<&Level
             _ => continue,
         };
         // The qualifier is the text from `from` to the `!` before the path.
-        let (Some(from), Some(bang)) = (from, span.segments.first().and_then(|s| s.name.start.checked_sub(1))) else { continue };
-        if source.as_bytes().get(bang) != Some(&b'!') || from >= bang {
+        let (Some(from), Some(end)) = (from, qualifier_end(source, &span)) else { continue };
+        if from >= end {
             continue;
         }
-        if let Some(text) = source.get(from..bang).zip(level).and_then(|(written, level)| new_qualifier(written, qualifier, level)) {
-            edits.push((from, bang, text));
+        if let Some(text) = source.get(from..end).zip(level).and_then(|(written, level)| new_qualifier(written, qualifier, level)) {
+            edits.push((from, end, text));
         }
     }
     if edits.is_empty() { None } else { splice(source, edits) }
@@ -841,6 +832,21 @@ mod tests {
         // By the name of a changed shape of the page's top level.
         assert!(names1("Pages[Page-1]!Rectangle!Width") && names1("Pages['Page-1']!'Rectangle'!Width"));
         assert!(!names1("Pages[Two]!Rectangle!Width") && !names1("Pages[Page-1]!Diamond!Width") && !names1("Rectangle!Width"));
+    }
+
+    #[test]
+    fn spaces_around_bangs_keep_each_reference_on_its_own_page() {
+        let pages = names(&[(1, "Here", None), (2, "Other", None)]);
+        let map = HashMap::from([(3, 9)]);
+        let top = level(&[("Rectangle", 3, "Ellipse", 9)]);
+        let on = |src: &str| followed(src, 1, &map, &pages, Some(&top), Some(&top));
+        for space in [" ", "\t", "\u{a0}", "\u{2003}"] {
+            let text = |local: u32, name: &str| {
+                format!("Pages[Other]!{space}Sheet.3!Width+Pages[Here]{space}!{space}Sheet.{local}{space}!Width+{name}{space}!{space}Width")
+            };
+            assert_eq!(on(&text(3, "Rectangle")), Some(text(9, "Ellipse")));
+            assert!(names_changed(&format!("Pages[Here]!{space}Sheet.3 !Width"), 1, &map, &pages, None));
+        }
     }
 
     #[test]
