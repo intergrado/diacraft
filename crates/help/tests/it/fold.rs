@@ -26,6 +26,8 @@ fn white_space_is_collapsed_and_invisible_marks_are_dropped() {
 #[test]
 fn turkish_has_two_pairs_of_i() {
     assert_eq!(fold("İtalik", Casing::Turkic), "italik");
+    assert_eq!(fold("I\u{307}talik", Casing::Turkic), "italik");
+    assert_eq!(fold("ＩＳＩ", Casing::Turkic), "ısı");
     assert_eq!(fold("ISI", Casing::Turkic), "ısı");
     assert_eq!(fold("İtalik", Casing::Standard), "italik", "the standard rule gives i and a dot, and the dot is a mark");
     assert_eq!(fold("ISI", Casing::Standard), "isi");
