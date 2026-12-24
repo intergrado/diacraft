@@ -153,6 +153,8 @@ pub enum NoteKind {
     LineJoin,
     /// A dash pattern is the nearest of the program's own.
     Dashes,
+    /// Some colours of a diagonal gradient lie beyond the range the stops can hold.
+    LinearGradient,
     /// A radial gradient is the nearest of the program's own.
     RadialGradient,
     /// A gradient had more stops than a shape holds.
@@ -190,6 +192,7 @@ impl NoteKind {
             NoteKind::LinkIgnored => "links are not kept",
             NoteKind::LineJoin => "some line corners are drawn differently",
             NoteKind::Dashes => "some dashed lines use the nearest dash pattern",
+            NoteKind::LinearGradient => "some diagonal gradients have their colours closer together",
             NoteKind::RadialGradient => "round gradients are approximated",
             NoteKind::GradientStops => "some gradients keep fewer colours",
             NoteKind::UnevenLine => "some stretched lines have one width",

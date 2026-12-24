@@ -371,6 +371,36 @@ fn a_gradient_across_a_box_turns_with_the_box_and_takes_its_inherited_stops() {
 }
 
 #[test]
+fn a_diagonal_gradient_uses_the_shapes_unit_square_even_on_a_wide_box() {
+    let s = ok(&square(
+        r#"<linearGradient id="g" x2="100%" y2="100%">
+            <stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/>
+            </linearGradient><rect width="200" height="100" fill="url(#g)"/>"#,
+    ));
+    let shape = only(&s);
+    close(num(&shape.sheet, "FillGradientAngle"), FRAC_PI_4, "the top right and bottom left corners have the same colour");
+    assert_eq!(stops(&shape, "FillGradient"), [("#FF0000".to_owned(), 0.0), ("#0000FF".to_owned(), 1.0)]);
+    assert!(s.notes.iter().any(|n| n.kind.words().contains("diagonal gradients")));
+}
+
+#[test]
+fn a_short_diagonal_in_page_units_keeps_the_positions_of_its_stops() {
+    let s = ok(&square(
+        r#"<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="75" y1="25" x2="125" y2="75">
+            <stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/>
+            </linearGradient><rect width="200" height="100" fill="url(#g)"/>"#,
+    ));
+    let shape = only(&s);
+    // In the unit square the colour changes twice as fast across the width as down the height.
+    close(num(&shape.sheet, "FillGradientAngle"), 0.5_f64.atan(), "45 degrees on the page");
+    let got = stops(&shape, "FillGradient");
+    let half = 0.5 / 5.0_f64.sqrt();
+    assert!(got.iter().any(|(c, p)| c == "#FF0000" && near(*p, 0.5 - half)), "{got:?}");
+    assert!(got.iter().any(|(c, p)| c == "#0000FF" && near(*p, 0.5 + half)), "{got:?}");
+    assert!(s.notes.is_empty(), "{:?}", s.notes);
+}
+
+#[test]
 fn a_gradient_chain_that_hits_its_limit_is_noted() {
     let mut defs = String::new();
     for i in 0..16 {

@@ -45,8 +45,7 @@ struct Laid {
     stops: Vec<(f64, Colour)>,
 }
 
-/// A linear gradient of the viewport laid over the frame `pose`. The shape's gradient runs from 0 to 1 over the box's extent in its
-/// direction, so the stops move to where they fall in it, and those past its ends are cut there.
+/// A linear gradient of the viewport laid over the frame `pose`. The renderer lays the gradient out in the unit square before stretching it to the box.
 fn linear(builder: &mut Builder<'_>, normal: Vec2, offset: f64, stops: &[(f64, Colour)], pose: Pose) -> Option<Laid> {
     // The direction of growth on the page, in inches: the share is n · P + k there too.
     let n = Vec2::new(normal.x * PX_PER_IN, -normal.y * PX_PER_IN);
@@ -57,14 +56,22 @@ fn linear(builder: &mut Builder<'_>, normal: Vec2, offset: f64, stops: &[(f64, C
     let inverse = builder.to_page.inverse();
     let middle: Point = inverse * pose.pin;
     let at_middle = normal.dot(middle.to_vec2()) + offset;
-    let direction = n / steep;
     let (s, c) = (-pose.angle).sin_cos();
-    let local = Vec2::new(c * direction.x - s * direction.y, s * direction.x + c * direction.y);
-    // The shape's angle grows clockwise: its direction is (cos a, -sin a).
-    let a = (-local.y).atan2(local.x);
-    let extent = pose.width * a.cos().abs() + pose.height * a.sin().abs();
-    if !(extent.is_finite() && extent > 0.0) {
+    // The change in the SVG gradient's share across each side, in the shape's frame. Its angle grows clockwise.
+    let across = (c * n.x - s * n.y) * pose.width;
+    let down = -(s * n.x + c * n.y) * pose.height;
+    let a = down.atan2(across);
+    let rate = across.hypot(down);
+    if !(rate.is_finite() && rate > 0.0) {
         return None;
+    }
+    // A corner of the unit square may lie past the range 0 to 1 a stop can have. Fit the visible stops into that range
+    // only as far as needed to keep both end colours.
+    let span = across.abs() + down.abs();
+    let needed = stops.iter().map(|(p, _)| 2.0 * (p - at_middle).abs()).fold(rate, f64::max);
+    let extent = needed.min(span);
+    if extent > rate * (1.0 + 1.0e-9) {
+        builder.note(NoteKind::LinearGradient);
     }
     // A stop that is at an end but for rounding is at that end, so that it is not kept beside the end's own stop.
     let snap = |t: f64| {
@@ -76,7 +83,7 @@ fn linear(builder: &mut Builder<'_>, normal: Vec2, offset: f64, stops: &[(f64, C
             t
         }
     };
-    let moved: Vec<(f64, Colour)> = stops.iter().map(|&(p, col)| (snap((p - at_middle) / (steep * extent) + 0.5), col)).collect();
+    let moved: Vec<(f64, Colour)> = stops.iter().map(|&(p, col)| (snap((p - at_middle) / extent + 0.5), col)).collect();
     let mut inside: Vec<(f64, Colour)> = moved.iter().copied().filter(|s| s.0 > 0.0 && s.0 < 1.0).collect();
     if inside.len() + 2 > SHAPE_STOPS {
         builder.note(NoteKind::GradientStops);
