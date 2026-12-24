@@ -448,6 +448,46 @@ fn a_chooser_the_person_closed_changes_nothing_and_the_open_control_works_again(
 }
 
 #[test]
+fn cancelling_an_open_releases_the_drawing_held_for_the_answer() {
+    let _memory = Memory::on();
+    let page = Page::new();
+    let mut w = window_with(&page);
+    drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
+    page.will_pick("replacement.vsdx", fixture::two_pages_vsdx());
+    open_dialog(&mut w);
+    assert!(w.state().prompt_open());
+    assert!(memfs::bytes_held() > 0);
+    press(&mut w, "prompt.cancel");
+    w.rest();
+    assert!(w.state().is_dirty());
+    assert_eq!(memfs::bytes_held(), 0);
+}
+
+#[test]
+fn cancelling_save_as_releases_the_drawing_waiting_to_open() {
+    let _memory = Memory::on();
+    for page in [Page::new(), Page::naming()] {
+        let mut w = window_with(&page);
+        drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
+        page.will_pick("replacement.vsdx", fixture::two_pages_vsdx());
+        open_dialog(&mut w);
+        assert!(memfs::bytes_held() > 0);
+        press(&mut w, "prompt.save");
+        w.rest();
+        if page.names_saves {
+            assert_eq!(page.asked.lock().unwrap().len(), 1, "the browser's chooser answered Cancel");
+        } else {
+            assert!(w.state().name_card_open());
+            press(&mut w, "name_card.cancel");
+            w.rest();
+        }
+        assert!(w.state().is_dirty());
+        assert!(page.delivered().is_empty());
+        assert_eq!(memfs::bytes_held(), 0);
+    }
+}
+
+#[test]
 fn what_the_page_could_not_take_is_said_in_its_words_and_the_drawing_stays() {
     let _memory = Memory::on();
     let page = Page::new();

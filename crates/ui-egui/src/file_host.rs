@@ -623,7 +623,7 @@ impl DiacraftApp {
         if cancelled {
             // A save that waited on the name (a New, an Open or the close that asked about unsaved changes) does not happen.
             if card.purpose == Purpose::Save {
-                self.saving.after = None;
+                self.discard_save_followup();
             }
             return;
         }

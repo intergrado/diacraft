@@ -325,7 +325,7 @@ impl DiacraftApp {
             }
             Some(_) => {
                 self.saving.replacing = None;
-                self.saving.after = None;
+                self.discard_save_followup();
             }
             None => {}
         }
@@ -363,13 +363,13 @@ impl DiacraftApp {
                 self.saving.changed = None;
                 self.save_as(ctx);
                 // No dialog could be opened: nothing will come back, and nothing is waiting.
-                if !self.save_dialog_open() {
-                    self.saving.after = None;
+                if !self.save_dialog_open() && !self.name_card_for(crate::file_host::Purpose::Save) {
+                    self.discard_save_followup();
                 }
             }
             Some(_) => {
                 self.saving.changed = None;
-                self.saving.after = None;
+                self.discard_save_followup();
             }
             None => {}
         }
@@ -402,7 +402,7 @@ impl DiacraftApp {
             }
             Some(_) => {
                 self.saving.macros = None;
-                self.saving.after = None;
+                self.discard_save_followup();
             }
             None => {}
         }

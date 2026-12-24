@@ -372,7 +372,7 @@ impl DiacraftApp {
     pub(crate) fn save_to(&mut self, ctx: &Context, path: PathBuf) {
         let Some(text) = path.to_str() else {
             self.opening.banner = Some("That file name is not text DiaCraft can use, so the drawing was not saved.".to_owned());
-            self.saving.after = None;
+            self.discard_save_followup();
             return;
         };
         let picture = picture_kind(text).filter(|kind| self.save_request().kinds.iter().any(|offered| offered.extension == *kind));
@@ -550,7 +550,7 @@ impl DiacraftApp {
         }
     }
 
-    fn discard_save_followup(&mut self) {
+    pub(crate) fn discard_save_followup(&mut self) {
         if let Some(Then::Open(path)) = self.saving.after.take() {
             // The browser staged these bytes for opening the drawing that was waiting on this save.
             self.release_file(&path);
@@ -592,11 +592,11 @@ impl DiacraftApp {
             }
             Ok(None) => {
                 self.saving.pick = None;
-                self.saving.after = None;
+                self.discard_save_followup();
             }
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                 self.saving.pick = None;
-                self.saving.after = None;
+                self.discard_save_followup();
                 self.set_notice(chooser_closed());
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(250)),
@@ -718,7 +718,7 @@ impl DiacraftApp {
             self.save_as(ctx);
             // No dialog could be opened: nothing will come back, and nothing is waiting. (The window's own card for a name is a dialog that answers itself.)
             if !self.save_dialog_open() && !self.name_card_for(crate::file_host::Purpose::Save) {
-                self.saving.after = None;
+                self.discard_save_followup();
             }
         }
     }
@@ -778,7 +778,11 @@ impl DiacraftApp {
                     self.proceed(ctx, then);
                 }
             }
-            Some(_) => self.saving.asking = None,
+            Some(_) => {
+                if let Some(Then::Open(path)) = self.saving.asking.take() {
+                    self.release_file(&path);
+                }
+            }
             None => {}
         }
     }
