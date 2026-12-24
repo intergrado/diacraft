@@ -2,8 +2,8 @@
 //!
 //! **The drawing is opened by `file.open`** in a session of this process, as `convert` opens it, and the report is the engine's `report.export` (or `report.list`), run through the
 //! registry: the same definitions, the same matching, the same file as the window and the control channel make, and the same refusals in the engine's words. This command line has no
-//! granted folders (the automation roots are `mcp`'s): the file is written exactly where `--out` says, whole or not at all, and never over the drawing itself (the session knows the
-//! drawing's own file).
+//! granted folders (the automation roots are `mcp`'s): the file is written exactly where `--out` says, whole or not at all, and never over the drawing itself. An import opens as a new
+//! drawing with no path, so the command line checks the input path as well.
 //!
 //! **The line** is one JSON object: the engine's answer, `{report, name, path, bytes, scope, pages, matched, rows, read, cut, notes}` and, for a run that matches nothing (no file is
 //! written), `message`; with `--list` the answer of `report.list`, `{reports: [{id, name, description, provisional, columns}], caps}`.
@@ -38,6 +38,7 @@ pub fn make(args: &ReportArgs) -> Result<Value, Failure> {
     let (Some(report), Some(out)) = (args.report.as_deref(), args.out.as_deref()) else {
         return Err(Failure::Message("nothing to run: give --report ID and --out PATH".to_owned()));
     };
+    crate::export::refuse_the_drawing_itself(file, out)?;
     let mut params = json!({ "report": report, "path": out });
     if args.all_pages {
         params["scope"] = json!("all");
