@@ -159,7 +159,8 @@ fn fit_line(shaped: &Shaped, allowed: &[bool], start: usize, x0: f64, avail: f64
     while end > start && shaped.clusters.get(end - 1).is_some_and(|c| c.space) {
         end -= 1;
     }
-    let hyphen = overflowed && end > start && shaped.clusters.get(end - 1).is_some_and(|c| c.kind == Kind::SoftHyphen);
+    // An emergency cut may land after a soft hyphen that had no room for its mark.
+    let hyphen = overflowed && last_break == Some(end) && end > start && shaped.clusters.get(end - 1).is_some_and(|c| c.kind == Kind::SoftHyphen);
     LineSpan { start, end, full_end, next: next.max(start + 1).min(n.max(start + 1)), forced, hyphen }
 }
 

@@ -252,3 +252,16 @@ fn a_soft_hyphen_shows_a_hyphen_only_when_the_line_breaks_there() {
     assert_eq!(glyph_count(&short.lines[0]), 4);
     close(short.lines[0].width, 0.4);
 }
+
+#[test]
+fn a_soft_hyphen_must_fit_on_the_line_that_draws_it() {
+    let text = "aaaa\u{00AD}bb";
+    let tight = wrap_at(text, 0.4);
+    assert_eq!(tight.lines.len(), 2);
+    close(tight.lines[0].width, 0.4);
+    assert_eq!(glyph_count(&tight.lines[0]), 4);
+    let room = wrap_at(text, 0.5);
+    assert_eq!(room.lines.len(), 2);
+    close(room.lines[0].width, 0.5);
+    assert_eq!(glyph_count(&room.lines[0]), 5);
+}
