@@ -984,6 +984,22 @@ fn the_name_cards_offer_the_image_types_and_an_export_delivers_one() {
     assert!(note(&w).first().is_some_and(|s| s.contains("Drawing1.drawio.svg")), "{:?}", note(&w));
 }
 
+#[test]
+fn a_long_export_name_keeps_the_drawing_inside_the_picture() {
+    let _memory = Memory::on();
+    let page = Arc::new(Page::default());
+    let mut w = page_window(&page);
+    two_pages(&mut w);
+    export(&mut w);
+    type_name(&mut w, &format!("{}.drawio.svg", "é".repeat(100)));
+    press(&mut w, "name_card.save");
+    w.rest();
+    let bytes = page.delivered.lock().unwrap()[0].1.clone();
+    let (opened, result) = open_delivered(&bytes);
+    assert_eq!(result["file"]["form"], "svg");
+    assert_eq!(opened.document().unwrap().pages.len(), 2);
+}
+
 /// In the browser: an image opened is offered under its own name, and the card asks before it saves under it; picking another type keeps the stem.
 #[test]
 fn the_name_card_of_an_opened_image_keeps_its_stem_and_asks_about_its_name() {

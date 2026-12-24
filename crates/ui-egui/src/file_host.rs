@@ -156,9 +156,10 @@ pub fn safe_name(name: &str) -> String {
     if cleaned.len() <= NAME_BYTES {
         return cleaned.to_owned();
     }
-    // The extension is what follows the last dot, when it is short: it is kept, and the stem is cut to what room is left.
-    let (stem, extension) = match cleaned.rfind('.') {
-        Some(dot) if cleaned.len() - dot <= 24 => cleaned.split_at(dot),
+    // Keep both parts of an image type. Without the first, Export writes a plain picture and leaves out the drawing.
+    let stem = stem_of(cleaned);
+    let (stem, extension) = match cleaned.get(stem.len()..) {
+        Some(extension) if extension.len() <= 24 => (stem, extension),
         _ => (cleaned, ""),
     };
     let room = NAME_BYTES - extension.len();
@@ -700,6 +701,15 @@ mod tests {
         assert_eq!(no_extension.len(), NAME_BYTES);
         let odd_dot = safe_name(&format!("{}.{}", "y".repeat(300), "z".repeat(100)));
         assert!(odd_dot.len() <= NAME_BYTES, "a long 'extension' is no extension: {}", odd_dot.len());
+    }
+
+    #[test]
+    fn a_long_image_name_keeps_the_type_that_embeds_the_drawing() {
+        for extension in ["drawio.svg", "DRAWIO.PNG", "excalidraw.png", "Excalidraw.Svg"] {
+            let name = safe_name(&format!("{}.{extension}", "é".repeat(100)));
+            assert!(name.len() <= NAME_BYTES);
+            assert_eq!(extension_of(&name), Some(extension));
+        }
     }
 
     #[test]
