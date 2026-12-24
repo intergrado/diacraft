@@ -166,7 +166,15 @@ pub fn safe_name(name: &str) -> String {
     while !stem.is_char_boundary(end) {
         end -= 1;
     }
-    format!("{}{extension}", &stem[..end])
+    let short = format!("{}{extension}", &stem[..end]);
+    // Cutting "plan.drawio-final.svg" after "drawio" would put the whole drawing in a plain picture. Keep the word in the stem.
+    if let Some(image) = extension_of(&short)
+        && image.contains('.')
+        && !extension_of(cleaned).is_some_and(|original| original.eq_ignore_ascii_case(image))
+    {
+        return format!("{}_{image}", stem_of(&short));
+    }
+    short
 }
 
 /// What a name card is for.

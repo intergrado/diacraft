@@ -594,6 +594,17 @@ fn type_name(w: &mut Window, name: &str) {
     w.rest();
 }
 
+#[test]
+fn a_plain_image_name_is_still_plain_after_shortening() {
+    for (prefix, stem, extension) in [(74, "drawio", "svg"), (74, "DrawIO", "PNG"), (72, "excalidraw", "png"), (72, "Excalidraw", "SVG")] {
+        let name = format!("{}a.{stem}-final.{extension}", "é".repeat(prefix));
+        let path = place(&name);
+        assert_eq!(path.extension().unwrap(), extension);
+        assert!(diacraft_engine::file::DrawioImage::of_path(&path).is_none(), "{path:?}");
+        assert!(diacraft_engine::file::ExcalidrawExport::of_path(&path).is_none(), "{path:?}");
+    }
+}
+
 /// The browser's Save As card lists the type under the owner's label, and an Export card lists it after PNG, SVG and PDF, under the title "Export".
 #[test]
 fn the_name_cards_offer_the_type_in_its_place() {
@@ -1010,4 +1021,20 @@ fn the_name_card_of_an_opened_image_keeps_its_stem_and_asks_about_its_name() {
     assert_eq!(delivered(&page), ["flow.drawio.png"]);
     let (_, result) = open_delivered(&page.delivered.lock().unwrap()[0].1.clone());
     assert_eq!(result["file"]["form"], "png");
+}
+
+#[test]
+fn shortening_a_plain_svg_name_does_not_embed_a_drawing() {
+    let _memory = Memory::on();
+    let page = Arc::new(Page::default());
+    let mut w = page_window(&page);
+    two_pages(&mut w);
+    export(&mut w);
+    type_name(&mut w, &format!("{}a.drawio-final.svg", "é".repeat(74)));
+    press(&mut w, "name_card.save");
+    w.rest();
+    let bytes = page.delivered.lock().unwrap()[0].1.clone();
+    let (opened, result) = open_delivered(&bytes);
+    assert_eq!(opened.document().unwrap().pages.len(), 1);
+    assert_eq!(result["file"]["variant"], "svg");
 }
