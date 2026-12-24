@@ -46,12 +46,22 @@ fn every_qualifier_of_a_formula_is_found_in_the_order_of_the_text_and_in_any_cas
 }
 
 #[test]
+fn page_qualifiers_follow_the_same_spaces_the_parser_skips() {
+    for space in [" ", "\u{00a0}", "\u{2003}"] {
+        let source = format!("1 +{space}Pages[A]!Sheet.1!Width");
+        assert!(parse(&source).is_parsed());
+        assert_eq!(found(&source), [("A".to_owned(), name("A"))]);
+    }
+}
+
+#[test]
 fn what_is_not_a_page_qualifier_is_not_found() {
     for source in [
         // A string, a quoted name, and the word inside a longer name or a path.
         r#"IF(1,"Pages[A]!Sheet.1!Width",0)"#,
         "'Pages[A]'!Width",
         "MyPages[A]!Width",
+        "éPages[A]!Width",
         "Prop.Pages[2]",
         "Sheet.5!Prop.Pages[1]",
         "_Pages[A]",

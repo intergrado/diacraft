@@ -35,7 +35,7 @@ pub fn page_index_spans(source: &str) -> Vec<PageIndexSpan> {
         match b {
             b'"' if !in_name => in_text = !in_text,
             b'\'' if !in_text => in_name = !in_name,
-            b'P' | b'p' if !in_text && !in_name && starts_qualifier(bytes, at) => {
+            b'P' | b'p' if !in_text && !in_name && starts_qualifier(source, at) => {
                 let open = at + WORD.len();
                 if bytes.get(at..open).is_some_and(|word| word.eq_ignore_ascii_case(WORD))
                     && bytes.get(open) == Some(&b'[')
@@ -60,11 +60,11 @@ pub fn page_index_text(name: &str) -> String {
 }
 
 /// Whether a word that starts at `at` starts a qualifier: nothing before it joins it to a name or a path.
-fn starts_qualifier(bytes: &[u8], at: usize) -> bool {
-    match at.checked_sub(1).and_then(|before| bytes.get(before)) {
+fn starts_qualifier(source: &str, at: usize) -> bool {
+    match source.get(..at).and_then(|before| before.chars().next_back()) {
         None => true,
-        // A byte of a longer name, a letter of another script included, a path, an index or a quote.
-        Some(b) => !(b.is_ascii_alphanumeric() || *b >= 0x80 || matches!(b, b'_' | b'.' | b'[' | b']' | b'\'' | b'"')),
+        // The parser skips whitespace in any script. A letter of a longer name, a path, an index or a quote still joins the word.
+        Some(c) => c.is_whitespace() || (c.is_ascii() && !(c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '[' | ']' | '\'' | '"'))),
     }
 }
 
