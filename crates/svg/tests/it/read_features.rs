@@ -355,6 +355,23 @@ fn a_gradient_in_the_pages_units_is_laid_over_the_shapes_box_and_cut_at_its_ends
 }
 
 #[test]
+fn a_hard_colour_change_at_the_edge_keeps_the_colour_inside_each_shape() {
+    let s = ok(&square(
+        r##"<linearGradient id="g" gradientUnits="userSpaceOnUse" x2="200">
+            <stop offset="0" stop-color="red"/><stop offset="0.5" stop-color="red"/>
+            <stop offset="0.5" stop-color="blue"/><stop offset="1" stop-color="blue"/>
+            </linearGradient>
+            <rect width="100" height="100" fill="url(#g)"/>
+            <rect x="100" width="100" height="100" fill="url(#g)"/>"##,
+    ));
+    let shapes = top(&s);
+    assert_eq!(shapes.len(), 2);
+    for (shape, colour) in shapes.iter().zip(["#FF0000", "#0000FF"]) {
+        assert_eq!(stops(shape, "FillGradient"), [(colour.to_owned(), 0.0), (colour.to_owned(), 1.0)]);
+    }
+}
+
+#[test]
 fn a_gradient_across_a_box_turns_with_the_box_and_takes_its_inherited_stops() {
     let s = ok(&square(
         "<linearGradient id=\"base\"><stop offset=\"0\" stop-color=\"white\"/><stop offset=\"0.5\" stop-color=\"#888\"/>\

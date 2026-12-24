@@ -20,7 +20,8 @@ fn at(stops: &[(f64, Colour)], t: f64) -> Colour {
     let first = stops.first().map_or(Colour { rgb: Rgba::BLACK, trans: 1.0 }, |s| s.1);
     let mut before = (f64::NEG_INFINITY, first);
     for &(position, c) in stops {
-        if position >= t {
+        // At a hard colour change keep the side inside the shape. Take the last stop at the start and the first at the end.
+        if position > t || (position == t && t == 1.0) {
             let span = position - before.0;
             if !(span.is_finite() && span > 0.0) {
                 return c;
