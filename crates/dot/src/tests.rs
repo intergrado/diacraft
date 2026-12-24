@@ -136,6 +136,53 @@ fn a_subgraph_named_again_goes_on() {
 }
 
 #[test]
+fn reopening_a_subgraph_keeps_its_node_and_edge_defaults_over_the_parents() {
+    let graph = graph(
+        r#"digraph {
+            node [shape=ellipse color=blue]
+            edge [color=black]
+            subgraph X { node [shape=box]; edge [color=red]; a }
+            node [shape=diamond color=green]
+            subgraph "X" { b -> a; node [shape=ellipse]; edge [color=blue] }
+            subgraph X { c -> b }
+            d -> c
+        }"#,
+    );
+    assert_eq!(names(&graph), ["a", "b", "c", "d"]);
+    let looks: Vec<_> = graph.nodes.iter().map(|n| (n.attributes.text("shape"), n.attributes.text("color"))).collect();
+    assert_eq!(looks, [("box", "blue"), ("box", "green"), ("ellipse", "green"), ("diamond", "green")].map(|(s, c)| (Some(s), Some(c))));
+    let colours: Vec<_> = graph.edges.iter().map(|e| e.attributes.text("color")).collect();
+    assert_eq!(colours, [Some("red"), Some("blue"), Some("black")]);
+}
+
+#[test]
+fn local_defaults_do_not_cross_distinct_parent_subgraphs() {
+    let graph = graph(
+        r#"digraph {
+            node [shape=diamond]
+            edge [color=black]
+            subgraph A { subgraph X { node [shape=box]; edge [color=red]; a } }
+            subgraph B { subgraph X { b -> c } }
+        }"#,
+    );
+    let shapes: Vec<_> = graph.nodes.iter().map(|n| n.attributes.text("shape")).collect();
+    let colours: Vec<_> = graph.edges.iter().map(|e| e.attributes.text("color")).collect();
+    assert_eq!((shapes, colours), (vec![Some("box"), Some("diamond"), Some("diamond")], vec![Some("black")]));
+}
+
+#[test]
+fn reopening_a_child_reuses_only_members_of_that_parent() {
+    let graph = graph(
+        r#"digraph {
+            subgraph A { subgraph X { a } }
+            subgraph B { subgraph X { b } -> c }
+            subgraph "A" { subgraph "X" { d } -> e }
+        }"#,
+    );
+    assert_eq!(pairs(&graph), ["b->c", "a->e", "d->e"]);
+}
+
+#[test]
 fn repeated_subgraphs_expand_both_edge_operands_from_their_current_members() {
     let graph = graph(
         r#"digraph {
@@ -352,4 +399,6 @@ fn an_object_has_a_bounded_number_of_attributes() {
     assert_eq!(graph(&format!("graph {{ a [{}] }}", list(128))).nodes[0].attributes.iter().count(), 128);
     assert!(refusal(format!("graph {{ a [{}] }}", list(129)).as_bytes()).words.contains("too many attributes"));
     assert!(refusal(format!("graph {{ node [z=1]; a [{}] }}", list(128)).as_bytes()).words.contains("too many attributes"), "a default counts");
+    let reopened = format!("graph {{ subgraph s {{ node [z=1] }} node [{}] subgraph s {{ a }} }}", list(128));
+    assert!(refusal(reopened.as_bytes()).words.contains("too many attributes"), "a reopened subgraph combines local and inherited defaults");
 }

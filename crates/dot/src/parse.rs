@@ -62,7 +62,8 @@ pub(crate) struct Parser<'a> {
     /// The edge between two nodes of a `strict` graph.
     joined: HashMap<(usize, usize), usize>,
     subgraphs: Vec<Subgraph>,
-    named: HashMap<Arc<str>, usize>,
+    /// A name reopens a subgraph only within the same parent. The outer graph has no index.
+    named: HashMap<(Option<usize>, Arc<str>), usize>,
 }
 
 impl<'a> Parser<'a> {
@@ -313,11 +314,22 @@ impl<'a> Parser<'a> {
             return self.refuse("a list of attributes [ is expected here: a word of the language cannot be a name unless it is in quotation marks");
         }
         let attributes = self.attribute_lists()?;
-        match slot {
-            0 => self.set_defaults(&mut defaults.graph, inside, attributes),
-            1 => self.merge(&mut defaults.node, &attributes),
-            _ => self.merge(&mut defaults.edge, &attributes),
+        if slot == 0 {
+            return self.set_defaults(&mut defaults.graph, inside, attributes);
         }
+        let target = if slot == 1 { &mut defaults.node } else { &mut defaults.edge };
+        self.merge(target, &attributes)?;
+        // Only a named subgraph can be opened again. Save what it sets, so other keys still follow the parent.
+        let Some(at) = inside.filter(|at| self.subgraphs.get(*at).is_some_and(|s| !s.name.is_empty())) else { return Ok(()) };
+        self.charge(attributes.len().saturating_mul(ATTRIBUTE_BYTES))?;
+        if let Some(subgraph) = self.subgraphs.get_mut(at) {
+            let kept = if slot == 1 { &mut subgraph.node_defaults } else { &mut subgraph.edge_defaults };
+            let kept = kept.get_or_insert_default();
+            Arc::make_mut(kept).extend(attributes);
+            let count = kept.len();
+            self.few_enough(count)?;
+        }
+        Ok(())
     }
 
     /// Sets attributes of the graph, or of the subgraph `inside`, which are its own and the defaults of the subgraphs after them.
