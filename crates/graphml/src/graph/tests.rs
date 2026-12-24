@@ -35,6 +35,20 @@ fn edges_are_directed_as_their_graph_says_unless_they_say_otherwise() {
 }
 
 #[test]
+fn a_single_directed_endpoint_sets_the_way_of_a_two_ended_hyperedge() {
+    let found = file(
+        r#"<graph edgedefault="undirected"><node id="a"/><node id="b"/>
+        <hyperedge><endpoint node="a" type="in"/><endpoint node="b"/></hyperedge>
+        <hyperedge><endpoint node="b"/><endpoint node="a" type="in"/></hyperedge>
+        <hyperedge><endpoint node="a" type="undir"/><endpoint node="b" type="out"/></hyperedge>
+        <hyperedge><endpoint node="b" type="out"/><endpoint node="a" type="undir"/></hyperedge>
+        </graph>"#,
+    );
+    let edges: Vec<_> = found.graphs[0].edges.iter().map(|edge| (edge.source.node, edge.target.node, edge.is_directed)).collect();
+    assert_eq!(edges, [(1, 0, true); 4]);
+}
+
+#[test]
 fn a_node_with_no_name_goes_with_all_that_is_in_it() {
     let found = file(
         r#"<graph><node><graph><node id="in"/><edge source="in" target="in"/></graph></node><node id="a"/><node id=""/><node id="a"><data key="none"/></node><edge source="a" target="in"/></graph><graph><node id="a"/><edge source="b" target="b"/></graph>"#,

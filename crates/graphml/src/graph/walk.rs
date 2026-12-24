@@ -284,7 +284,8 @@ impl Walk<'_, '_> {
             self.notes.add(class::HYPEREDGE_DROPPED, el.attr("id").or(first).unwrap_or_default());
             return Ok(());
         };
-        let between = if (*first_way, *second_way) == (Way::In, Way::Out) { [*second, *first] } else { [*first, *second] };
+        let reverse = matches!((*first_way, *second_way), (Way::In, Way::Out | Way::None) | (Way::None, Way::Out));
+        let between = if reverse { [*second, *first] } else { [*first, *second] };
         let directed = *first_way != Way::None || *second_way != Way::None;
         into.edges.push(Pending::new(el.attr("id"), between, Some(directed), directed));
         Ok(())
