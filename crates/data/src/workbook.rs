@@ -221,10 +221,53 @@ fn rich_text(parent: &El) -> Result<Arc<str>, Error> {
             None
         };
         if let Some(t) = run {
-            append_value(t, &mut text)?;
+            append_string(t, &mut text)?;
         }
     }
     Ok(text.into())
+}
+
+/// Read each SpreadsheetML string (ST_Xstring) once, so an escaped underscore in `_x005F_x000D_` leaves the literal text `_x000D_`.
+/// XML can split a string across text nodes. Join those first, keeping adjacent rich text runs separate.
+fn append_string(el: &El, value: &mut String) -> Result<(), Error> {
+    let start = value.len();
+    append_value(el, value)?;
+    let Some(run) = value.get(start..).filter(|s| s.contains("_x")) else { return Ok(()) };
+    // The encoded run already fits the cell limit. Each escape takes more bytes than the character it spells.
+    let encoded = run.to_owned();
+    value.truncate(start);
+    let mut rest = encoded.as_str();
+    while let Some((plain, after)) = rest.split_once("_x") {
+        value.push_str(plain);
+        if let Some((ch, tail)) = escaped_character(after) {
+            value.push(ch);
+            rest = tail;
+        } else {
+            value.push_str("_x");
+            rest = after;
+        }
+    }
+    value.push_str(rest);
+    Ok(())
+}
+
+/// A character after `_x` and the remaining text. Keep a malformed escape or a lone surrogate as written.
+fn escaped_character(after: &str) -> Option<(char, &str)> {
+    let (first, rest) = escaped_unit(after)?;
+    if let Some(ch) = char::from_u32(u32::from(first)) {
+        return Some((ch, rest));
+    }
+    let (second, tail) = escaped_unit(rest.strip_prefix("_x")?)?;
+    Some((char::decode_utf16([first, second]).next()?.ok()?, tail))
+}
+
+/// The four hex digits of a UTF-16 code unit followed by the closing underscore.
+fn escaped_unit(after: &str) -> Option<(u16, &str)> {
+    let (digits, rest) = after.split_at_checked(4)?;
+    if !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some((u16::from_str_radix(digits, 16).ok()?, rest.strip_prefix('_')?))
 }
 
 fn append_value(el: &El, value: &mut String) -> Result<(), Error> {
@@ -251,13 +294,16 @@ fn cell_value(el: &El, values: &Values) -> Result<(Cell, bool), Error> {
         return Ok((Cell::Blank, formula));
     };
     let mut raw = String::new();
+    if kind == "str" {
+        append_string(value, &mut raw)?;
+        return Ok((Cell::Text(raw.into()), false));
+    }
     append_value(value, &mut raw)?;
     // A program that did not calculate may write an empty value beside the formula. An empty text result is a text.
-    if formula && kind != "str" && raw.trim().is_empty() {
+    if formula && raw.trim().is_empty() {
         return Ok((Cell::Blank, true));
     }
     let cell = match kind {
-        "str" => Cell::Text(raw.into()),
         "d" => Cell::Date(raw.into()),
         "e" => Cell::Error(raw.into()),
         "b" => match raw.trim() {

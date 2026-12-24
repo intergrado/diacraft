@@ -174,3 +174,31 @@ fn a_range_of_a_sheet_whose_name_needs_quotes_is_written_with_them() {
         assert_eq!(table.rows.len(), 2, "{typed}");
     }
 }
+
+#[test]
+fn spreadsheetml_escaped_codes_in_shared_and_inline_strings_are_decoded_once() {
+    let rows = r#"<row><c t="s"><v>0</v></c><c t="inlineStr"><is><t>_x005F_x000D_</t></is></c></row>"#;
+    let strings = r#"<sst><si><t>North_x000D_South</t></si></sst>"#;
+    let bytes = workbook_with(rows, "", "", "", strings);
+    let table = Source::open(Format::Xlsx, &bytes).unwrap().table(0, false).unwrap();
+    assert_eq!(table.rows[0], [Cell::Text("North\rSouth".into()), Cell::Text("_x000D_".into())]);
+}
+
+#[test]
+fn workbook_text_reads_utf16_escapes_in_each_run_and_in_saved_string_values() {
+    let rows = r#"<row>
+        <c t="inlineStr"><is><r><t>A_x000d__x000A_</t></r><r><t>_xD83D__xDE00_ß</t></r></is></c>
+        <c t="str"><f>"a"&amp;CHAR(13)&amp;"b"</f><v>a_x000D_b</v></c>
+        <c t="inlineStr"><is><r><t>_x00</t></r><r><t>0D_</t></r></is></c>
+        <c t="inlineStr"><is><t>_x00<![CDATA[0D_]]></t></is></c>
+    </row>"#;
+    let table = Source::open(Format::Xlsx, &workbook(rows, "")).unwrap().table(0, false).unwrap();
+    assert_eq!(table.rows[0], ["A\r\n😀ß", "a\rb", "_x000D_", "\r"].map(|s| Cell::Text(s.into())));
+}
+
+#[test]
+fn malformed_workbook_escapes_keep_their_text_and_do_not_hide_later_escapes() {
+    let rows = r#"<row><c t="inlineStr"><is><t>_xD800_ _xDC00_ _x+041_ _xZZZZ_ _x00ß_ _x000D_ _x00</t></is></c></row>"#;
+    let table = Source::open(Format::Xlsx, &workbook(rows, "")).unwrap().table(0, false).unwrap();
+    assert_eq!(table.rows[0], [Cell::Text("_xD800_ _xDC00_ _x+041_ _xZZZZ_ _x00ß_ \r _x00".into())]);
+}
