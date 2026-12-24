@@ -3,7 +3,7 @@
 //! An angle is radians inside, and a number with no angle unit is radians in all but `RAD`. Nothing is snapped
 //! The cosine of 90 degrees is the very small number a double gives.
 
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::PI;
 
 use diacraft_units::{Measure, Quantity, Unit};
 
@@ -98,11 +98,8 @@ fn atan2(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: Slots<'_>) -> Value
 fn ang360(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: Slots<'_>) -> Value {
     match ev.arg_double(site, slots, 0) {
         Ok(q) => {
-            let mut r = q.stored - TAU * (q.stored / TAU).floor();
-            // A tiny negative value rounds up to exactly 2 pi, which is outside the range.
-            if r >= TAU || r.is_nan() {
-                r = 0.0;
-            }
+            let turn = crate::fn_math::wrap_turn(q.stored);
+            let r = if turn.is_nan() { 0.0 } else { turn };
             let unit = if q.unit.measure() == Measure::Angle { q.unit } else { Unit::AngleDefault };
             Value::Number(Quantity::new(r, unit))
         }

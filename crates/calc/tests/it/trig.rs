@@ -83,6 +83,8 @@ fn ang360_units_and_ranges() {
         ("ANG360", "ANG360(1.5 rad)", E::U(1.5, Radian)),
         ("ANG360", "ANG360(1.5)", E::U(1.5, AngleDefault)),
         ("ANG360", "ANG360(-1E-20)", E::U(0.0, AngleDefault)),
+        ("ANG360", "ANG360(2E34 rad)", E::U(2E34_f64.rem_euclid(TAU), Radian)),
+        ("ANG360", "ANG360(-1E18)", E::U((-1E18_f64).rem_euclid(TAU), AngleDefault)),
         ("ANG360", "ANG360(360 deg)", E::U(0.0, Degree)),
         ("ANG360", "ANG360(\"goat\")", E::Err(Value)),
     ]);
