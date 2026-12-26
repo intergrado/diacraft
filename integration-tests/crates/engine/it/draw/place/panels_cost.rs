@@ -17,9 +17,9 @@ use crate::{blank_session, check_session, run};
 fn a_pin_a_size_and_a_line_end_on_a_page_of_500_shapes_and_300_connectors_work_out_what_they_changed_in_one_commit() {
     let mut s = big_page();
     let whole = steps_of_the_whole_page(&s);
-    // The first four rows of rectangles, 100 of them, pinned at the top left: nothing is routed again, the shapes draw where they did.
+    // The first four rows of rectangles, 100 of them, pinned at the top left and kept where they are: nothing is routed again, the shapes draw where they did.
     let hundred: Vec<u32> = (1..=100).collect();
-    let (commits, steps) = recalculation_of(&mut s, "shape.pin", &json!({"ids": hundred, "at": "top-left"}));
+    let (commits, steps) = recalculation_of(&mut s, "shape.pin", &json!({"ids": hundred, "at": "top-left", "shape_stays": true}));
     eprintln!("a pin of 100 shapes on 500 shapes and 300 connectors: {commits} commits of {steps} steps; the whole page is {whole} steps");
     assert_eq!(commits, 1, "one commit for the 100 shapes");
     // Measured: a third of the page, of which about 44,000 steps are the fixed cost of any edit of a page this size (a line end costs that alone) and the

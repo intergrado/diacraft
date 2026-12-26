@@ -121,8 +121,12 @@ fn layers_of(doc: &Document, page: u32, id: u32) -> Vec<String> {
     lists[0].iter().filter_map(|ix| layers.iter().find(|l| l.ix == *ix).map(|l| l.name.clone())).collect()
 }
 
-/// The shape that holds a shape's words: itself, or a group's last member, to which the group sends typing.
+/// The shape that text typed on the shape `id` reaches (`docs/commands/text.md`): itself, or the last member of a group whose `IsTextEditTarget` is 0. A group that keeps its words
+/// can have members too, such as the body behind a symbol.
 fn holder(doc: &Document, page: u32, id: u32) -> u32 {
+    if cell(doc, page, id, "IsTextEditTarget") != Some(0.0) {
+        return id;
+    }
     let shape = doc.find_shape(Owner::Page(page), id).and_then(|at| doc.shape(&at)).unwrap();
     shape.children.iter().next_back().map_or(id, |member| member.id)
 }
@@ -556,6 +560,10 @@ fn a_drop_is_one_undo_step_and_a_menu_item_with_no_known_effect_changes_nothing(
                     assert_eq!(s.document().unwrap(), &doc, "{master} {row}: a refused item changes nothing");
                     assert_eq!(steps_of(&s), steps, "{master} {row}: and records no step");
                 }
+            }
+            // An item that DiaCraft runs (Grounded of the closed delta) records a step of its own, which goes back before the drop does.
+            while steps_of(&s) > before + 1 {
+                run(&mut s, "edit.undo", json!({}));
             }
             run(&mut s, "edit.undo", json!({}));
             let doc = s.document().unwrap();

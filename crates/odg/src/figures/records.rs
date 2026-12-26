@@ -153,6 +153,8 @@ impl Figures {
         }
         for row in set.rows().iter() {
             self.node();
+            // The row holds a place for each column, with a value or without.
+            self.text_bytes = self.text_bytes.saturating_add(std::mem::size_of_val(&*row.values) as u64);
             for value in row.values.iter().flatten() {
                 self.node();
                 self.text(value);

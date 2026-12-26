@@ -71,7 +71,7 @@ impl LimitKind {
             LimitKind::NameBytes => SheetKind::NameBytes.what(),
             LimitKind::Items => SheetKind::Items.what(),
             LimitKind::XmlBytes => "bytes of XML in the parts of the document",
-            LimitKind::Colors => "entries in the colour table",
+            LimitKind::Colors => "entries in the color table",
             LimitKind::Memory => SheetKind::Bytes.what(),
         }
     }

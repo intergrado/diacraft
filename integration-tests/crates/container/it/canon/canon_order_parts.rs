@@ -14,7 +14,7 @@ const ROOT: Name = Name { ns: "urn:r", local: "Rels" };
 
 /// Under `s` (no namespace) the set is `t`, then `x` of `urn:x`; `c` is keyed by `n`; a relationships part whose root is an empty `Rels` of `urn:r` is no part.
 const RULES: Rules = Rules {
-    keyed: &[Keyed { child: Name { ns: "", local: "c" }, key: &[Name { ns: "", local: "n" }], fold: KeyFold::Exact }],
+    keyed: &[Keyed { child: Name { ns: "", local: "c" }, key: &[Name { ns: "", local: "n" }], fold: KeyFold::Exact, ordered: false }],
     unordered: &[Unordered { parent: Name { ns: "", local: "s" }, children: &[T, X] }],
     parts_absent_when_empty: &[EmptyPart { named: rels_named, root: ROOT, children: &[] }],
     ignored_attributes: &[],

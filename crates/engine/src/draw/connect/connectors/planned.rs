@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{CellAddr, Row, ShapeRef, SheetRef};
+use diacraft_doc::{CellAddr, Row, SectionKey, ShapeRef, SheetRef};
 
 use super::{FRAME_CELLS, Routed};
 use crate::draw::read::{Pose, Reader};
@@ -34,6 +34,14 @@ impl Planned {
     /// The cells of the connector's frame that [`write_planned`](crate::draw::connect::connectors::write_planned) writes for new ends: what reads them is worked out after.
     pub(crate) fn frame_written(&self) -> Vec<(SheetRef, CellAddr)> {
         self.frame.iter().flat_map(|(sheet, _)| FRAME_CELLS.map(|name| (sheet.clone(), CellAddr::direct(name)))).collect()
+    }
+
+    /// Lays the rows of the plan over those the connector holds ([`rows::over_held`]). The plan keeps its own rows where the connector does not hold rows of the same kinds.
+    pub(crate) fn over_held(&mut self, reader: &Reader<'_>) {
+        let held = reader.doc().shape(&self.at).and_then(|shape| shape.sheet.section(&SectionKey::new("Geometry", Some(0))));
+        if let Some(rows) = held.and_then(|section| rows::over_held(&section.rows, &self.rows)) {
+            self.rows = rows;
+        }
     }
 
     /// The same plan along `corners` on the page, in place of the route made for it, drawn as the connector's style draws one. Its last row follows the connector's end, as that of a route

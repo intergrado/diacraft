@@ -86,7 +86,7 @@ fn a_file_as_deep_as_the_reader_parses_is_written_and_one_level_more_is_refused(
     assert_eq!(measure(&nested(7)).2, 7);
     let doc = Document::empty();
     let after = Native::default().after(&doc, &Structure::identity(doc.pages.len()), &crate::write::Entries::default());
-    let check = ReadCheck { doc: &doc, after: &after, room: u64::MAX, walk: 0 };
+    let check = ReadCheck { doc: &doc, after: &after, room: u64::MAX, walk: 0, named: &Default::default() };
     let (bytes, nodes) = written(nested(ceiling), &limits, &check).unwrap_or_else(|e| panic!("{ceiling} levels are written: {e:?}"));
     assert_eq!(nodes as usize, ceiling);
     assert!(!bytes.is_empty());

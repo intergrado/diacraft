@@ -21,19 +21,25 @@ use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
 use crate::host::stencil_fetch::{Fake, browser_window, file, first_page, has_tile, in_the_browser, shapes_on_page};
-use crate::support::{Rest, Window, press, run_command, window};
+use crate::support::{Rest, TempDir, Window, press, run_command, window};
+
+/// Two employees: one who reports to nobody, and one who reports to them.
+const EMPLOYEES: &str = "Identifier,Reports To,Name\nA,,Mina\nB,A,Jae\n";
+
+/// What the dialog says when the drawing changed while the import waited.
+const DRAWING_CHANGED: &str = "The drawing changed. Reopen Import to use the current drawing.";
 
 /// A folder of this test's own under the temporary folder, removed when it is dropped.
 pub(crate) struct Folder(PathBuf);
 
 /// The page's side of the files, as a test stands in for it: nothing is chosen, dropped or delivered, and a file let go is taken out of the engine's memory, as the page's host does.
 #[derive(Default)]
-struct Files {
-    released: Mutex<Vec<PathBuf>>,
+pub(crate) struct Files {
+    pub(crate) released: Mutex<Vec<PathBuf>>,
 }
 
 /// Memory files for this thread while a test runs, and nothing left in the store after it.
-struct Memory;
+pub(crate) struct Memory;
 
 impl Folder {
     pub(crate) fn new(name: &str) -> Folder {
@@ -55,7 +61,7 @@ impl Folder {
 }
 
 impl Memory {
-    fn on() -> Memory {
+    pub(crate) fn on() -> Memory {
         memfs::use_on_this_thread(true);
         memfs::clear();
         Memory
@@ -266,6 +272,150 @@ fn a_window_that_reads_the_files_itself_makes_the_template_at_once() {
     w.rest();
     assert!(!w.state().is_gathering_stencils());
     assert_eq!(open_stencils(&w), ["blocks-raised", "blocks"]);
+}
+
+/// An Organization Chart Wizard's drawing, made where the files are read: it has no card yet, and the window that shows it has read no file of the page's.
+fn wizard_drawing() -> Session {
+    let mut session = Session::new();
+    session.execute("file.new", &json!({ "template": "organization_chart_wizard" })).unwrap();
+    session
+}
+
+/// The page is read: the file chosen, its columns mapped, and the last page of the import is up, so that the next press of Finish reads the file and imports.
+fn import_at_its_last_page(session: Session, host: &Arc<Fake>, dir: &TempDir) -> Window {
+    let employees = dir.file("staff.csv");
+    std::fs::write(&employees, EMPLOYEES).unwrap();
+    let app = DiacraftApp::new(session, None).with_stencil_host(host.clone()).with_employee_picker(Arc::new(move || Some(employees.clone())));
+    let mut w = window(app, [1440.0, 900.0]);
+    w.rest();
+    press(&mut w, "tab.Org Chart");
+    w.rest();
+    press(&mut w, "ribbon.Org Chart.OrgChartDataImport");
+    w.rest();
+    w.get_by_label("Browse…").click();
+    w.rest();
+    // The file, then its table, then the columns.
+    for _ in 0..3 {
+        press(&mut w, "wizard.finish");
+        w.rest();
+    }
+    w.get_by_label("2 employees across 1 page.");
+    w
+}
+
+/// Presses Finish on the last page and draws frames until the file is read: the card has a spinner, so the window never rests while it is up.
+fn finish_and_read(w: &mut Window) {
+    press(w, "wizard.finish");
+    for _ in 0..3_000 {
+        if !w.state().wizard_working() {
+            break;
+        }
+        w.step();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    frames(w, 3);
+}
+
+fn positions(w: &mut Window) -> serde_json::Value {
+    w.state_mut().execute("orgchart.info", &json!({})).unwrap()["positions"].clone()
+}
+
+fn undo_steps(w: &Window) -> usize {
+    w.state().session().history().map_or(0, |h| h.undo_len())
+}
+
+/// The first import after the page was opened waits for the stencil with the card, and says nothing of an error in its dialog; the file given, one chart comes in one undo step and the dialog
+/// closes.
+#[test]
+fn an_import_into_the_open_drawing_waits_with_the_card_and_runs_once() {
+    let dir = TempDir::new("import-wait");
+    let session = wizard_drawing();
+    in_the_browser(|| {
+        let host = Arc::new(Fake::default());
+        let mut w = import_at_its_last_page(session, &host, &dir);
+        let steps = undo_steps(&w);
+        finish_and_read(&mut w);
+        assert!(w.query_by_label_contains("is not loaded yet").is_none(), "no error in the dialog");
+        assert!(w.state().is_gathering_stencils(), "the import waits with the card: {:?}", w.state().notice());
+        card_says(&w, "Loading 1 stencil for Organization Chart…");
+        assert_eq!((host.wanted("orgchart"), undo_steps(&w)), (1, steps), "asked once, nothing made: {:?}", host.asked_for());
+        assert!(w.state().element("wizard.finish").is_none(), "the dialog waits behind the card");
+        host.answer("orgchart", file("orgchart"));
+        frames(&mut w, 3);
+        w.rest();
+        assert!(!w.state().is_gathering_stencils() && !w.state().is_modal_open(), "the card and the dialog are gone");
+        assert_eq!(positions(&mut w), json!(2), "one chart of two");
+        assert_eq!(undo_steps(&w), steps + 1, "one step");
+        assert_eq!(host.wanted("orgchart"), 1);
+        assert_eq!(w.state().ui_panics(), 0);
+    });
+}
+
+/// Cancel on the card goes back to the dialog with what was entered: nothing is made, and a file that comes later makes nothing.
+#[test]
+fn cancel_on_a_waiting_import_goes_back_to_the_dialog_and_imports_nothing() {
+    let dir = TempDir::new("import-cancel");
+    let session = wizard_drawing();
+    in_the_browser(|| {
+        let host = Arc::new(Fake::default());
+        let mut w = import_at_its_last_page(session, &host, &dir);
+        let steps = undo_steps(&w);
+        finish_and_read(&mut w);
+        press(&mut w, "loading.cancel");
+        frames(&mut w, 3);
+        w.rest();
+        assert!(!w.state().is_gathering_stencils());
+        w.get_by_label("2 employees across 1 page.");
+        host.answer("orgchart", file("orgchart"));
+        w.rest();
+        assert_eq!((positions(&mut w), undo_steps(&w)), (json!(0), steps), "nothing was imported");
+        // Finish again imports: the file is here now.
+        finish_and_read(&mut w);
+        w.rest();
+        assert_eq!(positions(&mut w), json!(2));
+    });
+}
+
+/// A stencil whose file could not be had says why in the dialog, which is as it was.
+#[test]
+fn a_waiting_import_whose_stencil_failed_says_why_in_the_dialog() {
+    let dir = TempDir::new("import-failed");
+    let session = wizard_drawing();
+    in_the_browser(|| {
+        let host = Arc::new(Fake::default());
+        let mut w = import_at_its_last_page(session, &host, &dir);
+        finish_and_read(&mut w);
+        host.answer("orgchart", StencilFetch::Failed(Why::Server(404)));
+        frames(&mut w, 3);
+        w.rest();
+        assert!(!w.state().is_gathering_stencils());
+        let words = format!("{} could not be loaded: the server answered 404.", store::title_of("orgchart"));
+        assert_eq!(w.query_all_by_label(&words).count(), 2, "the Shapes window says it, and the dialog");
+        assert!(w.query_by_label_contains("is not loaded yet").is_none(), "not the words of a command that was refused");
+        w.get_by_label("2 employees across 1 page.");
+        assert_eq!(positions(&mut w), json!(0));
+    });
+}
+
+/// A drawing a program changed meanwhile drops the wait, and the dialog says today's words.
+#[test]
+fn a_drawing_changed_while_an_import_waits_says_so() {
+    let dir = TempDir::new("import-changed");
+    let session = wizard_drawing();
+    in_the_browser(|| {
+        let host = Arc::new(Fake::default());
+        let mut w = import_at_its_last_page(session, &host, &dir);
+        finish_and_read(&mut w);
+        let page = first_page(&w);
+        w.state_mut().execute("shape.drop", &json!({ "master": "rectangle", "page": page, "x": 1.0, "y": 1.0 })).unwrap();
+        frames(&mut w, 3);
+        w.rest();
+        assert!(!w.state().is_gathering_stencils());
+        w.get_by_label(DRAWING_CHANGED);
+        host.answer("orgchart", file("orgchart"));
+        w.rest();
+        assert_eq!(positions(&mut w), json!(0), "no chart");
+    });
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ a draw.io diagram waits

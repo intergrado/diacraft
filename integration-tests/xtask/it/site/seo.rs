@@ -32,6 +32,19 @@ fn pages() -> Vec<String> {
     pages
 }
 
+/// How many pages the website has in its published languages: a language has the English pages but 404 in a folder of its own.
+fn pages_of_languages() -> usize {
+    let folders = std::fs::read_dir(xtask::root().join("i18n/site")).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap());
+    let published: Vec<String> = folders.filter(|code| xtask::root().join("site").join(code).is_dir()).collect();
+    assert!(!published.is_empty(), "the website is in other languages too");
+    let english: Vec<String> = pages().into_iter().filter(|page| page != "site/404.html").collect();
+    for (code, page) in published.iter().flat_map(|code| english.iter().map(move |page| (code, page))) {
+        let page = page.replacen("site/", &format!("site/{code}/"), 1);
+        assert!(xtask::root().join(&page).is_file(), "{page} is not there");
+    }
+    published.len() * english.len()
+}
+
 /// The `content` of the `<meta>` tag of a page with `attr="value"` (`property="og:title"`), as it is written in the page.
 fn meta(html: &str, attr: &str, value: &str) -> Option<String> {
     let needle = format!("<meta {attr}=\"{value}\" content=\"");
@@ -303,7 +316,7 @@ fn the_sitemaps_dates_are_dates_that_exist_not_in_the_future_or_the_pages_are_li
             assert!(day <= today.tomorrow().unwrap(), "{loc}: {date} is in the future");
         }
     }
-    assert_eq!(urls, pages().len() - 1, "every page but 404");
+    assert_eq!(urls, pages().len() - 1 + pages_of_languages(), "every page but 404, in each language");
     // The robots file lets every crawler in and names the sitemap.
     assert_eq!(read("site/robots.txt"), "User-agent: *\nAllow: /\n\nSitemap: https://diacraft.dev/sitemap.xml\n");
 }

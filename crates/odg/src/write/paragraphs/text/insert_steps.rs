@@ -3,159 +3,175 @@
 //! An inserted paragraph is a `text:p` put after the paragraph of the file before it (before the one after it when none is), and **a list item when
 //! it follows or precedes one whose row is its own**: `text:list-item` holds it, and the style is the neighbour's. Where no neighbour has its row it
 //! is put outside any list (after the list the paragraph before it is in, or before the one after it is in: the reader skips a `text:p` that is a
-//! child of a `text:list`); between two items of one list it is refused in words. One with a list's row there is the item of a `text:list` this
-//! makes, with an automatic list style, the paragraphs of a row at one place being the items of one list. **The paragraphs put in at one place are
-//! written in the model's order**: one that would fall before a paragraph already written outside a list is written after it, outside the list too,
-//! and one that would fall between two items of one list is refused. A paragraph taken out takes its list item with it when it is the item's only
-//! child.
+//! child of a `text:list`). One with a list's row there is the item of a `text:list` this makes, the paragraphs of a row at one place being the items
+//! of one list. **The paragraphs put in at one place are written in the model's order**: one that would fall before a paragraph already written
+//! outside a list is written after it, outside the list too. **Where there is no such place** (between two items of one list, or beside a paragraph
+//! of an item that holds more) [`spot`] gives none, and the list is cut ([`super::lists::regions`]). A paragraph taken out takes its list item with it
+//! when it is the item's only child.
 
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use super::super::runs::{Run, View};
+use super::super::runs::{Props, View};
 use super::super::zero::{self, Zero};
 use crate::write::elements::frame::Editor;
 use crate::write::markup::emit::Pfx;
 use crate::write::markup::scan::Fam;
 use crate::write::{WriteError, splice};
 
+use super::lists::new_list::NewList;
+use super::lists::rows::paragraph_part;
+use super::lists::shape_lists::TextOf;
 use super::unstated::Groups;
-use super::{NearCache, ParaAt, PendingList, TextEdit, WORDS_BETWEEN, WORDS_ITEM, para_at};
+use super::{NearCache, ParaAt, PendingList, TextEdit, para_at};
 
-/// Where the new paragraph goes, what it is written with, and whether it is an item of a new list.
-pub(super) struct Placed {
-    pub(super) style: Option<String>,
-    pub(super) wrapped: bool,
-    pub(super) near: (ParaAt, usize),
-    pub(super) as_list: bool,
-}
-
-/// The paragraph being written and the state it writes with.
-pub(super) struct Inserted<'a> {
-    pub(super) new: &'a View,
-    /// The runs of `new`, each with what the paragraph's style states and its row does not.
-    pub(super) runs: &'a [Run],
-    pub(super) zeros: &'a mut Vec<Zero>,
-    pub(super) cache: &'a mut NearCache,
-    pub(super) pending: &'a mut Option<PendingList>,
-    pub(super) new_ix: usize,
-    pub(super) pfx: &'a Pfx,
-    pub(super) refs: &'a [&'a HashMap<String, String>],
-    pub(super) style: &'a Option<String>,
-    pub(super) wrapped: bool,
-    pub(super) as_list: bool,
+/// Where a paragraph goes among those of the file as they stand.
+pub(super) struct Spot {
+    /// The paragraph of the file whose row it has, which it goes beside.
+    neighbour: Option<usize>,
+    /// The paragraph it is put beside.
+    at: ParaAt,
     pub(super) place: usize,
-    pub(super) at: &'a ParaAt,
+    /// It is in no list of the file.
+    pub(super) outside: bool,
 }
 
-/// The neighbour with the paragraph's row that the new paragraph goes beside, unless that would put it before a paragraph already put in there.
-pub(super) fn neighbour_for(
+/// Where the new paragraph goes, and what it is written with: its style, and the list it is an item of when that is a new one.
+pub(super) struct Placed {
+    pub(super) spot: Spot,
+    pub(super) style: Option<String>,
+    pub(super) list: Option<Rc<NewList>>,
+}
+
+/// The words of a paragraph that is put in, `new` in the model's text, and what they are written with.
+struct Words<'a> {
+    new: (usize, &'a View),
+    near: Near,
+    /// The style of the paragraph, and the paragraph of the file whose style it is, when it is one's: its runs are written over what that states.
+    style: (&'a Option<String>, Option<&'a View>),
+    /// What lands in the paragraph of the zero-width elements of others.
+    zeros: Vec<Zero>,
+    scope: u32,
+}
+
+/// A line that is put in a list that is cut, or beside it.
+pub(super) struct LineIn<'a> {
+    pub(super) new: usize,
+    pub(super) line: &'a View,
+    /// Its row as the style of its paragraph says it.
+    pub(super) row: Option<Props>,
+    /// The paragraph of the file whose style it takes.
+    pub(super) named: Option<usize>,
+    pub(super) near: Near,
+    pub(super) zeros: Vec<Zero>,
+}
+
+/// The paragraphs of the file on the two sides of a paragraph that is put in: the one before it and the one after it.
+pub(super) type Near = (Option<usize>, Option<usize>);
+
+/// Where the paragraph `new` goes that is put between the paragraphs `near` of the file, `last` being where the one before it was put there and whether that is outside any list. `None` when it has
+/// no place that leaves the lists of the file as they are: between two items of one list with the row of neither, beside a paragraph of an item that holds more, or before the one put in last.
+pub(super) fn spot(
     paras: &[ParaAt],
     edit: &TextEdit,
     new: &View,
-    (prev, next): (Option<usize>, Option<usize>),
+    (prev, next): Near,
     last: Option<(usize, bool)>,
-) -> Result<Option<(usize, bool)>, WriteError> {
-    let mut neighbour = [(prev, true), (next, false)]
-        .into_iter()
-        .filter_map(|(k, after)| k.map(|k| (k, after)))
-        .find(|(k, _)| edit.old.get(*k).is_some_and(|o| o.pp_same(new)));
-    if let (Some((k, after)), Some((last, outside))) = (neighbour, last) {
-        let at = para_at(paras, k)?;
-        let (lead, end) = at.unit().unwrap_or((at.lead, at.end));
-        if (if after {
-            end
-        } else if at.item.is_none() {
-            at.before(lead)
-        } else {
-            lead
-        }) < last
-        {
-            if !outside {
-                return Err(WriteError::Unsupported(WORDS_BETWEEN));
-            }
-            neighbour = None;
+) -> Result<Option<Spot>, WriteError> {
+    let sides = [(prev, true), (next, false)].into_iter().filter_map(|(k, after)| k.map(|k| (k, after)));
+    let mut neighbour = sides.clone().find(|(k, _)| edit.old.get(*k).is_some_and(|old| old.pp_same(new)));
+    if let (Some((k, after)), Some((last, outside))) = (neighbour, last)
+        && beside(&para_at(paras, k)?, after) < last
+    {
+        if !outside {
+            return Ok(None);
         }
+        neighbour = None;
     }
-    Ok(neighbour)
-}
-
-/// The style, wrapping, place and list nature the new paragraph has beside its neighbour.
-pub(super) fn placed_paragraph(
-    ed: &mut Editor<'_, '_>,
-    paras: &[ParaAt],
-    new: &View,
-    neighbour: Option<(usize, bool)>,
-    (prev, next): (Option<usize>, Option<usize>),
-    cache: &mut NearCache,
-) -> Result<Placed, WriteError> {
-    let anchor = prev
-        .map(|k| (k, true))
-        .or(next.map(|k| (k, false)))
-        .ok_or(WriteError::Mismatch("a paragraph is inserted where no paragraph of the file is"))?;
-    let bullet = new.pp.as_deref().is_some_and(|p| p.bullet);
-    let (style, wrapped, near, as_list) = match neighbour {
+    let spot = match neighbour {
         Some((k, after)) => {
             let at = para_at(paras, k)?;
-            // The neighbour's own style and its own place in a list, whatever its row is: they are what its row says.
-            let name = neighbour_name(ed, k, &at, cache)?;
-            // The neighbour's style is named once more, by the paragraph put beside it.
-            if let (Some(n), Some(book)) = (&name, ed.book.as_mut())
-                && let Some(i) = book.find_def(n, Fam::Paragraph)
-            {
-                book.add_reference(i);
+            if at.unit().is_none() {
+                return Ok(None);
             }
-            let wrapped = match at.item {
-                None => false,
-                Some(item) if item.alone && !item.header => true,
-                Some(_) => return Err(WriteError::Unsupported(WORDS_ITEM)),
-            };
-            let (lead, end) = at.unit().unwrap_or((at.lead, at.end));
-            (
-                name,
-                wrapped,
-                (
-                    at,
-                    if after {
-                        end
-                    } else if at.item.is_none() {
-                        at.before(lead)
-                    } else {
-                        lead
-                    },
-                ),
-                false,
-            )
+            Spot { neighbour: Some(k), at, place: beside(&at, after), outside: at.item.is_none() }
         }
         None => {
-            // Between two items of one list: no place outside it.
-            if let (Some(p), Some(n)) = (prev, next) {
-                let (before, after) = (para_at(paras, p)?.list, para_at(paras, n)?.list);
-                if before.is_some() && before == after {
-                    return Err(WriteError::Unsupported(WORDS_BETWEEN));
-                }
+            // Between two items of one list there is no place outside it.
+            if let (Some(p), Some(n)) = (prev, next)
+                && let (before, after) = (para_at(paras, p)?.list, para_at(paras, n)?.list)
+                && before.is_some()
+                && before == after
+            {
+                return Ok(None);
             }
-            let at = para_at(paras, anchor.0)?;
+            let (k, after) = sides.clone().next().ok_or(WriteError::Mismatch("a paragraph is inserted where no paragraph of the file is"))?;
+            let at = para_at(paras, k)?;
             let (lead, end) = at.top();
-            (ed.paragraph_style(&new.pp)?, false, (at, if anchor.1 { end } else { at.before(lead) }), bullet)
+            // One that follows a paragraph put in outside any list goes no earlier than that one.
+            let floor = last.filter(|(_, outside)| *outside).map_or(0, |(last, _)| last);
+            Spot { neighbour: None, at, place: if after { end } else { at.before(lead) }.max(floor), outside: true }
         }
     };
-    Ok(Placed { style, wrapped, near, as_list })
+    Ok(Some(spot).filter(|spot| last.is_none_or(|(last, _)| spot.place >= last)))
 }
 
-/// Where the paragraph goes, and whether that is outside any list: the next one put in at this place goes no earlier than here.
-pub(super) fn place_inserted(cache: &mut NearCache, new_ix: usize, style: &Option<String>, place: usize, outside: bool) -> Result<(), WriteError> {
-    // Where the paragraph goes, and whether that is outside any list: the next one put in at this place goes no earlier than here.
-    if cache.last.is_some_and(|(last, _)| place < last) {
-        return Err(WriteError::Unsupported(WORDS_BETWEEN));
+/// Where a paragraph goes that is put after the unit of `at`, or before it.
+fn beside(at: &ParaAt, after: bool) -> usize {
+    let (lead, end) = at.unit().unwrap_or((at.lead, at.end));
+    match at.item {
+        _ if after => end,
+        None => at.before(lead),
+        Some(_) => lead,
     }
-    cache.last = Some((place, outside));
+}
+
+/// The place, the style and the list the paragraph `new` has, put between the paragraphs `near` of the file.
+pub(super) fn placed_paragraph(
+    ed: &mut Editor<'_, '_>,
+    text: TextOf<'_>,
+    new: &View,
+    near: Near,
+    cache: &mut NearCache,
+) -> Result<Placed, WriteError> {
+    let spot = spot(text.paras, text.edit, new, near, cache.last)?.ok_or(WriteError::Mismatch("a paragraph put in a list that was to be cut"))?;
+    if let Some(k) = spot.neighbour {
+        // The neighbour's own style and its own place in a list, whatever its row is: they are what its row says.
+        let style = neighbour_style(ed, k, &spot.at, cache)?;
+        return Ok(Placed { spot, style, list: None });
+    }
+    let Some(row) = new.pp.as_deref().filter(|row| row.bullet) else {
+        return Ok(Placed { spot, style: ed.paragraph_style(&new.pp)?, list: None });
+    };
+    let list = ed.list_for(text, row, &mut cache.lists)?;
+    Ok(Placed { spot, style: ed.style_for(Fam::Paragraph, &paragraph_part(row, list.indents))?, list: Some(list) })
+}
+
+/// Notes where the paragraph numbered `new_ix` in the model's text goes: the next one put in at this place goes no earlier than here.
+pub(super) fn place_inserted(cache: &mut NearCache, new_ix: usize, placed: &Placed) -> Result<(), WriteError> {
+    cache.last = Some((placed.spot.place, placed.spot.outside));
+    note_inserted(cache, new_ix, &placed.style)
+}
+
+/// Notes the style of the paragraph numbered `new_ix` in the model's text, for the check of the bytes made.
+fn note_inserted(cache: &mut NearCache, new_ix: usize, style: &Option<String>) -> Result<(), WriteError> {
     cache
         .inserted
         .try_reserve(1)
         .map_err(|_| WriteError::Limit { what: "memory for the paragraphs of a shape", max: cache.inserted.len() as u64 })?;
     cache.inserted.push((new_ix, style.clone()));
     Ok(())
+}
+
+/// The style that the file's paragraph `k`, which is at `at`, names, for a paragraph put beside it: it is named once more.
+fn neighbour_style(ed: &mut Editor<'_, '_>, k: usize, at: &ParaAt, cache: &mut NearCache) -> Result<Option<String>, WriteError> {
+    let name = neighbour_name(ed, k, at, cache)?;
+    if let (Some(name), Some(book)) = (&name, ed.book.as_mut())
+        && let Some(i) = book.find_def(name, Fam::Paragraph)
+    {
+        book.add_reference(i);
+    }
+    Ok(name)
 }
 
 /// The style that the file's paragraph `k`, which is at `at`, names, read once.
@@ -171,11 +187,11 @@ fn neighbour_name(ed: &mut Editor<'_, '_>, k: usize, at: &ParaAt, cache: &mut Ne
 
 /// The neighbours' spans name the styles of the runs they hold: a run of the same row in the new paragraph is given the same, **where it is written over the same**: in a paragraph of the
 /// neighbour's own style (`style`, which states `under`), or where neither style states anything of a run.
-pub(super) fn neighbour_styles(
+fn neighbour_styles(
     ed: &mut Editor<'_, '_>,
     paras: &[ParaAt],
     edit: &TextEdit,
-    (prev, next): (Option<usize>, Option<usize>),
+    (prev, next): Near,
     (style, under): (&Option<String>, Groups),
     cache: &mut NearCache,
 ) -> Result<Vec<Rc<HashMap<String, String>>>, WriteError> {
@@ -191,50 +207,102 @@ pub(super) fn neighbour_styles(
     Ok(maps)
 }
 
-/// The breaks that stood between paragraphs and land on this paragraph's start are written before it, or at the start of its list item (R10 item 5), and the paragraph is put where it goes.
-pub(super) fn write_inserted(ed: &mut Editor<'_, '_>, p: Inserted<'_>) -> Result<(), WriteError> {
-    let Inserted { new, runs, zeros, cache, pending, new_ix, pfx, refs, style, wrapped, as_list, place, at } = p;
-    // The breaks that stood between paragraphs and land on this paragraph's start are written before it, or at the start of its list item (R10 item 5).
-    let lead = ed.take_between(zeros, at.scope)?;
+/// The words of a paragraph that is put in, as markup under the prefix `t`, and before them the soft page breaks that stood between paragraphs and land on its start: they are written before the
+/// paragraph, at the start of its list item when it has one (R10 item 5).
+fn words_of(ed: &mut Editor<'_, '_>, text: TextOf<'_>, words: Words<'_>, t: &str, cache: &mut NearCache) -> Result<(String, String), WriteError> {
+    let Words { new: (new_ix, new), near, style: (style, of_the_file), mut zeros, scope } = words;
+    // A style the save made for the paragraph states nothing of its runs; one of the file's may.
+    let under = if of_the_file.is_some() { ed.under_paragraph(style.as_deref())? } else { Groups::NONE };
+    let maps = neighbour_styles(ed, text.paras, text.edit, near, (style, under), cache)?;
+    let refs: Vec<&HashMap<String, String>> = maps.iter().map(|m| &**m).collect();
+    let whole = ed.whole_runs(new, (text.edit.at.as_ref(), under, of_the_file, &zeros), &refs, None)?;
+    let runs = whole.as_deref().unwrap_or(&new.runs);
+    let lead = ed.take_between(&mut zeros, scope)?;
     let body = if zeros.is_empty() {
         if cache.checking {
             cache.expect.try_reserve(1).map_err(|_| WriteError::Limit { what: zero::MEMORY_WORDS, max: 0 })?;
             cache.expect.push(zero::Expect::Exact { index: new_ix, items: Vec::new() });
         }
-        ed.content_of((&new.chars, runs), &pfx.text, "", refs, (&HashMap::new(), None))?
+        ed.content_of((&new.chars, runs), t, "", &refs, (&HashMap::new(), None))?
     } else {
-        let (body, items) = ed.content_with_zeros((&new.chars, runs), zeros, (&pfx.text, ""), (refs, None), at.scope)?;
+        let (body, items) = ed.content_with_zeros((&new.chars, runs), &mut zeros, (t, ""), (&refs, None), scope)?;
         cache.expect.try_reserve(1).map_err(|_| WriteError::Limit { what: zero::MEMORY_WORDS, max: 0 })?;
         cache.expect.push(zero::Expect::Exact { index: new_ix, items });
         body
     };
+    ed.release_runs(whole);
     ed.work.charge_copy(new.chars.len(), ed.limits)?;
     ed.work.charge_attribute(ed.limits)?;
-    let t = &pfx.text;
-    let attr = style.as_deref().map(|n| format!(" {t}:style-name=\"{}\"", splice::escape_value(n, b'"'))).unwrap_or_default();
-    if as_list {
+    Ok((lead, body))
+}
+
+/// A `text:p` of the style `style` that holds `body`, under the prefix `t`, with the declarations `declare`.
+fn paragraph(t: &str, declare: &str, style: Option<&str>, body: &str) -> String {
+    let attr = style.map(|name| format!(" {t}:style-name=\"{}\"", splice::escape_value(name, b'"'))).unwrap_or_default();
+    if body.is_empty() { format!("<{t}:p{declare}{attr}/>") } else { format!("<{t}:p{declare}{attr}>{body}</{t}:p>") }
+}
+
+/// Writes the paragraph where it goes: beside the neighbour whose row it has, as an item of a list when that is one, or outside any list, where one with a list's row waits for the others of the list
+/// that the save makes there (`pending`).
+pub(super) fn write_inserted(
+    ed: &mut Editor<'_, '_>,
+    text: TextOf<'_>,
+    (placed, (new_ix, new, zeros), near): (Placed, (usize, &View, Vec<Zero>), Near),
+    cache: &mut NearCache,
+    pending: &mut Option<PendingList>,
+) -> Result<(), WriteError> {
+    let Placed { spot, style, list } = placed;
+    let pfx = Pfx::of(&mut ed.scopes, spot.at.scope, ed.work);
+    let (t, declare) = (&pfx.text, pfx.declare.as_str());
+    let words = Words { new: (new_ix, new), near, style: (&style, spot.neighbour.and_then(|k| text.edit.old.get(k))), zeros, scope: spot.at.scope };
+    let (lead, body) = words_of(ed, text, words, t, cache)?;
+    if let Some(list) = list {
         // An item of a list this save makes: the start tag of the list carries the declarations, and the item and its paragraph none.
-        let paragraph = if body.is_empty() { format!("<{t}:p{attr}/>") } else { format!("<{t}:p{attr}>{body}</{t}:p>") };
-        let item = format!("<{t}:list-item>{lead}{paragraph}</{t}:list-item>");
-        let props = new.pp.clone().ok_or(WriteError::Mismatch("a list item with no row"))?;
+        let item = format!("<{t}:list-item>{lead}{}</{t}:list-item>", paragraph(t, "", style.as_deref(), &body));
+        let key = new.pp.as_deref().map_or("", |row| row.key.as_str());
         match pending {
-            Some(list) if list.place == place && list.props.key == props.key => {
-                list.items
+            Some(waiting) if waiting.place == spot.place && waiting.key == key => {
+                waiting
+                    .items
                     .try_reserve(1)
-                    .map_err(|_| WriteError::Limit { what: "memory for the paragraphs of a shape", max: list.items.len() as u64 })?;
-                list.items.push(item);
+                    .map_err(|_| WriteError::Limit { what: "memory for the paragraphs of a shape", max: waiting.items.len() as u64 })?;
+                waiting.items.push(item);
             }
             _ => {
                 ed.flush_list(pending)?;
-                *pending = Some(PendingList { place, props, text: pfx.text.clone(), declare: pfx.declare.clone(), items: vec![item] });
+                let key = key.to_owned();
+                *pending = Some(PendingList { place: spot.place, key, list, text: t.clone(), declare: declare.to_owned(), items: vec![item] });
             }
         }
         return Ok(());
     }
-    let (declare_on_p, declare_on_item) = if wrapped { (String::new(), pfx.declare.clone()) } else { (pfx.declare.clone(), String::new()) };
-    let paragraph = if body.is_empty() { format!("<{t}:p{declare_on_p}{attr}/>") } else { format!("<{t}:p{declare_on_p}{attr}>{body}</{t}:p>") };
-    let element = if wrapped { format!("<{t}:list-item{declare_on_item}>{lead}{paragraph}</{t}:list-item>") } else { format!("{lead}{paragraph}") };
+    let element = if spot.outside {
+        format!("{lead}{}", paragraph(t, declare, style.as_deref(), &body))
+    } else {
+        format!("<{t}:list-item{declare}>{lead}{}</{t}:list-item>", paragraph(t, "", style.as_deref(), &body))
+    };
     ed.flush_list(pending)?;
-    ed.splicer.insert(place, element);
+    ed.splicer.insert(spot.place, element);
     Ok(())
+}
+
+/// The markup of a line that is put in a list that is cut, or beside it, under the prefixes `pfx`.
+pub(super) fn line_put_in(
+    ed: &mut Editor<'_, '_>,
+    text: TextOf<'_>,
+    line: LineIn<'_>,
+    pfx: &Pfx,
+    cache: &mut NearCache,
+) -> Result<String, WriteError> {
+    let LineIn { new, line, row, named, near, zeros } = line;
+    let style = match (named, &row) {
+        (Some(k), _) => neighbour_style(ed, k, &para_at(text.paras, k)?, cache)?,
+        (None, Some(row)) => ed.style_for(Fam::Paragraph, row)?,
+        (None, None) => None,
+    };
+    note_inserted(cache, new, &style)?;
+    let scope = near.0.or(near.1).map(|k| para_at(text.paras, k)).transpose()?.map_or(0, |at| at.scope);
+    let words = Words { new: (new, line), near, style: (&style, named.and_then(|k| text.edit.old.get(k))), zeros, scope };
+    let (lead, body) = words_of(ed, text, words, &pfx.text, cache)?;
+    Ok(format!("{lead}{}", paragraph(&pfx.text, &pfx.declare, style.as_deref(), &body)))
 }

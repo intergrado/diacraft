@@ -3,11 +3,12 @@
 //! A drawing that has no file (one made new, or read from a `.diacraft`, or from a file of the other format) is written by the splice writer run on a
 //! package made for it; [`write()`] gives the steps. The folder `model/` makes the plan, the package and its parts, and the sheets, text and objects as
 //! the splice takes them. This file holds what they share: the words of the refusals, the bounds of the kept markup a part may take ([`bounded`],
-//! [`MAX_DEPTH`]), and the roots' declarations and version ([`ensure_declarations`], [`set_version`]).
+//! [`MAX_DEPTH`]), and the roots' declarations and version ([`ensure_declarations`], [`require_declarations`], [`set_version`], [`name`]).
 
 mod containers;
 mod document;
 mod forms;
+pub(in crate::write) mod kept_names;
 pub(crate) mod kept_styles;
 pub(crate) mod last_line;
 mod layer_set;
@@ -26,6 +27,8 @@ pub(crate) mod text_model;
 mod write_phases;
 pub(super) mod written_styles;
 
+pub(crate) use self::document::MASTER_FAMILY;
+pub(crate) use self::document::keeps_master;
 pub(super) use self::document::slot_pages;
 
 pub(crate) use sheets::group_of_cells;
@@ -35,10 +38,10 @@ use std::sync::Arc;
 
 use diacraft_doc::{Document, RawAttrs, RawElement, RawNode};
 
+use super::save::counted_read::read_made;
 use super::save::made_file::{Formats, formats_by_element, formats_in};
 use super::{Form, OriginalPackage, WriteError, WriteOptions, WriteWork, Written};
 use crate::index::ShapeIndex;
-use crate::write::elements;
 use crate::{Limits, OdgError};
 
 /// The words of a refusal of a flat document: a drawing with no file is a package.
@@ -56,7 +59,11 @@ pub(crate) const WORDS_KEPT: &str = "markup kept from the document's containers 
 
 /// The words of a refusal of a root that binds a prefix this writer's own names need to another namespace.
 pub(crate) const WORDS_PREFIX: &str =
-    "a part's root that binds a prefix the writer's own names need (office, meta, dc, manifest or config) to another namespace";
+    "a part's root that binds a prefix the writer's own names need (office, style, text, draw, fo or svg) to another namespace";
+
+/// The longest prefix a name is written with. A longer one a root binds is left to the file and another one is declared, so that the names of a part stay short
+/// whatever its root says.
+const MOST_PREFIX: usize = 32;
 
 /// The deepest tree the writer makes of kept markup: the depth the reader parses a native part at.
 pub(crate) const MAX_DEPTH: usize = diacraft_container::limits::XML_DEPTH_CEILING;
@@ -69,6 +76,15 @@ impl Declared {
     /// The prefixes bound to `uri`.
     pub(crate) fn bound(&self, uri: &str) -> Vec<&str> {
         self.0.iter().filter(|(_, u)| u == uri).map(|(p, _)| p.as_str()).collect()
+    }
+
+    /// The prefix the writer's names in `uri` are written with, after [`ensure_declarations`]: `wanted` where the root binds it to `uri`, else the first one that
+    /// does.
+    pub(crate) fn prefix<'a>(&'a self, uri: &str, wanted: &'a str) -> &'a str {
+        if self.0.iter().any(|(p, u)| p == wanted && u == uri) {
+            return wanted;
+        }
+        self.0.iter().find(|(p, u)| u == uri && usable(p)).map_or(wanted, |(p, _)| p)
     }
 }
 
@@ -93,9 +109,40 @@ pub(crate) fn set_version(attrs: &mut Vec<(String, String)>, declared: &Declared
     }
 }
 
-/// Makes sure the root `attrs` declares each of `needed` (prefix, namespace): a missing declaration is put in front, and one that binds the prefix to another namespace is refused
-/// in words. Gives the prefixes the root binds.
-pub(crate) fn ensure_declarations(attrs: &mut Vec<(String, String)>, needed: &[(&str, &str)]) -> Result<Declared, WriteError> {
+/// A qualified name: `local` under `prefix`.
+pub(crate) fn name(prefix: &str, local: &str) -> String {
+    format!("{prefix}:{local}")
+}
+
+/// Whether a root's prefix is one a name may be written with.
+fn usable(prefix: &str) -> bool {
+    !prefix.is_empty() && prefix.len() <= MOST_PREFIX
+}
+
+/// Makes sure the root `attrs` binds a prefix to each namespace of `needed` (the wanted prefix, the namespace): a namespace the root binds already keeps its
+/// prefix, else the wanted one is declared, else the wanted one with the first number the root binds to nothing (`dia1`). The declarations are put in front, in
+/// the order asked. Gives the prefixes the root binds, for [`Declared::prefix`] to say which the names take.
+pub(crate) fn ensure_declarations(attrs: &mut Vec<(String, String)>, needed: &[(&str, &str)]) -> Declared {
+    let mut taken: HashSet<String> = attrs.iter().filter_map(|(k, _)| k.strip_prefix("xmlns:").map(str::to_owned)).collect();
+    let mut added: Vec<(String, String)> = Vec::new();
+    for (wanted, uri) in needed {
+        let has = attrs.iter().chain(&added).any(|(k, v)| v == uri && k.strip_prefix("xmlns:").is_some_and(usable));
+        if has {
+            continue;
+        }
+        // One of the first `taken.len() + 1` candidates is free.
+        let free = (0..=taken.len()).map(|n| if n == 0 { (*wanted).to_owned() } else { format!("{wanted}{n}") }).find(|c| !taken.contains(c));
+        let prefix = free.unwrap_or_else(|| (*wanted).to_owned());
+        added.push((format!("xmlns:{prefix}"), (*uri).to_owned()));
+        taken.insert(prefix);
+    }
+    attrs.splice(0..0, added);
+    declared_of(attrs)
+}
+
+/// [`ensure_declarations`] for a part whose body is written with the wanted prefixes, as `content.xml` and `styles.xml` are: a missing declaration of a
+/// wanted prefix is put in front, and a root that binds one to another namespace is refused in words. Gives the prefixes the root binds.
+pub(crate) fn require_declarations(attrs: &mut Vec<(String, String)>, needed: &[(&str, &str)]) -> Result<Declared, WriteError> {
     // A root that binds a needed prefix to another namespace is refused first, so that a root that is refused is never changed.
     let mut missing: Vec<(String, &str)> = Vec::new();
     for (prefix, uri) in needed {
@@ -109,8 +156,12 @@ pub(crate) fn ensure_declarations(attrs: &mut Vec<(String, String)>, needed: &[(
     for (name, uri) in missing.into_iter().rev() {
         attrs.insert(0, (name, uri.to_owned()));
     }
-    let bound = attrs.iter().filter_map(|(k, v)| k.strip_prefix("xmlns:").map(|p| (p.to_owned(), v.clone()))).collect();
-    Ok(Declared(bound))
+    Ok(declared_of(attrs))
+}
+
+/// The prefixes the attributes of a root bind.
+fn declared_of(attrs: &[(String, String)]) -> Declared {
+    Declared(attrs.iter().filter_map(|(k, v)| k.strip_prefix("xmlns:").map(|p| (p.to_owned(), v.clone()))).collect())
 }
 
 /// Whether the nodes come to at most `cap` bytes of markup, and nest no deeper than [`MAX_DEPTH`]: see [`walk`]. The nodes are collected first, so a list of more nodes than the cap is
@@ -236,31 +287,6 @@ fn made_error(e: OdgError) -> WriteError {
     }
 }
 
-/// **What the model writer refuses of a drawing before it writes a byte, and what a save across to a VSDX type of a drawing that holds an `.odg`'s data refuses too** (the crossing
-/// refuses what the plain visit refuses, **by this one rule, which both call**, so that the two cannot drift again): **a picture the drawing shows whose bytes are in no format the `.odg` reader
-/// holds** (PNG, JPEG, GIF, BMP, EMF, WMF, SVG and WebP, by their first bytes: `super::elements::picture::media_type_of`; TIFF and bytes of no kind are none), on a page, in a group or not. A save of such a drawing as an `.odg` writes every picture as a new
-/// one and refuses it (`super::elements::picture::WORDS_NOT_DRAWN`, which `picture_text` says of the frame it is writing too). An evidence run found that the crossing finished where the plain visit refused, and
-/// lost what it could not say: a table, an embedded object (whose replacement picture LibreOffice writes in its own metafile format) or a picture of another format went through a VSDX file as a
-/// plain rectangle with its data in DiaCraft's, so the `.odg` written at the end of the trip had fewer frames, images, tables and objects, and lost the paragraphs of the tables' cells, with no word.
-/// → the words of the refusal, `None` when the drawing holds no such picture. The walk is one look at each shape of each page, with a stack of its own for the members of groups (no recursion).
-pub fn model_refusal(doc: &Document) -> Option<&'static str> {
-    let mut stack: Vec<&diacraft_doc::ShapeList> = doc.pages.iter().map(|page| &page.shapes).collect();
-    while let Some(list) = stack.pop() {
-        for shape in list.iter() {
-            if !shape.children.is_empty() {
-                stack.push(&shape.children);
-                continue;
-            }
-            let undrawn = super::elements::shapes::is_new_picture(shape)
-                && shape.foreign.as_ref().and_then(|f| f.picture.as_ref()).is_some_and(|media| elements::picture::media_type_of(media).is_none());
-            if undrawn {
-                return Some(super::elements::picture::WORDS_NOT_DRAWN);
-            }
-        }
-    }
-    None
-}
-
 /// **The drawing as the file the model writer wrote holds the VSDX data that rides in it**: `doc` without the VSDX parts that the model writer takes out of what rides when it writes a
 /// carried object as an object frame (the embedding is the file's `Object N`), and without the relationships that named them. `None` when the drawing holds no carried object. A caller that saves into
 /// a file this writer wrote gives the splice writer the drawing this way: it is given the drawing the file was written from, and the embedding the file does not carry is no edit. Bounded by the
@@ -311,9 +337,11 @@ pub(super) fn write(doc: &Document, options: &WriteOptions, work: &mut WriteWork
     let doc = settled.as_ref().unwrap_or(doc);
     let write_phases::CarriedDocs { carried, stripped } = write_phases::carry_and_strip(doc, work)?;
     let doc = stripped.as_ref().or_else(|| carried.as_ref().map(|c| &c.doc)).unwrap_or(doc);
+    let split = crate::write::bookkeeping::came_back::with_entries_of_their_own(doc, work)?;
+    let doc = split.as_ref().unwrap_or(doc);
     let (plan, built) = write_phases::plan_and_build(doc, options, work)?;
     let base = built.bytes;
-    let mut index = write_phases::read_package(&base, limits)?;
+    let mut index = write_phases::read_package(&base, limits, work)?;
     write_phases::set_package_page(&mut index, doc, &plan);
     let original = OriginalPackage { bytes: &base, index: &index };
     let write_phases::Splice { model, stamped, splice, first_work, spliced } = write_phases::splice_model(doc, &plan, options, &original, work)?;
@@ -358,7 +386,7 @@ fn formats_with(bytes: &[u8], limits: &Limits, work: &mut WriteWork, found: impl
     if let Some(known) = work.formats_read.take() {
         return Some(known);
     }
-    let (result, report) = crate::read::read_unscaled_partial(bytes, limits);
+    let (result, report) = read_made(bytes, limits, work);
     work.reread_inflated = work.reread_inflated.saturating_add(report.work.package.inflated);
     result.ok()?;
     found(&report.index)
@@ -371,24 +399,8 @@ fn strip_carried(mut doc: Document) -> Document {
     let words = doc.snap_words();
     doc.passthrough = diacraft_doc::Passthrough::new();
     doc.set_snap_words(&words);
-    fn slot<T: Default + Clone + PartialEq>(ext: &mut diacraft_doc::Ext<T>) {
-        if !ext.is_empty() {
-            let side = ext.make_mut();
-            side.vsdx = diacraft_doc::VsdxRest::default();
-            side.native = diacraft_doc::Kept::default();
-            ext.tidy();
-        }
-    }
-    fn sheet(sheet: &mut Arc<diacraft_doc::Sheet>) {
-        if !sheet.raw.is_empty() || !sheet.passthrough.is_empty() || !sheet.ext.is_empty() {
-            let s = Arc::make_mut(sheet);
-            s.raw = RawAttrs::new();
-            s.passthrough = diacraft_doc::Passthrough::new();
-            slot(&mut s.ext);
-        }
-    }
-    slot(&mut doc.ext);
-    sheet(&mut doc.sheet);
+    strip_slot(&mut doc.ext);
+    strip_sheet(&mut doc.sheet);
     for at in 0..doc.pages.len() {
         let Some(page) = doc.pages.get(at) else { continue };
         let holds = !page.raw.is_empty()
@@ -407,8 +419,8 @@ fn strip_carried(mut doc: Document) -> Document {
             page.passthrough = diacraft_doc::Passthrough::new();
             page.rel_id = None;
             page.part_name = None;
-            slot(&mut page.ext);
-            sheet(&mut page.sheet);
+            strip_slot(&mut page.ext);
+            strip_sheet(&mut page.sheet);
         }
     }
     for at in 0..doc.styles.len() {
@@ -425,11 +437,32 @@ fn strip_carried(mut doc: Document) -> Document {
         if let Some(style) = doc.styles.get_mut(at).map(Arc::make_mut) {
             style.raw = RawAttrs::new();
             style.passthrough = diacraft_doc::Passthrough::new();
-            slot(&mut style.ext);
-            sheet(&mut style.sheet);
+            strip_slot(&mut style.ext);
+            strip_sheet(&mut style.sheet);
         }
     }
     doc
+}
+
+/// Takes out of a slot what [`strip_carried`] takes: its `vsdx` and `native` sides.
+fn strip_slot<T: Default + Clone + PartialEq>(ext: &mut diacraft_doc::Ext<T>) {
+    if !ext.is_empty() {
+        let side = ext.make_mut();
+        side.vsdx = diacraft_doc::VsdxRest::default();
+        side.native = diacraft_doc::Kept::default();
+        ext.tidy();
+    }
+}
+
+/// Takes out of the sheet of the document, a page or a style sheet what [`strip_carried`] takes. A file read back holds it, so a check that compares such a sheet with the drawing the splice was
+/// handed takes it out of the one read.
+pub(crate) fn strip_sheet(sheet: &mut Arc<diacraft_doc::Sheet>) {
+    if !sheet.raw.is_empty() || !sheet.passthrough.is_empty() || !sheet.ext.is_empty() {
+        let s = Arc::make_mut(sheet);
+        s.raw = RawAttrs::new();
+        s.passthrough = diacraft_doc::Passthrough::new();
+        strip_slot(&mut s.ext);
+    }
 }
 
 /// The names of the entries the writer makes itself, which no part of the model may take.

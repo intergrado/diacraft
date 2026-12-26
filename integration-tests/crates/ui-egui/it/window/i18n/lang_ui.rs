@@ -240,6 +240,26 @@ fn the_list_starts_with_the_editing_languages() {
 }
 
 #[test]
+fn the_language_windows_filter_takes_its_words_in_any_order() {
+    let mut w = edit_window(SIZE);
+    with_text(&mut w, "word");
+    run_command(&mut w, "window.language", json!({}));
+    type_text(&mut w, "canada fr");
+    assert!(w.state().element("language.item.fr-CA").is_some(), "French (Canada)");
+    assert!(w.state().element("language.item.fr-FR").is_none());
+}
+
+#[test]
+fn the_find_a_language_box_takes_its_words_in_any_order() {
+    let mut w = edit_window(SIZE);
+    run_command(&mut w, "window.languagePreferences", json!({}));
+    pick(&mut w, "options.editing.add");
+    type_text(&mut w, "canada fr");
+    assert!(w.state().element("options.editing.add.item.fr-CA").is_some(), "French (Canada)");
+    assert!(w.state().element("options.editing.add.item.fr-FR").is_none());
+}
+
+#[test]
 fn the_window_names_its_parts_and_fits_a_small_a_medium_and_a_large_window() {
     for size in [[640.0, 480.0], [1024.0, 768.0], [1920.0, 1080.0]] {
         let mut w = edit_window(size);

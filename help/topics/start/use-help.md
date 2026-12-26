@@ -2,7 +2,7 @@
 id: use-help
 title: Use help
 summary: Open the Help pane, find a topic from the help home or by search, follow its links, and move back and forth with the buttons and the keys.
-keywords: help, help pane, use, open, navigate, search, find, links, back, forward, home, keys, keyboard, f1, copy, print, offline, browser, loading
+keywords: help, help pane, use, open, navigate, search, find, links, back, forward, home, keys, keyboard, f1, copy, print, offline, browser, loading, language, translation
 site: no
 ---
 Help is a set of short topics, each about one task. A topic says what DiaCraft does, and says so where it leaves something out.
@@ -28,7 +28,9 @@ The Help pane is a pane like the others. It opens in a space of its own at the b
 
 A text you are typing on a shape stays open.
 
-Every dialog has a Help button too: a round **?** at its bottom left, or in the Page dialog a **Help** button after OK and Cancel. The dialog stays open with what you chose in it, and the Help pane works beside it: you can scroll it and follow its links.
+Every dialog has a Help button too: a round **?** at its bottom left, or in the Page dialog a **Help** button after OK and Cancel.
+
+The dialog stays open with what you chose in it, and the Help pane works beside it: you can scroll it and follow its links. The dialog stands in the middle of the space beside the pane, unless the window is too narrow for both.
 
 A click in the pane gives it the keyboard, and a click in the dialog gives it back. [Esc](key:Escape) in the pane gives it back too, and does not close the dialog.
 
@@ -53,11 +55,11 @@ To look for something, type a few words in **Search help**. The topic gives way 
 
 A match in a title comes first, then one in a heading, the keywords, the summary and the text. [Enter](key:Enter) opens the first topic of the list, and Back returns to the list. When no topic matches, the pane says so, with a link to the help home.
 
-DiaCraft makes two topics as you open them. [Keyboard shortcuts](topic:keyboard-shortcuts) holds the keys of your system. [All commands](topic:all-commands) holds the commands of the ribbon by tab and group, with their keys and, where help has one, what each does.
+DiaCraft makes two topics as you open them. [Keyboard shortcuts](topic:keyboard-shortcuts) holds the keys of your system. [All commands](topic:all-commands) holds the commands of the ribbon by tab and group, with their keys and, where help has one, what each does. In a translated window both use the words of the display language.
 
 ## Follow a link {#links}
 
-A link in a topic is one of four kinds, and works this way:
+The links in a topic work this way:
 
 - A link to a topic, or to a place in a topic, goes there.
 - A link to a control or a command shows its name and its key as they are in your window now, so the topic stays right when a key changes.
@@ -74,9 +76,18 @@ Help remembers the last 64 places you went to. **Back** and **Forward** walk thr
 - [Tab](key:Tab) and [Shift+Tab](key:Shift+Tab) move between the pane's buttons and links, and [Enter](key:Enter) follows the link that has the focus.
 - [Up](key:Up) and [Down](key:Down) scroll a line, [Page Up](key:PageUp) and [Page Down](key:PageDown) a page.
 - [Ctrl+P](key:Cmd+P) prints your drawing, not the topic, also while the pane has the keyboard.
+- Shortcuts that would change your drawing wait while the pane has the keyboard. Undo ([Ctrl+Z](key:Cmd+Z)) and the keys for files and views still work.
+
+## Help in your language {#language}
+
+Help comes in English, Brazilian Portuguese, French, German and Spanish. In a window in one of these languages, the pane shows its topics in that language.
+
+A line under a translated topic says that an AI translated it, and links to how to send a correction. The search then finds a topic by words of that language and by the English title and keywords.
+
+Elsewhere the topics are in English, and a line above the topic says that there is no translation yet. When you change the language in Options, the open topic changes with it and stays at its place.
 
 ## Help with no network {#offline}
 
 In the desktop app every topic is part of the program, so help works with no network connection. Only a link to the website needs one.
 
-The browser version fetches help from DiaCraft's site the first time you open it. Until help has come, the pane says **Loading help...**. If it cannot be had, the pane says why and offers **Try again**, and the rest of the window works on.
+The browser version fetches help from DiaCraft's site the first time you open it, in the language of the window where Help is translated into it. Until help has come, the pane says **Loading help...**. If it cannot be had, the pane says why and offers **Try again**, and the rest of the window works on.

@@ -7,6 +7,9 @@ use egui::Color32;
 
 use crate::{read, web_sources};
 
+/// Where the card of a stopped program sends a person to report the fault: a new issue of the project's repository.
+const REPORT_ADDRESS: &str = "https://github.com/intergrado/diacraft/issues/new";
+
 /// Names of other apps and of the suite's other products, lowercase: none may arrive in a file copied from a
 /// sibling (an app id, a link, an icon name, a title).
 const OTHER_NAMES: [&str; 5] = ["artcraft", "storyteller", "discord", "vectorcraft", "getartcraft"];
@@ -23,6 +26,58 @@ fn the_page_has_the_two_elements_the_program_looks_for() {
     // The stylesheet names them too.
     let css = read("page.css");
     assert!(css.contains(&format!("#{CANVAS_ID} {{")) && css.contains(&format!("#{LOADING_ID} {{")));
+}
+
+/// The tag that has the id `id`, from its `<` to its `>`.
+fn tag(html: &str, id: &str) -> String {
+    let at = html.find(&format!("id=\"{id}\"")).unwrap_or_else(|| panic!("no element #{id}"));
+    let open = html[..at].rfind('<').unwrap();
+    let close = at + html[at..].find('>').unwrap();
+    html[open..=close].to_owned()
+}
+
+/// The card that says the program stopped is in the page, hidden until `loader.js` shows it, an alert dialog that its heading names, with Reload and the link that reports the fault.
+#[test]
+fn the_page_holds_the_card_of_a_stopped_program_hidden() {
+    let html = read("index.html");
+    let card = tag(&html, "diacraft_stopped");
+    for needed in ["role=\"alertdialog\"", "aria-labelledby=\"diacraft_stopped_heading\"", " hidden>"] {
+        assert!(card.contains(needed), "{card}");
+    }
+    assert!(html.contains("<h1 id=\"diacraft_stopped_heading\">DiaCraft stopped working</h1>"));
+    assert!(html.contains("A fault in the program stopped it. Changes you had not saved are lost."));
+    assert!(html.contains("<p id=\"diacraft_said\" hidden>What it said:</p>"));
+    assert!(html.contains("<pre id=\"diacraft_said_line\" hidden></pre>"));
+    // Two buttons to a person: Reload, and the link to a new issue, which opens in a tab of its own and tells that page nothing of this one.
+    assert!(html.contains("<button id=\"diacraft_reload\" type=\"button\">Reload</button>"));
+    let link = format!("<a id=\"diacraft_report\" href=\"{REPORT_ADDRESS}\" target=\"_blank\" rel=\"noopener noreferrer\">Report the fault</a>");
+    assert!(html.contains(&link), "no `{link}`");
+    assert_eq!((html.matches("<button").count(), html.matches("<a ").count()), (2, 1), "Try again, Reload and the one link");
+    // Over the canvas and outside the element the loader makes inert, so that the card's own buttons work.
+    let main_end = html.find("</main>").unwrap();
+    assert!(html.find("id=\"diacraft_stopped\"").unwrap() > main_end, "the card is outside <main>");
+}
+
+/// The card is drawn in the page's own stylesheet, in both looks, and the canvas behind it is dimmed and takes no pointer.
+#[test]
+fn the_card_of_a_stopped_program_is_styled_in_both_looks() {
+    let css = read("page.css");
+    for needle in [
+        "#diacraft_stopped {",
+        "#diacraft_stopped[hidden] { display: none; }",
+        "#diacraft_stopped_card {",
+        "#diacraft_said_line {",
+        "#diacraft_reload, #diacraft_report {",
+        ":focus-visible",
+        "user-select: text;",
+        "#diacraft_canvas[inert] {",
+    ] {
+        assert!(css.contains(needle), "page.css has no `{needle}`");
+    }
+    let light = css.split("@media (prefers-color-scheme: light)").nth(1).expect("a light look");
+    for needle in ["#diacraft_stopped_card", "#diacraft_said_line", "#diacraft_reload, #diacraft_report"] {
+        assert!(light.contains(needle), "the light look has no `{needle}`");
+    }
 }
 
 /// A finger on the canvas is the program's: the page neither scrolls, zooms nor goes back with it.
@@ -70,6 +125,10 @@ fn the_page_holds_nothing_inline_for_the_content_security_policy_of_the_website(
 #[test]
 fn the_page_loads_nothing_from_elsewhere_and_holds_no_script() {
     let html = read("index.html").to_lowercase();
+    // The one address of another site is the project's new-issue page, which the card of a stopped program links: the browser goes there only when a person asks it to.
+    let report = format!("href=\"{REPORT_ADDRESS}\"");
+    assert_eq!(html.matches(&report).count(), 1);
+    let html = html.replacen(&report, "", 1);
     for banned in ["://", "<script", "javascript:", "@import", "@font-face", "src=", "href=\"//", " onload=", " onerror="] {
         assert!(!html.contains(banned), "index.html contains `{banned}`");
     }

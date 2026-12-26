@@ -15,6 +15,7 @@ use egui::Context;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
+use crate::features::data::file_reads::Held;
 use crate::host::file_host::Memory;
 use crate::stencils::stencils::{Textures, paint, save_png};
 use crate::support::{Rest, Window, click, fast_window, fast_window_with, press, run_command};
@@ -85,9 +86,13 @@ impl FileHost for Hosted {
 
 /// A browser's window with Options, Language open on a language that has no dictionary.
 fn window(host: &Arc<Hosted>) -> Window {
+    window_with(host, |app| app)
+}
+
+fn window_with(host: &Arc<Hosted>, build: impl FnOnce(DiacraftApp) -> DiacraftApp) -> Window {
     let mut session = diacraft_testkit::fixtures::landscape_session();
     session.add_dictionaries_for_the_visit(true);
-    let app = DiacraftApp::new(session, None).with_inline_pictures(bundled_drawer()).with_file_host(host.clone());
+    let app = build(DiacraftApp::new(session, None).with_inline_pictures(bundled_drawer()).with_file_host(host.clone()));
     let mut w = fast_window(app, [1280.0, 900.0]);
     w.rest();
     run_command(&mut w, "language.editing", json!({"languages": ["fy-NL"]}));
@@ -212,4 +217,26 @@ fn a_look_at_the_options_page_after_adding_a_dictionary() {
     click(&mut w, at);
     w.rest();
     save_png(&dir.join("status-bar-after.png"), paint(&w, &textures));
+}
+
+/// The page has no thread to give: it says what it is doing in a frame before the one that reads.
+#[test]
+fn the_page_says_it_is_adding_the_dictionary_before_it_reads_it() {
+    let _memory = Memory::on();
+    let host = Arc::new(Hosted::default());
+    let held = Held::free();
+    let reader = held.clone();
+    let mut w = window_with(&host, move |app| app.with_data_reader(move |work| reader.read(work)));
+    host.will_pick("fy_NL.aff", AFF);
+    add_button(&mut w);
+    host.will_pick("fy_NL.dic", DIC);
+    press(&mut w, "options.editing.dictionary");
+    assert_eq!(notice(&w), "Adding the dictionary...");
+    assert!(held.begun().is_empty(), "the status bar is drawn before the page is held");
+    assert_eq!(host.released(), 0, "the files are kept until they are read");
+    w.rest();
+    assert_eq!(held.begun(), ["language.add_dictionary"]);
+    assert!(notice(&w).ends_with("It is kept until this page is closed."), "{}", notice(&w));
+    assert_eq!(host.released(), 2);
+    assert!(!host.holds_any());
 }

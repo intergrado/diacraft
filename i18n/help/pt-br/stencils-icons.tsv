@@ -1,0 +1,30 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `stencils-icons`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Icon stencils	Estênceis de ícones
+summary	Ready-made icons for any drawing: holidays, landscapes, body parts, bugs, puzzles and games, process signs and accessibility symbols that you can recolor.	Ícones prontos para qualquer desenho: festas, paisagens, partes do corpo, insetos, quebra-cabeças e jogos, sinais de processo e símbolos de acessibilidade que você pode recolorir.
+keywords	icon, icons, clip art, clipart, pictogram, picture, holiday, party, halloween, landscape, mountain, body, heart, bug, insect, game, puzzle, chess, dice, process, idea, accessibility, wheelchair	ícone, ícones, clip art, clipart, pictograma, imagem, feriado, festa, halloween, paisagem, montanha, corpo, coração, inseto, jogo, quebra-cabeça, xadrez, dado, processo, ideia, acessibilidade, cadeira de rodas
+description	Every icon in DiaCraft's Icon stencils, ready to put into any drawing: a picture of each stencil and the names of all of its shapes in words.	Todas as formas dos estênceis de ícones do DiaCraft, prontos para qualquer desenho: uma imagem de cada estêncil e os nomes de todas as formas dele, em texto.
+para	Put a small picture into a diagram, a poster or a page of notes. Start with [Process](stencil:icons-process) for signs of work and change. These stencils fit any drawing and belong to no template: open one beside the stencils you use. [Add icons to a drawing](topic:icons) explains how to change an icon and where to find more of them.	Ponha uma pequena imagem em um diagrama, um cartaz ou uma página de notas. Comece com [Process](stencil:icons-process) para sinais de trabalho e de mudança. Estes estênceis servem para qualquer desenho e não pertencem a nenhum modelo: abra um deles ao lado dos estênceis que você usa. [Adicionar ícones a um desenho](topic:icons) explica como mudar um ícone e onde encontrar outros.
+heading	Accessibility	Accessibility
+para	11 shapes. [Open this stencil](stencil:icons-accessibility)	11 formas. [Abrir este estêncil](stencil:icons-accessibility)
+alt	Shapes of Accessibility	Formas do estêncil Accessibility
+heading	Body Parts	Body Parts
+para	18 shapes. [Open this stencil](stencil:icons-body-parts)	18 formas. [Abrir este estêncil](stencil:icons-body-parts)
+alt	Shapes of Body Parts	Formas do estêncil Body Parts
+heading	Bugs	Bugs
+para	14 shapes. [Open this stencil](stencil:icons-bugs)	14 formas. [Abrir este estêncil](stencil:icons-bugs)
+alt	Shapes of Bugs	Formas do estêncil Bugs
+heading	Holidays	Holidays
+para	54 shapes. [Open this stencil](stencil:icons-holidays)	54 formas. [Abrir este estêncil](stencil:icons-holidays)
+alt	Shapes of Holidays	Formas do estêncil Holidays
+heading	Landscape	Landscape
+para	24 shapes. [Open this stencil](stencil:icons-landscape)	24 formas. [Abrir este estêncil](stencil:icons-landscape)
+alt	Shapes of Landscape	Formas do estêncil Landscape
+heading	Process	Process
+para	19 shapes. [Open this stencil](stencil:icons-process)	19 formas. [Abrir este estêncil](stencil:icons-process)
+alt	Shapes of Process	Formas do estêncil Process
+heading	Puzzles and Games	Puzzles and Games
+para	20 shapes. [Open this stencil](stencil:icons-games)	20 formas. [Abrir este estêncil](stencil:icons-games)
+alt	Shapes of Puzzles and Games	Formas do estêncil Puzzles and Games

@@ -8,12 +8,6 @@
 //! but the nesting of subgraphs, which has a limit, and each byte is looked at a bounded number of times.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss,
-    reason = "colour channels are clamped and colour sectors are whole"
-)]
 
 pub mod look;
 pub mod notes;

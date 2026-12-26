@@ -6,6 +6,12 @@
   <title>Show rulers, guides, page breaks and panes · DiaCraft</title>
   <meta name="description" content="Show or hide the rulers, the grid, the guides and the page breaks, drag guides out of a ruler, and open the Shapes window and the panes from the View tab." />
   <link rel="canonical" href="https://diacraft.dev/help/show-and-hide" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/show-and-hide" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/show-and-hide" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/show-and-hide" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/show-and-hide" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/show-and-hide" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/show-and-hide" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Show rulers, guides, page breaks and panes · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Show rulers, guides, page breaks and panes · DiaCraft" />
   <meta name="twitter:description" content="Show or hide the rulers, the grid, the guides and the page breaks, drag guides out of a ruler, and open the Shapes window and the panes from the View tab." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -84,18 +95,21 @@
         <section id="guides">
           <h2>Place a guide</h2>
           <p>A guide is a line across the drawing area that shapes snap and glue to, so that you can line them up.</p>
-          <p>A side or the middle of a shape lands on it, and so does a connection point that the shape has of its own. Bring the point near the guide and the shape lands with the point on it, and goes with the guide when you move it.</p>
+          <p>A side or the middle of a shape lands on it and is glued to it, so the shape goes with the guide when you move it. A connection point of the shape lands on the guide too, and does not glue the shape: move the guide, and the shape stays.</p>
+          <p>A shape that you drag goes to a guide in reach before it goes to another shape.</p>
           <p>A side or a middle wins when it is as near as a point.</p>
           <ol>
             <li>Point at the top ruler for a horizontal guide, or the left ruler for a vertical one.</li>
             <li>Drag onto the page and let go where the guide should be.</li>
           </ol>
+          <p>A drag from a ruler with Ctrl held, or Command on a Mac, makes no guide: it moves the ruler's zero.</p>
           <p>The new guide is selected. Drag a guide to move it: the shapes glued to it move with it. Select a guide and press Delete (⌦ on a Mac) to remove it. Each of these is one step.</p>
+          <p>A selected guide also moves with the arrow keys, as a shape does: one tick of the ruler, or one screen point with Shift. An upright guide moves left and right, a level one up and down, and a guide point both ways. With shapes selected too, the arrow keys move the shapes and the guides stay.</p>
           <p>A shape glued to a removed guide stays where it is, no longer held, and one Undo brings the guide and the hold back. Dragging a guide out with the Guides box off shows the guides again.</p>
         </section>
         <section id="guide-points">
           <h2>Place a guide point</h2>
-          <p>A guide point is a small cross that shapes snap to in both directions at once. Bring the centre, a corner or the middle of a side of a shape near it, and the shape lands on it. A shape that lands on a guide point is glued to it and moves with it.</p>
+          <p>A guide point is a small cross that shapes snap to in both directions at once. Bring the center, a corner or the middle of a side of a shape near it, and the shape lands on it. A shape that lands on a guide point is glued to it and moves with it.</p>
           <ol>
             <li>Point at the corner where the two rulers meet.</li>
             <li>Drag onto the page. Two crossed lines follow the pointer.</li>
@@ -122,7 +136,7 @@
             <li>Pan &amp; Zoom: the whole page, with a frame round the part in view. See Zoom and move around the page.</li>
             <li>Size &amp; Position: the place, size and angle of the shapes selected, which you can type.</li>
           </ul>
-          <p>The panes open at the right of the drawing area. See The DiaCraft window for how they stack and share a space. <strong>Navigation</strong> is greyed, and its tip says "Not available yet".</p>
+          <p>The panes open at the right of the drawing area. See The DiaCraft window for how they stack and share a space. <strong>Navigation</strong> is grayed, and its tip says "Not available yet".</p>
         </section>
       </article>
       <aside class="rail">
@@ -154,7 +168,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -162,6 +176,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/show-and-hide.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/show-and-hide.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/show-and-hide.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/show-and-hide.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/show-and-hide.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

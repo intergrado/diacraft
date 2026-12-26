@@ -4,11 +4,15 @@
 mod detail;
 mod gallery;
 mod new_tab;
+mod variant_picture;
+mod words;
 
 pub(crate) use new_tab::NewTab;
+pub(crate) use words::language_code;
 
 use detail::{DetailChoice, create_from_detail, detail_body};
 use gallery::{new_detail, new_headings, new_samples};
+use variant_picture::variant_picture;
 
 use std::sync::Arc;
 
@@ -20,19 +24,21 @@ use crate::app::DiacraftApp;
 use crate::backstage::template_art;
 use crate::backstage::template_previews;
 use crate::help::ScreenTips as _;
+use crate::host::asset_host::Source;
 use crate::window::icons::{self, Base, Icon};
 use crate::window::theme::{self, Tokens, folio, size};
 use crate::window::widgets::{self, paint_button_bg, text_width, tip};
 
 use diacraft_engine::formatting::Rgb;
 use diacraft_engine::stencil::Units;
+use diacraft_i18n::{Lang, current, n_, tc, text, tl};
 
 /// The most templates the page lists: the list is the engine's, and a gallery of thousands is not one a person scrolls.
 const MAX_TEMPLATES: usize = 256;
 
 /// The words in the search box before anything is typed (they are also its name), and the name of the magnifier button after it.
-const SEARCH_WORDS: &str = "Search templates";
-const SEARCH_START: &str = "Start searching";
+const SEARCH_WORDS: &str = n_!("Search templates");
+const SEARCH_START: &str = n_!("Start searching");
 /// The widest the search box grows, the narrowest it shrinks to, and the side of the magnifier button, in points.
 const SEARCH_W: f32 = 330.0;
 const SEARCH_MIN_W: f32 = 80.0;
@@ -91,11 +97,10 @@ pub(crate) struct NewPageState {
     pub tab: NewTab,
     pub(crate) wizard: Option<crate::backstage::startup_wizard::Setup>,
     pub(crate) wizard_worker: std::sync::Weak<()>,
-    pub(crate) initial_blank: Option<u64>,
     pub(crate) employee_picker: Option<crate::FilePicker>,
     pub(crate) query: String,
-    /// The last search: its words and the ids of the templates they found, so that a frame searches again only when the words change.
-    found: Option<(String, Vec<&'static str>)>,
+    /// The last search: its words, the window's language and the ids of the templates they found, so that a frame searches again only when the words or the language change.
+    found: Option<(String, Lang, Vec<&'static str>)>,
     /// The magnifier was pressed with words in the box: the next frame puts the keyboard on the first result.
     first_result: bool,
     category: Option<String>,
@@ -132,11 +137,12 @@ impl NewPageState {
 
     /// The ids of the templates the words of the box find, in the catalogue's order: searched again only when the words have changed since the last frame.
     fn found(&mut self) -> &[&'static str] {
-        if self.found.as_ref().is_none_or(|(words, _)| *words != self.query) {
-            let ids = diacraft_engine::template::search(&self.query).unwrap_or_default().iter().map(|t| t.id).collect();
-            self.found = Some((self.query.clone(), ids));
+        let language = current();
+        if self.found.as_ref().is_none_or(|(query, in_language, _)| *query != self.query || *in_language != language) {
+            let ids = diacraft_engine::template::search_in(&self.query, language).unwrap_or_default().iter().map(|t| t.id).collect();
+            self.found = Some((self.query.clone(), language, ids));
         }
-        self.found.as_ref().map(|(_, ids)| ids.as_slice()).unwrap_or_default()
+        self.found.as_ref().map(|(_, _, ids)| ids.as_slice()).unwrap_or_default()
     }
 
     /// Keeps the units of a drawing made from a template, `answer` being `file.new`'s, for the details opened after it. A blank drawing with no template, a sample and a template
@@ -162,7 +168,7 @@ impl DiacraftApp {
         let cards = match list {
             Ok(list) => cards_from(&list, themes.as_ref()),
             Err(e) => {
-                self.set_notice(&e.to_string());
+                self.say_failure(&e);
                 Vec::new()
             }
         };
@@ -173,7 +179,7 @@ impl DiacraftApp {
 
     /// The New page: its headings and the tiles of the one chosen.
     pub(crate) fn new_page(&mut self, ui: &mut Ui, t: &Tokens, body: Rect) {
-        ui.painter().text(body.left_top(), Align2::LEFT_TOP, "New", theme::font(26.0), t.text);
+        ui.painter().text(body.left_top(), Align2::LEFT_TOP, tc!("command", "New"), theme::font(26.0), t.text);
         let y = new_headings(self, ui, t, body);
         let area = Rect::from_min_max(pos2(body.left(), y + 42.0), body.max);
         let tab = self.ui.new_page.tab;
@@ -205,13 +211,14 @@ impl DiacraftApp {
                         }
                     }
                     let selected = &mut self.ui.new_page.category;
-                    let combo =
-                        egui::ComboBox::from_label("Category").selected_text(selected.as_deref().unwrap_or("All templates")).show_ui(ui, |ui| {
-                            ui.selectable_value(selected, None, "All templates");
-                            for category in categories {
-                                ui.selectable_value(selected, Some(category.to_owned()), category);
-                            }
-                        });
+                    let all = tl!("All templates");
+                    let shown = selected.as_deref().map(words::category).unwrap_or(all);
+                    let combo = egui::ComboBox::from_label(tl!("Category")).selected_text(shown.to_owned()).show_ui(ui, |ui| {
+                        ui.selectable_value(selected, None, all);
+                        for category in categories {
+                            ui.selectable_value(selected, Some(category.to_owned()), words::category(category));
+                        }
+                    });
                     ui.add_space(GAP);
                     let filtered = cards.iter().filter(|c| selected.as_deref().is_none_or(|category| category == c.category)).collect();
                     self.note("backstage.template.category", combo.response.rect, true);
@@ -236,16 +243,16 @@ impl DiacraftApp {
                 let search = ui.add(
                     egui::TextEdit::singleline(&mut self.ui.new_page.query)
                         .id(search_id)
-                        .hint_text(SEARCH_WORDS)
+                        .hint_text(text(SEARCH_WORDS))
                         .char_limit(diacraft_engine::template::MAX_SEARCH_CHARS)
                         .desired_width(width),
                 );
-                search.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, SEARCH_WORDS));
+                search.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, text(SEARCH_WORDS)));
                 let button = ui.allocate_response(vec2(SEARCH_BUTTON, search.rect.height()), Sense::click());
                 (search, button)
             })
             .inner;
-        widgets::name_button(&button, true, SEARCH_START);
+        widgets::name_button(&button, true, text(SEARCH_START));
         paint_button_bg(ui, button.rect, &button, true, false, t, 4);
         // The title bar's magnifier: a 28-point square less 6 points each side, centred in the button, which is only as tall as the box.
         let icon = Rect::from_center_size(button.rect.center(), vec2(SEARCH_BUTTON - 12.0, SEARCH_BUTTON - 12.0));
@@ -254,7 +261,7 @@ impl DiacraftApp {
         self.note("backstage.template.search_button", button.rect, true);
         self.keytips_row("backstage.template.search", search.id, true);
         self.keytips_row("backstage.template.search_button", button.id, true);
-        if button.menu_tip(tip(SEARCH_START, true)).clicked() {
+        if button.menu_tip(tip(text(SEARCH_START), true)).clicked() {
             if self.ui.new_page.query.trim().is_empty() {
                 ui.memory_mut(|memory| memory.request_focus(search_id));
             } else {
@@ -274,7 +281,7 @@ impl DiacraftApp {
         let results: Vec<_> = cards.iter().filter(|card| found.contains(&card.id.as_str())).collect();
         egui::ScrollArea::vertical().id_salt("new_search_scroll").auto_shrink([false, false]).show(ui, |ui| {
             if results.is_empty() {
-                let label = ui.label("No templates match");
+                let label = ui.label(tl!("No templates match"));
                 self.note("backstage.template.no_matches", label.rect, false);
             } else {
                 self.template_tiles(ui, t, results, focus_first);
@@ -299,15 +306,18 @@ impl DiacraftApp {
             Rect::from_min_size(grid.min + vec2((n % columns) as f32 * (TILE_W + GAP), (n / columns) as f32 * (TILE_H + GAP)), vec2(TILE_W, TILE_H))
         };
         let enabled = self.command_enabled("file.new").is_ok();
+        let pictures = self.asset_source();
         for (n, card) in cards.into_iter().enumerate() {
             let key = if card.id == "blank_drawing" { "blank".to_owned() } else { format!("template.{}", card.id) };
             if n == 0 && focus_first && enabled {
                 let id = ui.scope_id().with(("new_tile", &key));
                 ui.memory_mut(|memory| memory.request_focus(id));
             }
-            let words = if card.description.is_empty() { card.name.clone() } else { format!("{}: {}", card.name, card.description) };
-            let picture = |painter: &Painter, pic: Rect, _: &Tokens| paint_preview(painter, pic, card);
-            if self.tile(ui, t, Tile { r: cell(n), key: &key, title: &card.name, category: Some(&card.category), hover: &words, enabled, picture }) {
+            let (name, about) = (words::name(card), words::description(card));
+            let hover = if about.is_empty() { name.to_owned() } else { format!("{name}: {about}") };
+            let picture = |painter: &Painter, pic: Rect, _: &Tokens| paint_preview(painter, pic, card, &pictures);
+            let tile = Tile { r: cell(n), key: &key, title: name, category: Some(words::category(&card.category)), hover: &hover, enabled, picture };
+            if self.tile(ui, t, tile) {
                 self.ui.new_page.detail = Some(card.id.clone());
                 self.ui.new_page.units = None;
                 self.ui.new_page.variant = None;
@@ -378,7 +388,7 @@ impl DiacraftApp {
         let made = self.ui.new_page.made_units.filter(|made| card.starts.iter().any(|v| v.units == *made));
         let selected = self.ui.new_page.units.or(made).unwrap_or(card.units);
         let marked = self.ui.new_page.variant.as_deref().and_then(|id| card.choices.iter().position(|(c, _)| c == id)).unwrap_or(0);
-        let title = card.choices.get(marked).map_or_else(|| card.name.clone(), |(_, name)| name.clone());
+        let title = card.choices.get(marked).map_or_else(|| words::name(card), |(_, name)| words::variant(card, name)).to_owned();
         let mut preview = card.clone();
         if let Some(start) = card.starts.iter().find(|v| v.units == selected) {
             preview.page = start.page;
@@ -391,11 +401,12 @@ impl DiacraftApp {
 
     /// The variants of a template at `at`, `width` points wide: a row of tiles that wraps, each a small picture over its name. The one marked wears the accent; the one the
     /// pointer is on is highlighted only while it is there. A press marks it. → where the last row ends.
-    fn variant_tiles(&mut self, ui: &mut Ui, t: &Tokens, at: Pos2, width: f32, choices: &[(String, String)], marked: &mut usize) -> f32 {
+    fn variant_tiles(&mut self, ui: &mut Ui, t: &Tokens, at: Pos2, width: f32, card: &Card, marked: &mut usize) -> f32 {
         let tile = vec2(VARIANT_W.min(width), VARIANT_H);
         let columns = (((width + VARIANT_GAP) / (tile.x + VARIANT_GAP)).floor() as usize).max(1);
         let mut bottom = at.y;
-        for (n, (id, name)) in choices.iter().enumerate() {
+        for (n, (id, english)) in card.choices.iter().enumerate() {
+            let name = words::variant(card, english);
             let step = vec2((n % columns) as f32 * (tile.x + VARIANT_GAP), (n / columns) as f32 * (tile.y + VARIANT_GAP));
             let r = Rect::from_min_size(at + step, tile);
             let resp = ui.interact(r, ui.scope_id().with(("new_variant", id)), Sense::click());
@@ -414,7 +425,7 @@ impl DiacraftApp {
             ui.painter().rect(r, CornerRadius::same(6), fill, border, StrokeKind::Inside);
             let picture = Rect::from_min_size(r.min + vec2(10.0, 8.0), vec2((r.width() - 20.0).max(1.0), 52.0));
             variant_picture(ui.painter(), picture, id, t);
-            let mut job = LayoutJob::simple(name.clone(), theme::font(size::LABEL), t.text, (r.width() - 8.0).max(1.0));
+            let mut job = LayoutJob::simple(name.to_owned(), theme::font(size::LABEL), t.text, (r.width() - 8.0).max(1.0));
             job.halign = egui::Align::Center;
             let words = ui.fonts_mut(|fonts| fonts.layout_job(job));
             ui.painter().galley(pos2(r.center().x, picture.bottom() + 6.0), words, t.text);
@@ -502,67 +513,24 @@ fn fitted(ui: &Ui, text: &str, font: &egui::FontId, max: f32) -> String {
     "\u{2026}".to_owned()
 }
 
-/// The picture of a variant of the cross-functional flowchart: its lanes, each with its title strip, and a few steps joined across them.
-fn variant_picture(painter: &Painter, area: Rect, id: &str, t: &Tokens) {
-    let ink = Stroke::new(1.0, t.text_dim);
-    let vertical = id == "vertical";
-    let lanes: u8 = if vertical { 4 } else { 3 };
-    painter.rect(area, CornerRadius::ZERO, t.backstage_tile, ink, StrokeKind::Inside);
-    for i in 0..lanes {
-        let (from, to) = (f32::from(i) / f32::from(lanes), f32::from(i + 1) / f32::from(lanes));
-        let lane = if vertical {
-            Rect::from_min_max(pos2(area.left() + from * area.width(), area.top()), pos2(area.left() + to * area.width(), area.bottom()))
-        } else {
-            Rect::from_min_max(pos2(area.left(), area.top() + from * area.height()), pos2(area.right(), area.top() + to * area.height()))
-        };
-        painter.rect_stroke(lane, CornerRadius::ZERO, ink, StrokeKind::Inside);
-        let strip = if vertical { vec2(lane.width(), 6.0) } else { vec2(8.0, lane.height()) };
-        painter.rect_filled(Rect::from_min_size(lane.min, strip), CornerRadius::ZERO, t.accent);
-    }
-    // Each step as shares of the picture: its left, its top, its width and its height.
-    let steps: &[[f32; 4]] = match id {
-        "vertical" => &[[0.04, 0.2, 0.17, 0.16], [0.29, 0.42, 0.17, 0.16], [0.54, 0.62, 0.17, 0.16], [0.79, 0.8, 0.17, 0.16]],
-        "shared_process" => &[[0.18, 0.08, 0.17, 0.18], [0.44, 0.1, 0.17, 0.48], [0.72, 0.74, 0.17, 0.18]],
-        "horizontal" => &[[0.18, 0.08, 0.17, 0.18], [0.44, 0.41, 0.17, 0.18], [0.72, 0.74, 0.17, 0.18]],
-        _ => &[[0.26, 0.08, 0.17, 0.18], [0.64, 0.41, 0.17, 0.18]],
-    };
-    let at = |s: &[f32; 4]| {
-        let min = pos2(area.left() + s[0] * area.width(), area.top() + s[1] * area.height());
-        Rect::from_min_size(min, vec2(s[2] * area.width(), s[3] * area.height()))
-    };
-    for pair in steps.windows(2) {
-        if let [a, b] = pair {
-            painter.line_segment([at(a).center(), at(b).center()], ink);
-        }
-    }
-    for step in steps {
-        painter.rect(at(step), CornerRadius::same(1), t.accent_soft, Stroke::new(1.0, t.accent), StrokeKind::Inside);
-    }
-    // The template's own drawing has its separators.
-    if !matches!(id, "horizontal" | "shared_process" | "vertical") {
-        let x = area.center().x;
-        painter.line_segment([pos2(x, area.top()), pos2(x, area.bottom())], ink);
-    }
-}
-
 /// A length in inches as words: whole when it is, else to two places with no trailing zero.
 fn number_words(v: f64) -> String {
     if (v - v.round()).abs() < 1.0e-9 { format!("{}", v.round() as i64) } else { format!("{}", (v * 100.0).round() / 100.0) }
 }
 
 /// A template's picture, fitted into `area`: the Quayside Folio frame with, in its window, the template's own picture (a diagram of its kind made of its own
-/// masters, drawn with no words when it was built: [`template_previews`]), or, for a template with none, the diagram the frame's design
-/// gives it, or the plain picture of its category.
-fn paint_preview(painter: &Painter, area: Rect, card: &Card) {
+/// masters, drawn with no words when it was built: [`template_previews`]), or, for a template with none or whose picture is not here (yet), the diagram the frame's
+/// design gives it, or the plain picture of its category. `pictures` is where the window gets the file of the pictures from.
+fn paint_preview(painter: &Painter, area: Rect, card: &Card, pictures: &Source) {
     if card.id == "blank_drawing" {
         let page = Rect::from_center_size(area.center(), vec2(area.height() * 0.52, area.height() * 0.76));
         painter.rect(page, CornerRadius::ZERO, folio::PAPER, Stroke::new(1.0, folio::INK), StrokeKind::Inside);
         return;
     }
-    if template_previews::png(&card.id).is_some() {
+    if template_previews::ready(painter.ctx(), pictures, &card.id) {
         let Some((window, ink)) = template_art::paint_empty(painter, area) else { return };
         // A picture that does not read leaves the plain picture in its place.
-        if !template_previews::paint(painter, window, &card.id) {
+        if !template_previews::paint(painter, window, pictures, &card.id) {
             plain(painter, window, card, ink);
         }
         return;

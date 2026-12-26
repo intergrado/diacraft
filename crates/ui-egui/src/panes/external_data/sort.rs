@@ -2,12 +2,14 @@
 //! `window.externalDataArrange` chooses it, as the row menu's Arrange by will.
 //!
 //! **How values compare** (ours: what the reference does is not read): by the column's type, so that numbers, dates, durations and amounts of money compare as numbers and
-//! false comes before true, and texts without regard to case. A value that is no value of its column's type comes after those that are, as a text. A blank cell comes last
-//! whichever way the rows run, and rows with equal values keep the order of the data set.
+//! false comes before true. Texts compare with accents and letter case taken away first, by the folding of Help's search, and by the whole text after that, so that the order
+//! is always the same. A value that is no value of its column's type comes after those that are, as a text. A blank cell comes last whichever way the rows run, and rows with
+//! equal values keep the order of the data set.
 
 use std::cmp::Ordering;
 
 use diacraft_engine::doc::data_sets::{Column, DataSet, Sort};
+use diacraft_help::fold::{Casing, fold};
 use serde_json::json;
 
 use crate::app::DiacraftApp;
@@ -16,8 +18,8 @@ use crate::app::DiacraftApp;
 #[derive(Debug, PartialEq)]
 enum Key {
     Number(f64),
-    /// The value in lower case: a text, or a value that is no value of the column's type.
-    Text(String),
+    /// A text, or a value that is no value of the column's type: folded ([`fold`]), and then as it is.
+    Text(String, String),
     Blank,
 }
 
@@ -28,6 +30,7 @@ impl DiacraftApp {
     pub(crate) fn external_data_arrange(&mut self, set: Option<u32>, column: Option<&str>) -> diacraft_engine::Result<()> {
         const ID: &str = "window.externalDataArrange";
         let Some(set) = set.or_else(|| self.external_data_front()) else {
+            // i18n: A data set is a table of data that shapes are linked to.
             return Err(diacraft_engine::EngineError::Disabled { cmd: ID.to_owned(), reason: "the drawing holds no data set".to_owned() });
         };
         let ascending = column.is_some_and(|column| {
@@ -45,7 +48,7 @@ fn key_of(column: &Column, value: Option<&str>) -> Key {
     match diacraft_engine::data_cell_number(column, Some(text)) {
         // -0 is 0: the two are equal, and equal rows keep their order.
         Some(number) => Key::Number(number + 0.0),
-        None => Key::Text(text.to_lowercase()),
+        None => Key::Text(fold(text, Casing::Standard), text.to_owned()),
     }
 }
 
@@ -56,9 +59,9 @@ fn compare(a: &Key, b: &Key, ascending: bool) -> Ordering {
         (Key::Blank, _) => return Ordering::Greater,
         (_, Key::Blank) => return Ordering::Less,
         (Key::Number(a), Key::Number(b)) => a.total_cmp(b),
-        (Key::Number(_), Key::Text(_)) => Ordering::Less,
-        (Key::Text(_), Key::Number(_)) => Ordering::Greater,
-        (Key::Text(a), Key::Text(b)) => a.cmp(b),
+        (Key::Number(_), Key::Text(..)) => Ordering::Less,
+        (Key::Text(..), Key::Number(_)) => Ordering::Greater,
+        (Key::Text(a, whole_a), Key::Text(b, whole_b)) => a.cmp(b).then_with(|| whole_a.cmp(whole_b)),
     };
     if ascending { order } else { order.reverse() }
 }

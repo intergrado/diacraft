@@ -3,6 +3,10 @@
 use std::collections::BTreeSet;
 use std::process::Command;
 
+use diacraft_help::fold::Casing;
+use diacraft_help::index::{IndexTopic, TopicIndex};
+use diacraft_help::tables::Sections;
+use diacraft_help::{Block, Topic, parse};
 use xtask::pages::help::check::{Known, SiteInfo, check, read_tree};
 use xtask::release::brands::DENY;
 
@@ -21,6 +25,8 @@ fn known() -> Known {
         dialogs: None,
         panes: None,
         backstage: None,
+        stencils: set(&["valves-1"]),
+        names: BTreeSet::from(["Field and Fibre Crops".to_owned()]),
     }
 }
 
@@ -29,12 +35,12 @@ fn site() -> SiteInfo {
 }
 
 /// A topic file: its header (not published) and body.
-fn topic(id: &str, extra: &str, body: &str) -> String {
+pub(crate) fn topic(id: &str, extra: &str, body: &str) -> String {
     format!("---\nid: {id}\ntitle: Title of {id}\nsummary: About {id}.\nkeywords: {id}\nsite: no\n{extra}---\n{body}")
 }
 
 /// A tree that passes: a home that is unlisted, two topics in sections, and empty tables.
-fn clean() -> TempDir {
+pub(crate) fn clean() -> TempDir {
     let dir = TempDir::new("help");
     dir.write("help/topics/start/home.md", &topic("home", "unlisted: yes\n", "Welcome. See [A](topic:alpha).\n"));
     dir.write("help/topics/start/alpha.md", &topic("alpha", "", "## First {#first}\n\nText with [Beta](ctl:Beta) and [fit](cmd:view.fit) and [Undo](key:Cmd+Z).\n\n## Second\n\nBack to [first](#first) and [home](topic:home).\n"));
@@ -53,17 +59,49 @@ fn clean() -> TempDir {
     dir
 }
 
-fn problems(dir: &TempDir) -> Vec<String> {
+pub(crate) fn problems(dir: &TempDir) -> Vec<String> {
     check(&read_tree(dir.path()).unwrap(), &known(), &site())
 }
 
-fn has(found: &[String], needles: &[&str]) -> bool {
+pub(crate) fn has(found: &[String], needles: &[&str]) -> bool {
     found.iter().any(|f| needles.iter().all(|n| f.contains(n)))
 }
 
 #[test]
 fn a_clean_tree_passes() {
     assert_eq!(problems(&clean()), Vec::<String>::new());
+}
+
+#[test]
+fn a_link_to_a_stencil_that_is_not_there_is_refused_with_its_file_and_line() {
+    let dir = clean();
+    dir.write("help/topics/start/beta.md", &topic("beta", "", "fine\n\nOpen [x](stencil:nope).\n"));
+    let found = problems(&dir);
+    assert!(has(&found, &["help/topics/start/beta.md:10:", "`stencil:nope` is no built-in stencil a person can open"]), "{found:?}");
+}
+
+#[test]
+fn a_link_to_a_stencil_that_a_person_can_open_passes() {
+    let dir = clean();
+    dir.write("help/topics/start/beta.md", &topic("beta", "", "Open [Valves 1](stencil:valves-1).\n"));
+    assert_eq!(problems(&dir), Vec::<String>::new());
+}
+
+#[test]
+fn the_shapes_of_a_stencil_that_is_not_there_are_refused_with_their_file_and_line() {
+    let dir = clean();
+    dir.write("help/topics/start/beta.md", &topic("beta", "", "fine\n\n![Shapes](stencil:nope)\n"));
+    let found = problems(&dir);
+    assert!(has(&found, &["help/topics/start/beta.md:10:", "`stencil:nope` is no built-in stencil a person can open"]), "{found:?}");
+    dir.write("help/topics/start/beta.md", &topic("beta", "", "![Shapes of Valves 1](stencil:valves-1)\n"));
+    assert_eq!(problems(&dir), Vec::<String>::new());
+}
+
+#[test]
+fn the_scan_takes_the_stencils_of_the_index_that_show_a_shape() {
+    let stencils = Known::scan(&root()).unwrap().stencils.unwrap();
+    assert!(["valves-1", "basic", "arrows"].iter().all(|s| stencils.contains(*s)), "{}", stencils.len());
+    assert!(!stencils.contains("data-legend"), "a stencil with no shape to see cannot be opened");
 }
 
 #[test]
@@ -80,6 +118,83 @@ fn a_file_the_parser_refuses_whole_is_named_with_its_words() {
     let dir = clean();
     dir.write("help/topics/start/beta.md", "no header at all\n");
     assert!(has(&problems(&dir), &["help/topics/start/beta.md:1:", "does not start with a header"]));
+}
+
+#[test]
+fn two_topics_with_one_title_are_refused() {
+    let dir = clean();
+    dir.write("help/topics/start/beta.md", &topic("beta", "", "Text.\n").replace("Title of beta", "title of ALPHA"));
+    let found = problems(&dir);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        has(&found, &["help/topics/start/beta.md", "is also the title of", "help/topics/start/alpha.md", "a reader cannot tell the two apart"]),
+        "{found:?}"
+    );
+}
+
+/// The body of a topic of `n` words.
+fn words_body(n: usize) -> String {
+    format!("{}\n", "word ".repeat(n))
+}
+
+#[test]
+fn a_topic_of_eight_hundred_words_passes() {
+    let dir = clean();
+    dir.write("help/topics/start/beta.md", &topic("beta", "", &words_body(800)));
+    assert_eq!(problems(&dir), Vec::<String>::new());
+}
+
+#[test]
+fn a_topic_longer_than_eight_hundred_words_is_refused() {
+    let dir = clean();
+    dir.write("help/topics/start/beta.md", &topic("beta", "", &words_body(801)));
+    let found = problems(&dir);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(has(&found, &["help/topics/start/beta.md", "801 words"]), "{found:?}");
+}
+
+#[test]
+fn a_long_topic_on_the_list_passes() {
+    let dir = clean();
+    dir.write("help/topics/start/beta.md", &topic("beta", "", &words_body(801)));
+    dir.write("xtask/src/pages/help/check/long-topics.txt", "# long\nbeta\n");
+    assert_eq!(problems(&dir), Vec::<String>::new());
+}
+
+#[test]
+fn a_topic_on_the_list_that_is_short_enough_is_refused() {
+    let dir = clean();
+    dir.write("xtask/src/pages/help/check/long-topics.txt", "# long\nbeta\n");
+    let found = problems(&dir);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(has(&found, &["long-topics.txt:2:", "take it off the list"]), "{found:?}");
+}
+
+#[test]
+fn a_topic_on_the_list_that_is_not_there_is_refused() {
+    let dir = clean();
+    dir.write("xtask/src/pages/help/check/long-topics.txt", "# long\ngone\n");
+    let found = problems(&dir);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(has(&found, &["long-topics.txt:2:", "no topic"]), "{found:?}");
+}
+
+#[test]
+fn the_words_of_a_link_count_without_its_target() {
+    let dir = clean();
+    let body = format!("{}\n[one two](topic:alpha#second)\n", "word ".repeat(795));
+    dir.write("help/topics/start/beta.md", &topic("beta", "", &body));
+    assert_eq!(problems(&dir), Vec::<String>::new());
+}
+
+#[test]
+fn the_list_of_long_topics_only_gets_shorter() {
+    let text = std::fs::read_to_string(root().join("xtask/src/pages/help/check/long-topics.txt")).unwrap();
+    let ids: Vec<&str> = text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')).collect();
+    assert!(ids.len() <= 75, "the list has {} ids, more than 75: the number is lowered with the list and never raised", ids.len());
+    let mut sorted = ids.clone();
+    sorted.sort();
+    assert_eq!(ids, sorted, "the list is sorted");
 }
 
 #[test]
@@ -389,7 +504,10 @@ fn the_scan_of_the_source_finds_what_the_window_declares() {
         "{}",
         controls.len()
     );
-    assert!(known.groups.unwrap().contains("GroupHelpAndSupport"));
+    let groups = known.groups.unwrap();
+    assert!(groups.contains("GroupHelpAndSupport"));
+    // The right-click menus, which the map may name as a group.
+    assert!(["MenuShape", "MenuRibbon", "MenuText", "MiniToolbarShape"].iter().all(|m| groups.contains(*m)), "{groups:?}");
     let tabs = known.tabs.unwrap();
     assert!(tabs.contains("HelpTab") && tabs.contains("TabHome"), "{tabs:?}");
     let commands = known.commands.unwrap();
@@ -438,16 +556,6 @@ fn the_real_help_tree_passes_the_check() {
     assert!(String::from_utf8_lossy(&out.stdout).contains("help: ok"), "{}", String::from_utf8_lossy(&out.stdout));
 }
 
-/// It writes nothing into a tree whose What's New is up to date. The tree is looked at first, so that this test never changes the repository.
-#[test]
-fn help_write_on_an_up_to_date_tree_writes_nothing() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    assert_eq!(xtask::pages::help::whatsnew::stale(root).unwrap(), None, "run `cargo xtask help --write`");
-    let out = Command::new(env!("CARGO_BIN_EXE_xtask")).args(["help", "--write"]).output().unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    assert!(String::from_utf8_lossy(&out.stdout).contains("is up to date"), "{}", String::from_utf8_lossy(&out.stdout));
-}
-
 #[test]
 fn help_write_checks_first_and_writes_nothing_where_the_pages_are_what_the_topics_make() {
     let run = |word: &str| Command::new(env!("CARGO_BIN_EXE_xtask")).args(["help", word]).output().unwrap();
@@ -458,6 +566,7 @@ fn help_write_checks_first_and_writes_nothing_where_the_pages_are_what_the_topic
     assert!(write.status.success(), "{}", String::from_utf8_lossy(&write.stderr));
     let said = String::from_utf8_lossy(&write.stdout);
     assert!(said.contains("help: ok") && said.contains("pages, 0 written; now run `cargo xtask site --write`"), "{said}");
+    assert!(said.contains("is up to date"), "What's New was not written: {said}");
     assert!(!said.contains("help: wrote"), "{said}");
 }
 
@@ -476,4 +585,68 @@ fn the_usage_names_the_help_commands() {
     let text = crate::pages::help::usage::entry(&crate::pages::help::usage::usage(), "help check");
     assert!(text.contains("help --write") && text.contains("file:line") && text.contains("`ctl:`"), "{text}");
     assert!(crate::pages::help::usage::usage().contains("docs, help check,"), "the ci line names the step");
+}
+
+/// The topics of the repository, read.
+pub(crate) fn real_topics() -> Vec<Topic> {
+    let tree = read_tree(&root()).unwrap();
+    tree.topics.iter().map(|(path, text)| parse(text).unwrap_or_else(|e| panic!("{path}: {e:?}")).topic).collect()
+}
+
+/// The search of the Help pane over `topics`, in the order of the help home.
+pub(crate) fn search_of(topics: &[Topic]) -> TopicIndex {
+    let (sections, _) = Sections::parse(&read_tree(&root()).unwrap().sections.unwrap());
+    let listed: Vec<&String> = sections.sections().iter().flat_map(|s| &s.topics).collect();
+    let order = |id: &str| listed.iter().position(|l| *l == id).map_or(u32::MAX, |n| u32::try_from(n).unwrap());
+    let entries: Vec<IndexTopic<'_>> = topics.iter().map(|topic| IndexTopic { topic, english: None, order: order(&topic.header.id) }).collect();
+    let index = TopicIndex::build(&entries, Casing::Standard);
+    assert!(!index.truncated, "the words of the topics do not fit the search");
+    index
+}
+
+/// The id of the topic that draws the shapes of `stencil`.
+fn topic_that_shows<'a>(topics: &'a [Topic], stencil: &str) -> &'a str {
+    let shows = |t: &&Topic| t.doc.blocks.iter().any(|b| matches!(b, Block::Shapes { stencil: s, .. } if s == stencil));
+    &topics.iter().find(shows).unwrap_or_else(|| panic!("no topic shows the shapes of {stencil}")).header.id
+}
+
+/// The words a person types to find a kind of shape lead to the topic with the pictures of those shapes, or to the topic that explains them, among the first three results
+/// of the search of the Help pane.
+#[test]
+fn the_words_of_the_public_issue_find_the_right_topic() {
+    let topics = real_topics();
+    let index = search_of(&topics);
+    let first_three = |query: &str| -> Vec<&str> { index.search(query).iter().take(3).map(|hit| topics[hit.index].header.id.as_str()).collect() };
+    let shown = [
+        ("plumbing valves", "valves-1"),
+        ("plumbing schematics", "valves-1"),
+        ("server rack", "rack-servers"),
+        ("floor plan door", "walls-doors-windows"),
+        ("resistor", "ee-fundamental-items"),
+        ("breaker box", "residential-equipment"),
+    ];
+    for (query, stencil) in shown {
+        let (found, wanted) = (first_three(query), topic_that_shows(&topics, stencil));
+        assert!(found.contains(&wanted), "\"{query}\" finds {found:?}, not {wanted}");
+    }
+    for query in ["sanitary tee", "test tee", "1/8 bend", "wye", "combo fitting"] {
+        let found = first_three(query);
+        assert!(found.contains(&"drain-waste-and-vent-fittings"), "\"{query}\" finds {found:?}");
+    }
+}
+
+/// A summary is the page's description on the website, and a title has the name of the program after it there: both have the lengths a search engine shows whole.
+#[test]
+fn the_words_of_every_stencil_topic_fit_a_page_of_the_website() {
+    let topics = real_topics();
+    let made: Vec<&Topic> = topics.iter().filter(|t| t.header.id.starts_with("stencils-")).collect();
+    assert!(made.len() > 20, "{}", made.len());
+    for topic in made {
+        let head = &topic.header;
+        let summary = head.summary.chars().count();
+        assert!((140..=160).contains(&summary), "{}: a summary of {summary} characters", head.id);
+        let title = format!("{} \u{b7} DiaCraft", head.title);
+        assert!(title.chars().count() <= 60, "{}: {title}", head.id);
+        assert!(!head.keywords.is_empty() && head.keywords.len() <= 32, "{}: {} keywords", head.id, head.keywords.len());
+    }
 }

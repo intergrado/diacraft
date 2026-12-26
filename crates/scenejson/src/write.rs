@@ -16,7 +16,7 @@ mod write_error;
 
 pub use identity::{Group, Kept, Stream};
 pub use json::SOURCE;
-pub use look::{Ink, Look, corner_is_kept};
+pub use look::{FillStyle, Ink, Look, corner_is_kept, hatch, roughness};
 pub use place::{BoxKind, Place, is_a_dot, is_too_long};
 pub use scene::Scene;
 pub use write_error::WriteError;
@@ -26,6 +26,9 @@ use crate::scene::{Binding, Corner, Element};
 use crate::setting::Setting;
 use crate::tables;
 use crate::{ImportError, Limits};
+
+/// The face of the source editor's own handwriting, family 5: a label of a handwritten page is written in it.
+pub const HANDWRITING_FACE: &str = "Excalifont";
 
 /// An element of a [`Writer`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -283,7 +286,7 @@ impl<'l> Writer<'l> {
         let family = family_of(&words.face).0;
         let line_height = words.line_height.map_or(family.line_height, |n| place::within(n, tables::LINE_HEIGHTS, family.line_height));
         let size = place::px(place::within(words.size, tables::SIZES, tables::USUAL_SIZE));
-        let lines = words.text.split('\n').count().max(1) as f64;
+        let lines = f64::from(u32::try_from(words.text.split('\n').count().max(1)).unwrap_or(u32::MAX));
         let name = |word: &str| Setting::Text(word.to_owned());
         let mut element = Element {
             kind: "text".to_owned(),
@@ -339,6 +342,11 @@ impl<'l> Writer<'l> {
         Ok(Element { kind: kind.to_owned(), x: path.x, y: path.y, width: path.width, height: path.height, points: path.points, ..Default::default() })
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "most is a coordinate limit of at most 1,000,000, and a negative limit becomes 0"
+    )]
     fn in_range(&self, numbers: &[f64]) -> Result<(), WriteError> {
         let most = self.limits.max_coord.min(1_000_000.);
         if !numbers.iter().all(|n| n.is_finite()) {

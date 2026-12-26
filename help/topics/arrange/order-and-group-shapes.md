@@ -34,14 +34,15 @@ Ctrl+Shift+G or Ctrl+G groups too; on a Mac it is Option+Command+G.
 
 ## Take a group apart {#ungroup}
 
-[Ungroup](ctl:ObjectsUngroup), or [Ctrl+Shift+U](key:Cmd+Shift+U), takes the groups selected apart, one level: their shapes take their place and stay where they were. A shape that is no group is left as it is, and a group with no shapes inside it has nothing to take apart.
+[Ungroup](ctl:ObjectsUngroup), or [Ctrl+Shift+U](key:Cmd+Shift+U), takes the groups selected apart, one level: their shapes take their place and stay where they were. A shape that is no group is left as it is. A group with no shapes inside it, such as one Convert to Group made of a shape you drew, becomes a plain shape again and stays selected.
 
 A group locked against being taken apart, and a group inside it, stay whole, and the status bar says why. See [Lock and protect shapes](topic:locked-shapes#groups).
 
 ## The other rows {#more}
 
 - [Convert to Group](ctl:ObjectsConvertToGroup) turns an SVG, EMF or WMF picture into a group of shapes you can edit. See [Add pictures and SVG drawings](topic:pictures#convert).
-- Convert to Group also turns each plain shape you drew yourself, such as a rectangle or a line, into a group. The group looks the same and has no shapes inside it. A saved `.odg` file holds such a group as a plain shape.
+- Convert to Group also turns each plain shape you drew yourself, such as a rectangle or a line, into a group. The group looks the same and has no shapes inside it. Shape operations, Edit Points and connection points work on it as on any shape.
+- [Ungroup](ctl:ObjectsUngroup) makes such a group a plain shape again. A saved `.odg` file holds it as a plain shape.
 - A shape from a stencil is converted too, but converting it breaks its link to the stencil's master. So DiaCraft asks first; choose OK to convert it or Cancel to leave it as it is.
 - A connector and a shape inside a group are not converted, and the status bar says why.
 - [Add to Group](ctl:ObjectsAddToGroup) puts a shape into a group, and [Remove from Group](ctl:ObjectsRemoveFromGroup) takes one out, without ungrouping it. See [Change a group's members and behavior](topic:group-behavior#add).

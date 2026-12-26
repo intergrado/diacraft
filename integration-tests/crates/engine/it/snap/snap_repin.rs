@@ -120,3 +120,29 @@ fn a_grid_line_that_leaves_the_box_a_size_is_still_met_from_far_away_and_outrank
     assert_eq!(hits.len(), 1, "{r}");
     assert_eq!((hits[0]["target"].clone(), hits[0]["axis"].clone()), (json!("grid"), json!("x")), "{r}");
 }
+
+#[test]
+fn a_corner_dragged_outward_to_a_grid_line_inside_the_old_corner_makes_a_shape_of_fixed_proportions_smaller() {
+    // The valve of four positions is 1.5748 by 0.3937 inch and keeps its proportions. Its left side is at 1.0126 and its right side at 2.5874, and the page has a grid line at 2.5. The top right
+    // corner dragged 0.0326 inch outward goes to that line, 0.12 inch off, so the shape is 1.4874 inch wide, and as high as its proportions say.
+    let drag = |grid: bool| {
+        let mut s = crate::blank_session();
+        let id = crate::draw::shapes::edit::drop_shape(&mut s, "me-fluid-power-valve-assembly.4-position-2-3-4-port", 1.8, 5.1);
+        let cell = |name: &str, formula: &str| json!({"page": 1, "cell": name, "formula": formula});
+        let writes = [cell("XGridDensity", "0"), cell("YGridDensity", "0"), cell("XGridSpacing", "0.5 in"), cell("YGridSpacing", "50 in")];
+        run(&mut s, "sheet.set_cells", json!({ "writes": writes }));
+        run(&mut s, "snap.set", json!({"grid": grid, "ruler": false, "strength_grid": 30}));
+        let old = box_in(&s, id);
+        assert!(close(old.x0, 1.0126, 1e-4) && close(old.x1, 2.5874, 1e-4), "{old:?}");
+        let width = 2.62 - old.x0;
+        let snap = json!({"zoom": 96.0, "keep": "proportions"});
+        run(&mut s, "shape.resize", json!({"id": id, "x": old.x0, "y": old.y0, "width": width, "height": width * 0.25, "snap": snap}));
+        let new = box_in(&s, id);
+        assert!(close(new.x0, old.x0, 1e-9) && close(new.y0, old.y0, 1e-9), "the corner across from the pointer stays: {new:?}");
+        (new.x1, new.x1 - new.x0, new.y1 - new.y0)
+    };
+    let (right, width, height) = drag(true);
+    assert!(close(right, 2.5, 1e-9) && close(width, 1.4874, 1e-4) && close(height, 0.3719, 1e-4), "{right} {width} {height}");
+    let (right, width, height) = drag(false);
+    assert!(close(right, 2.62, 1e-9) && close(width, 1.6074, 1e-4) && close(height, 0.4018, 1e-4), "{right} {width} {height}");
+}

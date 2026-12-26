@@ -2,6 +2,7 @@
 //! drawn over the list's right edge, which takes no room from the rows or the tiles. The list is an `egui::ScrollArea` with its own bar
 //! hidden; the bar changes the area's offset.
 
+use diacraft_i18n::tl;
 use egui::{Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
 
 use crate::window::theme::Tokens;
@@ -61,7 +62,7 @@ pub(super) fn scroll_bar(ui: &Ui, t: &Tokens, shown: Shown, name: &str) -> Optio
     let mut asked = None;
     let up = Rect::from_min_size(bar.min, vec2(WIDTH, END));
     let down = Rect::from_min_size(pos2(bar.left(), bar.bottom() - END), vec2(WIDTH, END));
-    for (end, rect, direction, label) in [("up", up, -1.0_f32, "Scroll up"), ("down", down, 1.0, "Scroll down")] {
+    for (end, rect, direction, label) in [("up", up, -1.0_f32, tl!("Scroll up")), ("down", down, 1.0, tl!("Scroll down"))] {
         let resp = ui.interact(rect, id.with(end), Sense::CLICK);
         widgets::name_button(&resp, true, label);
         let c = rect.center();
@@ -73,7 +74,7 @@ pub(super) fn scroll_bar(ui: &Ui, t: &Tokens, shown: Shown, name: &str) -> Optio
         }
     }
     let on_track = ui.interact(track, id.with("track"), Sense::CLICK);
-    widgets::name_button(&on_track, true, "Scroll a page");
+    widgets::name_button(&on_track, true, tl!("Scroll a page"));
     if on_track.clicked()
         && let Some(at) = on_track.interact_pointer_pos()
     {
@@ -81,7 +82,7 @@ pub(super) fn scroll_bar(ui: &Ui, t: &Tokens, shown: Shown, name: &str) -> Optio
         asked = Some((shown.offset + page).clamp(0.0, shown.most()));
     }
     let grab = ui.interact(thumb.expand2(vec2(2.0, 0.0)), id.with("thumb"), Sense::DRAG);
-    widgets::name_button(&grab, true, "Scroll bar");
+    widgets::name_button(&grab, true, tl!("Scroll bar"));
     if grab.drag_started() {
         ui.data_mut(|d| d.insert_temp(id, (shown.offset, grab.interact_pointer_pos().map_or(0.0, |p| p.y))));
     }

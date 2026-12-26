@@ -20,7 +20,8 @@ use super::front::{self, Entry};
 use super::layers::Layers;
 use super::outline;
 use super::pages::{self, Sheet};
-use super::shape::{Mapper, Node};
+use super::printed::{Printed, printed};
+use super::shape::{Mapper, Node, Stems};
 use super::stacking::{self, Stacking};
 use super::{PX, data, picture, shape_refs};
 use crate::draw::Problem;
@@ -129,11 +130,11 @@ fn written_drawing(
     let modified = doc.props.modified.as_deref().map(str::to_owned);
     let mut file = File { agent: options.agent.clone(), modified, compressed: options.compressed, vars: data::vars(doc), pages: Vec::new() };
     let mut cells = 0usize;
+    let mut sheets = Vec::with_capacity(written_pages.len());
     for page in &written_pages {
         let sheet = pages::sheet(&reader, page.id);
         if sheet.scale_lost {
-            let name = shown(&page.name, 120);
-            written.note("drawio_write_scale_dropped", || name);
+            written.note("drawio_write_scale_dropped", || shown(&page.name, 120));
         }
         let mapper = Mapper {
             reader: &reader,
@@ -143,6 +144,8 @@ fn written_drawing(
             glue: HashMap::new(),
             glued_to: page.connects.iter().map(|connect| connect.to_sheet).collect(),
             boxes: HashMap::new(),
+            turns: HashMap::new(),
+            stems: Stems::default(),
             page_ids: page_ids.clone(),
             pictures,
             written,
@@ -150,6 +153,7 @@ fn written_drawing(
             point_rows: &point_rows,
             data_rows: &data_rows,
             hidden: RefCell::new(HashMap::new()),
+            dashes: RefCell::new(HashMap::new()),
             unseen: HashSet::new(),
         };
         let ((mut layers, page_cells), back) = one_page(doc, page, mapper, limits)?;
@@ -157,6 +161,8 @@ fn written_drawing(
         let (background, background_page) = backgrounds(&reader, page, &colours, &page_ids);
         let page_data = data::page_data(&reader, page.id, &mut written, &data_rows, &mut layers)?;
         cells = cells.saturating_add(page_cells.len());
+        let (size, taken) = sized(&reader, page.id, sheet);
+        sheets.push(taken);
         file.pages.push(FilePage {
             id: format!("p{}", page.id),
             name: page.name.to_string(),
@@ -167,36 +173,45 @@ fn written_drawing(
             tags: page_data.tags,
             layers,
             cells: page_cells,
-            ..sized(sheet)
+            ..size
         });
     }
     if file.pages.is_empty() {
         // Never a file without a `diagram`.
         file.pages.push(FilePage { id: "p0".to_owned(), name: "Page-1".to_owned(), width: 850.0, height: 1100.0, scale: 1.0, ..FilePage::default() });
     }
-    super::paper::hold_shapes(&mut file);
+    super::paper::hold_shapes(&mut file, &sheets, &mut written);
     for comment in doc.comments.iter() {
         let text = shown(&comment.text, 120);
         written.note("drawio_write_comment_dropped", || text);
     }
     written.pages = file.pages.len() as u64;
     let pages = file.pages.len();
-    let bytes = match picture {
-        Some(picture) => write_image_file(&file, picture, limits),
-        None => write_file(&file, limits),
+    let bytes = file_bytes(&file, picture, limits)?;
+    Ok(DrawioSave { bytes, written, pages, cells })
+}
+
+/// The bytes of `file`: a draw.io file, or the whole file held inside `picture`.
+fn file_bytes(file: &File, picture: Option<Image<'_>>, limits: &FileLimits) -> Result<Vec<u8>, Problem> {
+    match picture {
+        Some(picture) => write_image_file(file, picture, limits),
+        None => write_file(file, limits),
     }
     .map_err(|e| match e {
         // Every other refusal of the writer is of a size.
         FileWriteError::PictureUnreadable => Problem::failed(e.to_string()),
         _ => Problem::too_large(e.to_string()),
-    })?;
-    Ok(DrawioSave { bytes, written, pages, cells })
+    })
 }
 
-/// A page of the file of the size and the scale of `sheet`, and nothing else yet.
-fn sized(sheet: pages::Sheet) -> FilePage {
+/// Page `page`, of the size and the scale of `sheet`, as a page of the file with nothing else yet, and the sheets of its paper that it takes, across and down.
+fn sized(reader: &Reader<'_>, page: u32, sheet: Sheet) -> (FilePage, (f64, f64)) {
+    if let Some(Printed { print, sheets }) = printed(reader, page, &sheet) {
+        let (width, height) = print.paper;
+        return (FilePage { width, height, scale: print.scale, ..FilePage::default() }, sheets);
+    }
     let (width, height) = (PX * sheet.width / sheet.scale, PX * sheet.height / sheet.scale);
-    FilePage { width, height, scale: sheet.scale, scaled: sheet.scaled, ..FilePage::default() }
+    (FilePage { width, height, scale: sheet.scale, scaled: sheet.scaled, ..FilePage::default() }, (1.0, 1.0))
 }
 
 /// The background of a page: the colour of a colour page it names, or a link to the background page it names.

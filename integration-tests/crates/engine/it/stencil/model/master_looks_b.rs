@@ -520,10 +520,10 @@ fn a_rack_server_front_keeps_the_proportions_of_its_glyph() {
     for master in ["rack-servers.web-server", "rack-servers-3d.web-server"] {
         let mut s = session();
         let id = drop_master(&mut s, master);
-        // The two filled rectangles are the rack's face and the badge's plate; the face is the wider.
+        // The two rectangles drawn by themselves are the rack's face and the badge's plate; the face is the wider. The front of the 3-D box behind them is a body with no line.
         let face = all_sections(&s, id)
             .iter()
-            .filter(|g| !g.no_fill && g.rows.len() == 5 && g.rows.windows(2).all(|w| close(w[0].x, w[1].x) || close(w[0].y, w[1].y)))
+            .filter(|g| !g.no_line && g.rows.len() == 5 && g.rows.windows(2).all(|w| close(w[0].x, w[1].x) || close(w[0].y, w[1].y)))
             .map(Section::bounds)
             .max_by(|a, b| (a.2 - a.0).total_cmp(&(b.2 - b.0)))
             .expect("a face");

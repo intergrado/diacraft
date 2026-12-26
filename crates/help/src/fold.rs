@@ -4,12 +4,18 @@
 //! is the plain letters), the combining marks dropped (so `ecran` finds `Écran`), the invisible format characters dropped, and white space collapsed to single spaces. The
 //! folding is deliberately coarse: it only ever adds matches. A *word* of a folded text is a run of letters and digits, and a query word matches a word that it is the start
 //! of; in a language written with no spaces (the characters of Han, Hiragana and Katakana) every character also starts a word, so a query finds a text from any of its
-//! characters.
+//! characters. A search that finds nothing may take a word with one small typo instead ([`crate::near`]).
 //!
 //! The pairs of the Turkish i are copied from WordCraft (see `docs/provenance.md`): `İ` with `i` and `I` with `ı`, which Unicode's default casing would turn into `i` and
-//! a combining dot, and `ı`.
+//! a combining dot, and `ı`. They are for the words of those languages alone: English text is folded by [`Casing::Standard`] in every language, and a [`QueryWord`] is read
+//! both ways.
 
-use icu_normalizer::DecomposingNormalizerBorrowed;
+mod american;
+mod query_word;
+
+pub use query_word::QueryWord;
+
+use icu_normalizer::{ComposingNormalizerBorrowed, DecomposingNormalizerBorrowed};
 use icu_properties::CodePointMapData;
 use icu_properties::props::{GeneralCategory, GeneralCategoryGroup};
 
@@ -38,7 +44,9 @@ pub fn fold(s: &str, casing: Casing) -> String {
     let mut pending_space = false;
     let turkic = casing == Casing::Turkic;
     let category = CodePointMapData::<GeneralCategory>::new();
-    let given = s.chars().map(|c| if turkic { turkic_pair(c) } else { c });
+    // Compose I and its dot before choosing the Turkish pair. Full-width I follows the same rule as plain I.
+    let composed = (turkic && !s.is_ascii()).then(|| ComposingNormalizerBorrowed::new_nfkc().normalize(s));
+    let given = composed.as_deref().unwrap_or(s).chars().map(|c| if turkic { turkic_pair(c) } else { c });
     for c in DecomposingNormalizerBorrowed::new_nfkd().normalize_iter(given) {
         for lower in c.to_lowercase() {
             // A combining mark is a character of the general category Mark, spacing and enclosing marks too.
@@ -100,6 +108,6 @@ pub fn starts_word(word: &str, query: &str) -> bool {
 }
 
 /// The characters of Han, Hiragana and Katakana, which start a word each.
-fn is_spaceless(c: char) -> bool {
+pub(crate) fn is_spaceless(c: char) -> bool {
     matches!(c, '\u{3040}'..='\u{30FF}' | '\u{31F0}'..='\u{31FF}' | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}' | '\u{20000}'..='\u{3134F}')
 }

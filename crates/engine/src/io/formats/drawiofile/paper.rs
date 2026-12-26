@@ -66,7 +66,7 @@ fn px(mm: f64) -> f64 {
 }
 
 /// Whether `width` by `height` px is the entry `of`, either way round, each side within a pixel.
-fn is_entry(width: f64, height: f64, of: (f64, f64)) -> bool {
+pub(super) fn is_entry(width: f64, height: f64, of: (f64, f64)) -> bool {
     let near = |a: f64, b: f64| (a - b).abs() <= WITHIN;
     (near(width, of.0) && near(height, of.1)) || (near(width, of.1) && near(height, of.0))
 }

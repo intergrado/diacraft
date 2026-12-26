@@ -17,13 +17,15 @@ pub use save_figures::SaveFigures;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use diacraft_doc::standin::StandIns;
 use diacraft_doc::{
     Document, MAX_CELLS_PER_CONTAINER, MAX_COLOR_ENTRIES, MAX_DEFINITIONS, MAX_MASTERS, MAX_NAME_BYTES, MAX_PAGES, MAX_PARTS, MAX_ROWS_PER_SECTION,
-    MAX_SECTIONS_PER_SHEET, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, MAX_STYLES, Shape, ShapeList, VsdxHeld,
+    MAX_SECTIONS_PER_SHEET, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, MAX_STYLES, Media, Shape, ShapeList, VsdxHeld,
 };
 
 use super::encode::Encoder;
 use super::save::written_len;
+use super::stand_in::written_stand_in;
 use super::weigh::Weigh;
 
 use numbered::Numbered;
@@ -88,6 +90,8 @@ pub(super) struct Gauge {
     parsed: HashMap<(usize, usize), u64>,
     /// The sheets and sections the walk of the part in hand has met (a walk of a drawing whole): the file says each once in a part.
     pub(crate) part_seen: HashSet<usize>,
+    /// The stand-ins of the drawing walked: those that a file writes are counted with their pictures.
+    stand_ins: StandIns,
     pub broken: Option<Broken>,
 }
 
@@ -167,12 +171,24 @@ impl Gauge {
         }
     }
 
+    /// The picture of a shape: its words and bytes, and the PNG that a file writes beside it.
+    pub(super) fn picture(&mut self, media: &Arc<Media>) {
+        self.unpriced(&media.part);
+        self.unpriced(&media.content_type);
+        self.blob(&media.bytes);
+        let stand_ins = self.stand_ins.clone();
+        let Some(png) = written_stand_in(&stand_ins, media) else { return };
+        self.element(2);
+        self.unpriced(&png.part);
+        self.blob(&png.bytes);
+    }
+
     /// The caps of the lists of the drawing itself: counts, which cost nothing to ask.
     fn counts(&mut self, doc: &Document) {
         self.within(doc.pages.len(), MAX_PAGES, "pages");
         self.within(doc.styles.len(), MAX_STYLES, "styles");
         self.within(doc.masters.len(), MAX_MASTERS, "masters");
-        self.within(doc.colors.len(), MAX_COLOR_ENTRIES, "colour table entries");
+        self.within(doc.colors.len(), MAX_COLOR_ENTRIES, "color table entries");
         self.within(doc.parts.len(), MAX_PARTS, "parts");
     }
 
@@ -311,12 +327,13 @@ fn mark(w: &Weigh) -> Mark {
     Mark { bytes, items }
 }
 
-/// Walks the shapes of one page or master, nested ones too: counts them against their cap and their depth, and gives the items of the largest of the top ones with what it holds.
-fn walk_part(w: &mut Weigh, shapes: &ShapeList) -> u64 {
-    let (mut counted, mut largest) = (0usize, 0u64);
+/// Walks the shapes of one page or master, nested ones too: counts them against their cap and their depth, and gives the bytes and the items of the largest of the top ones with what it holds: the
+/// most bytes and the most items, whether or not one shape has both.
+fn walk_part(w: &mut Weigh, shapes: &ShapeList) -> Mark {
+    let (mut counted, mut largest) = (0usize, Mark { bytes: 0, items: 0 });
     let mut stack: Vec<(&Shape, usize)> = Vec::new();
     for top in shapes {
-        let start = mark(w).items;
+        let start = mark(w);
         stack.push((top, 1));
         while let Some((shape, depth)) = stack.pop() {
             counted = counted.saturating_add(1);
@@ -331,7 +348,9 @@ fn walk_part(w: &mut Weigh, shapes: &ShapeList) -> u64 {
                 stack.extend(shape.children.iter().map(|child| (&**child, depth + 1)));
             }
         }
-        largest = largest.max(mark(w).items.saturating_sub(start));
+        let end = mark(w);
+        largest.bytes = largest.bytes.max(end.bytes.saturating_sub(start.bytes));
+        largest.items = largest.items.max(end.items.saturating_sub(start.items));
     }
     if let Some(g) = w.gauge_mut() {
         g.within(counted, MAX_SHAPES_PER_PAGE, "shapes in a part");
@@ -343,6 +362,9 @@ fn walk_part(w: &mut Weigh, shapes: &ShapeList) -> u64 {
 #[must_use]
 pub fn save_figures(doc: &Document) -> SaveFigures {
     let mut w = Weigh::saved();
+    if let Some(gauge) = w.gauge_mut() {
+        gauge.stand_ins = doc.stand_ins.clone();
+    }
     let (document_bytes, document_items) = document_part(doc);
     // The charge of the document's own sheet and styles. Their XML is in the document part's, which the encoder has measured.
     w.part_begins();
@@ -354,7 +376,9 @@ pub fn save_figures(doc: &Document) -> SaveFigures {
         w.part_begins();
         let start = mark(w);
         head(w);
-        out.child_items = out.child_items.max(walk_part(w, shapes));
+        let largest = walk_part(w, shapes);
+        out.child_items = out.child_items.max(largest.items);
+        out.child_bytes = out.child_bytes.max(largest.bytes);
         let end = mark(w);
         out.part_items = out.part_items.max(end.items.saturating_sub(start.items));
         out.part_bytes = out.part_bytes.max(end.bytes.saturating_sub(start.bytes));
@@ -398,6 +422,9 @@ fn charge(total: u64, gauge: &Gauge) -> u64 {
 #[must_use]
 pub fn save_growth(before: &Document, next: &Document) -> SaveGrowth {
     let mut w = Weigh::growth();
+    if let Some(gauge) = w.gauge_mut() {
+        gauge.stand_ins = next.stand_ins.clone();
+    }
     w.document(next, Some(before));
     let (total, mut gauge) = w.finish();
     document_blobs(&mut gauge, next, Some(before));

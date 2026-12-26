@@ -8,6 +8,7 @@ on Intel/AMD (x86_64) and ARM64, and for macOS, one build for Apple silicon and 
 ruling). It uploads to a **draft** GitHub release of the tag:
 
 - sixteen downloads, archives and installers;
+- the two AppImages' `.zsync` files, for updates in place;
 - six MCP bundles (`.mcpb`), one for each build;
 - `diacraft-<version>-web.zip`, the web version for a server of one's own;
 - `SHA256SUMS.txt`.
@@ -27,6 +28,7 @@ signing secrets and runners. It uses no action but GitHub's own
 | Linux, x86_64 | `diacraft-<version>-linux-x86_64.tar.gz` | `ubuntu-22.04`, target `x86_64-unknown-linux-gnu` |
 | Linux, ARM64 | `diacraft-<version>-linux-aarch64.tar.gz` | `ubuntu-22.04-arm`, target `aarch64-unknown-linux-gnu` |
 | Linux, both CPUs | `diacraft-<version>-linux-<cpu>.deb`, `.rpm` and `.AppImage` | the same jobs; the `.rpm` in a container of the latest Fedora |
+| Linux, both CPUs | `diacraft-<version>-linux-<cpu>.AppImage.zsync` | the same jobs, made with the AppImage |
 | Windows, x86_64 | `diacraft-<version>-windows-x64-portable.zip` | `windows-2025`, target `x86_64-pc-windows-msvc` |
 | Windows, ARM64 | `diacraft-<version>-windows-arm64-portable.zip` | `windows-11-arm`, target `aarch64-pc-windows-msvc` |
 | Windows, both CPUs | `diacraft-<version>-windows-<cpu>.msi` | the same jobs |
@@ -34,7 +36,7 @@ signing secrets and runners. It uses no action but GitHub's own
 | macOS, Intel | `diacraft-<version>-macos-x86_64.zip` and `.dmg` | the same job, a cross build for `x86_64-apple-darwin` |
 | Each system and CPU | `diacraft-mcp-<version>-<system>-<cpu>.mcpb` | the same jobs |
 | Any system and CPU | `diacraft-<version>-web.zip` | the `webzip` job, from the app the `site` job built |
-| All | `SHA256SUMS.txt` | the last job, which checks that exactly the twenty-three files are there |
+| All | `SHA256SUMS.txt` | the last job, which checks that exactly the twenty-five files are there |
 
 ### What each download holds
 
@@ -66,6 +68,14 @@ same scripts on every push.
   the icon, the licences, the stencil files, the language packs and an `AppRun`. `./file.AppImage` starts the window, and
   `./file.AppImage --cli ARGS` or a link named `diacraft-cli` runs the command line. Nothing is bundled: the window system and
   graphics libraries come from the machine.
+- **The AppImage holds update information** for AppImageUpdate:
+  `gh-releases-zsync|owner|name|latest|diacraft-*-linux-<cpu>.AppImage.zsync`. The release holds the `.zsync` file that this
+  string names. `appimagetool` writes that file with the `zsyncmake` it carries. AppImageUpdate, or a launcher that uses it,
+  then downloads only what changed to make the newest release. A pre-release is never the newest release.
+- **Where an AppImage takes updates from** is the repository that runs the workflow (`DIACRAFT_REPOSITORY`). A build by hand
+  without it has no update information and no `.zsync`. A person downloads the first release that has update information by hand.
+  The sources are the [AppImage specification](https://github.com/AppImage/AppImageSpec/blob/master/draft.md), "Update
+  information", and the [AppImage guide](https://docs.appimage.org/packaging-guide/optional/updates.html).
 - **The Windows zips** hold the programs, `stencils\`, `language-packs\`, `README.txt` and an empty `portable` marker, which keeps
   the settings and logs in `config\` beside the programs (the owner's ruling). The C runtime is linked in, the main thread has an
   8 MiB stack (`.cargo/config.toml`), and the ARM64 build is native.
@@ -83,7 +93,8 @@ same scripts on every push.
 
 **File associations.** The packages offer DiaCraft for `.diacraft`, `.vsdx`, `.vssx`, `.vstx` and `.odg`, never as a type's
 default program. Linux uses the shared MIME database and keeps existing defaults. The `.msi` lists DiaCraft in "Open with", with a
-document icon for each type. On macOS, Finder can open a drawing in the running application.
+document icon for each type. A drawing opened from Explorer, a Linux file manager or Finder opens in the window that runs. The
+portable `.zip` keeps settings of its own, so there each file opens a window.
 
 **File names** follow the pattern that app launchers read: `diacraft-<version>-<system>-<cpu>[-portable].<extension>`. `<version>`
 is the tag without its `v` (`0.2.7` for `v0.2.7`); the tag and the release's address keep the `v`. The CPU is written as launchers
@@ -106,6 +117,9 @@ and every MCP bundle carries them.
   `diacraft-stencils-<name>`. Each build job copies them into `stencils/` beside its programs. **No build job makes its own:** the
   programs refuse a file the committed index does not name, and a job that wrote its own files and index would not notice a
   generator that differs between platforms.
+- **The website's pictures.** The job then draws the pictures of the stencils' shapes into `stencil-files/sheets`
+  (`cargo xtask stencils --sheets`), and the `site` job puts them on the pages ([`website.md`](website.md), "Pictures of the
+  stencils' shapes"). The packaging scripts copy only the `.diacraft-stencil` files, so no download holds a picture.
 - **What the scripts hold them to** (`packaging/stencils.sh`): exactly the files of the index in
   `crates/engine/stencil-index/*.tsv`, each with its size and SHA-256. A missing, changed or extra file stops every packaging
   script before it writes, with the command that makes them. The same check runs on what is installed, bundled or mounted.
@@ -241,10 +255,13 @@ The AppImage checksums are the ones the projects' releases list. The runtime is 
 release under the MS-RL licence: later releases come under an EULA that asks some users for a fee. It installs as a .NET tool from
 a folder that holds that one file, with a `nuget.config` that names no other source.
 
-**The websites.** The `deploy` job, the last, sends the pages to `diacraft.dev` and the web app to `diacraft.app`. It runs only
-when the plan, the site, the three builds and the checksums all succeeded and the tag is not a pre-release (the owner,
-2026-11-24). [`website.md`](website.md), "Deploy to Cloudflare Pages", has the projects, the secrets, and the deploy of a site or
-app fix between releases (`deploy-site.yml`).
+**The websites.** The `deploy` job, the last, sends the pages to `diacraft.dev` and the web app to `diacraft.app`. It waits for the
+plan, the site, the three builds and the checksums. It runs when the plan, the site and the Linux and Windows builds succeeded and
+the tag is not a pre-release. It does not ask the macOS build or the checksums to have succeeded, so the sites go live when GitHub
+has no macOS runner ("When GitHub has no macOS runner"). A run that a person cancels deploys nothing.
+
+[`website.md`](website.md), "Deploy to Cloudflare Pages", has the projects, the secrets, and the deploy by hand of a site or app fix
+between releases (`deploy-site.yml`), which can name the version by its tag.
 
 **wrangler is pinned by a lock:** `packaging/cloudflare/package.json` names the exact version, and `package-lock.json` holds each
 package under it with its SHA-512. The step needs Node 22.12 or later, runs no install script, and stops unless the program
@@ -269,7 +286,7 @@ Every download holds five licence files, and `packaging/package.sh` stops when o
 - `NOTICE`, the credits and the notices of the two fonts and of the mimalloc C library;
 - `ATTRIBUTION.md`, where each picture comes from;
 - `THIRD-PARTY-LICENSES.txt`, every crate the two programs are built from on each platform, with its licence and each licence text
-  once. The window shows the same text in File, About, Third-party licences (`app.licenses`).
+  once. The window shows the same text in File, About, Third-party licenses (`app.licenses`).
 
 `cargo xtask licenses` makes `THIRD-PARTY-LICENSES.txt`, which is kept in the repository. **When a dependency changes**, run it
 and commit the file. `cargo xtask licenses --check` is a step of `cargo xtask ci` and of the release's Linux job, so a stale file
@@ -331,11 +348,18 @@ public one. The one exception is step 22.
 1. **Settle the texts** (`docs/website.md`).
    - **The notes and the home page.** Settle the release notes in `site/changelog.html` (the title block's release and date, and a
      section "New in <version>" at the top) and the release's state in `site/index.html` (`.release-state`, as "0.2.5, released 29
-     November 2026"). Write the day on which you expect the release to become public, in UTC. The owner's yes settles it ("When
-     the day changes", below).
+     November 2026"). Write `@DATE@` for the day in the three places: the translations keep it as it is.
+   - **Write the day** once the translations are in: `cargo xtask site --day YYYY-MM-DD` writes it into the English pages and into
+     the catalogs of every language, and makes the pages. Take the day on which you expect the release to become public, in UTC.
+     The owner's yes settles it ("When the day changes", below). A search for `@DATE@` in `site/` and `i18n/site/` then finds nothing.
    - **Read the Features page again** (`site/features.html`; the owner, 2026-11-26: it is updated with every release). It says,
      area by area, every feature that works in the release and only what ships, each claim true to its docs (`docs/website.md`,
      "Editorial sources"). Move its version in the title block, the lead and the description.
+   - **Translate what the release changed** for each language with the help translated or the website published
+     (`docs/website.md`, "Languages"), the same day. `cargo xtask i18n report` names what is missing, `cargo xtask i18n sheet`
+     writes the work sheet and `cargo xtask i18n fill` writes the catalogs from the answers ([Translating](translating.md#help-and-the-website)).
+     Then run `cargo xtask help --write` and `cargo xtask site --write`. `cargo xtask i18n release` (step 3) and `cargo xtask
+     site --release` refuse while a piece is missing.
    - **Read the feature comparison page again** (`site/feature-comparison.html`). Re-score the checklist rows the release changed
      (`cargo xtask parity`). Read the seven rows marked `rule = "manual"` in `docs/parity-matrix.toml` again from
      `docs/file-format-parity.md` and `docs/hardware-parity.md`. Check that the three features only DiaCraft has still ship, and
@@ -358,8 +382,10 @@ public one. The one exception is step 22.
    in `docs/control-protocol.md`, the Features page, and the head of `site/changelog.html` (`<title>`, description, `og:title`,
    `og:description`; the description is 140 to 160 characters). `integration-tests/xtask/it/release/version/version.rs` and
    `integration-tests/xtask/it/site/seo.rs` hold them.
-3. **Check the Fedora image** ("Before each tag, check the Fedora image") and commit a new one. The last commit is the **release
-   commit**.
+3. **Check the Fedora image** ("Before each tag, check the Fedora image") and commit a new one. **Check the translations:**
+   `cargo xtask i18n release` fails when an offered language lacks a row of the list of words or holds a row the list has not,
+   or when a place of the window is not judged yet (`i18n/app/not-yet/`). It also fails when a catalog of Help or the website
+   lacks a piece. No earlier step holds the catalogs to the list, so fix what it names and commit. The last commit is the **release commit**.
 4. **Pass the full gate on the release commit:** `cargo xtask ci`, then `cargo xtask kani`. If a dependency changed, run `cargo
    xtask licenses` first. The version changes no proof, so the proofs may run on the commit before it.
 5. **Run what no gate runs.** These are the memory tests, the long tests and, on Windows, the tests of the clipboard
@@ -433,13 +459,14 @@ public one. The one exception is step 22.
 
 15. **Watch the Release workflow** (the Actions tab). `Plan` checks the tag against `Cargo.toml`, and `Draft release` makes the
     draft. Each build job builds, smoke tests, packages, smoke tests each package and uploads. `SHA256SUMS.txt` checks that
-    exactly the twenty-three files are there and writes the sums. `Deploy the websites` runs last, so the sites are live before
-    the draft is published.
-16. **Publish the draft.** It holds twenty-four files, the sums among them. Put the notes in, with no comment left in them, since
+    exactly the twenty-five files are there and writes the sums. `Deploy the websites` runs last, so the sites are live before
+    the draft is published. When the `macOS` job ends with no runner, the sums are skipped and the websites are deployed: make the
+    macOS files and the sums by hand before step 16 ("When GitHub has no macOS runner").
+16. **Publish the draft.** It holds twenty-six files, the sums among them. Put the notes in, with no comment left in them, since
     anyone can read their source. The site's download buttons answer from then on.
 
     ```
-    gh release view v<version> -R intergrado/diacraft --json isDraft,assets --jq '[.isDraft, (.assets | length)]'    # [true,24]
+    gh release view v<version> -R intergrado/diacraft --json isDraft,assets --jq '[.isDraft, (.assets | length)]'    # [true,26]
     gh release edit v<version> -R intergrado/diacraft --notes-file <notes>
     gh release edit v<version> -R intergrado/diacraft --draft=false
     ```
@@ -462,13 +489,15 @@ public one. The one exception is step 22.
 The texts name the day on which the release becomes public. When the owner's yes comes too late for that day, only the day is made
 new, and what was checked stays checked.
 
-1. **Write the new day** in its three places: the title block of `site/changelog.html`, the release's section there, and
-   `.release-state` in `site/index.html`. Commit it. Then run `cargo xtask site --write` and commit again: the sitemap takes the
-   day of that commit for the two pages. This is the release commit from here on.
+1. **Write the new day** with `cargo xtask site --day YYYY-MM-DD`. It changes the day in `site/changelog.html` and
+   `site/index.html`, in the catalogs of the two pages in each language (`i18n/site/<code>/`), and in the pages made of them.
+   Commit it. Then run `cargo xtask site --write` and commit again: the sitemap takes the day of that commit for these pages. This
+   is the release commit from here on.
 2. **Make the public commit again** (step 6), in a copy of `<clone>` whose `main` is set back to the parent of the rehearsed
    commit. The copy is `<clone>` from here on.
-3. **Prove that only the day changed.** `git diff --raw <rehearsed commit> main` names `site/changelog.html`, `site/index.html`
-   and `site/sitemap.xml`, and no other file. `git diff <rehearsed commit> main` shows the lines of the day and no other. Both
+3. **Prove that only the day changed.** `git diff --raw <rehearsed commit> main` names `changelog.html` and `index.html` in `site/`
+   and in the folder of each language, `changelog.tsv` and `index.tsv` of each language in `i18n/site/`, and `site/sitemap.xml`. It
+   names no other file. `git diff <rehearsed commit> main` shows the lines of the day and no other. Both
    commits have the same parent, author and message.
 4. **Run the checks that read these pages again:** `cargo xtask site --release`, `cargo xtask brands`, `cargo xtask help check`,
    and the tests of `xtask` and `diacraft-web`. No other check reads a page of the website, so no other can see the day.
@@ -492,6 +521,29 @@ that a failed run carries past midnight keeps its day. A tag is not moved for it
 - **Much can run ahead of the last change:** the fuzzing, the proofs, the memory and long tests, and a first rehearsal with its
   tests by hand. A later change makes stale only what it touches. Steps 4 and 6 to 9 always run for the commit that is released,
   except when only the day changed.
+
+### When GitHub has no macOS runner
+
+The `macos` job can end as cancelled because GitHub found no runner for it. `SHA256SUMS.txt` is then skipped. `Deploy the
+websites` is not: it runs once the other jobs are done, and the sites are named for the version. Do the macOS work on a Mac of the
+maintainers, in this order:
+
+1. **Build the macOS files** from the tag's commit, with the `env:` and the steps of the `macos` job (`DIACRAFT_BUILD_GIT` is the
+   tag, `DIACRAFT_BUILD_YEAR` the year of its commit). The stencil files and the language packs are artifacts of the run
+   (`gh run download <run> -R intergrado/diacraft -n diacraft-stencils-v<version>`, and `diacraft-language-packs-v<version>`).
+   Each goes beside the programs of both CPUs.
+2. **Upload the six files** that the job uploads to the draft: `gh release upload v<version> -R intergrado/diacraft <files>
+   --clobber`.
+3. **Write the sums** as the `checksums` job does, and upload them. The first command line counts 25 files. On a Mac, use `shasum -a
+   256` in place of `sha256sum`.
+
+    ```
+    gh release download v<version> -R intergrado/diacraft --pattern 'diacraft-*' --dir downloads
+    (cd downloads && sha256sum diacraft-* >SHA256SUMS.txt && wc -l SHA256SUMS.txt)
+    gh release upload v<version> -R intergrado/diacraft downloads/SHA256SUMS.txt --clobber
+    ```
+
+Nothing more is done for the websites. Go on with step 16.
 
 ### Before each tag, check the Fedora image
 
@@ -651,7 +703,7 @@ bash packaging/linux/make-deb.sh 0.2.7 dist target/release                      
 FEDORA_IMAGE=<the image of release.yml> bash packaging/linux/rpm-in-fedora.sh make 0.2.7 dist target/release   # the .rpm, in a Fedora container (docker or podman); on Fedora, make-rpm.sh makes it directly
 FEDORA_IMAGE=<the image of release.yml> bash packaging/linux/rpm-in-fedora.sh check dist/diacraft-0.2.7-linux-x86_64.rpm   # installs it in a fresh container, runs it and removes it
 rpmlint --rpmlintrc packaging/linux/diacraft.rpmlintrc dist/diacraft-0.2.7-linux-x86_64.rpm  # what rpmlint says of it; not a step of the workflow
-APPIMAGETOOL=... APPIMAGE_RUNTIME=... bash packaging/linux/make-appimage.sh 0.2.7 dist target/release   # the AppImage, with the pinned tool and runtime
+APPIMAGETOOL=... APPIMAGE_RUNTIME=... bash packaging/linux/make-appimage.sh 0.2.7 dist target/release   # the AppImage, with the pinned tool and runtime (DIACRAFT_REPOSITORY adds updates)
 bash packaging/windows/make-msi.sh 0.2.7 dist target/x86_64-pc-windows-msvc/release          # the .msi (on Windows, in Git Bash, with wix on the PATH)
 bash packaging/windows/check-msi.sh dist/diacraft-0.2.7-windows-x64.msi                      # installs it for you, runs it and removes it: not where DiaCraft is installed
 bash packaging/mcp-bundle.sh linux 0.2.7 dist target/release                                # the MCP bundle of the command line; only diacraft-cli is read

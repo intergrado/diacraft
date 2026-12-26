@@ -58,7 +58,9 @@ const TEXT_FORMAT_KEYS: &[&str] = &[
     "bold",
     "italic",
     "underline",
+    "double_underline",
     "strike",
+    "double_strike",
     "color",
     "align",
     "valign",
@@ -289,6 +291,26 @@ fn arrowheads_and_rounding_go_to_a_connector_and_a_shape_and_draw() {
 /// (the Format Shape pane's Line section has **Begin Arrow size** and **End Arrow size**, a combo each, Medium by default; the size classes 0 to 6 of `BeginArrowSize` and `EndArrowSize`).
 /// `shape.format` takes `begin_arrow_size` and `end_arrow_size`, 0 to 6, and writes
 /// those cells; `shape.formatting` reads them back (2, Medium, where a shape holds none); a bigger class draws a bigger head.
+/// The edge of a card that lies behind another stops at the card in front, and an arrowhead would stand there. A whole outline shows none either.
+#[test]
+fn a_shape_whose_back_part_is_cut_at_the_front_takes_no_line_ends_and_the_format_goes_on_with_the_others() {
+    let mut s = blank_session();
+    let cards = drop_shape(&mut s, "orgchart.multiple-shapes", 2.0, 2.0);
+    let line = crate::draw::shapes::edit::id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "line", "points": [[4.0, 4.0], [6.0, 4.0]]})));
+    let ends = |s: &mut Session, id: u32| {
+        let look = run(s, "shape.formatting", json!({"ids": [id]}))["shapes"][0].clone();
+        [look["begin_arrow"].as_u64(), look["end_arrow"].as_u64()]
+    };
+    let before = render(&s).rgba_premul.clone();
+    let alone = run(&mut s, "shape.format", json!({"ids": [cards], "begin_arrow": 4, "end_arrow": 13}));
+    assert_eq!(alone["formatted"], json!(0), "{alone}");
+    assert_eq!(render(&s).rgba_premul, before, "nothing shows at the cuts");
+    run(&mut s, "shape.format", json!({"ids": [cards, line], "begin_arrow": 4, "end_arrow": 13, "weight": 2.0}));
+    assert_eq!(ends(&mut s, line), [Some(4), Some(13)]);
+    assert_eq!(ends(&mut s, cards), [Some(0), Some(0)]);
+    assert!((number(&local(doc(&s), cards, "LineWeight").unwrap()) - 2.0 / 72.0).abs() < 1.0e-9, "the weight is written all the same");
+}
+
 #[test]
 fn the_size_of_an_arrowhead_is_a_cell_and_a_bigger_class_draws_a_bigger_head() {
     let mut s = blank_session();

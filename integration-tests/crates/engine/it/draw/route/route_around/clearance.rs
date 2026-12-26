@@ -106,25 +106,25 @@ fn narrow(between: Option<f64>, node: Option<f64>) -> (Session, Vec<P>) {
 
 #[test]
 fn a_room_too_narrow_for_half_of_the_space_is_passed_at_a_smaller_distance() {
-    // The room of 0.1268 in leaves 0.1875 in, a full distance, no room: half of it, 0.09375 in, does.
+    // The room of 0.1268 in holds no 0.1875 in, a full distance. Half of it, 0.09375 in, would leave 0.033 in beside A; a quarter, 0.046875 in, leaves more than itself.
     let (s, way) = narrow(None, None);
-    assert!(near(level_gap(&way, NARROW_BOTTOM, NARROW_BOTTOM + 1.0), 0.09375), "{way:?}");
+    assert!(near(level_gap(&way, NARROW_BOTTOM, NARROW_BOTTOM + 1.0), 0.046875), "{way:?}");
     assert!(way[1].0 > 3.25 && way[1].0 < 3.3768 && way[4].0 > 4.8768 && way[4].0 < 5.25, "the upright legs stand beside C: {way:?}");
     assert_eq!(check_session(&s), Ok(()));
 }
 
 #[test]
 fn a_room_too_narrow_for_half_of_that_is_passed_at_a_quarter_of_it() {
-    // `AvenueSize` 1 in: 0.5 in, then 0.25 in, both more than the room; a quarter of the full distance, 0.125 in, is not.
-    let (_, way) = narrow(Some(1.0), None);
-    assert!(near(level_gap(&way, NARROW_BOTTOM, NARROW_BOTTOM + 1.0), 0.125), "{way:?}");
+    // `AvenueSize` 0.5 in: 0.25 in is more than the room, and 0.125 in would leave 0.0018 in beside A; a quarter of the full distance, 0.0625 in, leaves more than itself.
+    let (_, way) = narrow(Some(0.5), None);
+    assert!(near(level_gap(&way, NARROW_BOTTOM, NARROW_BOTTOM + 1.0), 0.0625), "{way:?}");
 }
 
 #[test]
 fn a_room_too_narrow_for_the_half_clearance_is_passed_at_the_quarter_whatever_the_connector_to_shape_distance() {
-    // `AvenueSize` 1 in: 0.5 in, then 0.25 in, both more than the room; the quarter of the full distance, 0.125 in, fits even with `LineToNode` 1 in.
-    let (_, way) = narrow(Some(1.0), Some(1.0));
-    assert!(near(level_gap(&way, NARROW_BOTTOM, NARROW_BOTTOM + 1.0), 0.125), "{way:?}");
+    // `AvenueSize` 0.5 in: the quarter of the full distance, 0.0625 in, fits even with `LineToNode` 1 in.
+    let (_, way) = narrow(Some(0.5), Some(1.0));
+    assert!(near(level_gap(&way, NARROW_BOTTOM, NARROW_BOTTOM + 1.0), 0.0625), "{way:?}");
 }
 
 #[test]

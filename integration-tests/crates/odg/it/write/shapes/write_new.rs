@@ -2,14 +2,18 @@
 //! written as tier 1, and read back as the model has them.
 
 mod connector_rules;
+mod empty_styles;
+mod side_middles;
+mod text_styles;
+
+pub use side_middles::with_side_middles;
 
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellName, Connect, Document, Row, Section, Shape, ShapeType};
-use diacraft_odg::{SaveNote, WriteError};
-
 use crate::support::drawing::{Drawing, cm};
 use crate::write::plan::write_core::{Saver, compare, content_changes, custom, open, open_bytes, part, real};
+use diacraft_doc::{Cell, CellName, Connect, Document, Row, Section, Shape, ShapeType};
+use diacraft_odg::{SaveNote, WriteError};
 
 pub const PAGE_HEIGHT_CM: f64 = 29.7;
 
@@ -20,7 +24,7 @@ const CASES: [Case; 2] = [
 
 type Case = (&'static str, fn(&Saver));
 
-fn cell(formula: Option<&str>, value: f64, unit: Option<&str>) -> Cell {
+pub(crate) fn cell(formula: Option<&str>, value: f64, unit: Option<&str>) -> Cell {
     Cell::read(formula, Some(&value.to_string()), unit, None, &mut 1_000)
 }
 
@@ -70,29 +74,8 @@ pub fn rectangle(id: u32, name: &str, (x, y, w, h): (f64, f64, f64, f64)) -> Sha
         geometry.rows.push(row(kind, i as u32 + 1, &at(xf, xv, yf, yv)));
     }
     sheet.sections.push(Arc::new(geometry));
-    let mut connection = Section::new("Connection", None);
-    let sides = [
-        (Some("Width*0.5"), w_in / 2.0, Some("Height"), h_in),
-        (None, 0.0, Some("Height*0.5"), h_in / 2.0),
-        (Some("Width*0.5"), w_in / 2.0, None, 0.0),
-        (Some("Width"), w_in, Some("Height*0.5"), h_in / 2.0),
-    ];
-    // With the directions a connector leaves by and `Type` 0, as the engine's rows hold them.
-    let directions = [(0.0, 1.0), (-1.0, 0.0), (0.0, -1.0), (1.0, 0.0)];
-    for (i, ((xf, xv, yf, yv), (dx, dy))) in sides.into_iter().zip(directions).enumerate() {
-        let [x, y] = at(xf, xv, yf, yv);
-        connection.rows.push(row("", i as u32, &[x, y, ("DirX", None, dx), ("DirY", None, dy), ("Type", None, 0.0)]));
-    }
-    sheet.sections.push(Arc::new(connection));
+    sheet.sections.push(Arc::new(side_middles::rows(w_in, h_in)));
     shape
-}
-
-/// `shape` holding the four side-middle connection rows of [`rectangle`], which the reader gives every shape it reads, a line's and a connector's too: a shape
-/// that holds them carries nothing of them, and one that holds none carries that it has none.
-pub fn with_side_middles(mut shape: Shape) -> Shape {
-    let rows = rectangle(0, "", (0.0, 0.0, 1.0, 1.0)).sheet.sections.iter().find(|s| s.name.as_str() == "Connection").cloned().unwrap();
-    Arc::make_mut(&mut shape.sheet).sections.push(rows);
-    super::write_units::in_centimetres(shape)
 }
 
 /// A straight, unfilled connector from (`x1`, `y1`) to (`x2`, `y2`), cm from the lower left, as the engine's `.odg` save hands it over, with the
@@ -974,116 +957,4 @@ fn a_new_shape_that_holds_what_a_new_shape_cannot_write_carries_it_and_says_noth
     }
     // A comment between the elements rides too.
     assert!(save_of(held(&[], vec![RawNode::Comment(Arc::from("c"))])).1.notes.is_empty());
-}
-
-// ---- a part whose `office:automatic-styles` is an empty element ----------------------------------------------------------------------
-
-/// `content.xml`, as a package, with its (empty) `office:automatic-styles` written as `tag`.
-fn with_empty_auto_styles(tag: &str) -> Vec<u8> {
-    let d = Drawing::a4().page(&custom("s1", "1cm"));
-    let files: Vec<(String, Vec<u8>)> = d
-        .files()
-        .into_iter()
-        .map(|(name, bytes)| {
-            if name == "content.xml" {
-                let text = String::from_utf8(bytes).unwrap();
-                assert!(text.contains("<office:automatic-styles></office:automatic-styles>"), "the builder's empty container");
-                (name, text.replace("<office:automatic-styles></office:automatic-styles>", tag).into_bytes())
-            } else {
-                (name, bytes)
-            }
-        })
-        .collect();
-    crate::support::build::package(crate::support::build::DRAWING, files)
-}
-
-/// A new shape writes two styles (the graphic style and the paragraph style) and so puts two into the container: into an empty `<office:automatic-styles/>` that
-/// was two edits of the same two bytes, refused as "two edits change the same bytes" (a wrong word for a file that is nothing wrong). The container is opened
-/// once, holds both in the order they were made, and is closed once, whichever way the empty element is written.
-#[test]
-fn a_new_shape_in_a_part_whose_automatic_styles_is_an_empty_element_is_written() {
-    for tag in ["<office:automatic-styles/>", "<office:automatic-styles />", "<office:automatic-styles  />"] {
-        let mut o = open_bytes(with_empty_auto_styles(tag));
-        let id = o.index.next_id(0).unwrap();
-        push_shape(&mut o.doc, rectangle(id, "Rectangle.1", (2.0, 3.0, 4.0, 2.0)));
-        let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{tag}: {e}"));
-        let after = part(&saved.bytes, "content.xml");
-        assert_eq!(after.matches("<office:automatic-styles").count(), 1, "{tag}: one container: {after}");
-        // The container's tag keeps whatever stood before its `/` (`<office:automatic-styles >` for `<office:automatic-styles />`): the one edit is the `/`.
-        let (open, close) = (after.find("<office:automatic-styles").unwrap(), after.find("</office:automatic-styles>").unwrap());
-        let container = &after[open..close];
-        let inside = &container[container.find('>').unwrap() + 1..];
-        assert!(
-            inside.starts_with("<style:style style:name=\"gr1\"") && inside.ends_with("<style:style style:name=\"P1\" style:family=\"paragraph\"/>"),
-            "{tag}: the graphic style and then the paragraph style, nothing else: {container}"
-        );
-        assert!(after.contains(&custom("s1", "1cm")), "{tag}: the shape that was there is as it was");
-        // Read back, the new shape is as the model has it, and a second save is no edit.
-        let back = open_bytes(saved.bytes.clone());
-        let fill = back
-            .doc
-            .pages
-            .get(0)
-            .unwrap()
-            .shapes
-            .get(1)
-            .unwrap()
-            .sheet
-            .cell("FillForegnd")
-            .and_then(|c| c.value.as_ref())
-            .map(|v| v.text().to_owned());
-        assert_eq!(fill.as_deref(), Some("#336699"), "{tag}");
-        let again = real(&o.doc, &saved.bytes, &saved.index).unwrap();
-        assert!(!again.edited && again.bytes == saved.bytes, "{tag}: a second save is no edit");
-    }
-}
-
-/// **One** style into the empty container (a shape that had none is given a fill, which is one new graphic style): the one edit that opens the container is made
-/// by the first style and not by the second, which a single style never reaches.
-#[test]
-fn one_new_style_in_an_empty_automatic_styles_element_opens_and_closes_it() {
-    let mut o = open_bytes(with_empty_auto_styles("<office:automatic-styles/>"));
-    let shape = crate::write::plan::write_core::shape_mut(&mut o.doc, 0, 1);
-    Arc::make_mut(&mut shape.sheet).cells.insert(CellName::new("FillForegnd"), Cell::constant(diacraft_doc::Value::from_text("#336699")));
-    let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{e}"));
-    let after = part(&saved.bytes, "content.xml");
-    let (open, close) = (after.find("<office:automatic-styles").unwrap(), after.find("</office:automatic-styles>").unwrap());
-    let container = &after[open..close];
-    assert!(container.starts_with("<office:automatic-styles><style:style style:name=\"gr1\""), "opened: {container}");
-    assert_eq!(container.matches("<style:style ").count(), 1, "one style: {container}");
-    assert_eq!(after.matches("<office:automatic-styles").count(), 1);
-    assert_eq!(open_bytes(saved.bytes).doc.pages.get(0).unwrap().shapes.len(), 1);
-}
-
-/// The same in a flat drawing, whose one container is written by the same editor.
-#[test]
-fn a_new_shape_in_a_flat_drawing_whose_automatic_styles_is_an_empty_element_is_written() {
-    // The one container is the whole element: written empty it holds no page layout either (the reader says so and uses its own size).
-    let mut flat = crate::package::flat::Flat::of(&Drawing::a4().page(&custom("s1", "1cm")));
-    flat.auto = "<office:automatic-styles/>".to_owned();
-    let bytes = flat.bytes();
-    assert!(String::from_utf8_lossy(&bytes).contains("<office:automatic-styles/>"));
-    let mut o = open_bytes(bytes);
-    let id = o.index.next_id(0).unwrap();
-    push_shape(&mut o.doc, rectangle(id, "Rectangle.1", (2.0, 3.0, 4.0, 2.0)));
-    let saved = diacraft_odg::write_with(
-        &o.doc,
-        Some(&diacraft_odg::OriginalPackage { bytes: &o.bytes, index: &o.index }),
-        &diacraft_odg::WriteOptions::default(),
-    )
-    .unwrap();
-    let after = String::from_utf8(saved.bytes.clone()).unwrap();
-    assert_eq!(after.matches("<office:automatic-styles").count(), 1, "one container: {after}");
-    assert!(
-        after.contains("<office:automatic-styles><style:style style:name=\"gr1\"")
-            && after.contains("<style:style style:name=\"P1\" style:family=\"paragraph\"/></office:automatic-styles>"),
-        "{after}"
-    );
-    let again = diacraft_odg::write_with(
-        &o.doc,
-        Some(&diacraft_odg::OriginalPackage { bytes: &saved.bytes, index: &saved.index }),
-        &diacraft_odg::WriteOptions::default(),
-    )
-    .unwrap();
-    assert!(!again.edited && again.bytes == saved.bytes, "a second save is no edit");
 }

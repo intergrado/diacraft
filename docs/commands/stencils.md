@@ -29,16 +29,16 @@
 | `stencil.reset` | Reset Stencil | Home > Shapes |  | stencil: text, the id of a stencil in stencil.list: its Quick Shapes are the stencil's own again | edit |
 | `stencil.save` | Save Stencil | Home > Shapes > More Shapes |  | stencil: text, the id of a stencil open for editing (see stencil.list). It is written to its own file, a .vssx or .vssm spliced into the file and a .diacraft-stencil written whole. A stencil that has no file is refused (use stencil.save_as); force: true to save over the file even if something else has changed it on the disk after it was read or last saved (false when left out) | edit |
 | `stencil.save_as` | Save Stencil As | Home > Shapes > More Shapes |  | stencil: text, the id of a stencil in stencil.list. One open for editing is written to path, and the file written becomes its file, titled by the file's name. A stencil that comes with DiaCraft or is open to read only is copied: its masters are written to path as a stencil of their own, which then opens read only after the original's title, and the original stays. A copy of a stencil that holds more than 4,096 masters a person sees is refused in words, and no file is written; path: where to write it. It is .diacraft-stencil, .vssx or .vssm and no other type; my_shapes: text, instead of path, a name in My Shapes, which gets .diacraft-stencil when it says no type. It is written through the session's store (see stencil.my_shapes) and not to a path of the disk; force: true to save over the file. It does so even if something else has changed it on the disk after it was read or last saved (false when left out) | edit |
-| `stencil.search` | Search for Shapes | Home > Shapes > More Shapes |  | text: text, the words to look for, at most 256 characters and 16 different words of at most 64 characters (a word is a run of letters and digits and case does not matter). A word matches a whole word of a master's name or of its search words (a stencil file's `ShapeKeywords`) and never a part of one. Every built-in and bundled stencil, open or not, and every open stencil file is searched (a stencil's own name is not, and no file is read). The answer has one group for each stencil with a match, the groups in the order of the stencils' names and the masters of each in the order of theirs. A master that is hidden is not found. At most 100,000 masters and 16 MiB of names and search words are read (the answer's `complete` says whether the search reached the end), and at most 500 masters are listed (`matches` counts them all); mode: text, optional. It is `all` (the default: a master must have every word, AND) or `any` (one word is enough, OR); page: whole number, optional. A page of the open drawing whose units size a built-in master that has a US and a metric size, as stencil.list | query |
+| `stencil.search` | Search for Shapes | Home > Shapes > More Shapes |  | text: text, the words to look for, at most 256 characters and 16 different words of at most 64 characters (a word is a run of letters and digits and case does not matter). A word matches a whole word of a master's name or of its search words (a stencil file's `ShapeKeywords`) and never a part of one. When no shape matches so, a word of five letters or more may be one letter from a whole word (added, left out, changed or swapped with the next, while the first letter stays, and not a word with a digit, or in Chinese or Japanese letters), and the answer says `near: true`. Every built-in and bundled stencil, open or not, and every open stencil file is searched (a stencil's own name is not, and no file is read). The answer has one group for each stencil with a match, the groups in the order of the stencils' names and the masters of each in the order of theirs. A master that is hidden is not found. At most 100,000 masters and 16 MiB of names and search words are read (the answer's `complete` says whether the search reached the end), and at most 500 masters are listed (`matches` counts them all, `stencils_left_out` the stencils that got no place); mode: text, optional. It is `all` (the default: a master must have every word, AND) or `any` (one word is enough, OR); page: whole number, optional. A page of the open drawing whose units size a built-in master that has a US and a metric size, as stencil.list | query |
 <!-- end generated -->
 
 ## Results
 
 | Id | Answer |
 | --- | --- |
-| `master.add_to_my_shapes` | `{to, title, created, added: [{id, name, from, brought, notes}], open, unsaved}`: the masters copied into Favorites, a stencil of My Shapes or one made for them. A stencil holds at most 4,096 masters, and when one master cannot be copied nothing is added |
+| `master.add_to_my_shapes` | `{to, title, created, added: [{id, name, from, brought, notes}], open, unsaved}`, and `brought_with: [{id, name}]` for the masters that `USE()` named: the masters copied into Favorites, a stencil of My Shapes or one made for them. A stencil holds at most 4,096 masters, and when one master cannot be copied nothing is added |
 | `master.close` | `{document, owner, master, updated}`; with `update` true also `changed`, `instances`, `updated_instances`, `members_added`, `members_removed`, `ends_on_whole_shape` and `ends_unglued`, and `connection_points_not_followed` where some were not |
-| `master.copy_to` | `{stencil, added: [{id, name}], notes}` |
+| `master.copy_to` | `{stencil, added: [{id, name}], notes}`, and `brought_with: [{id, name}]` for the masters that `USE()` named |
 | `master.cut` | `{stencil, cut: [{id, name}]}` |
 | `master.delete` | `{stencil, deleted: [{id, name}]}` |
 | `master.edit` | `{document, owner, master, name, already_open, switched}`: `document` is the master window's id |
@@ -62,7 +62,7 @@
 | `stencil.reset` | The group and `changed` |
 | `stencil.save` | The answer of a save (`{bytes, variant, dirty, parts, warnings, warning_count, ...}`), with `stencil` |
 | `stencil.save_as` | For a stencil open for editing, the answer of a save with `stencil`. For a copy, `{copy_of, path, masters, left_out, stencil}`, `stencil` being the answer of the copy's `stencil.open` |
-| `stencil.search` | `{text, mode, words, matches, listed, truncated, searched, total, complete, results: [{id, name, builtin, open, masters}], notes?}` |
+| `stencil.search` | `{text, mode, words, matches, listed, truncated, stencils_left_out, searched, total, complete, results: [{id, name, builtin, open, masters}], near?, not_loaded?, notes?}` |
 
 The master commands and the commands that make, edit and save a stencil run from the command line, the control channel and MCP.
 The window draws their menu items greyed: My Shapes, Add to My Shapes, the items that make a stencil, Edit Stencil, Show
@@ -73,8 +73,8 @@ Document Stencil, and a master menu's Edit Master. The window renames a master i
 `stencil.list` lists the built-in stencils that are **open**, in the order the Shapes window lists them,
 then the stencil files. Its `available` holds the built-in stencils that are not open.
 
-* A session starts with the stencils open by default open: the seven of the first batches, Basic Shapes first. A stencil of the
-  later batches stays closed until a template or `stencil.open` opens it.
+* A session starts with seven stencils open, Basic Shapes first. Any other stays closed until a template or `stencil.open` opens
+  it.
 * `file.open` of a stencil file opens them again. `file.new` without a template opens Basic Shapes and no other.
 * A template sets the list to the stencils it names, and a drawing to the ones it names or its masters came from.
 * `stencil.open {id}` opens a built-in stencil at the end of the list, and one open already answers `already_open`. So a drawing
@@ -86,9 +86,9 @@ then the stencil files. Its `available` holds the built-in stencils that are not
   fails, so a failed batch puts it back.
 * **The Shapes window keys the list it read on the open built-in stencils as well as the stencil files.** It forgets the list
   when another drawing or a file begins, so a drawing from a template lists the stencils the template opened.
-* **A template's answer, which carries `stencils`, also clears the stencil shown**, so the template's first stencil is shown. A
-  blank `file.new` and a file that is not a template leave it as it was. A template opened as a file counts as another unnamed
-  drawing (Drawing3), as `file.new` does.
+* **An answer that carries `stencils` also clears the stencil shown**, so the first stencil that the template or the drawing names
+  is shown. A file that names none leaves the stencil shown as it was. A template opened as a file
+  counts as another unnamed drawing (Drawing3), as `file.new` does.
 
 ## Stencil files
 
@@ -112,10 +112,17 @@ masters on a page.
 **Open stencils** are numbered `file-1`, `file-2` and so on for the session, and an id is not given again after its stencil is
 closed. A VSDX stencil's name is the title its core properties state, else the file's name without its type.
 
-* At most **16** are open. Together they hold at most what the reader allows one file: 512 MiB of XML parsed, 12 million items
-  kept and 512 MiB of pictures.
-* Each stencil is charged what its model took, not the size of its file: a file of a few megabytes may inflate to
-  hundreds. A refusal says so and names `stencil.close`.
+* At most **16** are open. Their opens together read at most what the reader allows one file: 512 MiB of XML and 48 million
+  items.
+* Each stencil is charged what its open read, not the size of its file: a file of a few megabytes may inflate to hundreds.
+  A refusal says so and names `stencil.close`.
+* **A stencil is held as its file**: a `.vssx` or `.vssm` as a `.diacraft-stencil`. The open reads every part once, so a damaged
+  file is refused there, and keeps the bytes and the list of the masters. The file may be moved or deleted while the stencil is
+  open.
+* A master is read from those bytes when a drop, Change Shape, a tile or its icon asks for it. The 32 masters used last are
+  kept, up to 16 MiB with their pictures. A larger master is read each time, and only where there is memory for it.
+* The memory a stencil counts for is its file, its document part, its list and the masters kept. A stencil open for editing is
+  read whole.
 * **The same file opened again** (by the file a link leads to) is the stencil that is open, `already_open`, and is not read
   again.
 * A command or batch that fails puts the open stencils back as it found them, so a batch that opened one and then failed leaves
@@ -140,6 +147,8 @@ icon}`.
 * `stencil.icon` answers an icon's bytes; a window draws the master itself where there is none. An icon is read by its letters
   only: over 400,000 characters of text or 256 KiB decoded it is refused, and a stencil's icons together are read to 32 MiB of
   text. The file's `IconSize` is never read.
+* `stencil.save`, `stencil.save_as` and a save of a drawing as a VSDX type give each master that DiaCraft made or changed an
+  icon, so that another program shows its picture ([Save](file.md#what-a-vsdx-save-writes)).
 
 **Which master `master` means.** A whole number, or text that is one, is a master's `ID`. Any other text is a
 name, in any case, with spaces, hyphens and underscores alike, matched against `Name` and `NameU`; of two masters of one name
@@ -160,8 +169,37 @@ the stencil is **the same** as a master `D` of the drawing when:
 * An id that two masters of the stencil hold says nothing about either. A master whose two ids are both shared, or that has
   none, is matched by what it holds. The drawing's master must share an id with it, or have none and the same name. It must
   also be exactly what would be added. Else a copy is added.
+* What it holds includes its pictures, by their bytes: the same cells with another picture are another master. The part and the
+  relationship that name a picture say nothing, and neither does a `CompressionType` that one of the two lacks.
+* A formula counts, and the result it was saved with does not: the drawing works out `USE("Inner")` again when the master Inner
+  comes.
 * The drawing's master is used as it is, for `BaseID` is the identity: a master edited in the drawing stays what the drawing
   made it.
+
+**The name of a master that a command brings in.** A master added to a drawing, or to a stencil, keeps its name
+where no master of the target holds it, in any letter case, as `Name` or `NameU`. Else it takes the name with `.1`, `.2` and so
+on: the first number free for both, put on both (of the master commands).
+
+* It holds for `shape.drop`, Change Shape, AutoConnect, a built-in master and the line ends and patterns it brings, a paste of
+  another drawing's masters, a master put back by a paste, `master.copy_to`, My Shapes and the formats that are imported.
+* A `USE()` of the master, in a master or shape that came with it, is written with the name it got.
+* A drawing that is opened keeps two masters of one name as its file has them, and so does a copy of a whole stencil.
+* A master the drawing holds already is found, whatever number it took, so a second drop adds none. A master with no
+  `UniqueID` and no `BaseID` is found under its number too.
+* A data graphic's style master takes the number after a space.
+* Instances of a built-in master (in [clipboard.md](clipboard.md)), Inventory and BPMN's summary call it by its name
+  without the number, so the US and metric masters of one shape count as one kind.
+
+**A master of an earlier release.** A built-in master that is redrawn writes another `BaseID`.
+
+* A drawing that holds the master 0.2.8 or 0.3.0 wrote keeps it, through every save. A drop and Change Shape bring the redrawn
+  master beside it.
+* A shape of the old master is known for what it is and does. A wall stays open behind a door, a dimension follows its page's
+  units, a milestone follows its timeline, and a line's label keeps its place.
+* Its menu items and its handles work as those of the redrawn master do. An item that only the redrawn figure follows stays
+  greyed: the sides of BPMN's Text Annotation and its Resize with Text.
+* `crates/engine/src/stencil/former_identities.tsv` lists these identities. A `BaseID` that only a release before 0.2.8 wrote is
+  no built-in master's.
 
 **What a copy brings.** The master is copied under the next `ID` after the drawing's highest, or 1. A shape
 that nothing below changes is shared with the stencil's model, not copied.
@@ -173,8 +211,11 @@ that nothing below changes is shared with the stencil's model, not copied.
 | **Colour table** entries named by a colour cell that holds a whole number above 23 | Found in the drawing by colour, else added under the same number when free, else under the lowest free number up to 253, and the cells rewritten. A number the stencil's table lacks is left as it is. A cell with a formula, such as `THEMEVAL` or `RGB`, is not touched |
 | **Face names** of a `Character` row | Named by `NameU`, so no cell changes. A face the drawing lacks is added to its table with its attributes |
 | **Theme parts** | Not copied. A master has no theme of its own, its custom colours ride in `User` rows, and its themed cells read the drawing's theme, or the root style where the drawing has none |
-| **Pictures, objects, embedded packages** and anything else that names a relationship of the stencil's file | **The master is refused**, in words that count them: the saved drawing could not write the relationship |
-| **Other masters named by `USE()`** | Not followed. `notes` says the master holds such formulas |
+| **Pictures** the shapes show, SVG and WebP among them | Copied with the master. One the drawing holds already, by its bytes, is used; another is added once, however many shapes and masters show it, under a part name no picture of the drawing has (in [Pictures](clipboard.md)). The saved drawing gives it a relationship of its own. A VSDX stencil's picture may be an SVG or WebP part of another program |
+| **Objects of other programs**, controls and anything else that names a relationship of the stencil's file | **The master is refused**, in words that name what it holds and count it. A master with a picture and an object is refused for the object |
+| **A picture outside the stencil's file**, at a web address or in another file | **The master is refused.** Nothing is fetched |
+| **A picture the file lacks**, or one past what a picture or a drawing may hold | **The master is refused**, and the words say which |
+| **Other masters named by `USE()`** | Copied before the master, one by way of another, each as a master of its own, by name or `UniqueID` in any letter case. `brought_with` lists them. A name the drawing has is the drawing's master, and a note says so when it is not the stencil's. A named master that cannot come (it holds an object) is left out, and a note names it. A name that neither has is noted. More than 1,024 refuses the copy |
 | **Data connections and recordsets** | Not copied. The shape's own data rows come along as cells and text |
 | **The icon** | The text, as the file had it |
 | **Macros** | Never read, never copied |
@@ -249,8 +290,8 @@ the master, each standing for it by `MasterShape`.
 
 
 * **More Shapes, Open Stencil** shows the native file chooser (`.vssx` and `.vssm`, and every file as a second filter) on a
-  thread of its own, and sends `stencil.open` with the path. It does nothing where the app has no chooser (the web), and while
-  one is open.
+  thread of its own, and opens the file it gives. It does nothing where the app has no chooser (the web), and
+  while one is open.
 * The stencil gets **a title row of its own**, named for its title or its file, and becomes the stencil the Shapes window shows.
   The same file chosen again is the same stencil.
 * A refusal (not a stencil, damaged, past a limit, no such file) is told in the status bar, and nothing changes.
@@ -258,21 +299,58 @@ the master, each standing for it by `MasterShape`.
   a drawing that took masters from it keeps them.
 * **A tile for each master that is not hidden**, at most 2,048 of a stencil, in the file's order.
 * **A tile is drawn from the master's icon** when it is an ICO, a PNG or a BMP (sides to 256 pixels, every offset checked).
-  Else it is drawn from the master's own outline, read in a session of its own from the same path, so the person's drawing is
-  never used. Else it is a box of the master's size.
-* A built-in one-dimensional master's tile has its line ends and pattern, and a group master's tile its members. Figures and
-  icons are read for the tiles in view only.
+  Else, where the master's shapes show a picture, it is the master as a page draws it, 144 pixels on its longer side. Else it is
+  drawn from the master's own outline. Both are drawn in a session of its own, which takes the model the window holds, so the
+  file is not read again and the person's drawing is never used. Else it is a box of the master's size.
+* A built-in one-dimensional master's tile has its line ends and pattern, and a group master's tile its members, a block arrow
+  with two ends among them. A master whose drop places several shapes, such as a list with its items or a chart's frame with its
+  rows, shows them all. A Swimlane and a Pool show their own shape, without the flowchart a drop makes round it.
+* Figures and icons are read for the tiles in view only.
 * **A tile's outline follows every curve of its master as the page draws it**, within a two-thousandth of the master's longer side.
   A master with more curves than 40,000 points hold has straight pieces for the rest.
+* **A tile shows all that its master draws**: a part that stands outside the shape's frame is inside the tile's square too, with
+  the margin of the other tiles. A shape that would be a speck in its frame, about a third as long or less, fills the tile: a check
+  box, whose words the tile leaves out. The preview under the pointer while a tile is dragged, and AutoConnect's preview on the
+  page, show the shape at its own size.
+* A line that reaches more than three times as far as the shape (the leader of an evidence marker, the line of a lifeline) is cut
+  at the picture's edge, so that the shape keeps its size. All else is shown, and the beginning of that line. Where such lines are
+  all that is drawn (the pattern of a flexible duct, whose own box is a speck), nothing is cut.
+* **A tile is drawn in one ink, as thin outlines, and shows what tells its shape apart:**
+  * A closed part that the page fills with black, or with the colour of the shape's own line, is solid. A part with something
+    lighter or words on it, a part with a hole and a drawing in other colours keep their outlines.
+  * A broken line is broken, with four dashes at least on each straight stretch and round a curve. The dashes are made smaller for
+    that, and a stretch that is too short for them is whole. A shape in rows of dots alone is whole, with the thinner pen. A line
+    whose pattern is a master shows the marks the page puts along it.
+  * Every line has its ends. An end that is a master is that master's art, as large as a tile gives a mark.
+  * One to three letters inside a closed part are shown, and so is a shape that is nothing but words. Neither is shown under
+    6 points. A name beside a symbol is left out. The letters are the ones a drop of the shape writes, in the window's own face.
+  * Lines that would run into one another are drawn with a thinner pen, and one thick black ring with a heavier one.
+  * Two dozen or more small boxes side by side, each under 2 points, are drawn as the box round them: the months of a year.
+  * Where the page fills some parts of a shape with one colour and the parts beside them are white, the coloured ones have a
+    pale tint: the two sets of a Venn diagram.
+  * A filled path made of parts that bridges join is outlined as those parts, and a line walked out and back is drawn once.
+* The drag image and the preview of an AutoConnect arrow fill the same parts.
 * A tile's figure or icon is clipped to its card and to the gallery, so a sharply turning outline cannot draw over the pane or
   another card.
 * A tile is dragged onto the page, or selected and inserted with Ctrl+Enter, and sends `shape.drop` with `stencil`. A master
   the engine refuses is told in the status bar in the engine's words, and the drawing is as it was.
 * The window commands are `shapes.openStencil {path?}`, the chooser when `path` is left out, and `shapes.closeStencil {id}`.
 
-The file is read on the window's thread: `stencil.open` is the engine's command on the window's session.
-A very large stencil holds the window while it is read, up to the most a drawing file may be.
+A file a person chooses is read beside the window's thread, so the window goes on while it is read and the
+drawing goes on being edited.
 
+* The title list has a row with the file's name and **Reading...**, greyed, under the stencils. **Close** on the row's menu stops
+  waiting for the file. When the stencil is open the row goes, and the stencil is the one on view. A refusal is told in the status
+  bar.
+* **One file is read at a time.** Further choices wait in the order chosen, 16 at most.
+* A session made for the read runs `stencil.open`, and the window takes the model it read, without reading the file again
+  (`Session::reopen_stencil_file`). A file that changed between the two steps is read again, on the window's thread. While a
+  drawing is being opened, a stencil that has been read waits for it and goes into that drawing. No further file is read meanwhile.
+* **The files that wait when the opening of a drawing begins go into that drawing too**, also where it opens in a tab of its own
+  ([window.md](window.md#opening-a-drawing)). A file chosen after that is for the drawing on view. It waits there, and is read when
+  that drawing is in front again. Where the opened drawing takes the place of the one on view, it goes into the opened one.
+* A program's `stencil.open` and `shapes.openStencil {path}` answer when the stencil is open: they read the file where they are
+  asked for. So does the browser, which has no thread, with a file the person chose.
 * **A drawing read from a file is a session of its own.** The thread that reads it opens the window's stencils again in it, by
   the paths they came from.
 * A stencil may be gone, changed into something else, or too large for the memory a read may use beside the drawing. It is
@@ -293,10 +371,10 @@ stencils and `residential-electrical-clipart`.
   masters from it keeps them.
 * `stencil.open` refuses a drawing, a template and a file that cannot be read, in words. A file that would be read alone but not
   beside the open drawings and stencils is `out_of_memory`. So is a stencil past its slice of 192 MiB while another file is
-  being read, which is over about 4,500 masters of a typical shape.
+  being read. The masters are read one at a time, so their number does not bring it there; thousands of shapes on the
+  stencil's own pages do.
 * `stencil.open` does not wait for a read that is running, as `file.open` does for up to 30 seconds. A file that the memory a
   read may use (2.6 GB for the process) cannot hold alone is `too_big`.
-* A `.diacraft-stencil` is read a master at a time and keeps none parsed.
 
 **In the browser** the page fetches a stencil's file. A command that needs a master of a stencil whose file has not
 come answers `not_loaded` before it changes anything; the stencil's id is in `stencil`.
@@ -309,7 +387,17 @@ come answers `not_loaded` before it changes anything; the stencil's id is in `st
   stencil fails, the status bar gives the failure ("Arrow Shapes could not be loaded: the server answered 404.") and nothing
   changes.
 * `stencil.open {id}` of a built-in stencil, `stencil.list`, `stencil.search` and More Shapes read no file and never answer
-  `not_loaded`.
+  the error `not_loaded`.
+* **The list of shapes.** The browser's program starts with the shapes of Basic Shapes, Basic Flowchart and
+  the line ends, and with the name of every other stencil. The page fetches the list of the other stencils' shapes once the window
+  has drawn, whether or not it is needed. Until it is here:
+  * A command that names a shape no row here holds answers `not_loaded` with `stencil` `stencil-masters`. So does every open of
+    a file, and a paste of another drawing's shapes or of a diagram.
+  * The error text reads like that of a stencil's file: `shape.drop failed (not_loaded): The list of shapes is not loaded yet.`
+    Nothing has changed, and the window runs the command again when the list has come.
+  * `stencil.list` and `stencil.open` give such a stencil with `masters: []`, its true `masters_total` and `not_loaded: true`.
+  * `stencil.search` searches what is here. It says `not_loaded: true` and `complete: false`, and a note says so in words.
+  * If the list cannot be had, the two built-in stencils go on working. The next command that needs it asks for it once more.
 * **A bundled stencil that waits for its file is listed by the window at once**, by the title the index holds, with
   Loading or the failure. That is one `stencil.open` was asked for, and one a drawing, a template or a sample lists, whose open
   warns `the stencil Flowers was not opened: Flowers is not loaded yet.`
@@ -339,7 +427,7 @@ own: nothing is traced from another application's stencil.
   **Subprocess** (`predefined_process`). Their other names, Terminator and Predefined Process, and their ids still find them.
 - The article's annotation symbol is not a master: it has one place to join.
 - **The fourteen masters that are not marked extra** take the facts of the stencil's specification. Those are the metric
-  file's sizes (US sizes for Process and Decision), the connection points as shares of the box, and the text block.
+  sizes of the two files, the connection points as shares of the box, and the text block.
 - They hold 8 pt text with 2 pt margins, a 0.24 pt line, the stencil's quick style, `ObjType` 1, and the layer Flowchart. The
   two references are on the layers Connector and Flowchart.
 - They hold the data and menu rows of [the catalogue of a master](#the-catalogue-of-a-master), and the `User` rows
@@ -362,7 +450,7 @@ own: nothing is traced from another application's stencil.
 | `preparation` | Preparation (extra) | 1.5 × 0.8 in | elongated hexagon, points at the two ends |
 | `on_page_reference` | On-Page Reference | 9 × 9 mm | circle, aspect locked |
 | `off_page_reference` | Off-Page Reference | 12 × 12 mm | pentagon pointing down; `User.ShapeAppearance` (1 outgoing, 2 incoming, 3 circle, 4 arrow) chooses its form, as the menu's four rows declare |
-| `database` | Database | 25 × 15 mm | cylinder on its side, ends an eighth of the height deep; five points, one 0.075 of the width outside the right side |
+| `database` | Database | 25 × 15 mm | cylinder on its side, ends 0.0375 of the width deep, so that the rim of the right one stays clear of the text block; five points, one 0.075 of the width outside the right side |
 | `internal_storage` | Internal Storage (extra) | 1.0 × 1.0 in | rectangle with a vertical and a horizontal line, 0.15 in from the left and the top |
 | `delay` | Delay (extra) | 1.2 × 0.8 in | rectangle with a half circle for its right end |
 | `display` | Display (extra) | 1.5 × 0.8 in | a point at the left, a half circle at the right |
@@ -378,10 +466,33 @@ own: nothing is traced from another application's stencil.
   box. So no sign convention for a bow is relied on.
 - **A slant or a round end is a share of the height**, so widening a symbol keeps its angles and its round ends
   (`Width-Height*0.25`). Narrowing a terminator, delay or display below its height turns its round ends past each other.
+  The ends of a database and the bows of External Data are shares of the width, so they stay clear of the text block at every
+  proportion.
 - **Strokes inside a fill** are `Geometry` sections of their own with `NoFill` 1, so that they do not punch the fill (a
   project rule). Such strokes are the lines of a subprocess, the end of a database and the cross of a summing junction.
 - **Connection points of the nine extras** are the middle of each side, moved onto the outline where a side is slanted or
   curved. The specification's masters take its own places, two of Data's and one of Database's off the drawn stroke.
+
+## The road shapes of Directional Map Shapes 3D
+
+The sixteen road shapes are tiles that fit each other on a slant. A road runs 20 mm to the right and 10 mm up, or 20 mm to the
+right and 10 mm down, and ends in an upright cut at a side of its box. To carry on Straight road 1, put the next tile one width
+to the right and half a width higher: (+20, +10) mm, or (+0.787, +0.394) in. At the same height the two roads stand apart.
+
+- In a US drawing the tiles are larger, and that step is (+1, +0.5) in.
+- Every tile takes that step from the place where its roads meet: the middle of the box, but for the corners and the elevated
+  roads.
+- A tile has no connection point, and two tiles that meet make no connection.
+- Corner 1 flipped left to right and Corner 2 flipped top to bottom give the other two corners of a ring.
+- The center line runs on over a joint. Tiles resized by the same factor still meet.
+- A road meets a road of its own width. The elevated roads and the pedestrian bridge meet only tiles of the same shape.
+- One way is 0.8 in wide in a US drawing, where the other wide roads are 1 in. It meets only another One way there.
+
+## Connection points of built-in shapes
+
+Some shapes stand for a real thing, such as a duct, a street or a parking strip. DiaCraft places their connection points on the
+shape, at its ends and corners, and not at a distance worked out from the thing's real size. This is a choice: a line glued to
+such a point ends at the shape on a page of any scale. A drawing from another program keeps the points that its file holds.
 
 ## The catalogue of a master
 
@@ -389,9 +500,14 @@ A built-in master carries more than its figure: its sizes, Shape Data, menu rows
 Flowchart masters that serve a reference master hold them, and each stencil adds its own. No size, data row, menu item or
 prompt is invented for a master whose stencil has not been specified.
 
-* **The two sizes** of Process and Decision are 1 by 0.75 inch (US) and 25 by 15 mm (metric). Neither is the other rounded: the
-  metric master holds 25/25.4 and 15/25.4 inch with every digit and shows millimetres. The other Basic Flowchart masters drop at
-  the size observed in the metric file on every page; their US sizes are not known.
+* **The two sizes** of each of the fourteen masters that are not marked extra, a US one in inches and a metric one in
+  millimetres. Process, Decision, Subprocess, Document, Data, Database, External Data and Custom 1 to 4 are 1 by 0.75 inch and
+  25 by 15 mm. Start/End is 1 by 0.375 inch and 25 by 10 mm. The On-Page Reference is 0.375 by 0.375 inch and 9 by 9 mm, and the
+  Off-Page Reference 0.5 by 0.5 inch and 12 by 12 mm. Neither is the other rounded: the metric master holds 25/25.4 and 15/25.4
+  inch with every digit and shows millimetres. The nine extra masters have one size.
+* **Arrow Shapes and the lanes** have two sizes too. Simple, Simple Double, Modern, Flexible, Notched and Striped Arrow are 1
+  inch long on a US page, the three multi-line arrows 1.118 inch, and the arrows with a box 1 by 1 inch. The Swimlane is 10.5 by
+  1.25 inch and the vertical one 1.5 by 10.5 inch. The other arrow masters have one size.
 * A drop uses the size of the units of **the page it is dropped on**. That is metric when the unit the page's
   drawing scale shows (`DrawingScale`'s `U`) is `MM`, `CM`, `M` or `KM`, else the unit its page scale shows, else US. A drawing
   begins with a US page. `shape.drop`, `connector.autoconnect`, `shape.change` and the window's drag preview take the same rule.
@@ -399,8 +515,8 @@ prompt is invented for a master whose stencil has not been specified.
   page that is not a background, else US.
 * Each of the two sizes is a master of its own in a drawing, with its own `BaseID` and `UniqueID`. A drawing
   with a page of each kind holds both, each reused by later drops on its pages. **A drawing an older version made keeps its
-  master and its shapes**: a later drop of Process or Decision copies the current master beside it, and the old one is not
-  rewritten. A drop of a master with one size uses the drawing's own master. The drawing's edits of its master, such
+  master and its shapes**: a later drop of a master whose sizes changed copies the current master beside it, and the old one is
+  not rewritten. A drop of a master with one size uses the drawing's own master. The drawing's edits of its master, such
   as a label or alt text, stand for every shape of it, later drops included.
 * **Shape data.** The twelve main masters, Process to Custom 4 but the two references, hold seven rows in this order: `Cost`
   (currency), `ProcessNumber` (number), `Owner` and `Function` (string), `StartDate` and `EndDate` (date), and `Status`. `Status`
@@ -412,14 +528,16 @@ prompt is invented for a master whose stencil has not been specified.
   `ResizeWithText` (Resize with Text) are `Invisible` on a fresh drop, as the reference application's are. When they show is
   not known, and neither holds an `Action` formula.
 * The On-Page Reference holds Properties alone. The Off-Page Reference holds Outgoing (ticked), Incoming, Circle, Arrow and
-  Properties; the first four change nothing and are drawn greyed.
+  Properties; each of the first four chooses the shape's form and ticks its own row.
 * **Words of a master.** A master's name is keyed by its id in the one name table of stencil names. The words that table lacks
   have keys of their own: `master.<master id>.data.<row>.label` and `.prompt`, and `master.<master id>.action.<row>.menu`. Keys
   hold ids and row names, never a displayed word, and no table translates them. The catalogue writes no master `Prompt`. A saved
   stencil gives each master its authored alt text as its prompt, else its name, and a file's own `Prompt` and alt text stand.
+* Our rule. A master's shape holds the `Character`, `Paragraph` and `Tabs` rows that its own words use, and no
+  others. The reference application shows words in the last such row, whether they name it or not. Words that use more than one
+  row begin with the mark (`cp`, `pp` or `tp`) of the row they begin in.
 * **Not known**, and said in words by the master's description: the rows' default values and prompts, and when the two resize
-  rows show. Nor are what Resize with Text does, the US sizes but for Process and Decision, what each control handle does, or
-  the theme's colours.
+  rows show. Nor are what Resize with Text does, what each control handle does, or the theme's colours.
 * **Saved and read again.** A US and a metric Decision, edited and saved as `.diacraft`, `.vsdx` and `.odg`, keep their size,
   connection points, seven rows with types, choices and values, and three menu rows. They stay editable through a second save.
   In an `.odg` the rows and the menu are DiaCraft's own data, which other programs do not read.
@@ -437,6 +555,80 @@ named fields, the line options of the Format Shape pane, or a dialog of its sten
 * `shape.drop`, `connector.autoconnect` and `shape.run_action` open nothing: a program sends the command the dialog sends.
 
 The menu rows of a built-in master, and what choosing one does, are on [the shapes page](shapes.md).
+
+## Off-page references
+
+**A reference linked to another page.** `shape.link_off_page` links an off-page reference to another page of the
+drawing, and to a second reference there, in one undo step, Link Off-Page Reference. The first shape keeps its place and its text.
+
+* **The references** are the Off-Page Reference of Basic Flowchart, Audit Diagram Shapes, Process Improvement Flowchart
+  Shapes, TQM Diagram Shapes and Work Flow Diagram Shapes, the off-page connector of SDL Diagram Shapes, and the three Off-Sheet
+  Labels of Process Annotations. The connector of the web site map stencils is not one.
+* **The page.** Give `to`, the `ID` of a page, or `new_page`, the name of a page to make, not both. The page made goes right after
+  the page of the shape and is set up like it, with its background page. For a shape on a background page it goes after the last
+  page.
+* **Refused**, with nothing changed:
+  * a shape that is no off-page reference, and a shape on a locked layer;
+  * as `to`, a page that is not there, a background page, or the page of the shape;
+  * a `new_page` that `page.add` refuses;
+  * `partner` and `links` both false with `to`. With `new_page`, both false only make the page.
+* **The second reference** (`partner`, default true) is the same master, dropped as `shape.drop` drops it, at the same place on
+  its page. A place that would leave part of it outside the page is moved in until the whole shape is inside. It takes the
+  matching form: Outgoing gives Incoming, Incoming gives Outgoing, Circle and Arrow stay. An Off-Sheet Label has no form. The
+  second shape has the size of the master, whatever size the first one has, and no text unless `same_text` is true.
+* **The links** (`links`, default true) are rows of the Hyperlink section, as `hyperlink.add` makes them. With a second
+  reference, each of the two gets a row to the other: the page's name, a slash and the shape's name, or `Sheet.<ID>` where the
+  name does not find it. Without one, the shape gets a row to the page, and nothing is written on that page. A row that goes
+  there already is not added again.
+* **The pair** (`same_text`, default what `partner` is; true with `partner` false is refused). The second reference takes the
+  text the first one shows, as plain characters in its own look. Each of the two gets the row `User.DiaCraftTwin`, which marks
+  the pair: its `Value` is the constant `<page ID>/<shape ID>` of the other one. What the pair does.
+
+**Two references with one text.** When an edit changes the text of one shape of a pair, the other shape gets the same
+characters in the same undo step. The command does not matter, and the step keeps its name. Undo and Redo change both.
+
+* **Two shapes are a pair** while each names the other in `User.DiaCraftTwin`. A row that names no shape, the shape itself or a
+  shape that does not name it back makes no pair, and so does a row with a formula or another text. The master does not matter.
+* **A pair of a VSDX drawing** may come from the reference app. Each shape then holds its unique id in `User.OPCShapeID`, that of
+  the other's page in `User.OPCDPageID` and that of the other shape in `User.OPCDShapeID`. Letter case does not count. The
+  `TheText` cell of the edited shape, or of its master, must call `RUNADDONWARGS("OPC","/CMD=3")`. DiaCraft looks for the call
+  and never runs it, and keeps the rows, ids and call. A pair by `User.DiaCraftTwin` counts first.
+* **What goes over** is what the text shows, a field as its result. The other shape keeps its look: all the characters take the
+  format its text starts with. A change of format alone goes nowhere.
+* **A field that reads a cell** goes over when an edit changes that cell. A field that changes by itself, such as a date or the
+  page's name, is no edit.
+* **Both changed in one edit**, to different texts: the shape on the page that comes first gives its text, and on one page the
+  shape with the lower `ID`.
+* **A locked partner**, by `LockTextEdit` or by its layer, keeps its text, and the edit goes through. The answer says "The
+  matching reference on Page-2 is locked, so its text was not changed." in `says` and in `follow_notes`
+  ([FOLLOW-NOTES](README.md)). The next edit tries again.
+* **The pair goes along** when a shape moves to another page (`shape.transfer_page`) or takes another `ID` (`shape.change`): both
+  rows name the place it goes to, in the step of that edit. A pair by unique ids gets the two `User.DiaCraftTwin` rows when a shape of
+  it moves to another page.
+* **The pair ends** when one of the two, its page or its row is deleted. A copy, however it is made, is in no pair.
+* **The cost.** An edit asks only for the partners of the shapes whose text it changed, once for each shape. Unique ids are looked
+  up in one index, made for the first shape that needs it. A drawing with no pair is asked nothing.
+
+**The window's dialog and the double click.** After a person drops an off-page reference (a drag, a click
+that places a tile, Ctrl+Enter or a drop on an AutoConnect arrow), the window opens the **Off-Page Reference** dialog. A paste,
+a duplicate and a program's `shape.drop` open nothing, and the menu has no row for the dialog.
+
+* **Connect to** is **`New page`**, chosen, or **Existing page**. Under `New page`, the box **Name** holds the name the next page
+  would have. Under Existing page is a list of the pages that are not backgrounds and not the shape's own, with the next page
+  chosen. The box or list of the choice not taken is greyed. With no other page, Existing page is greyed, and its tip says "This
+  drawing has no other page."
+* Three boxes: **Put an off-page reference on that page**, ticked; **Keep the text of both shapes the same**, not ticked; and
+  **Link the two shapes**, ticked. The tip of the second box is "Turn this on when both references should always show the same
+  text." With the first box cleared, the second is off and greyed, and the third reads **Link this shape to the page**. Ticked
+  again, the second holds what it held.
+* **OK** sends one `shape.link_off_page` and folds its undo step into the drop's, so that one Undo gives the page as it was
+  before the drop. A program that edits while the dialog is open keeps the two steps apart. A refusal stays in the dialog, in
+  the engine's words. The view stays on the page of the drop, with the shape selected.
+* **Cancel** and Escape keep the shape as it fell, with no link and no more steps. The dialog goes away with its shape or its
+  page. While another card is open, nothing opens.
+* **A double click** on a reference with a link to a page or a shape of the drawing that is there goes to it, as Ctrl+click
+  does, with the other shape selected and in view. A reference inside a group is reached the same way. With no such link, the
+  text opens. F2 and Edit Text always open the text. Presentation Mode is as it was.
 
 ## Stencil families
 
@@ -482,14 +674,68 @@ GUID used twice fails a test.
 * **Hidden masters.** The default Quick Shapes and the AutoConnect strip take no hidden master of a built-in stencil, and
   `masters_total` counts the masters a person sees. A choice a person saved stands as it was.
 * **Effects and drop dialogs.** A menu row may declare an effect of DiaCraft's own, and a master
-  the dialog of a person's drop. The Extras stencils declare menu effects, and no shipped master declares a drop
-  dialog.
+  the dialog of a person's drop. Many stencil families declare menu effects, and some a drop dialog, such as the
+  bed of the garden stencils.
+
+### The figures of the dimensions
+
+The masters of Dimensioning - Engineering and Dimensioning - Architectural show what they measure by where their lines and
+arrowheads stand. The handles below are counted from 1, as `shape.controls` lists them by name (`Row_1`).
+
+| Kind | Figure | Handles that shape it |
+|---|---|---|
+| Horizontal, Vertical, Aligned even, Aligned uneven | two extension lines and a line between them, with an arrowhead inside each end | 1 (2 of the uneven form): the height of the line |
+| Horizontal outside, Vertical outside, Aligned out even, Aligned out uneven | two extension lines, and an arrowhead outside each that points in, on a tail of 4 mm | the same |
+| Horizontal baseline, Vertical baseline | one extension line at the begin and four dimension lines over it | 1 to 3: the ends of the second to the fourth line; 4: the height of the stack; 5, hidden: its step |
+| Ordinate horizontal, Ordinate vertical | a leader with one bend, from the begin to the value over the end | 1: the height of the value; 2, hidden: the height of the bend |
+| Ordinate multi-horz., Ordinate multi-vert. | four leaders from one baseline | 1 to 3: the points of the second to the fourth leader; 4: the height of the values |
+| Radius | a line from the center, marked by a small cross, to an arrowhead at the curve | 1: moves the line aside |
+| Radius outside | the cross, and a leader with a level shoulder that points at the curve from outside | the same |
+| Arc radius | the line of a radius, and 30 degrees of the arc through its arrowhead | the same |
+| Diameter | a line with an arrowhead at each end | the same |
+| Diameter outside | an arrowhead outside each end that points in, on a tail of 4 mm | the same |
+| Angle center, Angle even, Angle uneven | two legs from the begin and an arc between them, with an arrowhead at each end | 1: the second leg; 3: the radius of the arc |
+| Angle outside | the two legs, and an arrowhead outside each that points in along the arc | the same |
+
+* **The arc and the value of an angle read one row**, `User.AngleValue`, so they agree. Below 5 degrees the legs show alone.
+* The legs of Angle center reach the arc, and go on to what they measure where that stands farther out. Those of Angle even and
+  Angle outside are a tenth longer than the arc's radius. The second leg of Angle uneven is half as long again as the radius,
+  and longer where its handle stands farther out.
+* Arrowheads, tails, the cross and the shoulder keep their size on paper at every drawing scale.
+* No place is worked out by a division, so a dimension of no length and an arc of no radius draw without an error.
+
+### The lifelines and the activation
+
+**Object lifeline** and **Actor lifeline** of UML Sequence are one figure. `User.ShowActor` chooses the head, a box or a stick
+figure, and `User.ShowDestruction` shows a cross of 5 mm with its middle at the stem's lower end. The menu items **Actor** and
+**Show Destruction** turn these cells. A name in a box wraps in it, and under the figure it is one line.
+
+* The stem ends at the height of the handle with the tip **Make the lifeline longer or shorter**, the `Row_1` control. The
+  handle moves along the upright only, and keeps its distance from the box's lower edge when the shape is resized.
+* Point `k` of the 100 (from 1) is 0.25 `k` inches below the box while the stem reaches that far, else at the stem's top. A
+  glued line follows its point.
+* Pair `j` of the 102 points of an **Activation** (from 0) is 0.25 `j` inches below the bar's upper end while the bar reaches
+  that far, else at that end. One point is on each long side.
+* A lifeline or an activation that a drawing holds from 0.3.0 or before keeps its figure and its points. The two menu items of
+  such a lifeline cannot be chosen.
 
 ## Dropping a master on a page of another drawing scale
 
 A master carries a drawing scale of its own on its page sheet, `PageScale` over `DrawingScale`, and the page it is dropped on
 carries another. A master built into DiaCraft is drawn at 1:1, unless its stencil is in [the scale table](#the-scale-of-a-built-in-master).
 A master of a stencil file has the scale its file gave it.
+
+**The type of a page's scale.** A page whose `DrawingScaleType` is 0 has no scale to a drop or a paste: it counts
+as 1:1, whatever its `PageScale` and `DrawingScale` say. Every other type goes by the two cells.
+
+* Drawing and measuring a page read the two cells alone. So a page at 1/4 in = 1 ft whose type is 0 is drawn at that scale, and a
+  Rectangle of 1.5 by 1 inches dropped on it stays 1.5 by 1 inches of the drawing.
+* A sheet that holds no `DrawingScaleType` goes by its two cells. That is ours: a drawing made here holds none, nor do the masters built
+  into DiaCraft that have a scale.
+* A master's page sheet is read in the same way. A shape of a page of type 0 made into a master gives one that holds the page's two
+  scale cells and the type 0. Dropped back on that page it has the size and the `DropOnPageScale` the shape had.
+* `page.scale` and Page Setup write the type of the scale they give a page, and so does a template. A scale read from an `.odg` or
+  a draw.io file, which name no type, is a custom one (3).
 
 **The range of eight.** *r* is the master's scale over the page's, and *k* the greater of *r* and 1/*r*.
 
@@ -500,8 +746,9 @@ A master of a stencil file has the scale its file gave it.
 
 **Every way of dropping follows it**: `shape.drop` from the window, the command line, the control channel and MCP, a stencil
 file's master, a one-dimensional master, a group master and a master of several top-level shapes. So do the shape AutoConnect
-drops, the master a template puts on its first page, and the window's ghost. **Paste, duplicate, a move and Change Shape are not
-drops** and keep the cells a shape has. A later `page.scale` changes no shape's cells. One undo step takes the drop back whole.
+drops, the master a template puts on its first page, and the window's ghost. **A paste follows it too**.
+A move or copy to another page follows it as a paste does. Duplicate, a move within a page and Change Shape do not, and keep
+the cells a shape has. A later `page.scale` changes no shape's cells. One undo step takes the drop back whole.
 
 * The edge is eight inclusive, and a relative 1E-9 above it still counts as within. So 1:12 against 1:96,
   whose ratio is 8 exactly and a hair above it after the division, is within. A ratio that is not a finite number above 0 is
@@ -514,23 +761,47 @@ drops** and keep the cells a shape has. A later `page.scale` changes no shape's 
   master only a plain `Width` or `Height` is replaced, and a `Width` that is a formula of the ends follows them.
 * **DROPSCALE-1D-1.** A one-dimensional master's ends lie along its direction, its length times *r* apart, centred on the drop
   point. Its `Width` follows the ends by its formula, and `DropOnPageScale` is written beside them.
-* Only the instance's top-level shape is written. The members of a group master follow by the formulas
-  they inherit, such as `Sheet.<group>!Width*0.4375` or `Sheet.<group>!DropOnPageScale`. A member whose size is a plain value
-  keeps it, and no member holds a factor of its own.
+* The members of a group follow its size, and no member holds a factor of its own.
+  - Most follow by the formulas they hold, such as `Sheet.<group>!Width*0.4375` or `Sheet.<group>!DropOnPageScale`.
+  - A size, a place or a line's end that a member holds as a plain number goes by the stretch of its group, at every depth, as a
+    resize of the group takes it. A group made in DiaCraft holds such numbers for a drawn shape, a
+    turned shape and a line. A member set to Reposition only keeps its size.
 * A master of several top-level shapes drops as a group whose frame is the master's
   times *r*. So is each member that stands for a top-level shape: its pin in the frame, or the ends of a line, its `Width` and
-  `Height`, and its own `DropOnPageScale` *r*. The offsets of the members from the group's local pin are the master's times *r*,
+  `Height`, and its own `DropOnPageScale` *r*. The members of those follow. The offsets of the members from the group's local pin are the master's times *r*,
   and the arrangement keeps its look on paper.
 * A `PageScale` or `DrawingScale` of the master's page sheet or of the page that is absent, 0, negative
   or not a number reads as one inch, each by itself. The cells are kept as they are.
-* Paste, duplicate, moves and Change Shape write no scale. Change Shape's trial drop of the master it
-  changes to is not scaled, so the size that [Change Shape](shapes.md) gives is not scaled.
+* A paste follows the range of eight as a drop does, and so does a move or copy to another page
+  (`shape.transfer_page`). The factor *r* is the scale of the page the shapes were copied from, as the copy holds it, over the scale
+  of the page pasted on.
+  - Within the range nothing is written, and the shapes keep their drawing units. Beyond it each top-level shape is written as a
+    drop writes an instance, and its members follow.
+  - The middle of each shape and the free ends of a line go to *r* times where they were, so the whole keeps its look on paper.
+    Text sizes and line weights stay. A connector stays glued to the shapes pasted with it, and is routed again.
+  - **A text block that holds plain numbers goes with its shape.** A block moved or sized by hand holds plain numbers that no formula
+    ties to the shape. A top-level shape's `TxtPinX`, `TxtPinY`, `TxtWidth`, `TxtHeight`, `TxtLocPinX` and `TxtLocPinY` that hold
+    such a number are taken times *r*. So the words keep their place and room on the paper: a word in a block left unscaled would draw
+    a letter a line. A formula follows the size by itself. Text blocks of a group's members are not scaled.
+  - **What holds other shapes goes with them.** The margin, strip and heading that a container or a structure of lanes is laid out by
+    are taken times *r* where they are plain lengths, and so is its heading's text block. A door stays in its wall as far along it on
+    paper, and a dimension stands as far from its wall.
+  - `DropOnPageScale` is what the shape read before, times *r*. A shape that read 1 gets *r*. A note dropped at 1:48 and pasted at
+    1:1 reads 1 again, and its dog-ear is the master's.
+  - A place under `GUARD` stays where the paste asked for no move.
+  - A clipboard that names no scale is pasted as from a page of the same scale (ours). The shapes of an SVG, a scene or a diagram
+    that says none get their size on paper by their own paste. A diagram that Copy as
+    draw.io Diagram made of a page with a drawing scale says it (`pageScale` with DiaCraft's mark) and follows this rule. A copy
+    that becomes a master is not scaled.
+  - Duplicate, a move within a page and Change Shape write no scale. Change Shape's trial drop of the master it changes to is not scaled, so the
+    size that [Change Shape](shapes.md) gives is not scaled.
 * Changing a page's scale rewrites no shape's `DropOnPageScale`.
 * A master whose own shape holds a `DropOnPageScale` other than 1 is inherited as it is at its own scale.
   Beyond the range it gets *r*, the factor of this drop, and not *r* times its own.
 * A ratio that is not a finite number above 0 makes the drop one within the range. So does a written
   size, end, offset or factor that would not be finite or would pass 1,000,000 drawing units. Nothing is scaled and nothing is
-  refused, and `notes` says in words that the master was dropped at its own size, and why.
+  refused, and `notes` says in words that the master was dropped, or the shapes were pasted, at their own size, and why. A paste
+  scales all of its shapes or none.
 
 **The least height of a compartment follows the scale.** A compartment is as tall as its text needs,
 and at least a least height. The formula takes the factor a drop writes:
@@ -538,17 +809,17 @@ and at least a least height. The formula takes the factor a drop writes:
 
 * `Sheet.5` is the group, the master's top-level shape, which holds *r* for a drop beyond the range; no member holds a factor of
   its own. So the least height is *r* times the master's.
-* **Seven masters have compartments**: UML Class's `class`, `interface`, `enumeration`, `data-type` and `object`, and Crow's
-  Foot's `entity` and `entity-with-keys`. Dropped at 1:1, 1:20 and 1:100, each is as tall on paper as its master, as is each
-  compartment.
-* On paper a class is 1.2 inches tall, an interface 1.24, an enumeration and a data type 0.96, an object 0.8, an entity 1.2 and
-  an entity with keys 1.5.
+* **Three masters have compartments**: UML Class's `data-type` and `object`, and Crow's Foot's `entity-with-keys`. Dropped at
+  1:1, 1:20 and 1:100, each is as tall on paper as its master, as is each compartment.
+* On paper a data type is 0.96 inches tall, an object 0.8 and an entity with keys 1.5.
+* UML Class's `class`, `interface` and `enumeration`, and Crow's Foot's `entity` and `entity-with-attributes`, are lists and have
+  no compartments: each of their items is a shape.
 * A compartment that its text makes taller is as tall on paper at every scale, for a text keeps its size and its margins
   (4 points above and below the block). The least height decides only where the text is shorter.
 * **Within the range, and for a shape no drop scaled**, the group holds no factor and reads the root's, 1, so nothing changes.
 * **A drawing whose root holds no `DropOnPageScale`** reads a cell found nowhere as 0, and the `IF` takes 1: such a drawing keeps
   the heights it had. A master a file holds is the file's, with its own formulas.
-* A shape changed to one of the seven by Change Shape reads the shape's factor, as its text does. A `.vsdx`, `.diacraft` or
+* A shape changed to one of the three by Change Shape reads the shape's factor, as its text does. A `.vsdx`, `.diacraft` or
   `.odg` save holds the formula, in an `.odg` among DiaCraft's own cells.
 * The least thickness of a lane and a phase is worked out in code, on paper, times the page's scale.
 
@@ -567,7 +838,7 @@ rounded box or the tab of a package, follow the scale. The master writes each as
   size and a text margin. These stay on paper at every scale and are never scaled twice. Nor are the figures code makes on
   paper: BPMN's Pool and Lane, and the Cross-Functional Flowchart's Swimlane and Separator. The Pool drops at the master's size
   by the range of eight alone.
-* **The masters that change** are 41, besides the seven:
+* **The masters that change** are 41, besides the three:
   - UML Class: `package` and `note`. UML Use Case: `subject` and `note`.
   - UML Sequence: `lifeline`, `actor-lifeline`, `fragment`, `interaction-use`, `note` and `self-message`.
   - BPMN: `task`, `sub-process`, `call-activity`, `expanded-sub-process`, `intermediate-event`, `data-object`, `group` and
@@ -625,10 +896,14 @@ and reads off the shape what `shape.drop` reads: the box's size on paper and the
 * **A title block's page-sized master** fills the page when dropped, and its ghost is a plain square 4 inches on paper.
 * The ghost is worked out **once for a drag**, keyed by the master, the page and the drawing's revision, and never for a frame.
   A change of the page's scale during a drag is an edit, and makes it again.
-* The ghost is the drop on bare paper. A Lane let go over a Pool, a Swimlane or a Separator over its structure, and an
-  organization chart position inside another are put in their structure by the release, which the ghost does not show.
-* A master of a stencil file dropped inside a group is dropped on the page that holds the group. No command drops into a
-  group.
+* **Over a wall or a side of a room, a door, a window, an opening or a wall fixture is drawn where it will sit**: turned to the
+  wall and, for all but a fixture, as thick (`snap::Seats`). The walls and the rooms are read once for a drag, and asked for each
+  place of the pointer.
+* Otherwise the ghost is the drop on bare paper. A Lane let go over a Pool, a Swimlane or a Separator over its structure, and an
+  organization chart position inside another are put in their structure by the release. A bar or a line shows the place of the first
+  three, and nothing shows that of the position.
+* A master dropped inside a group joins it, when its `IsDropSource` reads 1. Any
+  other master lands on the page that holds the group, and the answer of a drop that names the group says why.
 
 ## The scale of a built-in master
 
@@ -636,7 +911,7 @@ Floor-plan, site and plant masters stand for real objects and are drawn to scale
 size on paper. **One table per stencil** gives the scale its masters are built at, and is the one place to correct a scale. A
 family writes a master's size as its source gives it, and never a scale.
 
-The table holds the 46 stencils of Maps and Floor Plans and the five drawing aids those templates open: Annotations,
+The table holds the 47 stencils of Maps and Floor Plans and the five drawing aids those templates open: Annotations,
 Dimensioning - Architectural, Dimensioning - Engineering, Drawing Tool Shapes and Title Blocks. It also holds Rack-mounted
 Equipment and five sampled assembly stencils. Each row gives:
 
@@ -698,10 +973,9 @@ shape, and a tile's tip is the shape's name alone, whether the master has a prom
   the window less 600 points.
 * From the top: the heading **Shapes** with a **<** that minimises, and the search box with an arrow that does nothing and a
   magnifier. The box is 245 by 26 points, 252 by 25.6 at 125%. Then come **More Shapes**, the stencil titles, a divider and the
-  masters of the stencil on view.
+  masters of the stencil on view. **During a search the box is followed by the results alone** ([The search box](#the-search-box)).
 * **Titles.** Quick Shapes comes first, then a row for each open stencil, 24 points apart. The list starts 120 points tall (96 at
-  125%, about 120 pixels at both) and scrolls, and dragging the divider makes it taller. While a search is on, its results take
-  the place of the whole list, and Stop search brings it back as it was.
+  125%, about 120 pixels at both) and scrolls, and dragging the divider makes it taller.
 * The stencil on view is bold in a rounded border. A title cut for room ends in an ellipsis, with the whole title in a tooltip.
   A click shows a stencil, and a click on the one on view changes nothing. A stencil file's title is the one its core properties
   state, else its file's name.
@@ -717,7 +991,8 @@ shape, and a tile's tip is the shape's name alone, whether the master has a prom
 * A tile's tooltip is the master's name, shown by Options, Advanced, **Show Shapes window ScreenTips** (`window.shapesTips
   {shown?}`). A master's prompt is its accessible description.
 * **Keyboard.** F6 goes into the pane and out of it. Tab and Shift+Tab go through the minimise arrow, the search box, More
-  Shapes, the title list and the gallery. Alt+Space opens the pane's menu, Float Window.
+  Shapes, the title list and the gallery, passing over what is not drawn (during a search, More Shapes and the titles).
+  Alt+Space opens the pane's menu, Float Window.
 * In the titles, Up and Down move, Enter or Space shows a stencil, and Shift+F10 opens its menu.
 * In the gallery the arrows, Home, End, Page Up and Page Down move, and the master moved to is the only one selected. Shift+Enter
   selects or deselects, Ctrl+A selects all, Esc cancels, and no key reaches the page's shapes.
@@ -749,13 +1024,14 @@ shape, and a tile's tip is the shape's name alone, whether the master has a prom
   list, and More Shapes opens a built-in one again. A saved drawing records the built-in stencils open at the time.
 * **Minimise.** The **<** leaves a strip 55 points wide (53.6 at 125%) with the arrow that expands, the More Shapes icon and one
   column of the masters of the stencil on view. Behind the icon are the open stencils and More Shapes, folders and all. The
-  strip's masters select, drag and have their menus as in the gallery, and expanding gives the pane back its width.
+  strip's masters select, drag and have their menus as in the gallery, and expanding gives the pane back its width. **During a
+  search** the column lists the results ([The search box](#the-search-box)).
 * **Float.** The heading dragged out over the drawing, **Float Window** or `window.paneFloat {pane: "shapes", floating?}` floats
   the pane at its docked size. Its heading moves it, its edges size it, and a double click on the heading docks it again. Every
   window that floats follows [the window page](window.md).
 * **Window state.** `window_state` has `shapesFloating`, `shapesSelection` (master ids in the order chosen), `shapesFocus`,
   `stencilOrder` (the stencil ids as listed) and `shapesTips`. `shapesFocus` is `collapse`, `expand`, `search`, `more`,
-  `title:<id>`, `tile:<id>` or null.
+  `title:<id>`, `tile:<id>`, `moreResults:<stencil id>`, `openStencil:<stencil id>`, `expandShapes:<stencil id>` or null.
 * **Not built**: the five master views, the search arrow's list, Cut and Paste of masters in a stencil, and the window's side of
   My Shapes, of editing, saving and making stencils, of Edit Master and of the Document Stencil.
 
@@ -780,16 +1056,31 @@ alone, and the selection stays. Ctrl+C takes the selected masters.
 
 ## Search for shapes
 
-`stencil.search` finds masters in every stencil by the whole words of their names and search words.
+`stencil.search` finds masters in every stencil by the whole words of their names and search words. When no shape matches as
+typed, it allows one small typo.
 
 **What matches.** A *word* is a run of letters and digits, and everything else parts words, so `Pump-House` is two.
 
 * A master matches a query word when the word is **a whole word, in any case,** of the master's name or of its search words.
   `Air Cond` finds no `Air Conditioner`, and `air` does. The same word twice is one word.
+* `İ`, `I`, `ı` and `i` are one letter here, as a stencil says no language: `işlem` finds `İşlem`, and `ısı` finds `ISI`. The
+  answer's `words` have an `i` for each. Every other accent counts.
 * With **AND** (`mode: "all"`, the default) a master needs every word of the query, and with **OR** (`"any"`) one of them. The
   window command `shapes.search {mode}` chooses, and the choice is not saved.
 * **A stencil's name is not searched.** A shape is found only by its own name and search words. A built-in shape's search words
   include its stencil's subject words.
+
+**One small typo.** It is read only when a search finds **no** shape. A typed word of five
+letters or more then also counts for a word one letter away: one letter added, left out or changed, or two neighbours
+swapped.
+
+* The first letter stays, and the whole word is compared: `dimond` finds Diamond, and `rectang` finds no Rectangle.
+* A word of under five letters, with a digit, or with Han, Hiragana or Katakana letters counts only as typed. A Hangul
+  syllable is one letter.
+* AND and OR work as ever, a near word counting as found. Subject words are read, and a stencil's name is still not.
+* The answer has the groups, the order and the 500 places of any other, and says `near: true`. Every other answer has no
+  `near` key and lists no near shape.
+* One reading of a master decides both, so nothing more is charged.
 
 **Search words.** A stencil file's master has its name (`Name`, else `NameU`) and the text of its
 `ShapeKeywords` cell. The cell is read on the master's page sheet and on the sheets of its first eight shapes, as a `V` or as the
@@ -821,7 +1112,7 @@ types for the kind of shape it holds. Examples are `plumbing`; `breaker`, `box` 
 * They are read in this order, which decides what is read when the budget runs out: the open built-in stencils in the
   window's order, then the others in the catalogue's, then the closed bundled stencils, then the open files.
 * A built-in master's name and search words are in the stencil index. So a shape of a closed stencil is found without reading a
-  file; in the browser, also before its file is fetched.
+  file; in the browser, also before its file is fetched, once the list of shapes is here.
 * In the window its tile shows at once as a plain box, the shape's name in its tooltip, and the file is fetched as the tile
   comes into view.
 * The Online group and Download are not built.
@@ -840,6 +1131,9 @@ shapes before the stencil is opened.
   `stencil.open` takes that read, and starting another drawing lets it go.
 * In the browser the file is fetched first. The command answers `not_loaded` and runs again when the file has come, and a
   search result's tile is a box with the name until then.
+* **In the window a tile of such a shape is a box until its file has been read**, beside the window's thread: two files at a time
+  at most, those of the tiles in view. Another search leaves none waiting. The window's session keeps what was read, so the next
+  search reads nothing.
 
 **The order of the answer.** **One group for each stencil** that holds a match, whatever found its shapes.
 
@@ -849,6 +1143,7 @@ shapes before the stencil is opened.
   digits before letters, and a name that begins another before it: `Bath` before `Bath(side)`, `Gadget 10` before `Gadget 2`.
 * Of two open stencils of one name, a stencil DiaCraft ships comes first, then the stencil files in the order they were opened.
   Two masters of one name keep the stencil's order. A stencil's place in the title list changes nothing.
+* An answer of near matches goes in the same order.
 
 **The budget.** A query is refused in words past 256 characters, 16 different words or a word of 64 characters.
 Dropping a word from an AND would find more, not fewer.
@@ -858,10 +1153,14 @@ Dropping a word from an AND would find more, not fewer.
   decided.
 * **A search that meets either limit stops and says so**: `complete` is false, `searched` and `total` say how far it got, and a
   note in words names the limit. A limit reached never lets more through.
+* A search that a limit stops before it finds a shape as typed lists the near ones it has read, and says that it stopped.
 * At most **500** masters are listed (`listed`, `truncated`). **First come those that matched by their own name and search
   words**, the names an alias keeps among them. **Then, as far as places are left, come those that needed their stencil's subject
   words.**
 * Each kind is taken in the order, and the list stands in that order. `matches` counts them all.
+* **A list that is full says what it left out.** `stencils_left_out` counts the stencils that hold a match and have no group. A
+  note says how many match and how many are listed. It then names at most three of those stencils, in the order of the groups:
+  "6 stencils with matches are not listed: Name, Name, Name and 3 more."
 
 ### The search box
 
@@ -871,19 +1170,27 @@ The box at the top has the prompt **Search shapes** and a magnifier at its right
   window command `shapes.search {text, mode?}`. No `text` searches the words of the last search again, and blank text clears
   the search.
 * **While a search is on, the results are the view**, the stencil `search`, with no title row and no Close. They take the place
-  of the title list, its divider and the open stencil's tiles; the box and More Shapes stay.
+  of More Shapes, the title list, its divider and the open stencil's tiles; the box stays. The minimised strip keeps the More Shapes
+  icon.
 * Each stencil's matches stand under its name, the open stencils first and each run in the order of the names,
   whatever order the titles are in.
 * **A heading shows its first four masters.** One that holds more has **More results...** under them, which shows all of them:
   the window command `shapes.moreResults {stencil}`, element `shapes.moreResults.<stencil id>`. It takes the keyboard in the Tab
   order after the tiles, and Enter or Space presses it. A search, or a change of mode, starts every heading at four again.
-* The minimised strip shows every result. When nothing is found the results say **No matches**.
+* **The minimised strip lists the results** under a small button for each heading, named **Expand shapes: *heading***, element
+  `shapes.expandShapes.<stencil id>`. A press opens the pane with that heading at the top, and a press from the keyboard goes on to
+  its first shape. Under each button come the shapes its heading shows, which are dragged as from any strip. A heading has no More
+  results here. The buttons take the keyboard in the Tab order after the tiles. When nothing is found the results say **No
+  matches**, and the strip is empty under its icon.
 * **While a search is on, the magnifier is Stop search**, a cross; the element keeps the name `shapes.search.button`. It takes
   the results away, empties the box, brings the title list back as it was and shows the stencil shown before. The box has no
   clear cross of its own.
 * The box keeps the words. Taking them out resets the search and shows the stencil shown before it.
-* Putting another stencil on view, by `window.stencil` or by More Shapes opening one, ends the search and shows it. A refused
+* Putting another stencil on view, by `window.stencil` or by the strip's More Shapes opening one, ends the search and shows it. A refused
   query is told in the status bar, and the results stay as they were.
+* In the browser, a search made before the list of shapes has come shows what it found with **Searching the other
+  stencils…** under it, element `shapes.searching`, and is made again by itself when the list is here. If the list cannot be had,
+  the reason stands there with **Try Again**.
 * `window_state` has `shapeSearch` (`text`, `mode`, `matches`, `listed`, `complete`).
 * The search writes nothing.
 * **Not built**: the Online group and Download, the Options page for the AND or OR choice and the option that hides the box, and
@@ -981,7 +1288,7 @@ shows the hint **Drop Quick Shapes here**.
 
 ## The catalogue at thousands of masters
 
-The built-in catalogue grows to thousands of masters. What a listing, a search, a lookup and the Shapes window cost is held by
+The built-in catalogue holds thousands of masters. What a listing, a search, a lookup and the Shapes window cost is held by
 counts on a synthetic catalogue of 6,072 masters, built only for tests.
 
 * A master's description is static data. `stencil.list`, `stencil.search` and `stencil.quick` read
@@ -998,7 +1305,8 @@ counts on a synthetic catalogue of 6,072 masters, built only for tests.
   one's in the catalogue's order. A lookup within one named stencil walks that stencil.
 * The index holds nothing of a stencil file: an opened file keeps its own, which goes when the file is closed.
 * The Shapes window keeps at most **1,024 figures**, masters' outlines read for tiles, in **128 MiB** of
-  points and triangles. It keeps at most **512 icon textures** in **64 MiB** of pixels, giving up those looked at longest ago.
+  points and triangles. It keeps at most **512 icon textures**, drawn masters among them, in **64 MiB** of pixels, giving up those
+  looked at longest ago.
 * The caps hold a view of the largest figures and icons, a figure being at most 20,000 points and an icon 256 pixels a side, so
   what is on view is not read again for each frame.
 * A figure is read when its tile first comes into view. A stencil file that is closed gives up its figures and icons.
@@ -1030,6 +1338,19 @@ wants more from a handle gives its master a construction the same command calls.
   1,000,000 inches, and a shape on a locked layer.
 * Both are **enabled** with a document open, as every editing command is. The window never asks a question: a refusal is a line
   in the status bar.
+
+**The tips.** Every handle of a built-in master holds a tip in its row's `Prompt`, which says what the handle does ("Move the label",
+"Turn the stem"). The words are DiaCraft's own. They belong to the drawing, so they are English in every language, as the names
+of masters are. A handle of which no more is known says "Change the shape". A drawing that holds a master of an earlier
+DiaCraft keeps that master's handles as they are.
+
+**The UML interfaces.** The `Row_1` handle of a Provided and a Required Interface says which way the head lies. The stem, its foot
+and the ball or socket turn about the middle of the bottom edge toward the handle. While the handle is on that point, as on a
+drop, the figure stands upright. A connector glued to the whole interface meets its box while the figure is upright, and the
+drawn figure once it turns. The label keeps its own handle.
+
+**A name strip is never taller than its shape.** The strip that holds the name of a Subsystem or a State is as tall as the shape
+where the shape is lower than the strip, so the name stays inside the shape.
 
 **The handles.** The rows are read after inheritance, once for each revision. `X` and `Y` are carried to the page
 through the shape's pose and the poses of the groups it is in, turns and flips included. They are divided by the page's drawing
@@ -1067,6 +1388,20 @@ The handle goes to the place asked, carried into the shape's frame and **held on
   construction does not name go the generic way.
 * **Silt Chain's Length** is one. It adds the local x to `X` and changes the guarded `Height` by the signed length of the drag,
   which raises the outer height that an ordinary resize keeps.
+* **The yellow handle of a BPMN Text Annotation** ties the note to the shape it is let go on, or puts the end of its leader at the
+  place.
+* **Reposition Wall** of an "L" and a "T" Room is another: it moves one wall of the room ([Doors, windows and wall
+  fixtures](shapes.md#doors-windows-and-wall-fixtures)).
+
+**An evidence marker's measuring line.** A marker of the Evidence stencil draws a line from its middle to its handle
+Connect to Reference Point. Its Shape Data hold the straight distance to that end and the angle: the bearing from the end to the marker,
+clockwise from upright, 0 to 360 degrees. The rows Horizontal Position and Vertical Position read 0.
+
+* On a drop the handle stands at the origin of the page, (0, 0). Its two formulas read where the marker stands, so the line ends
+  there after a move, in a group and on another page.
+* A drag takes the handle off the origin, and it is then held in parts of the marker's size: it moves with the marker.
+* Let go on a Reference point, the handle holds to that point's pin, so the line and the data follow the point.
+* Hide Reference Line hides the line and keeps the data. A turned or flipped marker measures as if it were upright.
 
 A shape on a locked layer is refused. No `Protection` lock names a control
 handle, and the ordinary resize locks do not stop one.
@@ -1097,7 +1432,9 @@ axes held, the formulas written, a guard kept, a hidden handle refused and the f
 
 **Not built.**
 
-* A dragged handle is not glued to another shape: `CanGlue` is read and kept. `CtrlAsInput` is not read.
+* A dragged handle is not glued to another shape, but for a network backbone's arm, an evidence marker's line and a BPMN Text
+  Annotation's: `CanGlue` is read and kept.
+  `CtrlAsInput` is not read.
 * A row whose place a file holds as a value, and that was never dragged, is not moved by a resize of its shape.
 * The drag previews the handle and not the reshaped outline: no preview reads `UpdateAlignBox`, `XDyn` or `YDyn`.
 * A hidden handle is offered for a drag by no other way.
@@ -1108,6 +1445,14 @@ A `FillPattern` or a `LinePattern` of 254 whose formula is `USE("<name>")` paint
 drawing found by its `NameU` or `UniqueID`, as a custom line end's is. The stencils of patterns, such as the Extras' Custom
 Patterns and Custom Line Patterns and the garden tiles, declare their masters.
 
+So do the 19 PID masters of Instruments, which hold the marks of its 19 signal lines. A drop of a signal line brings its PID
+master into the drawing once, and the line's `LinePattern` is 254 with `USE("PID ...")` of that master, or `USE` of its
+`UniqueID` when the drawing has another master of the name.
+
+A name is found **whatever the letter case**, in every language. A master that has it letter for letter comes first. Else the first
+master whose `NameU` is it in any case is meant, and else the first whose `UniqueID` is, white space round it left out. So it is
+for patterns, line ends and custom color sets.
+
 `shape.format` takes `fill_pattern_master`, the id or name of a built-in fill pattern master, and `line_pattern_master`, a line
 pattern master. The master is copied into the drawing once, and `FillPattern` or `LinePattern` becomes `USE("<NameU>")` with the
 value 254, in the same undo step as the rest.
@@ -1115,18 +1460,20 @@ value 254, in the same undo step as the rest.
 * A family declares a pattern master as a fill (a tiling and whether it scales) or a line (a mode and
   whether it scales). The build writes the master's `PatternFlags` by the bits.
 * A fill is 4, with `&H1000` for one centred copy, `&H2000` for one stretched copy, and `&H4000` to scale with the page.
-* A line is 1, with 16 tiled, 32 stretched, 48 annotated and 64 scaled. No bit is `Repeat` or `Deformed`.
+* A line is 1, with 16 for copies placed and turned, 32 for one copy over the whole line, 48 for copies on top of the line,
+  and 64 to scale with the page. No bit is a tile repeated, or copies bent to the line.
 * Every other master keeps its flags: 2 for a hidden line end, else 0.
 * `stencil.list` and `stencil.search` give `pattern: "fill"` or `"line"` for such a master, so the window lists it without
-  building it. A tile is the master's page: give the master the tile's size, and draw what repeats on it.
+  building it. The tile of a fill is the master's page: give the master the tile's size, and draw what repeats on it. The tile
+  of a line is the box of the master's shapes.
 * The renderer reads every value by its bits. 4 is a fill pattern repeated, 4100 one copy centred, 16388
   repeated and scaled, 20484 centred and scaled, and 8196 stretched. Both `&H1000` and `&H2000` is centred.
-* 1 and 17 are a tiled line, 33 stretched and 49 annotated, and 65, 81 and 113 the same scaled. A master whose flags lack the bit
-  is no pattern of that kind.
-* The tile is the master's page, `PageWidth` by `PageHeight` of its own drawing units, or the box of its
-  drawing when the page has no size. Every shape of the master is on it as the master places them.
+* 1 is a line of bent copies, 17 of copies placed and turned, 33 of one copy and 49 of copies on top of the line. 65, 81, 97 and
+  113 are the same scaled. A master whose flags lack the bit is no pattern of that kind.
+* The tile of a fill is the master's page, `PageWidth` by `PageHeight` of its own drawing units, or the
+  box of its drawing when the page has no size. Every shape of the master is on it as the master places them.
 * A tile is as big on paper as the master's page is under its own `PageScale` over `DrawingScale`. One that **scales with the
-  page** (`&H4000`, 64) takes a unit of the master as a unit of the drawing, which the page's scale sizes.
+  page** (`&H4000`) takes a unit of the master as a unit of the drawing, which the page's scale sizes.
 * The tile's shapes are drawn **with their own formats**. A section that fills paints its shape's foreground,
   a gradient its first stop and a hatch its marks, and an outline is stroked solid in its line colour at its weight.
 * Nothing is painted between them: the shape's own foreground and ground are not. The copies are **clipped to the fill path**,
@@ -1134,21 +1481,39 @@ value 254, in the same undo step as the rest.
 * A repeated tile begins at **the shape's own origin**, the lower-left corner of its box in its own frame.
   Its grid turns and flips with the shape, so the tiles move with the shape and line up between shapes of the same frame.
 * One centred copy sits on the middle of the fill's box, and a stretched one fills that box.
-* Copies of the tile are laid along the line from its start: the shaft, after any line end has trimmed it.
-  Each is the master's length along the line, with the page's middle on the line.
-* **Each copy is turned to the direction of its own stretch of the line**, the chord, and stretched to meet the next, so copies
-  follow curves and corners.
-* A copy that covers the whole of a closed outline (a tile longer than the outline, or stretched to one copy) has no chord.
-  The outline is cut at its corners and each piece of the copy is laid along its own edge. A curve's edges are the straight
-  stretches it is drawn as.
-* Mode 16 (tiled) and mode 0 (tiled and deformed) are drawn so, the last copy cut where the subpath ends. Mode 32 (stretched)
-  lays the master's length into the line a whole number of times, rounded and at least once, each copy stretched to the same
-  share.
-* **Mode 48 (annotated) is a solid line with the note.**
-* The tile's shapes take **the line's colour, transparency and weight**, as a custom line end's do; a sample stroke's own weight
-  is 0. Each subpath begins its copies again, and a compound line draws a line pattern once.
+* **The tile of a line pattern is the box of the master's top shapes** (their `Width` and `Height` as they
+  stand on the master's page), with its middle on the line. Marks that leave the box are drawn whole.
+* A pattern that is not scaled is **sized to the line: its box is as high as the line is thick**, and as long as that makes
+  it. So a thicker line has larger marks, farther apart. A piece 12.7 mm long and 1.6 mm high is 2.1 mm long on a line of 0.75
+  points.
+* A pattern that is **scaled** (64) has its own size whatever the line's weight, a unit of the master being a unit of the
+  drawing. On a line that a drop beyond
+  [the range of eight](#dropping-a-master-on-a-page-of-another-drawing-scale) made, that size is taken times the line's
+  `DropOnPageScale`. So a signal line dropped on a page at 1:20 has the marks on paper that it has at 1:1.
+* A box with no length takes the page's, and a box with no height keeps the piece at its own size.
+* A line takes **as many copies as its whole length holds, to the nearest whole number, spread evenly over
+  it from end to end**, corners and all. The line is the shaft, after any line end has trimmed it. Each subpath counts its
+  own.
+* **Mode 0: copies bent to the line.** At least one, each as long as its share of the line. It follows curves, and is cut
+  where the line turns by more than 15 degrees. Each leg ends square and keeps **a gap of half the piece's height** to the
+  corner, 0.8 mm for a piece 1.6 mm high. The gap of a scaled pattern is the same whatever the line's weight and the leg's
+  length. A leg shorter than its gaps shows nothing, and a line of such legs alone is solid.
+* **Mode 16: copies placed and turned as a whole.** At least one, each at its own size in the middle of its share, or as short
+  as the share is. It lies on the chord of its share. Where the line turns by more than 15 degrees within the share, it lies
+  on the leg its middle is on, and may stand out past the corner or leave a gap at it.
+* **Mode 32: one copy over the whole line.** It follows curves, and turns a corner without a gap, its outer lines longer and its
+  inner ones shorter.
+* **Mode 48: copies on top of the line.** The line is drawn in its own look, and the copies on it are placed as in mode 16. A
+  line shorter than half a copy has none, and is a line alone.
+* One copy that covers the whole of a closed line is bent round it in every mode, as in mode 32, or with the gaps of mode 0.
+* What a master draws in **black takes the line's color, transparency and gradient**. Any other color
+  stays, under the line's transparency, so a white part hides the line under it. The color of a layer colors every part.
+* The outlines of the tile are drawn at the line's weight, as a custom line end's are; a sample stroke's own weight is 0. A
+  compound line draws a line pattern once.
+* The line's shadow is that of its tiles.
 * A pattern master is counted before it is built: at most 64 sections, 1,024 rows, 64 shapes and 4 levels of
   groups.
+* The copies bent to one line have at most 500,000 points, and no line and no copy reaches past 10,000,000 inches.
 * One shape draws at most **10,000 copies** and 250,000 rows of tiles, and a frame at most 1,000,000 rows of tiles. The copies
   counted are those that reach the part of the fill the target shows, so a window zoomed in on a large fill draws tiles the whole
   page draws plain.
@@ -1158,9 +1523,9 @@ value 254, in the same undo step as the rest.
   one row, and a circle two or three. A `PolylineTo` or a `NURBSTo` of thousands of points counts for hundreds, here and in the
   4,000,000 rows of a frame.
 * Each build and each copy is charged as work before it is done.
-* **The fill paints its foreground and the line is solid** for a `USE` that finds no master, or a master that
-  is not that kind of pattern. So it is for one past the caps or with nothing to draw, a tile with no size, a fill or line past the
-  copies, and an annotated line.
+* **The fill paints its foreground and the line is solid** for a `USE` that finds no master whatever the
+  letter case, or a master that is not that kind of pattern. So it is for one past the caps or with nothing to draw, a tile
+  with no size, or a fill or line past the copies.
 * The frame says why, in a picture's and an export's `skipped`. The cell keeps 254 and its formula on every save. **A `USE`
   inside a pattern master is not followed**: that shape paints its own foreground.
 * The window, the PNG and printing are one walk, and give the same pixels. SVG and PDF draw the tiles **as
@@ -1170,8 +1535,12 @@ value 254, in the same undo step as the rest.
   package's `Pictures/`, named by a `draw:fill-image` of DiaCraft's own.
 * Its `style:repeat` is `repeat` (repeated), `no-repeat` (centred) or `stretch` (stretched). The `USE` formula and the master
   travel in DiaCraft's own data, so DiaCraft reads its pattern back and another program shows the tile.
-* A line pattern is written as a solid stroke in the line's colour, the pattern kept in DiaCraft's data, and the save says so in
-  words. A bitmap fill another program wrote is read and kept.
+* A `.drawio` file has dashes and no patterns. A line pattern is written as dashes where all it draws is
+  level marks along the middle of its box with gaps between them, or round dots as high as the box. A dot is a mark of length 0.
+  A mark that stands out of the box and meets one of the next copy is one mark with it, and marks that leave no gap are no dash.
+  A pattern on top of its line must also hide the line in each gap. Any other is written as a solid line. The save counts each such line (`drawio_write_effect_dropped`).
+* A line pattern is written in an `.odg` as a solid stroke in the line's colour, the pattern kept in DiaCraft's data, and the
+  save says so in words. A bitmap fill another program wrote is read and kept.
 * A master whose name is longer than 1,024 bytes has no tile, so its fill is written as any fill with none: its cells in
   DiaCraft's data alone.
 * `shape.format` with a pattern master is one undo step with everything else it sets. A master the drawing
@@ -1185,6 +1554,8 @@ value 254, in the same undo step as the rest.
 * **The window.** While a stencil of DiaCraft's own that holds pattern masters is open, its fill patterns are
   tiles at the end of the Format Shape pane's **Pattern fill** grid. Its line patterns are rows at the end of the pane's **Dash
   type** list. Each is drawn from the master, and they leave the lists when the stencil is closed.
+* The row of a line pattern that is a line of dashes and dots shows them at one scale for all such patterns, so
+  Dashed, Dashed2 and DashedX2 differ as they do on a line. Any other row shows the master's picture four times, side by side.
 * The tile of the pattern every selected shape has is marked (`shape.formatting`'s `fill_pattern_master` and
   `line_pattern_master`).
 * **Not built**: the annotate mode (48). The masters of a stencil opened from a file are not offered, for the command names a

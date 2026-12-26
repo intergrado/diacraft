@@ -7,6 +7,8 @@ pub(crate) mod cell_text;
 pub(crate) mod formula_case;
 pub(crate) mod inherited_names;
 pub(crate) mod instance_names;
+pub(crate) mod page_cells;
+pub(crate) mod page_titles;
 pub(crate) mod setf_edit;
 pub(crate) mod sheet_cross_pages;
 pub(crate) mod sheet_files;

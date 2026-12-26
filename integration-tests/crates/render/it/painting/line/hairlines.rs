@@ -236,7 +236,7 @@ impl Target for Probe {
     fn fill_with_paint_transform(&mut self, path: &BezPath, paint: &Paint, even_odd: bool, _: Affine) {
         self.fill(path, paint, even_odd);
     }
-    fn stroke(&mut self, path: &BezPath, stroke: &Stroke, _: &Paint) {
+    fn stroke_with_paint_transform(&mut self, path: &BezPath, stroke: &Stroke, _: &Paint, _: Affine) {
         self.strokes.push(stroke.clone());
         self.paths.push(path.clone());
     }

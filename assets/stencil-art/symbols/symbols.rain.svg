@@ -1,0 +1,6 @@
+<svg data-line="drawn" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 157.48 157.48">
+<path class="outline" d="M 33.071 90.299 C 15.748 90.299 3.15 81.653 3.15 67.244 C 3.15 52.835 17.323 41.307 36.22 42.268 C 42.52 24.016 59.842 18.252 77.165 23.055 C 88.189 0.961 113.386 0 127.559 14.409 C 133.858 20.173 135.433 29.779 135.433 38.425 C 148.031 39.386 154.33 49.953 154.33 63.401 C 154.33 78.771 143.307 90.299 125.984 90.299 Z" fill="white" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="line" d="M 47.244 107.086 L 33.071 148.031" fill="none" stroke="black" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="line" d="M 80.315 107.086 L 66.142 148.031" fill="none" stroke="black" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="line" d="M 113.386 107.086 L 99.212 148.031" fill="none" stroke="black" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

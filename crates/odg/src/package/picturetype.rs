@@ -4,8 +4,10 @@
 //! name).
 //!
 //! A picture is judged by its bytes and never by its name or by the media type a file says: PNG (0x89 `PNG`), JPEG (0xFF 0xD8), GIF (`GIF8`) and
-//! BMP (`BM`) are bitmaps, and EMF (` EMF` at bytes 40 to 43) and WMF (the three first words) are metafiles. **SVG and WebP**
-//! (`diacraft_doc::standin`) are held too, as bitmaps, with a PNG that stands for each in the frame. Another format (TIFF and the rest) is none of
+//! BMP (`BM`) are bitmaps, and EMF (` EMF` at bytes 40 to 43) and WMF (the three first words) are metafiles. **SVG, WebP and TIFF**
+//! (`diacraft_doc::standin`) are held too, as bitmaps, with a PNG that stands for each in the frame. **A StarView metafile**,
+//! the picture LibreOffice writes for an object, is held too and drawn from its own bytes; a new entry of one is
+//! written with the media type and the extension its file gave it. Another format is none of
 //! these, and the reader keeps it as a placeholder. **A WMF is an `EnhMetaFile`**, as VSDX files name theirs. **An EMF is typed `image/emf`**, the media type [RFC 7903](https://www.rfc-editor.org/rfc/rfc7903.html) registers; the older
 //! `image/x-emf` that other programs write is kept as the file has it on a row of an entry the writer does not write, and the reader takes both.
 
@@ -29,6 +31,10 @@ pub(crate) const KINDS: [PictureKind; 6] = [
 /// The kinds that a PNG stands in for.
 const SVG: PictureKind = PictureKind { media: "image/svg+xml", ext: "svg", foreign: "Bitmap" };
 const WEBP: PictureKind = PictureKind { media: "image/webp", ext: "webp", foreign: "Bitmap" };
+const TIFF: PictureKind = PictureKind { media: "image/tiff", ext: "tif", foreign: "Bitmap" };
+
+/// A StarView metafile.
+const SVM: PictureKind = PictureKind { media: "image/x-svm", ext: "svm", foreign: "EnhMetaFile" };
 
 /// What a picture's bytes say it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,32 +52,40 @@ pub(crate) struct PictureKind {
 pub(crate) struct KindTold {
     /// The kind it is held as ([`held_kind`]).
     pub held: Option<PictureKind>,
-    /// Whether a PNG stands in for it in its frame: an SVG or WebP picture ([`Original::of_bytes`]).
+    /// Whether a PNG stands in for it in its frame: an SVG, WebP or TIFF picture ([`Original::of_bytes`]).
     pub stands_in: bool,
 }
 
-fn kind_of(original: Original) -> PictureKind {
+fn kind_of(original: Original) -> Option<PictureKind> {
     match original {
-        Original::Svg => SVG,
-        Original::Webp => WEBP,
+        Original::Svg => Some(SVG),
+        Original::Webp => Some(WEBP),
+        Original::Tiff => Some(TIFF),
+        Original::Undrawn => None,
     }
 }
 
-/// The kind of a picture DiaCraft holds as a frame's, by its bytes: the six it draws, and SVG and WebP, which a PNG stands in for.
+/// The kind of a picture DiaCraft holds as a frame's, by its bytes: the six of [`KINDS`], a StarView metafile, and SVG, WebP and TIFF,
+/// which a PNG stands in for.
 pub(crate) fn held_kind(bytes: &[u8]) -> Option<PictureKind> {
-    picture_kind(bytes).or_else(|| Original::of_bytes(bytes).map(kind_of))
+    judge(bytes).held
+}
+
+fn is_svm(bytes: &[u8]) -> bool {
+    diacraft_metafile::sniff(bytes) == Some(diacraft_metafile::Format::Svm)
 }
 
 /// What the bytes say, judged once.
 pub(crate) fn judge(bytes: &[u8]) -> KindTold {
     let original = Original::of_bytes(bytes);
-    KindTold { held: picture_kind(bytes).or_else(|| original.map(kind_of)), stands_in: original.is_some() }
+    let held = picture_kind(bytes).or_else(|| original.and_then(kind_of)).or_else(|| is_svm(bytes).then_some(SVM));
+    KindTold { held, stands_in: original.is_some() }
 }
 
 /// The kind a picture is written as: [`held_kind`], or an SVG by the type it was given when its bytes are XML text
 /// ([`Original::of_media`]: a save carries it, and a placeholder stands in for it).
 pub(crate) fn media_kind(media: &diacraft_doc::Media) -> Option<PictureKind> {
-    picture_kind(&media.bytes).or_else(|| Original::of_media(media).map(kind_of))
+    picture_kind(&media.bytes).or_else(|| Original::of_media(media).and_then(kind_of))
 }
 
 /// The kind of a picture by its first bytes; `None` for a format DiaCraft does not draw.

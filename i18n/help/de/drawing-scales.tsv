@@ -1,0 +1,54 @@
+# DiaCraft's Help in German: the topic `drawing-scales`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Set a page's drawing scale	Zeichnungsmaßstab einer Seite festlegen
+summary	Draw at a scale: choose no scale, a pre-defined scale of one of four families, or a custom scale, on the Drawing Scale tab of Page Setup.	In einem Maßstab zeichnen: auf der Registerkarte „Zeichnungsmaßstab“ von „Seite einrichten“ keinen Maßstab, einen vordefinierten aus vier Familien oder einen eigenen wählen.
+keywords	drawing scale, scale, page setup, architectural, civil engineering, metric, mechanical engineering, custom scale, ratio, units, feet, millimeters, millimetres, floor plan, plan, 1:100	Zeichnungsmaßstab, Maßstab, maßstabsgetreu, maßstäblich, Seite einrichten, Architektur, Bauwesen, metrisch, Maschinenbau, eigener Maßstab, Verhältnis, Einheiten, Fuß, Zoll, Millimeter, Meter, Grundriss, Lageplan, Plan, 1:50, 1:100
+para	A drawing scale lets a page stand for something larger or smaller than the paper, such as a room, a site or a machine part. At 1/4" = 1' 0", a quarter of an inch on the page stands for one foot. The rulers, the grid and the sizes of shapes are then given in the units of the drawing.	Mit einem Zeichnungsmaßstab steht eine Seite für etwas, das größer oder kleiner als das Papier ist, etwa einen Raum, ein Grundstück oder ein Maschinenteil. Bei 1/4" = 1' 0" steht ein Viertelzoll auf der Seite für einen Fuß. Die Lineale, das Raster und die Größen der Formen sind dann in den Einheiten der Zeichnung angegeben.
+heading	Open the Drawing Scale tab	Registerkarte „Zeichnungsmaßstab“ öffnen
+item	Show the page.	Zeigen Sie die Seite an.
+item	On the Design tab, choose [Page Setup](ctl:PageSetupDialog).	Wählen Sie auf der Registerkarte „Entwurf“ [Seite einrichten](ctl:PageSetupDialog).
+item	Choose the **Drawing Scale** tab.	Wählen Sie die Registerkarte **Zeichnungsmaßstab**.
+para	Each page has its own scale. A background page is set up on its own: show it, then open Page Setup.	Jede Seite hat ihren eigenen Maßstab. Eine Hintergrundseite wird für sich eingerichtet: Zeigen Sie sie an und öffnen Sie dann „Seite einrichten“.
+heading	Choose a scale	Maßstab wählen
+para	The tab has three choices, one under the other.	Die Registerkarte bietet drei Möglichkeiten untereinander.
+item	**No scale (1:1)**: a length on the page is the same length in the drawing. A new drawing starts with no scale.	**Kein Maßstab (1:1):** Eine Länge auf der Seite ist in der Zeichnung genauso lang. Eine neue Zeichnung beginnt ohne Maßstab.
+item	**Pre-defined scale**: choose a family in the first box, then a scale of that family in the second box. Choosing a family puts its first scale in the second box, so you can choose OK at once or pick another scale of the family.	**Vordefinierter Maßstab:** Wählen Sie im ersten Feld eine Familie und im zweiten einen Maßstab dieser Familie. Mit der Familie erscheint ihr erster Maßstab im zweiten Feld. Sie können also sofort „OK“ oder einen anderen Maßstab der Familie wählen.
+item	**Custom scale**: type a length on paper and the length it stands for, and choose the unit of each. A custom ratio that one of the listed scales has shows as that scale the next time you open the tab.	**Eigener Maßstab:** Geben Sie eine Länge auf dem Papier und die Länge ein, für die sie steht, und wählen Sie für jede die Einheit. Entspricht ein eigenes Verhältnis einem der aufgeführten Maßstäbe, erscheint es beim nächsten Öffnen der Registerkarte als dieser Maßstab.
+para	The boxes of a choice you have not made are grayed.	Die Felder der Möglichkeiten, die Sie nicht gewählt haben, sind ausgegraut.
+heading	The families	Familien
+cell	Family	Familie
+cell	Scales	Maßstäbe
+cell	First scale	Erster Maßstab
+cell	Architectural	Architektur
+cell	a length in inches to one foot, from 3/32" to 3", then 1' to one foot	eine Länge in Zoll für einen Fuß, von 3/32" bis 3", dann 1' für einen Fuß
+cell	3/32" = 1' 0"	3/32" = 1' 0"
+cell	Civil Engineering	Bauwesen
+cell	1" = 1", then one inch to 10 feet and on in steps of 10 to 100 feet	1" = 1", dann ein Zoll für 10 Fuß und weiter in Zehnerschritten bis 100 Fuß
+cell	1" = 1"	1" = 1"
+cell	Metric	Metrisch
+cell	1 : 1000 down to 1 : 1, then 10 : 1, 20 : 1 and 50 : 1	1 : 1000 bis 1 : 1, dann 10 : 1, 20 : 1 und 50 : 1
+cell	1 : 1000	1 : 1000
+cell	Mechanical Engineering	Maschinenbau
+cell	1/32 : 1 up to 10 : 1	1/32 : 1 bis 10 : 1
+cell	1/32 : 1	1/32 : 1
+para	When you choose Pre-defined scale on a page that has no scale, or a custom one, the boxes show Metric and 1 : 1000, whatever units the page uses.	Wählen Sie „Vordefinierter Maßstab“ auf einer Seite ohne Maßstab oder mit einem eigenen, zeigen die Felder „Metrisch“ und 1 : 1000, gleich welche Einheiten die Seite verwendet.
+para	While Pre-defined scale is chosen, the grayed Custom scale boxes show the scale you chose, such as 1 mm on paper = 1 m in the drawing. Cancel keeps the scale the page had, a custom one too.	Solange „Vordefinierter Maßstab“ gewählt ist, zeigen die ausgegrauten Felder von „Eigener Maßstab“ den gewählten Maßstab, etwa 1 mm auf dem Papier = 1 m in der Zeichnung. „Abbrechen“ lässt der Seite ihren bisherigen Maßstab, auch einen eigenen.
+heading	Give the page's size in the drawing	Größe der Seite in der Zeichnung angeben
+para	Under the scale, **Page size (in measurement units)** shows how big the page is in the drawing. It gives the width and height at the scale, in the units the page measures in. At 1/4" = 1' 0", a page of 8.5 by 11 inches is 34 by 44 feet.	Unter dem Maßstab zeigt **Seitengröße (in Maßeinheiten)**, wie groß die Seite in der Zeichnung ist. Dort stehen Breite und Höhe im Maßstab, in den Maßeinheiten der Seite. Bei 1/4" = 1' 0" entspricht eine Seite von 8,5 mal 11 Zoll 34 mal 44 Fuß.
+para	To make the page as big as what you draw, type its real size in the two boxes. A number with no unit is in the units the box shows. The page then has a custom size, which the Page Size tab shows.	Um die Seite so groß wie das Gezeichnete zu machen, geben Sie dessen wirkliche Größe in die beiden Felder ein. Eine Zahl ohne Einheit gilt in der Einheit, die das Feld zeigt. Die Seite hat dann eine eigene Größe, die auf der Registerkarte „Seitengröße“ steht.
+item	At 1/4" = 1' 0", typing 144 ft and 96 ft makes a page of 36 by 24 inches on paper.	Bei 1/4" = 1' 0" ergeben die Eingaben 144 ft und 96 ft eine Seite von 36 mal 24 Zoll auf dem Papier.
+item	At 1 : 25, typing 7425 mm and 5250 mm makes a page of 297 by 210 mm.	Bei 1 : 25 ergeben die Eingaben 7425 mm und 5250 mm eine Seite von 297 mal 210 mm.
+para	The boxes are grayed under **No scale (1:1)**. They follow a scale or a size you choose on the other tabs. A length a box cannot read goes back to the page's size when you leave the box.	Bei **Kein Maßstab (1:1)** sind die Felder ausgegraut. Sie folgen einem Maßstab oder einer Größe, die Sie auf den anderen Registerkarten wählen. Eine Länge, die ein Feld nicht lesen kann, wird beim Verlassen des Felds durch die Größe der Seite ersetzt.
+para	The preview at the side shows the drawing page on its printer paper ([the preview](topic:page-setup#preview)).	Die Vorschau an der Seite zeigt die Zeichenseite auf ihrem Druckerpapier ([die Vorschau](topic:page-setup#preview)).
+heading	Apply the scale	Maßstab anwenden
+para	Choose OK, or **Apply** to keep the dialog open. The dialog sends what you changed on every tab as one step, so [Ctrl+Z](key:Cmd+Z) takes it back. Cancel or [Esc](key:Escape) closes the dialog and changes nothing more. If you choose a family and then come back to the scale the page already has, OK changes nothing.	Wählen Sie „OK“ oder, um den Dialog offen zu lassen, **Übernehmen**. Der Dialog führt die Änderungen aller Registerkarten in einem Schritt aus, sodass [Strg+Z](key:Cmd+Z) sie zurücknimmt. „Abbrechen“ oder [Esc](key:Escape) schließt den Dialog und ändert nichts weiter. Wählen Sie eine Familie und kehren dann zu dem Maßstab zurück, den die Seite schon hat, ändert „OK“ nichts.
+para	A new scale keeps the page's size on paper. A page of 11 by 8.5 inches stays that size, and at 1/4" = 1' 0" it holds 44 by 34 feet. The shapes already on the page keep their size in the drawing, so they print larger or smaller than before.	Ein neuer Maßstab behält die Größe der Seite auf dem Papier. Eine Seite von 11 mal 8,5 Zoll bleibt so groß, und bei 1/4" = 1' 0" fasst sie 44 mal 34 Fuß. Die Formen, die schon auf der Seite sind, behalten ihre Größe in der Zeichnung und werden daher größer oder kleiner gedruckt als vorher.
+heading	Bring shapes to a page of another scale	Formen auf eine Seite mit anderem Maßstab bringen
+para	A shape you drop from a stencil, [paste](topic:copy-and-paste#scale) or drag onto another page's tab adjusts to the page's scale.	Eine Form, die Sie aus einer Schablone ablegen, [einfügen](topic:copy-and-paste#scale) oder auf das Register einer anderen Seite ziehen, passt sich dem Maßstab der Seite an.
+item	**The scales are close**, up to eight times apart: the shape keeps its size in the drawing. A chair of 500 mm is 500 mm at 1 : 20 and at 1 : 50.	**Die Maßstäbe liegen nah beieinander**, höchstens um das Achtfache auseinander: Die Form behält ihre Größe in der Zeichnung. Ein 500 mm breiter Stuhl ist bei 1 : 20 ebenso 500 mm breit wie bei 1 : 50.
+item	**The scales are further apart**: the shape keeps its size on paper. A rectangle of 2 by 1 inches from a page with no scale is 8 by 4 feet at 1/4" = 1' 0", and looks the same on paper.	**Die Maßstäbe liegen weiter auseinander:** Die Form behält ihre Größe auf dem Papier. Ein Rechteck von 2 mal 1 Zoll, das von einer Seite ohne Maßstab kommt, misst bei 1/4" = 1' 0" in der Zeichnung 8 mal 4 Fuß und sieht auf dem Papier gleich aus.
+para	Its text and its lines keep their size on paper in both cases.	Text und Linien der Form behalten in beiden Fällen ihre Größe auf dem Papier.
+heading	From a program	Aus einem Programm
+para	A program or a script sets a scale with [page.scale](cmd:page.scale), by the id of a listed scale or by two lengths and their units. It reads the page's scale with [page.setup](cmd:page.setup).	Ein Programm oder Skript legt einen Maßstab mit [page.scale](cmd:page.scale) fest, entweder mit der Kennung eines aufgeführten Maßstabs oder mit zwei Längen und ihren Einheiten. Den Maßstab der Seite liest es mit [page.setup](cmd:page.setup).

@@ -12,6 +12,7 @@ mod eval;
 mod func;
 mod parse;
 mod pending;
+mod words;
 
 use std::collections::HashMap;
 
@@ -21,6 +22,7 @@ pub(crate) use compiled::Compiled;
 pub(crate) use eval::Eval;
 use func::Func;
 use pending::Pending;
+pub(crate) use words::{parameter_length, starts_with_number, word_length};
 
 /// The most equations one shape's geometry holds that are read.
 pub(crate) const MOST_EQUATIONS: usize = 10_000;
@@ -38,8 +40,8 @@ pub(crate) struct Env<'a> {
     pub vb: ViewBox,
     /// `draw:path-stretchpoint-x` and `-y`, 0 when absent.
     pub stretch: (f64, f64),
-    /// The frame's width and height in hundredths of a millimetre (`logwidth`, `logheight`).
-    pub log: (f64, f64),
+    /// What `logwidth` and `logheight` stand for.
+    pub log: FrameSize,
     pub has_fill: bool,
     pub has_stroke: bool,
     /// The values of `draw:modifiers`.
@@ -109,6 +111,10 @@ enum Frame {
     /// `if`: the arguments finished, and the operation to patch when the then-branch ends and the else-branch starts.
     If { seen: usize, to_else: usize, to_end: usize },
 }
+
+/// The frame's width and height in hundredths of a millimetre (`logwidth`, `logheight`). **`None` for a side of the view box that is the frame's**: there both words are the
+/// view box's own number, which a resize stretches with the rest of the outline.
+pub(crate) type FrameSize = (Option<f64>, Option<f64>);
 
 /// The names of a shape's equations, to the index of the first equation of each name.
 pub(crate) type ByName<'a> = HashMap<&'a str, u32>;
@@ -208,12 +214,21 @@ fn number_end(bytes: &[u8], at: usize) -> usize {
     i
 }
 
+/// The identifier that `word` is read as: `width` for `logwidth` and `height` for `logheight` along a side of the view box that is the frame's ([`FrameSize`]), and any other word as it stands.
+pub(crate) fn as_side_of_the_box(word: &str, log: FrameSize) -> &str {
+    match word {
+        "logwidth" if log.0.is_none() => "width",
+        "logheight" if log.1.is_none() => "height",
+        _ => word,
+    }
+}
+
 /// An identifier that stands for a number: its operation, its translation (the numbers of the view box and the stretch points written
 /// out), and whether the translation is more than one term (a product), which a divisor is put in brackets for.
 fn variable(word: &str, env: &Env<'_>) -> Option<(Op, String, bool)> {
     let vb = &env.vb;
     let n = |v: f64| values::cells::number(v).text().to_owned();
-    let (var, text, compound) = match word {
+    let (var, text, compound) = match as_side_of_the_box(word, env.log) {
         "pi" => (Var::Pi, "PI()".to_owned(), false),
         "left" => (Var::Left, n(vb.left), false),
         "top" => (Var::Top, n(vb.top), false),

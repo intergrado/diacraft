@@ -7,7 +7,7 @@ site: no
 ---
 My Shapes holds the stencils you make and keep for yourself. Each one is a stencil file. You add masters to it from any stencil or from your drawing, and open it like any other stencil.
 
-My Shapes is reached by commands from the command line and from agents. **My Shapes** in More Shapes and **Add to My Shapes** on a master's menu are greyed.
+My Shapes is reached by commands from the command line and from agents. **My Shapes** in More Shapes and **Add to My Shapes** on a master's menu are grayed.
 
 ## Where the files are {#where}
 

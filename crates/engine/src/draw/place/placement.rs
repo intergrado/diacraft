@@ -1,28 +1,23 @@
-//! Size & Position: the pin of a shape, giving several shapes one size, and reading where a shape is for the window's fields
-//! (`docs/commands/shapes.md` "Size and position").
+//! Size & Position: giving several shapes one size, and reading where a shape is for the window's fields (`docs/commands/shapes.md` "Size and
+//! position"). The nine places of a box are here too; `pin.rs` puts a pin at one.
 //!
-//! * [`pin_shapes`] puts the pin at one of the nine places of the shape's own box, or at a point of its own frame, **and the shape stays where it is
-//!   on the page**. A place is written as a formula
-//!   of the size, the form makes the cell with, and a point as a value. A line has no pin of its own and is refused. No route is
-//!   made again and Auto Size is not asked (`settle_kept`).
 //! * [`size_shapes`] writes `Width` and `Height` and nothing else, so each shape keeps its pin, along its own axes as
 //!   has them; a group is sized as one shape with the stretch gives it.
 //! * [`placements`] reads what the fields show. Lengths are in the page's drawing units; the command turns them into paper inches.
 
 use std::collections::{HashMap, HashSet};
 
-use diacraft_calc::Changes;
-use diacraft_doc::{CellAddr, CellEdit, Document, ShapeRef, SheetRef};
+use diacraft_doc::{Document, ShapeRef, SheetRef};
 
 use crate::draw::arrange::{SAME_PLACE, tidy_angle};
+use crate::draw::connectors::block;
 use crate::draw::layers::refuse_locked_member;
 use crate::draw::read::Reader;
 use crate::draw::route::P;
 use crate::draw::scale::{MAX_SCALED_MEMBERS, scale_members_of};
 use crate::draw::scan;
-use crate::draw::settle::{settle, settle_kept};
-use crate::draw::{Problem, checked, write_cells, write_length};
-use crate::stencil::{length_cell, number_text};
+use crate::draw::settle::settle;
+use crate::draw::{Problem, checked, write_length};
 
 /// The most characters of a shape's name an answer holds: a file's name is as long as the file allows, and 4,096 of them are one answer.
 pub(crate) const MAX_NAME_CHARS: usize = 256;
@@ -39,15 +34,6 @@ pub enum Place {
     BottomLeft,
     BottomCenter,
     BottomRight,
-}
-
-/// Where the pin goes.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum PinAt {
-    /// One of the nine places, held as a formula of the size.
-    Place(Place),
-    /// A point of the shape's own frame, in the page's drawing units from the corner at (0, 0), held as a value.
-    Local(P),
 }
 
 /// What [`size_shapes`] did: how many shapes changed, and the shapes a size lock changed or passed over.
@@ -68,6 +54,8 @@ struct SizedGroup {
 /// The size writes of the shapes named, the groups that carry their members, and the shapes the locks hold or pass over.
 struct SizePlan {
     plan: Vec<(SheetRef, &'static str, f64)>,
+    /// The widths of the wide arrows and the pairs of lines among the shapes.
+    across: Vec<(SheetRef, f64)>,
     sized: Vec<u32>,
     groups: Vec<SizedGroup>,
     held: Vec<crate::draw::protect::Passed>,
@@ -99,6 +87,8 @@ pub struct LineFacts {
     pub end: LineEnd,
     /// The distance between the ends.
     pub length: f64,
+    /// How wide the body of a wide arrow is, or how far apart the two lines of a pair are; `None` for a line.
+    pub across: Option<f64>,
 }
 
 /// Where a shape is, for the Size & Position window, in the page's drawing units.
@@ -173,7 +163,7 @@ impl Place {
     }
 
     /// How far along the box the place is, as fractions of the width and of the height: 0, a half or 1.
-    fn fractions(self) -> (f64, f64) {
+    pub(super) fn fractions(self) -> (f64, f64) {
         match self {
             Place::TopLeft => (0.0, 1.0),
             Place::TopCenter => (0.5, 1.0),
@@ -188,76 +178,6 @@ impl Place {
     }
 }
 
-/// Puts the pin of each shape named at `at`, the shapes staying where they are on the page. → how many shapes changed: a shape whose
-/// pin is at the place already is not counted and not written, and when none changes the document is not touched.
-///
-/// The shapes are found with one walk of the page, whatever their number.
-pub(crate) fn pin_shapes(doc: &mut Document, page: u32, ids: &[u32], at: PinAt) -> Result<usize, Problem> {
-    if let PinAt::Local((x, y)) = at {
-        checked("x", x)?;
-        checked("y", y)?;
-    }
-    let (_, found) = scan::named(doc, page, ids)?;
-    let mut cells: Vec<(SheetRef, CellAddr, CellEdit)> = Vec::new();
-    let mut pins: Vec<(SheetRef, &'static str, f64)> = Vec::new();
-    let mut changed = 0_usize;
-    {
-        let reader = Reader::new(doc);
-        for (id, shape) in &found {
-            let sheet = SheetRef::Shape(shape.clone());
-            if reader.is_one_d(&sheet) {
-                return Err(Problem::failed(format!("shape {id} is a line or a connector: its pin is where its ends put it")));
-            }
-            let pose = reader.pose(&sheet);
-            let (width, height) = (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"));
-            let (want, formulas) = match at {
-                PinAt::Place(place) => {
-                    let (fx, fy) = place.fractions();
-                    ((width * fx, height * fy), Some((format!("Width*{}", number_text(fx)), format!("Height*{}", number_text(fy)))))
-                }
-                PinAt::Local(point) => (point, None),
-            };
-            let (moves_x, moves_y) = ((want.0 - pose.loc.0).abs() > SAME_PLACE, (want.1 - pose.loc.1).abs() > SAME_PLACE);
-            if !moves_x && !moves_y {
-                continue;
-            }
-            changed = changed.saturating_add(1);
-            // The change of the local pin, and the same change as it is in the shape's parent (turned and flipped): the pin moves by that.
-            let by = (if moves_x { want.0 - pose.loc.0 } else { 0.0 }, if moves_y { want.1 - pose.loc.1 } else { 0.0 });
-            let carried = pose.up_vector(by);
-            if moves_x {
-                let formula = formulas.as_ref().map(|f| f.0.as_str());
-                cells.push((sheet.clone(), CellAddr::direct("LocPinX"), CellEdit::Cell(length_cell(formula, want.0))));
-            }
-            if moves_y {
-                let formula = formulas.as_ref().map(|f| f.1.as_str());
-                cells.push((sheet.clone(), CellAddr::direct("LocPinY"), CellEdit::Cell(length_cell(formula, want.1))));
-            }
-            for (name, was, by) in [("PinX", pose.pin.0, carried.0), ("PinY", pose.pin.1, carried.1)] {
-                if by.abs() > SAME_PLACE {
-                    pins.push((sheet.clone(), name, was + by));
-                }
-            }
-        }
-    }
-    if changed == 0 {
-        return Ok(0);
-    }
-    let mut changes = Changes::default();
-    for (sheet, addr, _) in &cells {
-        changes.cells.push((sheet.clone(), addr.clone()));
-    }
-    for (sheet, name, _) in &pins {
-        changes.cells.push((sheet.clone(), CellAddr::direct(name)));
-    }
-    write_cells(doc, cells)?;
-    for (sheet, name, value) in pins {
-        write_length(doc, &sheet, name, checked(name, value)?)?;
-    }
-    settle_kept(doc, page, &changes)?;
-    Ok(changed)
-}
-
 /// The `ID`s that a `Connect` row of the page names as the shape glued to: the only shapes that can move a connector.
 fn glued_to(doc: &Document, page: u32) -> HashSet<u32> {
     doc.page(page).map(|p| p.connects.iter().map(|c| c.to_sheet).collect()).unwrap_or_default()
@@ -266,7 +186,8 @@ fn glued_to(doc: &Document, page: u32) -> HashSet<u32> {
 /// Gives each shape named the width `width` and the height `height`, whichever of them is given, along the shape's own axes, each shape keeping its
 /// pin, in the page's drawing units. → how many shapes changed: a shape that has the size already is not counted and not written.
 ///
-/// A line or a connector among the shapes is refused and nothing changes. **A group is sized as one shape and its members follow**: their numbers go through the
+/// A line or a connector among the shapes is refused and nothing changes, but that a wide arrow or a pair of lines takes `height`, which lies across it, as its width.
+/// **A group is sized as one shape and its members follow**: their numbers go through the
 /// stretch of the group's frame (`draw/place/scale.rs`), within the members one command carries (`MAX_SCALED_MEMBERS`).
 ///
 /// The shapes are found with one walk of the page, whatever their number.
@@ -287,10 +208,13 @@ pub(crate) fn size_shapes(doc: &mut Document, page: u32, ids: &[u32], width: Opt
     }
     let before = doc.clone();
     let (_, found) = scan::named(doc, page, ids)?;
-    let Some(SizePlan { plan, sized, groups, held }) = plan_sizes(doc, &found, width, height)? else {
+    let Some(SizePlan { plan, across, sized, groups, held }) = plan_sizes(doc, &found, width, height)? else {
         return Ok(SizedShapes::default());
     };
     apply_sizes(doc, page, plan, &groups)?;
+    for (sheet, width) in across {
+        block::write_width(doc, sheet, width)?;
+    }
     let member_lines = move_group_members(doc, &groups)?;
     settle_sized(doc, &before, page, &sized, &member_lines, held)
 }
@@ -298,6 +222,7 @@ pub(crate) fn size_shapes(doc: &mut Document, page: u32, ids: &[u32], width: Opt
 /// The writes that give the shapes `found` the size asked for, with none made yet. `None` when every one of them has that size already.
 fn plan_sizes(doc: &Document, found: &[(u32, ShapeRef)], width: Option<f64>, height: Option<f64>) -> Result<Option<SizePlan>, Problem> {
     let mut plan: Vec<(SheetRef, &'static str, f64)> = Vec::new();
+    let mut across: Vec<(SheetRef, f64)> = Vec::new();
     let mut sized: Vec<u32> = Vec::new();
     let mut groups: Vec<SizedGroup> = Vec::new();
     let mut held: Vec<crate::draw::protect::Passed> = Vec::new();
@@ -306,7 +231,18 @@ fn plan_sizes(doc: &Document, found: &[(u32, ShapeRef)], width: Option<f64>, hei
         for (id, shape) in found {
             let sheet = SheetRef::Shape(shape.clone());
             if reader.is_one_d(&sheet) {
-                return Err(Problem::failed(format!("shape {id} is a line or a connector: it is sized by its ends")));
+                let Some((was, wanted)) = block::block_of(&reader, &sheet).map(|block| block.width).zip(height.filter(|_| width.is_none())) else {
+                    return Err(Problem::failed(format!("shape {id} is a line or a connector: it is sized by its ends")));
+                };
+                let locks = crate::draw::protect::SizeLocks::of(&reader, &sheet);
+                if locks.height {
+                    let why = crate::draw::protect::Why::Own(locks.named());
+                    held.push(crate::draw::protect::Passed { id: *id, name: crate::draw::protect::name_of(doc, shape, *id), why });
+                } else if (was - wanted).abs() > SAME_PLACE {
+                    across.push((sheet, wanted));
+                    sized.push(*id);
+                }
+                continue;
             }
             // In document order the members of a group follow it, so the last group that changes is the only one that can hold this shape: the group's size carries it, and a
             // size written here too would be carried a second time.
@@ -355,7 +291,7 @@ fn plan_sizes(doc: &Document, found: &[(u32, ShapeRef)], width: Option<f64>, hei
         }
         return Ok(None);
     }
-    Ok(Some(SizePlan { plan, sized, groups, held }))
+    Ok(Some(SizePlan { plan, across, sized, groups, held }))
 }
 
 /// A group's members follow its size: one on a locked layer is not sized through it.
@@ -460,6 +396,7 @@ pub fn placements(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<ShapePla
             begin: LineEnd { at: reader.parent_to_page(at, begin), glued: glue.get(&(id, false)).copied() },
             end: LineEnd { at: reader.parent_to_page(at, finish), glued: glue.get(&(id, true)).copied() },
             length: (finish.0 - begin.0).hypot(finish.1 - begin.1),
+            across: block::block_of(&reader, &sheet).map(|block| block.width),
         });
         // A line's angle is the way it points, as `shape.rotate` reads it; a line with both ends at one point has none and keeps its cell.
         let angle = match ends {

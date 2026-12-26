@@ -16,29 +16,76 @@ JSON strings and pictures that carry a scene are not read.
 |---|---|
 | Rectangles, ellipses, diamonds | Native geometry and ShapeSheet cells, with the saved position and rotation; page fitting includes the stroke width. An ellipse with an `arc` of less than a whole turn is the wedge between its centre and the arc. |
 | Rounded corners | A `roundness` object gives `Rounding` of the editor's radius: a quarter of the shorter side for types 1 and 2, and `value` or 32 px for type 3. Circular arcs stand in for the editor's curves, counted. |
-| Text | Editable Unicode text, alignment, line height and saved line breaks. A text with no font family gets Excalifont, and one with no line height gets its family's own. Missing fonts use the normal fallback. |
+| Text | Editable Unicode text, alignment, line height and saved line breaks. A text with no font family gets Excalifont, and one with no line height its family's own. [Hand faces](#hand-drawn-look) keep their names; other missing fonts use the normal fallback. |
 | Older files | `strokeSharpness: round` reads as rounded corners, a text's `font` (such as `20px Virgil`) as its size and family, the type `draw` as a line and `crowfoot_*` line ends as the native ends. |
 | Colours | Every CSS form of a solid colour; its alpha multiplies the element's opacity. An unreadable colour takes the default and is counted. A stroke with no colour is `#1e1e1e`, and one with no width is 2 px. |
-| Strokes and fills | Dash patterns are kept, a dashed or dotted line 0.5 px wider, as the editor draws it. Sketchy strokes use clean geometry and patterned fills a solid colour, each counted. |
-| Groups | Consistent contiguous memberships become native groups; conflicting or interleaved memberships flatten to keep the drawing order. |
+| Strokes and fills | Dash patterns are kept, a dashed or dotted line 0.5 px wider, as the editor draws it. The hand-drawn look opens as sketched shapes, and hatches as fill patterns ([Hand-drawn look](#hand-drawn-look)). |
+| Groups | Consistent contiguous memberships become native groups; conflicting or interleaved memberships flatten to keep the drawing order, and so do groups that hold each other. An empty group id is dropped, and the groups of deleted elements are not looked at. |
 | Lines and arrows | Saved points become native fixed paths and native line ends; a curve is straight segments through its points. A `bar` end is counted as approximate. |
 | Bindings | Only an arrow's bindings attach, as in the source editor. A rectangle, ellipse, diamond, text or picture gets a native connection point at the saved end; a missing or unsuitable target leaves a free end. |
 | Bound text | One editable label follows its owner, a rectangle, ellipse, diamond or arrow, through moves, rotation and ungrouping; `labelPosition` places it along an arrow. An orphan label stays free text. |
 | Freehand | Editable vector paths with round caps, as wide as the editor draws them; a pen tap is a dot. Pressure and smoothing become a fixed width. A filled line that ends within 8 px of its start is closed. |
 | Pictures | Embedded PNG and JPEG data, validated and bounded; placement, rotation and flips stay editable. A crop shows the whole picture in its saved frame, a separate picture opacity is not applied, and rounded corners are drawn square, each counted. |
-| Frames | A named boundary shape in the editor's frame style (`#BBBBBB`, 2 px, no fill), whose contiguous members group. Clipping is approximated: everything stays visible, children outside the frame included. |
+| Frames | A named boundary shape in the editor's style (`#BBBBBB`, 2 px, no fill), whose contiguous members group. Clipping is approximated: everything stays visible, also outside the frame. Of frames that hold each other, the closing reference is dropped and counted. |
 | Page colour | A native background page in that colour. White makes none, and a transparent colour is reported. |
-| Sticky notes | A filled rectangle, counted as approximated; its label stays free text. |
+| Sticky notes | A filled rectangle, counted as approximated; its label stays free text, counted too. |
 | Embeds | `iframe` and `embeddable` elements become inert boxes that keep their type and text; nothing in them runs. |
 | Unknown elements | Left out, as the editor leaves them out, and counted. The editor's selection helper is ignored. |
-| Damaged input | Opened as its editor opens it, each repair counted: no `elements` is an empty drawing, a repeated or missing id gets its own, a missing position or size is 0, a `null` point or attach place is left out. |
+| Damaged input | Opened as its editor opens it, each repair counted ([Damaged input](#damaged-input)). |
+| A key written twice | The last value counts, as the editor's own parser takes it, and it is counted once for the element or the drawing. |
+| Empty elements | Left out and counted, as the editor deletes them when it opens a file ([Empty elements](#empty-elements)). |
 | Identity | Each shape keeps its element's `id` and whole-number `seed` in the `User` rows `excalidraw_id` and `excalidraw_seed`, so a save as a scene gives them back. |
 | Links and locks | HTTP, HTTPS and mail links stay hyperlinks; other schemes are dropped. A locked element gets every lock, selection included. |
+
+### Hand-drawn look
+
+A rectangle, diamond, ellipse, line, arrow, embed or sticky note whose `roughness` is above 0 opens as a sketched shape. A
+missing or unreadable `roughness` is 1. A text, a picture, a freehand stroke and a frame are never sketched.
+
+A sketched shape holds these cells:
+
+- `SketchEnabled` 1, `SketchAmount` 5, `SketchFillChange` 0.2 and `SketchLineWeight` 0.
+- `SketchLineChange` 0.2 for a `roughness` up to 1, and 0.35 above it.
+- `SketchSeed`: the element's `seed` modulo 65,536. A seed that is missing or no whole number is 1.
+
+The wobble is DiaCraft's own, so it is near the editor's and not the same. A line with more points than a sketch moves in one
+shape is drawn clean and counted ([the sketch of single shapes](commands/format.md#the-sketch-of-single-shapes)).
+
+On an element that is filled, `hachure` opens as `FillPattern` 2 and `cross-hatch` as 4, over a fully transparent ground.
+`zigzag` opens as 2, counted. A clear or missing `backgroundColor` leaves nothing to fill. A text, a picture, an arrow, and a
+line or stroke that does not close take no pattern.
+
+The hand faces Virgil, Excalifont and Comic Shanns keep their names in `Font`. Where the machine has none of that name,
+DiaCraft's handwriting face draws them, and they are counted as substituted fonts. The browser version fetches that face when a drawing needs it, and they take the normal fallback until it has come.
 
 The import card and the command results count each approximation, with short escaped examples. Bound ends and labels
 follow DiaCraft's own editing rules, so movement, font metrics, label rotation and line ends may differ from the source
 editor. No router runs during the import. The source's camera, tool, selection, collaboration and preference state are
 not read.
+
+### Damaged input
+
+A damaged scene opens as its editor opens it, and each repair is counted:
+
+- With no `elements`, the drawing is empty. An entry of `elements` that is no object is left out.
+- An element whose id is missing or repeated gets an id of its own.
+- A missing position or size is 0.
+- A `null` point or attach place is left out.
+- A `boundElements` item without an `id` or a `type` is skipped.
+- A binding without an `elementId` leaves its end free.
+
+A `null` in place of `angle`, `groupIds`, `isDeleted`, `locked`, `points`, `pressures`, `scale` or `files` reads as the value
+left out.
+
+### Empty elements
+
+These elements are empty:
+
+- a text with no words;
+- an arrow whose two points lie within 0.1 px of each other;
+- any other element of no width and no height, a frame too.
+
+A freehand stroke of one point stays, as the editor's dot. An element with one side of 0 is kept at a small size.
 
 ## Limits
 
@@ -46,9 +93,14 @@ Input is treated as hostile. A file is refused past 64 MiB, 100,000 elements, 20
 all, 64 levels of nesting, 1 MiB in a text field or 256 bytes in an id. It is refused too when it is not JSON or not an
 object, or when its `elements` is not a list. Pictures have caps of their own, by bytes and by pixels.
 
+What is wrong in one element is repaired where the editor opens it too, and counted ([Damaged input](#damaged-input)).
+
 The reader also charges its memory and work as it goes, so a file can be refused for the sum when no single field is
 past its cap. Plain shapes reach the memory budget at about 13,000 rectangles, or 144 closed outlines of 1,000 points
 (173 open ones). Callers can lower every limit.
+
+A page too large for the memory left is worked out some shapes at a time. A drawing that does not fit even so is refused before
+any page is worked out.
 
 Only the PNG and JPEG data the elements refer to is decoded. A remote picture address, another codec or a damaged picture
 becomes a placeholder, reported. The whole import is checked before it replaces the open drawing, so a refused open keeps

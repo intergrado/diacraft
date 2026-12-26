@@ -1,0 +1,29 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English page, by the Spanish style note of docs/translating.md and the glossary
+# of the window's Spanish catalog. No other program's translation was consulted.
+title	Icon stencils	Catálogos de Iconos
+summary	Ready-made icons for any drawing: holidays, landscapes, body parts, bugs, puzzles and games, process signs and accessibility symbols that you can recolor.	Iconos listos para cualquier dibujo: fiestas, paisajes, partes del cuerpo, insectos, rompecabezas y juegos, signos de proceso y símbolos de accesibilidad, a los que puede cambiar el color.
+keywords	icon, icons, clip art, clipart, pictogram, picture, holiday, party, halloween, landscape, mountain, body, heart, bug, insect, game, puzzle, chess, dice, process, idea, accessibility, wheelchair	icono, iconos, pictograma, imagen, dibujo, ilustración, fiesta, navidad, halloween, paisaje, montaña, cuerpo humano, corazón, insecto, juego, rompecabezas, ajedrez, dados, proceso, idea, accesibilidad, silla de ruedas, clipart
+description	Every icon in DiaCraft's Icon stencils, ready to put into any drawing: a picture of each stencil and the names of all of its shapes in words.	Todos los iconos de los catálogos de Iconos de DiaCraft, listos para ponerlos en cualquier dibujo: una imagen de cada catálogo y los nombres de sus formas.
+para	Put a small picture into a diagram, a poster or a page of notes. Start with [Process](stencil:icons-process) for signs of work and change. These stencils fit any drawing and belong to no template: open one beside the stencils you use. [Add icons to a drawing](topic:icons) explains how to change an icon and where to find more of them.	Ponga una imagen pequeña en un diagrama, un cartel o una página de notas. Empiece con [Process](stencil:icons-process) para signos de trabajo y de cambio. Estos catálogos valen para cualquier dibujo y no pertenecen a ninguna plantilla: abra uno junto a los que ya usa. [Agregar iconos a un dibujo](topic:icons) explica cómo cambiar un icono y dónde encontrar más.
+heading	Accessibility	Accessibility
+para	11 shapes. [Open this stencil](stencil:icons-accessibility)	11 formas. [Abrir este catálogo](stencil:icons-accessibility)
+alt	Shapes of Accessibility	Formas de Accessibility
+heading	Body Parts	Body Parts
+para	18 shapes. [Open this stencil](stencil:icons-body-parts)	18 formas. [Abrir este catálogo](stencil:icons-body-parts)
+alt	Shapes of Body Parts	Formas de Body Parts
+heading	Bugs	Bugs
+para	14 shapes. [Open this stencil](stencil:icons-bugs)	14 formas. [Abrir este catálogo](stencil:icons-bugs)
+alt	Shapes of Bugs	Formas de Bugs
+heading	Holidays	Holidays
+para	54 shapes. [Open this stencil](stencil:icons-holidays)	54 formas. [Abrir este catálogo](stencil:icons-holidays)
+alt	Shapes of Holidays	Formas de Holidays
+heading	Landscape	Landscape
+para	24 shapes. [Open this stencil](stencil:icons-landscape)	24 formas. [Abrir este catálogo](stencil:icons-landscape)
+alt	Shapes of Landscape	Formas de Landscape
+heading	Process	Process
+para	19 shapes. [Open this stencil](stencil:icons-process)	19 formas. [Abrir este catálogo](stencil:icons-process)
+alt	Shapes of Process	Formas de Process
+heading	Puzzles and Games	Puzzles and Games
+para	20 shapes. [Open this stencil](stencil:icons-games)	20 formas. [Abrir este catálogo](stencil:icons-games)
+alt	Shapes of Puzzles and Games	Formas de Puzzles and Games

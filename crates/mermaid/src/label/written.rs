@@ -2,6 +2,8 @@
 
 use std::borrow::Cow;
 
+use diacraft_container::entity::Decoded;
+
 use super::{Entity, Lines, entity, markdown};
 use crate::cursor::Cursor;
 use crate::error::Refusal;
@@ -21,7 +23,7 @@ impl<'a> Written<'a> {
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.raw.trim().is_empty()
+        self.raw.is_empty()
     }
 
     /// The label whose quotes held `raw`: a Markdown string when it is in backticks too.
@@ -61,21 +63,22 @@ impl<'a> Written<'a> {
         let mut line = Lines::default();
         let mut at = 0;
         while let Some(c) = raw.get(at..).and_then(|rest| rest.chars().next()).filter(|_| !line.is_cut) {
+            let as_written = Some(Decoded::one(c));
             let (put, length) = match c {
                 '#' => match entity(raw, at) {
                     Some(Entity { shown: Some(known), length }) => (Some(known), length),
                     Some(Entity { shown: None, length }) => {
                         notes.add(class::ENTITY_UNKNOWN, raw.get(at..at.saturating_add(length)).unwrap_or_default());
-                        (Some(c), 1)
+                        (as_written, 1)
                     }
-                    None => (Some(c), 1),
+                    None => (as_written, 1),
                 },
                 // Many flowcharts write a line end as a program's text does.
-                '\\' if raw.get(at..).is_some_and(|rest| rest.starts_with("\\n")) => (Some('\n'), 2),
-                '<' => line_break(raw, at).map_or((Some(c), 1), |length| (Some('\n'), length)),
-                _ => ((marks.get(at) != Some(&true)).then_some(c), c.len_utf8()),
+                '\\' if raw.get(at..).is_some_and(|rest| rest.starts_with("\\n")) => (Some(Decoded::one('\n')), 2),
+                '<' => line_break(raw, at).map_or((as_written, 1), |length| (Some(Decoded::one('\n')), length)),
+                _ => (as_written.filter(|_| marks.get(at) != Some(&true)), c.len_utf8()),
             };
-            put.into_iter().for_each(|c| line.put(c));
+            put.into_iter().flatten().for_each(|c| line.put(c));
             at = at.saturating_add(length);
         }
         if line.is_cut {

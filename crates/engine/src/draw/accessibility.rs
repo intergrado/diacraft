@@ -29,6 +29,7 @@ use std::collections::HashSet;
 use diacraft_doc::alt_text::{self as doc_alt_text, AltText};
 use diacraft_doc::{Document, Owner, Page, RowKey, SectionKey, Shape, ShapeRef, ShapeType, SheetRef};
 
+use super::container::lane_mark::is_all_it_says;
 use super::obstacle::{HiddenLayers, flags_of, obj_kind};
 use super::read::Reader;
 use super::{Problem, require_page};
@@ -44,9 +45,9 @@ pub const MAX_LINK_ROWS: usize = 4_096;
 pub const MAX_LINK_TEXT: usize = 4_096;
 
 /// The extensions of the file-name rule: the picture, vector, document and drawing formats a name may end in.
-pub const EXTENSIONS: [&str; 28] = [
-    "png", "jpg", "jpeg", "jpe", "jfif", "gif", "bmp", "dib", "tif", "tiff", "svg", "svgz", "emf", "wmf", "webp", "ico", "heic", "pdf", "vsd",
-    "vsdx", "vsdm", "vss", "vssx", "vst", "vstx", "odg", "fodg", "diacraft",
+pub const EXTENSIONS: [&str; 30] = [
+    "png", "jpg", "jpeg", "jpe", "jfif", "gif", "bmp", "dib", "tif", "tiff", "svg", "svgz", "emf", "wmf", "emz", "wmz", "webp", "ico", "heic", "pdf",
+    "vsd", "vsdx", "vsdm", "vss", "vssx", "vst", "vstx", "odg", "fodg", "diacraft",
 ];
 
 /// The schemes (and `www.`) that begin a web address for the rule.
@@ -101,19 +102,24 @@ impl Check<'_> {
             fix,
         };
         if !alt.has_text() {
-            let message = format!("The page \"{}\" has no alt text.", shown(&page.name));
+            let message = format!(crate::said!("The page \"{name}\" has no alt text."), name = shown(&page.name));
             if !self.push(found(Rule::MissingPageAltText, None, message, Fix::AddAltText)) {
                 return false;
             }
         } else if let Some(field) = file_field(&alt) {
-            let message =
-                format!("The alt text of the page \"{}\" is a file name or a web address; say what the page shows instead.", shown(&page.name));
+            let message = format!(
+                crate::said!("The alt text of the page \"{name}\" is a file name or a web address; say what the page shows instead."),
+                name = shown(&page.name)
+            );
             if !self.push(found(Rule::AltTextIsFileName, Some(field), message, Fix::AddAltText)) {
                 return false;
             }
         }
         if has_default_name(&page.name, page.name_u.as_deref()) {
-            let message = format!("The page is named \"{}\", a name made by default; give it a name that says what it shows.", shown(&page.name));
+            let message = format!(
+                crate::said!("The page is named \"{name}\", a name made by default; give it a name that says what it shows."),
+                name = shown(&page.name)
+            );
             if !self.push(found(Rule::DefaultPageName, None, message, Fix::RenamePage)) {
                 return false;
             }
@@ -144,14 +150,17 @@ impl Check<'_> {
             message,
             fix,
         };
-        if !alt.has_text() {
-            let message = format!("The shape \"{}\" has no alt text.", shown(&name));
+        // The word that the mark of a pool's lane gives it says a kind, and not what the lane is for.
+        if !alt.has_text() || is_all_it_says(&alt) {
+            let message = format!(crate::said!("The shape \"{name}\" has no alt text."), name = shown(&name));
             if !self.push(found(Rule::MissingShapeAltText, None, None, message, Fix::AddAltText)) {
                 return false;
             }
         } else if let Some(field) = file_field(&alt) {
-            let message =
-                format!("The alt text of the shape \"{}\" is a file name or a web address; say what the shape shows instead.", shown(&name));
+            let message = format!(
+                crate::said!("The alt text of the shape \"{name}\" is a file name or a web address; say what the shape shows instead."),
+                name = shown(&name)
+            );
             if !self.push(found(Rule::AltTextIsFileName, Some(field), None, message, Fix::AddAltText)) {
                 return false;
             }
@@ -164,7 +173,10 @@ impl Check<'_> {
             let row = self.reader.worked().row(&sheet, &key, effective);
             let text = |cell: &str| row.text(cell).unwrap_or_default();
             if link_fault(&text("Address"), &text("SubAddress"), &text("Description")) {
-                let message = format!("A hyperlink of the shape \"{}\" has no description of its own; say where it leads.", shown(&name));
+                let message = format!(
+                    crate::said!("A hyperlink of the shape \"{name}\" has no description of its own; say where it leads."),
+                    name = shown(&name)
+                );
                 if !self.push(found(Rule::HyperlinkNoDescription, None, Some(row_name.to_string()), message, Fix::EditHyperlink)) {
                     return false;
                 }
@@ -298,8 +310,8 @@ pub fn check(doc: &Document, page: Option<u32>) -> Result<Report, Problem> {
         }
         if p.background {
             check.report.notes.push(format!(
-                "the page \"{}\" is a background page, which the check leaves out: its shapes show on the pages that use it",
-                shown(&p.name)
+                crate::said!("the page \"{name}\" is a background page, which the check leaves out: its shapes show on the pages that use it"),
+                name = shown(&p.name)
             ));
             continue;
         }

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Document, Shape, Value};
+use diacraft_doc::{Document, RowKey, SectionKey, Shape, Value};
 use diacraft_engine::{EngineError, OpenProblem};
 use serde_json::json;
 
@@ -27,6 +27,41 @@ fn a_hidden_library_shape_stays_hidden_when_opened_and_saved_as_drawio() {
     ));
     let (xml, _) = save(&reopen(&hidden));
     assert!(cell(&xml, "s1").contains(r#"visible="0""#), "the shape is still hidden: {xml}");
+}
+
+/// A draw.io annotation of the flowchart library, shown or hidden.
+fn annotation(is_shown: bool) -> String {
+    page(&format!(
+        r#"<mxCell id="n" value="Check the totals" vertex="1" parent="1" visible="{}" style="shape=mxgraph.flowchart.annotation_1;html=1;align=left;whiteSpace=wrap;"><mxGeometry x="100" y="100" width="50" height="100" as="geometry"/></mxCell>"#,
+        u8::from(is_shown)
+    ))
+}
+
+/// The number the `User` row `row` of a shape holds.
+fn user(shape: &Shape, row: &str) -> Option<f64> {
+    let section = shape.sheet.section(&SectionKey::new("User", None))?;
+    section.row(&RowKey::name(row))?.cells.get("Value")?.value.as_ref()?.number()
+}
+
+/// The master of an annotation is a group of a bracket and a leader: hidden in the file, both are hidden, and the save says so.
+#[test]
+fn a_hidden_annotation_stays_hidden_with_both_its_parts() {
+    let doc = reopen(&annotation(false));
+    let note = shape_named(&doc, "Check the totals");
+    assert_eq!(note.children.len(), 2);
+    assert!(note.children.iter().all(|part| no_show(part) && hidden(part)), "each part is hidden");
+    let (xml, _) = save(&doc);
+    assert!(cell(&xml, "s1").contains(r#"visible="0""#), "the shape is still hidden: {xml}");
+    assert!(cell(&xml, "s1").contains("mxgraph.flowchart.annotation_1"), "under its own name: {xml}");
+}
+
+/// A draw.io annotation has no leader, so the note it opens as draws none, and its height is the file's whatever its words need.
+#[test]
+fn an_annotation_opens_with_no_leader_and_with_the_height_of_the_file() {
+    let note = shape_named(&reopen(&annotation(true)), "Check the totals");
+    assert_eq!((user(&note, "HideLeader"), user(&note, "ResizeWithText")), (Some(1.0), Some(0.0)));
+    assert_eq!(number(&note, "Height"), Some(1.0));
+    assert!(note.children.iter().any(|part| !no_show(part)), "the bracket shows");
 }
 
 fn shape_named(doc: &Document, name: &str) -> Arc<Shape> {

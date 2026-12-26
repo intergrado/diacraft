@@ -20,8 +20,8 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
         "ids: array of whole numbers, the shapes to change, at most 512. Each changed shape takes another ID, the next free on the page, in the order ids lists them. \
          What named it by its old ID (the connectors glued to it, the formulas of its page, containers, lists, callouts and comments) names the changed one, and a \
          formula of another page becomes its value. It keeps its place in the drawing order, its pin, its turn and its size, except that a shape at its old master's \
-         size takes the size of the master it is changed to. It keeps its text, its own formatting and its shape data, and takes the master's outline and connection \
-         points. A one-dimensional shape is changed only to a one-dimensional master and a two-dimensional shape only to a two-dimensional one. A shape that cannot be \
+         size takes the size of the master it is changed to. It keeps its text, its own formatting, its shape data and its data graphic, and takes the master's outline and \
+         connection points. A one-dimensional shape is changed only to a one-dimensional master and a two-dimensional shape only to a two-dimensional one. A shape that cannot be \
          changed is listed with its reason in `skipped` while the others are changed. A selection with nothing to change is refused; master: text, the id or the name \
          of a master of a built-in stencil, or of the stencil named by `stencil`. For a stencil opened from a file it is the master's id, a whole number or its text, \
          or its name (see stencil.list); stencil: text, optional. The id of a stencil in stencil.list, a closed bundled one too, as shape.drop takes it (the built-in \
@@ -43,6 +43,7 @@ fn can_change(s: &Session) -> std::result::Result<(), String> {
 fn glue_json(g: &draw::Reglued) -> Value {
     let (how, point) = match g.now {
         Glued::Point(index) => ("point", Some(index)),
+        Glued::Whole => ("whole", None),
         Glued::Free => ("free", None),
         Glued::Left => ("left", None),
     };
@@ -55,7 +56,7 @@ fn glue_json(g: &draw::Reglued) -> Value {
 
 /// Changes the shapes → `{page, master, name, changed, renumbered: [{was, now}], unchanged, skipped: [{id, why}], glue: [{connector, end, shape, glued, point?}]}`: `changed` lists the new
 /// `ID`s and `renumbered` each beside the one it replaced; for a master of a stencil
-/// opened from a file the answer adds `stencil`, `master_added`, `copied: {styles, colours, faces}` and `notes`, as `shape.drop` gives them.
+/// opened from a file the answer adds `stencil`, `master_added`, `copied: {styles, colours, faces}`, `notes` and any `brought_with`, as `shape.drop` gives them.
 fn change(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.change";
     let ids = required_ids(p, "ids", ID)?;
@@ -72,19 +73,23 @@ fn change(s: &mut Session, p: &Value) -> Result<Value> {
     let replacement = match from {
         Some(id) if stencil::named_stencil(id).is_none() => {
             opened = crate::cmd::stencils::stencil_for_use(s, id, ID)?
+                // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
                 .ok_or_else(|| bad(ID, format!("no stencil `{}` is open (see stencil.list; stencil.open opens a file)", shown(id))))?;
             entry = opened
                 .find(&key)
                 .cloned()
+                // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
                 .ok_or_else(|| bad(ID, format!("no master `{}` in the stencil `{}` (see stencil.list)", shown(&key), opened.id())))?;
             Replacement::Opened { stencil: &opened, entry: &entry }
         }
         Some(id) => Replacement::Builtin(
             stencil::named_stencil(id)
                 .and_then(|st| stencil::find_master_in(st, &key))
+                // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
                 .ok_or_else(|| bad(ID, format!("no master `{}` in the built-in stencil `{id}` (see stencil.list)", shown(&key))))?,
         ),
         None => Replacement::Builtin(
+            // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
             stencil::find_master(&key).ok_or_else(|| bad(ID, format!("no master `{}` in the built-in stencils (see stencil.list)", shown(&key))))?,
         ),
     };
@@ -111,13 +116,16 @@ fn change(s: &mut Session, p: &Value) -> Result<Value> {
         "skipped": skipped,
         "glue": glue,
     });
-    if let (Some(map), Some(b)) = (out.as_object_mut(), made.brought.as_ref())
-        && let Replacement::Opened { stencil, .. } = &replacement
+    if let Some(b) = made.brought.as_ref()
+        && let Replacement::Opened { stencil: of_file, .. } = &replacement
     {
-        map.insert("stencil".to_owned(), json!(stencil.id()));
-        map.insert("master_added".to_owned(), json!(b.added));
-        map.insert("copied".to_owned(), json!({ "styles": b.styles_added, "colours": b.colours_added, "faces": b.faces_added }));
-        map.insert("notes".to_owned(), json!(b.notes));
+        if let Some(map) = out.as_object_mut() {
+            map.insert("stencil".to_owned(), json!(of_file.id()));
+            map.insert("master_added".to_owned(), json!(b.added));
+            map.insert("copied".to_owned(), json!({ "styles": b.styles_added, "colours": b.colours_added, "faces": b.faces_added }));
+            map.insert("notes".to_owned(), json!(b.notes));
+        }
+        stencil::add_brought_with(&mut out, &b.with);
     }
     Ok(out)
 }

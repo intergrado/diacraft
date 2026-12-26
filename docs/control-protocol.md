@@ -18,13 +18,17 @@ user can write to, and replaces a PNG already there. None of them reaches a
 you drive it. Add `--automation-read-root` and `--automation-write-root` when what drives it is not yours. Web pages cannot
 use the port: an HTTP request's first line is not JSON, so the connection is closed before its body is read.
 
+**A start with `--control` is a process of its own.** It hands no file to a window that is open, and takes none from a
+later start. The window that takes such files on Windows and Linux listens for them apart from this channel, with a token and
+for file paths alone ([One window for the files](architecture.md#one-window-for-the-files)).
+
 ## Requests and answers
 
 One JSON object per line, in and out, ended by `\n`. `\r\n` also works, and blank lines are skipped:
 
 ```
 {"id": 7, "method": "ui.inspect", "params": {}}
-{"id":7,"ok":true,"result":{"app":"diacraft","version":"0.3.0","frames":4,...}}
+{"id":7,"ok":true,"result":{"app":"diacraft","version":"0.3.1","frames":4,...}}
 {"id":8,"ok":false,"error":"unknown method `engine.explode`; the methods are: engine.execute, ..."}
 ```
 
@@ -32,6 +36,16 @@ One JSON object per line, in and out, ended by `\n`. `\r\n` also works, and blan
 - `id` is optional: a number, a string or `null`. The answer carries it back, `null` when there was none.
 - The answer is `{"id", "ok": true, "result"}` or `{"id", "ok": false, "error"}`, one line each, in the order the requests
   were sent. A client may send a request, wait for its answer, and send the next on the same connection.
+- **A flow that BPMN forbids** has four more keys beside `error`: `reason`, `kind`, `from` and `to`, which
+  Describes. No other error has them:
+  `{"id":9,"ok":false,"error":"…","reason":"out_of_end","kind":"sequence","from":4,"to":null}`.
+- **A file that an importer does not take** (Mermaid, DOT, GraphML, BPMN, XPDL) has one more key beside `error`. The key is
+  `refusal`. It is `refused` for a whole file that DiaCraft does not take and `damaged` for a broken one. The words of such an
+  error are the importer's own.
+- An answer writes a character that shows nothing, such as a zero width space, a Hangul filler or a tag character, as JSON's
+  escape. A variation selector stays only directly after a character that shows; a further one, and one that follows nothing, is
+  written as an escape too. A name read from an answer can be sent back as it is. The joiners U+200C and U+200D and the flags of
+  England, Scotland and Wales stay.
 - Every method takes a fixed set of keys. A key it does not know is an error, never ignored, so a client that misspells
   `params` hears about it. The engine does the same for a command's own parameters.
 
@@ -153,8 +167,8 @@ read and write to the folders named.
 
 | Granted by | Kept to it |
 |---|---|
-| a read root | Every file a request reads. That is `engine.execute` of the commands that read a file, as [the MCP server's table](mcp.md#keeping-files-to-the-folders-you-grant) names them: `file.open`, `file.new` with a template file, `stencil.open`, `insert.picture`, `orgchart.picture_set`, `data.import` and the others. It is also the window's `shapes.openStencil {path}`, `window.insertPicture {path}`, `window.dropFiles {paths}` (each path) and `window.orgChartDo` with a `path`. |
-| a write root | Every file a request writes. That is `engine.execute` of the commands that write a file, as that table names them: `file.save` of the drawing's own file, `file.save_as`, `file.export`, `file.print`, `file.check_compatibility`, `report.export` and the others. It is also the window's `print.start {path}`, and `ui.screenshot {path}`. |
+| a read root | Every file a request reads. That is `engine.execute` of the commands that read a file, as [the MCP server's table](mcp.md#keeping-files-to-the-folders-you-grant) names them: `file.open`, `file.new` with a template file, `stencil.open`, `insert.picture`, `orgchart.picture_set`, `data.import` and the others. It is also the window's `window.openDrawing` with a `path` or a template file, `shapes.openStencil {path}`, `window.insertPicture {path}`, `window.dropFiles {paths}` (each path) and `window.orgChartDo` with a `path`. |
+| a write root | Every file a request writes. That is `engine.execute` of the commands that write a file, as that table names them: `file.save` of the drawing's own file, `file.save_as`, `file.export`, `file.print`, `file.check_compatibility`, `report.export`, `process.document` and the others. It is also the window's `print.start {path}`, and `ui.screenshot {path}`. |
 
 - **A request carries its roots to the threads it starts**: a file read on a thread of its own (`file.open`, a template
   file), a PDF printed by `print.start`, and a screenshot written in the frame that presents it. The print begins in the next
@@ -166,7 +180,7 @@ read and write to the folders named.
   is answered under the roots, and so is any thread it starts.
 - **What a program asks for keeps its roots until it is done**, in the frames that come after too, whoever is at the window by
   then. That covers a comparison (`window.compareDrawings`, OK of its dialog, Compare Again), each phase of Quick Import, the
-  question Refresh asks about a file, an Open that waits for a save, and Open and Discard of a recovery copy. It covers a data
+  question Refresh asks about a file, a drawing that is opened by a press, and Open and Discard of a recovery copy. It covers a data
   file that is read while the window goes on. A second run takes the roots of whoever asks for it, not those of the run before.
   A program's yes to a data file is good inside its roots only ([Refreshing data](commands/data.md#refreshing-data)).
 - **A card is answered under the roots it was raised under.** One a request raised and the person answers still runs under
@@ -185,7 +199,7 @@ read and write to the folders named.
 
 ## Methods
 
-### `engine.execute {command, params?}`
+### `engine.execute {command, params?, drawing?}`
 
 Runs the command `command`, an id such as `file.new` or `page.add` from `engine.commands`, with `params`, an object; the
 command's own parameter doc says what it takes. The answer's `result` is whatever the command returns. An error is the
@@ -195,6 +209,9 @@ answers `ok` with `locked` and `says`**: a Cut of locked shapes answers `ok`, as
 
 `engine.execute` and `engine.commands` cover [the window's own commands](commands/window.md) as well as the engine's. A
 command never opens a dialog: `file.save_as` takes the path it is given.
+
+`drawing` is the number of an open drawing. Left out or `null`, the command works on the drawing in front. It stands beside
+`command` and `params`, never inside `params`: see [The drawings of the window](#the-drawings-of-the-window).
 
 ```
 {"id":1,"method":"engine.execute","params":{"command":"file.new","params":{}}}
@@ -209,7 +226,7 @@ units_per_inch, scale_note, shapes: [...]}`.
 
 #### `file.open`, answered later
 
-**`file.open` is the one command answered later**, and so is `file.new` with a `template` that is the path of a file. The
+**`file.open` is answered later**, and so is `file.new` with a `template` that is the path of a file. The
 window reads the file on a thread of its own, so a large file never holds the window, and answers when the reading ends. The
 answer is the command's result, or its error. A `file.new` from a template file gives the same thread, progress card and
 answer: the drawing's own result, with `template`, `stencils` and `file`. A template given by id is made at once.
@@ -233,6 +250,19 @@ answer: the drawing's own result, with `template`, `stencils` and `file`. A temp
 - The window shows a progress card while the file is read. For a file that could not be opened it shows a message in plain
   words, dismissed with a button.
 
+#### `file.save` and `file.save_as`, answered when the file is written
+
+The desktop window makes and writes the file on a thread of its own, goes on drawing, and answers when the save has ended, with
+the command's result or its error. Other requests are answered meanwhile, so an answer to a later request can come first.
+
+- **Until the save has ended, a command that changes the drawing being saved is refused** with `A save is under way. Try again when it
+  has ended.`, and so is one that closes or replaces it. A query is answered, and so is a command for another open drawing. See
+  In [`file.md`](commands/file.md#saving).
+- A second save of that drawing waits for the first and is answered after it.
+- `command.batch` and `document.run` make their saves on the window's thread and are answered as ever. While a save of the drawing runs
+  they are refused whole, also when they hold only queries.
+- `saving` in `ui.inspect` lists the saves under way.
+
 ### `engine.commands`
 
 Every command, with where it sits in the menus, its shortcut, its parameter doc, whether it can run at this moment and, if
@@ -243,10 +273,11 @@ not, why (`disabled_reason`). The window's commands are listed after the engine'
 {"id":3,"ok":true,"result":[{"id":"app.version","label":"Version","menu":[],"params":"none","shortcut":null,"enabled":true}, …]}
 ```
 
-### `document.inspect`
+### `document.inspect {drawing?}`
 
-The command of that name: the open document, `{title, version, pages: [{id, name, background}], history: {undo, redo}}`, or
-the error `no document open` when there is none.
+The command of that name: the drawing in front, or the open drawing that `drawing` names. The answer is
+`{title, version, pages: [{id, name, background}], history: {undo, redo}}`, or the error `no document open` when there is
+none.
 
 **`pages` is in the order the pages are numbered**: the foreground pages first, in the order the file lists them, then the
 background pages, in theirs. That is the order of the page tabs, and the one "Page N of M" in the status bar counts. Page N is
@@ -257,29 +288,80 @@ lists its background pages first, and a save keeps the file's order. The engine'
 
 `views` in the window's state is `{arrangement, active, list}`.
 
-- `arrangement` is `tabs`: the view in front fills the drawing area, with a row of tabs when there are several.
+- `arrangement` is `tabs`: the view in front fills the drawing area, with a row of tabs when the open drawings have two views or
+  more between them.
 - `active` is the id of the view in front.
 - `list` holds the views in the order they were opened.
-- Each view is `{view, title, number, document, page, zoomPercent, shown, rect}`. Its `title` is the name the tab shows (`plan.vsdx:2`, with a star while the drawing has unsaved changes), and
-  `number` the number after the colon. Its `document` is `drawing`, `shown` says whether the view is on the screen, and `rect` is its place
+- Each view is `{view, drawing, title, number, document, page, zoomPercent, shown, rect}`. Its `drawing` is the number of the
+  drawing it shows. Its `title` is the name the tab shows (`plan.vsdx (north):2`, with a star while the drawing has unsaved changes;
+  the folder is there only when two files have one name), and `number` the number after the colon. Its `document` is `drawing`, `shown` says whether the view is on the screen, and `rect` is its place
   in the program window in points, `[left, top, width, height]`, or null while it is not shown.
 
+`views` lists the views of the drawing in front. `drawings` in the same state is `{active, list}`: the number of the drawing in front,
+and every open drawing in the order they were opened.
+
+- Each drawing is `{drawing, title, unsaved, views}`. Its `drawing` is a number from 1 that no other drawing of the run is given.
+- `title` is the name of the drawing, without a star. `unsaved` says whether it has changes that are not saved. Both are the
+  drawing's also while a master of it is on view.
+- `views` holds the ids of its views. `window.showView` takes any of them, and brings the drawing to the front with the view.
+- With no document open, the list holds one entry, titled `DiaCraft`.
+
 **The other keys of the state (`page`, `zoomPercent`, `pageRect`, `selection` and the rest) are the view in front's.** A
-message that names no view works in the view in front at the moment it is answered. To work in another, a program sends
-`window.showView` first; messages are answered in the order they came. `ui.click` on a view that is not in front is a press
+message works in the view in front at the moment it is answered. To work in another view, a program sends
+`window.showView` first; messages are answered in the order they came. A command can also name
+[an open drawing](#the-drawings-of-the-window). `ui.click` on a view that is not in front is a press
 there. The headless command line and the MCP server have no views.
 
-In `ui.elements` the row of tabs is `view-tab.<id>` and `view-tab.<id>.close`. The Switch Windows menu is
+In `ui.elements` the row of tabs is `view-tab.<id>` and `view-tab.<id>.close`. The open menu of a tab is
+`view-tab.<id>.menu.<row>`, with the rows `Close`, `Close Others`, `New Window` and `Copy Path`. The All tabs button of a row
+that scrolls is `drawing-tabs.all`, and each row of its list `drawing-tabs.all.window.<id>`. The Switch Windows menu is
 `menu.WindowSwitchWindowsMenuWord.<id>` and `menu.WindowCloseWindow`. The status bar's are `status.switch_windows.window`, or
-`status.switch_windows.window.<id>` with several views, and `status.close_window`. In `ui.inspect`, `picture.worker` says
+`status.switch_windows.window.<id>` with several views, and `status.close_window`. The row and both menus list every view of every
+open drawing. In `ui.inspect`, `picture.worker` says
 whether the view in front holds a render worker.
+
+### The drawings of the window
+
+A window can have several drawings open. `ui.inspect` lists them with their numbers in `ui.drawings`, as
+[The views of a drawing](#the-views-of-a-drawing) says.
+
+**A request that names no drawing means the one in front.** `engine.execute` and `document.inspect` take the number of another
+as `drawing`. That drawing is worked on where it is: it does not come to the front, and the page, the selection, the notice
+and the undo steps of the drawing in front stay as they are.
+
+```
+{"id":5,"method":"engine.execute","params":{"command":"page.add","params":{"name":"Second"},"drawing":2}}
+{"id":5,"ok":true,"result":{"id":2,"name":"Second"}}
+{"id":6,"method":"document.inspect","params":{"drawing":2}}
+{"id":6,"ok":true,"result":{"history":{"redo":0,"undo":1},"pages":[…],"title":"Untitled","version":1}}
+{"id":7,"method":"engine.execute","params":{"command":"view.zoomIn","drawing":2}}
+{"id":7,"ok":false,"error":"command `view.zoomIn` is not available right now: This works on the drawing in front: show drawing 2 first (window.showView)."}
+```
+
+- The undo steps, the revision and the unsaved changes are those of the drawing that is named. A batch is of one drawing.
+- [Every command of the window](commands/window.md), `file.new` and `file.open` work on the drawing in front. They are
+  refused for a drawing behind it, with nothing changed. A program sends `window.showView` first, with one of the `views` of
+  the drawing. The number of the drawing in front is taken by every command.
+- `window.closeDrawing` closes a drawing behind too. It names the drawing in its own `params`, and a `drawing` beside them says
+  the same. Two different numbers are refused.
+- `file.new` and `file.open` replace the drawing in front, and the other drawings stay open.
+- `window.openDrawing` opens a tab in front of the others: `{path}` a file, `{template}` a built-in template or a template file,
+  `{sample}` a sample. A file is read on a thread, and answered when the reading ends. The answer is that of `file.open` or `file.new`
+  with the number of the drawing as `drawing` ([Opening a drawing](commands/window.md#opening-a-drawing)).
+- A number no drawing has is refused, and so is any other value than a whole number. The answer lists the numbers that are open.
+- **The copy is one for the window.** `edit.paste` and `master.paste` take the newest copy, whichever drawing it was made in.
+  A copy that only the file of its own drawing can hold, such as an object with no picture whose document is missing, is refused in
+  words.
+- The person's settings, such as the author of comments, are one for the window too.
+- What a command in a drawing behind says in the status bar is not shown there. The words of a bug are.
+- [The folders](#keeping-files-to-folders) hold for every drawing.
 
 ### `ui.inspect`
 
 The state of the window:
 
 ```
-{"app":"diacraft","version":"0.3.0","frames":4,"window":[1280.0,720.0],"revision":1,
+{"app":"diacraft","version":"0.3.1","frames":4,"window":[1280.0,720.0],"revision":1,
  "status":"Untitled · 1 page","document":{"title":"Untitled","pages":1},"notice":null,
  "panics":{"engine":0,"ui":0},"screenshotPending":false,"quitRequested":false}
 ```
@@ -294,6 +376,7 @@ The state of the window:
 | `status` | What the status bar says. |
 | `notice` | The text of a notice in the status bar, already escaped, or null. It holds the whole words, whatever the status bar shows of them: a notice that does not fit ends in an ellipsis there, with the whole in a tooltip. `status.notice` in `ui.elements` is the room it is drawn in. |
 | `opening` | `{file, seconds}` while a file is being read, else null. |
+| `saving` | The saves under way and those that wait for one, a list of `{drawing, seconds}`, empty when there is none. `drawing` is the number of the drawing, and `seconds` is how long its save has run, 0 for one that waits. |
 | `openError` | The message about the last file that could not be opened, until it is dismissed. |
 | `saveNote` | The save note on the screen: the list of its parts, in the engine's words for the last save's `carried` field and then its `checked` field (what the file read back differs in), or null. It is no warning. A program that saves with `engine.execute` gets `carried` and `checked` in the result, and no card. |
 | `importNote` | The import card on the screen, or null. It holds the card's sentences, the engine's words for the `imported` field of the last open of an imported format (listed below the table). The first says the file was opened as a drawing of its own; the others say what was left out, drawn plainly or routed again. An open that is no import, `file.new` and closing the card make it null. `engine.execute` of `file.open` answers `imported`, with no card. |
@@ -303,11 +386,13 @@ The state of the window:
 | `themeTiles` (in `ui`) | `{made, kept}`: the pictures of Effects and Connectors tiles the window has made in this run, and those it keeps. |
 
 **The imported formats** are draw.io diagrams, Excalidraw and scene JSON drawings, legacy XML drawings (`.vdx`, `.vsx`,
-`.vtx`), BPMN process models, Mermaid flowcharts, DOT graphs and GraphML graphs.
+`.vtx`), BPMN and XPDL process models, Mermaid flowcharts, sequence diagrams and class diagrams, DOT graphs and GraphML graphs.
 
 **A notice goes** eight seconds after the window first shows it, by the window's clock, or when the next command that changes
-something succeeds, whichever is first. A query such as `document.inspect` does not take it away. A print's or an export's
-notice stays until the work ends.
+something succeeds, whichever is first. A query such as `document.inspect` does not take it away, and neither does the change to
+the page that a step went to, such as a copy to a page's tab. A print's, an export's, a comparison's or a refresh's notice stays
+until that work ends, whatever other work still runs. What the rules of a drop said (a breaker moved to a free space) waits while
+the drop's card is up, and is the notice, for its whole time, once the card closes.
 
 **A panic in drawing is the window's own.** `panics.ui` counts a frame that the render worker or the renderer's own net lost,
 and each shape the renderer lost to a bug, so a page that drew blank never reads as 0. `picture.caughtPanics` splits that
@@ -371,7 +456,8 @@ so a request sent in the same batch as the click that makes a control appear doe
 | `menu.orgchart.style.<id>` | a tile of the Org Chart tab's Card Styles gallery (`ribbon.Org Chart.OrgChartCardStyles`): `default`, then the ids of `orgchart.styles` |
 | `menu.orgchart.family.<id>` | a tile of its Change Style gallery (`ribbon.Org Chart.OrgChartChangeStyle`): the families `org_family::families` lists |
 | `menu.effects.<id>`, `menu.connectors.<id>` | a tile of Design, Variants, Effects and Connectors: the ids of `theme.list`'s `schemes` |
-| `qat.Save`, `qat.Undo`, `qat.Redo`, `titlebar.search` | the quick access buttons and the title bar's search |
+| `qat.Save`, `qat.Undo`, `qat.Redo`, `qat.<id>`, `qat.more`, `qat.customize`, `titlebar.search` | the Quick Access Toolbar's buttons (the three first by name, another by its id), More Controls and the last button, and the title bar's search |
+| `qat.Undo.list`, `qat.undo.step.<n>`, `qat.undo.count` | the arrow beside Undo, and while its list of steps is open the rows drawn, from 1, and the foot |
 | `page-tab.<page id>`, `page-tabs.all`, `page-tabs.add` | the page tabs, in their order (foreground, then background), and their two buttons |
 | `status.<name>` | the status bar; `status.findings` is the small mark for what could not be drawn |
 | `canvas` | the drawing area |
@@ -414,6 +500,7 @@ same command itself, and lists the handles with the query `shape.controls`.
 | `shapes.pane`, `shapes.title`, `shapes.collapse` | the window, its heading and its collapse button |
 | `shapes.search`, `shapes.searchArrow`, `shapes.search.button` | the search box, its arrow, and the magnifier (accessible name Start search, and Stop search while a search is on) |
 | `shapes.moreResults.<stencil id>`, `shapes.group.<name>` | More results under a heading of the search results, and a heading of the results |
+| `shapes.group.<name>.open`, `shapes.headingMenu.open` | Open Stencil on the heading of a stencil that is not open, and on the heading's menu |
 | `shapes.more`, `shapes.moreMenu.<item>` | the More Shapes row and its menu's items |
 | `shapes.category.<name>` | a category's row and a folder's, at every depth |
 | `shapes.holdsOpen.<name>` | the dot on such a row while a stencil under it is open |
@@ -448,6 +535,12 @@ The window state holds `shapeFilter` and `shapeFilterCount`. The filter acts on 
   `schedule.<param>` for each field, `schedule.<param>.item.<n>` for a list's rows, `schedule.working_days.<day>` for a working
   day, `schedule.error`, `schedule.ok` and `schedule.cancel`. A program sends those commands itself: `engine.execute` of
   `shape.drop` builds the shape with its defaults and opens no dialog.
+- **The Off-Page Reference dialog** opens after a person's drop
+  of an off-page reference. The window state's `offPageDialog` is `null` when it is closed, else `{id, page, connect, name,
+  pages, chosen, partner, sameText, links, error}`. `connect` is `new` or `existing`, `pages` holds the names offered under
+  Existing page and `error` the engine's words for a refused OK. Its elements are `offpage.new`, `offpage.existing`,
+  `offpage.name`, `offpage.page`, `offpage.page.item.<n>`, `offpage.partner`, `offpage.sameText`, `offpage.links`,
+  `offpage.error`, `offpage.ok` and `offpage.cancel`. A program sends `shape.link_off_page` itself.
 - **The card of Repeat Plants** opens from the row Repeat Plants of a plant's right-click menu,
   `menu.ShapeAction.RepeatPlants`. The window state's `repeatPlants` is `null` when it is closed, else `{id, page, name, rows,
   columns, line, error}`. The keys `rows` and `columns` are the text of the two fields, 1 and 5 as they come up. The key
@@ -482,6 +575,13 @@ The answer is `null` as soon as the events are queued.
 - In a drag the moves come in a frame of their own between the press and the release, and the release follows in the next
   frame. So a widget that waits for a drag to begin, such as a tile of the Shapes window, sees the pointer move with the
   button down.
+- **A `ctrl`, `shift` or `alt` that is true is held as a person holds a key.** The window learns that it went down before the
+  request's first event, and that it was let go in a frame after the last. So every control reads it: `ui.click` with `ctrl` on a
+  second tile of the Shapes window adds it to the selection. A drag held by `hold` keeps its keys down until `ui.release`, which
+  lets them go. When a person holds a real key at the time, the next real change of keys sets it right.
+- The desktop's own input gets the same when a whole drag arrives in one frame, from a slow frame or a program that sends the
+  press, moves and release at once. The press, the moves and the release are given a frame each, and what follows the release
+  waits for them. A press and release with no move farther than a click allows stay in one frame.
 - At most 1,024 events wait at once. A request that would go over is refused whole (`synthetic input queue limit`).
 - A request is also refused whole, and nothing of it is queued, for any of these:
   - a key it does not know, or a `button` word other than those above;
@@ -499,8 +599,10 @@ may give another size: read `window` in `ui.inspect`.
 ### `app.quit`
 
 Answers `{"ok": true, "result": null}`, and about 150 ms later closes the window, so the answer leaves the process first. The
-app then exits with status 0. It asks no question about unsaved changes: a drawing with changes keeps its recovery copy, which
-the next start offers.
+app then exits with status 0. It asks no question about unsaved changes: each drawing and each stencil with changes keeps its
+recovery copy, which the next start offers. While a drawing is being saved, or an export or a report
+written, the window first waits for the file ([`file.md`](commands/file.md#closing-while-a-file-is-being-written)). If the file
+cannot be written, the window stays open.
 
 ## The logger
 

@@ -1,0 +1,33 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `stencils-mechanical-engineering`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Mechanical Engineering stencils	Estênceis de engenharia mecânica
+summary	Shapes for mechanical drawings: bolts, screws, nuts, washers, rivets, springs, bearings, gears, hydraulic valves, welding symbols and tolerance frames.	Formas para desenhos mecânicos: parafusos, porcas, arruelas, rebites, molas, rolamentos, engrenagens, válvulas hidráulicas, símbolos de solda e quadros de tolerância.
+keywords	mechanical, machine parts, bolt, screw, nut, washer, rivet, fastener, thread, spring, bearing, gear, shaft, key, weld, welding symbol, tolerance, gd&t, datum, feature control frame, hydraulic, pneumatic, fluid power, cylinder, valve, pump, compressor	mecânica, peças de máquina, parafuso, porca, arruela, rebite, fixador, rosca, mola, rolamento, engrenagem, eixo, chaveta, solda, símbolo de solda, tolerância, gd&t, referência, quadro de tolerância geométrica, hidráulica, pneumática, cilindro, válvula, bomba, compressor
+description	Every shape in DiaCraft's Mechanical Engineering stencils, for mechanical drawings: a picture of each stencil and the names of all its shapes.	Todas as formas dos estênceis de engenharia mecânica do DiaCraft, para desenhos mecânicos: uma imagem de cada estêncil e os nomes das formas.
+para	Draw a part, an assembly or a hydraulic circuit. For parts, start with [Fasteners 1](stencil:me-fasteners-1) or with the template **Part and Assembly Drawing** in File, New. For hydraulics and pneumatics, use the template **Fluid Power**. [Draw mechanical parts, fluid power and process diagrams](topic:mechanical-and-process-drawings) explains sizes, valves and welds.	Desenhe uma peça, uma montagem ou um circuito hidráulico. Para peças, comece com [Fasteners 1](stencil:me-fasteners-1) ou com o modelo **Desenho de peças e montagens** em Arquivo, Novo. Para hidráulica e pneumática, use o modelo **Hidráulica e pneumática**. [Desenhar peças mecânicas e processos industriais](topic:mechanical-and-process-drawings) explica os tamanhos, as válvulas e as soldas.
+heading	Fasteners 1	Fasteners 1
+para	36 shapes. [Open this stencil](stencil:me-fasteners-1)	36 formas. [Abrir este estêncil](stencil:me-fasteners-1)
+alt	Shapes of Fasteners 1	Formas do estêncil Fasteners 1
+heading	Fasteners 2	Fasteners 2
+para	27 shapes. [Open this stencil](stencil:me-fasteners-2)	27 formas. [Abrir este estêncil](stencil:me-fasteners-2)
+alt	Shapes of Fasteners 2	Formas do estêncil Fasteners 2
+heading	Fluid Power - Equipment	Fluid Power - Equipment
+para	35 shapes. [Open this stencil](stencil:me-fluid-power-equipment)	35 formas. [Abrir este estêncil](stencil:me-fluid-power-equipment)
+alt	Shapes of Fluid Power - Equipment	Formas do estêncil Fluid Power - Equipment
+heading	Fluid Power - Valve Assembly	Fluid Power - Valve Assembly
+para	52 shapes. [Open this stencil](stencil:me-fluid-power-valve-assembly)	52 formas. [Abrir este estêncil](stencil:me-fluid-power-valve-assembly)
+alt	Shapes of Fluid Power - Valve Assembly	Formas do estêncil Fluid Power - Valve Assembly
+heading	Fluid Power - Valves	Fluid Power - Valves
+para	21 shapes. [Open this stencil](stencil:me-fluid-power-valves)	21 formas. [Abrir este estêncil](stencil:me-fluid-power-valves)
+alt	Shapes of Fluid Power - Valves	Formas do estêncil Fluid Power - Valves
+heading	Geometric Dimensioning and Tolerancing	Geometric Dimensioning and Tolerancing
+para	37 shapes. [Open this stencil](stencil:me-gdt)	37 formas. [Abrir este estêncil](stencil:me-gdt)
+alt	Shapes of Geometric Dimensioning and Tolerancing	Formas do estêncil Geometric Dimensioning and Tolerancing
+heading	Springs and Bearings	Springs and Bearings
+para	27 shapes. [Open this stencil](stencil:me-springs-bearings)	27 formas. [Abrir este estêncil](stencil:me-springs-bearings)
+alt	Shapes of Springs and Bearings	Formas do estêncil Springs and Bearings
+heading	Welding Symbols	Welding Symbols
+para	27 shapes. [Open this stencil](stencil:me-welding-symbols)	27 formas. [Abrir este estêncil](stencil:me-welding-symbols)
+alt	Shapes of Welding Symbols	Formas do estêncil Welding Symbols

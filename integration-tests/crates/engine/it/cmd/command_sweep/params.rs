@@ -42,6 +42,13 @@ pub(super) fn assert_format_command_keys() {
     );
 }
 
+pub(super) fn assert_sketch_command_keys() {
+    assert_eq!(
+        keys("shape.sketch"),
+        ["ids", "page", "on", "amount", "line", "fill", "weight", "seed", "new_seed", "fresh_seed", "only", "theme", "from_style"]
+    );
+}
+
 pub(super) fn assert_format_effect_and_text_command_keys() {
     // The gradient, the shadow and the Quick Styles.
     assert_eq!(keys("shape.gradient"), ["ids", "page", "target", "on", "kind", "origin", "direction", "angle", "rotate_with_shape", "stops"]);
@@ -60,7 +67,9 @@ pub(super) fn assert_format_effect_and_text_command_keys() {
             "bold",
             "italic",
             "underline",
+            "double_underline",
             "strike",
+            "double_strike",
             "color",
             "align",
             "valign",
@@ -110,15 +119,15 @@ pub(super) fn assert_insert_tab_command_keys() {
 
 pub(super) fn assert_shape_data_command_keys() {
     // The Data tab's Shape Data.
-    assert_eq!(keys("shapedata.list"), ["id", "hidden", "page"]);
-    assert_eq!(keys("shapedata.set"), ["id", "row", "value", "values", "page"]);
+    assert_eq!(keys("shapedata.list"), ["id", "ids", "hidden", "page"]);
+    assert_eq!(keys("shapedata.set"), ["id", "ids", "row", "value", "values", "page"]);
     assert_eq!(keys("shapedata.define"), ["id", "fields", "page"]);
     assert_eq!(keys("shapedata.types"), ["page", "calendar"]);
     assert_eq!(keys("text.insert_field"), ["id", "category", "field", "formula", "format", "at", "page"]);
     assert_eq!(keys("text.field_choices"), ["id", "page"]);
     assert_eq!(keys("text.field_sample"), ["id", "category", "field", "formula", "format", "page"]);
     assert_eq!(keys("text.update_fields"), ["id", "page"]);
-    assert_eq!(keys("text.insert"), ["id", "text", "at", "page"]);
+    assert_eq!(keys("text.insert"), ["id", "text", "at", "to", "font", "page"]);
 }
 
 pub(super) fn assert_callout_command_keys() {
@@ -128,4 +137,34 @@ pub(super) fn assert_callout_command_keys() {
     assert_eq!(keys("callout.attach"), ["id", "target", "page"]);
     assert_eq!(keys("callout.detach"), ["id", "x", "y", "page"]);
     assert_eq!(keys("callout.list"), ["id", "page"]);
+}
+
+pub(super) fn assert_export_command_keys() {
+    // The export's own params, then the part and the choices of a picture of a page or of shapes.
+    assert_eq!(
+        keys("file.export"),
+        [
+            "path",
+            "page",
+            "pages",
+            "title",
+            "details",
+            "dpi",
+            "text",
+            "transparent",
+            "compressed",
+            "simulation",
+            "drop_unread",
+            "scope",
+            "view",
+            "from",
+            "to",
+            "pdf",
+            "name",
+            "shapes",
+            "options",
+            "screen_ppi",
+            "printer_ppi"
+        ]
+    );
 }

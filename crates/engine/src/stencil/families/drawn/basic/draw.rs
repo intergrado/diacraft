@@ -355,8 +355,8 @@ fn cube(p: &mut Pen) {
         (w(1.0), h(1.0)),
         (f(format!("Width-{g}")), f(format!("Height-{g}"))),
     ]);
-    p.member(Member::new("Top", vec![top]).tinted(35));
-    p.member(Member::new("Side", vec![side]).tinted(-20));
+    p.member(Member::new("Top", vec![top]).shaded(45));
+    p.member(Member::new("Side", vec![side]).shaded(-25));
     // The words stand on the front face, from the bottom left corner (M6); the face grows as the depth shrinks.
     for (name, value) in [("TxtPinX", "0"), ("TxtPinY", "0"), ("TxtLocPinX", "0"), ("TxtLocPinY", "0")] {
         p.length(name, value);

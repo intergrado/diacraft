@@ -13,22 +13,23 @@ mod line;
 
 use diacraft_engine::doc::{MAX_NAME_CHARS, lang, page_name_key};
 use diacraft_engine::{EngineError, MAX_BATCH_STEPS, Result};
+use diacraft_i18n::{n_, text, tl};
 use egui::{Context, Id, Key, Modifiers, RichText, TextEdit, Ui, WidgetInfo, vec2};
 use serde_json::{Map, Value, json};
 
-use super::currency_names::currencies;
+use super::currency_names::first_currency;
 use super::types_units::{Outcome, TypesUnits};
 use crate::app::DiacraftApp;
-use crate::dialogs::shape_data::words as refusal_words;
+use crate::commands::refusal::refusal_words;
 use crate::insert::links::{heading, list_row};
 use crate::window::theme::{self, Tokens, size};
 use line::Line;
 
 /// The window command that opens the dialog.
 const ID: &str = "window.columnSettings";
-/// The name of the dialog's one step of Undo.
-const STEP: &str = "Column Settings";
-const WIDTH_WORDS: &str = "Width in pixels is a whole number from 16 to 2,000.";
+/// The name of the dialog's one step of Undo, and the words of its title.
+const STEP: &str = n_!("Column Settings");
+const WIDTH_WORDS: &str = n_!("Width in pixels is a whole number from 16 to 2,000.");
 /// The width of the dialog's column of action buttons, in points.
 const BUTTONS_W: f32 = 112.0;
 
@@ -113,7 +114,7 @@ impl ColumnSettings {
             let tick = ui.add(egui::Checkbox::without_text(&mut line.visible));
             let shown = line.visible;
             let name = line.name.clone();
-            tick.widget_info(|| WidgetInfo::selected(egui::Role::CheckBox, true, shown, format!("Show {name}")));
+            tick.widget_info(|| WidgetInfo::selected(egui::Role::CheckBox, true, shown, tl!("Show {name}").replace("{name}", &name)));
             seen.push((format!("columns.check.{at}"), tick.rect, true));
             if tick.clicked() {
                 pressed.press = Some(Press::Choose(at));
@@ -132,7 +133,7 @@ impl ColumnSettings {
                 .char_limit(MAX_NAME_CHARS)
                 .show(ui)
                 .response;
-            typed.widget_info(|| WidgetInfo::labeled(egui::Role::TextInput, true, "Column name"));
+            typed.widget_info(|| WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Column name")));
             seen.push(("columns.name".to_owned(), typed.rect, true));
             if renaming.focus {
                 typed.request_focus();
@@ -191,12 +192,14 @@ impl DiacraftApp {
     /// `window.columnSettings {set?}`: opens Column Settings for the data set `set`, or for the one whose tab is in front, its first column highlighted.
     pub(crate) fn open_column_settings(&mut self, set: Option<u32>) -> Result<()> {
         let bad = |msg: String| EngineError::BadParams { cmd: ID.to_owned(), msg };
+        // i18n: A data set is a table of data that shapes are linked to.
         let id = set.or_else(|| self.external_data_front()).ok_or_else(|| bad("the drawing holds no data set".to_owned()))?;
         let doc = self.session.document().ok_or_else(|| bad("no document open".to_owned()))?;
+        // i18n: A data set is a table of data that shapes are linked to.
         let data = doc.data_sets.get(id).ok_or_else(|| bad(format!("no data set has id {id}")))?;
         let language = lang::document_language(doc, None).as_str().to_owned();
-        let first = currencies().first().map_or("", |(code, _)| *code);
-        let lines = data.columns_in_window().into_iter().enumerate().map(|(place, column)| Line::of(column, place, &language, first)).collect();
+        let columns = data.columns_in_window().into_iter().enumerate();
+        let lines = columns.map(|(place, column)| Line::of(column, place, &language, first_currency())).collect();
         self.ui.external_data.columns = Some(ColumnSettings { set: id, lines, chosen: 0, renaming: None, error: None, types: None });
         Ok(())
     }
@@ -246,14 +249,14 @@ impl DiacraftApp {
             }
             Some(Refusal::Width(at)) => {
                 d.chosen = at;
-                d.error = Some(WIDTH_WORDS.to_owned());
+                d.error = Some(text(WIDTH_WORDS).to_owned());
                 return Some(d);
             }
             None => {}
         }
         let calls = changes(d.set, &d.lines);
         if calls.len() > MAX_BATCH_STEPS {
-            d.error = Some("That is too many changes for one step of Undo. Make some of them and press OK, then the rest.".to_owned());
+            d.error = Some(tl!("That is too many changes for one step of Undo. Make some of them and press OK, then the rest.").to_owned());
             return Some(d);
         }
         let sent = match calls.as_slice() {
@@ -275,7 +278,7 @@ impl DiacraftApp {
 
     /// Draws Column Settings. → what was pressed in it.
     fn column_settings_card(&mut self, ctx: &Context, t: Tokens, d: &mut ColumnSettings) -> Option<Press> {
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(340.0, 480.0);
         let list_w = width - BUTTONS_W - 16.0;
         // The list is this tall from the first frame, so that the card does not grow into its place over several of them.
@@ -286,7 +289,7 @@ impl DiacraftApp {
         let list_open = egui::Popup::is_any_open(ctx);
         column_settings_enter_key(ctx, d, covered, list_open, &mut pressed);
         let mut seen = Seen::new();
-        let modal = egui::Modal::new(Id::unique("column_settings_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("column_settings_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
             column_settings_title(ui, &t);
             column_settings_columns(ui, &t, d, &mut pressed, &mut seen, list_w, list_h);
@@ -311,7 +314,7 @@ impl DiacraftApp {
 
 /// The dialog's title.
 fn column_settings_title(ui: &mut Ui, t: &Tokens) {
-    ui.label(words(STEP).font(theme::font(size::TAB + 1.0)).color(t.text));
+    ui.label(words(text(STEP)).font(theme::font(size::TAB + 1.0)).color(t.text));
     ui.add_space(8.0);
 }
 
@@ -320,7 +323,7 @@ fn column_settings_columns(ui: &mut Ui, t: &Tokens, d: &mut ColumnSettings, pres
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
             ui.set_width(list_w);
-            heading(ui, t, "Source columns");
+            heading(ui, t, tl!("Source columns"));
             egui::ScrollArea::vertical()
                 .id_salt("column_settings_list")
                 .min_scrolled_height(list_h)
@@ -339,13 +342,13 @@ fn column_settings_columns(ui: &mut Ui, t: &Tokens, d: &mut ColumnSettings, pres
             ui.add_space(20.0);
             let (at, count) = (d.chosen, d.lines.len());
             for (label, name, enabled, press) in [
-                ("Move Up", "columns.up", at > 0, Press::Up),
-                ("Move Down", "columns.down", at + 1 < count, Press::Down),
-                ("Rename", "columns.rename", at < count, Press::Rename),
-                ("Reset Name", "columns.reset", at < count, Press::Reset),
-                ("Data Type...", "columns.type", at < count, Press::Type),
+                (n_!("Move Up"), "columns.up", at > 0, Press::Up),
+                (n_!("Move Down"), "columns.down", at + 1 < count, Press::Down),
+                (n_!("Rename"), "columns.rename", at < count, Press::Rename),
+                (n_!("Reset Name"), "columns.reset", at < count, Press::Reset),
+                (n_!("Data Type..."), "columns.type", at < count, Press::Type),
             ] {
-                let button = ui.add_enabled(enabled, egui::Button::new(words(label)).min_size(vec2(BUTTONS_W, 24.0)));
+                let button = ui.add_enabled(enabled, egui::Button::new(words(text(label))).min_size(vec2(BUTTONS_W, 24.0)));
                 seen.push((name.to_owned(), button.rect, enabled));
                 if button.clicked() {
                     pressed.press = Some(press);
@@ -359,7 +362,7 @@ fn column_settings_columns(ui: &mut Ui, t: &Tokens, d: &mut ColumnSettings, pres
 fn column_settings_width(ui: &mut Ui, t: &Tokens, d: &mut ColumnSettings, seen: &mut Seen) {
     ui.add_space(6.0);
     ui.horizontal(|ui| {
-        ui.label(words("Width in pixels").color(t.text));
+        ui.label(words(tl!("Width in pixels")).color(t.text));
         let chosen = d.chosen;
         if let Some(line) = d.lines.get_mut(chosen) {
             let typed = TextEdit::singleline(&mut line.width)
@@ -370,7 +373,7 @@ fn column_settings_width(ui: &mut Ui, t: &Tokens, d: &mut ColumnSettings, seen: 
                 .char_limit(8)
                 .show(ui)
                 .response;
-            typed.widget_info(|| WidgetInfo::labeled(egui::Role::TextInput, true, "Width in pixels"));
+            typed.widget_info(|| WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Width in pixels")));
             seen.push(("columns.width".to_owned(), typed.rect, true));
         }
     });
@@ -390,8 +393,8 @@ fn column_settings_buttons(ui: &mut Ui, pressed: &mut Pressed, seen: &mut Seen) 
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         crate::window::widgets::dialog_help(ui, "column_settings", None);
-        for (label, name, press) in [("OK", "columns.ok", Press::Ok), ("Cancel", "columns.cancel", Press::Cancel)] {
-            let button = ui.add(egui::Button::new(words(label)).min_size(vec2(84.0, 26.0)));
+        for (label, name, press) in [(n_!("OK"), "columns.ok", Press::Ok), (n_!("Cancel"), "columns.cancel", Press::Cancel)] {
+            let button = ui.add(egui::Button::new(words(text(label))).min_size(vec2(84.0, 26.0)));
             seen.push((name.to_owned(), button.rect, true));
             if button.clicked() {
                 pressed.press = Some(press);
@@ -430,12 +433,13 @@ fn words(text: impl Into<String>) -> RichText {
 fn refusal(lines: &[Line]) -> Option<Refusal> {
     for (at, line) in lines.iter().enumerate().filter(|(_, line)| line.renamed()) {
         if line.name.trim().is_empty() {
-            return Some(Refusal::Name(at, "A column's name cannot be empty.".to_owned()));
+            return Some(Refusal::Name(at, tl!("A column's name cannot be empty.").to_owned()));
         }
         let wanted = page_name_key(&line.name);
         if lines.iter().enumerate().any(|(i, other)| i != at && page_name_key(&other.name) == wanted) {
             let name = diacraft_engine::shown(&line.name, 40);
-            return Some(Refusal::Name(at, format!("Another column is called \"{name}\". Each column needs a name of its own.")));
+            let why = tl!("Another column is called \"{name}\". Each column needs a name of its own.");
+            return Some(Refusal::Name(at, why.replace("{name}", &name)));
         }
     }
     lines.iter().position(|line| line.width_changed() && line.width_typed().is_none()).map(Refusal::Width)

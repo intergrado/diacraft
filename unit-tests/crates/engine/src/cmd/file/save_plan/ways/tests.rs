@@ -155,11 +155,13 @@ fn a_drawing_too_large_for_an_excalidraw_scene_is_saved_as_either_type_the_refus
     }
 }
 
-/// The room in which the writer that makes a file from the drawing alone still makes it is less than a save into the file takes, which holds what the file reads as too.
+/// The room in which the writer that makes a file from the drawing alone still makes it is less than a save into the file takes, which holds what the file reads as too. **All is saved at one
+/// moment**: a file holds the time of its save, the room counts the bytes of the packed file, and the digits of another second pack to a few bytes more or less.
 #[test]
 fn an_odg_that_diacraft_wrote_whole_is_written_whole_again_where_there_is_no_room_to_change_it() {
     let _small = Small::on();
     let mut s = drawing();
+    s.pin_clock(Some(1_800_000_000));
     run(&mut s, "file.save_as", json!({ "path": "/web/1/a.odg" }));
     memfs::clear();
     let ids: Vec<u32> = s.document().unwrap().pages.get(0).unwrap().shapes.iter().map(|shape| shape.id).collect();
@@ -167,7 +169,9 @@ fn an_odg_that_diacraft_wrote_whole_is_written_whole_again_where_there_is_no_roo
     let doc = std::sync::Arc::new(s.document().unwrap().clone());
     let made = |room: u64| {
         set_memory_override(Some(room));
-        let saved = crate::odgfile::save::save_model("file.save", &s, &doc, diacraft_odg::Variant::Drawing, Default::default()).is_ok();
+        let saved =
+            crate::odgfile::save::save_model("file.save", &s.save_inputs().unwrap(), &doc, diacraft_odg::Variant::Drawing, Default::default())
+                .is_ok();
         set_memory_override(None);
         saved
     };
@@ -177,6 +181,8 @@ fn an_odg_that_diacraft_wrote_whole_is_written_whole_again_where_there_is_no_roo
         let middle = refused + (enough - refused) / 2;
         if made(middle) { enough = middle } else { refused = middle }
     }
+    set_memory_override(Some(refused));
+    s.execute("file.save", &json!({})).expect_err("a byte less is too little for a save by either way");
     set_memory_override(Some(enough));
     let answer = run(&mut s, "file.save", json!({}));
     set_memory_override(None);

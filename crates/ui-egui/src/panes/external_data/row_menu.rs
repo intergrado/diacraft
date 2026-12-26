@@ -4,8 +4,9 @@
 //! It holds the twelve entries in five groups, each live or greyed. Every entry sends the command that does what it names
 //! (`Choice`), so the menu does nothing a command cannot do; Data Source's entries are `data_source.rs` and `source_properties.rs`. Refresh
 //! Data... and Configure Refresh... are live exactly when the window commands that open them (`window.refreshData`, `window.configureRefresh`)
-//! are registered, and greyed with a word that says so until then. Linked Shapes lists at most [`MAX_LINKED`] shapes, in the order of the
-//! pages and then the shapes, and then More.... The menu is a popup, and the window's state, not the drawing's.
+//! are registered, and greyed with a word that says so until then; Refresh Data... is greyed too for a data set its box does not list. Linked
+//! Shapes lists at most [`MAX_LINKED`] shapes, in the order of the pages and then the shapes, and then More.... The menu is a popup,
+//! and the window's state, not the drawing's.
 
 mod rows;
 
@@ -14,6 +15,7 @@ use std::sync::Arc;
 use diacraft_engine::doc::data_sets::DataSet;
 use diacraft_engine::doc::{Document, Owner};
 use diacraft_engine::{EngineError, Result};
+use diacraft_i18n::{Lang, nc_, reason, tl};
 use egui::containers::menu::MenuConfig;
 use egui::{Align, Align2, Id, Layout, Popup, PopupCloseBehavior, PopupKind, Pos2, Rect, Response, Sense, SetOpenCommand, Stroke, Ui, pos2, vec2};
 use serde_json::{Value, json};
@@ -28,6 +30,8 @@ const MENU_WIDTH: f32 = 260.0;
 const ROW_H: f32 = 24.0;
 /// The most shapes Linked Shapes lists before More....
 pub(super) const MAX_LINKED: usize = 64;
+/// Why Refresh Data... is greyed for a table the Refresh Data box does not list.
+const NOT_LISTED: &str = "This table is not in the Refresh Data list.";
 /// The height of the gap a separator makes between two groups of entries, in points: the line is in its middle.
 const SEPARATOR_H: f32 = 7.0;
 /// The most characters of a shape's name or a page's name an entry shows.
@@ -150,6 +154,7 @@ impl DiacraftApp {
         let state = &mut self.ui.external_data;
         state.menus = state.menus.wrapping_add(1);
         state.menu = Some(Menu::new(set, at, state.menus));
+        state.menu_first = false;
     }
 
     /// Opens the menu that a right click asked for: of a row, at the pointer; or, with no row selected, of the blank space under the rows or of a column heading, which the reference
@@ -213,7 +218,9 @@ impl DiacraftApp {
             unlink: any_linked,
             linked_shapes: !linked.is_empty(),
             link_data: page_has_shape && self.link_data_enabled().is_ok(),
-            refresh: self.registered_and_live("window.refreshData"),
+            refresh: self
+                .registered_and_live("window.refreshData")
+                .and_then(|()| set.settings().listed_in_refresh().then_some(()).ok_or_else(|| NOT_LISTED.to_owned())),
             configure_refresh: self.registered_and_live("window.configureRefresh"),
             column_settings: self.command_enabled("window.columnSettings").is_ok(),
             arrange_by: self.command_enabled("window.externalDataArrange").is_ok(),
@@ -246,13 +253,20 @@ impl DiacraftApp {
                 rect.right() - 24.0
             }
         };
-        // A name too long for the entry is cut at the edge of its room.
+        // A name too long for the entry is cut at the edge of its room; in another language than English its tip says it whole.
         let left = rect.left() + 24.0;
         let room = Rect::from_min_max(pos2(left, rect.top()), pos2(text_right.max(left), rect.bottom()));
-        ui.painter_at(room).text(pos2(left, rect.center().y), Align2::LEFT_CENTER, row.label, theme::font(size::LABEL), ink);
+        let font = theme::font(size::LABEL);
+        let cut = diacraft_i18n::current() != Lang::EN && widgets::text_width(ui, row.label, &font) > room.width();
+        ui.painter_at(room).text(pos2(left, rect.center().y), Align2::LEFT_CENTER, row.label, font, ink);
         self.note(row.name, rect, row.enabled);
+        // A menu the keyboard opened starts on its first live entry. The pass that only measures the menu chooses nothing.
+        if row.enabled && !ui.is_sizing_pass() && std::mem::take(&mut self.ui.external_data.menu_first) {
+            resp.request_focus();
+        }
         match row.why {
-            Some(why) if !row.enabled => resp.on_hover_text(why),
+            Some(why) if !row.enabled => resp.on_hover_text(reason(why).into_owned()),
+            _ if cut => resp.on_hover_text(row.label),
             _ => resp,
         }
     }
@@ -295,7 +309,7 @@ impl DiacraftApp {
         }
         if facts.more {
             let row = Row {
-                label: "More...",
+                label: tl!("More..."),
                 name: "externaldata.rowmenu.linked.more".to_owned(),
                 trail: Trail::None,
                 ticked: None,
@@ -313,7 +327,8 @@ impl DiacraftApp {
     fn external_data_arrange_rows(&mut self, ui: &mut Ui, t: &Tokens, facts: &Facts) -> Option<Choice> {
         let mut chosen = None;
         let original = Row {
-            label: "Original Order",
+            // i18n: the entry of Arrange by that puts the rows back in the order the data came in
+            label: tl!("Original Order"),
             name: "externaldata.rowmenu.arrange.original".to_owned(),
             trail: Trail::None,
             ticked: Some(facts.sorted_by.is_none()),
@@ -344,10 +359,10 @@ impl DiacraftApp {
     fn external_data_source_rows(&mut self, ui: &mut Ui, t: &Tokens) -> Option<Choice> {
         let mut chosen = None;
         for (slug, label, choice) in [
-            ("add", "Add...", Choice::AddSource),
-            ("rename", "Rename", Choice::RenameSource),
-            ("remove", "Remove", Choice::RemoveSource),
-            ("properties", "Properties...", Choice::SourceProperties),
+            ("add", tl!("Add..."), Choice::AddSource),
+            ("rename", tl!("Rename"), Choice::RenameSource),
+            ("remove", tl!("Remove"), Choice::RemoveSource),
+            ("properties", tl!("Properties..."), Choice::SourceProperties),
         ] {
             let row = Row { label, name: format!("externaldata.rowmenu.source.{slug}"), trail: Trail::None, ticked: None, enabled: true, why: None };
             if self.external_data_menu_item(ui, t, row).clicked() {
@@ -379,6 +394,12 @@ impl DiacraftApp {
             });
         if let Some(choice) = chosen {
             Popup::close_id(ui.ctx(), id);
+            // A row the keyboard was on goes with the menu, and the grid takes the keyboard back (`grid_keys.rs`).
+            ui.memory_mut(|m| {
+                if let Some(row) = m.focused() {
+                    m.surrender_focus(row);
+                }
+            });
             self.external_data_choose(set.id(), choice, &rows, focus);
         } else if Popup::is_id_open(ui.ctx(), id) {
             self.ui.external_data.menu = Some(menu);
@@ -396,7 +417,7 @@ impl DiacraftApp {
             },
         };
         if let Err(e) = sent {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 
@@ -417,7 +438,7 @@ impl DiacraftApp {
             [one] => self.execute("data.unlink", one),
             many => {
                 let steps: Vec<Value> = many.iter().map(|params| json!({"command": "data.unlink", "params": params})).collect();
-                self.execute("command.batch", &json!({"commands": steps, "label": "Unlink Row from Shape"}))
+                self.execute("command.batch", &json!({"commands": steps, "label": nc_!("command", "Unlink Row from Shape")}))
             }
         }
     }
@@ -427,8 +448,10 @@ impl DiacraftApp {
     pub(crate) fn external_data_select(&mut self, set: Option<u32>, rows: Option<Vec<u32>>, all: Option<bool>) -> Result<()> {
         const ID: &str = "window.externalDataSelect";
         let bad = |msg: String| EngineError::BadParams { cmd: ID.to_owned(), msg };
+        // i18n: A data set is a table of data that shapes are linked to.
         let id = set.or_else(|| self.external_data_front()).ok_or_else(|| bad("the drawing holds no data set".to_owned()))?;
         let doc = self.session.document().ok_or_else(|| bad("no document open".to_owned()))?;
+        // i18n: A data set is a table of data that shapes are linked to.
         let data = doc.data_sets.get(id).ok_or_else(|| bad(format!("no data set has id {id}")))?;
         let picked: Vec<u32> = match (rows, all) {
             (Some(_), Some(true)) => return Err(bad("give `rows` or `all`, not both".to_owned())),
@@ -451,9 +474,11 @@ impl DiacraftApp {
         const ID: &str = "window.showLinkedShapes";
         let bad = |msg: String| EngineError::BadParams { cmd: ID.to_owned(), msg };
         let on_view = self.current_page();
+        // i18n: A data set is a table of data that shapes are linked to.
         let id = set.or_else(|| self.external_data_front()).ok_or_else(|| bad("the drawing holds no data set".to_owned()))?;
         let focus = self.ui.external_data.grid.selection_of(id).1;
         let doc = self.session.document().ok_or_else(|| bad("no document open".to_owned()))?;
+        // i18n: A data set is a table of data that shapes are linked to.
         let data = doc.data_sets.get(id).ok_or_else(|| bad(format!("no data set has id {id}")))?;
         let row = row.or(focus).ok_or_else(|| bad("no row is given, and none is in focus".to_owned()))?;
         if data.row(row).is_none() {
@@ -463,6 +488,7 @@ impl DiacraftApp {
         let (to_page, mut ids) = match shape {
             Some(shape) => {
                 let found = linked.iter().copied().find(|&(p, s)| s == shape && page.is_none_or(|page| page == p));
+                // i18n: A row is a row of the table of data that shapes are linked to.
                 let (p, s) = found.ok_or_else(|| bad(format!("shape {shape} is not linked to row {row}")))?;
                 (p, vec![s])
             }
@@ -470,6 +496,7 @@ impl DiacraftApp {
                 let here = page.or(on_view).ok_or_else(|| bad("no page is on view".to_owned()))?;
                 let ids: Vec<u32> = linked.iter().filter(|&&(p, _)| p == here).map(|&(_, s)| s).collect();
                 if ids.is_empty() {
+                    // i18n: A row is a row of the table of data that shapes are linked to.
                     return Err(bad(format!("row {row} is linked to no shape on page {here}")));
                 }
                 (here, ids)
@@ -501,7 +528,7 @@ fn linked_words(doc: &Document, page: u32, shape: u32) -> String {
         .and_then(|at| doc.shape(&at))
         .and_then(|found| found.name.as_deref().or(found.name_u.as_deref()).filter(|n| !n.is_empty()).map(str::to_owned))
         .unwrap_or_else(|| format!("Sheet.{shape}"));
-    let page_name = doc.page(page).map_or_else(|| format!("Page {page}"), |p| p.name.to_string());
+    let page_name = doc.page(page).map_or_else(|| tl!("Page {page}").replace("{page}", &page.to_string()), |p| p.name.to_string());
     format!("{} ({})", diacraft_engine::shown(&shape_name, NAME_CHARS), diacraft_engine::shown(&page_name, NAME_CHARS))
 }
 

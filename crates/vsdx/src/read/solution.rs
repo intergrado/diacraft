@@ -34,8 +34,8 @@ impl Reader<'_> {
             });
             return Err(DiacraftPart::Unreadable("solution part too large"));
         }
-        let Ok(xml) = self.xml_limits(bytes) else { return Err(DiacraftPart::Unreadable("solution part not read: the memory is spent")) };
-        let Ok(solution) = crate::work::parse(bytes, &xml) else { return Err(DiacraftPart::Unreadable("solution part not XML")) };
+        let Ok(xml) = self.xml_limits(&bytes) else { return Err(DiacraftPart::Unreadable("solution part not read: the memory is spent")) };
+        let Ok(solution) = crate::work::parse(&bytes, &xml) else { return Err(DiacraftPart::Unreadable("solution part not XML")) };
         Ok((part, solution, row, rel_count))
     }
 

@@ -6,7 +6,7 @@ use diacraft_doc::{Document, Shape};
 use diacraft_engine::Session;
 use serde_json::json;
 
-use crate::io::formats::odgfile::odg_file::{assert_saves_again_as_no_edit, refused, save};
+use crate::io::formats::odgfile::odg_file::{assert_saves_again_as_no_edit, save};
 use crate::run;
 use crate::support::odg_build::{Dir, Drawing, content_of, id_of, open_bytes_in, open_drawing, read_back};
 
@@ -241,16 +241,21 @@ fn v134_a_rotation_of_a_plain_rectangle_its_transform_flips_is_saved() {
 }
 
 #[test]
-fn v135_a_flip_of_an_embedded_object_is_refused_in_words_and_its_undo_saves_as_no_edit() {
+fn v135_a_flip_of_an_embedded_object_is_saved_in_diacrafts_data_and_its_undo_takes_it_out() {
     let dir = Dir::new();
     let object = r#"<draw:frame draw:style-name="gr9" draw:layer="layout" draw:name="O" svg:x="1cm" svg:y="1cm" svg:width="3cm" svg:height="2cm"><draw:object xlink:href="./Object 1" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>"#;
     let mut s = open_drawing(&dir, &drawing(object));
     let o = id(&s, "O");
     flip(&mut s, o, "horizontal");
-    let words = refused(&mut s);
-    assert!(words.contains("a flip of an embedded object, a table or a form control"), "{words}");
+    let before = dir.read("a.odg");
+    let (bytes, read) = saved(&dir, &mut s, "a.odg", &before);
+    keep_for_a_look("e_object.odg", &bytes);
+    assert!(!content_of(&bytes).contains("style:mirror"), "no program draws an object mirrored");
+    assert_eq!(n(shape(&read, "O"), "FlipX"), 1.0);
+    assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
     run(&mut s, "edit.undo", json!({}));
-    assert_eq!(save(&mut s)["edited"], false);
+    let (_, read) = saved(&dir, &mut s, "a.odg", &before);
+    assert_eq!(n(shape(&read, "O"), "FlipX"), 0.0);
 }
 
 #[test]

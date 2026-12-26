@@ -23,7 +23,7 @@ fn filler(len: usize) -> char {
 }
 
 /// Whether `c` is an East Asian letter or number (the `AsianFont` scripts).
-fn is_east_asian(c: char) -> bool {
+pub(crate) fn is_east_asian(c: char) -> bool {
     slot_of(c) == FontSlot::Asian && c.is_alphanumeric()
 }
 

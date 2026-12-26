@@ -1,13 +1,21 @@
 //! The phases of applying a page's changes before and after its shapes are written.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::super::compare::{Flip, Joined, PageDiff};
 use super::{FacePlan, WORDS_POLY_GLUE};
 use crate::index::PageShapes;
 use crate::write::elements::frame::Editor;
+use crate::write::elements::own::is_drawn_group;
 use crate::write::markup::scan::{Kind, ScanPage};
 use crate::write::{WriteError, elements, splice};
+
+/// `shapes`, the page after the save, with the shapes whose element is a `draw:g` then: those of the file (`held`) that stay and the new ones.
+pub(super) fn with_groups(shapes: PageShapes, (scan, diff, held): (&ScanPage, &PageDiff, &PageShapes)) -> PageShapes {
+    let of_file = diff.survivors.iter().filter(|(_, ord)| scan.shape(*ord).is_some_and(|shape| shape.kind == Kind::Group)).map(|(id, _)| *id);
+    let groups: HashSet<u32> = of_file.chain(diff.new.iter().filter(|new| is_drawn_group(&new.shape)).map(|new| new.shape.id)).collect();
+    shapes.with_groups(groups, held)
+}
 
 /// The figures of groups of the file that a save takes out or puts elsewhere go with the other elements taken out.
 pub(super) fn planned_gone<'d>(scan: &ScanPage, diff: &'d PageDiff, held: &PageShapes) -> Result<(Vec<FacePlan<'d>>, Vec<bool>), WriteError> {
@@ -27,6 +35,16 @@ pub(super) fn planned_gone<'d>(scan: &ScanPage, diff: &'d PageDiff, held: &PageS
         }
     };
     Ok((faces, gone))
+}
+
+/// The faces whose words are written again as the file has them ([`super::super::compare::FaceEdit::words`]) are gone from their place and not from the page: what their words name (an object of the
+/// package) is named still.
+pub(super) fn keep_what_words_name(diff: &PageDiff, gone: &mut [bool]) {
+    for words in diff.faces.iter().filter_map(|edit| edit.words.as_ref()) {
+        if let Some(slot) = gone.get_mut(words.face as usize) {
+            *slot = false;
+        }
+    }
 }
 
 /// **First**, before any shape is written (a segment whose end was glued anew has a geometry the outline may not be written from, and that is the lesser cause): an end of a segment the file holds as a polyline or a path cannot be glued anew: the element has no glue to write (its glue is DiaCraft's data, which an edit takes the end out of).
@@ -51,7 +69,7 @@ pub(super) fn collect_onto_targets(ed: &mut Editor<'_, '_>, scan: &ScanPage, dif
             .iter()
             .filter_map(|end| end.to)
             .filter(|to| matches!(to.at, Joined::Ord(ord) if scan.shape(ord).is_some_and(|s| s.kind == Kind::Connector)));
-        ed.onto_targets.extend(of_file.flat_map(|to| [(to.target, true), (to.target, false)]));
+        ed.onto_targets.extend(of_file.map(|to| (to.target, to.part)));
     }
     Ok(())
 }
@@ -84,7 +102,8 @@ pub(super) fn note_unkept_group_frames(ed: &mut Editor<'_, '_>, diff: &PageDiff)
     }
 }
 
-/// The ends of connectors glued to a standard point of a shape whose flips changed, numbered again by the ids beside exactly one flip.
+/// The ends of connectors glued to a standard point of a shape whose flips changed, numbered again by the ids beside exactly one flip, or by place ([`crate::read::Placed`]) for a shape whose element
+/// says no flips or no turn of its own.
 pub(super) fn renumber_ends(ed: &mut Editor<'_, '_>, scan: &ScanPage, diff: &PageDiff) -> Result<(), WriteError> {
     if diff.renumber.is_empty() {
         return Ok(());
@@ -105,11 +124,13 @@ pub(super) fn renumber_ends(ed: &mut Editor<'_, '_>, scan: &ScanPage, diff: &Pag
         if ed.file_glue_own(scan, end.target)? {
             continue;
         }
-        let Some(&&Flip { was, now, .. }) = flips.get(&end.target) else { continue };
+        let Some(&flip) = flips.get(&end.target) else { continue };
+        let &Flip { was, now, .. } = flip;
         let target = super::element(scan, end.target)?;
-        // A shape whose element says no flips of its own: its points are named by place.
-        if let Some(placed) = ed.placed_glue(target, now)? {
-            let before = ed.placed_glue(target, was)?.map(|p| p.id(end.row));
+        // A shape whose element says no flips or no turn of its own: its points are named by place. (The element says its turn no more once it is written upright.)
+        let (pose, pose_was) = flip.poses();
+        if let Some(placed) = ed.placed_glue(target, pose, flip.turned())? {
+            let before = ed.placed_glue(target, pose_was, false)?.map(|p| p.id(end.row));
             if before != Some(placed.id(end.row)) {
                 ed.number_glue_end(connector, end.start, placed.id(end.row))?;
             }

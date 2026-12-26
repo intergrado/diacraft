@@ -87,7 +87,7 @@ for f in manifest.json icon.png $licences; do
     [ -s "$unpacked/$f" ] || die "$f is empty"
 done
 [ -d "$unpacked/server" ] || die "the bundle has no server folder"
-[ "$(head -c 8 "$unpacked/icon.png" | od -An -tx1 | tr -d ' \n')" = "89504e470d0a1a0a" ] || die "icon.png is not a PNG picture"
+[ "$(head -c 8 "$unpacked/icon.png" | PATH="/usr/bin:$PATH" od -An -tx1 | tr -d ' \n')" = "89504e470d0a1a0a" ] || die "icon.png is not a PNG picture"
 for entry in $(ls -A "$unpacked"); do
     case " manifest.json icon.png server $licences " in
     *" $entry "*) ;;

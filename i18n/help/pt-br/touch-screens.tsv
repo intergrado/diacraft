@@ -1,0 +1,42 @@
+# The help topic in Brazilian Portuguese: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the style note in
+# docs/translating.md and the glossary beside the window's catalog. No other program's translation was consulted; see ATTRIBUTION.md.
+title	Use a touch screen	Usar uma tela sensível ao toque
+summary	Move and zoom the page with your fingers, tap shapes for the toolbar and text, and add shapes from the Shapes window.	Mova a página e mude o zoom com os dedos, toque nas formas para abrir a minibarra e o texto, e adicione formas a partir da janela Formas.
+keywords	touch, touch screen, finger, fingers, tap, hold, pinch, phone, tablet, mobile, drag, scroll, on-screen keyboard	toque, tela sensível ao toque, touch, touchscreen, dedo, dedos, tocar, segurar, pinça, celular, tablet, móvel, arrastar, rolar, teclado na tela
+para	On a touch screen, one finger moves the page and two fingers zoom it. A tap picks a shape, and a second tap opens its toolbar. A mouse and a trackpad keep working as they do on any computer.	Em uma tela sensível ao toque, um dedo move a página e dois dedos mudam o zoom. Um toque seleciona uma forma, e um segundo toque abre a minibarra de ferramentas dela. O mouse e o touchpad continuam funcionando como em qualquer computador.
+para	A pen that your system sends as a touch counts as a finger: a drag from an empty place moves the page and does not draw a selection net.	Uma caneta que o seu sistema trata como toque vale por um dedo: arrastar a partir de um lugar vazio move a página e não desenha uma rede de seleção.
+heading	Move and zoom the page	Mover a página e mudar o zoom
+item	Drag one finger on the page to move it. A finger on a shape you have not tapped moves the page too.	Arraste um dedo na página para movê-la. Um dedo sobre uma forma em que você não tocou antes também move a página.
+item	Draw two fingers together to zoom out, and apart to zoom in. The page moves with the point between them.	Aproxime dois dedos para reduzir o zoom e afaste-os para ampliar. A página se move com o ponto entre eles.
+item	Tap a shape first, then drag it, to move the shape. Its handles and a connector's ends drag the same way.	Toque primeiro em uma forma e depois arraste-a para movê-la. As alças dela e as extremidades de um conector são arrastadas do mesmo modo.
+para	With a drawing tool, the Connector tool or a selection tool, one finger does what a mouse drag does. Two fingers still move and zoom.	Com uma ferramenta de desenho, a ferramenta Conector ou uma ferramenta de seleção, um dedo faz o que faz arrastar com o mouse. Dois dedos continuam a mover a página e a mudar o zoom.
+heading	Tap	Tocar
+para	A tap is a finger put down and lifted within half a second, without sliding.	Um toque é um dedo posto na tela e levantado em até meio segundo, sem deslizar.
+cell	Tap on	Toque em
+cell	Result	Resultado
+cell	A shape that is not selected	Uma forma que não está selecionada
+cell	It is selected. Its handles and AutoConnect arrows show.	Ela é selecionada. As alças e as setas de conexão automática dela aparecem.
+cell	The selected shape	A forma selecionada
+cell	The mini toolbar opens above it. The arrow at its end opens the menu.	A minibarra de ferramentas abre acima dela. A seta no fim da minibarra abre o menu.
+cell	The selected shape again	A forma selecionada, de novo
+cell	Its text opens for typing.	O texto dela abre para digitação.
+cell	One of several selected shapes	Uma de várias formas selecionadas
+cell	The mini toolbar opens for all. Another tap edits the tapped shape's text.	A minibarra de ferramentas abre para todas. Outro toque edita o texto da forma tocada.
+cell	A shape of the selected group	Uma forma do grupo selecionado
+cell	That shape is selected, if the group lets you.	Essa forma é selecionada, se o grupo permitir.
+cell	An empty place	Um lugar vazio
+cell	The selection is cleared and the toolbar closes.	A seleção é desfeita, e a minibarra de ferramentas fecha.
+para	A shape whose text is locked keeps the toolbar open. The status bar says why.	Uma forma com o texto bloqueado mantém a minibarra de ferramentas aberta. A barra de status diz por quê.
+heading	Hold	Segurar
+item	Hold a finger for half a second and lift it to open the menu that a right click opens, with the mini toolbar above it.	Segure um dedo por meio segundo e levante-o para abrir o menu que um clique com o botão direito abre, com a minibarra de ferramentas acima dele.
+item	Hold an AutoConnect arrow and lift to open its strip of shapes. Tap one to add it.	Segure uma seta de conexão automática e levante o dedo para abrir a faixa de formas dela. Toque em uma para adicioná-la.
+item	Rest one finger on a shape and tap others with another finger. Each tap adds a shape to the selection, or takes it out.	Mantenha um dedo sobre uma forma e toque em outras com outro dedo. Cada toque adiciona uma forma à seleção ou a retira.
+heading	Add shapes	Adicionar formas
+item	Tap a shape in the Shapes window to put it in the middle of the page. Tap again for a second one beside it.	Toque em uma forma na janela Formas para pô-la no meio da página. Toque de novo para pôr uma segunda ao lado dela.
+item	Rest a finger on a shape in the window and tap the page. Each tap drops one there.	Mantenha um dedo sobre uma forma na janela e toque na página. Cada toque solta uma forma ali.
+item	Drag a finger across the list to take a shape to the page. Drag along the list to scroll it.	Arraste um dedo atravessando a lista para levar uma forma à página. Arraste ao longo da lista para rolá-la.
+heading	Tabs of drawings	Abas de desenhos
+para	Drag a finger along the row of tabs to scroll it. Hold a tab to open its menu, then slide your finger to move the tab. See [Work with several drawings at once](topic:several-drawings#order).	Arraste um dedo pela fileira de abas para rolá-la. Segure uma aba para abrir o menu dela e depois deslize o dedo para mover a aba. Veja [Trabalhar com vários desenhos ao mesmo tempo](topic:several-drawings#order).
+heading	Type on a phone	Digitar em um celular
+para	The keyboard should come up when the text opens. If it does not, tap the text once more.	O teclado deve aparecer quando o texto abre. Se não aparecer, toque no texto mais uma vez.

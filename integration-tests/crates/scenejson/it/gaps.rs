@@ -129,12 +129,13 @@ fn an_unreadable_old_font_is_counted_and_the_other_fields_hold() {
 // Roughness.
 
 #[test]
-fn a_missing_roughness_is_one_and_the_sketch_look_is_counted() {
+fn a_missing_roughness_is_one_and_opens_sketched() {
     let r = opened(&[rect("a", 0., 0., 96., 48.)]);
-    assert_eq!(counted(&r, "sketch_approximated"), 1);
+    assert_eq!(number(&r.doc, 1, "SketchLineChange"), 0.2);
+    assert_eq!(counted(&r, "sketch_approximated"), 0);
     assert_eq!(counted(&r, "style_defaulted"), 0);
     let clean = opened(&[with(rect("a", 0., 0., 96., 48.), json!({"roughness":0}))]);
-    assert_eq!(counted(&clean, "sketch_approximated"), 0);
+    assert!(shape(&clean, 1).sheet.cells.get("SketchEnabled").is_none());
 }
 
 // A part of an ellipse.
@@ -306,6 +307,35 @@ fn a_label_without_a_container_id_follows_the_shape_that_lists_it() {
 fn a_label_listed_twice_goes_to_the_first_shape_that_can_hold_it() {
     let r = opened(&[listing("l", "line", 0.), listing("b", "rectangle", 200.), listing("c", "rectangle", 400.), label(json!({}))]);
     assert!(pin(&r, 4).is_some_and(|f| f.contains("Sheet.2!")), "{:?}", pin(&r, 4));
+    assert_eq!(counted(&r, "label_owner_conflict"), 1);
+}
+
+#[test]
+fn a_label_listed_twice_that_no_shape_takes_is_no_conflict_between_them() {
+    // Two lines hold no label, so the text stays free: a stale reverse reference, not a label one of them was given.
+    let r = opened(&[listing("a", "line", 0.), listing("b", "line", 200.), label(json!({}))]);
+    assert_eq!(pin(&r, 3), None);
+    assert_eq!(counted(&r, "label_owner_conflict"), 0);
+    assert_eq!(counted(&r, "label_inconsistent"), 1);
+    // The text names a shape that is not there: it is detached, and neither lister has it.
+    let r = opened(&[listing("a", "rectangle", 0.), listing("b", "rectangle", 200.), label(json!({"containerId":"gone"}))]);
+    assert_eq!(pin(&r, 3), None);
+    assert_eq!(counted(&r, "label_owner_conflict"), 0);
+    assert_eq!(counted(&r, "label_detached"), 1);
+}
+
+#[test]
+fn a_text_a_sticky_note_lists_is_a_free_label_and_no_stale_reference() {
+    // A sticky note's label opens as free text, whether the text names the note or the note only lists the text.
+    for fields in [json!({}), json!({"containerId":"s"})] {
+        let r = opened(&[listing("s", "stickynote", 0.), label(fields.clone())]);
+        assert_eq!(pin(&r, 2), None, "{fields}");
+        assert_eq!(counted(&r, "label_detached"), 1, "{fields}");
+        assert_eq!(counted(&r, "label_inconsistent"), 0, "{fields}");
+    }
+    // A shape that can hold the label takes it, wherever the sticky note stands in the list.
+    let r = opened(&[listing("s", "stickynote", 0.), listing("b", "rectangle", 200.), label(json!({}))]);
+    assert!(pin(&r, 3).is_some_and(|f| f.contains("Sheet.2!")), "{:?}", pin(&r, 3));
     assert_eq!(counted(&r, "label_owner_conflict"), 1);
 }
 

@@ -3,11 +3,13 @@
 <!-- generated: commands clipboard -->
 | Id | Label | Menu | Shortcut | Parameters | Kind |
 | --- | --- | --- | --- | --- | --- |
-| `edit.copy` | Copy | Home > Clipboard | `Cmd+C` | ids: array of whole numbers, optional, the shapes to copy (with everything inside them). Left out or empty, nothing is selected, and the copy is every shape of the page but its guides, with the page's own picture (a page with no shape to copy is refused); page: whole number, optional. The id of the page (default: the first page holding all the shapes, or with no shapes named the first page that is not a background) | edit |
+| `edit.copy` | Copy | Home > Clipboard | `Cmd+C` | ids: array of whole numbers, optional, the shapes to copy (with everything inside them). Left out or empty, nothing is selected, and the copy is every shape of the page but its guides, with a picture of their box and the background pages' (a page with no shape to copy is refused); page: whole number, optional. The id of the page (default: the first page holding all the shapes, or with no shapes named the first page that is not a background) | edit |
 | `edit.copy_drawio` | Copy as draw.io Diagram | Home > Clipboard |  | ids: array of whole numbers, optional, the shapes to copy (with everything inside them). Left out or empty, it is every shape of the page but its guides (a page with no shape to copy is refused); page: whole number, optional. The id of the page (default: the first page holding all the shapes, or with no shapes named the first page that is not a background). The answer's text is the shapes as the XML of another diagram editor's model, percent-encoded as that editor's own copy writes it, and xml is the same XML as it is. The window puts the text on the system clipboard, and the session's own copy is left as it was | edit |
 | `edit.copy_excalidraw` | Copy as Excalidraw | Home > Clipboard |  | ids: array of whole numbers, the shapes to copy (with everything inside them, and the label shapes tied to them). With none the copy is refused, as nothing is selected; page: whole number, optional, the id of the page (default: the first page holding all the shapes). The answer's text is the shapes as the JSON of an Excalidraw clipboard, as the editor's own copy writes it, elements how many elements it holds, and notes what could not be kept, in sentences. The window puts the text on the system clipboard, and the session's own copy is left as it was | edit |
+| `edit.copy_mermaid` | Copy as Mermaid | Home > Clipboard |  | ids: array of whole numbers, the shapes to copy, with everything inside them and what a container among them holds. The connectors between them come too. With none the copy is refused, as nothing is selected; page: whole number, optional, the id of the page (default: the first page holding all the shapes). The answer's text is the shapes as a Mermaid flowchart, nodes and links how many of each it holds, and notes what could not be kept, in sentences. A selection that gives no node is refused. The window puts the text on the system clipboard, and the session's own copy is left as it was | edit |
 | `edit.copy_page_excalidraw` | Copy Page as Excalidraw | Home > Clipboard |  | page: whole number, optional, the id of the page to copy whole, as file.export writes it into an .excalidraw file (default: the first page that is not a background). A page with nothing to copy is refused. The answer is that of edit.copy_excalidraw | edit |
-| `edit.cut` | Cut | Home > Clipboard | `Cmd+X` | ids: array of whole numbers, the shapes to cut: copied with everything they hold, then deleted as shape.delete does, in one undo step (glued connectors stay, with a free end). The shapes shape.delete keeps for their locks, a locked member of a container or a locked item of a list among them, are copied and not removed. They are listed in the answer's locked, with says, the words of why. The answer's copied counts the shapes put on the clipboard, and its selected names the one shape to select after as shape.delete does. A cut that removes nothing is no undo step, and it still answers, because it copies. A cut of a flowchart's list of lanes that takes the frame along copies the frame with all it holds. A cut of a BPMN pool's frame copies the whole pool and removes what shape.delete removes of it. A cut of a member of a container with Lock Container on is refused as its delete is, with nothing copied; page: whole number, optional. The id of the page (default: the first page holding all the shapes); copy_only: true or false, optional (default false). True copies what the cut copies and takes nothing off the page (no undo step), for a window that copies first; keep_clipboard: true or false, optional (default false). True leaves the session's clipboard as it is, for that window cutting once the system clipboard has the copy (not with copy_only) | edit |
+| `edit.copy_page_mermaid` | Copy Page as Mermaid | Home > Clipboard |  | page: whole number, optional, the id of the page to copy whole, as file.export writes it into a .mmd file (default: the first page that is not a background). A page that gives no node is refused. The answer is that of edit.copy_mermaid | edit |
+| `edit.cut` | Cut | Home > Clipboard | `Cmd+X` | ids: array of whole numbers, the shapes to cut: copied with everything they hold, then deleted as shape.delete does, in one undo step (glued connectors stay, with a free end). What stays on the page for its locks, a locked member of a container or a locked item of a list among them, is not copied either: the clipboard holds what goes. A cut that removes nothing is no undo step and still copies every shape named. They are listed in the answer's locked, with says, the words of why. The answer's copied counts the shapes put on the clipboard, and its selected names the one shape to select after as shape.delete does, and quiet stands there, as shape.delete says it, when the window says nothing of what stayed. A cut of a flowchart's list of lanes that takes the frame along copies the frame with all it holds. A cut of a BPMN pool's frame removes what shape.delete removes of it and copies that. A cut of a member of a container with Lock Container on is refused as its delete is, with nothing copied; page: whole number, optional. The id of the page (default: the first page holding all the shapes); copy_only: true or false, optional (default false). True copies what the cut copies and takes nothing off the page (no undo step), for a window that copies first; keep_clipboard: true or false, optional (default false). True leaves the session's clipboard as it is, for that window cutting once the system clipboard has the copy (not with copy_only) | edit |
 | `edit.paste` | Paste | Home > Clipboard | `Cmd+V` | page: whole number, optional. The id of the page to paste on (default: the page the shapes were copied from, else the first page that is not a background); x: number, optional. Inches from the page's left edge where the middle of the pasted shapes goes. Give x and y, or neither: the shapes then go a step, 3% of the page's width, right and down of where the paste before put them. The first paste on their page steps from where they were, and the first on another page goes to their place. With `selected` exactly the shapes the copy was made of, the step is again from where they were; y: number, optional, inches from the page's bottom edge, see x; selected: array of whole numbers, optional. The shapes selected when the paste was asked, for a paste with no place. When they are exactly the shapes that were copied, on the page they were copied from, the copies go one step from those, not on from the paste before. Any other list, or none, changes nothing. The window sends its selection | edit |
 | `edit.paste_external` | Paste Content | Home > Clipboard |  | page: whole number, optional, the id of the page to paste on (default: the first page that is not a background); x: number, optional, inches from the page's left edge where the middle of what is pasted goes. Give x and y, or neither: it then goes to the middle of the page. A further paste of the same content goes 3% of the page's width right and down of where the paste before put it; y: number, optional, inches from the page's bottom edge, see x | edit |
 | `edit.paste_hyperlink` | Paste as Hyperlink | Home > Clipboard |  | address: text, the link's address, as hyperlink.set takes one (a web, FTP or mail address, a file or a path). The window gives the address the clipboard's text is, or the file of the drawing the shapes on it were copied from; description: text, optional. The link's description and the text the pasted shape shows (default: the address); page: whole number, optional. The id of the page to paste on (default: the first page that is not a background); x: number, optional, inches from the page's left edge where the middle of the pasted shape goes. Give x and y, or neither: it then goes to the middle of the page. Each paste of a link to the same address in a row goes 3% of the page's width further right and down; y: number, optional, inches from the page's bottom edge, see x. Makes one text shape with one hyperlink, in one undo step, and a shape that was selected is left as it was | edit |
@@ -15,14 +17,14 @@
 | `hyperlink.follow` | Follow Hyperlink | Insert > Links |  | id: whole number, the shape; link: text, optional, the name of one of its links (default: the link marked default, else the first that is not invisible); page: whole number, optional. The id of the page (default: the first page with the shape). Says where the link goes and does not go there, the window shows the page or shape and opens the web address. Only web, FTP and mail addresses and the links of this drawing are followed, and a file or another program is refused in words. The answer holds the row's extra_info, which the window reads for the zoom of a link of this drawing, and a shape's name that its page does not hold is answered as the page, with a note | query |
 | `hyperlink.list` | List Hyperlinks | Insert > Links |  | id: whole number, the shape; page: whole number, optional, the id of the page (default: the first page with the shape) | query |
 | `hyperlink.set` | Hyperlinks | Insert > Links |  | id: whole number, the shape; links: array of objects, the shape's whole list of hyperlinks, each a row of its Hyperlink section (an empty list takes them all away). A link that gives name keeps that row (the cells it gives change and the others stay). A link with no name is added as a row after the others (named Row_1, Row_2 and so on), and a row the list leaves out is taken away. A link gives description (text, the name its right-click menu lists) and address (text, a web http or https, FTP or mailto address or a file, empty for a link in this drawing). Its sub_address is a text: in this drawing a page's name or a shape as &lt;page name>/&lt;shape name> or &lt;page name>/Sheet.&lt;id>, and on a web address the fragment. It also gives extra_info (text), frame (text), new_window (true or false) and default (true or false, at most one link is the default and a click follows it). Its invisible (true or false) leaves the link out of the right-click menu. A link needs an address or a sub-address. At most 256 links are taken, and 4096 characters of each text; page: whole number, optional. The id of the page (default: the first page with the shape); label: text, optional, the name of the undo step (default Hyperlinks, and the window's Hyperlinks dialog gives Insert Hyperlinks) | edit |
-| `insert.picture` | Pictures | Insert > Illustrations |  | path: text, the picture file: a PNG, JPEG, GIF, BMP, TIFF, EMF, WMF, SVG or SVGZ, told by its bytes and not by its name. It is at most 64 MiB and 64 megapixels, and an SVG (and what an SVGZ inflates to) at most 16 MiB. A GIF or a TIFF, and an SVG that DiaCraft does not draw, are kept and shown as a placeholder, and the answer's note says so. A BMP whose every pixel is see-through is kept and shows nothing, and the note says it has no visible pixels; x: number, optional. Inches from the page's left edge to the picture's middle (default: the middle of the page, with y); y: number, optional, inches from the page's bottom edge to the picture's middle; width: number, optional, more than 0. The picture's width in inches. By default it is its own at 96 pixels to the inch, made to fit within 80 percent of the page, and in proportion when only one of width and height is given; height: number, optional, more than 0. The picture's height in inches; page: whole number, optional, the id of the page (default: the first page that is not a background). The picture is a Foreign shape holding the file's bytes as they are (the same bytes held once however many shapes show them), on the active layers, in front, and is one undo step. The pictures of a drawing hold at most 512 MiB between them | edit |
-| `shape.duplicate` | Duplicate | Home > Clipboard | `Cmd+D` | ids: array of whole numbers, the shapes to duplicate (with everything inside them). They are copied and pasted on the same page at once, the clipboard left as it is; dx: number, optional, inches to the right of the originals (default 3% of the page's width); dy: number, optional. Inches up from the originals (default 3% of the page's width down); into_group: whole number, optional, the id of the group the copies were let go over by a Ctrl drag (the window sends it). The copies with IsDropSource 1 become its members when its IsDropTarget reads 1, as Add to Group adds them. A duplicate with no into_group joins nothing; page: whole number, optional, the id of the page (default: the first page holding all the shapes) | edit |
-| `shape.transfer_page` | Move Shapes to Page | Home > Clipboard |  | ids: array of whole numbers, the shapes to transfer, each with everything inside it, a container's members, and the callouts and data graphics tied to it; page: whole number, optional. The id of the source page (default: first page holding all shapes); to: whole number, the id of another page; copy: true or false, optional, keep the originals (default false). The shapes keep their place on paper as one, so the middle of their pins follows the ratio of the two pages' drawing scales and their sizes and distances stay as they are in drawing units. The other page grows when it has Auto Size on and a shape is past its edge. A move is refused when a lock keeps one of the shapes. It is one undo step, and the clipboard is not changed | edit |
-| `text.copy` | Copy Text | Home > Clipboard |  | id: whole number, the shape whose label text is copied; page: whole number, optional, the id of the page (default: the first page holding the shape); start: whole number, optional. The first character copied, counted as shape.set_text counts them (give start and end, or neither for the whole text); end: whole number, optional, one past the last character copied, see start. The answer's text is the plain text. Its rtf is the same runs as Rich Text Format and its html an HTML fragment, each of the two null when there is nothing to copy or it was left out (notes says why). The window puts them on the system clipboard, and neither the drawing nor the session's own copy is changed | query |
-| `text.field_choices` | Field Choices | Insert > Text |  | id: whole number, optional, a shape. The Shape Data and User-defined Cells categories list its rows; page: whole number, optional, the id of the page (default: the first page with the shape, else the first page that is not a background) | query |
+| `insert.picture` | Pictures | Insert > Illustrations |  | path: text, the picture file: a PNG, JPEG, GIF, BMP, TIFF, EMF, WMF, EMZ, WMZ, SVG or SVGZ, told by its bytes and not by its name. It is at most 64 MiB and 64 megapixels, as is what an EMZ or a WMZ inflates to, and an SVG (and what an SVGZ inflates to) at most 16 MiB. A GIF is drawn with its first frame and a TIFF with its first page. A TIFF of a form that DiaCraft does not draw, and an SVG that it does not draw, are kept and shown as a placeholder, and the answer's note says so. A BMP whose every pixel is see-through is kept and shows nothing, and the note says it has no visible pixels; x: number, optional. Inches from the page's left edge to the picture's middle (default: the middle of the page, with y); y: number, optional, inches from the page's bottom edge to the picture's middle; width: number, optional, more than 0. The picture's width in inches. By default it is its own at 96 pixels to the inch, made to fit within 80 percent of the page, and in proportion when only one of width and height is given; height: number, optional, more than 0. The picture's height in inches; page: whole number, optional, the id of the page (default: the first page that is not a background). The picture is a Foreign shape holding the file's bytes as they are (the same bytes held once however many shapes show them), on the active layers, in front, and is one undo step. The pictures of a drawing hold at most 512 MiB between them | edit |
+| `shape.duplicate` | Duplicate | Home > Clipboard | `Cmd+D` | ids: array of whole numbers, the shapes to duplicate (with everything inside them). They are copied and pasted on the same page at once, the clipboard left as it is; dx: number, optional, inches to the right of the originals (default 3% of the page's width); dy: number, optional. Inches up from the originals (default 3% of the page's width down); into_group: whole number, optional, the id of the group the copies were let go over by a Ctrl drag (the window sends it). The copies with IsDropSource 1 become its members when its IsDropTarget reads 1, as Add to Group adds them. A duplicate with no into_group joins nothing; page: whole number, optional, the id of the page (default: the first page holding all the shapes); zoom: number, optional. The screen's points to a paper inch (default 96, which is 100%), for what is measured on the screen, such as how deep the band below a classifier list is | edit |
+| `shape.transfer_page` | Move Shapes to Page | Home > Clipboard |  | ids: array of whole numbers, the shapes to transfer, each with everything inside it, a container's members, and the callouts and data graphics tied to it; page: whole number, optional. The id of the source page (default: first page holding all shapes); to: whole number, the id of another page; copy: true or false, optional, keep the originals (default false). The shapes keep their place on paper as one, the middle of their pins following the ratio of the two pages' drawing scales. Up to a ratio of eight their sizes and distances stay in drawing units. Beyond it they keep their size and arrangement on paper, as a paste does. The other page grows when it has Auto Size on and a shape is past its edge. A move is refused when a lock keeps one of the shapes. It is one undo step, and the clipboard is not changed | edit |
+| `text.copy` | Copy Text | Home > Clipboard |  | id: whole number, the shape whose label text is copied; page: whole number, optional, the id of the page (default: the first page holding the shape); start: whole number, optional. The first character copied, counted as shape.set_text counts them (give start and end, or neither for the whole text); end: whole number, optional, one past the last character copied, see start. The answer's text is the plain text. Its rtf is the same runs as Rich Text Format and its html an HTML fragment, each of the two null when there is nothing to copy or it was left out (notes says why). The window puts them on the system clipboard, and neither the drawing nor the session's own copy is changed. Words another program hid are in none of these. They are listed in hidden, each with its place, when the text or the range holds any | query |
+| `text.field_choices` | Field Choices | Insert > Text |  | id: whole number, optional, a shape. The Shape Data and User-defined Cells categories list its rows, and Page Info lists, after the page's own fields, the rows of the page's Shape Data, which on a BPMN page always hold the Description, Version and Author of its process; page: whole number, optional, the id of the page (default: the first page with the shape, else the first page that is not a background) | query |
 | `text.field_sample` | Field Sample | Insert > Text |  | id: whole number, the shape; category: text, as for text.insert_field; field: text, optional; formula: text, optional; format: text, optional; page: whole number, optional, the id of the page (default: the first page with the shape). Says what the field would show, as shown, and changes nothing | query |
-| `text.insert` | Insert Text | Insert > Text |  | id: whole number, the shape; text: text, the characters to put in (a symbol, say); at: whole number, optional, the character they go before, from 0, not counting the shape's fields (default: the end); page: whole number, optional. The id of the page (default: the first page with the shape). The runs and fields of the text are kept, as shape.set_text keeps them for a range, and nothing to put is no undo step | edit |
-| `text.insert_field` | Field | Insert > Text |  | id: whole number, the shape; category: text, one of custom, date_time, document, geometry, object, page, shape_data and user_cell (the dialog's Custom Formula, Date/Time, Document Info, Geometry, Object Info, Page Info, Shape Data and User-defined Cells). The fields of each are listed by text.field_choices; field: text, the field of the category, not given for custom. It is creation, current, last_edit or print of date_time, page_number of page, width of geometry and so on, and for shape_data and user_cell the name of one of the shape's rows; formula: text, only for custom. The ShapeSheet formula whose result the field shows; format: text, optional, the picture that turns the value into text. The default is a text @, a number esc(0), a date and time {<211>}, a length esc(7), an angle esc(12), and a shape data row's own when it holds a picture. It is never none, as an empty picture shows nothing, and a blank one is none given. FIELDPICTURE(n) is the text a format code stands for; at: whole number, optional, the character of the shape's text the field goes before, from 0, not counting its fields (default: the end); page: whole number, optional. The id of the page (default: the first page with the shape). The field is a fld of the text and a row of the shape's Field section, shows what its formula gives through its format, and is one undo step | edit |
+| `text.insert` | Insert Text | Insert > Text |  | id: whole number, the shape; text: text, the characters to put in (a symbol, say); at: whole number, optional, the character they go before, from 0, not counting the shape's fields (default: the end); to: whole number, optional, only with at and not before it, the characters from at up to it are replaced; font: text, optional, the face of what is put in, given to the cell each character reads (Font, AsianFont or ComplexScriptFont) and to no other text, at most 256 stretches of one script; page: whole number, optional. The id of the page (default: the first page with the shape). The runs and fields of the text are kept, as shape.set_text keeps them for a range, a locked text refuses a replacement, and nothing to put and no new face is no undo step | edit |
+| `text.insert_field` | Field | Insert > Text |  | id: whole number, the shape; category: text, one of custom, date_time, document, geometry, object, page, shape_data and user_cell (the dialog's Custom Formula, Date/Time, Document Info, Geometry, Object Info, Page Info, Shape Data and User-defined Cells). The fields of each are listed by text.field_choices; field: text, the field of the category, not given for custom. It is creation, current, last_edit or print of date_time, page_number of page, width of geometry and so on, and for shape_data and user_cell the name of one of the shape's rows. For page it is also prop.&lt;row>, a row of the page's Shape Data, whose field shows ThePage!Prop.&lt;row> and, for the Description, Version and Author of a process, makes the rows that the page lacks; formula: text, only for custom. The ShapeSheet formula whose result the field shows, a page in it by the name of its tab first, as sheet.set_cell reads it; format: text, optional, the picture that turns the value into text. The default is a text @, a number esc(0), a date and time {<211>}, a length esc(7), an angle esc(12), and a shape data row's own when it holds a picture. It is never none, as an empty picture shows nothing, and a blank one is none given. FIELDPICTURE(n) is the text a format code stands for; at: whole number, optional, the character of the shape's text the field goes before, from 0, not counting its fields (default: the end); page: whole number, optional. The id of the page (default: the first page with the shape). The field is a fld of the text and a row of the shape's Field section, shows what its formula gives through its format, and is one undo step | edit |
 | `text.update_fields` | Update Fields | Insert > Text |  | id: whole number, optional, a shape: only its fields are worked out again; page: whole number, optional, the id of a page: only the fields of its shapes (default: every page's). The text of each field is worked out again from its row, with the clock and the file's name, and what changed is put in as one undo step. A field of a master's text that a shape shows, holding no text of its own, is worked out on that shape and kept in the shape's own row, and no text is written into the shape. A field is also updated by itself when its shape is moved or sized and when a page is added, renamed, taken away, copied or moved | edit |
 <!-- end generated -->
 
@@ -30,12 +32,14 @@
 
 | Id | Answer and effect |
 |---|---|
-| `edit.copy` | `{page, copied}`: copies of the shapes, and everything inside them, on the session's clipboard. With no `ids`, or an empty list, every shape of the page but its guides is copied, and the pictures are of the page. A page with no shape to copy is refused, and the clipboard is left as it is. The document is not changed, and the call is no undo step |
+| `edit.copy` | `{page, copied}`: copies of the shapes, and everything inside them, on the session's clipboard. With no `ids`, or an empty list, every shape of the page but its guides is copied, and the pictures are of the box of those shapes and the background pages'. A page with no shape to copy is refused, and the clipboard is left as it is. The document is not changed, and the call is no undo step |
 | `edit.copy_drawio` | `{page, copied, cells, bytes, text, xml}`: the shapes as the cells of one draw.io model. Its `notes` (words) say what was written only in part. `xml` is the model's XML, and `text` the same percent-encoded, as draw.io's own Copy writes it. The drawing and the session's copy are not changed, and the call is no undo step. The session stops taking its copy for what the system clipboard holds |
 | `edit.copy_excalidraw` | `{page, copied, elements, bytes, text, written, notes}`: the shapes, with the label shapes tied to them, as the JSON of an Excalidraw clipboard, as that editor's own copy writes it. `notes` says in sentences what could not be kept. With no `ids` it is refused, because nothing is selected. The drawing and the session's copy are not changed, and the call is no undo step |
+| `edit.copy_mermaid` | `{page, copied, nodes, links, bytes, text, written, notes}`: the shapes named, what is inside them and the connectors between them, as Mermaid flowchart text. `notes` says in sentences what could not be kept. A selection's copy holds no page title and description. A call with no `ids`, so with nothing selected, is refused, and so is a selection that gives no node. The drawing and the session's copy stay as they are, with no undo step |
 | `edit.copy_page_excalidraw` | The answer of `edit.copy_excalidraw`, for every shape of the page but its guides, with the background pages it shows, as `file.export` writes it into an `.excalidraw` file. A page with nothing to copy is refused |
+| `edit.copy_page_mermaid` | The answer of `edit.copy_mermaid` for the whole page without its background pages: the text that `file.export` writes into a `.mmd` file. `copied` counts the nodes, subgraphs and links. A page that gives no node is refused |
 | `edit.cut` | `{page, cut}`: copy, then delete the shapes as [Delete](shapes.md) does, in one undo step; the connectors glued to them stay, with free ends. With `copy_only` it copies and takes nothing off (`{page, copied}`), and with `keep_clipboard` it leaves the clipboard as it is. The locks and what goes with a shape: [Cut](#cut) |
-| `edit.paste` | `{page, ids, created}`: the clipboard's shapes on the page, with `ID`s of their own, on top. `ids` are the shapes pasted, not their members, and `created` counts members too. Where they land. Shapes read from another drawing bring what they use. `notes` (words) say what the paste left out or what stayed behind. Not enabled while the clipboard is empty |
+| `edit.paste` | `{page, ids, created}`: the clipboard's shapes on the page, with `ID`s of their own, on top. `ids` are the shapes pasted, not their members, and `created` counts members too. Where they land. Shapes read from another drawing bring what they use. `notes` (words) say what was left out or stayed behind, such as a layer that took no shape, simulation values with no place and settings of other programs. Not enabled while the clipboard is empty |
 | `edit.paste_external` | `{page, ids, created}`, and `notes` (words) for what was left out: what a window read from another program (a picture, text, or the pictures of a list of files) on the page, as one undo step. Enabled only after the session received it. A list with no picture changes nothing, and is no undo step |
 | `edit.paste_hyperlink` | `{page, ids, created}`, as `edit.paste` answers: one text box showing the description (else the address), with one link to the address, in one undo step labelled "Paste as Hyperlink". A shape that was selected is left as it was |
 | `hyperlink.add` | `{page, ids, added, skipped: [{id, why}]}`: the links added to every shape named, after the links each has, which are kept. A `sub_address` that names a page is written as a reference to it. One undo step, "Insert Hyperlinks" |
@@ -45,10 +49,10 @@
 | `insert.picture` | `{page, id, format, compressed?, width, height, drawn, shared, bytes, note?}`: a Foreign shape (rectangle geometry, with `ForeignType`, `ImgWidth`, `ImgHeight`, `ImgOffsetX` and `ImgOffsetY` from the picture) on the active layers, in front, selected ([Pictures](#pictures)). The default page is the first that is not a background |
 | `shape.duplicate` | `{page, ids, created}`, and `notes` as `edit.paste` has them: copy and paste on the same page in one step. The copies go `dx` right and `dy` up from the originals, in paper inches, by default 3 % of the page's width right and down. The clipboard is not used. With `into_group` the copies join the group they were let go over by a Ctrl drag. A copy of a classifier list's item joins the list |
 | `shape.transfer_page` | `{page, ids, created}`, and `notes` as `edit.paste` has them (`page` is `to`): moves the shapes to page `to`, or with `copy` copies them there, as one undo step, **Move Shapes to Page** or **Copy Shapes to Page**. The clipboard is not used. What it takes and refuses: [Moving shapes to another page](#moving-shapes-to-another-page) |
-| `text.copy` | A query: `{page, id, start, end, text, rtf, html, notes}`, the characters `start..end` of the shape's text, counted as `text.format` counts them (both or neither: the whole text by default). `rtf` is all ASCII, and `html` a fragment. Both are `null` when there is nothing to copy, and when they were left out, which `notes` then says. Nothing is changed, recorded or put on a clipboard |
+| `text.copy` | A query: `{page, id, start, end, text, rtf, html, notes, hidden?}`, the characters `start..end` of the shape's text, counted as `text.format` counts them (both or neither: the whole text by default). `rtf` is all ASCII, and `html` a fragment. Both are `null` with nothing to copy, and when they were left out, as `notes` says. `hidden` lists the words another program hid as `{at, text}`, `at` the shown characters before them. Nothing is changed |
 | `text.field_choices` | A query: `{page, categories, formats}`, the dialog's eight categories, each with its fields `{id, label, formula, type, format}`, and the date, number and text formats the Data Format list offers |
 | `text.field_sample` | A query: the answer of `text.insert_field` for the field as it would be made, `shown` being what it would show. Nothing changes |
-| `text.insert` | `{page, id}`: the characters put in before character `at` (from 0, not counting fields; the end of the text when `at` is left out), the runs and fields of the text kept. The characters are those the shape shows, its master's when it holds no text |
+| `text.insert` | `{page, id}`: the characters put in before character `at` (from 0, not counting fields; the end of the text when `at` is left out). With `to` they stand in place of the characters from `at` up to `to`. The runs and fields of the text are kept, and the characters take the face `font` when one is given ([Symbols](#symbols)). The characters are those the shape shows, its master's when it holds no text |
 | `text.insert_field` | `{page, id, ix, at, category, field, formula, format, type, shown}`: a `fld` in the text at character `at`, and a row in the shape's `Field` section |
 | `text.update_fields` | `{updated, examined, skipped}`: the text of each field worked out again from its row. A field of a master's text that a shape shows is worked out on the shape and kept in the shape's own row, and no text is written into the shape |
 
@@ -89,10 +93,26 @@ copy is pasted within one document; shapes of another drawing come through the s
   so it draws as it did.
   * A member that takes its cells from a master group (`MasterShape` and no `Master`) is refused, because it would lose them.
   * So is a connector in a flipped group.
-* **Pictures.** A picture belongs to its page: the `Rel` in `ForeignData` is an id in the page part's relationships, which the
-  writer does not add to. **A copy of this drawing that holds one is pasted on the page it came from only.** So is a shape that
-  keeps such an id in markup of its file that DiaCraft does not read, as an object on a shape that is not a `Foreign` one is.
-  Shapes from another drawing bring their pictures.
+* **Pictures.** A picture belongs to its page: the `Rel` in `ForeignData` is an id in the page part's relationships. A paste of
+  this drawing's copy on another page keeps the picture's part once and leaves the id behind, and the saved file gives the page a
+  relationship of its own, as a move to another page's tab does. A linked picture that the shape's own markup names, as an
+  `.odg`'s is, keeps its link. Shapes from another drawing bring their pictures.
+* **Embedded objects, controls and links go to another page** with a paste, and with a move or a copy to the page's tab.
+  * The object's document, its picture and its type go along. The file holds the document once, however many shapes show it.
+  * The page gets a relationship to the document. A shape of the page that names the same document from an earlier paste shares its
+    relationship, and a relationship of the file that no shape names stays as it is.
+  * A linked object or a linked picture keeps its address. DiaCraft reads no file and fetches nothing for it.
+  * An ActiveX control goes along as bytes, and DiaCraft never runs it.
+  * An object that the shape holds only as markup of the file goes along the same way.
+* **What cannot leave its page** is a relationship that DiaCraft does not know, or one whose document the drawing does not hold.
+  * **A paste leaves such a shape out and pastes the others.** The answer's `notes` say how many shapes it left out and what they
+    hold, and so does the status bar. A group is left out whole. A connector glued to a shape left out has a free end there.
+  * A paste of which nothing can go is refused, with the same reasons.
+  * **A move to another page's tab is refused whole**, because the shape would be lost. A copy there leaves the shape out.
+  * The words name what holds the shape: an object of another program, a control, a picture, or data that DiaCraft does not know.
+* **Layers.** On the page they came from, the copies keep their lists, locked layers included. On another page they
+  are put on that page's layers. A locked layer of the page takes none of them, and the answer's
+  `notes` says so. A hidden layer of the page takes them, and `notes` says that too.
 * **Moving the copy.** The cells that move a copy are written as a drag writes them: a formula in `PinX` becomes the number, and a
   `GUARD`ed one is an error. None is written for a copy that lands where it was.
 
@@ -103,8 +123,14 @@ them**. The step, and what it steps from, are the reference application's.
 
 * The first paste goes a step from the originals when the page is the one they were copied from. On another page, and for shapes
   of another drawing, it is where the originals were.
+* **On a page of another drawing scale** the shapes follow the range of eight as a drop does.
+  Up to a ratio of eight they keep their size and place in drawing units. Beyond it they keep
+  their size and place on paper: the steps and the places of this rule are then counted from the scaled copies.
 * So without a place, the nth paste of a copy is n steps from them. After a paste at a place (a click's, a right click's, a
   program's `x` and `y`) the next one steps from it.
+* **A paste after a Cut stands on the page that is left.** Where a page with Auto Size on has lost the sheet the originals stood
+  on, the copies go back by whole sheets, to the same place on a sheet that is there. Where that
+  is past the page's other edge, they go back as far as the edge they passed.
 * **With the originals selected, a paste with no place goes one step from them, not on from the paste before.**
   * `edit.paste` takes `selected`, the shapes selected when the paste was asked.
   * When they are exactly the shapes that were copied (in any order), on the page they were copied from, the copies go one step
@@ -126,6 +152,46 @@ them**. The step, and what it steps from, are the reference application's.
   leaves the clipboard, and the count of pastes, alone, so a window that selects the copies steps them on by repeating it.
 * A duplicate of an item of a classifier list joins that list right after its source, wherever its step puts it.
 
+### Simulation values of a copy
+
+**A cut or copied step keeps its values in the simulation.** `edit.paste` gives each shape it makes, members of
+groups and pools included, the values that the shape it copies had in each [scenario](diagrams.md#simulation), those of the roles
+on it too:
+
+* A scenario is found by its name, letter case ignored. The values go after its last entry, under the pasted shapes' numbers. Each time
+  is written with its unit, so it keeps its meaning in a scenario that counts in another unit.
+* A resource is found by its name too. No scenario and no resource is made.
+* A need whose resource the drawing lacks is left out. An "any" need loses only that alternative, and goes when none is left.
+* `notes` says what was left out, one line for each scenario and each resource. A scenario's line is "The simulation values of 3
+  shapes were left out: this drawing has no scenario named Two clerks." A resource's line is "The need for Finance was left out:
+  this drawing has no resource named Finance."
+* Values that cannot be read, past a limit or of a newer version, are left out with one note. The shapes are pasted.
+* The shapes and their values are one undo step.
+* A paste into a master's window takes no values, with no note. A shape dropped into a stencil takes none either.
+
+The copy holds the values as they were when it was made, so a cut and a paste lose none. In another drawing they come through the
+shapes format (`diacraft-format.md`, 9.4).
+
+### Settings of other programs in a copy
+
+**A cut or copied step keeps what another program had on it in a BPMN file.** `edit.paste` gives the drawing the settings that the
+shapes it makes name, members of groups and pools included, in the same drawing or in another:
+
+* A drawing that lacks the settings gets them. One that has the same settings under the same name is not given them again. Other
+  settings under that name get a name of their own, and the pasted shapes follow.
+* The settings of a page and of the whole drawing do not come: a selection has no page.
+* A shape whose settings cannot come loses its mention of them, and `notes` says how many shapes did. The words are "The settings
+  of another program on 1 shape did not come along." or "The settings of other programs on 3 shapes did not come along." This
+  happens to a copy
+  that came through a web page's format, to settings past a limit, and in a drawing whose data is of a newer version.
+* The copy that a web page can read holds none of these settings, because a setting may hold a password. The text, the HTML and the
+  pictures of a copy hold none either.
+* A paste into a master's window takes no settings, with no note.
+* The shapes and their settings are one undo step.
+
+`shape.duplicate`, the copies of an array and a copy of a page keep the settings with their shapes' rows alone, because the shapes
+stay in the drawing.
+
 ### Formulas in a copy
 
 In the formula of a cell of a copy, each `Sheet.<id>!` whose `<id>` is the `ID` of a shape copied becomes
@@ -145,6 +211,8 @@ In the formula of a cell of a copy, each `Sheet.<id>!` whose `<id>` is the `ID` 
   would reach the shape of that page with that `ID`**, so there a cell of a copy whose formula names a shape not copied is made the
   constant of its cached value. That holds as for the end of a connector whose shape was not copied: the glue formula of a
   connector with no `Connect` row, a `BegTrigger`, a `Width` of `Sheet.5!Width*0.5`.
+  * **The ties of a `Relationships` cell are read one by one**: those to shapes not copied are taken out, and those between shapes
+    copied stay. So a container that stood in another holds its members on the other page.
 * **What making a cell its value does**, the same for an ungroup:
   * the formula is taken away, and **the cached error (`E`) with it**. A constant reports none; kept, it would be reported for
     ever, and on the end of a connector it would make [the rerouting of a connector](connectors.md) skip the connector;
@@ -162,9 +230,15 @@ In the formula of a cell of a copy, each `Sheet.<id>!` whose `<id>` is the `ID` 
 After a paste, a group or an ungroup, **no route is made again, and no end is placed by the rule for an end glued to a
 shape**.
 
+* The line jumps are made again in the same step. That takes the jumps out of the route a
+  connector has and puts the right ones in, so its corners stay.
 * The shapes were carried together, and every cell that holds a place with them, so the ends are where they were.
 * The rows of a route are in the connector's own frame, which does not change. So a connector of a file keeps its own route, and
   the place its own application chose for a `_WALKGLUE` end.
+* **An end that stands beside the point it is glued to stays where it is too.** Another program leaves the ends of a connector where
+  they were when it moves a shape, and it rounds them. An end whose formula works out to the same place on the page as before the
+  edit keeps the place it had there, and it stays glued: it goes to its point with the next move of the shape. The same rule is
+  for a shape that is put into a group or taken out of one, and for a group that is fitted to its members. An end whose point is elsewhere on the page after the edit goes to it.
 * What is worked out afterwards is the cells written, the pose cells of the shapes whose parent changed and the cells of theirs
   that call `PAR`, `LOC` and the like, with what reads them. A cell nothing changed keeps the value the file saved.
 * So a copy of a connector DiaCraft routed that lands in another frame keeps the legs it drew with on the page: it draws where it did. That is a member copied out of a turned group, and its legs are slanted if its group was turned.
@@ -176,14 +250,16 @@ shape**.
 * **Its two halves.** With `copy_only` true it copies what the cut copies and takes nothing off: `{page, copied}`, and no undo
   step. With `keep_clipboard` true the clipboard is left as it is. A window with a system clipboard calls the first, then the
   second. The two are not given together.
-* **What is copied.** Every shape named is copied with all it holds, a container's locked members included. `copied` counts what
-  the clipboard holds.
+* **What is copied.** What is taken off, so what stays is not on the clipboard. With nothing kept, that is every shape named with all it
+  holds. A cut that removes nothing still copies every shape named. `copied` counts what the clipboard holds.
+  A shape's callouts and data graphics are copied too, and a graphic inside a group comes with its shape.
 * **What is taken off.**
-  * The shapes `shape.delete` keeps for their locks are not removed. They are listed under `locked`, with `says`.
+  * The shapes `shape.delete` keeps for their locks are not removed. They are listed under `locked`, with `says`, and with `quiet` where
+    all of them stayed for `LockDelete`, when the window says nothing of them.
   * What `shape.delete` takes in their place is cut. That is the free shapes of a container that goes, and the free items of a list that a locked item (or a locked shape in one of its lanes) keeps. It is also the free shapes of a kept container or list.
   * A flowchart's frame that a list of lanes takes with it is copied and cut with all it holds.
-  * A BPMN pool cut by its frame is copied whole, and keeps on the page what `shape.delete` keeps of it: its locked lanes with all
-    they hold, and each locked shape of a lane that goes.
+  * A BPMN pool cut by its frame keeps on the page what `shape.delete` keeps of it (its locked lanes with all they hold, and each
+    locked shape of a lane that goes) and copies the rest.
 * `selected` names the one shape to select afterwards, as `shape.delete` does.
 * **A cut that removes nothing** is no undo step, and still answers Ok, because it copies.
 * Where Lock Container refuses the delete of a shape it would take off, the cut is refused whole, in the same words with "cut" for
@@ -243,8 +319,8 @@ after Group, the **members** after Ungroup, and nothing after a cut.
 
 **While a text box is open, Home > Copy and Home > Cut act on its text**, as the reference application reads them.
 
-* With characters selected in the box they do what Ctrl+C and Ctrl+X do there. A box whose shape is not made copies
-  plain text.
+* With characters selected in the box they do what Ctrl+C and Ctrl+X do there, also in a box that has no shape until
+  its text is sent. A label of fields alone, all of it selected, is copied and cut.
 * The box stays open. A copy keeps the selection, and a cut takes the characters out in the box's own step of Undo.
 * With a caret and nothing selected, both are greyed.
 * Their KeyTips, their rows of the Search box and a program's `clipboard.copy` and `clipboard.cut` do the same with a selection.
@@ -260,7 +336,12 @@ What was typed is sent as its own step (**Set Text**), and then the shape select
   member of the group, where the group sends its text to one), with the caret at the end of its text.
 * The window remembers this for the last 16 such steps, whether other steps were made and undone after one or not. A drawing
   replaced forgets them.
-* No other command opens an editor again.
+* **Every command that changes the drawing and ends a text edit opens the editor again on its Undo**, a person's or a
+  program's, a turn run by KeyTips too. Undo and Redo open none, nor does the Undo of Go To Page.
+* **The order commands, both flips and both quarter turns keep the editor open**, chosen with the mouse or sent by a program,
+  on the shape whose text is edited. What was typed is sent first (**Set Text**), the command makes its own step, and the
+  editor stands open with the caret and the selected characters where they were. Bring to Front, Bring Forward, Send to Back
+  and Send Backward are live while a text is edited, and greyed where no other shape stands beside it.
 
 ### Cut, and a drag that copies
 
@@ -290,25 +371,32 @@ What was typed is sent as its own step (**Set Text**), and then the shape select
 `shape.transfer_page` takes the shapes from `page`, by default the first page holding them all.
 
 Dragging selected shapes onto another page's tab previews that page after a short rest. Dropping there runs
-`shape.transfer_page {page, to, ids, copy?}` as one undo step, without writing either clipboard. The shapes' IDs on the other page
+`shape.transfer_page {page, to, ids, copy?}` as one undo step, which shows that page, without writing either clipboard. The shapes' IDs on the other page
 are returned in drawing order and selected there. Move the pointer back over the drawing before releasing to finish an ordinary
 move. Starting the drag with Ctrl held copies instead.
 
 * **What stays together.** The transfer keeps each shape's anchor at its paper position, and keeps glue and shape comments within
   the moved selection. A connector not moved stays on its page, with a free end if its target moved.
-* **What goes with a shape.** A transfer takes what a copy and a cut take. A container goes with its members. A shape goes with the callouts tied to it and the data graphics that show it. A list of lanes goes with its frame.
-* **Between pages of different drawing scales** each shape's pin follows the ratio of the two scales, and the shape goes with its
-  pin unscaled, a line with both its ends. It is as big in drawing units on the other page as on the first. The shapes keep their
-  place on paper as one: the middle of their pins follows the ratio, and every shape goes with it,
-  so a container still holds its members.
-* **Layers** are carried by name, and made on the other page where it has none. A layer of the page with that name that is
-  locked refuses the transfer.
+* **What goes with a shape.** A transfer takes what a copy and a cut take. A container goes with its members. A shape goes with the callouts tied to it and the data graphics that show it. A list of lanes goes with its frame. A connector goes with its labels that are shapes of their own.
+* **Containers and lists** of the page the shapes go to take them in as they take pasted shapes. A shape that lands in a container becomes its member, and one in a lane of a flowchart is its lane's. Create from Selection moves shapes to its page the same way but puts each in its lanes by tie, not by its place.
+* **Between pages of different drawing scales** a transfer follows the range of eight as a paste does.
+  Up to a ratio of eight the shapes are as big in drawing units on the other page as on the
+  first. They keep their place on paper as one: the middle of their pins follows the ratio, and every shape goes with it. Beyond
+  the ratio of eight they keep their size and arrangement on paper, about that middle, with the cells a paste writes. A size that
+  cannot be written is left as it is, and the answer says so in `notes`.
+* **Layers** come with the shapes, made on the other page where it has none. A layer of the page
+  that stands for one of theirs and is locked refuses the transfer.
 * **Refusals.** A move is refused, with nothing changed, when a lock keeps one of the shapes or any shape that goes with them (a
-  locked layer, Lock Container), in words that say "moved". So is any transfer of a shape holding an embedded object or a
-  page-scoped relationship that cannot be carried to another page.
+  locked layer, Lock Container), in words that say "moved". So is a move of a shape that holds what
+  [cannot leave its page](#copy-and-paste). A copy leaves such a shape out, and its answer says so in `notes`.
+* **A move lock holds a move.** A move of a shape whose `LockMoveX` or `LockMoveY` is on, or of a shape that goes with it, is refused
+  with nothing changed, in words that name the shape. A shape inside a group goes with its group. A copy
+  (`copy`) passes the lock and keeps it.
 * It is also refused, in words, for `to` equal to `page` or no page, and for a pin that would land past the coordinate limit.
 * A page `to` with Auto Size on grows to take the shapes in, in the same undo step.
 * A component takes a tag number no other shape holds, which a move has left free.
+* A moved off-page reference stays in its pair, and a copied one is in none.
+* A copied UML Node, Artifact, Deployment Spec or Component takes the other page's next number of its kind. A moved one keeps its name.
 
 ## The system clipboard
 
@@ -353,11 +441,12 @@ end of the frame. It holds:
 **No plain text.** A copy that holds shapes or a picture offers none, and the labels travel in the HTML and in the shapes' format.
 Plain text comes only with a copy of text alone.
 
-* **A copy too large for the format**, or one holding an embedded object, goes as a marker of itself. The status bar says the
+* **A copy too large for the format** goes as a marker of itself. The status bar says the
   shapes stay in this DiaCraft.
 * **A put the system cannot take at once** goes on and is waited for without holding the window. Until it ends nothing else is
-  claimed, and a paste takes the session's copy. A copy of selected label text on its way is not the session's, so a paste then
-  reads the system clipboard.
+  claimed, and a paste takes the session's copy where what is on its way holds its shapes. Anything else on its way (the
+  characters of a label, a page's picture, the text of Copy as draw.io Diagram or as Excalidraw) is not the session's copy, so a
+  paste then reads the system clipboard, after the put.
 * Only a definite failure gives the labels to egui's clipboard, and only while no later copy was made. A text field's copy gives
   up a put still waiting.
 * **Paste** (the ribbon, the menu, the key) reads the system clipboard without holding the window. It asks only for the
@@ -412,22 +501,30 @@ holds:
 
 * for shapes named, a page of those shapes alone with the page's sheet (its scale and layers), the masters, styles, themes,
   colours and faces;
-* for a copy of a whole page, the page and its backgrounds.
+* for a copy with nothing selected, and for Copy Page as Picture, the page and its backgrounds.
 
 No shape the copy does not hold is on the view, so none shows, however it lies between or over the others. A picture asked for
 after the drawing changed is the same picture. A member of a group copied alone is carried out of its groups on the view, as a
 paste carries it. A copy read from another drawing has no picture.
 
 * **A picture of shapes** is the box of what they draw: strokes, line ends, shadows, text and pictures, cut to their clips. It has a pixel of margin on each side, in whole pixels at 96 to the inch, and is transparent around them.
-* **A picture of a page** is the page on white paper, as `file.export` writes it: its bitmap with thin lines at the drawing's own
-  coordinates, as the export's PNG, and not snapped to pixels.
+* **A picture of a copy with nothing selected** is the box of what the shapes of the page and of its backgrounds draw. It is measured as
+  for shapes, with guides and the paper left out. It is **on white**, the parts that hang off the page included. Its bitmap has thin lines
+  as a page's has.
+* **A picture of a page** (Copy Page as Picture) is the page on white paper, as `file.export` writes it: its bitmap with thin lines at the
+  drawing's own coordinates, as the export's PNG, and not snapped to pixels.
 * PNG, SVG, PDF and EMF cover the same box.
-* **The EMF** is in twips, on a reference device of 96 pixels to the inch, so its frame is the PNG's pixels, and a shape 2 in by
-  1 in measures 2 in by 1 in. The text of a run above 12 pt is the exception.
+* **Pixels to the inch.** A window makes the bitmaps of its copy, with nothing selected or of shapes, at the density of the screen it
+  stands on: 96 times its pixels to a point, held to 48 to 768. The command line, the control channel, MCP and Copy Page as Picture keep
+  96. The PNG, the `CF_DIBV5` and the TIFF say their density, and the HTML gives the size in CSS pixels, 96 to the inch. The SVG, the PDF
+  and the EMF keep their true size.
+* **The EMF** is in twips, on a reference device of 96 pixels to the inch. So its frame is the true size, whatever the screen's density.
+  A shape 2 in by 1 in measures 2 in by 1 in. The text of a run above 12 pt is the exception.
 * It is **EMF+ Dual**: EMF+ records beside the GDI records, which a program that reads EMF+ draws instead of them.
 * Its GDI records hold:
   * text as text where a GDI font can say it (a run above 12 pt in units of a whole number of twips, and each text record's box
-    the cell of its own letters in device pixels);
+    the cell of its own letters in device pixels). A letter that is not one glyph of its own, such as one the face
+    builds from its letter and accent, is a filled outline, and the letters beside it are text;
   * a see-through fill as opaque pieces mixed over what lies under it;
   * a gradient as bands;
   * a round solid line as GDI's own shape output drawn by its LOGPEN, never a path painted for its stroke;
@@ -435,7 +532,8 @@ paste carries it. A copy read from another drawing has no picture.
 
 **Bounds.**
 
-* A bitmap is at most 16,384 pixels a side and 16,000,000 pixels, refused before it is made.
+* A bitmap is at most 16,384 pixels a side and 16,000,000 pixels, at the density it is made at, refused before it is made: a large copy
+  on a dense screen may have no bitmap. What is left out is said, and the vector pictures stay.
 * A PDF or an EMF is at most 200 inches a side. An EMF is also within what DiaCraft's own reader may spend on it, and within the EMF writer's caps:
   * 64 MiB and 1,000,000 records;
   * 4,000,000 points in its GDI records, and 4,000,000 in what a reader of its EMF+ records reads;
@@ -464,17 +562,18 @@ for.
 * **Size.** Each picture format is at most 64 MiB on Windows and 16 MiB elsewhere, counted in its own bytes. A PNG or a TIFF is not
   held to the bytes of the bitmap it is made from, which a `CF_DIBV5` holds as they are.
 * **The HTML** holds the PNG as a data URI, its size in CSS pixels, and the labels one line each (CF_HTML with its byte offsets on
-  Windows). With no bitmap, or where the PNG as base64 does not fit under the cap, it holds the labels alone. With neither there is
-  no HTML.
+  Windows, and one zero byte after the document, which no offset counts). With no bitmap, or where the PNG as base64 does not fit
+  under the cap, it holds the labels alone. With neither there is no HTML.
 * A bitmap past its pixels is not offered, and the status bar says so. A picture format that fails when it is written is left off:
   the status bar names it and the reason, and the shapes are still copied or cut.
 * The control channel's copies put no picture.
 
 ### A copy with nothing selected
 
-**A Copy with nothing selected copies the page on view**: every shape of it but its guides, in the shapes format,
-with its labels and its pictures (the page on white paper with its backgrounds). On a page with no shape to copy, Copy cannot
-run. Cut and Duplicate take only what is selected. A Copy while text of a label in the window is selected stays the label's.
+**A Copy with nothing selected copies the page on view**: every shape of it but its guides, in the shapes format.
+It carries the labels and the pictures. A picture is the box of the shapes of the page and of its backgrounds, on white. A paste
+into a drawing makes the page's own shapes only. On a page with no shape of its own to copy, even one that shows a background, Copy
+cannot run. Cut and Duplicate take only what is selected. A Copy while text of a label in the window is selected stays the label's.
 
 ### Copy Page as Picture
 
@@ -498,6 +597,9 @@ page.
   bar says the picture is not offered as a bitmap. Its SVG and EMF are offered.
 * In the browser build the item is written as the browser takes it: `image/svg+xml` where it accepts it, `image/png`,
   `text/html`.
+* In the browser, a page or a copy with words drawn in the handwriting face waits for that face before its item is written.
+  A copy made meanwhile takes its place, and a cut takes its shapes off only
+  after the wait.
 * **The SVG carries `data-diacraft-picture="page"` on its root element**, which DiaCraft's own paste passes over.
   A paste into DiaCraft takes the EMF or the PNG and makes one picture shape the page's size, and not the shapes.
 * The call changes nothing in the drawing and is no undo step. It keeps the session's own copy and bumps the copy count, so that
@@ -541,7 +643,7 @@ records alone, byte for byte.
 * **A dashed line** with butt or round caps, no offset (or a whole number of patterns) and a width of at least a pixel is its own path. Its pen holds DiaCraft's dash pattern in widths of the pen (`LineStyleCustom`, `0x1B8` flat, `0x1EE` round).
   * Under round caps each mark's entry is the mark plus a width, and each gap's the gap minus a width, because the players draw the
     round dash cap inside the entry. So DiaCraft's line pattern 2 writes 8 and 4 under both caps, and a gap not longer than the width keeps figures.
-  * Any other dashed line is its dashes, as figures of one path.
+  * Any other dashed line is its dashes, as figures of one path. A line cut to the picture is its dashes too.
 * **Text stays GDI, in GetDC sections**, as the reference application writes its own. There is no EMF+ text, and both kinds of
   program draw each label once.
 * Pictures, gradients, a non-zero fill the union cannot make, and a path past 7,277 points are GDI only, in such sections too.
@@ -624,6 +726,9 @@ pattern, its offset, and an odd pattern repeated as SVG repeats it. The dashes b
   there.
 * No pen of the EMF's own dash style is written, because some programs draw such a pen solid.
 * A fill under a dashed line is written alone, then the dashes.
+* A line of more than 20,000 marks and gaps, the most the renderer draws, is laid out only where it crosses the picture, its dashes
+  kept in step. With more than that inside the picture it is drawn solid. So a line that starts far outside the picture, or has very
+  short dashes, costs no more than the picture holds.
 * Under a round or square cap, a mark shorter than 2 twips (a dot) is written 2 twips long, and the gap after it as much shorter,
   so its ends round to two points and every program draws its cap. Under a flat cap the pattern is kept.
 * These are the GDI records. The EMF+ records beside them give most dashed lines one pen of DiaCraft's pattern instead.
@@ -704,9 +809,12 @@ these offers on the system clipboard.
   shows when the selection covers its place**. That is a field between two characters selected, and a field at the very start or
   end of the text when the selection reaches that end.
   * A range with no characters offers nothing.
+  * `text.copy` with no range is the whole text, fields with their values, also where the text is fields alone and has no
+    characters for a range to name.
   * A control character other than a line feed and a tab, and U+2029, which draw nothing, are left out.
 * **What the rich offers keep.** The font, size, colour, bold, italic and underline of each run, and each paragraph's
   alignment and reading direction, read as the renderer and the ribbon's controls read the cells.
+  * A double underline is `text-decoration:underline double` in the HTML and `\uldb` in the rich text.
   * A paragraph has the format in force where its line feed stands.
   * `HorzAlign` 0 of a right-to-left paragraph is its right, and 2 its left.
   * Bullets, indents, spacing, tab stops, strikethrough, the letter case, superscript and subscript are not kept, and the
@@ -731,8 +839,8 @@ these offers on the system clipboard.
 * **For the window**, the same core takes the page, the shape, what the text box holds and has not sent, and the range in the
   characters of the text as edited, and returns the three offers.
 
-**What the window writes.** Copy and Cut of selected characters in the open text box of a shape put one item on the
-system clipboard. That covers the keys, the browser's own copy and cut, and Home > Copy and Cut.
+**What the window writes.** Copy and Cut of selected characters in the open text box put one item on the system
+clipboard. That covers the keys, the browser's own copy and cut, and Home > Copy and Cut.
 
 * On a desktop the item is Rich Text Format, with the plain text beside it: `Rich Text Format` on Windows, `public.rtf` on macOS,
   `text/rtf` on X11 and Wayland. **On Windows the Rich Text Format ends with a NUL.** A desktop copy carries no HTML.
@@ -741,11 +849,17 @@ system clipboard. That covers the keys, the browser's own copy and cut, and Home
   them, and a selection of nothing the drawing stores writes nothing.
 * The box works as for any edit. A cut takes the characters out of the box, and the change goes to the drawing with the rest of
   the edit, as one step of Undo. A copy sends nothing.
+* **A box that has no shape until its text is sent** offers the same forms, read on a copy of the drawing in which the shape is
+  made. The drawing itself is not changed: no shape, no undo step and no `ID` used. Where that copy cannot be made, the plain text
+  alone is copied.
+* **A label of fields alone** holds no characters in the box. All of it is selected as the box opens and after Select All, until a
+  click in the text, a caret key or typing. Copy then gives the values the fields show, in every form, and Cut takes the fields out
+  of the shape's text at once, in one step of Undo, and leaves the box open. Fields that show nothing are neither copied nor cut.
 * A paste on the drawing after such a copy takes what the system clipboard holds, not shapes copied before.
 * Where the system clipboard does not take the item, or the window has none of its own, the plain text goes through the toolkit.
   Nothing says that the formatting was left out.
 * Past one of the budgets the item holds the plain text alone, and the status bar says why.
-* A text box whose shape is not made, the Font box, the ShapeSheet's cells and every other text field copy plain text alone.
+* The Font box, the ShapeSheet's cells and every other text field copy plain text alone.
 
 ## Pasting from another drawing or program
 
@@ -757,30 +871,46 @@ The copy in the shapes format (its bytes: `diacraft-format.md`, section 9) holds
 * the `Connect` rows between two of them (an end glued to a shape left behind is a plain point);
 * the masters they are instances of, and the pattern masters their formulas name by `USE()`;
 * the styles those reach, and the colour table entries and face names their cells name;
-* the page's size and scale cells, and the rows of the layers they are on;
-* their pictures, a picture shown by several shapes once.
+* the page's size and scale cells, with the type of its scale, and the rows of the layers they are on. A paste reads the scale from
+  them;
+* their pictures, a picture shown by several shapes once;
+* the documents of the embedded objects among them, each once, and the addresses of linked objects and linked pictures;
+* the values that they have in the drawing's simulation, with the names of the resources they need.
 
-Nothing else of the drawing goes: no other shape, master, style, layer or picture, no comment, theme, document setting or package
-part. No relationship or format data that names the drawing's file goes either, `.odg` style names and held values among them.
+Nothing else of the drawing goes: no other shape, master, style, layer or picture, no comment, theme or document setting, and no
+other part of the package. No relationship or format data that names the drawing's file goes either, `.odg` style names and held values among them.
 Two things of an `.odg` do go with a shape: the hyperlink round it, and the
 links, bookmarks and reference marks among its words. A
-copy that holds an embedded object only the drawing's file keeps, one past 64 MiB, and one of more than 20,000 parts, such as
-different pictures, cannot be written and stays with its session. At most 50,000 shapes.
+copy past 64 MiB, and one of more than 20,000 parts, such as different pictures, cannot be written and stays with its session. So
+does one with an object that has no picture and whose document the drawing does not hold. At most 50,000 shapes.
+
+* **Documents past 64 MiB stay behind.** Another drawing then gets the pictures of the objects, and the status bar says so.
+* **An ActiveX control goes as its picture.** Its bytes stay in the drawing.
+* **An object of an `.odg` goes as its picture.** So does one that the shape holds only as markup of the file, without the object.
+* **A web page gets no document and no address.** The copy that a web page can read holds the picture of each object. Shapes with a
+  linked picture, or with an object that has no picture, are not offered to a web page.
 
 A paste of shapes from another drawing brings what they use, in the same undo step.
 
 * **Masters** by [the match of masters](stencils.md): the drawing's own master that is the same is used. Else the master is added under a free
-  `ID`, with its styles, colours, faces and pictures. A pattern master named only by `USE()` is the drawing's master of that name
-  when it has one.
+  `ID`, with its styles, colours, faces and pictures. A pattern master named only by `USE()` is the drawing's master of that name,
+  in any letter case, when it has one. A `USE` that finds no master of the drawing adds the copy's
+  master, even beside a master of the same name or `BaseID`. A master whose `UniqueID` starts as one of the drawing's does (three
+  groups) is matched as any master is.
 * **Styles** by name and definition, **colours** by colour and **faces** by name, each added where the drawing lacks it.
-* **Layers** by name. A shape joins the drawing's layer of that name, made with its settings when there is none. A locked layer
-  takes no member.
+* **Layers**. A shape joins the drawing's layer that stands for its own, made with its settings when
+  there is none. A locked layer takes no member.
+* **Embedded objects.** A document the drawing holds already with the same picture is used. Another is added under a name no part
+  has, with the picture that stands for it. The answer's `notes` and the status bar say once for a paste that the whole document
+  came along, and not only its picture. A linked object and a linked picture keep their address. A drawing in any format takes
+  them: a `.vsdx`, an `.odg` and a `.diacraft` hold the document.
 * **Pictures.** One the drawing holds already is used. Another is added under a part name no picture has, within
   A picture past the pixel cap refuses the paste.
 * A formula that names a shape not copied, by `ID` or by name, or names `Pages[..]`, `Masters[..]` or `Styles!`, is the
   constant of its cached value.
   * A copied shape with no name of its own, read by its master (`Boxy.1!Width`), is a shape copied. The formula reads its copy, as
     in the same drawing.
+* **Simulation values** by scenario name and resource name.
 * Themes are not copied: themed cells read the page's theme.
 * A refused paste changes nothing.
 
@@ -796,6 +926,8 @@ A paste of shapes from another drawing brings what they use, in the same undo st
 * Shapes that cannot be read (damaged, cut short, larger than the format allows, or of a later version) are refused in words, and
   neither the drawing nor the session's copy changes.
 
+Between two drawings open in one window a copy goes in the shapes format too, and the newest copy is the one pasted.
+
 ### Another program's data
 
 **What another program's data becomes.**
@@ -805,8 +937,8 @@ A paste of shapes from another drawing brings what they use, in the same undo st
 | SVG | Editable shapes |
 | A diagram's XML, as text or in HTML | Editable shapes |
 | A scene's JSON, as text or in HTML | Editable shapes |
-| A Mermaid flowchart, as text or in HTML | Editable shapes |
-| EMF, WMF, PNG, JPEG, BMP and GIF | A picture of the bytes as they are, judged by the bytes as Insert, Pictures judges them. A GIF is kept and shown as a placeholder, and the paste says so |
+| A Mermaid flowchart, sequence diagram or class diagram, as text or in HTML | Editable shapes |
+| EMF, WMF, PNG, JPEG, BMP and GIF | A picture of the bytes as they are, judged by the bytes as Insert, Pictures judges them. A GIF keeps its bytes, and its first frame is drawn |
 | A device-independent bitmap, and a TIFF | A picture of a PNG made from their pixels |
 | HTML | The first picture inside it, else its text |
 | RTF and plain text | A text box of the text |
@@ -838,14 +970,15 @@ is not changed, and is not taken for what the system clipboard holds.
 | SVG, HTML and RTF | 16 MiB. HTML whose text is taken: 4 MiB, but HTML whose text is a diagram's XML or a scene's JSON: 16 MiB |
 | Plain text | 800,008 bytes and 100,000 characters. Text that is a diagram's XML: 16 MiB. Text that is a scene's JSON: 64 MiB |
 | Pictures | 64 MiB and 64 megapixels; a bitmap 40 megapixels and 16,384 a side |
-| A list of files | 1 MiB and 64 files, with 128 MiB of pictures between them |
+| A list of files | 1 MiB and 64 files, with 128 MiB of pictures between them, a compressed one counted unpacked |
 
 **Text** is decoded by its byte order mark (UTF-16), or as UTF-8. CR LF and CR become LF. The NUL that ends a
 Windows text, and other characters a label cannot hold, are left out.
 
 **Windows' HTML Format** is read by its header's byte offsets, each checked against the bytes there are, and in
 order. The fragment must be UTF-8. The first `img` whose address is a `data:` address of a picture in base64 is the paste. Else
-it is the text as it reads, by the bounded reader of draw.io's labels; a `script`, a `style` and the head are left out.
+it is the text as it reads, by the bounded reader of draw.io's labels, which reads every character name of HTML; a `script`,
+a `style` and the head are left out.
 
 **Rich text** gives its characters and its line and cell breaks: `\par`, `\line`, `\tab`, `\uN` with its fallback,
 `\'hh` in Windows-1252, the quotes, dashes and bullet. It gives no formatting.
@@ -858,11 +991,11 @@ it is the text as it reads, by the bounded reader of draw.io's labels; a `script
 **Files** of this computer only: a `file:` address with no host or `localhost`, and a `DROPFILES` path from a
 drive or the root. Network paths and other schemes are counted, and never resolved.
 
-* Pictures, SVG and SVGZ files among them, are read within the budgets of Insert, Pictures. An SVG, GIF or TIFF that is not drawn
+* Pictures, SVG and SVGZ files among them, are read within the budgets of Insert, Pictures. An SVG or TIFF that is not drawn
   is said.
 * Other files are counted.
 * A drawing (by its extension, every type File, Open takes) is named. When no picture is there, the window asks whether to open
-  the first drawing, and Open goes after the question about unsaved changes.
+  the first drawing. Open puts it in a tab of its own, and the drawings that are open stay open.
 
 **Bitmaps and TIFF** are decoded to straight RGBA and kept as PNG.
 
@@ -870,8 +1003,9 @@ drive or the root. Network paths and other schemes are counted, and never resolv
   everywhere.
 * Masks repeated after a later header are passed when the bytes there are those masks. A version 5 header's colour profile that
   stands between the header (or its colour table) and the rows is passed, the rows then following it.
-* A TIFF of 8 or 16 bits, grey or RGB, with or without alpha (premultiplied alpha divided out), is decoded. Another form is kept as
-  it is and drawn as a placeholder.
+* A TIFF is decoded by the reader the page draws with, its first page alone. It takes grey of 1, 2, 4, 8 or 16 bits and RGB of 8 or
+  16, uncompressed or compressed with LZW, PackBits or Deflate. Alpha may stand beside 8 or 16 bits, and premultiplied alpha is
+  divided out. Another form is kept as it is and drawn as a placeholder.
 
 **Place.** At the place asked, the middle of what is pasted goes there. With none, it goes to the middle of the
 page. A further paste of the same content with no place goes a step right and down of where the paste before
@@ -892,7 +1026,7 @@ put it.
 6. BMP;
 7. TIFF;
 8. JPEG;
-9. GIF (`image/gif` on Linux and Windows; below every picture that is drawn, because a GIF is a placeholder);
+9. GIF (`image/gif` on Linux and Windows; below the other pictures, because a GIF holds at most 256 colours);
 10. HTML;
 11. rich text;
 12. plain text;
@@ -932,6 +1066,11 @@ SVG *file* is a picture.
   That is broken XML, a value that does not read, or a budget passed: 16 MiB, 400,000 XML items, 64 levels, 20,000 elements,
   10,000 shapes, 100,000 path segments and characters of text.
 * What it draws differently is said.
+* **A linear gradient keeps its colours where the SVG has them**, as far as a shape's own gradient reaches: from side to side, and
+  not into the corners of a slanted one. Where a slanted gradient still changes colour there, as one from corner to
+  corner does, its colours move closer together until the first and the last fit, and that is said. A level or upright one that
+  is longer than the shape is cut at its sides. At a hard change of colour on the edge of a shape, the shape has the colour of
+  its own side.
 * **An SVG whose root element carries `data-diacraft-picture="page"`** (the SVG of Copy Page as Picture) **is passed
   over** the same way. It is looked for in the root's start tag, within the first 4 KiB. The EMF, PNG or other picture beside it
   is pasted, and the words say it is a picture of a page.
@@ -966,9 +1105,8 @@ root, a library of shapes, an SVG and prose that names the root are the text the
 
 * The model is read by the draw.io reader and finished as an opened file is (worked out, the
   connectors with no waypoint routed).
-* Its `pageScale` measures the words and lines only when the model has DiaCraft's mark `diacraftScaled="1"`, as Copy as
-  draw.io Diagram writes it. A copy from draw.io has no mark, so its sizes paste as on a page with
-  no scale.
+* Its `pageScale` is a drawing scale only when the model has DiaCraft's mark `diacraftScaled="1"`, as Copy as draw.io Diagram
+  writes it. A copy from draw.io has no mark, so it pastes as from a page with no scale.
 * It is taken as a copy of its **first page** in the shapes format, so that it pastes as another drawing's shapes do. It gets fresh ids, and labels, sizes, groups, links and glue as the reader makes them. It goes at the place asked or the middle of the page, in one undo step.
 * The reader's notes are the paste's (`notes`), and a file of several pages names how many were left out.
 * **On Windows** a copy in draw.io's desktop app (observed in version 32.7 on Windows 11) offers its formats in this order. First
@@ -997,6 +1135,13 @@ all is the text it is. A model with no shapes is nothing to paste, and that is s
 * A model of at most a quarter of an opened file's memory (256 MiB), and of what a brief read may take.
 * The finish after the library swap runs in that same room, as an open's finish runs in its own. A paste whose finish does not fit
   is refused in the words an open gives, and adds nothing.
+* **In the browser**, a diagram with a library shape whose stencil file is not here waits for it. The file is asked for and nothing
+  is made. The window keeps the bytes of the one format and the place of the paste, behind a card ("Loading 1 stencil for the
+  pasted diagram…") with Cancel. It pastes once, where it was asked, when every file is ready or failed. A shape whose stencil
+  could not be had stays a rectangle, as in an open. A newer paste, another drawing or Cancel ends the wait. The desktop, the
+  command line and MCP read the files inside the paste and never wait.
+* In the first moments of a visit a diagram, and shapes copied from another drawing, wait in the same way for the list of the
+  stencils' shapes. If it cannot be had, nothing is pasted and the status bar says why.
 
 ## Copy as draw.io Diagram
 
@@ -1006,8 +1151,8 @@ y down from the page's top edge.
 
 * **A copy of a page with a drawing scale** keeps the proportion of the words, lines and line ends to the shapes: each is written
   times the scale, as a save writes it. The model then has the scale and DiaCraft's mark
-  (`pageScale` and `diacraftScaled="1"`), and a paste in DiaCraft gives the sizes back. The copy of a page with no scale, or
-  with the print scale of an opened draw.io file, has neither, and no size of it is multiplied.
+  (`pageScale` and `diacraftScaled="1"`), and a paste in DiaCraft gives the sizes back. The copy of a page with no drawing
+  scale, as an opened draw.io page is, has neither, and no size of it is multiplied.
 * **A shape** is a vertex of its unturned box, with `rotation` (the negative of its turn on the page, its groups' with its own)
   and its flips on the page.
 * **Its outline.** Its shown `Geometry` sections name its outline:
@@ -1033,8 +1178,9 @@ y down from the page's top edge.
   is written or counted as any other is.
 * `whiteSpace=wrap`, and the label, its text keys and its shape data, tooltip and link, a `UserObject` holding them. A copy carries
   its runs, data and tooltip as the file does. It differs only in page links, which a copy, naming no page, does not write.
-* The copy's notes say how many links it did not write (a page link, a second link and a `file` link among them), and how many
-  connectors were written with a straight or shortened route.
+* The copy's notes say how many links it did not write, a page link, a second link and a `file` link among them. They count the
+  connectors written with a straight or shortened route. They also count the one-dimensional groups with
+  a glued end that were written as lines, without their members.
 * **A picture** (PNG, JPEG, GIF, BMP, WebP, SVG), the shape's own or the one it takes from its master, is `shape=image`, with its bytes as a short data address in the style (Base64,
   SVG percent-encoded), stretched to the box. A picture of another kind, or one too large, is a rectangle, counted.
 * **A group** is a vertex `group` (or of its own outline) holding its members, measured from its top left. One that draws its
@@ -1048,7 +1194,8 @@ y down from the page's top edge.
   * Its glue to shapes of the copy is `source` and `target`, and glue to a connection point `exitX`/`exitY` (`entryX`/`entryY`)
     with no perimeter.
   * A route DiaCraft keeps at right angles is `orthogonalEdgeStyle`, by its `ShapeRouteStyle`, unless
-    a leg of it is slanted. A curved one is `curved=1`, else `none`. `rounded` is written too.
+    a leg of it is slanted. A curved one is `curved=1`, with `orthogonalEdgeStyle` where it follows its shapes in draw.io. Every
+    other route is `none`. `rounded` is written too.
   * Its arrows are the reader's arrow table backwards, with `startSize`/`endSize`.
 * Any other one-dimensional shape is a vertex of its path's box, with the path as a stencil. Its label reads as it does on the
   page, and a level one is spaced in the cell to lie where DiaCraft has it.
@@ -1124,7 +1271,7 @@ given, with no dialog, and what it ends with is said in the status bar.
 
 **A copy names the file of the drawing it came from.** `edit.copy` and `edit.cut` of a drawing that has a file
 record its absolute path, as the session holds it for Save; making it absolute reads no file and follows no link. The session's
-copy writes it into the shapes format's meta block (version 2; `diacraft-format.md` 9.3).
+copy writes it into the shapes format's meta block (version 4; `diacraft-format.md` 9.3).
 
 * A drawing never saved records none, and nor does the browser build, which has no file paths.
 * **The path goes only under DiaCraft's own format names** (`DiaCraft Shapes`, `app.diacraft.shapes`,
@@ -1133,7 +1280,7 @@ copy writes it into the shapes format's meta block (version 2; `diacraft-format.
 * A path of more than 4,096 characters, or with a NUL, is not recorded.
 * A reader checks the path's length against the bytes of the meta block. It refuses, in words, a length past them, bytes that are
   not UTF-8, a NUL and more than 4,096 characters. It never opens or resolves the path.
-* **Version 2 alone is read.** A lower version is refused as one DiaCraft does not know, and a version past 2 in words that a later
+* **Version 4 alone is read.** A lower version is refused as one DiaCraft does not know, and a version past 4 in words that a later
   DiaCraft copied the shapes.
 * A copy read from another window keeps the path it names.
 
@@ -1170,7 +1317,8 @@ copy writes it into the shapes format's meta block (version 2; `diacraft-format.
 ### The name of a master's instance
 
 **The first instance of a master on a page is named by the master's name alone** ("Rectangle", "Class", "Member"),
-and a later one `<name>.<ID>` ("Rectangle.2").
+and a later one `<name>.<ID>` ("Rectangle.2"). A built-in master that took a number because another master held its name
+(`Rectangle.1`) names its instances by its own name ("Rectangle").
 
 * The rule is per page. A shape holds the name only when its `Name` is exactly that name, at any depth of the page, letter case
   counted.
@@ -1226,11 +1374,48 @@ The file's bytes are judged, never its name.
 
 * PNG, JPEG, GIF, BMP and TIFF are bitmaps (`ForeignType` `Bitmap`).
 * EMF and WMF are metafiles (`EnhMetaFile`). A WMF is typed `image/x-emf`, as the sample drawings hold theirs.
+* **A compressed metafile (`.emz` or `.wmz`) is its metafile.** A gzip stream whose start inflates to an EMF or a WMF is inflated,
+  never past **64 MiB**, the cap of a plain picture, so what Export writes is taken back. The drawing holds the
+  plain bytes. The answer says `format` `emf` or `wmf` and `compressed: true`. A stream that is damaged, cut short or larger is
+  refused in words. A gzip stream of anything else but an SVG is refused.
 * **An SVG, and an SVGZ that holds one, is a picture too**.
-* **A GIF or a TIFF is held and drawn as a placeholder**, because the renderer decodes neither. The answer's `note` says so, and the
-  window puts it in the status bar.
+* **A GIF is drawn with its first frame, and a TIFF with its first page.** A GIF's frame lies on a clear canvas of the size of the
+  file's screen, and its transparent colour is clear.
+* **A TIFF of a form that DiaCraft does not draw** is held and drawn as a placeholder. The answer's `note` says so, and the window
+  puts it in the status bar. Such a form has colours from a palette, CMYK, YCbCr or CIE Lab colours, colours in separate planes, fax
+  or JPEG compression, or samples that are not whole numbers.
 * Any other bytes are refused in words.
-* The bytes are copied as they are, and **never decoded by the engine**; an SVGZ's are inflated.
+* The bytes are copied as they are. The engine decodes a TIFF's only to say whether it is drawn; an SVGZ's, an EMZ's and a WMZ's are inflated.
+
+### What a metafile picture leaves out
+
+An EMF, EMF+ or WMF picture is drawn without these:
+
+* hatch, texture and pattern brushes;
+* some EMF+ and WMF records, a WMF's `META_TEXTOUT` and `META_PATBLT` among them;
+* a WMF's bitmaps whose colors come from a palette, or from a device in other than 1, 24 or 32 bits;
+* a WMF's text in the Johab character set (code page 1361), or in a character set that names no code page;
+* TIFF pictures inside it of a form that DiaCraft does not draw.
+
+A linear gradient is drawn without its vertical blend factors.
+
+A path gradient is drawn by its boundary: the colours run from the middle to the colour of each point, and focus scales are kept.
+Three uses do not follow the boundary:
+
+* a line drawn with the gradient has its first colour;
+* Convert to Group makes a radial gradient;
+* an EMF copy holds a picture for each fill, so a metafile whose shadings would pass 2 million pixels has radial gradients there.
+
+A boundary of more than 256 points is drawn with 256 of them, and the picture says so.
+
+A StarView metafile (`.svm`, the picture of an object in an `.odg`) is drawn without these:
+
+* wallpapers, a text laid out in a rectangle, the lines of a text's decoration and a mask painted in one colour;
+* what is painted with exclusive or (raster operations 1 and 4);
+* everything, for its old form (`SVGDI`), which shows as a placeholder.
+
+A gradient whose colours are both see-through, over shapes that lie on each other, can show the lower shape through the upper one, and
+the picture says so.
 
 ### SVG pictures
 
@@ -1330,16 +1515,20 @@ The readers' budgets:
 The same bytes are one picture, held once however many shapes show them. A picture has no connection points. **It costs one walk
 of the pages** to sum what the drawing holds, at most 2,000,000 shapes.
 
-### SVG and WebP pictures
+### SVG and WebP pictures, and TIFF ones in `.odg`
 
-A picture can be an SVG or a WebP: a draw.io drawing's, or a file's. The renderer draws neither of them from its own bytes.
+A picture can be an SVG or a WebP: a draw.io drawing's, or a file's. The renderer draws neither of them from its own bytes. It
+draws a TIFF's first page itself, so a TIFF needs a PNG beside it only in an `.odg` file.
 
 **The PNG that stands for one.** For each SVG or WebP picture the drawing holds a PNG beside the model. The
-window, the exports and the writers of `.odg` and VSDX files use it.
+window, the exports and the writers of `.odg` and VSDX files use it. A TIFF has such a PNG only when an `.odg` file gave it one,
+or while a save writes an `.odg`.
 
-* It is a cache, and never content. Two drawings are equal whatever it holds, a `.diacraft` file does not store it, and the
-  drawing's memory room counts its bytes (at most 65,536 PNGs, of 512 MiB together).
-* A WebP's PNG holds its decoded pixels at their own size, at most 64 megapixels.
+* It is a cache, and never content. Two drawings are equal whatever it holds, and the drawing's memory room counts its bytes
+  (at most 65,536 PNGs, of 512 MiB together).
+* A `.diacraft` file stores a PNG that a file held. It does not store one that DiaCraft drew.
+* A WebP's PNG holds its decoded pixels at their own size, at most 64 megapixels. A TIFF's holds the pixels of its first page at
+  their own size, read as the page draws them.
 * An SVG's PNG is the SVG as DiaCraft's SVG reader takes it, within that reader's budgets. It is drawn at its frame's size on
   paper, 150 pixels to the inch, the longer side at most 4,096 pixels and each side at least 1, on a transparent ground. A drawing
   of nothing is a transparent PNG.
@@ -1347,39 +1536,43 @@ window, the exports and the writers of `.odg` and VSDX files use it.
 
 **When it is drawn.**
 
-* An open and a paste draw at most 128 pictures, 16 megapixels and 8 MiB of originals, at most a second for each picture and two
-  seconds in all. A picture past that shows the renderer's placeholder in the window. `diacraft-cli export` draws within the
-  bounds of a save.
+* An open, a paste and a copy of masters from a stencil draw at most 128 pictures, 16 megapixels and 8 MiB of originals, at most a
+  second for each picture and two seconds in all. A picture past that shows the renderer's placeholder in the window.
+  `diacraft-cli export` draws within the bounds of a save.
 * A save of an `.odg` or a VSDX file draws again every PNG that DiaCraft made, at the size the frame has then (the largest frame of
-  the pictures that share one). It does so within 1,024 pictures, 64 megapixels, 256 MiB, ten seconds for each and a minute in
+  the pictures that share one). A save of an `.odg` draws the PNG of a TIFF too. A save does so within 1,024 pictures, 64 megapixels, 256 MiB, ten seconds for each and a minute in
   all.
 * A PNG that a file held is written again as it is.
-* A picture a save cannot draw (one its time cut short among them) gets a placeholder. The answer's `warnings` say so once for each picture. They name the first shape that shows it, and how many more do. For an `.odg` file the words are "the picture of {shape} could not be drawn for an .odg file: a placeholder stands beside its SVG". For a VSDX file they are "the picture of {shape} could not be drawn for a VSDX file: its SVG rides as DiaCraft's own data". They say WebP where it is one.
+* A picture a save cannot draw (one its time cut short among them) gets a placeholder. The answer's `warnings` say so once for each picture. They name the first shape that shows it, and how many more do. For an `.odg` file the words are "the picture of {shape} could not be drawn for an .odg file: a placeholder stands beside its SVG". For a VSDX file they are "the picture of {shape} could not be drawn for a VSDX file: its SVG rides as DiaCraft's own data". They say WebP where it is one, and TIFF for an `.odg` file.
 * Nothing is refused for it.
 
 **`.odg` and `.otg`.** The frame holds two images: the original first (`Pictures/image`*n*`.svg` as
-`image/svg+xml`, or `.webp` as `image/webp`, its bytes unchanged), and the PNG second, so that a program that draws neither format
-draws the PNG.
+`image/svg+xml`, `.webp` as `image/webp` or `.tif` as `image/tiff`, its bytes unchanged), and the PNG second, so that a program that
+does not draw the original's format draws the PNG.
 
 * A flat drawing holds both inline.
-* On open, a frame's picture is its first image of a format DiaCraft holds, judged by its bytes, SVG and WebP among them. A PNG
-  right after an SVG or a WebP is its PNG, and a save with no edit writes the entries as they were.
+* On open, a frame's picture is its first image of a format DiaCraft holds, judged by its bytes, SVG, WebP and TIFF among them. A
+  PNG right after one of these three is its PNG, and a save with no edit writes the entries as they were.
 * A frame of another program that holds the PNG first reads as the PNG, with the SVG kept behind it.
 
 **The six VSDX types.** The shape's picture part is the PNG (`ForeignType` `Bitmap`, `CompressionType` `PNG`), so
 every program that reads the file shows the picture.
 
+* A TIFF is none of this: the shape's picture part is the TIFF itself, and no PNG stands for it.
 * The original rides as a part of DiaCraft's own, `/diacraft/blob<n>.svg` or `.webp`, with an item of DiaCraft's solution part
   that names the page or master, the shape and the PNG part.
 * DiaCraft reads the picture back as the original.
 * A file that lost DiaCraft's part, or that another program changed, reads as the PNG.
+* **Another program's SVG or WebP part** that an `image` relationship leads to is the shape's picture, on a page and on a master,
+  declared by an `Override` or by the `Default` of its extension. It shows through its PNG. A save into that
+  file leaves the part and its relationship as they are. A save from the model writes the PNG, with the original as above.
 
 ### Pictures on a master
 
 **A save as VSDX keeps a picture on a master.** A master part that the save makes has a row to a part for
 each picture its shapes show, and each shape's `ForeignData` names its row.
 
-* This holds for every master of a drawing that came from no VSDX file: a drawing made here, an `.odg`, a `.drawio` or a `.diacraft` drawing. It holds for a stencil written from one too, and for a master added to a drawing opened from a VSDX file, as a paste adds one.
+* This holds for every master of a drawing that came from no VSDX file: a drawing made here, an `.odg`, a `.drawio` or a `.diacraft` drawing. It holds for a stencil written from one too, and for a master added to a drawing opened from a VSDX file, as a paste or a drop from a stencil adds one.
 * A picture that several shapes show is one part.
 * An SVG or WebP picture follows.
 * The instances show their master's picture.
@@ -1402,11 +1595,14 @@ each picture its shapes show, and each shape's `ForeignData` names its row.
   `Pages[<NameU of the page>]!ThePage!PAGENAME()`, with `&"/<shape>"` after it for a shape, and the text as its value. So a rename
   of the page changes the text `hyperlink.list` answers, in the drawing and in a saved file.
   * A draw.io file's link to a page opens as the same reference.
-  * A page name the brackets cannot hold as it is goes in single quotes, a quote inside it doubled.
+  * The page's name stands without quotes, and in quotes only where the brackets cannot hold it as it is.
   * The cell stays text for a link with an address (the sub-address is then a fragment), for text that names no page of the
     drawing, and for text with a blank at its ends.
   * A row a call does not change keeps its cell, formula or text. A row that gains or loses its address has its sub-address
     written again.
+  * A formula of a person's own stays through that, and through a rename or a change of a shape: it follows by itself what it
+    names. Only a cell with no formula, a text constant or the reference above is written anew. `GUARD` round one of these still
+    refuses the write.
   * A page taken away, or a copy of the shape in a drawing with no such page, makes the formula an error. The saved text stands,
     and the link is listed as `missing`.
   * The `.odg` format and the export to a web page take the text.
@@ -1491,6 +1687,15 @@ because a drawing from anywhere must not start a program.
   holds at most **1,024**.
 * **Categories.** The categories are the dialog's: Custom Formula, Date/Time, Document Info, Geometry, Object Info, Page Info,
   Shape Data and User-defined Cells. Each field is the function the document-info functions map it to.
+* **Page Info lists the page's rows** after its own fields, by their labels: the rows of the page's own Shape Data
+  ([the rows of a page](data.md#the-rows-of-a-page)). On a BPMN page Description, Version and Author are listed always. A field
+  of one has the id `prop.<row>` and the formula `ThePage!Prop.<row>`, and inserting one of the three on a page that lacks them
+  makes all three, empty, in the same step. A field on a background page reads the background page's own rows.
+* **A custom formula names a cell of another page and a shape of its own page as the ShapeSheet window keeps them**:
+  `Pages[Plan]!ThePage!PageWidth` and `Sheet.5!Width` (and the
+  rules after it). The page is found by the name of its tab first, and the answer's `formula` shows that name.
+* **User-defined Cells** lists the shape's `User` rows but those DiaCraft keeps for itself, whose names begin with `DiaCraft`; rows of
+  other names stay, another program's among them. A field on a row not listed keeps working, and `text.insert_field` takes its name.
 * **Format.** A field is made with its kind's default format, which the Data Format list changes, **and never with none**:
   * a text `@`;
   * a number, a duration or a currency `esc(0)`;
@@ -1501,7 +1706,8 @@ because a drawing from anywhere must not start a program.
   An empty picture gives empty text, so a text field with an empty `Format` shows nothing. A blank `format` is none given, and a
   list's items in a row's `Format` are no picture.
 * A field **shows its value through its format**, which the file stores too.
-* **The `Format` of a field row, like every cell that holds a text, says `STR`.**
+* **The `Format` of a field row, like every cell that holds a text, says `STR`.** The `Label`, `Prompt`, `Format` and
+  `SortKey` of a Shape Data row are the exception: they say no unit.
 
 ### Field rows in a VSDX save
 
@@ -1539,22 +1745,26 @@ when the drawing is saved to a VSDX type.** The row's own cells are never change
 
 ### The clock
 
-**The clock is the session's, and in UTC**; the build reads no time zone.
+**The clock is the session's, and fields show the computer's time zone.** A field that shows a time takes the offset of the moment shown, so summer time is right.
+Files keep UTC. Where the zone cannot be read, UTC is shown.
+
+* The browser version carries no zone database. It shows every time with one offset, the one the browser gives for the present moment.
+* A field keeps the text it was last worked out as. A file opened in another zone shows its saved text until its fields are updated.
 
 * A drawing made in the session holds the time it is made as its creation date.
 * A drawing never saved shows that time for its last save and its last edit.
 * A print date not set shows nothing.
-* Our rule. **A cell that tells the time holds the time of the save in a VSDX file**, in UTC, with the unit
-  `DATE`. The reference application shows a stored 0 as 30 December 1899 on a page that it does not open first.
+* Our rule. **A cell that tells the time holds the time of the save in a VSDX file**, in the session's zone, with the
+  unit `DATE`. The reference application shows a stored 0 as 30 December 1899 on a page that it does not open first.
   * The cells are those that call `NOW`, `DOCCREATION`, `DOCLASTEDIT`, `DOCLASTSAVE` or `DOCLASTPRINT` and hold no value, or a 0
-    with no unit. A field of a built-in master is one, and so is a cell that a person types, for an edit works its cells out with
-    no clock. Such a cell holds what its whole formula reads (`YEAR(NOW())` the year).
+    with no unit. Such are a field of a built-in master, and a cell that a person types, which an edit works out with no clock.
+    They hold what their whole formula reads (`YEAR(NOW())` the year).
   * It is the file's and not the drawing's. A cell that the file holds already with that formula keeps the value it has there.
   * The print date of a drawing that was never printed has no value to hold, and is written as it is.
 
 ### When a field updates
 
-A field **updates by itself** when an edit moves or sizes its shape, and when a page is added, renamed, deleted, copied or moved. It also updates when a commit of another page reaches it: it reads a cell of another page through `Pages[..]`.
+A field **updates by itself** when a command makes its shape, when an edit moves or sizes its shape, and when a page is added, renamed, deleted, copied or moved. It also updates when a commit of another page reaches it: it reads a cell of another page through `Pages[..]`.
 
 It also updates when an edit changes what it reads without writing a cell of its shape, in the edit's own undo
 step.
@@ -1573,16 +1783,32 @@ step.
   among them) shows the page that uses the background. So no refresh works it out to the background page's own answer: it keeps
   the text the file saved.
 
+**A shape that a command makes shows the values of its fields at once**, in the command's own undo step, with the session's clock, time zone and file.
+
+* This holds for every command that makes shapes: a drop, a paste, a duplicate, a drag with Ctrl held, Duplicate Page and Change Shape.
+* It holds for a drop of a group or of several shapes, on a connector or into a container. It holds for an import, a builder and shapes brought from another drawing.
+* The fields of a copy are worked out too. A page number, an `ID` and a name are those of the place where the copy lands.
+* **A field that tells the time keeps the text it has.** Such a field calls `NOW`, `DOCCREATION`, `DOCLASTEDIT`, `DOCLASTSAVE` or `DOCLASTPRINT`, as a date that a person inserts does.
+* So a copy shows the date of the shape it was copied from. A field with no text of its own is worked out, as the date of a built-in master is.
+* A text that is the master's is not the shape's own.
+* A field with no value (an error, an empty name) stays empty.
+* The fields of the shapes the command did not make keep their text, and so does a file that is opened.
+* At most 100,000 shapes and 10,000 fields of a page are worked out, within the steps one recalculation may take. Past that the texts stay for `text.update_fields`.
+
 ### A master's fields on an instance
 
 **A shape that holds no `Text` of its own shows its master's, and each field of that text shows the shape's own
-`Field` row of the same `IX`.** That is the row's `Value` as saved (the shape's own cell merged over the master's), through its
-`Format`. A `Type` 5 row whose value is a plain number with no unit shows as the date that serial names.
+`Field` row of the same `IX`.** That is the row's `Value` (the shape's own cell merged over the master's) through its `Format`. A
+`Type` 5 row whose value is a plain number with no unit shows as the date that serial names. The `Value` is the one saved, except
+where it follows a call that answers for the shape (`DOCLASTSAVE`, `CONTAINERSHEETREF`): that value is worked out on the shape.
+**Every reader shows the same text.**
 
 * The characters the master's `fld` holds are the master's own form: the master's row through its format. They are shown only
   where the shape holds no cell of the row, where its value has no text (an error, a colour, a point), and past the first
   **1,024** distinct fields of one text.
-* One reader gives this text to the window and the PNG, SVG and PDF exports, the text box, Find and Replace, and copy as text. It gives it to `TEXTWIDTH` and `TEXTHEIGHT`, a shape operation's copy of the text, and an `.odg` save of a shape added in the session.
+* One reader gives this text to the window and the PNG, SVG and PDF exports, the text box, Find and Replace, copy as text and the
+  reports. It gives it to `TEXTWIDTH` and `TEXTHEIGHT`, a shape operation's copy of the text, Convert to Group of an instance and an
+  `.odg` save.
 * **`text.update_fields` and an edit's own refresh count those fields among the ones they examine.** Each is worked out on the
   shape. Where it then shows other characters its value is kept in the shape's own row (`F` `Inh` where the shape holds no
   formula of it, as the reference application saves it), and **no `Text` is written into the shape**. So a VSDX save writes the
@@ -1604,8 +1830,30 @@ A refresh **counts every field before it works any out**.
 
 ## Symbols
 
-**SYMBOL.** The Symbol dialog has six sets (Common, Currency, Arrows, Math, Greek, Shapes) of characters the bundled faces draw, and
-the ribbon's menu fifteen of the most used. `text.insert` puts the characters in; there is no symbol command of its own.
+**SYMBOL.** The Symbol dialog shows every character of a font, and the ribbon's menu fifteen of the most used. `text.insert` puts
+the characters in; there is no symbol command of its own.
+
+* **The font and the subset.** The dialog opens on the face of the text where the symbol goes; its list of fonts is the Font box's,
+  narrowed by name. The list of subsets holds six sets (Common, Currency, Arrows, Math, Greek, Shapes) and then the Unicode blocks
+  the face has a character in. A block holds what the regular face draws, in code order, without controls, spaces, blank marks and
+  glyphs of colour alone. A set is shown whole, and a character the face lacks is drawn by another face, as the page draws it. The
+  dialog opens on Common; a change of font keeps the subset when the face chosen has it, else it goes to Common.
+* **The code.** The box Character code holds the chosen character's code. A code typed in hexadecimal, with or without `U+`, is
+  taken on Enter or when the box is left: its character is chosen in its block. A code that is no number, is past U+10FFFF, is half
+  of a surrogate pair, is not in the font or has nothing to show leaves the grid as it is and says why.
+* **The face on Insert.** `text.insert` gets `font` when the face draws the character and the text would not use that face by itself
+  (a face other than the text's, or a character of an East Asian or complex script). A character the face lacks gets no `font`.
+
+* **A range replaced.** `text.insert {id, text, at, to}` puts `text` in place of the characters from `at` up to `to`, as
+  `shape.set_text` does: fields and markers stay, and the characters put in join the run of the first one replaced.
+  `to` is given with `at` only, and is not before it. A locked text refuses the replacement, as `shape.set_text` does.
+* **The face of what is put in.** `font` names the face of the characters put in, checked as checks a name.
+  Each one takes it in the cell it reads: a letter of an East Asian script in `AsianFont`, one of a complex script in
+  `ComplexScriptFont`, every other in `Font`. The text around them keeps its own faces, and characters whose cell gives the face
+  already get no cell. The face joins the drawing's font table.
+  - The characters and the face are one undo step, **Insert text**.
+  - A shape with `LockFormat` takes no `font`.
+  - One call formats at most 256 stretches of one script.
 
 ## The Insert tab in the window
 
@@ -1617,6 +1865,8 @@ the ribbon's menu fifteen of the most used. `text.insert` puts the characters in
   * **Browse...** beside the Sub-address opens the **Hyperlink** dialog: Page (the drawing's pages), Shape (text) and Zoom
     (Default Zoom, Page, Width, 50%, 75%, 100%, 150%, 200% and 400%). It opens on the page the Sub-address names, else the first.
     Its OK writes `<page>` or `<page>/<shape>` into the Sub-address of the draft, and the zoom into the row's `ExtraInfo`.
+    It opens only for an empty Address, a zoom (an Address that starts with `?`) or the path of this drawing's own file. Else the
+    dialog says that only places in a drawing can be browsed, or in this drawing for another `.vsdx`, `.vsd`, `.vdx` or `.diacraft`.
   * **Browse...** beside the Address opens a menu of **Internet Address...** and **Local File...**. Local File... is the desktop's
     file picker, titled Link to File, on a thread of its own, every file shown. Open writes the full path into the chosen row's
     Address and **opens nothing**, and a click never follows a link to a file. The browser version gives no path,
@@ -1647,8 +1897,8 @@ the ribbon's menu fifteen of the most used. `text.insert` puts the characters in
 * **Field** (`window.field`) opens the Field dialog: a Category list, a Field Name list, a Data Format list with a **sample** of
   what the field will show, and a custom formula for the Custom category. OK sends one `text.insert_field`, at the caret of an
   open text box or at the end of the one shape selected.
-* **Symbol** (`window.symbols`, `window.symbol {text}`) puts characters at the caret or over the selection of an open text box, or
-  at the end of the text of the shape selected.
+* **Symbol** (`window.symbols {font?, subset?, code?, insert?, close?}`, `window.symbol {text, font?}`) puts characters at the caret or over the selection of an open text
+  box, or at the end of the text of the shape selected. Both send `text.insert`, so the undo step is **Insert text** either way.
 
 ## Pictures, links and fields in files
 
@@ -1660,7 +1910,10 @@ the ribbon's menu fifteen of the most used. `text.insert` puts the characters in
 * **A picture added to a page of a VSDX file is written when the drawing is saved over that file**, as a picture of a page added
   in the session is. That is a row of the page part to a part that holds it: one of the file's that holds the picture, else one
   made from the drawing's bytes.
-* An embedded object added to such a page is refused in words: save the drawing as a `.diacraft` drawing or as another `.vsdx`.
+* **An embedded object that a paste or a move brought to such a page** is written as a row of the page part to the part that holds
+  its document. An object whose document the drawing does not hold is refused in words: save the drawing as a `.diacraft` drawing or
+  as another `.vsdx`. An object of an `.odg` drawing that an undo brings back after a Save As is no added one: the next save writes it
+  again.
 * **A field of the file whose characters a refresh changed keeps its element** in a save over the `.odg`. The splice writes the
   element again, its start and end tags as the file had them, around the changed characters.
 * A field the model holds only as its text (an author's name, a fixed date) that was retyped is written as the typed characters,
@@ -1674,7 +1927,6 @@ the ribbon's menu fifteen of the most used. `text.insert` puts the characters in
   away. The reference application's shared dialog also shows only the added row.
 * A field is inserted by the dialog, not typed. No field is edited after it is made: change it by taking the text out and
   inserting it again.
-* No GIF or TIFF is drawn.
 * A field added to a text of an `.odg` file that is saved over is written as its text for other programs. DiaCraft's data in the
   file keeps the field, and a save note says both. The page number, page count and file name of an added shape are fields there
   too.

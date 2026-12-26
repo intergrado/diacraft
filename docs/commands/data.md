@@ -7,14 +7,14 @@
 | `data.columns` | Column Settings | Data > External Data |  | set: whole number, the id of a data set as data.sets lists it; column: text, the identity of a column of the set as data.sets lists it; display_name: text, optional. The heading the window and the linked fields show, which no other column of the set shows, ignoring case; reset_name: true, optional, gives the column its identity back as its heading; visible: true or false, optional. Whether the window shows the column; order: whole number, optional. The column's place in the window counted from 0; width: whole number, optional, the column's width in pixels, 16 to 2000; type: text, optional, string, fixed_list, number, boolean, variable_list, date, duration or currency; unit: text or null, optional. For a number column the code of a length or an angle (IN_F, IN, F_I, FT, YD, MI_F, MI, MM, CM, M, KM, PT, P, C, D, DEG or RAD) or null for a plain number. For a duration column it is EW, ED, EH, EM or ES; currency: text, optional, for a currency column a currency code such as EUR; calendar: whole number, optional. For a date column 0 to 13 as shapedata.types lists them; lang_id: text or null, optional. For a string, fixed_list, variable_list or date column a language tag such as en-US, or null for none; hyperlink: true or false, optional, for a string column. Give at least one of them but set and column, and not both display_name and reset_name. unit, currency, calendar, lang_id and hyperlink are checked against the type the call leaves the column with. The changes of a call are one undo step called Column Settings. Answers {changed, sets} | edit |
 | `data.configure_refresh` | Configure Refresh | Data > External Data |  | set: whole number, the id of a data set as data.sets lists it; interval: whole number, optional, refresh every this many minutes, 1 to 1440, or 0 for never; overwrite: true or false, optional. Whether a refresh also writes the fields a person typed over (Overwrite user changes to shape data); key: text or array of texts, optional, row_order, or the identities of the columns that together tell the rows apart; source: object, optional. Another file for the same data set (Change Data Source), {kind, path or bytes, selection, named_range, headers, delimiter, encoding} as data.import takes them. The columns are matched by their identity and the file is not applied until the next data.refresh. Give set and at least one other. One undo step called Configure Data Refresh, none when nothing changes. Answers {changed, sets} | edit |
 | `data.conflicts` | Refresh Conflicts | Data > External Data |  | set: whole number, optional, the id of a data set (default: every data set). Changes nothing. Answers {conflicts} of {set, set_name, page, page_name, shape, shape_name, row, kind, rows}: the names are those the Refresh Conflicts list shows (a shape with no name is Sheet.&lt;id>). Its kind is deleted_row for a shape whose row is gone and repeated_row for one whose row has the key of another row, and rows are the ids of the rows it could be linked to. Lists at most 4096 conflicts and 256 rows for each: conflict_count is how many there are, left_out how many are not listed, and a conflict with more rows has rows_left_out, how many more | query |
-| `data.create_shapes` | Create Shapes from Data | Data > External Data |  | set: whole number, the id of a data set as data.sets lists it; rows: array of 1 to 5000 whole numbers, the ids of the rows, one shape each, a row named twice once; master: text, optional. The id or the name of the master to make the shapes from, as shape.drop takes it (default: the Rectangle of the basic stencil); stencil: text, optional. The stencil of the master, as shape.drop takes it; at: object {x, y}, optional. The centre of the first shape in inches from the page's left and bottom edges (default: the middle of the page); page: whole number, optional. The id of the page (default: the first page that is not a background). Each shape is linked to its row and takes its fields, with no text. While the drawing's Apply after Linking Data is on it gets the data graphic of a shape of the page linked to the same row, else one named after the data set. That one has a flag for the value of the last shown text column and a progress bar of the last shown number or currency column. The first is centred at at, and each of the next is 3 % of the longer side of the page on paper to the right of the one before and as far below it. One undo step, called Drop On Page for one row and Drop Many Linked Shapes for more. Answers {changed, page, ids, linked, graphics, sets}, where graphics lists the shapes given a data graphic, and notes when there are some | edit |
+| `data.create_shapes` | Create Shapes from Data | Data > External Data |  | set: whole number, the id of a data set as data.sets lists it; rows: array of 1 to 5000 whole numbers, the ids of the rows, one shape each, a row named twice once; master: text, optional. The id or the name of the master to make the shapes from, as shape.drop takes it (default: the Rectangle of the basic stencil); stencil: text, optional. The stencil of the master, as shape.drop takes it; at: object {x, y}, optional. The centre of the first shape in inches from the page's left and bottom edges (default: the middle of the page); page: whole number, optional. The id of the page (default: the first page that is not a background). Each shape is linked to its row and takes its fields, with no text. While the drawing's Apply after Linking Data is on it gets the data graphic of the shape first linked to the same row, on any page, else one named after the data set. That one has a flag for the value of the last shown text column and a progress bar of the last shown number or currency column. The first is centred at at, and each of the next is 3 % of the longer side of the page on paper to the right of the one before and as far below it. One undo step, called Drop On Page for one row and Drop Many Linked Shapes for more. Answers {changed, page, ids, linked, graphics, sets}, where graphics lists the shapes given a data graphic, and notes when there are some | edit |
 | `data.import` | Import Data | Data > External Data |  | kind: text, csv for a text file (.csv, .tsv or .txt) or xlsx for a workbook (.xlsx or .xlsm); path: text, optional. The file to read, at most 16 MiB, or with `bytes` the file's name; bytes: text, optional, the file's bytes in base64, read instead of a file; selection: text, optional. A workbook's worksheet, named range or range such as Sheet1!A1:D20 (default the first worksheet); named_range: true or false, optional. Whether the selection is a named range, which a worksheet of the same name does not stand for (default false, needs a selection); headers: true or false, optional, whether the first row holds the headings (default true); delimiter: text, optional. A text file's, one character or comma, semicolon or tab (default told from the file); encoding: text, optional, a text file's, utf-8, utf-16 or windows-1252 (default told from the file); columns: array of texts, optional. The headings of the columns to keep (default all); filter: array of whole numbers, optional, the data rows to keep, counted from 1 (default all); key: text or array of texts, optional. It is row_order, or the headings of the columns that together tell the rows apart (default the first column whose values are all there and all different, else row order); name: text, optional. The data set's name (default the file's name without its extension, and the sheet or range when it is not the first worksheet), numbered when another data set has it; quick_link: true or false, optional. Whether to link rows to the shapes of the page whose text is a value of the data, the way Quick Import does, and give the shapes their data graphic (default false). The rows are linked by the first column from the left in which a value is the text of a shape; page: whole number, optional. The id of the page quick_link looks at (default: the first page that is not a background), only with quick_link. Give `path` or `bytes`. One undo step called Link Data to Shapes, and the tab of the data set made comes to the front. With quick_link and a shape linked the step is called Quick Link and holds the import, the links, the fields and the graphics. Answers {changed, set, sets, blank_formulas, notes}. Its set is the id of the data set made, and with quick_link quick is {page, column, linked, graphics}. There column is the heading of the column the rows were linked by (null for none), and refused says why a link that was refused left the import as it was | edit |
 | `data.link` | Link Row to Shape | Data > External Data |  | set: whole number, the id of a data set as data.sets lists it; row: whole number, the id of a row as data.rows lists it; shapes: array of 1 to 5000 whole numbers. The shapes to link to the row, members of groups too, none of them a guide; replace: true or false, optional, whether a shape linked to another row of the set takes this one. Left out, a set whose link replace rule is always replaces the link, and a set whose rule is prompt refuses (the window asks and sends true). A set whose rule is never refuses whatever replace says; page: whole number, optional, the id of the page (default: the first page holding all the shapes). Each linked shape takes a Shape Data field for each shown column, or its own field of the column's name or heading takes the value, with DataLinked 1. A shape with no data graphic gets one while the drawing's Apply after Linking Data is on. One undo step called Link Row to Shape. Answers {changed, page, linked, graphics, sets}, and notes when there are some | edit |
 | `data.preview` | Preview Data Import | Data > External Data |  | kind: text, csv for a text file or xlsx for a workbook; path: text, optional. The file to read, at most 16 MiB, or with `bytes` the file's name; bytes: text, optional. The file's bytes in base64, read instead of a file; selection: text, optional, a workbook's worksheet, named range or range (default the first worksheet); named_range: true or false, optional. Whether the selection is a named range, which a worksheet of the same name does not stand for (default false, needs a selection); headers: true or false, optional. Whether the first row holds the headings (default true); delimiter: text, optional, a text file's, one character or comma, semicolon or tab (default told from the file); encoding: text, optional. A text file's, utf-8, utf-16 or windows-1252 (default told from the file); columns: array of texts, optional, the headings of the columns an import would keep; filter: array of whole numbers, optional. The data rows an import would keep, counted from 1; key: text or array of texts, optional, the key an import would take; name: text, optional, the name an import would give; count: whole number, optional. The number of the first data rows to answer (default 20, at most 16384, and fewer when their values are long). Changes nothing. Answers {kind, path, name, choices, selection, named_range, headers, delimiter, encoding, encoding_label, columns, rows, row_count, column_count, key, blank_formulas, notes, refusal}. Its choices are the file's tables as {kind, name, sheet, scope}, columns are every column as {heading, field_name, type, kept}, rows are the first data rows, and key is the key an import would take. A file the reader refuses answers {kind, path, choices, refusal} with the reader's words | query |
 | `data.refresh` | Refresh Data | Data > External Data |  | sets: array of 1 to 64 whole numbers, optional. The ids of the data sets to refresh, in this order (default: every data set Refresh Data lists, in the order of their tabs); trust: true or array of whole numbers, optional. The person said to read the files: true for every data set of the call or the ids of those they said yes to; bytes: text, optional. The file's bytes in base64, read instead of the file, with exactly one id in sets; autolink: true or false, optional. Also link the rows the refresh adds to shapes that have no row of the set, by the pairs of its last Link Data run (Autolink After Refresh); page: whole number, optional. With autolink, the id of the page whose shapes it looks at (default: the first page that is not a background). A file the person did not pick in this session is read only with trust. A row is matched by the set's key: a field with DataLinked 1 takes the refreshed value, one a person typed over only when the set overwrites, and a field GUARD holds never. A shape on a locked layer is written like any other. One undo step called Refresh Data, none when no data set is read. Answers {changed, results, sets}: results lists {set, name, status} for each, where status is completed (with rows, added, removed, shapes, conflicts, and linked, needs_rules and notes when they apply), needs_trust (with path), needs_file, failed or skipped (with reason) | edit |
 | `data.refresh_status` | Data Refresh Status | Data > External Data |  | none | query |
 | `data.resolve` | Resolve Conflict | Data > External Data |  | set: whole number, the id of a data set as data.sets lists it; action: text. For a shape whose row is gone it is delete (delete the shape) or keep (keep it with its values and no link). For the other it is row (link it to the row given) or ignore_all (unlink every shape in conflict of two rows with one key); shape: whole number, optional, the shape in conflict. Left out, for delete and keep with no shapes, it means every shape of the set whose row is gone; page: whole number, optional. The id of the page of the shape (default: the page where the set has a conflict of that shape); shapes: array of at most 4096 {page, shape} objects, optional, with action delete or keep and no shape or page. They are the only shapes to act on, as data.conflicts lists them. A listed shape with no such conflict is passed over, and an empty array or none means every shape of the set whose row is gone; row: whole number, optional. With action row, the id of the row to link the shape to, one of those data.conflicts lists. One undo step, called Delete Conflict for keep and Resolve Conflict for the others. Answers {changed, resolved, conflicts, sets}, where resolved lists {page, shape} and conflicts counts those left in the set | edit |
-| `data.rows` | Data Set Rows | Data > External Data |  | set: whole number, the id of a data set as data.sets lists it; from: whole number, optional. The number of rows to pass over before the first one answered (default 0); count: whole number, optional, the most rows to answer (default 1000, at most 16384). Answers {set, from, total, columns, rows, more}. Its columns are the identities as the window orders them, and each row is {id, values, shapes} with a value or null for each column and the shapes linked to the row as {page, shape} | query |
+| `data.rows` | Data Set Rows | Data > External Data |  | set: whole number, the id of a data set as data.sets lists it; ids: array of 1 to 256 whole numbers, optional. The ids of the rows to answer, each once and in their order in the set, a row that is gone left out, and with it `from` and `count` are refused; from: whole number, optional. The number of rows to pass over before the first one answered (default 0); count: whole number, optional, the most rows to answer (default 1000, at most 16384). Answers {set, from, total, columns, rows, more}. Its columns are the identities as the window orders them, and each row is {id, values, shapes} with a value or null for each column and the shapes linked to the row as {page, shape} | query |
 | `data.set` | Data Set Settings | Data > External Data |  | set: whole number, the id of a data set as data.sets lists it; rename: text, optional, the name the data set takes, which no other data set has, ignoring case. One undo step called Rename Data Set; remove: true, optional, takes the data set out with its rows, columns, links and conflicts. The linked shapes stay, with their fields and values and DataLinked 0. One undo step called Remove Data Set; replace_links: never, always or prompt, optional, what linking a row to a shape that is linked to another row of the set does. One undo step called Data Properties. Give one of rename, remove and replace_links. Answers {changed, sets}, and removed with the id after a remove | edit |
 | `data.sets` | Data Sets | Data > External Data |  | none | query |
 | `data.unlink` | Unlink | Data > External Data |  | shapes: array of 1 to 5000 whole numbers, optional, the shapes to unlink (give shapes or rows, not both); rows: array of 1 to 5000 whole numbers, optional. The rows to unlink from every shape they are linked to, with set; set: whole number, optional with shapes (default: every data set), needed with rows. The id of a data set as data.sets lists it; page: whole number, optional with shapes, the id of the page (default: the first page holding all the shapes). The shapes keep their fields and values, with DataLinked 0, so a refresh does not change them. Unlinking nothing is no undo step, else one called Unlink Row from Shape. Answers {changed, unlinked, sets}, where unlinked lists {set, page, shape, row} | edit |
@@ -22,7 +22,7 @@
 | `data_graphic.after_link` | Apply after Linking Data to Shapes | Data > Advanced Data Linking |  | on: true or false, optional, true to give each newly linked shape that has no data graphic one (data.link, data.autolink) and false to give it none, and without it the setting is switched. The drawing keeps it in the document sheet's DataGraphicAfterLink cell, and a drawing with no such cell has it on. It answers on, the setting after the call, and changed. A call that changes nothing is no undo step | edit |
 | `data_graphic.apply` | Data Graphics | Data > Data Graphics |  | design: text, optional, the id of a style in data_graphic.designs (give design or graphic, not both); graphic: text, optional. The name of a data graphic of the drawing (data_graphic.define); ids: array of 1 to 256 whole numbers, the shapes to give the graphic (a graphic or a part of one among them stands for the shape it shows). Each gets it in place of any it had. Needed with design, and optional with graphic. Without it, every shape of the page that holds one of the data graphic's Shape Data fields gets it; field: text, optional, with design. The name of the Shape Data row a style that follows a field follows (needed for estuary-gauge, ink-reservoir, tidal-orbit, harbor-dial and sail-tag). The other styles refuse it, as they show their sample values; min: number, optional, with design. The value a style that draws a number draws empty, in the field's unit, so 20 is 20% for a percentage (default 0); max: number, optional, with design, the value it draws full (default 100); page: whole number, optional. The id of the page (default: the first page holding all the shapes of ids, or the first page that is not a background). One undo step. A design draws a group of editable shapes below each shape, and the shapes and their data are not changed. A data graphic of the drawing turns each shape into a group that holds one member for each item it draws, with the shape's own ID, geometry, text and connections, and its Color by Value items colour the shape. The graphics and the members are on the page's Data Graphic layer, which Layer Properties shows and prints. It answers page, changed, and for a design design, linked, field and graphics, and for a data graphic graphic and shapes | edit |
 | `data_graphic.define` | New Data Graphic | Data > Data Graphics |  | items: array of 0 to 32 objects, the items of the data graphic in the order they are drawn, each as data_graphic.item takes one; name: text, optional, 1 to 255 characters, the name of the data graphic. A name the drawing has already, in any letter case, replaces that definition (default: Data Graphic, then Data Graphic.&lt;n>, n the number of the master it makes); default_position: object, optional. Where the items go that use the default position, {horizontal, vertical}. Its horizontal is a number from 0 to 6 or far_left, left_edge, left, center, right, right_edge or far_right. Its vertical is a number from 0 to 6 or below, bottom_edge, bottom, middle, top, top_edge or above (default far_right and middle); show_border: boolean, optional. Show a border round the items at the default position (default false); hides_text: boolean, optional, hide the shape's text when the data graphic is applied (default false); hidden: boolean, optional, hide the data graphic from the gallery (default false). The drawing keeps the definition, and every shape that has one of that name is drawn again | edit |
-| `data_graphic.delete` | Delete Data Graphic | Data > Data Graphics |  | name: text, the data graphic to delete. It takes the graphic off every shape that has it, on every page, as data_graphic.remove does: the shapes and their data stay, and a shape coloured by its value gets its own colours back. Then it takes the data graphic out of the drawing, in one undo step. The masters of its styles stay. A shape on a locked layer that has it refuses the delete. It answers name and shapes, how many shapes had it | edit |
+| `data_graphic.delete` | Delete Data Graphic | Data > Data Graphics |  | name: text, the data graphic to delete. It takes the graphic off every shape that has it, on every page, as data_graphic.remove does: the shapes and their data stay, and a shape coloured by its value gets its own colours back. Then it takes the data graphic out of the drawing, in one undo step. The masters of its styles and of its border that nothing uses any more go with it. A shape on a locked layer that has it refuses the delete. It answers name and shapes, how many shapes had it | edit |
 | `data_graphic.designs` | Data Graphic Styles | Data > Data Graphics |  | none | query |
 | `data_graphic.duplicate` | Duplicate Data Graphic | Data > Data Graphics |  | name: text, the data graphic to copy; to: text, optional, the copy's name (default: the name, a space and the lowest number from 2 that no master of the drawing has). The copy has the items and settings of the data graphic and no shape. It answers from and name, the copy's | edit |
 | `data_graphic.edit` | Edit Data Graphic | Data > Data Graphics |  | name: text, the data graphic to change; items: array, optional, the whole list of items, each as data_graphic.item takes one; default_position: object, optional. {horizontal, vertical} as data_graphic.define takes it, a part left out staying as it is; show_border: boolean, optional; hides_text: boolean, optional; scope: text, optional. With all (the default) every shape that has the data graphic is drawn again. With selected the change goes to the shapes of ids alone. They get a copy of the data graphic under the next free Data Graphic name, and the others keep it as it was; ids: array of 1 to 256 whole numbers, optional. The shapes for scope selected; page: whole number, optional, with ids, the id of their page (default: the first page holding them). It answers name, the data graphic that was changed, changed and items. A call that changes nothing is no undo step | edit |
@@ -31,19 +31,19 @@
 | `data_graphic.item` | Edit Item | Data > Data Graphics |  | name: text, the data graphic; item: object, the item: type is text, data_bar, icon_set or color_by_value, and field is a Shape Data label in braces like {Cost} or a ShapeSheet expression like Sheet.5!Width. For the first three types, style is the name of a style of the type (default Text callout, Progress bar and Boxes), and details an object of the style's settings by name (a setting left out keeps its default). The item's use_default_position is true or false, and horizontal and vertical are its own position as in data_graphic.define (an item at the default position uses the default). An icon_set item takes rules, exactly 5 objects {operator, operands}. The operator is not_used, equals, does_not_equal, greater_than, greater_than_or_equal_to, less_than, less_than_or_equal_to, between, not_between, contains or does_not_contain. The operands hold one value, or two for between and not_between, each a text, a number or {kind, value} with kind value, date, expression or field. A color_by_value item takes coloring_method, unique (the default) or range, and assignments, up to 256 objects {value, fill, text_color} for unique or {from, to, fill, text_color} for range. In them fill is a colour like #3C78D8 or theme:accent2 and text_color a colour or default. A range row may leave fill out, and any row may give it as null (no colour: a range row shows the drawing theme's fill mixed with white by its place, a unique-value row colours nothing). It also takes other_assignments, the rows of the method the item does not use, in the same form, kept with the item. Every type takes tag, a text the application does not use; index: whole number, optional, the item to replace, counting from 1 (default: an item is added at the end) | edit |
 | `data_graphic.item_delete` | Delete Item | Data > Data Graphics |  | name: text, the data graphic; index: whole number, the item to take out, counting from 1 | edit |
 | `data_graphic.item_move` | Move Item | Data > Data Graphics |  | name: text, the data graphic; index: whole number, the item to move, counting from 1; to: whole number, the place it goes to, counting from 1. The color_by_value items stand first, and a move of one, or past one, changes nothing | edit |
-| `data_graphic.legend` | Insert Legend | Data > Display Data |  | direction: text, horizontal or vertical, how the field containers of the legend lie: side by side or one under the next; page: whole number, optional, the id of the page (default: the first page that is not a background). One undo step, Insert Legend. It puts one legend on the page for the data graphics the page shows. It is an outer list that holds one field container for each field an item of a data graphic shows, in the order the fields first appear, each with the field's name and an inner list of its entries. A Color by Value item gives a swatch for each of its assignments, an Icon Set item an icon for each rule that is not [Not Used], a Text item a text entry and a Data Bar none. The legend stands to the right of everything on the page and is static: it does not follow later changes, and a legend inserted again shows them. A second call makes a second legend and leaves the first as it is. A page that shows no data graphic is refused in words. It answers page, direction, legend (the id of the outer list) and fields, each with its heading, container, list and entries | edit |
+| `data_graphic.legend` | Insert Legend | Data > Display Data |  | direction: text, horizontal or vertical, how the field containers of the legend lie: side by side or one under the next; page: whole number, optional, the id of the page (default: the first page that is not a background). One undo step, Insert Legend. It puts one legend on the page for the data graphics the page shows. It is an outer list that holds one field container for each field an item of a data graphic shows, in the order the fields first appear, each with the field's name and an inner list of its entries. A Color by Value item gives a swatch for each of its assignments, an Icon Set item an icon for each rule that is not [Not Used] and a Data Bar a sample. A Text item gives none, and a field that only Text items show has no container. The legend stands to the right of everything on the page and is static: it does not follow later changes, and a legend inserted again shows them. A second call makes a second legend and leaves the first as it is. A page that shows no data graphic is refused in words. It answers page, direction, legend (the id of the outer list) and fields, each with its heading, container, list and entries | edit |
 | `data_graphic.list` | List Data Graphics | Data > Data Graphics |  | id: whole number, optional, a shape: only its graphic (or the graphic it is) and what it has; page: whole number, optional. The id of the page (default: the first page with the shape, else the first page that is not a background). It answers graphics, the data graphics drawn on the page, and definitions, every data graphic definition of the drawing with its settings and items. Its shapes are the shapes of the page that have a definition, with its name and the type and field of each item (null and no item for a shape that names a data graphic the drawing has not) | query |
 | `data_graphic.position` | Data Graphic Position | Data > Data Graphics |  | field: text, the name of a field, in any letter case, with or without braces around it. It is the heading a data set's column shows or the label of a Shape Data field; horizontal: optional. A number from 0 to 6 or far_left, left_edge, left, center, right, right_edge or far_right; vertical: optional. A number from 0 to 6 or below, bottom_edge, bottom, middle, top, top_edge or above; ids: array of 1 to 256 whole numbers, optional. The shapes (default: the shapes of the page that show the field); page: whole number, optional. The id of the page (default: the first page holding all the shapes of ids, else the first page that is not a background). It needs horizontal, vertical or both, and moves only the items of that field | edit |
 | `data_graphic.remove` | No Data Graphic | Data > Data Graphics |  | ids: array of 1 to 256 whole numbers, shapes whose graphics to take off, or graphics or parts of them; page: whole number, optional, the id of the page (default: the first page holding all the shapes of ids). The shapes and their data stay, and a shape coloured by its value gets its own colours and its hidden text back. A shape a data graphic made a group stays one, and the page's Data Graphic layer stays. It answers page, changed, removed, the graphics and members taken away, and shapes, the shapes whose data graphic of the drawing went. Taking off nothing is no undo step | edit |
 | `data_graphic.rename` | Rename Data Graphic | Data > Data Graphics |  | name: text, the data graphic to rename; to: text, the name it takes, 1 to 255 characters. The shapes that have the data graphic keep it, and its items stay. A name another master of the drawing has is refused, in any letter case, and the name it has already is no undo step. It answers from, name and changed | edit |
-| `shapedata.define` | Define Shape Data | Data > Show/Hide |  | id: whole number, the shape; fields: array of objects, the shape's whole list of fields, each a row of its Property section. A field that gives row keeps that row (the cells it gives change and the others stay). A field with no row is added as a row after the others, and a row the list leaves out is taken away, hidden or not. A field gives label (text, the caption the window shows) and name (text, only for a field added: the row's name, letters, digits and underscores, not starting with a digit). The name's default is the label made into one, else Property1, Property2 and so on, and a row is never renamed. Its type is a text: string, fixed_list, number, boolean, variable_list, date, duration or currency, default string. A value is read again as the type given when it can be, else kept as it was, and a Type cell of an unknown type is kept as written unless a type is given. It also gives format (text, the picture the value is shown through, or for a list its items apart at semicolons), value (read as shapedata.set reads it) and prompt (text, shown as a tip on the field). Then come sort_key (text, the fields are listed by it ignoring case and the unkeyed last) and invisible (true or false, a hidden field keeps its value and leaves the window). Then comes ask (true or false, Ask on drop, the Verify cell). The field's lang_id is a text, a language tag such as en-US: letters and digits apart at hyphens, the first part 2 to 8 letters, and a field added has none unless one is given. Last comes calendar (whole number from 0 to 13, the calendars shapedata.types lists, which only a date reads, default 0 for a field added). At most 512 fields and 4096 characters of each text but a value and a format, which take 32768. One undo step. A list that changes nothing is no undo step. Answers {page, id, changed, fields, notes}: every field, hidden ones too, in the order listed, and notes are what a change of type left as it was. A shape whose LockCustProp is set keeps its fields: the call is refused in words (its values are still entered by shapedata.set); page: whole number, optional, the id of the page (default: the first page with the shape) | edit |
-| `shapedata.list` | Shape Data | Data > Show/Hide |  | id: whole number, the shape, whose Shape Data section (its own rows, and those it takes from its master) is listed in the order the Shape Data window shows. That is by SortKey ignoring case, then row order, the fields with no key last. Each field's value is given as typed (value, with unit and formula when it has them) and as shown through its Format (shown). The list is at most 512 fields and the answer says how many are hidden (hidden, left out unless asked for). Answers {page, id, name, fields, hidden}, each field {row, label, type, type_code, format, value, unit, formula, shown, prompt, sort_key, invisible, ask, lang_id, calendar, calendar_name, items}. Its type is unknown for a Type cell that holds no number from 0 to 7 (type_code is the whole number it holds, null for a fraction or a text, and the value is a string's). Its ask is the Verify cell, and lang_id the LangID cell's text (a tag such as en-US, or a number a file holds, kept as it is). Its calendar_name is the name of the calendar number, and a date never set (a plain 0 with no unit) shows nothing. Its items is a list's items; hidden: true or false, optional (default false). True lists the fields whose Invisible cell is on too; page: whole number, optional, the id of the page (default: the first page with the shape) | query |
-| `shapedata.set` | Enter Shape Data | Data > Show/Hide |  | id: whole number, the shape; row: text, the name of one of the shape's rows (the name formulas read, Prop.&lt;row>), with value; value: text, or a number, or true or false, read as its field's type. A string and a list item are read as they are, a number with a unit or without, and true or false. A date is read such as 2026-03-04 or 3/4/2026, with a time after it if wanted, a duration such as 36 hours and a currency such as $1,234.50. An empty text clears the field, a fixed list takes only its items, and a variable list adds a value it lacks to its Format. The value replaces any formula the Value cell has, even one under GUARD, and what reads Prop.&lt;row> is worked out again. A text that is no value of the type is refused in words; values: array of objects {row, value}, optional, instead of row and value. At most 512 values, all set in one undo step; page: whole number, optional, the id of the page (default: the first page with the shape). Answers {page, id, changed, values, fields}: the fields as shapedata.define gives them. A value that is the one a field has is no undo step | edit |
+| `shapedata.define` | Define Shape Data | Data > Show/Hide |  | id: whole number, the shape; fields: array of objects, the shape's whole list of fields, each a row of its Property section. A field that gives row keeps that row (the cells it gives change and the others stay). A field with no row is added as a row after the others, and a row the list leaves out is taken away, hidden or not. A field gives label (text, the caption the window shows) and name (text, only for a field added: the row's name, letters, digits and underscores, not starting with a digit). The name's default is the label made into one, else Property1, Property2 and so on, and a row is never renamed. Its type is a text: string, fixed_list, number, boolean, variable_list, date, duration or currency, default string. A value is read again as the type given when it can be, else kept as it was, and a Type cell of an unknown type is kept as written unless a type is given. It also gives format (text, the picture the value is shown through, or for a list its items apart at semicolons), value (read as shapedata.set reads it) and prompt (text, shown as a tip on the field). Then come sort_key (text, the fields are listed by it ignoring case and the unkeyed last) and invisible (true or false, a hidden field keeps its value and leaves the window). Then comes ask (true or false, Ask on drop, the Verify cell). The field's lang_id is a text, a language tag such as en-US: letters and digits apart at hyphens, the first part 2 to 8 letters, and a field added has none unless one is given. Last comes calendar (whole number from 0 to 13, the calendars shapedata.types lists, which only a date reads, default 0 for a field added). At most 512 fields and 4096 characters of each text but a value and a format, which take 32768 (a longer value is cut there). One undo step. A list that changes nothing is no undo step. Answers {page, id, changed, fields, notes}: every field, hidden ones too, in the order listed, and notes are what a change of type left as it was and how many values were cut. A shape whose LockCustProp is set keeps its fields: the call is refused in words (its values are still entered by shapedata.set); page: whole number, optional, the id of the page (default: the first page with the shape) | edit |
+| `shapedata.list` | Shape Data | Data > Show/Hide |  | id: whole number, optional, the shape, whose Shape Data section (its own rows, and those it takes from its master) is listed in the order the Shape Data window shows. Without id and ids the call lists the rows of the page named by page (its own Shape Data) and answers id null. A shape or a page is listed in the order of SortKey ignoring case, then row order, the fields with no key last. Each field's value is given as typed (value, with unit and formula when it has them) and as shown through its Format (shown). The list is at most 512 fields and the answer says how many are hidden (hidden, left out unless asked for). Answers {page, id, name, fields, hidden}, each field {row, label, type, type_code, format, value, unit, formula, shown, prompt, sort_key, invisible, ask, lang_id, calendar, calendar_name, items}. Its type is unknown for a Type cell that holds no number from 0 to 7 (type_code is the whole number it holds, null for a fraction or a text, and the value is a string's). Its ask is the Verify cell, and lang_id the LangID cell's text (a tag such as en-US, or a number a file holds, kept as it is). Its calendar_name is the name of the calendar number, and a date never set (a plain 0 with no unit) shows nothing. Its items is a list's items; ids: array of 1 to 200000 whole numbers, optional, instead of id, the shapes of one page. The fields are those of the first of them that has some (a guide, a connector and a shape with no rows are passed over), with its values, and id is that shape, or null when none has a field. A field of a row that another of the shapes holds with another value has differs: true. A shape without the row counts for nothing; hidden: true or false, optional (default false). True lists the fields whose Invisible cell is on too; page: whole number, optional, the id of the page (default: the first page with the shape or shapes, and needed without id and ids) | query |
+| `shapedata.set` | Enter Shape Data | Data > Show/Hide |  | id: whole number, optional, the shape (without id and ids the rows of the page named by page are set, and the answer's id is null); ids: array of 1 to 200000 whole numbers, optional, instead of id, the shapes of one page. Each takes a value by its own field: a shape with no row of the name gets none, and a guide, a connector and a shape with no rows are passed over. A shape whose field does not take the value keeps its own and is listed in kept with why, and a shape on a locked layer is left as it is and listed in locked, with says. When no shape takes it the call is refused in words. A LockCustProp bars no value. It is one undo step, and the answer is {page, ids, changed, values, notes, kept, locked, says}, its ids the shapes that hold the value and kept and locked given only when a shape is in them; row: text, the name of one of the shape's rows (the name formulas read, Prop.&lt;row>), with value; value: text, or a number, or true or false, read as its field's type. A string and a list item are read as they are, a number with a unit or without, and true or false. A date is read such as 2026-03-04 or 3/4/2026, with a time after it if wanted, a duration such as 36 hours and a currency such as $1,234.50. An empty text clears the field, a fixed list takes only its items, and a variable list adds a value it lacks to its Format. The rows BpmnResponsible, BpmnAccountable, BpmnConsulted and BpmnInformed of a BPMN activity take names of the drawing's list of resources only (bpmn.resources), one or several parted by semicolons. The value replaces any formula the Value cell has, even one under GUARD, and what reads Prop.&lt;row> is worked out again. A text that is no value of the type is refused in words. A value longer than 32768 characters is cut at 32768, and notes say how many values were cut. The trigger or result of a BPMN event is in BpmnTriggerOrResult and in one row for each type of event, and a value given to any of them is written to all. A BpmnEventType keeps a trigger that the type allows. Else the rows take None, notes say so, and a later type that allows the trigger gives it back to an event that has none. A BpmnActivityType of Task takes an Event or Transaction boundary away; values: array of objects {row, value}, optional, instead of row and value. At most 512 values, all set in one undo step; page: whole number, optional, the id of the page (default: the first page with the shape or shapes, and needed without id and ids). Unless ids is given it answers {page, id, changed, values, fields, notes}: the fields as shapedata.define gives them. A value that is the one a field has is no undo step | edit |
 | `shapedata.set_add` | Add Shape Data Set | Data > Show/Hide |  | name: text, the name of the set made, at most 128 characters with no semicolon, that no other set of the drawing has in any case; source: text, optional, what the set is made from. It is `new` (the default, one String field Property1) or shape (a copy of the definitions of the fields of the shape named by shape, values included). It may also be set (a copy of the fields of the set from); shape: whole number, the shape copied, only with source shape. It is only read and may be on a locked layer; from: text, the name of the set copied, only with source set; page: whole number, optional, only with source shape. The id of the page (default: the first page with the shape). Answers {name, fields}, each field as shapedata.sets gives it. One undo step | edit |
 | `shapedata.set_apply` | Apply Shape Data Set | Data > Show/Hide |  | sets: array of text, the names of the sets, whose fields are added to every shape named. When two of them have a field of one row name and one label the set the drawing lists first gives it, and with two labels each gives its own; ids: array of whole numbers, optional. The shapes of one page, at least one of ids and masters; masters: array of whole numbers, optional. They are ids of masters of the drawing, whose first shape is given the fields; remove_existing: true or false, optional (default false). True takes away from each shape the fields of the sets applied to it before, and not the shape's own; page: whole number, optional, the id of the page of the shapes (default: the first page with them). A field the set gave the shape before, or one with the same row name and label, is written over by the set's and keeps the shape's value when it had one. A field of another label that has the row name stays as it is, and the set's gets another row, named with _2, _3 and so on after its own name. A call that names a shape whose LockCustProp is set, or a master whose first shape has it, is refused whole in words: no shape changes and there is no undo step. Answers {changed, shapes, notes}: notes say which values of a set were left out because their field's type does not take them. One undo step | edit |
 | `shapedata.set_define` | Define Shape Data Set | Data > Show/Hide |  | name: text, the set; fields: array of objects, the set's whole list of fields, as shapedata.define takes a shape's. A field that gives row keeps that field, one with no row is added, and a field the list leaves out is taken out of the set. The shapes and masters the set was applied to follow it in the same step. Each cell the change made to a field goes to theirs, but its value, a field the set gained is added to them, and a field it lost stays as their own. One of them whose LockCustProp is set refuses the whole change in words, with nothing changed and no undo step. Answers {name, changed, fields, notes}. One undo step, and a list that changes nothing is none | edit |
 | `shapedata.set_delete` | Delete Shape Data Set | Data > Show/Hide |  | name: text, the set. Every shape and master it was applied to loses the fields it put there, and no other field. A shape or master it was applied to whose LockCustProp is set refuses the whole delete in words: nothing changes and there is no undo step. Answers {name, shapes}, how many shapes lost fields or their record of the set. One undo step | edit |
-| `shapedata.set_rename` | Rename Shape Data Set | Data > Show/Hide |  | name: text, the set, as shapedata.sets names it; to: text, the name it takes, at most 128 characters with no semicolon, that no other set has in any case. The shapes the set was applied to record the name it takes. Answers {name, changed}. One undo step, and a name that is the set's own is none | edit |
+| `shapedata.set_rename` | Rename Shape Data Set | Data > Show/Hide |  | name: text, the set, as shapedata.sets names it; to: text, the name it takes, at most 128 characters with no semicolon, that no other set has in any case. The shapes the set was applied to record the name it takes. A shape or master it was applied to whose LockCustProp is set refuses the rename in words, with nothing changed and no undo step. Answers {name, changed}. One undo step, and a name that is the set's own is none | edit |
 | `shapedata.sets` | Shape Data Sets | Data > Show/Hide |  | none | query |
 | `shapedata.types` | Shape Data Types | Data > Show/Hide |  | page: whole number, optional. The id of the page whose drawing unit the examples of a number are in (default: the first page that is not a background); calendar: whole number, optional. The calendar a date field holds, which date_calendars lists after Gregorian when it is one of 1 to 13. Answers {types, calendars, date_calendars}: the eight types as {code, id, label, list, formats, live}, the fourteen calendars as {code, name} and date_calendars, the calendars a date field's Calendar box offers. A type's formats is the menu of the List formats button as {picture, label}: the picture a pick writes into Format and the words the menu shows, a date's an example, none for a list and a truth value. Its live is {language, calendar, list_formats}, which of those three controls apply to the type | query |
 <!-- end generated -->
@@ -65,7 +65,7 @@
 | `data.resolve` | `{changed, resolved: [{page, shape}], conflicts, sets}`; one step, `Delete Conflict` for `keep` and `Resolve Conflict` for the others |
 | `data.rows` | `{set, from, total, columns, rows: [{id, values, shapes: [{page, shape}]}], more}`; `values` holds null for a blank cell |
 | `data.set` | `{changed, sets}`, and `removed` after a remove |
-| `data.sets` | `{sets, order, active}`; each set is `{id, name, source, columns, key, rows, linked_rows, conflicts, time_refreshed, settings, shown, sort}` |
+| `data.sets` | `{sets, order, active}`; each set is `{id, name, source, columns, key, rows, read_only, linked_rows, conflicts, time_refreshed, settings, shown, sort}`; `read_only` is true for a set that takes no link and no refresh ([Data sets](#data-sets), "Read-only data sets") |
 | `data.unlink` | `{changed, unlinked: [{set, page, shape, row}], sets}`; one step, `Unlink Row from Shape` |
 | `data.view` | `{changed, order, active, sorts, refresh_on_open}`; no undo step |
 | `data_graphic.after_link` | `{on, changed}` |
@@ -86,8 +86,8 @@
 | `data_graphic.remove` | `{page, changed, removed, shapes}`; one step, `Remove Data Graphic` |
 | `data_graphic.rename` | `{from, name, changed}`; one step, `Rename Data Graphic` |
 | `shapedata.define` | `{page, id, changed, values, fields, notes}` |
-| `shapedata.list` | `{page, id, name, fields, hidden}`; `hidden` counts the hidden fields left out |
-| `shapedata.set` | `{page, id, changed, values, fields, notes}` |
+| `shapedata.list` | `{page, id, name, fields, hidden}`; `hidden` counts the hidden fields left out. For [the rows of a page](#the-rows-of-a-page), `id` is null and `name` is the page's |
+| `shapedata.set` | `{page, id, changed, values, fields, notes}`; for [the rows of a page](#the-rows-of-a-page), `id` is null |
 | `shapedata.set_add` | `{name, fields}`; one step, `Define Shape Data` |
 | `shapedata.set_apply` | `{changed, shapes, notes}`; one step, `Apply set` |
 | `shapedata.set_define` | `{name, changed, fields, notes}`; one step, `Define Shape Data` |
@@ -129,7 +129,9 @@ command is one undo step, and one that is refused changes nothing.
   Value cell, even one under `GUARD`. A `GUARD` on another cell of the row is a refusal. A `.vsdx` save writes a constant date
   with `F="DATETIME(<days from 1899-12-30>)"` beside its value.
 * A list's items are its `Format`, split at the semicolons, at most 1,024. A fixed list takes only its items and
-  the empty value. On a variable list, a value it lacks joins the `Format` at its end, in the same undo step.
+  the empty value. On a variable list, a value it lacks joins the `Format` at its end, in the same undo step. The four rows that
+  say [who does what](diagrams.md#who-does-what-in-a-bpmn-drawing) on a BPMN activity take names of the drawing's list of
+  resources, one or several parted by `;`. A name the list lacks is refused there and does not join it.
 * A field shows its value through its `Format` picture. A string and a list item show as they are, a truth
   value as `TRUE` or `FALSE`, and a date as `M/d/yyyy`, with `h:mm am/pm` when it has a time. A currency shows as `$1,234.50`,
   in US form whatever the system's setting. A duration shows its unit's short word (`36 h`), and a number shows plain digits
@@ -166,6 +168,31 @@ command is one undo step, and one that is refused changes nothing.
 * The Ask on drop cell is `Verify`, in a file and in a formula. A cell a file spells `Ask` is no cell of the
   section and is kept. After a drop, the window lists the shape's fields; when one has the box ticked, it opens a card of
   those fields.
+* The trigger or result of a BPMN event is in seven rows: `BpmnTriggerOrResult`, which the figure and the menu
+  read, and one row for each type of event. The type is the word of `BpmnEventType`. The window shows
+  `BpmnTriggerOrResult_Start` for Start, `_Intermediate` for Intermediate, `_End_Throwing` for Intermediate (Throwing) and `_End`
+  for End. The two non-interrupting types show the row of their plain type. The other two rows are `_Start_NonInterrupting` and
+  `_Intermediate_NonInterrupting`.
+  - Whatever sets the trigger writes it to every one of these rows that the shape holds, its own or its master's, in one undo
+    step. That is an item of Trigger/Result or of Event Type, `shapedata.set`, the Shape Data window and linked data. No row is
+    made. `values` counts each row it writes.
+  - The value is checked against the list of the row it is given to. The other rows take it even when their own lists lack it.
+  - Of two values given in one call to these rows, the later one goes to all. A `BpmnEventType` given in the same call says
+    which row is the event's.
+  - A row whose formula names another of these rows keeps that formula and shows the value. Rows whose formulas name each other
+    are all written.
+  - A row of another type of event that a `GUARD` holds is passed over.
+  - A `BpmnEventType` given to `shapedata.set` keeps a trigger that the type allows, as the Event Type item does; else the rows
+    take None and `notes` says so. A trigger given in the same call wins where that type allows it.
+  - A trigger that a change of type takes away is kept, in a `User` row of DiaCraft's own, `DiaCraftKeptTrigger`, which the
+    Shape Data window does not show. A later change to a type that allows it, while the event has no trigger, writes it back to
+    the rows. `notes` then says `The trigger is Timer again.` with the trigger's name, and the kept row goes.
+  - A trigger that a person or a program chooses, None too, takes the kept one away. So does Change Shape to a shape that is not
+    an event. Nothing is kept where the event had no trigger.
+  - The kept row is saved as any `User` row is, and goes along with a copy. A BPMN or draw.io export does not write it.
+  - `BpmnActivityType` Task given to `shapedata.set` also sets a boundary of Event or Transaction back to Default and clears
+    `BpmnIsATransaction`, but for a row a `GUARD` holds.
+  - `sheet.set_cell` and the ShapeSheet window write the one cell they name.
 * **Hidden fields.** `Invisible` is read as the cell's value, so a formula that gives 1 hides the field. `shapedata.list`
   lists a hidden field with `hidden: true`, and the dialog lists it.
 * `LangID` is a language tag such as `en-US`: letters and digits split by hyphens, the first part 2 to 8
@@ -178,14 +205,29 @@ command is one undo step, and one that is refused changes nothing.
   merged. A shape of more than 512 fields is refused whole. The text a call reads is charged to 8 MiB, and each text is cut at
   its cap as it is read. A call reads the section once.
 * **The Shape Data pane.** It is `window.pane {pane: shape_data}`, titled `Shape Data - <the shape's name>`, `Shape Data -
-  ThePage` with none selected and `Shape Data` with several.
+  ThePage` with none selected, `Shape Data - <n> shapes selected` with several (below) and `Shape Data` with several guides.
   - It lists the fields as a label and an editor of the type. String, number, date, duration and currency fields get a text
     box, sent on Enter or on leaving it, one `shapedata.set` each.
   - Boolean (TRUE, FALSE), fixed lists (items and `(blank)`) and variable lists (items, `(blank)` and `New value...`) get a
     drop-down.
   - A refusal is said under the field and in the status bar. The prompt is the editor's tip.
   - Its right-click menu holds `Define Shape Data...` and `Shape Data Sets...`.
-* **The Define Shape Data dialog.** It is `window.defineShapeData`, with one shape selected. It lists every field, hidden ones
+* **The pane with several shapes selected.** It lists the rows, with the values of
+  the shape that gives them.
+  - A row that another of the shapes holds with another value has a mark behind its field. The mark's tip, which a screen reader
+    hears at the field too, is `Other selected shapes hold other values here.`
+  - A value typed, chosen, ticked or picked goes to every selected shape that has a row of that name, one `shapedata.set` with
+    `ids`. A value typed in a marked field is sent even when it is the one the field shows.
+  - A field that is typed in while the selection changes is sent to the shapes it was typed for.
+  - The tick list of a role row writes the row as the ticks leave it to all of them. The documentation field writes to all, and so
+    does the card its button opens. A name that the drawing's list of resources lacks stays with the shape that holds it: a
+    tick that would write it to several is refused in words.
+  - A shape whose field does not take the value keeps its own, and the status bar says how many and why. So does a shape on a
+    locked layer.
+  - Guides selected beside the shapes are passed over, and the pane says how many shapes and guides are selected above the rows.
+    When none of the shapes has a field the pane says so.
+* **The Define Shape Data dialog.** It is `window.defineShapeData`, with one shape selected, or with several on the one that
+  gives the pane its rows, else the first selected. It lists every field, hidden ones
   too, with Label, Type, Language, Format with List formats beside it, Calendar, Value, Prompt, Hidden and Ask on drop, and the buttons `New`, Delete and Help.
   - **Run in developer mode** adds the Name box (read-only for an existing field), the Sort key box, the list's Name and Sort
     Key columns, and Move Up and Move Down. Without it, a field is named from its label.
@@ -199,6 +241,39 @@ command is one undo step, and one that is refused changes nothing.
 * **Files.** `.diacraft` holds a field as the model, and VSDX writes the `Property` section as it is. An `.odg` holds it in
   DiaCraft's data on the shape. A save in place of an `.odg` with fields says so in its note (`N shapes with data rows`), and
   the check after the save counts a missing `Property` section as user cells.
+
+### Several shapes at once
+
+`shapedata.list` and `shapedata.set` take `ids`, the shapes of one page, in place of `id`. One of the two is given. `ids` holds up
+to 200,000 shapes, more than other commands take, because a drag can select more than Select All does.
+
+* The rows are those of the first shape named that has some, in their order. A guide, a connector and a
+  shape with no rows are passed over, when the rows are listed and when a value is written. A row is the same row on two shapes
+  when its name is, in any letter case.
+* `shapedata.list` answers `{page, id, name, fields, hidden}`, where `id` is the shape whose rows and values these are, or null
+  when none has rows. A field that another of the shapes holds with another value has `differs: true`. A shape without the row
+  counts for nothing. Numbers, durations, dates and currencies are compared as amounts, so `5` and `5.00` are the same, and
+  texts and list items as they are written.
+* `shapedata.set` reads the value for each shape by that shape's own field: its type, its format and its list. A variable list
+  that lacks the value takes it. `values` works as for one shape.
+  - A shape whose field does not take the value keeps its own and is listed in `kept`, `[{ids, why}]`. When no shape takes it
+    the call is refused in words and there is no undo step.
+  - A shape on a locked layer is left as it is and listed in `locked`, with `says`, as [`shape.format`](shapes.md) does. A shape
+    with `LockCustProp` takes the value, as one alone does.
+  - It answers `{page, ids, changed, values, notes, kept, locked, says}`: `ids` are the shapes that hold the value.
+    It is one undo step, `Shape Data`, and a value that every shape holds is none.
+  - What follows a value (a data graphic, a field in a text, a BPMN mark, a scheduled task) is worked out once for all shapes.
+
+### The rows of a page
+
+A page's sheet holds a `Property` section as a shape does, and a formula on the page reads a row as `ThePage!Prop.<row>`.
+
+* `shapedata.list` and `shapedata.set` take `page` without `id` for these rows. The answers, the checks, the types and the lists
+  are those of a shape's rows, and `id` is null. A page with no such row lists none.
+* A call with neither `id` nor `page` is refused. So is `shapedata.define` without `id`: the rows of a page cannot be defined.
+* A copy of a page has the rows and their values, an added page has none, and they go with the page in every save and in undo.
+* The description, version and author of a BPMN process are three of these rows:
+  [the process's description, version and author](diagrams.md#the-description-version-and-author-of-a-process).
 
 ## Shape data sets
 
@@ -240,6 +315,8 @@ for each of `Label`, `Prompt`, `Type`, `Format`, `Value`, `SortKey`, `Invisible`
   shape that takes its marker from a master follows the master.
   - For a field the set had and has, each cell the change made, every cell but the value, is written to the shape's field. A
     label the person changed on the shape stays unless the set changed it too.
+  - A cell the change empties is emptied on the shape too. A language the change took out of the set is removed from the shape's
+    field.
   - The shape's value stays, but a field with no value takes the set's. A changed type reads the value again, and a value that
     does not read stays and is said in `notes`.
   - A field the set gained is added as Apply adds it. A field the set lost stays on the shape as its own. A field taken off the shape is not put back.
@@ -247,8 +324,8 @@ for each of `Label`, `Prompt`, `Type`, `Format`, `Value`, `SortKey`, `Invisible`
 * Delete takes from each shape the rows of the set's fields and what the marker and record say of it. The
   shape's other rows stay, a row that is also another set's field included. The drawing keeps an empty list of sets.
 * A shape whose `LockCustProp` is on, or a master whose first shape has it on, refuses the action as a whole.
-  Delete and define are refused when any shape or master the set was applied to has it. Apply is refused when any shape or
-  master named has it. Rename writes into protected shapes' records too. The message of a refusal is `Shape Data definitions
+  Delete, rename and define are refused when any shape or master the set was applied to has it. Apply is refused when any shape or
+  master named has it. The message of a refusal is `Shape Data definitions
   are protected. One or more of the shapes have LockCustProp on, so nothing was changed. Set LockCustProp to 0 in the
   ShapeSheet of each of them, then try again.`
 * **Caps.** 1,024 sets, 512 fields in a set, 128 characters of a name, and 8 MiB of text in all.
@@ -260,7 +337,8 @@ for each of `Label`, `Prompt`, `Type`, `Format`, `Value`, `SortKey`, `Invisible`
   - A name in the sets may have a prefix that nothing declares. The part a save writes has such an element without the prefix
     and leaves such an attribute out, and the save says how many such names there are.
 * An `.odg` keeps the sets in DiaCraft's data, every element and attribute, so a VSDX file saved as `.odg` and
-  back has the same part. A flat `.fodg` keeps none. `.diacraft` keeps the sets whole.
+  back has the same part. A flat `.fodg` keeps them in DiaCraft's element of the file (in
+  [file commands](file.md#odg-files)). `.diacraft` keeps the sets whole.
 * **The Shape Data Sets pane.** `Shape Data Sets...` in the Shape Data pane's menu opens it (`window.pane {pane:
   shape_data_sets}`).
   - It lists `Shape data sets in document`, each with a check box, and holds `Add...`, Delete, Rename and `Define...`, which act
@@ -274,7 +352,8 @@ for each of `Label`, `Prompt`, `Type`, `Format`, `Value`, `SortKey`, `Invisible`
     existing set. A blank or taken name is refused in the dialog.
   - Delete asks Yes or No. When a shape has `LockCustProp` on, it shows `Shape Data definitions are protected` with only OK,
     and sends nothing. Apply shows the same message when refused.
-  - Rename edits the name in its row; Enter or leaving sends `shapedata.set_rename`, and Escape keeps the name.
+  - Rename edits the name in its row; Enter or leaving sends `shapedata.set_rename`, and Escape keeps the name. When a shape
+    that has the set has `LockCustProp` on, Rename shows the same message as Delete and opens no box.
   - `Define...` opens Define Shape Data on the set's fields, and OK sends `shapedata.set_define`.
 
 ## Data graphic designs
@@ -309,7 +388,9 @@ stands below its shape; a data graphic of the drawing's own is drawn on the shap
   - The maximum must be above the minimum, with a finite difference.
 * A shape has one graphic, and a design applied again takes the place of the one it had. `No Data Graphic`
   takes it off and leaves the shape and its data. A graphic goes with its shape on a delete or cut, and is copied with it. A
-  graphic copied alone keeps showing its shape; pasted on another page without it, it keeps its picture and follows nothing.
+  graphic copied alone keeps showing its shape; pasted on another page without it, it keeps its picture and follows nothing. A
+  graphic inside a group goes with its shape too: a member that is cut, copied or moved takes it to the page, beside it, at its
+  size and angle.
 * The shape a design shows is never written.
 * A design graphic, with every shape in it, is on the page's layer `Data Graphic`. So Layer Properties
   hides every data graphic of a page, or keeps them off the print, with one switch.
@@ -362,7 +443,8 @@ Every change of a definition draws its shapes again in the same undo step. An it
 * A definition is held as the reference application saves a data graphic, in every format: a hidden master of
   `MasterType` 2, named as the definition.
   - Its page sheet has a layer `Data Graphic` and the `User` rows `visUSEType`, `visDGVisible`, `visDGShowBorder`,
-    `visDGHideText`, `visDGNextItemID` and `msvDGCalloutGap`.
+    `visDGHideText`, `visDGNextItemID` and `msvDGCalloutGap`, 0.0625 in. The page is that of the drawing's units: 8.5 by 11 in
+    at 1 in to 1 in, or in a metric drawing A4 at 1 mm to 1 mm. A master the drawing holds keeps the page it has.
   - Its one top shape is a group whose `User.visDGDefaultPos` is the default position, `PNT(horizontal, vertical)`.
   - Each item that draws is a member of that group, saved in reverse list order: a copy of its style master's group. Where two
     share a style, the one added last has the plain name and each other its shape ID after a dot.
@@ -380,7 +462,10 @@ Every change of a definition draws its shapes again in the same undo step. An it
   number, its field in single quotes, the field's kind (`A` text, `0` number), then the tables `D0` (unique values) and `R0`
   (ranges), the one in use first.
   - A unique row is `('value',fill,text)` and a range row `('lo','hi',fill,text)`. A colour is `u` (none), `'Theme(RGB(r, g,
-    b))'` or `'RGB(r,g,b)'`.
+    b))'`, `'RGB(r,g,b)'` or `'THEMEVAL("AccentColor")'`: a theme colour with no tint that `THEMEVAL` names (the six accents,
+    `Dark` and `Light`).
+  - A range end that is no number (a date or a percentage) and a colour with no such form (a tinted, background or variant
+    theme colour) have no place in the row, and DiaCraft's own rows hold the item.
   - The row is written whole again whenever the item changes.
   - Any other item setting is a `User` row of the top group named `DiaCraft`, the item's number and the setting, such as
     `DiaCraft3Field`.
@@ -391,11 +476,13 @@ Every change of a definition draws its shapes again in the same undo step. An it
 * A file's definition is read whatever it holds of DiaCraft's rows. An item not read whole keeps its rows until it
   is edited. A member with no item number, a repeated number, or no type or field is no item. The first 32 items are read.
 * An own position is read from the cells each pin refers to. A pin of another form is read from the member's edges
-  against the group, within 0.001 inch.
+  against the group, within 0.001 inch, without the offset of its local pin.
 * Each style a definition names has one style master, shared by all: a hidden master of `MasterType` 34, named as
   the style, holding the style's settings and DiaCraft's own drawing of it at a sample value. An icon set's style master needs
   the Icon Sets stencil's file.
 * Where another master has the style's name, the style master takes the lowest free number from 2 after it.
+  A master that arrives later by a drop or a paste keeps its name, as such a master's name is not made unique. The style
+  master that holds the name takes the number then, and the definitions that name it by `USE` name it so.
 * The shapes inside a master a data graphic makes are numbered from 5, as a stencil's are.
 * **Limits.** 32 items, 256 colour assignments, exactly 5 rules, 64 details and 1,000 definitions. A call over a limit is refused
   in words.
@@ -416,16 +503,19 @@ Escape send nothing.
   - A colour picked in the palette is held as its RGB value.
   - A ranges row has no fill: its swatch is the theme's fill mixed with white by none, a third, two thirds and all of it for the
     first, second, third and later rows. A row Insert adds to ranges is 0 to 0 with no fill.
-* The Data field list holds the page's visible Shape Data fields by label, from at most 2,000 shapes, 256 fields
-  listed. A number or currency field offers both colouring methods. `More Fields...` ends the list. An item that reads a
-  ShapeSheet formula shows it.
+* The Data field list holds the fields name, each name once: the visible columns of the
+  data sets first, by the name they show, then the Shape Data of the page's shapes. At most 256 are listed, and the values are
+  read from at most 2,000 shapes. A column that no shape holds offers the distinct values of its data set's rows, at most 256.
+  A field shown as a percentage offers its values times 100, as a row compares them: 50 for a sheet that holds 0.5. A date
+  offers its day. A number or currency field offers both colouring methods. `More Fields...` ends the list. An item that reads
+  a ShapeSheet formula shows it.
 * Show Value, Label Position, Value Position, Border Type, Fill Type, Callout Offset, Horizontal Offset and
   Vertical Offset are lists of the saved choices. Field 2 to Field 5 of a data bar list the page's fields and `[Not used]`. Every
   other detail is an edit box.
 * A rule's Value list holds the operand's value, Enter a value, `Enter a date...` (written `YYYY-MM-DD`), Enter an
-  expression and `More Fields...`.
-* A Color by Value item starts with one row for each distinct value the page's shapes hold in its field, in
-  ascending order, each with the next generator colour. Choosing ranges fills four equal parts of the span up to the field's
+  expression and `More Fields...`, which opens the Field dialog.
+* A Color by Value item starts with one row for each distinct value of its field, in ascending order,
+  each with the next generator colour. Choosing ranges fills four equal parts of the span up to the field's
   largest value. The span starts at 0, or at the smallest value when that is below 0.
   - Each end is rounded away from 0 to its first significant digit, worked out in decimal digits. The values 21, 42 and 63 give 0
     to 70, so 52.5 to 70, 35 to 52.5, 17.5 to 35 and 0 to 17.5.
@@ -441,9 +531,12 @@ Escape send nothing.
   open. A rule is defined when its operator is not Not Used and it has a value. `data_graphic.item` does not refuse it.
 * **More Fields.** `More Fields...` opens the Field dialog without Object Info, the sample and the Data Format list.
   Its categories are Shape Data, Date/Time, Document Info, Page Info, Geometry, User-defined Cells and Custom Formula. OK
-  gives the item a Shape Data field as `{Progress}`, another field as its formula (`Width`, `NOW()`), or a typed formula.
-* Shape Data and User-defined Cells list the selected shape's rows, hidden rows included. With no shape selected,
-  Shape Data lists the page's fields and User-defined Cells nothing.
+  gives the item a Shape Data field as `{Progress}`, another field as its formula (`Width`, `NOW()`), or a typed formula. From a
+  rule's Value list the value takes it: a Shape Data field as another field, anything else as an expression. Cancel keeps the
+  value.
+* Shape Data and User-defined Cells list the selected shape's rows, hidden rows included, but for DiaCraft's own
+  `User` rows ([Fields](clipboard.md#making-a-field)). With no shape selected, Shape Data lists the page's fields and User-defined
+  Cells nothing.
 
 ### Edit Data Graphic and `New Data Graphic`
 
@@ -462,8 +555,12 @@ by `Data > Edit Data Graphic...` of a shape's menu.
   nothing is asked. The name is `Data Graphic` or the lowest free `Data Graphic N`.
 * `New Data Graphic` has no Apply changes to, and its OK and Apply wait for an item. Only selected shapes is greyed
   when no shape was selected at the opening.
-* Edit Data Graphic is refused in words (`select a shape that has a data graphic`) when no selected shape has one.
-* After Apply, the dialog is Edit Data Graphic of the data graphic as the drawing holds it, with All shapes chosen.
+* Edit Data Graphic is refused in words (`select a shape that has a data graphic`) when no selected shape has one. A
+  selected shape that has none leads to the nearest shape above it in its groups that has one; with several selected, the first
+  that has or leads to one. Only selected shapes means those.
+* Edit Item's OK asks the engine about the list with the item in it, by the check `data_graphic.edit` and
+  `data_graphic.define` run. What it will not take is said in the item's dialog, which stays; the list is as it was. After
+  Apply, the dialog is Edit Data Graphic of the data graphic as the drawing holds it, with All shapes chosen.
 * The arrows move an item among the items that draw; a Color by Value item stands after them and does not move.
   Changing a Color by Value row's field makes its rows again from the field's values.
 * Escape and Enter belong to the dialog on top.
@@ -489,13 +586,20 @@ the place of any data graphic the shape had. `field`, `min` and `max` are refuse
     `Data Graphic` layer, showing what they showed as constants, and belong to no shape's graphic.
 * An item reads a field by its label (`{Cost}`) or an expression, in the shape's own sheet. An item whose field a
   shape lacks draws nothing there, and the shape keeps the graphic.
+  - **A field the shape gets later is drawn in the same step**, and the item of a field it loses goes in the step that takes it.
+    What changed the fields makes no difference: Define Shape Data, a shape data set, a link, a column shown or hidden, a row of the
+    ShapeSheet, another label, or the shape's master. The other items keep their members. A change of a value draws no member again.
+  - A shape stays as it is while it is on a locked layer, while one of its items is on a locked layer other than `Data Graphic`, or
+    while an item is locked against deletion.
+  - Where the items cannot be drawn, the change of the data stands, and `follow_notes` says why.
 * Drawn: the 24 Text styles and Sail Tag; the 13 Data Bar styles and the four number designs; the 18 icon sets;
   and Color by Value. An item of any other style is kept and draws nothing.
 * When a definition or the data changes, each shape keeps the member of each item that stays, with its `ID`. A
   member whose style or master changed gives way to one with another `ID`. Members the definition does not ask for go.
 * The shape names its definition in `User.visDGDisplayFormat` by a `USE` of the master's `UniqueID` in braces, in
   any case. A name in quotes is read too. A shape that names no definition of the drawing has no data graphic.
-* A shape's members are its direct members that hold `visDGCalloutItem`. Members are tied to items by their order.
+* A shape's members are its direct members that hold `visDGCalloutItem`. A member stays with the item whose field its
+  formula reads, wherever it stands among the members. What that does not tell, as two items on one field and style, goes by order.
 * Every member, and every shape in it, is on the page's layer `Data Graphic` alone. The layer is made when the
   first member is drawn on a page without it. A locked `Data Graphic` layer does not stop a graphic from being applied, drawn
   again or taken off. A member on another locked layer does: the call is refused. A design graphic is a shape of its own, not a
@@ -504,8 +608,8 @@ the place of any data graphic the shape had. `field`, `min` and `max` are refuse
 * A member is an instance of its style's master: each shape in it stands for the master's shape that draws the
   same part, and a part the item does not draw is marked deleted. A member is named by its style, or its style, a dot and its
   `ID` when the name is taken.
-* Over its master's rows, a member holds `User.visDGCalloutItem` 0, its default position where it uses it, each
-  detail that differs, and `Prop.msvCalloutField`, the value it shows.
+* Over its master's rows, a member holds `User.visDGCalloutItem` 0, its default position where it uses it, the
+  amount of its offset, each detail that differs, and `Prop.msvCalloutField`, the value it shows.
 * **Places.** Each member's pins are formulas of the shape's size, so it follows a move, a size and a turn. An item at its own
   position refers only to the cells its place needs.
   - At an outside place (Far Left, Far Right, Below, Above), a member stands the page's `User.msvDGCalloutGap`
@@ -515,16 +619,24 @@ the place of any data graphic the shape had. `field`, `min` and `max` are refuse
     position or style.
 * Show border draws a thin rectangle round the items at the default position: a member, an instance of the hidden
   master `Border rectangle`, one for the drawing. Where the name is taken it is `Border rectangle 2` or the next free number.
+  The border reaches from the lowest edge of those members to the highest, so a Heading's Vertical Offset moves it too.
   Hides text writes `HideText` on the shape.
 * **Color by Value.**
   - A unique value matches the same number or text. A range holds both its ends, and the first row in table
-    order wins. A reversed range or a text matches nothing.
+    order wins. A reversed range or a text end matches nothing. A field shown as a percentage is compared times 100: a row of
+    `50` meets a value the sheet holds as 0.5.
+  - **A typed date or percentage** (a unique value or a range end) is read as the field takes it. On a date field a date
+    (`2026-12-15`) is that day, at any time of it, so a range ending on it holds all of it. On a field shown as a percentage
+    `50%` and `50` are both 50 percent, on another number field `50%` is 0.5, and for an expression's value it is 0.5. On a
+    text field both are text.
   - The shape holds `User.visDGCBVFill`, a formula over the field's row that gives the fill of the row its
     value meets, and `User.visDGOldColors`, 0. Its `FillForegnd` refers to it and its `FillBkgnd` is a lighter tint, so a change
     of the data recolours the shape in the same step. A value that meets nothing keeps the shape's fill.
   - A range row with no fill gives `BLEND` of `THEMEVAL("FillColor")` and white by its place, so a theme
-    change recolours the shape. A unique row with no fill colours nothing.
-  - A text colour sets every `Character` row's `Color` to an IF over the rows, else the colour the row had.
+    change recolours the shape. A unique row with no fill colours nothing. A legend swatch of such a row holds that formula and,
+    beside it, the colour it works out to.
+  - A text colour sets every `Character` row's `Color` to an IF over the rows, else the colour the row had; a
+    colour of the theme that the row took from its master or a style stays one.
     The old colour is kept in `DiaCraftDgOld` and put back when the graphic goes.
   - One formula holds the IFs of 64 rows, because the formula parser limits how deeply brackets nest. Past 64 it goes on in the
     `User` rows `DiaCraftDgMoreFill2`, `DiaCraftDgMoreFill3` and so on, and in `DiaCraftDgMoreText<row>Part2` and so on for a text
@@ -533,9 +645,13 @@ the place of any data graphic the shape had. `field`, `min` and `max` are refuse
     reference showed for it: 253, 0, 0 for that one, and for any other its hue at full saturation.
   - What each cell held is kept in `User.DiaCraftDgOld...` rows and comes back when the graphic is taken off.
     The rows a reference file coloured stay until the field's value changes.
-  - An expression that reads something other than Shape Data is worked out in a `User.DiaCraftDgValue...` row.
-* A copy carries the definitions its shapes name. Pasted into another drawing, the drawing's definition of that
-  name is used when it is the same, else the definition comes under its name or the next free `Data Graphic` name.
+  - An expression that reads something other than Shape Data is worked out in a `User.DiaCraftDgValue...` row. A shape coloured by
+    its `Width` is coloured again when it is sized, also where a reference file coloured it.
+* A copy carries the definitions its shapes name, with the masters of their items' styles. Pasted into another
+  drawing, the drawing's definition of that name is used when it is the same, or one it has that is the same under another
+  name. Else the copied master itself comes, with its rows and cells as they were, after the style masters the drawing lacks.
+  It takes its name or the next free `Data Graphic` name, and a `UniqueID` of its own where the drawing holds one that starts
+  alike. A master that cannot be brought is made again from its items, and the answer's `notes` say so.
 * **Files.** The shapes, masters and layer are in the reference's saved form, and `.diacraft` and VSDX keep them.
 
 ## Item styles
@@ -549,18 +665,27 @@ the place of any data graphic the shape had. `field`, `min` and `max` are refuse
   - A Text callout with Callout Width 0 is as wide as its shape where both its places are inside the shape. Else
     it is the larger of that width and a least width, 1.25 in, or 30 mm on a metric drawing. Its member's `Width` is a formula
     of the shape's `Width`. Any other width is taken as given, and every other style keeps 1.25 in.
+  - A Text callout whose value takes more than a line is as high as the greater of its line and its words. The
+    member's `Height` is a formula over `TEXTHEIGHT` of the value in the width of its block, so the items under it move.
+    The value's block grows with it. The label stays on the value's row, or keeps its line at the top or the
+    foot. The other Text styles give the value one line.
 * **Progress bar**, the default Data Bar style. Its details are `Minimum Value` and `Maximum Value` (`0` and `100`), `Value
   Position` (`Interior`), `Value Format`, `Value Font Size`, `Label Position` (`Top`), `Label`, `Label Font Size`, `Callout
   Offset` and `Callout Width`.
   - The positions are `Top`, `Bottom`, `Left`, `Right`, `Interior` or `Not Shown`; a label and a value both Interior share the
-    bar.
+    bar, each 3/96 in from its end of it.
   - The bar is one inch long, white with a teal outline, filled with a light teal. A value outside is held at
     the end.
 * **The ends of a data bar** must be numbers, the maximum above the minimum. `data_graphic.define`, `data_graphic.edit` and
   `data_graphic.item` refuse anything else in words.
 * A `Callout Offset` of `Left` moves the item left of its place, and `Right` right, on either side of the
-  shape. The amount is 1/8 in on a drawing in US units and 3 mm on a metric drawing, the same for every style. It is a term of
-  the item's pin formulas.
+  shape. The amount is 1/8 in on a drawing in US units and 3 mm on a metric drawing, the same for
+  every style.
+  - The item's `PinX` stays at its place. The member and its style master hold the amount in `User.CalloutOffset`, a length of
+    paper. The member's `LocPinX` is a formula of its `Width`, that row and the row of the setting.
+  - A file's own amount, from 0 to 20 in and neither of those two, stays with its item when the graphic is drawn again, when the
+    item is edited in the same style, and on another shape.
+  - A member whose `PinX` holds the offset is drawn again with it in its `LocPinX`, and stands where it stood.
 * **Icon sets.** The 14 sets of the Icon Sets stencil are Trend arrows 1 and 2, Directions, Flags, Status icons, Colored shapes,
   Lights, Traffic signal 1 to 3, Ratings, Faces, Filled circles and Boxes. Each is a copy of the set's master inside the member.
   The Display Icon row follows `msvCalloutIconNumber` plus one, with no icon for -1 or past five. Icon set 1 to 4 are drawn by
@@ -582,7 +707,9 @@ the place of any data graphic the shape had. `field`, `min` and `max` are refuse
   and Icon set 4 red and green. A traffic signal's icons are its lamps. Marks and shades not listed are
   DiaCraft's own.
 * Two numbers compare as numbers. Otherwise `equals`, `does_not_equal`, `contains` and `does_not_contain`
-  compare text, and the ordering operators do not hold. `between` holds both its ends. A date operand compares the day.
+  compare text, and the ordering operators do not hold. `between` holds both its ends, and compares whole days when either of
+  its two values is a date. A date operand compares the day. A value typed as a date or a percentage is read as under "A typed
+  date or percentage" of Color by Value, and `contains` and `does_not_contain` search for the typed text.
 * A page's member holds its own `visDGField` row and the `msvCalloutIconNumber` formula, so a change of Shape
   Data picks the icon again. An operand that is a field or an expression is worked out in `User.DiaCraftDgValue...` rows.
   Every shape with a data graphic holds `User.msvLayoutIncludeSubshapes` 1.
@@ -674,24 +801,30 @@ the same undo step.
   with no item left has no data graphic. A tick that names no shapes and finds none holding the field is refused.
 * A change meant for some shapes that share a definition leaves the others: those shapes get a matching
   definition or a fresh `Data Graphic.<n>`. When every shape is meant, the definition changes in place.
-* Position writes the item's own position and clears Use default position, or ticks it again when the position
-  is the default. A Color by Value item has no position. A preset of the Position menu gives both sides in one step.
+* Position writes the item's own position and clears Use default position, at the default position too, so a
+  change of the default does not move it. A Color by Value item has no position. A preset of the Position menu gives both sides in
+  one step. Edit Item (`data_graphic.item`, `data_graphic.edit`, `data_graphic.define`) switches an item that it sets to the
+  default position back to Use default position.
 * A change that names no shapes passes over those on a locked layer. A call that names one is refused.
 * A guide and a picture can have no data graphic. Their fields are not listed, and a call passes over them.
-* A field is one name in any case: two spellings on a page are one field, listed as first met.
+* A field is one name in any case: two spellings on a page are one field, listed as first met. The Data field
+  list of Edit Item and of Edit Data Graphic holds the same names.
 * A data graphic is renamed in place: its master keeps its place and `UniqueID`, which the shapes name. A name
   another master has is refused, and the same name in another case is a rename.
 * A copy has the items and settings and no shape, and the name `<name>.<n>`, `n` being the number the master
   takes: the copy of `Data Graphic` is `Data Graphic.15`. A data graphic's own name uses the same rule, and the first of a
   drawing has no number.
-* Delete takes the graphic off every shape that uses it, then takes it out of the drawing, in one step; the
-  style masters stay. When shapes use it, the gallery asks Yes or No first. One no shape uses is deleted at once.
+* Delete takes the graphic off every shape that uses it, then takes it out of the drawing, in one step. The
+  same step takes out each style master, and the border's master, that something named before the delete and nothing names
+  after it: no shape, no `USE` and no definition. One that nothing named stays. When shapes use the graphic, the gallery asks
+  Yes or No first. One no shape uses is deleted at once.
 * A gallery tile gives the highlighted field an item of its type and style on the shapes selected, or on the
   page's shapes that hold the field. A shape with an item of that type on the field gets the style in its place, keeping its
   number and position. An item of another type stays, so a field may show as a bar, an icon set and a text at once.
-* A Color by Value tile starts as Edit Item does. Ranges are 75 to 100, 50 to 75, 25 to 50 and 0 to 25 with no fill
-  of their own. Unique values give one row for each of the first 12 values in ascending order. Without a method, numbers get
-  ranges and other fields unique values.
+* A Color by Value tile starts as Edit Item does, from the values of the field on the page, not of the
+  shapes it is given to alone. Ranges are the four Edit Item offers, with no fill of their own. Unique values give
+  one row for each of the first 12 values in ascending order, numbers by value. Without a method, numbers get ranges and other
+  fields unique values.
 * **The empty pane.** A drawing with no data set and a page with no field show `This page has no data. Import external data
   (Data > Quick Import or Custom Import) or add Shape Data to a shape, and its fields are listed here.`
 * **The gallery.** It is greyed while the page has no shape. With a field highlighted it holds, in order:
@@ -717,15 +850,15 @@ the same undo step.
 stencil. It is Insert Legend, Horizontal or Vertical, under `Data > Display Data`. A page that shows no data graphic is refused in
 words.
 
-* One outer list titled **Legend** holds one field container for each field an item of a definition in use
-  on the page shows. The fields of Color by Value items come first, then the others in list order.
+* One outer list titled **Legend** holds one field container for each field that an item other than a
+  Text item, of a definition in use on the page, shows. The fields of Color by Value items come first, then the others in list order.
   - A container's heading is the field's name, and it holds an inner list of entries. A field only a Data Bar shows has a sample.
   - The parts are tied by their `Relationships` cells as any list and container, so each may be selected, moved and edited.
   - The outer list is marked as no list of lanes, and no part brings the Container Format tab.
 * A Color by Value item gives an entry for each assignment, labelled by its value. An Icon Set item gives an
   entry for each rule that is not Not Used, labelled by its operator and operands (`equals 21`). A Data Bar gives a sample entry
-  that reads `75`. A range is labelled `<bottom> to <top>`, and a two-operand rule `between 10 and 50`. A Text item gives a text
-  entry labelled by its style. The 16 designs are not in a legend.
+  that reads `75`. A range is labelled `<bottom> to <top>`, and a two-operand rule `between 10 and 50`. A Text item gives no
+  entry, and a field that only Text items show gets no container. The 16 designs are not in a legend.
 * The title is a 0.295 in band. The containers lie under it side by side (Horizontal) or one under the next
   (Vertical), touching, all as large as the biggest. A container keeps the stencil's 0.1875 in margin and 0.295 in heading.
   Entries lie 1.5 mm apart, as wide as the list. The layout is made once, at insertion: the legend is static.
@@ -746,8 +879,10 @@ drawing may bring its own from its file.
   - VSDX reads and writes the file's own data parts: the connections, the data sets and one part of rows for each. A save that
     changes no data set keeps them byte for byte.
   - `ReplaceLinks` is 0 for never, 1 for always and no attribute for ask; another value reads as ask and is written back.
-  - A text file's connection has the folder as its data source and the file as its table. A connection file (`.odc`) is never
-    read as the text file.
+  - A text file's connection has the folder as its data source and the file as its table, and these name the file that is read.
+    The path the connection gives as its file name is used only to spell that same file, or when folder or table is missing. A
+    `/` and a `\` are alike there, and a Windows path is compared without case. A connection file (`.odc`) is never read as
+    the text file.
   - What a connection cannot say goes in DiaCraft's own part. A link rule that compares a shape's name has no VSDX form, and the
     save says so.
 * **Read-only data sets.** A data set DiaCraft cannot read in full is read only: a connection of another kind, a command that
@@ -765,9 +900,15 @@ drawing may bring its own from its file.
   semicolon or a tab. The encoding is UTF-8, UTF-16 with a byte order mark, else Windows-1252. `delimiter` is one character or
   `comma`, `semicolon`, `tab`, and `encoding` is `utf-8`, `utf-16` or `windows-1252`.
 * **Columns.** A column's identity is its heading. An empty heading is `F<n>`, and a repeat gets `1`, `2` after it.
-  - Its field name is `_VisDM_` and the identity with every character outside ASCII letters, digits and `_` made `_`. With headings
-    off it is `_VisDM_Column<n>`. A taken name gets `_2`, `_3`.
+  - With `headers` false every row is data, and the columns are `F1`, `F2` and on. A refresh finds them by their places, those
+    of a data set that holds `Column 1`, `Column 2` too, and keeps their names.
+  - Its field name is `_VisDM_` and the identity with every character outside ASCII letters, digits and `_` made `_`. A taken
+    name gets `_2`, `_3`.
   - Its type is number, date, boolean or string, worked out from all its rows; a code such as `007` stays a string.
+  - A number keeps about 15 digits, so a longer identifier keeps its digits as text. A column stays a string if a value in plain digits
+    is outside −9,007,199,254,740,992 to 9,007,199,254,740,992 and has more than 15 digits before its closing zeros. So
+    `12345678901234567` is text, and `10000000000000000` is a number. A workbook's number cell of that kind is read as its digits
+    too, unless it is a formula's result.
   - Its display name is the heading shown.
 * **`columns` and `filter`.** They keep those columns (by heading) and those rows (from 1), and the data set records what was left
   out, for a refresh.
@@ -785,7 +926,8 @@ drawing may bring its own from its file.
   `replace_links` is `never`, `always` or `prompt` (`Data Properties`).
 * **`data.columns`.** `display_name` must be no other column's, ignoring case, and `reset_name: true` gives the identity back.
   `order` is the place from 0, and `width` 16 to 2,000 pixels. `type` is one of the eight Shape Data types. A change reaches
-  the linked shapes in the same undo step.
+  the linked shapes in the same undo step, and a changed language or calendar is written to the linked fields without changing
+  their values.
 * Each key of Types and Units is checked against the type the call leaves the column with. A key the type does
   not read is refused, naming the types that read it.
   - `unit`, for number columns: `IN_F`, `IN`, `F_I`, `FT`, `YD`, `MI_F`, `MI`, `MM`, `CM`, `M`, `KM`, `PT`, `P`, `C`, `D`, `DEG`
@@ -796,7 +938,8 @@ drawing may bring its own from its file.
 * **`data.view`.** It sets the External Data window's tab order, tab in front and sort, and whether Refresh Data shows when the
   drawing opens. It is no undo step: the drawing is marked changed.
 * **`data.rows`.** At most `count` rows (1,000 by default, at most 16,384) and 8 MiB of values are answered, and `more` says that
-  rows follow.
+  rows follow. `ids` names 1 to 256 rows in place of `from` and `count`: each is answered once, in its order in the set, and a row
+  that is gone is left out. `more` then says that a row asked for did not fit in the 8 MiB.
 * **`data.preview`.** `choices` are the file's tables. `columns` are `{heading, field_name, type, kept}`. `rows` are the first 20
   data rows, or `count` up to 16,384, with values cut at 1,024 characters. `row_count` and `column_count` are before `columns` and
   `filter`.
@@ -850,11 +993,32 @@ elements are on [the window page](window.md#the-external-data-window).
   the front. Opening a drawing, or Undo restoring a data set, does not.
 * **With no data set** it shows one button, `Quick Link Data to Shapes...`, which sends `window.quickImport`.
 * **The grid.** A line for each row under the visible columns' headings, each column its stored width. A value is written as a
-  linked field shows it: `12 cm`, `TRUE`, `3/4/2026`, `12.50 EUR`. The grid is read only: typing, F2, Delete and the clipboard
-  keys leave the drawing alone. A long value is cut with an ellipsis and whole in its tooltip.
+  linked field shows it: `12 cm`, `TRUE`, `3/4/2026`, `12.50 EUR`. The grid is read only. While it has the keyboard, typing and
+  every shortcut that changes the drawing leave the drawing alone ([what still runs](window.md#keys-while-a-pane-has-the-keyboard)). A long value is cut with an ellipsis and whole in its tooltip.
 * **The link icon.** A narrow first column marks each row linked to a shape, with the tip `Linked to 2 shapes`.
 * **Selecting rows.** A click selects one row and makes it the focus row. Ctrl+click adds or takes out a row, Shift+click selects a
   run from the focus row, and Ctrl+Shift+click adds a run. Each tab has its own selection.
+* **Keyboard.** A press in the grid gives it the keyboard, and so does Tab: the grid is one stop of the Tab key, after the tabs of
+  the data sets. Tab and Shift+Tab leave it, and Escape gives the keyboard back to the drawing. The current row is the focus row,
+  and the first row until there is one. It has a ring round it and scrolls into view. The keys are DiaCraft's own, with Command for
+  Ctrl on a Mac:
+
+  | Key | What it does |
+  |---|---|
+  | Up, Down | The row above or below becomes the current and only selected one |
+  | Page Up, Page Down, Home, End | The same, a screenful away, and to the first or the last row |
+  | Shift with any of those | The selection grows or shrinks from the row it began at |
+  | Ctrl with any of those | The current row moves and the selection stays |
+  | Space, Ctrl+Space | The current row joins the selection, or leaves it |
+  | Ctrl+A | All rows |
+  | Left, Right | Scroll the columns, a column at a time |
+  | Shift+F10, the Menu key | The row menu at the current row, with its first live entry chosen |
+  | Enter | Nothing: Link to Selected Shapes writes, so it is asked for in the menu |
+
+  A current row that goes, as by a refresh, gives way to the row on its line, or to the last one. Rows are not dragged by keyboard:
+  Link to Selected Shapes does the same.
+* **Screen readers.** The grid is a list named by its data set with the number of rows. The current row is read with its values,
+  whether it is selected, and `Linked to 2 shapes`.
 * **Dragging rows.** A drag carries every selected row, or the row it starts on. The cursor and a note show what letting go does.
   - Over a shape: the first row is linked to it by `window.linkRow`, `Link Row to Shape`. That command asks the replace question
     under the data set's rule. Under Never the shape keeps its row and the status bar says so.
@@ -862,8 +1026,9 @@ elements are on [the window page](window.md#the-external-data-window).
     none), at the page point under the pointer.
   - Anywhere else nothing happens, and Escape cancels. A modal dialog, a data set that goes, or another drawing ends the drag.
 * **Arrange by.** `window.externalDataArrange {column}` sorts the rows through `data.view`. The same column again turns the order.
-  Numbers, dates and amounts compare as numbers, false before true, and texts ignoring case. Blank cells come last both ways. A
-  left click on a heading sends it.
+  Numbers, dates and amounts compare as numbers, and false before true. Texts compare with accents and letter case taken away
+  first, by the folding Help's search uses, and by the whole text after that: `Emile`, `Émile`, `eve`, `Zoë`. It is one order for
+  every language. Blank cells come last both ways. A left click on a heading sends it.
 * **Show Linked Row.** `window.showLinkedRow` shows the window, brings the row's tab to the front, selects the row and scrolls to
   it. For a shape linked to rows of several data sets, the menu lists them.
 * **Column Settings.** `window.columnSettings` lists every column with its box, Move Up and Move Down, Rename, Reset Name, `Data
@@ -878,6 +1043,8 @@ elements are on [the window page](window.md#the-external-data-window).
   - Link to Selected Shapes needs a focus row and a selected shape. Unlink needs a linked selected row and sends `data.unlink`,
     one step `Unlink`. Linked Shapes needs a linked focus row.
   - `Link Data...` needs a shape on the page on view.
+  - `Refresh Data...` is greyed for a data set that Refresh Data does not list, with the tip `This table is not in the Refresh Data
+    list.`
   - Linked Shapes lists the row's shapes as `Sheet.1 (Page-1)`, at most 64, then `More...`, which selects them all on the page.
   - Data Source holds `Add...` (Custom Import), Rename, Remove (`data.set {remove: true}`, with no question) and `Properties...`.
   - Its elements are `externaldata.rowmenu.<entry>`, `externaldata.rowmenu.linked.<n>`, `externaldata.rowmenu.arrange.<n>` and
@@ -917,30 +1084,43 @@ elements are on [the window page](window.md#the-external-data-window).
   - The shapes have no text, and get the data graphic below. Undo takes the shapes and links.
 * **The fields linking writes.** For each visible column a linked shape takes the value in its row named by the field name, else
   in a row labelled exactly as the heading (only `Value` and `DataLinked` are written), else in an added row. An added row holds
-  `Value`, `Label`, `Type`, `DataLinked` 1 and the drawing's `LangID`. A value that does not read as the column's type is kept as
+  `Value`, `Label`, `Type`, `DataLinked` 1, the column's `LangID` (else the drawing's) and its calendar (else 0). A field
+  linking made takes the column's language and calendar again when the row is linked. A value that does not read as the
+  column's type is kept as
   text. A guarded value is left, and a `SETATREF` formula writes the cell it names, on this shape or another; one that names no
   cell keeps its formula and takes nothing. Refresh Data and a value typed in Shape Data do the same.
 * **A guarded value.** A field, or the cell its `SETATREF` names, whose formula holds `GUARD` keeps what it holds, as does a
   heading or a type so held. The rest of the call is written, and `notes` says how many were left (`data.link`,
   `data.autolink`, `data.create_shapes`, `data.import` with `quick_link`, `data.refresh` and `data.columns`).
+* **BPMN shapes.** A linked value of an event's trigger or type, or of an activity's type, takes the rows that go with it in the
+  same step. The other trigger rows take the value, and only the linked row has `DataLinked` 1. Where several
+  trigger rows are linked, the one the Shape Data window shows wins, and then the general one. A value the event's type does not
+  allow stays in the linked row, while the other rows take None; `notes` says so once, with a count. `notes` says in the same way
+  that a kept trigger is back. An activity linked to Task loses an Event or Transaction boundary, but for a row linked itself.
 * **Two data sets on one shape.** A shape takes one row of each. A field name another data set holds gets `_2`, `_3`. The
   column takes that name everywhere: the rows of the shapes linked before are renamed too, and every formula that names them
-  follows. The number is free on all the shapes of the set.
+  follows. The number is free on all the shapes of the set. A column whose field name an earlier shown column of its set has in
+  another case gets a number too.
 * **A typed value.** Entering a value in a field with `DataLinked` 1 sets it to 0 in the same step, so a refresh keeps it.
 * **What a link follows.** A deleted or cut shape, or a deleted page's shapes, lose their links in the same step. A pasted or
   duplicated copy is linked to the same rows, unless the set's option 16 says not; a paste into another drawing carries none.
   Change Shape keeps the link, and an ungrouped group's members keep theirs.
 * **A data graphic after linking.** While the document's `DataGraphicAfterLink` is not 0, each shape linked anew with no data
   graphic gets one in the same step:
-  - the graphic another shape linked to the same row shows, the first in page order;
+  - the graphic of the shape first linked to the same row, on any page: the lowest `ID` that shows one, whatever the stacking
+    order. A graphic that the linked shape cannot show is passed over;
   - else the design last used on the page, when the shape has its field;
   - else the data graphic of its data set, as below.
 
-  A shape whose value the design cannot show gets none, with a note.
+  A shape whose value the design cannot show gets none, with a note. In a drawing opened from a flat `.fodg` file no shape gets
+  one, and a note says so: a data graphic brings a master, which such a file has no place for.
+  The fields and the links are saved there. After a Save As to another type, the next link gives
+  a data graphic.
 * **A data graphic for a data set.** The shapes of a data set share one data graphic, `Data - <data set>`, of two items. The
   first is the icon set Flags on the last visible text column, at Right and Top, with `equals` for the column's first five
   values: red, orange, yellow, green and blue. The second is a Progress bar of the last number or currency column, from 0 to its
-  greatest value rounded up. A data set with neither column gives none. One a person changed is left, and the next drop makes
+  greatest value rounded up to one leading digit (3.4 to 4, 163 to 200; 100 when no value is above 0). A data set with neither
+  column gives none. One a person changed is left, and the next drop makes
   `Data - <data set> 2`.
 * **Column settings.** A display name relabels every linked field. Hiding a column takes away the fields linking made, and
   showing it adds them again. A type writes `Type` and, where `DataLinked` is 1, the value read as the type.
@@ -968,6 +1148,9 @@ A refresh reads a data set's file again and brings the linked shapes up to date.
   - Columns match the file's headings by identity. A column gone from the file reads blank, with a note; an added one is not
     taken.
   - The rows Custom Import left out stay out. When a key column is gone, the set's refresh fails and nothing changes.
+  - Where kept and left-out rows share a key, a kept row takes the row of that key with its values, else one the import did not
+    leave out, told by its number among the rows of its key. When the file holds another number of rows of that key, its order
+    decides.
 * **Which fields change.** A linked field of a visible column takes the value when its `DataLinked` is 1, and every one when the
   set overwrites. A `GUARD` field is never written. A refresh adds no field, and writes linked shapes on locked layers too.
 * **Conflicts.** A shape whose row is gone loses its link and is listed `deleted_row`. A shape whose row shares its key with
@@ -1002,14 +1185,17 @@ A refresh reads a data set's file again and brings the linked shapes up to date.
 * **`window.refreshAll`.** One `data.refresh` for every listed data set, greyed until the drawing has one.
 * **`window.autolinkAfterRefresh`.** The check item Autolink After Refresh, no undo step. While ticked, every refresh the window
   makes passes `autolink: true`.
-* **`window.selectMatchingRow`.** It opens Select Matching Row for a shape whose key repeats. OK sends one `data.resolve` with
-  `action: row`.
+* **`window.selectMatchingRow`.** It opens Select Matching Row for a shape whose key repeats. It offers up to 64 rows with their
+  values, asked for by id (`data.rows {ids}`), so a row far down the table shows them too; a row that is gone shows its number. OK
+  sends one `data.resolve` with `action: row`.
 * Before `data.refresh`, the window asks for each untrusted file: `Refresh reads <path>. Read it?`, with Read and
   Cancel. A path past 600 characters is cut in the middle. Read sends `trust` for that set. A file the person picked asks
   nothing, and the clock never asks.
 * Refresh Data lists the data sets with their last refresh, in UTC, and their progress: Reading, Completed, `Unable to
   connect`, Canceled, Skipped or Needs the file. Refresh and `Configure...` need a selected row. `Show this dialog box on file
   open` sends `data.view {refresh_on_open}`.
+  - The box reads `data.refresh_status` when it opens, and again when the drawing or its data sets change, another order is chosen
+    or a progress word changes, and when a question is answered or a refresh ends. An open box asks nothing at other frames.
   - The files are read while the window goes on. Meanwhile Refresh and Refresh All are greyed, and Stop lets go of the files: the
     list says Canceled and nothing changes. Close leaves the refresh to go on.
   - The rows come in one `data.refresh` when every file has been read, and wait while a text is edited or another dialog is open. A
@@ -1029,5 +1215,5 @@ A refresh reads a data set's file again and brings the linked shapes up to date.
   `data.refresh` for each due, trusted set: its own undo step, no question. The files are read one after another while the window
   goes on, and a refresh the person makes comes first. The clock is the person's, whatever a program does at that moment. A file
   that only a program said yes to is read only inside that program's roots.
-* In the browser, Refresh opens the file chooser for each data set and sends `data.refresh {sets: [id], bytes}`. Refresh
-  every and Show this dialog box on file open are greyed.
+* In the browser, Refresh opens the file chooser for each data set and sends `data.refresh {sets: [id], bytes}`. The
+  rows wait while another dialog or a text box is open. Refresh every and Show this dialog box on file open are greyed.

@@ -221,9 +221,9 @@ pub(crate) fn index_text(index: &Index) -> String {
     out
 }
 
-/// `[2]`, `[Site-2]`, `['2']`. A name is bare only if it reads back as itself: not a whole number, not empty, no brackets or
-/// quotes in it, no blanks at its ends, and no longer than the parser reads an unquoted index (`MAX_INDEX_BYTES`; a quoted one may
-/// be as long as a name).
+/// `[2]`, `[Site-2]`, `[Bob's plan]`, `['2']`. A name is bare only if it reads back as itself: not a whole number, not empty, no
+/// closing bracket in it, no quote at its start, no blanks at its ends, and no longer than the parser reads an unquoted index
+/// (`MAX_INDEX_BYTES`; a quoted one may be as long as a name).
 fn write_index(out: &mut String, index: &Index) {
     match index {
         Index::Number(n) => out.push_str(&format!("[{n}]")),
@@ -231,7 +231,8 @@ fn write_index(out: &mut String, index: &Index) {
             let bare = !name.is_empty()
                 && name.len() <= MAX_INDEX_BYTES
                 && name.trim() == &**name
-                && !name.contains([']', '\''])
+                && !name.contains(']')
+                && !name.starts_with('\'')
                 && !name.bytes().all(|b| b.is_ascii_digit());
             if bare {
                 out.push_str(&format!("[{name}]"));

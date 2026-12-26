@@ -4,15 +4,15 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "DiaCraft reader of BPMN 2.0 models and their diagrams, read into plain values: pages of pools, shapes and connectors, within budgets"
+description = "DiaCraft reader and writer of BPMN 2.0 models and their diagrams: reads files into plain values within budgets (XPDL too), and writes whole files from plain values"
 publish = false
 autotests = false
 
 [lints]
 workspace = true
 
-# Layer 3, a file format. It reads the XML and counts its notes with the container (layer 0, standalone) and knows nothing of the document model: the engine makes the drawing from what it
-# reads.
+# Layer 3, a file format. It reads and writes the XML and counts its notes with the container (layer 0, standalone) and knows nothing of the document model: the engine makes the drawing from
+# what it reads, and the values that it writes from the drawing.
 [dependencies]
 diacraft-container = { workspace = true }
 

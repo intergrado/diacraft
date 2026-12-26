@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 /// Delimited fields are literal text, including IDs with leading zeroes. Workbook values are
 /// stored cell values. Numeric formatting does not change a number, except that a number a cell's
-/// style shows as a date is that date; formulas use only saved results.
+/// style shows as a date is that date; formulas use only saved results. A number whose digits a
+/// float would change ([`loses_digits`](crate::loses_digits)) is a text of its digits.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Cell {
     Blank,

@@ -1,5 +1,6 @@
 //! The builder of one side's canonical tree: the namespaces in force, the qualified values expanded so far and the names a reference may name.
 
+mod keyed;
 mod plain;
 
 use std::borrow::Cow;
@@ -321,14 +322,7 @@ impl<'r, 'a, 'w> Builder<'r, 'a, 'w> {
             let parent = Parent { name, placing: self.placing(el, name) };
             self.plain(segs, parent, inner, depth, &mut items, &mut keyed)?;
         }
-        let mut work = (0u64, 0u64);
-        keyed.sort_by(|x: &KeyedEl<'a>, y: &KeyedEl<'a>| {
-            work.0 += 1;
-            work.1 += x.key_bytes.min(y.key_bytes) as u64;
-            x.class.cmp(&y.class).then_with(|| x.key.cmp(&y.key))
-        });
-        self.work.canon_steps = self.work.canon_steps.saturating_add(work.0);
-        self.work.canon_bytes = self.work.canon_bytes.saturating_add(work.1);
+        self.sort_keyed(&mut keyed);
         Ok((items, keyed))
     }
 
@@ -514,25 +508,6 @@ impl<'r, 'a, 'w> Builder<'r, 'a, 'w> {
             items.push(Item::Text(txt, h));
         }
     }
-
-    /// A built child goes to its keyed set when a rule names it, else to the items in order.
-    fn place(&self, c: Canon<'a>, items: &mut Vec<Item<'a>>, keyed: &mut Vec<KeyedEl<'a>>) {
-        // An element of a namespace that counts as nothing when extra is set apart, after the keyed ones.
-        if self.rules.ignored_when_extra.contains(&c.name.ns) {
-            keyed.push(KeyedEl { class: QUIET, key: Vec::new(), key_bytes: 0, el: c });
-            return;
-        }
-        let class = self.rules.keyed.iter().position(|k| c.name.is(&k.child));
-        match class.and_then(|class| self.rules.keyed.get(class).map(|rule| (class, rule))) {
-            Some((class, rule)) => {
-                let key: Vec<Option<Val<'a>>> =
-                    rule.key.iter().map(|n| c.attrs.iter().find(|a| a.name.is(n)).map(|a| fold_key(&a.val, rule.fold))).collect();
-                let key_bytes = key.iter().flatten().map(Val::len).sum();
-                keyed.push(KeyedEl { class, key, key_bytes, el: c });
-            }
-            None => items.push(Item::El(Box::new(c))),
-        }
-    }
 }
 
 /// The children of `el`: comments gone, text joined across them, split into runs and elements.
@@ -679,6 +654,9 @@ pub(super) fn seal<'a>(name: QName<'a>, attrs: Vec<CAttr<'a>>, items: Vec<Item<'
     h.u64(keyed.iter().filter(|k| k.class != QUIET).count() as u64);
     for k in keyed.iter().filter(|k| k.class != QUIET) {
         h.u64(k.class as u64);
+        if let Some(place) = k.place {
+            h.u64(u64::from(place));
+        }
         h.u64(k.el.hash);
     }
     Canon { name, attrs, items, keyed, hash: h.finish() }

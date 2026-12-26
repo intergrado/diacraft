@@ -62,6 +62,8 @@ pub(super) struct Settings {
     /// The data of the feature comparison page (`compare.rs`), read from the repository's docs where the folder has that page: `--write` makes the page's regions from it, and the check says the page
     /// is stale when they differ. `None` where no repository is read (the tests).
     pub(super) comparison: Option<std::sync::Arc<super::compare::Comparison>>,
+    /// The published languages of the website, read from the repository (`languages.rs`). `None` where no repository is read (the tests).
+    pub(super) languages: Option<std::sync::Arc<super::languages::Languages>>,
 }
 
 /// Where the `<lastmod>` dates of `sitemap.xml` come from when it is made.
@@ -203,7 +205,16 @@ pub(super) fn load(dir: &Path, version: &str) -> Result<Settings, String> {
         valid_asset(&key, asset)?;
         assets.insert(id.to_owned(), asset.to_owned());
     }
-    Ok(Settings { domain, app_url, repository: repository.into(), assets, version: version.to_owned(), licences: Vec::new(), comparison: None })
+    Ok(Settings {
+        domain,
+        app_url,
+        repository: repository.into(),
+        assets,
+        version: version.to_owned(),
+        licences: Vec::new(),
+        comparison: None,
+        languages: None,
+    })
 }
 
 fn valid_filename(s: &str) -> bool {
@@ -242,6 +253,11 @@ fn set_value(html: &mut String, prefix: &str, value: &str) -> Result<(), String>
 }
 
 pub(super) fn render_page(mut source: String, settings: &Settings, name: &str, url: &str) -> Result<String, String> {
+    let languages = settings.languages.as_deref();
+    // The lines the languages put into a page are made last, from what the page says by then.
+    if languages.is_some() {
+        source = super::languages::Languages::strip(&source);
+    }
     // The regions of the feature comparison page are made from the data first (`compare.rs`), so that the rest of the page is made from what it says.
     if name == super::compare::PAGE
         && let Some(comparison) = &settings.comparison
@@ -299,7 +315,9 @@ pub(super) fn render_page(mut source: String, settings: &Settings, name: &str, u
     let output = app_links(&output, settings)?;
     let output = app_host(&output, settings)?;
     // The social cards and the structured data come last: they are made from what the page says by now.
-    super::seo::render(&output, settings, name, url)
+    let Some(languages) = languages else { return super::seo::render(&output, settings, name, url) };
+    let page = super::seo::render(&output, settings, languages.english_of(name), url)?;
+    Ok(languages.decorate(page, settings, name))
 }
 
 /// `source` with the `href` of every `<a data-app="" href="...">` made the address of the app, and the check that no other link names the app: one that did would keep the old address
@@ -418,15 +436,19 @@ pub(super) fn finish_page(source: &str, settings: &Settings, name: &str) -> Resu
     render_page(source.to_owned(), settings, name, &format!("{}{route}", settings.domain))
 }
 
-pub(super) fn apply(dir: &Path, settings: &Settings, write: bool) -> Result<(), String> {
+pub(super) fn apply(dir: &Path, settings: &Settings, write: bool) -> Result<super::languages::Report, String> {
     apply_with(dir, settings, write, &DateSource::Keep)
 }
 
 /// [`apply`], with the source of the sitemap's dates given.
-pub(super) fn apply_with(dir: &Path, settings: &Settings, write: bool, dates: &DateSource<'_>) -> Result<(), String> {
+pub(super) fn apply_with(dir: &Path, settings: &Settings, write: bool, dates: &DateSource<'_>) -> Result<super::languages::Report, String> {
     // (the address, the file name, the path of the address) of each public page.
     let mut public_pages: Vec<(String, String, String)> = Vec::new();
     let mut outputs = Vec::new();
+    // The pages of the languages are made from the English ones; what the folder has of them now is held to what is made.
+    let languages = settings.languages.as_deref();
+    let mut english = BTreeMap::new();
+    let mut translations = Vec::new();
     for name in super::inventory(dir)? {
         let Some(stem) = name.strip_suffix(".html") else { continue };
         if !stem.split('/').all(valid_filename) {
@@ -440,11 +462,27 @@ pub(super) fn apply_with(dir: &Path, settings: &Settings, write: bool, dates: &D
         if xtask::pages::help::site::is_redirect(&source) {
             continue;
         }
+        if languages.is_some() && super::languages::is_translation(&source) {
+            translations.push(name);
+            continue;
+        }
         let page = render_page(source, settings, &name, &url).map_err(|e| format!("{}: {e}", path.display()))?;
+        if languages.is_some_and(|languages| !languages.is_empty()) {
+            english.insert(name.clone(), page.clone());
+        }
         outputs.push((path, page));
         if name != "404.html" {
             public_pages.push((url, name, route));
         }
+    }
+    let (made, report) = match languages {
+        Some(languages) => languages.make(settings, &english, &translations)?,
+        None => Default::default(),
+    };
+    for (name, page) in made {
+        let route = route(&name).ok_or_else(|| format!("{name}: expected a page filename"))?;
+        outputs.push((dir.join(&name), page));
+        public_pages.push((format!("{}{route}", settings.domain), name, route));
     }
     let dates = match dates {
         DateSource::Keep => kept_dates(dir)?,
@@ -453,13 +491,19 @@ pub(super) fn apply_with(dir: &Path, settings: &Settings, write: bool, dates: &D
             git_page_dates(dir, root, &pages)
         }
     };
-    let mut sitemap = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
+    let mut entries = String::new();
+    let mut alternates_named = false;
     public_pages.sort_unstable();
-    for (url, _, route) in public_pages {
+    for (url, name, route) in public_pages {
         let lastmod = dates.get(&route).map(|date| format!("<lastmod>{date}</lastmod>")).unwrap_or_default();
-        writeln!(sitemap, "  <url><loc>{url}</loc>{lastmod}</url>").map_err(|e| e.to_string())?;
+        let alternates = languages.map(|languages| languages.sitemap_links(&settings.domain, &name)).unwrap_or_default();
+        alternates_named |= !alternates.is_empty();
+        writeln!(entries, "  <url><loc>{url}</loc>{lastmod}{alternates}</url>").map_err(|e| e.to_string())?;
     }
-    sitemap.push_str("</urlset>\n");
+    let xhtml = if alternates_named { " xmlns:xhtml=\"http://www.w3.org/1999/xhtml\"" } else { "" };
+    let sitemap = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"{xhtml}>\n{entries}</urlset>\n"
+    );
     outputs.push((dir.join("sitemap.xml"), sitemap));
     outputs.push((dir.join("robots.txt"), format!("User-agent: *\nAllow: /\n\nSitemap: {}/sitemap.xml\n", settings.domain)));
     for (path, generated) in outputs {
@@ -471,9 +515,13 @@ pub(super) fn apply_with(dir: &Path, settings: &Settings, write: bool, dates: &D
         if !write {
             return Err(format!("{}: generated values are stale; run cargo xtask site --write", path.display()));
         }
+        // A page of a language may be the first of its folder.
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        }
         fs::write(&path, generated).map_err(|e| format!("{}: {e}", path.display()))?;
     }
-    Ok(())
+    Ok(report)
 }
 
 #[cfg(test)]

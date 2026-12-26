@@ -173,7 +173,9 @@ fn a_retext_of_a_custom_shape_writes_auto_grow_height_false_into_its_style_by_th
     };
     let autos = r##"<style:style style:name="gr1" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#ff0000"/></style:style><style:style style:name="gr2" style:family="graphic"><style:graphic-properties draw:auto-grow-height="true"/></style:style>"##;
     let run = |body: &str, edit: &dyn Fn(&mut crate::write::plan::write_core::Open)| {
-        let d = Drawing::a4().common(r#"<style:style style:name="Box" style:family="graphic"/>"#).auto(autos).page(body);
+        // The default style breaks the words, so that the frame that a retext holds changes nothing of the block they stand in.
+        let common = r#"<style:default-style style:family="graphic"><style:graphic-properties fo:wrap-option="wrap"/></style:default-style><style:style style:name="Box" style:family="graphic"/>"#;
+        let d = Drawing::a4().common(common).auto(autos).page(body);
         let mut o = open(&d);
         edit(&mut o);
         let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{e}"));
@@ -218,9 +220,12 @@ fn a_retext_of_a_custom_shape_writes_auto_grow_height_false_into_its_style_by_th
             r#"<style:style style:name="gr3" style:family="graphic"><style:graphic-properties draw:auto-grow-height="false"/></style:style>"#
         )
     );
-    // A retext to no text, and the retext of a shape that is no custom shape, write no style.
-    let (o, saved) = run(&custom("a", "gr1"), &|o| retype_first(o, ""));
-    assert_eq!(part(&saved.bytes, "content.xml"), part(&o.bytes, "content.xml").replacen("<text:p>old</text:p>", "<text:p></text:p>", 1));
+    // A retext to no text writes no `draw:auto-grow-height`; a shape whose words were all taken out is saved with the top they were read with.
+    // The retext of a shape that is no custom shape writes no style.
+    let (_, saved) = run(&custom("a", "gr1"), &|o| retype_first(o, ""));
+    let after = part(&saved.bytes, "content.xml");
+    assert!(after.contains("<text:p></text:p>") && after.contains(r#"draw:textarea-vertical-align="top""#), "{after}");
+    assert!(!after.contains("draw:auto-grow-height=\"false\""), "{after}");
     let rect = r#"<draw:rect draw:name="r" draw:style-name="gr1" svg:x="1cm" svg:y="3cm" svg:width="4cm" svg:height="2.5cm"><text:p>old</text:p></draw:rect>"#;
     let (o, saved) = run(rect, &|o| retype_first(o, "new"));
     assert_eq!(part(&saved.bytes, "content.xml"), part(&o.bytes, "content.xml").replacen("<text:p>old</text:p>", "<text:p>new</text:p>", 1));

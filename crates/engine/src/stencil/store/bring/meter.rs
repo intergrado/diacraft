@@ -3,7 +3,7 @@
 use super::Refusal;
 
 /// Counts what a copy visits against what it may.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(super) struct Meter {
     pub(super) used: usize,
     pub(super) budget: usize,
@@ -12,6 +12,6 @@ pub(super) struct Meter {
 impl Meter {
     pub(super) fn charge(&mut self, n: usize) -> Result<(), Refusal> {
         self.used = self.used.saturating_add(n);
-        if self.used > self.budget { Err(Refusal::TooBig) } else { Ok(()) }
+        if self.used > self.budget { Err(Refusal::TooBig(self.budget)) } else { Ok(()) }
     }
 }

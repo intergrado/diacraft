@@ -1,4 +1,4 @@
-//! What replaces the drawing while a master window of it is open: File > New asks about each window with changes as File > Open does, and what a program asks for is refused
+//! A new drawing while a master window of the one on view is open: File > New leaves both open and asks nothing, and what a program asks for, which would replace the drawing, is refused
 //! as the engine refuses it.
 
 use std::sync::mpsc::Sender;
@@ -15,9 +15,6 @@ use crate::support::{call, controlled, controlled_with, press};
 
 /// The engine's words for a drawing that may not be replaced while a master window of it is open.
 const REFUSED: &str = "A master window of this drawing is open: close it with Update or not, then open another drawing.";
-
-/// The words of a card that is up because a new drawing is to be made.
-const NEW_WORDS: &str = "A new drawing replaces this one. Changes that are not saved will be lost.";
 
 /// A window with a control channel, and in it a saved drawing with a window of one of its masters behind it. → the window, its inbox, the drawing's folder.
 fn controlled_with_a_master_window() -> (Window, Sender<ControlRequest>, TempDir) {
@@ -90,100 +87,63 @@ fn new_by_the_key(w: &mut Window) {
     w.rest();
 }
 
-/// A window with a saved drawing and behind it a window of one of its masters with changes. → the window, its folder, the file, the master's id and the window's name.
-fn a_window_with_a_master_window() -> (Window, TempDir, PathBuf, Value, String) {
+/// A window with a saved drawing and behind it a window of one of its masters with changes. → the window, its folder, the file and the master's id.
+fn a_window_with_a_master_window() -> (Window, TempDir, PathBuf, Value) {
     let dir = TempDir::new("new-master-window");
     let mut w = window(None, &Asked::default());
-    let (path, master, title) = a_parked_master_window_with_changes(&mut w, &dir);
-    (w, dir, path, master, title)
+    let (path, master, _) = a_parked_master_window_with_changes(&mut w, &dir);
+    (w, dir, path, master)
 }
 
-/// The window shows a new drawing, with no file, and no master window is open.
-fn assert_new_drawing(w: &mut Window) {
-    assert!(!w.state().prompt_open());
+/// The window shows a new drawing, with no file and no master window, and nothing was asked: the first is open behind it with its master window and the changes made there.
+fn assert_new_drawing(w: &mut Window, path: &Path, master: &Value) {
     assert!(w.state().window_title().starts_with("Drawing"), "{}", w.state().window_title());
     assert_eq!(document_ids(w), ["drawing"]);
+    assert_kept_with_its_master_window(w, path, master);
 }
 
 #[test]
-fn file_new_by_its_key_asks_about_a_master_window_of_the_drawing_and_cancel_keeps_everything() {
-    let (mut w, _dir, _, _, title) = a_window_with_a_master_window();
+fn file_new_by_its_key_leaves_a_master_window_of_the_drawing_open() {
+    let (mut w, _dir, path, master) = a_window_with_a_master_window();
     new_by_the_key(&mut w);
-    assert!(w.state().prompt_open(), "the changes of the master window would be lost");
-    heading(&w, &title);
-    w.get_by_label(NEW_WORDS);
-    press_to_the_end(&mut w, "prompt.cancel");
-    assert!(!w.state().prompt_open());
-    assert_kept(&mut w);
+    assert_new_drawing(&mut w, &path, &master);
 }
 
 #[test]
-fn dont_save_of_a_master_window_makes_a_new_drawing_and_leaves_the_master_as_it_was() {
-    let (mut w, _dir, path, master, title) = a_window_with_a_master_window();
-    new_by_the_key(&mut w);
-    heading(&w, &title);
-    press_to_the_end(&mut w, "prompt.dont_save");
-    assert_new_drawing(&mut w);
-    assert_eq!(shapes_in_the_file(&path, &master), 0);
-}
-
-#[test]
-fn save_of_a_master_window_updates_the_master_and_asks_about_the_drawing_before_the_new_one() {
-    let (mut w, _dir, path, master, title) = a_window_with_a_master_window();
-    new_by_the_key(&mut w);
-    heading(&w, &title);
-    press_to_the_end(&mut w, "prompt.save");
-    heading(&w, "plan.diacraft");
-    press_to_the_end(&mut w, "prompt.save");
-    assert_new_drawing(&mut w);
-    assert_eq!(shapes_in_the_file(&path, &master), 1, "the box is in the saved master");
-}
-
-#[test]
-fn the_blank_drawing_tile_asks_about_a_master_window_of_the_drawing() {
-    let (mut w, _dir, _, _, title) = a_window_with_a_master_window();
+fn the_blank_drawing_tile_leaves_a_master_window_of_the_drawing_open() {
+    let (mut w, _dir, path, master) = a_window_with_a_master_window();
     run_command(&mut w, "window.backstage", json!({"page": "Home"}));
     press_to_the_end(&mut w, "backstage.tile.blank");
-    assert!(w.state().prompt_open(), "the changes of the master window would be lost");
-    heading(&w, &title);
-    press_to_the_end(&mut w, "prompt.dont_save");
-    assert_new_drawing(&mut w);
+    assert_new_drawing(&mut w, &path, &master);
 }
 
 #[test]
-fn a_template_asks_about_a_master_window_of_the_drawing_and_is_made_without_it() {
-    let (mut w, _dir, _, _, title) = a_window_with_a_master_window();
+fn a_template_leaves_a_master_window_of_the_drawing_open() {
+    let (mut w, _dir, path, master) = a_window_with_a_master_window();
     run_command(&mut w, "window.backstage", json!({"page": "New"}));
     run_command(&mut w, "window.templateDetail", json!({"template": "basic_flowchart"}));
     press_to_the_end(&mut w, "backstage.detail.create");
-    heading(&w, &title);
-    press_to_the_end(&mut w, "prompt.dont_save");
-    assert_new_drawing(&mut w);
+    assert_new_drawing(&mut w, &path, &master);
 }
 
 #[test]
-fn a_startup_wizard_asks_about_a_master_window_of_the_drawing_and_makes_its_chart_without_it() {
-    let (mut w, _dir, _, _, title) = a_window_with_a_master_window();
+fn a_startup_wizard_leaves_a_master_window_of_the_drawing_open() {
+    let (mut w, _dir, path, master) = a_window_with_a_master_window();
     run_command(&mut w, "window.templateDetail", json!({"template": "organization_chart_wizard"}));
     press_to_the_end(&mut w, "backstage.detail.create");
     w.get_by_label("Start with an empty chart").click();
     w.rest();
     press_to_the_end(&mut w, "wizard.finish");
-    heading(&w, &title);
-    press_to_the_end(&mut w, "prompt.dont_save");
-    assert_new_drawing(&mut w);
     assert_eq!(w.state().session().stencils().open_builtins(), ["orgchart"]);
+    assert_new_drawing(&mut w, &path, &master);
 }
 
 #[test]
-fn a_new_drawing_asks_about_the_master_window_in_front() {
-    let (mut w, _dir, path, master, title) = a_window_with_a_master_window();
+fn a_new_drawing_leaves_the_master_window_in_front_where_it_is() {
+    let (mut w, _dir, path, master) = a_window_with_a_master_window();
     run_command(&mut w, "document.activate", json!({"document": "master:1"}));
     new_by_the_key(&mut w);
-    heading(&w, &title);
-    press_to_the_end(&mut w, "prompt.dont_save");
-    assert_new_drawing(&mut w);
-    assert_eq!(shapes_in_the_file(&path, &master), 0);
+    assert_new_drawing(&mut w, &path, &master);
 }
 
 #[test]
@@ -194,10 +154,12 @@ fn a_new_drawing_does_not_ask_about_a_master_window_of_a_stencil_which_stays_ope
     new_by_the_key(&mut w);
     assert!(!w.state().prompt_open(), "nothing is lost: the stencil and its window stay");
     assert!(w.state().window_title().starts_with("Drawing"), "{}", w.state().window_title());
+    assert_eq!(document_ids(&mut w), ["drawing"]);
+    run_command(&mut w, "window.showView", json!({"view": 1}));
     assert_eq!(document_ids(&mut w), ["drawing", &format!("stencil:{id}"), "master:1"]);
 }
 
-/// In a browser, File > New of the block diagram, with a window of a master of the drawing open behind it, and Don't Save to both questions. → the window, on the card that waits for the stencils' files.
+/// In a browser, File > New of the block diagram, with a window of a master of the drawing open behind it. → the window, on the card that waits for the stencils' files.
 fn a_template_that_waits(host: &Arc<Fake>) -> Window {
     let mut w = browser_window(host, [1280.0, 800.0]);
     let (master, _) = new_master(&mut w, None);
@@ -206,15 +168,13 @@ fn a_template_that_waits(host: &Arc<Fake>) -> Window {
     run_command(&mut w, "document.activate", json!({"document": "drawing"}));
     run_command(&mut w, "window.templateDetail", json!({"template": "block_diagram"}));
     press(&mut w, "backstage.detail.create");
-    press(&mut w, "prompt.dont_save");
-    press(&mut w, "prompt.dont_save");
     frames(&mut w, 3);
     assert!(w.state().is_gathering_stencils(), "the template waits");
     w
 }
 
 #[test]
-fn a_waiting_template_is_made_without_the_master_window_once_its_stencils_have_come() {
+fn a_waiting_template_comes_beside_the_master_window_s_drawing_once_its_stencils_have_come() {
     in_the_browser(|| {
         let host = Arc::new(Fake::default());
         let mut w = a_template_that_waits(&host);
@@ -224,6 +184,8 @@ fn a_waiting_template_is_made_without_the_master_window_once_its_stencils_have_c
         w.rest();
         assert_eq!(document_ids(&mut w), ["drawing"]);
         assert_eq!(w.state().session().stencils().open_builtins(), ["blocks-raised", "blocks"], "the drawing from the template");
+        run_command(&mut w, "window.showView", json!({"view": 1}));
+        assert_eq!(document_ids(&mut w), ["drawing", "master:1"], "the first is as it was");
     });
 }
 

@@ -7,6 +7,7 @@
 //! reader puts each back.
 
 mod end_glue;
+pub(crate) mod glue_way;
 mod kept_glue;
 mod kept_row;
 mod on_page;

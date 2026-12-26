@@ -2,15 +2,18 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use diacraft_doc::{Document, ShapeRef, SheetRef};
+use diacraft_doc::{Document, SectionKey, ShapeRef, SheetRef};
 
+use super::drawn::is_legs_and_jumps;
+use super::near::Nearby;
 use super::{
     MAX_JUMP_ROWS, MAX_PARTICIPANTS, MAX_TOTAL_POINTS, MAX_WORK, Part, Rewrite, Settings, current_rows, holds_a_jump, is_plain, local, old_routes,
-    participants, path_of, reached, route_row_count, rows_are_plain, same_rows, spend,
+    participants, path_of, route_row_count, rows_are_plain, same_rows, spend,
 };
 use crate::draw::Problem;
 use crate::draw::connectors::{inherited_rows, route_section_rows};
 use crate::draw::read::Reader;
+use crate::draw::route::P;
 use crate::draw::rows;
 use crate::draw::worked::Worked;
 
@@ -22,27 +25,58 @@ pub(super) struct Pass<'a, 'r> {
     pub(super) settings: Settings,
 }
 
+/// The answer past what jumps are made for, told the connectors reached where they are known.
+type PastAnswer<'f> = dyn Fn(Option<&HashSet<u32>>) -> Result<Vec<Rewrite>, Problem> + 'f;
+
 impl Pass<'_, '_> {
     pub(super) fn writes(&self, before: &Document, rerouted: &[u32], all: bool) -> Result<Vec<Rewrite>, Problem> {
         // More connectors changed than a rebuild reaches: none is read for it.
         if rerouted.len() > MAX_PARTICIPANTS {
             return self.past(None);
         }
+        let Some(mut nearby) = Nearby::of_page(self.doc, self.reader, self.page) else { return self.past(None) };
         let mut rows_left = MAX_JUMP_ROWS;
-        let Some(parts) = participants(self.doc, self.reader, self.page, &mut rows_left, &mut |_, _| true) else { return self.past(None) };
         // With the page's code at 0 only a connector with a code of its own (2, always) can carry a jump, and none does at an edit that changes
-        // none: nothing to rebuild unless the page's cells were just changed.
-        if !all && self.settings.code == 0 && !parts.iter().any(|p| p.code != 0) {
-            return Ok(Vec::new());
+        // none: nothing to rebuild unless the page's cells were just changed. One such connector, wherever it is, has the others looked at.
+        if !all && self.settings.code == 0 {
+            if !nearby.may_hold_a_code() {
+                return Ok(Vec::new());
+            }
+            if nearby.read_all(&mut rows_left).is_none() {
+                return self.past(None);
+            }
+            if !nearby.parts().iter().any(|part| part.code != 0) {
+                return Ok(Vec::new());
+            }
         }
-        let routes = if all { Some(None) } else { old_routes(before, self.page, rerouted, &mut rows_left).map(Some) };
+        let old = if all {
+            None
+        } else {
+            let Some(old) = old_routes(before, self.page, rerouted, &mut rows_left) else { return self.past(None) };
+            Some(old)
+        };
+        self.around(nearby, (rerouted, old), rows_left, &|only| self.past(only))
+    }
+
+    /// The routes to write after the connectors `changed.0` came to have the routes they have, in place of the routes `changed.1` they had (with none, every connector is made again), reading
+    /// within `rows_left` the connectors near these and near those written. `past` gives the answer where that is more than jumps are made for, told the connectors reached where they are known.
+    pub(super) fn around(
+        &self,
+        mut nearby: Nearby<'_, '_>,
+        changed: (&[u32], Option<Vec<Vec<P>>>),
+        mut rows_left: usize,
+        past: &PastAnswer<'_>,
+    ) -> Result<Vec<Rewrite>, Problem> {
         let mut work = MAX_WORK;
-        let Some((met, affected)) = routes.and_then(|routes| reached(&parts, rerouted, routes, &mut work)) else { return self.past(None) };
-        let held: Vec<&Part> = met.iter().filter_map(|&i| parts.get(i)).collect();
+        let Some((met, affected)) = nearby.reached(changed.0, changed.1, &mut rows_left, &mut work) else { return past(None) };
+        let held: Vec<&Part> = met.iter().filter_map(|&i| nearby.parts().get(i)).collect();
         if met.len() > MAX_PARTICIPANTS || held.iter().map(|p| p.points.len()).sum::<usize>() > MAX_TOTAL_POINTS {
-            return self.past(Some(&held.iter().map(|p| p.id).collect()));
+            return past(Some(&held.iter().map(|p| p.id).collect()));
         }
-        self.routes(&parts, &parts, &affected, &mut work)?.map_or_else(|| self.past(None), Ok)
+        if nearby.read_around(&affected, &mut rows_left).is_none() {
+            return past(None);
+        }
+        self.routes(nearby.parts(), nearby.parts(), &affected, &mut work)?.map_or_else(|| past(None), Ok)
     }
 
     /// Past what jumps are made for: takes the jumps off the connectors that hold one (those of `only`, or all of them), since one left where no line crosses
@@ -91,6 +125,10 @@ impl Pass<'_, '_> {
                     continue;
                 }
             }
+            // A path that is more than legs and jumps, a bend drawn as an arc or a polyline, is no route a rebuild may lay straight.
+            if !self.holds_jumps_alone(me, work) {
+                continue;
+            }
             let segs = local(&path, &me.pose);
             let inherited = inherited_rows(self.reader, &me.at);
             let rows = rows::rows(&segs, me.follow_width);
@@ -100,5 +138,15 @@ impl Pass<'_, '_> {
             }
         }
         Ok(Some(writes))
+    }
+
+    /// Whether the rows of `me` are straight legs and line jumps and nothing else, the look at them charged to `work`: rows past the budget are held to be more.
+    fn holds_jumps_alone(&self, me: &Part, work: &mut u64) -> bool {
+        if current_rows(self.doc, &me.at).as_deref().is_some_and(rows_are_plain) {
+            return true;
+        }
+        let (sheet, section) = (SheetRef::Shape(me.at.clone()), SectionKey::new("Geometry", Some(0)));
+        let Some(rows) = self.reader.resolver().effective_rows(&sheet, &section) else { return true };
+        spend(work, rows.len()) && is_legs_and_jumps(self.reader, &sheet, &section, &rows)
     }
 }

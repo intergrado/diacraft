@@ -1,17 +1,21 @@
 //! Enter in a dialog while one of its buttons has the keyboard (Tab moves between the options, Space acts on the selected button, Enter performs the default
 //! button): it does one thing, and not the button and OK both.
 
+use std::sync::Arc;
+
+use diacraft_testkit_base::parts::Part;
 use egui::accesskit::Role;
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::{By, NodeT, Queryable};
 use serde_json::{Value, json};
 
 use crate::dialogs::garden::garden_panel::window_with_repeat_card;
-use crate::edit::text::editing::{drag_tile_to, edit_window, key, shape_ids, type_text};
+use crate::edit::text::editing::{drag_tile_to, edit_window, edit_window_with, key, shape_ids, type_text};
+use crate::help::help_map::user_distribution_card;
 use crate::support::{Rest, TempDir, Window, press, run_command};
 
 /// The buttons whose own press closes a dialog or runs its OK: Enter on them says nothing about the default button.
-const OWN_WAY: [&str; 9] = ["OK", "Cancel", "Close", "Run", "Compare", "Import", "Finish", "Next >", "Done"];
+const OWN_WAY: [&str; 10] = ["OK", "Cancel", "Close", "Run", "Compare", "Import", "Finish", "Next >", "Done", "Save..."];
 
 /// A dialog of the window: what it is, how it is opened, and how to see that its OK ran.
 struct Dialog {
@@ -40,7 +44,8 @@ pub(crate) fn focus_on(w: &mut Window, name: &str, label: &str) {
 /// The button under the keyboard opens something or changes the dialog's draft: with the dialog gone after one Enter, its OK ran too.
 #[test]
 fn enter_on_a_button_that_is_not_ok_does_not_press_ok_as_well() {
-    let cases: [(&str, Value, &str, &str, &str); 5] = [
+    let cases: [(&str, Value, &str, &str, &str); 6] = [
+        ("window.options", json!({"tab": "Quick Access Toolbar"}), "options.qat.reset", "Reset", "options.ok"),
         ("window.layerProperties", json!({}), "layers.remove", "Remove", "layers.ok"),
         ("window.pageSetup", json!({"tab": "Layout and Routing"}), "pagesetup.routing.spacing", "Spacing...", "pagesetup.ok"),
         ("window.textDialog", json!({"tab": "Tabs"}), "textdialog.tabs.add", "Add", "textdialog.ok"),
@@ -78,6 +83,30 @@ fn gone(w: &Window, element: &str) -> bool {
 fn opened(command: &str, params: Value) -> Window {
     let mut w = a_drawing();
     run_command(&mut w, command, params);
+    w
+}
+
+/// The card of the resources of one task.
+fn the_activity_resources() -> Window {
+    let mut w = a_drawing();
+    run_command(&mut w, "shape.drop", json!({"master": "bpmn.task", "page": 1, "x": 3.0, "y": 8.0}));
+    let task = *shape_ids(&w).last().unwrap();
+    run_command(&mut w, "window.resources", json!({"ids": [task]}));
+    w
+}
+
+/// The card of Process Document over a drawing with a dialog to name the file, so that Save can be pressed.
+fn documenting() -> Window {
+    let mut w = edit_window_with([1280.0, 900.0], |app| app.with_export_picker(Arc::new(|_| None)));
+    run_command(&mut w, "window.processDocument", json!({}));
+    w
+}
+
+/// The card of the settings of a scenario that has just been made.
+fn the_settings_of_a_scenario() -> Window {
+    let mut w = a_drawing();
+    run_command(&mut w, "simulation.scenario_add", json!({}));
+    run_command(&mut w, "window.scenarioSettings", json!({}));
     w
 }
 
@@ -162,12 +191,17 @@ fn buttons_tab_reaches(dialog: &Dialog, dir: &TempDir) -> Vec<(usize, String)> {
 
 /// Tabs to each button of each dialog, presses Enter, and says which of the presses ran OK as well.
 fn enter_ran_ok_too(dialogs: &[Dialog]) -> Vec<String> {
+    enter_ran_ok_too_on(dialogs, |_| true)
+}
+
+/// [`enter_ran_ok_too`] for the buttons of each dialog that `takes` says yes to, told by their place among those that Tab reaches.
+fn enter_ran_ok_too_on(dialogs: &[Dialog], takes: impl Fn(usize) -> bool) -> Vec<String> {
     let dir = TempDir::new("enter-default");
     let mut wrong = Vec::new();
     for dialog in dialogs {
         let buttons = buttons_tab_reaches(dialog, &dir);
         assert!(!buttons.is_empty(), "{}: Tab reaches no button", dialog.name);
-        for (tabs, label) in buttons {
+        for (_, (tabs, label)) in buttons.into_iter().enumerate().filter(|(place, _)| takes(*place)) {
             let mut w = (dialog.open)(&dir);
             for _ in 0..tabs {
                 key(&mut w, Key::Tab, Modifiers::NONE);
@@ -212,10 +246,32 @@ fn enter_on_a_button_of_a_layer_page_text_or_print_dialog_does_not_press_its_ok(
             },
             ran: |w| gone(w, "textdialog.ok"),
         },
-        Dialog { name: "Colors", open: |_| opened("window.colorsDialog", json!({"target": "fill"})), ran: |w| gone(w, "colors.ok") },
         Dialog { name: "Zoom", open: |_| opened("window.zoomDialog", json!({})), ran: |w| gone(w, "zoom.ok") },
         Dialog { name: "Ruler and Grid", open: |_| opened("window.rulerGrid", json!({})), ran: |w| gone(w, "rulergrid.ok") },
         Dialog { name: "Header and Footer", open: |_| opened("window.headerFooter", json!({})), ran: |w| gone(w, "print.headerFooter.ok") },
+    ];
+    let wrong = enter_ran_ok_too(&dialogs);
+    assert!(wrong.is_empty(), "Enter on these buttons ran OK too: {wrong:#?}");
+}
+
+/// Apart from the other dialogs, as every colour of it is a button that has a window of its own here, and its buttons are shared among parts that run beside each other.
+fn enter_on_a_button_of_the_colors_dialog_does_not_press_its_ok(share: Part) {
+    let colors = Dialog { name: "Colors", open: |_| opened("window.colorsDialog", json!({"target": "fill"})), ran: |w| gone(w, "colors.ok") };
+    let wrong = enter_ran_ok_too_on(&[colors], |place| share.takes(place));
+    assert!(wrong.is_empty(), "Enter on these buttons ran OK too: {wrong:#?}");
+}
+diacraft_testkit_base::in_parts!(enter_on_a_button_of_the_colors_dialog_does_not_press_its_ok: part_1, part_2, part_3, part_4);
+
+#[test]
+fn enter_on_a_button_of_a_process_dialog_does_not_press_its_ok() {
+    let dialogs = [
+        Dialog { name: "Process Document", open: |_| documenting(), ran: |w| gone(w, "processDocument.save") },
+        Dialog { name: "Process Properties", open: |_| opened("window.processProperties", json!({})), ran: |w| gone(w, "processprops.ok") },
+        Dialog { name: "Scenario Settings", open: |_| the_settings_of_a_scenario(), ran: |w| gone(w, "scenarioset.ok") },
+        Dialog { name: "Resources", open: |_| opened("window.resources", json!({})), ran: |w| gone(w, "resources.close") },
+        Dialog { name: "Resources of an Activity", open: |_| the_activity_resources(), ran: |w| gone(w, "raci.ok") },
+        Dialog { name: "User Distribution", open: |_| user_distribution_card(), ran: |w| gone(w, "simulation.points.ok") },
+        Dialog { name: "Documentation", open: |_| opened("window.documentation", json!({})), ran: |w| gone(w, "documentation.ok") },
     ];
     let wrong = enter_ran_ok_too(&dialogs);
     assert!(wrong.is_empty(), "Enter on these buttons ran OK too: {wrong:#?}");

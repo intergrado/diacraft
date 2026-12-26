@@ -177,13 +177,16 @@ fn the_items_follow_the_columns_that_show() {
     assert_eq!(kinds(&mut s), [(json!("Progress bar"), json!("{Sum}"))]);
 }
 
-/// The bar ends at the column's greatest value rounded up to a whole number, and at 100 for a column with nothing above 0 (ours: 0 to 2 for a greatest value of 1.25).
+/// The bar ends at the column's greatest value rounded up to one leading digit (4 for 3.4, 40 for 34, 200 for 163), and at 100 for a column with nothing above 0.
 #[test]
 fn the_bar_ends_at_the_greatest_value_rounded_up() {
     for (values, end) in [
+        (["0.8", "1.9", "3.4"], "4"),
+        (["15", "25", "34"], "40"),
+        (["50", "120", "163"], "200"),
         (["40", "12", "7"], "40"),
         (["99.01", "", "n/a"], "100"),
-        (["0.2", "-5", "0"], "1"),
+        (["0.2", "-5", "0"], "0.2"),
         (["-5", "0", ""], "100"),
         (["1e9", "2", "3"], "1000000000"),
     ] {
@@ -291,4 +294,93 @@ fn a_design_applied_last_on_the_page_comes_before_the_data_sets_graphic() {
     assert_eq!(tags.len(), 1, "{tags:?}");
     assert_eq!((tags[0]["design"].clone(), tags[0]["field"].clone()), (json!("sail-tag"), json!("_VisDM_Owner")));
     assert_eq!(name_on(&mut s, b), None, "and not the data set's graphic");
+}
+
+/// Beta's row of Parts (the second) dropped twice, as B1 and then B2, and B2 given another data graphic than the data set's. → the set, B1 and B2.
+fn nut_dropped_twice(s: &mut Session) -> (u32, u32, u32) {
+    let set = parts(s);
+    let b1 = ids_of(&drop_rows(s, set, &[2]))[0];
+    let b2 = ids_of(&drop_rows(s, set, &[2]))[0];
+    give_own_graphic(s, b2);
+    assert_eq!(name_on(s, b1).as_deref(), Some("Data - Parts"), "set-up");
+    (set, b1, b2)
+}
+
+/// Gives shape `shape` a data graphic of its own, a callout of Part, called Mine.
+fn give_own_graphic(s: &mut Session, shape: u32) {
+    run(s, "data_graphic.define", json!({"name": "Mine", "items": [{"type": "text", "field": "{Part}"}]}));
+    run(s, "data_graphic.apply", json!({"graphic": "Mine", "ids": [shape]}));
+    assert_eq!(name_on(s, shape).as_deref(), Some("Mine"), "set-up");
+}
+
+/// The data graphic of the drawing that a new plain rectangle gets when Beta's row is linked to it. The link is undone again.
+fn graphic_taken(s: &mut Session, set: u32) -> Option<String> {
+    let new = rect(s, 14.0);
+    link_row(s, set, 2, &[new]);
+    let name = name_on(s, new);
+    run(s, "edit.undo", json!({}));
+    run(s, "edit.undo", json!({}));
+    name
+}
+
+/// The shape linked to the row first gives its graphic, wherever it stands in the stacking order.
+#[test]
+fn a_linked_shape_takes_the_graphic_of_the_shape_first_linked_to_the_row_wherever_it_stands() {
+    let mut s = blank_session();
+    let (set, b1, _) = nut_dropped_twice(&mut s);
+    assert_eq!(graphic_taken(&mut s, set).as_deref(), Some("Data - Parts"), "B1's");
+    run(&mut s, "shape.order", json!({"ids": [b1], "to": "front"}));
+    assert_eq!(graphic_taken(&mut s, set).as_deref(), Some("Data - Parts"), "B1's though it now stands in front of B2");
+    check_session(&s).unwrap();
+}
+
+/// The shapes of a row give their graphic from another page too.
+#[test]
+fn a_linked_shape_takes_the_graphic_of_a_shape_of_the_row_on_another_page() {
+    let mut s = blank_session();
+    let (set, b1, b2) = nut_dropped_twice(&mut s);
+    let second = u32::try_from(run(&mut s, "page.add", json!({"name": "Second"}))["id"].as_u64().unwrap()).unwrap();
+    run(&mut s, "edit.cut", json!({"ids": [b1, b2], "page": 1}));
+    let moved = ids_of(&run(&mut s, "edit.paste", json!({"page": second})));
+    assert_eq!(linked_to(&mut s, set, 2), moved, "set-up: both are linked on the other page");
+    assert_eq!(graphic_taken(&mut s, set).as_deref(), Some("Data - Parts"), "the first of them, on the other page");
+
+    // A graphic that only the first of them shows, so that the data set's own is no answer.
+    run(&mut s, "data_graphic.define", json!({"name": "First", "items": [{"type": "text", "field": "{Qty}"}]}));
+    run(&mut s, "data_graphic.apply", json!({"graphic": "First", "ids": [moved[0]], "page": second}));
+    assert_eq!(graphic_taken(&mut s, set).as_deref(), Some("First"), "the first of them, on the other page");
+}
+
+/// The first linked shape's own graphic is given, though a later shape of the row shows the data set's.
+#[test]
+fn the_first_linked_shapes_own_graphic_is_given_though_a_later_one_shows_the_data_sets() {
+    let mut s = blank_session();
+    let set = parts(&mut s);
+    let b1 = ids_of(&drop_rows(&mut s, set, &[2]))[0];
+    let b2 = ids_of(&drop_rows(&mut s, set, &[2]))[0];
+    give_own_graphic(&mut s, b1);
+    assert_eq!(name_on(&mut s, b2).as_deref(), Some("Data - Parts"), "set-up");
+    run(&mut s, "shape.order", json!({"ids": [b1], "to": "front"}));
+    assert_eq!(graphic_taken(&mut s, set).as_deref(), Some("Mine"));
+}
+
+/// A delete keeps the order of the others: with the first linked shape gone, the next gives its graphic.
+#[test]
+fn a_deleted_shape_leaves_the_next_one_linked_to_give_the_graphic() {
+    let mut s = blank_session();
+    let (set, b1, _) = nut_dropped_twice(&mut s);
+    run(&mut s, "shape.delete", json!({"ids": [b1]}));
+    assert_eq!(graphic_taken(&mut s, set).as_deref(), Some("Mine"), "B2's");
+}
+
+/// A graphic that follows a field the new shape does not get is passed over for that of the next shape of the row.
+#[test]
+fn a_graphic_the_new_shape_cannot_show_is_passed_over_for_the_next_linked_shapes() {
+    let mut s = blank_session();
+    let (set, b1, _) = nut_dropped_twice(&mut s);
+    let other = import(&mut s, "Stock", &[("Extra", ColumnType::Number)], &[&["3"]]);
+    link_row(&mut s, other, 1, &[b1]);
+    run(&mut s, "data_graphic.apply", json!({"design": "sail-tag", "ids": [b1], "field": "_VisDM_Extra"}));
+    assert!(graphics(&mut s).iter().any(|g| g["shape"] == json!(b1)), "set-up: B1 shows the design");
+    assert_eq!(graphic_taken(&mut s, set).as_deref(), Some("Mine"), "B2's");
 }

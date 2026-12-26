@@ -57,7 +57,7 @@ check_licences() { # check_licences DIR
     # The third-party file is the real one: its title, both programs and the one C library are named, and it is not a stub.
     third=$1/THIRD-PARTY-LICENSES.txt
     [ "$(wc -c <"$third" | tr -d ' ')" -gt 50000 ] || die "THIRD-PARTY-LICENSES.txt is only $(wc -c <"$third" | tr -d ' ') bytes: it is not the list of licences"
-    for word in "DiaCraft: third-party licences" "diacraft-cli" "libmimalloc-sys"; do
+    for word in "DiaCraft: third-party licenses" "diacraft-cli" "libmimalloc-sys"; do
         grep -q -- "$word" "$third" || die "THIRD-PARTY-LICENSES.txt does not say '$word'"
     done
     echo "smoke: licence files in $1: ok"
@@ -269,7 +269,8 @@ step "export PNG, SVG and PDF"
 "$cli" convert "$a_vsdx" --out "$(native "$work/a.pdf")" --bundled-fonts >/dev/null || die "convert to PDF failed"
 
 magic() { # magic FILE COUNT: the first COUNT bytes as hex
-    head -c "$2" "$1" | od -An -tx1 | tr -d ' \n'
+    # The system's own od: another program of that name may come first in PATH.
+    head -c "$2" "$1" | PATH="/usr/bin:$PATH" od -An -tx1 | tr -d ' \n'
 }
 [ "$(magic a.png 8)" = "89504e470d0a1a0a" ] || die "a.png is not a PNG"
 [ "$(magic a.pdf 5)" = "255044462d" ] || die "a.pdf is not a PDF"
@@ -308,7 +309,11 @@ fi
 if command -v fish >/dev/null 2>&1; then
     fish --no-execute completions.fish || die "the fish completions do not parse"
 fi
-if command -v pwsh >/dev/null 2>&1; then
+if command -v pwsh >/dev/null 2>&1 && ! pwsh -NoProfile -NonInteractive -Command 'exit 0' >/dev/null 2>&1; then
+    # A run of the workflows has a pwsh that starts, so there it is a fault.
+    [ -z "${CI:-}" ] || die "pwsh does not start"
+    echo "smoke: pwsh does not start here: the PowerShell completions are not parsed"
+elif command -v pwsh >/dev/null 2>&1; then
     pwsh -NoProfile -NonInteractive -Command "\$e = \$null; [void][System.Management.Automation.Language.Parser]::ParseFile('$(native "$work/completions.powershell")', [ref]\$null, [ref]\$e); if (\$e.Count -gt 0) { \$e | ForEach-Object { \$_.Message }; exit 1 }" ||
         die "the PowerShell completions do not parse"
 fi

@@ -46,7 +46,7 @@ pub(crate) fn rows(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
                 params["id"] = json!(shape);
             }
             if let Err(e) = app.execute("window.showLinkedRow", &params) {
-                app.set_notice(&e.to_string());
+                app.say_failure(&e);
             }
             controls::chosen(app, ui);
         }

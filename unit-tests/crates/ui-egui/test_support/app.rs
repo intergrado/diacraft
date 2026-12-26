@@ -27,6 +27,8 @@ impl DiacraftApp {
         // A theme preview is drawn the same way, in the bundled faces.
         self.ui.theme_preview.pictures = Pictures::inline(bundled_drawer());
         self.ui.theme_preview.make_inline();
+        // Pan & Zoom's picture is drawn the same way.
+        self.ui.panes.pan_zoom.set_pictures(Pictures::inline(bundled_drawer()));
         // The sheets of the Print view are drawn the same way, and a print is laid out in the bundled faces alone.
         self.ui.print.preview = Preview::inline_bundled();
         self.ui.print.fonts = PrintFonts::Shared(SharedFonts::ready(Arc::new(FontDb::bundled())));
@@ -48,6 +50,14 @@ impl DiacraftApp {
         self
     }
 
+    /// Writes and reads the numbers of the simulation pane as the region of `tag` does, in place of the system's: a test says the region it wants,
+    /// whatever the machine's is. The numbers in the counts of the messages are the catalogs' (`Catalogs::write_numbers_as`).
+    #[must_use]
+    pub fn with_number_region(mut self, tag: &str) -> DiacraftApp {
+        self.number_region = Some(diacraft_i18n::Region::from_tag(tag));
+        self
+    }
+
     /// The roots the control channel is kept to, if any.
     pub fn automation_roots(&self) -> Option<&Arc<AutomationRoots>> {
         self.automation_roots.as_ref()
@@ -56,6 +66,12 @@ impl DiacraftApp {
     /// How long a `ui.screenshot` waits for a frame to be presented before it is an error.
     pub fn with_screenshot_timeout(mut self, timeout: Duration) -> DiacraftApp {
         self.screenshot_timeout = timeout;
+        self
+    }
+
+    /// Draws Pan & Zoom's picture with `make`'s drawer, on the calling thread when `inline`, else on a thread of its own.
+    pub fn with_pan_zoom_drawer(mut self, make: MakeDrawer, inline: bool) -> DiacraftApp {
+        self.ui.panes.pan_zoom.set_pictures(if inline { Pictures::inline(make) } else { Pictures::threaded(make) });
         self
     }
 
@@ -113,6 +129,11 @@ impl DiacraftApp {
     /// Whether the scan for the Font box's families is going and has not answered yet.
     pub fn fonts_scanning(&self) -> bool {
         self.ui.format.fonts.scanning()
+    }
+
+    /// Whether the Symbol dialog's face is being read and has not answered yet.
+    pub fn symbol_reading(&self) -> bool {
+        self.ui.insert.symbol.as_ref().is_some_and(crate::insert::symbol::SymbolDialog::reading)
     }
 
     /// How many frames have been drawn.

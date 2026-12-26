@@ -213,8 +213,8 @@ fn closing_the_stencil_and_opening_it_again_keeps_one_copy() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// File > Open reads the drawing in a session of its own, with a model of its own: the one of the window before it is gone, and the next preview shares the new one. The lighter of
-/// the bundled stencils, which a drawing that names it opens again.
+/// File > Open reads the drawing in a session of its own, in a tab of its own, with a model of its own: the one of the drawing before it is that drawing's and goes with it, and the next
+/// preview shares the new one. The lighter of the bundled stencils, which a drawing that names it opens again.
 #[test]
 fn file_open_leaves_one_copy() {
     if !alone("file_open_leaves_one_copy") {
@@ -222,17 +222,26 @@ fn file_open_leaves_one_copy() {
     }
     let light = bundled_rows::rows().iter().min_by_key(|row| row.masters).expect("a bundled stencil").id;
     let dir = TempDir::new("shared-stencil-open");
-    let drawing = dir.file("beds.diacraft");
-    let picked = drawing.clone();
+    let (drawing, picked) = (dir.file("beds.diacraft"), dir.file("other beds.diacraft"));
+    let other = picked.clone();
     let mut w = edit_window_with(WIDE, move |app| app.with_file_picker(picker(picked)));
     open_in_window(&mut w, light);
     drag_first(&mut w, light, 3.0, 5.0);
     run_command(&mut w, "file.save_as", json!({"path": drawing.to_str().unwrap()}));
+    // Another file with the same drawing: the one that is open already would only come to the front.
+    std::fs::copy(&drawing, &other).unwrap();
     let before: Weak<OpenedStencil> = Arc::downgrade(model(&w, light));
+    let first = w.state().window_state()["drawings"]["active"].clone();
 
     key(&mut w, egui::Key::F12, ctrl());
     w.rest();
-    assert!(before.upgrade().is_none(), "the drawing was read in a session of its own, and the old model is gone with the one before it");
+    assert_eq!(w.state().window_title(), "other beds.diacraft - DiaCraft");
+    assert!(
+        before.upgrade().is_some_and(|old| !Arc::ptr_eq(&old, model(&w, light))),
+        "the drawing was read in a session of its own, beside the one before it"
+    );
+    run_command(&mut w, "window.closeDrawing", json!({"drawing": first}));
+    assert!(before.upgrade().is_none(), "and the old model is gone with the one before it");
     assert!(w.state_mut().show_stencil(light), "the drawing names it, and it is open again");
     w.rest();
     drag_first(&mut w, light, 6.0, 3.0);

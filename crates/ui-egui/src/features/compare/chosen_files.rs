@@ -1,10 +1,20 @@
 //! What the two file dialogs of Compare Drawings chose: Browse's drawing to compare with, and Save Results' file.
 
+use diacraft_i18n::tl;
 use egui::Context;
 
 use crate::app::DiacraftApp;
+use crate::features::compare::CompareUi;
 use crate::features::data::file::chooser_closed;
 use crate::files::chooser::{self, Answer};
+
+impl CompareUi {
+    /// Gives the state of the drawing that comes to the front, `to`, what is the window's: the choosers of files. A comparison is its drawing's.
+    pub(crate) fn hand_over(&mut self, to: &mut CompareUi) {
+        to.picker = self.picker.take();
+        to.results_picker = self.results_picker.take();
+    }
+}
 
 impl DiacraftApp {
     /// Takes the dialogs' answers when they come. A chosen name that is not text is refused in words: the nearest text would name another file.
@@ -19,7 +29,7 @@ impl DiacraftApp {
                         }
                         Err(_) => {
                             dialog.message =
-                                Some("The name of the chosen drawing is not text DiaCraft can use, so it cannot be compared.".to_owned());
+                                Some(tl!("The name of the chosen drawing is not text DiaCraft can use, so it cannot be compared.").to_owned());
                         }
                     },
                     Answer::Failed => dialog.message = Some(chooser_closed().to_owned()),
@@ -32,7 +42,7 @@ impl DiacraftApp {
             match answer {
                 Answer::Chosen(path) => match path.into_os_string().into_string() {
                     Ok(text) => self.save_chosen_results(text),
-                    Err(_) => self.set_notice("The name of the chosen file is not text DiaCraft can use, so the results were not saved."),
+                    Err(_) => self.set_notice(tl!("The name of the chosen file is not text DiaCraft can use, so the results were not saved.")),
                 },
                 Answer::Failed => self.set_notice(chooser_closed()),
                 Answer::Nothing => {}

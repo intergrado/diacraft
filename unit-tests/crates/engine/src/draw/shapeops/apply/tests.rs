@@ -196,8 +196,9 @@ fn a_check_of_offset_and_fit_curve_reads_the_first_rows_of_each_shape_and_no_mor
 
 #[test]
 fn a_line_that_touches_a_circle_is_cut_at_the_one_place_it_touches_on_every_side() {
-    // Each path is cut where another touches it. The line is two pieces and the circle one, whichever side the line
-    // touches, and the stretch where the two run closer than the sweep tells apart is no shape of its own.
+    // Each path is cut where another touches it. The line is two pieces, and the circle is cut where the line touches it
+    // and at its start, to the right: one piece when the line touches it there, two otherwise. The stretch where the two run closer than the sweep tells apart is
+    // no shape of its own.
     let sides =
         [("top", [0.0, 3.0], [4.0, 3.0]), ("bottom", [0.0, 1.0], [4.0, 1.0]), ("right", [3.0, 0.0], [3.0, 4.0]), ("left", [1.0, 0.0], [1.0, 4.0])];
     let mut pieces = Vec::new();
@@ -209,7 +210,7 @@ fn a_line_that_touches_a_circle_is_cut_at_the_one_place_it_touches_on_every_side
         let made = s.execute("shape.trim", &serde_json::json!({"ids": [1, 2]})).unwrap();
         pieces.push((side, made["ids"].as_array().map_or(0, Vec::len)));
     }
-    assert_eq!(pieces, [("top", 3), ("bottom", 3), ("right", 3), ("left", 3)], "the pieces of the circle and the line");
+    assert_eq!(pieces, [("top", 4), ("bottom", 4), ("right", 3), ("left", 4)], "the pieces of the circle and the line");
 }
 
 fn frame_shape(id: u32, width: f64, height: f64, pin: (f64, f64)) -> Shape {

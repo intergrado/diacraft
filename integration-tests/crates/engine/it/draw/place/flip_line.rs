@@ -1,8 +1,7 @@
-//! `shape.flip` of a one-dimensional shape. A **plain line** (a one-dimensional shape with no master that is no connector) mirrors its
-//! ends and toggles its `FlipY`. Every other one-dimensional shape (a dimension, a master's, a connector) mirrors its ends and keeps its flips. The lines here are a drawing file's: the Line
-//! tool of DiaCraft draws a shape with a box, which flips as any such shape.
+//! `shape.flip` of a one-dimensional shape. A one-dimensional shape that is no connector mirrors its ends and toggles its `FlipY`, a drawn
+//! line, a file's line and an arrow of a stencil alike, so what stands on one side of its line goes over to the other. A connector and a dimension mirror their ends and keep their flips.
 
-use diacraft_doc::{CellAddr, Document, Lookup, Owner};
+use diacraft_doc::{CellAddr, Document, Lookup, Owner, SectionKey, SheetRef, Value};
 use diacraft_engine::Session;
 use diacraft_render::{Rendered, View};
 use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder, shape, shape_with};
@@ -33,6 +32,12 @@ const MEASURE: &str = r#"<draw:measure draw:style-name="gr1" draw:layer="layout"
 const CONNECTOR: &str = r#"<draw:connector draw:style-name="gr1" draw:layer="layout" draw:name="C" svg:x1="1in" svg:y1="5in" svg:x2="3in" svg:y2="4in" draw:type="line"><text:p/></draw:connector>"#;
 
 const ODG_LINE: &str = r#"<draw:line draw:style-name="gr1" draw:layer="layout" draw:name="L" svg:x1="1in" svg:y1="3in" svg:x2="3in" svg:y2="3in"><text:p>T1</text:p></draw:line>"#;
+
+/// A master's `FlipY`, off and not guarded.
+const FLIP_Y: &str = r#"<Cell N="FlipY" V="0"/>"#;
+
+/// The mark a dimension master holds: the object type a file says a dimension is.
+const DIMENSION_MARK: &str = r#"<Section N="User"><Row N="visObjectType"><Cell N="Value" V="105"/></Row></Section>"#;
 
 // ---- the text and the files --------------------------------------------------------------------------------------------------------
 
@@ -263,19 +268,18 @@ fn glue_box(id: u32, x: f64, y: f64) -> String {
 }
 
 #[test]
-fn a_plain_line_with_both_ends_glued_has_nothing_to_flip_and_one_with_one_glued_flips_its_free_end() {
+fn a_plain_line_glued_at_one_or_both_ends_lets_go_and_mirrors_both() {
     let shapes = format!("{}{}{}", glue_box(2, 1.0, 5.0), glue_box(3, 5.0, 5.0), plain_line(1, (1.5, 5.0), (4.5, 5.0)));
     let connect = |cell: &str, to: u32| format!(r#"<Connect FromSheet="1" FromCell="{cell}" ToSheet="{to}" ToCell="Connections.X1" ToPart="100"/>"#);
     let both = format!("{}{}", connect("BeginX", 2), connect("EndX", 3));
-    let (mut s, _dir) = open_shapes(&shapes, &both);
-    let before = snapshot(&s);
-    for axis in ["horizontal", "vertical"] {
-        assert_eq!(flip(&mut s, &[1], axis)["flipped"], 0, "{axis}");
-        assert_unchanged(&s, &before, axis);
+    for (glue, what) in [(both, "both ends"), (connect("BeginX", 2), "one end")] {
+        let (mut s, _dir) = open_shapes(&shapes, &glue);
+        assert_eq!(flip(&mut s, &[1], "horizontal")["flipped"], 1, "{what}");
+        let d = doc(&s);
+        same_ends(d, 1, [(4.5, 5.0), (1.5, 5.0)], what);
+        assert!(d.page(1).unwrap().connects.is_empty(), "{what}: the glue goes");
+        assert_eq!(flips(d, 1), (0.0, 1.0), "{what}");
     }
-    let (mut s, _dir) = open_shapes(&shapes, &connect("BeginX", 2));
-    assert_eq!(flip(&mut s, &[1], "vertical")["flipped"], 1);
-    assert_eq!(flips(doc(&s), 1), (0.0, 1.0));
 }
 
 #[test]
@@ -288,6 +292,12 @@ fn a_plain_line_whose_vertical_flip_is_guarded_keeps_it_and_still_flips_its_ends
 
 /// A drawing file holding a dimension of a master: one-dimensional, from `a` to `b` (millimetres), its line above the ends, the flips on the master, `angle` the formula of its `Angle`.
 fn dimension(a: P, b: P, angle: &str) -> (Session, Dir) {
+    of_a_master("Aligned", a, b, angle, &format!("{FLIP_Y}{DIMENSION_MARK}"))
+}
+
+/// A drawing file holding a one-dimensional shape of a master `name`, from `a` to `b` (millimetres), its line above the ends, the flips on the master, `angle` the formula of its
+/// `Angle`, and `cells`: the master's `FlipY` cell and any sections more.
+fn of_a_master(name: &str, a: P, b: P, angle: &str, cells: &str) -> (Session, Dir) {
     let (a, b) = ((mm(a.0), mm(a.1)), (mm(b.0), mm(b.1)));
     let path = r#"<Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/>
 <Row T="MoveTo" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row>
@@ -297,7 +307,7 @@ fn dimension(a: P, b: P, angle: &str) -> (Session, Dir) {
     let master = shape_with(
         5,
         r#" Type="Shape""#,
-        &format!(r#"{}<Cell N="FlipX" V="0"/><Cell N="FlipY" V="0"/>{path}"#, segment_cells((0.0, 0.0), (1.0, 0.0), 0.0).replace(ALIGNED, angle)),
+        &format!(r#"{}<Cell N="FlipX" V="0"/>{cells}{path}"#, segment_cells((0.0, 0.0), (1.0, 0.0), 0.0).replace(ALIGNED, angle)),
     );
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
     let instance = shape_with(
@@ -317,9 +327,7 @@ fn dimension(a: P, b: P, angle: &str) -> (Session, Dir) {
             by = b.1,
         ),
     );
-    open_builder(
-        VsdxBuilder::new().master(MasterSpec::new(2, "Aligned").shapes(&master)).page(PageSpec::new(1, "Page-1").sheet(PAGE).shapes(&instance)),
-    )
+    open_builder(VsdxBuilder::new().master(MasterSpec::new(2, name).shapes(&master)).page(PageSpec::new(1, "Page-1").sheet(PAGE).shapes(&instance)))
 }
 
 #[track_caller]
@@ -379,16 +387,13 @@ fn an_odg_dimension_and_an_odg_connector_flip_their_ends_and_keep_their_flips() 
 }
 
 #[test]
-fn a_connector_and_a_master_arrow_flip_their_ends_and_keep_their_flips() {
+fn a_connector_flips_its_ends_and_keeps_its_flips() {
     let mut s = blank_session();
     let made = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 2.0, "y": 3.0}, "to": {"x": 6.0, "y": 5.0}})));
-    let arrow = id_of(&run(&mut s, "shape.drop", json!({"master": "connectors.1-d-single", "page": 1, "x": 4.0, "y": 7.0})));
-    for id in [made, arrow] {
-        for axis in ["horizontal", "vertical"] {
-            let was = (flips(doc(&s), id), holds(doc(&s), id, "FlipX"), holds(doc(&s), id, "FlipY"));
-            flip(&mut s, &[id], axis);
-            assert_eq!((flips(doc(&s), id), holds(doc(&s), id, "FlipX"), holds(doc(&s), id, "FlipY")), was, "{id} {axis}");
-        }
+    for axis in ["horizontal", "vertical"] {
+        let was = (flips(doc(&s), made), holds(doc(&s), made, "FlipX"), holds(doc(&s), made, "FlipY"));
+        flip(&mut s, &[made], axis);
+        assert_eq!((flips(doc(&s), made), holds(doc(&s), made, "FlipX"), holds(doc(&s), made, "FlipY")), was, "{axis}");
     }
     // A connector of a file that holds no route of DiaCraft's: the routable flag of `ObjType` makes it one.
     let (mut t, _dir) = open_shapes(&line(1, (1.0, 1.0), (4.0, 2.0), r#"<Cell N="FlipY" V="0"/><Cell N="ObjType" V="2"/>"#), "");
@@ -541,4 +546,245 @@ fn a_flipped_line_of_an_odg_keeps_its_flip_through_a_save_into_the_file_and_each
     let session = doc(&read).clone();
     save(&mut read);
     same_cells(&session, doc(&open_bytes_in(&dir, "c.odg", &dir.read("b.odg"))), "flipped back");
+}
+
+// ---- the one-dimensional shapes of a stencil that turn over ----------------------------------------------------------------------
+
+/// Drops `master` on page 1 and puts its ends at `a` and `b` (inches). → the shape's id.
+fn dropped(s: &mut Session, master: &str, a: P, b: P) -> u32 {
+    let id = id_of(&run(s, "shape.drop", json!({"master": master, "page": 1, "x": 4.0, "y": 4.0})));
+    for (end, p) in [("begin", a), ("end", b)] {
+        run(s, "shape.set_end", json!({"id": id, "end": end, "x": p.0, "y": p.1}));
+    }
+    id
+}
+
+/// Where the picture of shape `id` is on the page: its two ends, a point above and one below its line, and every point its paths go through, an arc by its bow too.
+fn picture(d: &Document, id: u32) -> Vec<P> {
+    let sheet = SheetRef::Shape(d.find_shape(Owner::Page(page_of(d, id)), id).unwrap());
+    let res = diacraft_doc::Resolver::new(d);
+    let w = num(d, id, "Width");
+    let mut frame = vec![(0.0, 0.0), (w, 0.0), (0.3 * w, 0.25), (0.7 * w, -0.25)];
+    for ix in 0..4 {
+        let mut before = (0.0, 0.0);
+        for row in res.effective_rows(&sheet, &SectionKey::new("Geometry", Some(ix))).unwrap_or_default() {
+            let at = |name: &str| {
+                let (_, found) = row.cells.iter().find(|(cell, _)| cell.as_str() == name)?;
+                found.value.cell?.value.as_ref().and_then(Value::number)
+            };
+            let (Some(x), Some(y)) = (at("X"), at("Y")) else { continue };
+            match row.row_type.as_deref() {
+                Some("ArcTo") => {
+                    let (dx, dy) = (x - before.0, y - before.1);
+                    let (long, bow) = (dx.hypot(dy).max(f64::MIN_POSITIVE), at("A").unwrap_or(0.0));
+                    frame.push(((before.0 + x) / 2.0 - dy / long * bow, (before.1 + y) / 2.0 + dx / long * bow));
+                }
+                Some("EllipticalArcTo") => frame.extend(at("A").zip(at("B"))),
+                _ => {}
+            }
+            frame.push((x, y));
+            before = (x, y);
+        }
+    }
+    frame.into_iter().map(|(x, y)| on_page(d, id, x, y)).collect()
+}
+
+/// Every point of `now` is the point of `was` mirrored across `x = c` (a horizontal flip) or `y = c`.
+#[track_caller]
+fn mirrored(was: &[P], now: &[P], axis: &str, c: f64, what: &str) {
+    assert_eq!(was.len(), now.len(), "{what}: the points");
+    for (a, b) in was.iter().zip(now) {
+        let want = if axis == "horizontal" { (2.0 * c - a.0, a.1) } else { (a.0, 2.0 * c - a.1) };
+        assert!(near(b.0, want.0) && near(b.1, want.1), "{what}: {a:?} went to {b:?} and not to {want:?}");
+    }
+}
+
+#[test]
+fn a_line_arrow_of_a_stencil_turns_over_when_it_is_flipped_left_to_right_and_then_up_to_down() {
+    let mut s = blank_session();
+    let id = dropped(&mut s, "arrows.line", (2.0, 2.0), (5.0, 3.0));
+    let was = picture(doc(&s), id);
+    assert_eq!(flip(&mut s, &[id], "horizontal")["flipped"], 1);
+    same_ends(doc(&s), id, [(5.0, 2.0), (2.0, 3.0)], "left to right");
+    assert_eq!(flips(doc(&s), id), (0.0, 1.0), "left to right");
+    let half = picture(doc(&s), id);
+    mirrored(&was, &half, "horizontal", 3.5, "left to right");
+    assert_eq!(flip(&mut s, &[id], "vertical")["flipped"], 1);
+    same_ends(doc(&s), id, [(5.0, 3.0), (2.0, 2.0)], "then up to down");
+    assert_eq!(flips(doc(&s), id), (0.0, 0.0), "then up to down");
+    mirrored(&half, &picture(doc(&s), id), "vertical", 2.5, "then up to down");
+}
+
+#[test]
+fn a_bowed_arrow_of_a_stencil_is_the_mirror_image_of_itself_after_each_flip() {
+    let mut s = blank_session();
+    let id = dropped(&mut s, "arrows.arced-line", (2.0, 2.0), (5.0, 3.0));
+    let was = picture(doc(&s), id);
+    assert!(was.len() > 4, "the picture has points of its path: {was:?}");
+    flip(&mut s, &[id], "horizontal");
+    let half = picture(doc(&s), id);
+    mirrored(&was, &half, "horizontal", 3.5, "left to right");
+    flip(&mut s, &[id], "vertical");
+    mirrored(&half, &picture(doc(&s), id), "vertical", 2.5, "then up to down");
+}
+
+#[test]
+fn a_stencil_arrow_flipped_twice_on_one_axis_is_the_same_drawing_as_before() {
+    for axis in ["horizontal", "vertical"] {
+        let mut s = blank_session();
+        let id = dropped(&mut s, "arrows.line", (2.0, 2.0), (5.0, 3.0));
+        let before = doc(&s).clone();
+        flip(&mut s, &[id], axis);
+        assert_eq!(flips(doc(&s), id), (0.0, 1.0), "{axis}");
+        flip(&mut s, &[id], axis);
+        assert_eq!(doc(&s), &before, "{axis}: every cell is back");
+    }
+}
+
+#[test]
+fn a_stencil_arrow_of_a_file_flipped_twice_has_the_flags_it_had() {
+    let (mut s, _dir) = of_a_master("Arrow", (50.0, 120.0), (130.0, 180.0), ALIGNED, FLIP_Y);
+    flip(&mut s, &[1], "horizontal");
+    assert_eq!(flips(doc(&s), 1), (0.0, 1.0));
+    flip(&mut s, &[1], "horizontal");
+    flags_stay_untouched(doc(&s), 1, "flipped twice");
+}
+
+#[test]
+fn curved_and_right_angle_connectors_free_and_glued_gain_no_vertical_flip() {
+    let mut s = blank_session();
+    let a = id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2.0, "y": 6.0})));
+    let b = id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 6.0, "y": 8.0})));
+    let free = json!({"from": {"x": 2.0, "y": 2.0}, "to": {"x": 5.0, "y": 3.0}});
+    let glued = json!({"from": {"id": a}, "to": {"id": b}});
+    for ends in [free, glued] {
+        for style in ["right_angle", "curved"] {
+            let id = id_of(&run(&mut s, "connector.add", ends.clone()));
+            run(&mut s, "connector.style", json!({"style": style, "ids": [id]}));
+            for axis in ["horizontal", "vertical"] {
+                let was = (flips(doc(&s), id), holds(doc(&s), id, "FlipY"));
+                assert_eq!(flip(&mut s, &[id], axis)["flipped"], 1, "{style} {axis}");
+                assert_eq!((flips(doc(&s), id), holds(doc(&s), id, "FlipY")), was, "{style} {axis}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_stencil_arrow_with_one_end_or_both_glued_lets_go_and_turns_over() {
+    let mut s = blank_session();
+    let a = id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2.0, "y": 6.0})));
+    let b = id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 6.0, "y": 8.0})));
+    let id = dropped(&mut s, "arrows.line", (2.0, 2.0), (5.0, 3.0));
+    run(&mut s, "connector.reconnect", json!({"id": id, "end": "begin", "target": {"id": a}}));
+    assert_eq!(flip(&mut s, &[id], "vertical")["flipped"], 1);
+    assert_eq!(flips(doc(&s), id), (0.0, 1.0), "one end glued");
+    assert!(doc(&s).page(1).unwrap().connects.is_empty(), "the glue goes");
+    run(&mut s, "connector.reconnect", json!({"id": id, "end": "begin", "target": {"id": a}}));
+    run(&mut s, "connector.reconnect", json!({"id": id, "end": "end", "target": {"id": b}}));
+    assert_eq!(flip(&mut s, &[id], "vertical")["flipped"], 1);
+    assert_eq!(flips(doc(&s), id), (0.0, 0.0), "both ends glued: turned over again");
+    assert!(doc(&s).page(1).unwrap().connects.is_empty(), "the glue goes");
+}
+
+#[test]
+fn a_stencil_arrow_whose_vertical_flip_is_guarded_keeps_it() {
+    let guard = r#"<Cell N="FlipY" V="0" F="GUARD(0)"/>"#;
+    let (mut s, _dir) = of_a_master("Arrow", (50.0, 120.0), (130.0, 180.0), ALIGNED, guard);
+    assert_eq!(flip(&mut s, &[1], "horizontal")["flipped"], 1);
+    same_ends(doc(&s), 1, [(mm(130.0), mm(120.0)), (mm(50.0), mm(180.0))], "left to right");
+    assert_eq!(flips(doc(&s), 1), (0.0, 0.0));
+    assert!(!holds(doc(&s), 1, "FlipY"), "no flip cell is gained");
+}
+
+#[test]
+fn a_shape_of_a_file_that_is_a_dimension_by_its_mark_or_its_master_name_keeps_its_flips() {
+    let marked = format!("{FLIP_Y}{DIMENSION_MARK}");
+    for (name, cells) in [("Aligned", marked.as_str()), ("Dimension line", FLIP_Y)] {
+        for axis in ["horizontal", "vertical"] {
+            let (mut s, _dir) = of_a_master(name, (50.0, 120.0), (130.0, 180.0), ALIGNED, cells);
+            assert_eq!(flip(&mut s, &[1], axis)["flipped"], 1, "{name} {axis}");
+            flags_stay_untouched(doc(&s), 1, &format!("{name} {axis}"));
+        }
+    }
+}
+
+#[test]
+fn a_dimension_of_diacraft_s_own_stencils_keeps_its_flips() {
+    for master in [
+        "dimensioning-engineering.aligned-even",
+        "dimensioning-engineering.ordinate-multi-horizontal",
+        "walls-shell-structure.controller-dimension",
+        "crime-scene-indoor.dimension-line",
+    ] {
+        for axis in ["horizontal", "vertical"] {
+            let mut s = blank_session();
+            let id = dropped(&mut s, master, (2.0, 2.0), (5.0, 3.0));
+            let was = (flips(doc(&s), id), holds(doc(&s), id, "FlipY"));
+            assert_eq!(flip(&mut s, &[id], axis)["flipped"], 1, "{master} {axis}");
+            assert_eq!((flips(doc(&s), id), holds(doc(&s), id, "FlipY")), was, "{master} {axis}");
+        }
+    }
+}
+
+#[test]
+fn a_stencil_arrow_in_a_set_with_a_box_mirrors_about_the_joint_middle_and_turns_over() {
+    let mut s = blank_session();
+    let id = dropped(&mut s, "arrows.line", (2.0, 2.0), (5.0, 3.0));
+    let boxed = id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 7.0, "y": 5.0})));
+    let (pin, half) = (num(doc(&s), boxed, "PinX"), num(doc(&s), boxed, "Width") / 2.0);
+    // The joint box runs from the arrow's left end to the box's right side.
+    let c = (2.0 + pin + half) / 2.0;
+    let was = picture(doc(&s), id);
+    assert_eq!(flip(&mut s, &[id, boxed], "horizontal")["flipped"], 2);
+    mirrored(&was, &picture(doc(&s), id), "horizontal", c, "the arrow");
+    assert_eq!(flips(doc(&s), id), (0.0, 1.0));
+    assert!(near(num(doc(&s), boxed, "PinX"), 2.0 * c - pin), "the box is mirrored too");
+    assert_eq!(flips(doc(&s), boxed), (1.0, 0.0));
+}
+
+#[test]
+fn a_member_of_a_flipped_group_follows_the_group_and_has_no_toggle_of_its_own() {
+    let mut s = blank_session();
+    let id = dropped(&mut s, "arrows.line", (2.0, 2.0), (5.0, 3.0));
+    let boxed = id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 7.0, "y": 5.0})));
+    let group = id_of(&run(&mut s, "shape.group", json!({"ids": [id, boxed]})));
+    let cells = |s: &Session| {
+        let d = doc(s);
+        let res = diacraft_doc::Resolver::new(d);
+        let sheet = SheetRef::Shape(d.find_shape(Owner::Page(1), id).unwrap());
+        let own = matches!(d.shape(&d.find_shape(Owner::Page(1), id).unwrap()).unwrap().sheet.lookup(&CellAddr::direct("FlipY")), Lookup::Found(_));
+        (res.resolve(&sheet, &CellAddr::direct("FlipY")).and_then(|f| f.value.cell.and_then(|c| c.value.as_ref()).and_then(Value::number)), own)
+    };
+    let was = cells(&s);
+    for ids in [vec![group], vec![group, id]] {
+        for axis in ["horizontal", "vertical"] {
+            assert_eq!(flip(&mut s, &ids, axis)["flipped"], 1, "{ids:?} {axis}");
+            assert_eq!(cells(&s), was, "{ids:?} {axis}");
+        }
+    }
+}
+
+#[test]
+fn a_flipped_stencil_arrow_undoes_and_keeps_its_cells_through_each_format() {
+    for axis in ["horizontal", "vertical"] {
+        let mut s = blank_session();
+        let id = dropped(&mut s, "arrows.line", (2.0, 2.0), (5.0, 3.0));
+        let before = doc(&s).clone();
+        flip(&mut s, &[id], axis);
+        assert_eq!(flips(doc(&s), id), (0.0, 1.0), "{axis}");
+        let flipped = doc(&s).clone();
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(doc(&s), &before, "{axis}: one undo gives back every cell");
+        run(&mut s, "edit.redo", json!({}));
+        assert_eq!(doc(&s), &flipped, "{axis}");
+        for name in ["out.vsdx", "out.odg", "out.diacraft"] {
+            let dir = Dir::new();
+            let mut source = blank_session();
+            let id = dropped(&mut source, "arrows.line", (2.0, 2.0), (5.0, 3.0));
+            flip(&mut source, &[id], axis);
+            let read = through(&mut source, &dir, &format!("{axis}-{name}"));
+            same_cells(&flipped, doc(&read), &format!("{axis} {name}"));
+        }
+    }
 }

@@ -193,22 +193,25 @@ fn same(a: f64, b: f64) -> bool {
 }
 
 /// Writes what the call changes into page `page`, as constants of its own sheet: only the fields whose value differs from what the page reads (a call that asks
-/// for what is there writes nothing). → how many cells were written. A refusal is [`Problem::bad`] with the words of [`check`], `key` naming the field for the
+/// for what is there writes nothing). With `follows`, the grid's origin goes with a ruler's zero ([`AxisChange::with_grid_following`]).
+/// → how many cells were written. A refusal is [`Problem::bad`] with the words of [`check`], `key` naming the field for the
 /// caller (`key(vertical, field)`).
 pub(crate) fn set_ruler_grid(
     doc: &mut Document,
     page: u32,
     x: &AxisChange,
     y: &AxisChange,
+    follows: bool,
     key: impl Fn(bool, LengthField) -> String,
 ) -> Result<usize, Problem> {
     let now = ruler_grid(doc, page)?;
     check(&now, x, y).map_err(|r| Problem::bad(format!("{} {}", key(r.vertical, r.field), r.why)))?;
+    let (x, y) = if follows { (x.with_grid_following(&now.x), y.with_grid_following(&now.y)) } else { (*x, *y) };
     let sheet = SheetRef::Page(page);
     // A length is written in the page's drawing unit where `DrawingScale` names one, so the ShapeSheet shows it as the rulers do.
     let unit = (now.unit.measure() == Measure::Length).then(|| now.unit.code());
     let mut writes: Vec<(SheetRef, CellAddr, CellEdit)> = Vec::new();
-    for (cells, held, change) in [(X_CELLS, &now.x, x), (Y_CELLS, &now.y, y)] {
+    for (cells, held, change) in [(X_CELLS, &now.x, &x), (Y_CELLS, &now.y, &y)] {
         let [grid_density, grid_spacing, grid_origin, ruler_density, ruler_origin] = cells;
         let wanted = [
             (grid_density, change.grid.map(GridKind::density), held.grid_density, false),

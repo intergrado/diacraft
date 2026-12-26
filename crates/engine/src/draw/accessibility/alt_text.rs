@@ -10,7 +10,8 @@
 
 use diacraft_doc::alt_text::{self, AltText, Where};
 use diacraft_doc::{
-    Cell, CellAddr, CellEdit, CellWrite, Document, FormulaSlot, Lookup, Owner, Resolver, ShapeRef, SheetRef, Value, WriteOrigin, WriteOutcome,
+    Cell, CellAddr, CellEdit, CellWrite, Document, FormulaPages, FormulaSlot, Lookup, Owner, Resolver, ShapeRef, SheetRef, Value, WriteOrigin,
+    WriteOutcome,
 };
 
 use crate::draw::remap::shown_formula;
@@ -65,9 +66,10 @@ pub struct Read {
 }
 
 impl Part {
-    /// The text of the row `row` of `sheet`, its formula shown as a sheet shows it: one of the master names the shapes of the page.
+    /// The text of the row `row` of `sheet`, its formula shown as a sheet shows it: one of the master names the shapes of the page, and a page is named by its tab.
     fn on(res: &Resolver<'_>, sheet: &SheetRef, row: &str, text: &alt_text::Text<'_>) -> Part {
-        let shown = text.formula.and_then(|_| shown_formula(res, &res.resolve(sheet, &alt_text::value_addr(row))?));
+        let held = text.formula.and_then(|_| shown_formula(res, &res.resolve(sheet, &alt_text::value_addr(row))?));
+        let shown = held.map(|held| FormulaPages::new(res.document()).shown(&held).unwrap_or(held));
         Part::of(&alt_text::Text { formula: shown.as_deref().or(text.formula), ..*text })
     }
 
@@ -141,10 +143,16 @@ pub fn read(doc: &Document, at: &Located) -> Read {
 /// Whether `text` is one a call may give: at most [`MAX_TEXT_CHARS`] characters, and no character XML 1.0 cannot hold.
 pub fn check_text(what: &str, text: &str) -> Result<(), Problem> {
     if text.chars().take(MAX_TEXT_CHARS + 1).count() > MAX_TEXT_CHARS {
-        return Err(Problem::bad(format!("the {what} must be at most {MAX_TEXT_CHARS} characters")));
+        return Err(Problem::bad(format!(
+            // i18n: what = title | description
+            "the {what} must be at most {MAX_TEXT_CHARS} characters"
+        )));
     }
     if text.chars().any(|c| (c < ' ' && !matches!(c, '\t' | '\n' | '\r')) || matches!(c, '\u{fffe}' | '\u{ffff}')) {
-        return Err(Problem::bad(format!("the {what} must not hold control characters other than tab, line feed and carriage return")));
+        return Err(Problem::bad(format!(
+            // i18n: what = title | description
+            "the {what} must not hold control characters other than tab, line feed and carriage return"
+        )));
     }
     Ok(())
 }
@@ -182,7 +190,10 @@ fn writes_for(
         _ => {}
     }
     if now.guarded {
-        return Err(Problem::failed(format!("the {what} is protected by GUARD and cannot be changed here")));
+        return Err(Problem::failed(format!(
+            // i18n: what = title | description
+            "the {what} is protected by GUARD and cannot be changed here"
+        )));
     }
     // The cell the sheet keeps: its own, as a constant string, with its other attributes; or a new one.
     let mut cell = own.cloned().unwrap_or_default();

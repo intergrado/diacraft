@@ -10,7 +10,7 @@ use diacraft_native::Kind as NativeKind;
 use diacraft_vsdx::{Kind, check_extension};
 use serde_json::Value;
 
-use super::{Loaded, Options, Why, load_for_read, read_package_as_read, refused_save, save_to};
+use super::{Form, Loaded, Options, SaveAsk, SaveJob, Why, in_a_row, load_for_read, read_package_as_read, refused_save};
 use crate::Session;
 use crate::error::{Result, bad, cannot_open, failed};
 use crate::file::{FileStamp, OpenFile, resolved_link};
@@ -51,6 +51,8 @@ fn read_native(s: &Session, cmd: &str, path: &Path, loaded: Loaded) -> Result<As
     if kind != NativeKind::Stencil {
         return Err(failed(
             cmd,
+            // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
+            // i18n: word = drawing | template
             format!("this is a DiaCraft {}, not a stencil: open it with file.open, or choose a .diacraft-stencil, .vssx or .vssm file", kind.word()),
         ));
     }
@@ -77,6 +79,8 @@ fn read_vsdx(s: &Session, cmd: &str, path: &Path, loaded: Loaded) -> Result<AsDo
             return Err(failed(
                 cmd,
                 format!(
+                    // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
+                    // i18n: kind_word_macros = drawing | drawing that allows macros | template | template that allows macros
                     "this is a {}, not a stencil: open it with file.open, or choose a .diacraft-stencil, .vssx or .vssm file",
                     variant.kind_word_macros()
                 ),
@@ -104,8 +108,15 @@ fn read_vsdx(s: &Session, cmd: &str, path: &Path, loaded: Loaded) -> Result<AsDo
 /// # Errors
 /// In words: the stencil has no file yet, the file changed on the disk (unless `force`), or the file cannot be written.
 pub(in crate::cmd) fn save_active(s: &mut Session, cmd: &str, force: bool) -> Result<Value> {
+    let job = begin_active(s, cmd, force)?;
+    in_a_row(s, job)
+}
+
+/// [`save_active`], begun.
+pub(in crate::cmd) fn begin_active(s: &Session, cmd: &str, force: bool) -> Result<SaveJob> {
+    // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
     let path = s.path().map(Path::to_path_buf).ok_or_else(|| failed(cmd, "this stencil has no file yet: use stencil.save_as to give it one"))?;
-    save_to(s, cmd, &path, false, force, Options::default())
+    SaveJob::begin(s, cmd, &path, ask(false, force))
 }
 
 /// Saves the active document, a stencil, to `path`, which becomes its file; the type is the file name's, one of [`STENCIL_TYPES`].
@@ -113,8 +124,19 @@ pub(in crate::cmd) fn save_active(s: &mut Session, cmd: &str, force: bool) -> Re
 /// # Errors
 /// In words: the name is no stencil type, the file cannot be written, or the stencil is the file of another that is open.
 pub(in crate::cmd) fn save_active_as(s: &mut Session, cmd: &str, path: &Path, force: bool) -> Result<Value> {
+    let job = begin_active_as(s, cmd, path, force)?;
+    in_a_row(s, job)
+}
+
+/// [`save_active_as`], begun.
+pub(in crate::cmd) fn begin_active_as(s: &Session, cmd: &str, path: &Path, force: bool) -> Result<SaveJob> {
     check_stencil_type(cmd, path)?;
-    save_to(s, cmd, path, true, force, Options::default())
+    SaveJob::begin(s, cmd, path, ask(true, force))
+}
+
+/// What a save of a stencil asks for: it leaves nothing out.
+fn ask(by_extension: bool, force: bool) -> SaveAsk {
+    SaveAsk { by_extension, force, options: Options::default(), form: Form::default() }
 }
 
 /// Whether the name of `path` is one of a stencil's types, or the words that say what a stencil is saved as: `.diacraft-stencil`, `.vssx` and `.vssm`. An OpenDocument name and a

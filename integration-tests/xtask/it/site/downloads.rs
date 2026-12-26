@@ -17,13 +17,14 @@ fn assets() -> Vec<(String, String)> {
 }
 
 /// The list the release workflow's last job checks the release against: the `"diacraft-$VERSION-...` words of its `expected=$(printf` command, with `{version}` for the version.
-/// These are the sixteen downloads for a system and a CPU; the web zip, which has neither, is [`listed_web_zip`]'s.
+/// These are the sixteen downloads for a system and a CPU; the web zip, which has neither, is [`listed_web_zip`]'s, and the AppImages' `.zsync` files, which are no
+/// download, are held by the AppImage tests (`ci/packaging_appimage.rs`).
 fn listed_files() -> Vec<String> {
     let workflow = read(".github/workflows/release.yml");
     let start = workflow.find("expected=$(printf").expect("the checksums job has a list of the files");
     let list = &workflow[start..workflow[start..].find("| sort").map(|i| start + i).expect("the list is sorted")];
     list.split('"')
-        .filter(|word| word.starts_with("diacraft-$VERSION-") && *word != WEB_ZIP)
+        .filter(|word| word.starts_with("diacraft-$VERSION-") && *word != WEB_ZIP && !word.ends_with(".zsync"))
         .map(|word| word.replace("$VERSION", "{version}"))
         .collect()
 }
@@ -594,10 +595,10 @@ fn listed_bundles() -> Vec<String> {
 }
 
 /// The owner's ruling (2026-11-25): the release also holds the MCP bundles, one for each system and CPU the downloads are built for (`xtask::release::mcp::BUNDLES`: the registry's entry
-/// names those six and no other). The checksums job lists exactly those, beside the sixteen downloads, and the web zip (the owner, 2026-12-06), and counts all twenty-three;
+/// names those six and no other). The checksums job lists exactly those, beside the sixteen downloads, the two `.zsync` files of the AppImages and the web zip (the owner, 2026-12-06), and counts all twenty-five;
 /// the site's desktop downloads are the sixteen (the bundles are no download of the site), beside its own entry for the web zip.
 #[test]
-fn the_checksums_job_lists_the_six_bundles_and_the_web_zip_beside_the_sixteen_downloads_and_counts_twenty_three() {
+fn the_checksums_job_lists_the_six_bundles_and_the_web_zip_beside_the_sixteen_downloads_and_counts_twenty_five() {
     let wanted: BTreeSet<String> = xtask::release::mcp::BUNDLES.iter().map(|b| xtask::release::mcp::bundle_name("{version}", b)).collect();
     let listed: BTreeSet<String> = listed_bundles().into_iter().collect();
     assert_eq!(listed.len(), 6);
@@ -608,16 +609,21 @@ fn the_checksums_job_lists_the_six_bundles_and_the_web_zip_beside_the_sixteen_do
     // The web zip is one file in the list, named as the others are and for no system or CPU.
     assert_eq!(listed_web_zip(), [WEB_ZIP], "the checksums job lists the web zip once");
     let checksums = job("checksums");
-    assert!(checksums.contains("= 23 ]"), "the line count of SHA256SUMS.txt is twenty-three: the sixteen downloads, the six bundles and the web zip");
-    assert!(checksums.contains("twenty-three files"), "{checksums}");
     assert!(
-        !checksums.contains("twenty-two")
+        checksums.contains("= 25 ]"),
+        "the line count of SHA256SUMS.txt is twenty-five: the sixteen downloads, the two .zsync files, the six bundles and the web zip"
+    );
+    assert!(checksums.contains("twenty-five files"), "{checksums}");
+    assert!(
+        !checksums.contains("twenty-three")
+            && !checksums.contains("= 23 ]")
+            && !checksums.contains("twenty-two")
             && !checksums.contains("= 22 ]")
             && !checksums.contains("fourteen")
             && !checksums.contains("twenty files")
             && !checksums.contains("= 14 ]")
             && !checksums.contains("= 20 ]"),
-        "no count of fourteen, twenty or twenty-two is left in the checksums job"
+        "no count of fourteen, twenty, twenty-two or twenty-three is left in the checksums job"
     );
     // The sums are made after the web zip is uploaded: the job waits for the job that makes it.
     let needs = checksums.lines().find(|l| l.trim_start().starts_with("needs:")).expect("the checksums job has needs");

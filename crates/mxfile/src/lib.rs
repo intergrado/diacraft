@@ -10,12 +10,6 @@
 //! Nothing panics, and every refusal has a [`class`](DrawioError::class), the specification's word.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss,
-    reason = "sizes and counts are checked against MAX_FILE_BYTES, MAX_PAGE_TEXT, MAX_PAGE_ELEMENTS and the other limits of the format before the cast, and colour channels, coordinates and style fields are clamped or range-checked first"
-)]
 
 pub mod error;
 pub mod html;
@@ -26,12 +20,14 @@ pub mod write;
 
 mod model;
 mod paper_scale;
+mod print_scale;
 pub(crate) mod read;
 
 pub use error::{DrawioError, ErrorKind};
 pub use limits::Limits;
-pub use model::{MIDDLE_X, MIDDLE_Y, figures::library, glue_formula, nearest_end_size};
-pub use paper_scale::{PRINT_SCALE_ROW, PaperScale};
+pub use model::{COLOUR_PAGE_NAMES, EndBox, MIDDLE_X, MIDDLE_Y, block, figures::library, glue_formula, nearest_end_size, orthogonal_route};
+pub use paper_scale::PaperScale;
+pub use print_scale::{PRINT_PAPER_ROW, PRINT_SCALE_ROW, PrintScale};
 pub use read::cells;
 pub use read::decode;
 pub use read::embed;
@@ -39,7 +35,7 @@ pub use read::file;
 pub use read::geom;
 pub use read::sniff;
 pub use read::sniff::{Kind, sniff};
-pub use report::{Anchor, Form, LabelTurn, Noted, OnConnector, PageUnits, ReadWork, Reading, Report, ToRoute, Unit};
+pub use report::{Anchor, Form, LabelTurn, LineRead, Noted, OnConnector, PageUnits, ReadWork, Reading, Report, ToRoute, Unit};
 pub use write::file as write_file;
 pub use write::html as write_html;
 pub use write::stencil as write_stencil;
@@ -134,7 +130,8 @@ fn add_page(
     let id = doc.add_page(Some(&name)).map_err(|e| DrawioError::too_complex(format!("The drawing cannot take another page: {e}.")))?;
     reading.report.pages = reading.report.pages.saturating_add(1);
     // One entry a page, in the drawing's order.
-    reading.report.page_units.push(PageUnits { units: page.units, paper: page.settings.paper });
+    let settings = &page.settings;
+    reading.report.page_units.push(PageUnits { units: page.units, paper: settings.paper, scaled: settings.scaled });
     builder.page(doc, reading, id, page, file)
 }
 

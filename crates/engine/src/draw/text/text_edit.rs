@@ -10,10 +10,12 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use diacraft_doc::{Document, Ext, OdfText, Owner, Resolver, ShapeRef, ShapeType, SheetRef, Text, TextPart};
+use diacraft_doc::{Document, Ext, OdfText, Owner, Resolver, ShapeRef, ShapeType, SheetRef, Text, TextPart, breaks_kept_after};
 
+use crate::draw::hidden_letters::keep_typed_seen;
 use crate::draw::read::Reader;
 use crate::draw::settle::{route_recalculated, settle_text};
+use crate::draw::worked::Worked;
 use crate::draw::{MAX_TEXT_CHARS, Problem, require_shape, shape_mut};
 
 /// What a shape's text is for an editor: its characters, and where its fields sit among them.
@@ -47,9 +49,29 @@ pub fn text_view(doc: &Document, page: u32, id: u32) -> Option<TextView> {
 /// The text of shape `id` on a page **as an editor shows it** ([`TextView`]): the text the shape shows, its own and when it holds none its master's (`shown_parts`). The text box of the
 /// window opens on these characters, and a range of `shape.set_text`, `text.insert` and `text.format` counts them. `None` for a page or shape that is not there.
 pub fn shown_text_view(doc: &Document, page: u32, id: u32) -> Option<TextView> {
-    let at = doc.find_shape(Owner::Page(page), id)?;
-    doc.shape(&at)?;
-    Some(view_of(shown_parts(doc, &at).iter()))
+    shown_text_view_at(doc, &doc.find_shape(Owner::Page(page), id)?)
+}
+
+/// [`shown_text_view`] of the shape at `at`, which tells two shapes of one `ID` apart.
+pub(crate) fn shown_text_view_at(doc: &Document, at: &ShapeRef) -> Option<TextView> {
+    doc.shape(at)?;
+    Some(view_of(shown_parts(doc, at).iter()))
+}
+
+/// The words another program hid ([`TextPart::Hidden`]) in the text that shape `id` on page `page` shows, each with the number of shown characters before it (as a range counts them), of those
+/// whose place is from `start` to `end`, both ends in. None for a page or shape that is not there.
+pub(crate) fn hidden_words(doc: &Document, page: u32, id: u32, start: usize, end: usize) -> Vec<(usize, Arc<str>)> {
+    let Some(at) = doc.find_shape(Owner::Page(page), id) else { return Vec::new() };
+    let mut found = Vec::new();
+    let mut before = 0_usize;
+    for part in shown_parts(doc, &at).iter() {
+        match part {
+            TextPart::Chars(chars) => before = before.saturating_add(chars.chars().count()),
+            TextPart::Hidden(words) if (start..=end).contains(&before) => found.push((before, Arc::clone(words))),
+            _ => {}
+        }
+    }
+    found
 }
 
 /// Why the text of shape `id` on page `page` cannot be opened for editing, if it cannot (`window.editText`, the shape menu's Edit Text): the page has no such shape,
@@ -57,15 +79,49 @@ pub fn shown_text_view(doc: &Document, page: u32, id: u32) -> Option<TextView> {
 /// `None` when it can. Every other shape holds text, a one-dimensional one too (
 /// excludes none).
 pub fn text_edit_refusal(doc: &Document, page: u32, id: u32) -> Option<String> {
-    let Some(shape) = doc.find_shape(Owner::Page(page), id).and_then(|at| doc.shape(&at).map(|shape| (at, shape))) else {
-        return Some(format!("shape {id} is not on the page"));
-    };
-    let (at, shape) = shape;
-    if shape.kind == ShapeType::Guide {
-        return Some(format!("shape {id} is a guide, which holds no text"));
+    match doc.find_shape(Owner::Page(page), id) {
+        Some(at) => text_edit_refusal_at(doc, &at),
+        None => Some(format!(crate::said!("shape {id} is not on the page"), id = id)),
     }
-    let lock = Reader::new(doc).number(&SheetRef::Shape(at), "LockTextEdit");
-    (lock.is_finite() && lock != 0.0).then(|| format!("the text of shape {id} is locked (its LockTextEdit cell is on)"))
+}
+
+/// [`text_edit_refusal`] of the shape at `at`, which tells two shapes of one `ID` apart.
+pub(crate) fn text_edit_refusal_at(doc: &Document, at: &ShapeRef) -> Option<String> {
+    let Some(shape) = doc.shape(at) else { return Some(crate::said!("the shape is not on the page").to_owned()) };
+    let id = shape.id;
+    if shape.kind == ShapeType::Guide {
+        return Some(format!(crate::said!("shape {id} is a guide, which holds no text"), id = id));
+    }
+    text_lock_refusal_at(doc, at)
+}
+
+/// Why the characters of the text of shape `id` on page `page` may not be changed, if its text is locked, for a command that writes them (`shape.set_text`, `text.insert`,
+/// `text.insert_field`): the lock's part of [`text_edit_refusal`], in its words. `None` also for a page or shape that is not there, which the write itself refuses. **The writers of this module do not ask**: templates, imports
+/// and the builders of stencils write their texts whatever the lock says.
+pub(crate) fn text_lock_refusal(doc: &Document, page: u32, id: u32) -> Option<String> {
+    text_lock_refusal_at(doc, &doc.find_shape(Owner::Page(page), id)?)
+}
+
+/// Why a command may not put words or a field in the text of shape `id` on page `page` (`text.insert`, `text.insert_field`): the lock of the shape that holds its words,
+/// which for a design container is its title member. What the window asks before it offers Symbol and Field.
+pub fn text_write_refusal(doc: &Document, page: u32, id: u32) -> Option<String> {
+    text_lock_refusal(doc, page, crate::draw::container::title_member(doc, page, id).unwrap_or(id))
+}
+
+fn text_lock_refusal_at(doc: &Document, at: &ShapeRef) -> Option<String> {
+    let id = doc.shape(at)?.id;
+    let lock = Reader::new(doc).number(&SheetRef::Shape(at.clone()), "LockTextEdit");
+    locks_text(lock).then(|| locked_text_words(id))
+}
+
+/// Whether a `LockTextEdit` that reads `value` locks the text, as the shape inherits it from its master or its style.
+pub(crate) fn locks_text(value: f64) -> bool {
+    value.is_finite() && value != 0.0
+}
+
+/// The words that refuse a change of the text of shape `id`, which is locked.
+pub(crate) fn locked_text_words(id: u32) -> String {
+    format!(crate::said!("the text of shape {id} is locked (its LockTextEdit cell is on)"), id = id)
 }
 
 /// The characters of `parts` and where their fields sit among them.
@@ -134,23 +190,33 @@ fn inherits_text(doc: &Document, at: &ShapeRef) -> bool {
 
 /// **The parts of the text the shape `at` shows, which is the text its editors open on and its ranges count in**: its own `Text`, and when it holds none the text its master gives it
 /// ([`master_parts`]): the characters, the markers that start a run, a paragraph and a tab list, and the fields, **each field of a master's text showing the shape's own `Field` row**
-/// (`diacraft_calc::inherited_parts`, the renderer's reader too). A shape that holds an empty `Text` of its own shows none, and a shape with no master
+/// (`diacraft_calc::inherited_parts_with`, the renderer's reader too, and its field values are worked out as the picture does them). A shape that holds an empty `Text` of its own shows none, and a shape with no master
 /// text to show has no parts. The text a shape does not hold itself is not changed by reading it: an edit that changes it writes the shape's own `Text`, made of these parts with the change in them
 /// ([`set_text_range`]), so the runs of the master's text go on being its runs (the rows the markers name are found by inheritance, as they were), and its fields keep the text they showed.
 pub(crate) fn shown_parts<'a>(doc: &'a Document, at: &ShapeRef) -> Cow<'a, [TextPart]> {
-    shown_parts_with(&Resolver::new(doc), at)
+    shown_parts_with(&Worked::new(doc), at)
 }
 
 /// The parts of the text the shape `at` shows, its own and when it holds none its master's with the shape's own field values (what the editors open on), **for a reader of
-/// many shapes**: it keeps one resolver, which maps the pages, the masters and each master's shapes once, however many shapes are asked. No parts for a shape that shows no text, or that is not there.
-/// Borrowed unless a field of a master's text shows other characters on this shape.
-pub fn shown_parts_with<'a>(res: &Resolver<'a>, at: &ShapeRef) -> Cow<'a, [TextPart]> {
+/// many shapes**: it keeps one reader of the cells, which maps the pages, the masters and each master's shapes once, however many shapes are asked, and makes an evaluator only when a field's value
+/// is to be worked out. No parts for a shape that shows no text, or that is not there. Borrowed unless a field of a master's text shows other characters on this shape.
+pub fn shown_parts_with<'a>(worked: &Worked<'a>, at: &ShapeRef) -> Cow<'a, [TextPart]> {
+    let res = worked.resolver();
     match res.shape(at).and_then(|shape| shape.text.as_ref()) {
         Some(own) => Cow::Borrowed(own.parts.as_slice()),
         None => match master_parts(res, at) {
-            Some(parts) => diacraft_calc::inherited_parts(res, at, parts),
+            Some(parts) => diacraft_calc::inherited_parts_with(res, at, parts, &mut |sheet, addr| worked.worked_value(sheet, addr)),
             None => Cow::Borrowed(&[]),
         },
+    }
+}
+
+/// The parts of the text the shape `at` shows, each field with the characters it holds: **for a reader that asks only what does not depend on what a field shows** (whether there are words,
+/// where the characters and markers are, which rows the fields name), and so works no cell out. A reader of the words takes [`shown_parts_with`].
+pub(crate) fn stored_parts<'a>(res: &Resolver<'a>, at: &ShapeRef) -> &'a [TextPart] {
+    match res.shape(at).and_then(|shape| shape.text.as_ref()) {
+        Some(own) => own.parts.as_slice(),
+        None => master_parts(res, at).unwrap_or(&[]),
     }
 }
 
@@ -160,7 +226,7 @@ pub fn shown_parts_with<'a>(res: &Resolver<'a>, at: &ShapeRef) -> Cow<'a, [TextP
 /// text drew `+ attribute : Type` again. An empty `Text` of its own is what a file says for "no text here" (`<Text/>`), in each format, and the renderer, the measure and the writers read it so.
 /// `ext` is the text's ODF data, which goes with it ([`set_text`]).
 fn kept_text(doc: &Document, at: &ShapeRef, parts: Vec<TextPart>, ext: Ext<OdfText>) -> Option<Arc<Text>> {
-    kept_over(parts, ext, || inherits_text(doc, at))
+    kept_over(breaks_kept_after(parts, || shown_parts(doc, at)), ext, || inherits_text(doc, at))
 }
 
 /// [`kept_text`] for a caller that says itself whether the shape has a master's text to override, which is asked only when there are no parts: an edit of many shapes finds it with one reader
@@ -182,9 +248,18 @@ pub(crate) fn kept_over(parts: Vec<TextPart>, ext: Ext<OdfText>, over_master: im
 /// **Empty text on a shape that shows its master's text** (a member of a group master, a shape of a master that has a label) leaves the shape a `Text` of its own with nothing in it, so that it
 /// shows nothing and not the master's placeholder (`kept_text`); on a shape that has no master text to show, it leaves none.
 pub fn set_text(doc: &mut Document, page: u32, id: u32, text: &str) -> Result<bool, Problem> {
+    check_text(text)?;
+    let at = require_shape(doc, page, id)?;
+    set_text_at(doc, page, &at, text)
+}
+
+/// [`set_text`] of the shape at `at` of `page`: for a caller that knows the places of many shapes, which are then not looked for one by one.
+pub(crate) fn set_text_at(doc: &mut Document, page: u32, at: &ShapeRef, text: &str) -> Result<bool, Problem> {
     let was = doc.clone();
-    let Some(at) = write_text(doc, page, id, text)? else { return Ok(false) };
-    settle_text(doc, page, &at)?;
+    if !write_text_at(doc, page, at, text)? {
+        return Ok(false);
+    }
+    settle_text(doc, page, at)?;
     // A text that makes a compartment taller resizes its shape by a formula, and the connectors glued to the shape follow it.
     route_recalculated(doc, &was, page)?;
     Ok(true)
@@ -194,9 +269,15 @@ pub fn set_text(doc: &mut Document, page: u32, id: u32, text: &str) -> Result<bo
 pub(crate) fn write_text(doc: &mut Document, page: u32, id: u32, text: &str) -> Result<Option<ShapeRef>, Problem> {
     check_text(text)?;
     let at = require_shape(doc, page, id)?;
-    let hold_empty = text.is_empty() && inherits_text(doc, &at);
+    Ok(write_text_at(doc, page, &at, text)?.then_some(at))
+}
+
+/// [`write_text`] of the shape at `at` of `page`. → whether the text changed.
+fn write_text_at(doc: &mut Document, page: u32, at: &ShapeRef, text: &str) -> Result<bool, Problem> {
+    check_text(text)?;
+    let hold_empty = text.is_empty() && inherits_text(doc, at);
     let unchanged = {
-        let shape = doc.shape(&at).ok_or_else(|| Problem::failed("the shape went away"))?;
+        let shape = doc.shape(at).ok_or_else(|| Problem::failed("the shape went away"))?;
         match shape.text.as_ref() {
             None => text.is_empty() && !hold_empty,
             // An empty text is held as it is when the shape has a master's text to override and holds an empty one already, and is no text for any other shape.
@@ -205,21 +286,21 @@ pub(crate) fn write_text(doc: &mut Document, page: u32, id: u32, text: &str) -> 
         }
     };
     if unchanged {
-        return Ok(None);
+        return Ok(false);
     }
     let parts = if text.is_empty() { Vec::new() } else { vec![TextPart::Chars(Arc::from(text))] };
     // The text's ODF data goes with it: the file's paragraphs as it held them, which the writer matches to the new ones by content.
-    let ext = doc.shape(&at).and_then(|shape| shape.text.as_ref()).map(|t| t.ext.clone()).unwrap_or_default();
-    let kept = kept_text(doc, &at, parts, ext);
+    let ext = doc.shape(at).and_then(|shape| shape.text.as_ref()).map(|t| t.ext.clone()).unwrap_or_default();
+    let kept = kept_text(doc, at, parts, ext);
     let shape = shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed("the shape went away"))?;
     shape.text = kept;
     // Words on a filled bar are the bar's white.
-    crate::draw::container::swimlane_style::words_on_bars(doc, page, &at)?;
-    Ok(Some(at))
+    crate::draw::container::swimlane_style::words_on_bars(doc, page, at)?;
+    Ok(true)
 }
 
 /// What a text shows: the characters and the results of the fields, in order.
-fn displayed(parts: &[TextPart]) -> String {
+pub(crate) fn displayed(parts: &[TextPart]) -> String {
     let mut out = String::new();
     for part in parts {
         match part {
@@ -238,28 +319,62 @@ fn displayed(parts: &[TextPart]) -> String {
 pub fn set_text_range(doc: &mut Document, page: u32, id: u32, start: usize, end: usize, text: &str) -> Result<bool, Problem> {
     check_text(text)?;
     let at = require_shape(doc, page, id)?;
+    set_text_range_at(doc, &at, start, end, text)
+}
+
+/// [`set_text_range`] of the shape at `at`, a shape of a page, which tells two shapes of one `ID` apart.
+pub(crate) fn set_text_range_at(doc: &mut Document, at: &ShapeRef, start: usize, end: usize, text: &str) -> Result<bool, Problem> {
+    check_text(text)?;
+    let Owner::Page(page) = at.owner else { return Err(Problem::failed("the shape is not on a page")) };
     let parts = {
-        doc.shape(&at).ok_or_else(|| Problem::failed("the shape went away"))?;
+        doc.shape(at).ok_or_else(|| Problem::failed("the shape went away"))?;
         // The range counts the characters the shape shows: its own, or its master's when it holds none of its own. The shape then holds a `Text` of its own, made of the master's parts with the
         // change in them, so the markers, the fields and the runs of the master's text are the shape's own now, as they were shown.
-        match replaced(&shown_parts(doc, &at), start, end, text)? {
-            Some(parts) => parts,
+        match replaced(&shown_parts(doc, at), start, end, text)? {
+            // What is typed is seen, though the letters round it may draw nothing.
+            Some(parts) => keep_typed_seen(&Resolver::new(doc), at, parts, start, text.chars().count()),
             // Nothing is asked: nothing changes.
             None => return Ok(false),
         }
     };
+    let ext = own_data(doc, at);
+    write_parts(doc, page, at, parts, ext)?;
+    Ok(true)
+}
+
+/// The ODF data of the text that the shape at `at` holds itself. As `set_text`: it goes with the text, for the writer to match the file's paragraphs to the new ones by content.
+pub(super) fn own_data(doc: &Document, at: &ShapeRef) -> Ext<OdfText> {
+    doc.shape(at).and_then(|shape| shape.text.as_ref()).map(|text| text.ext.clone()).unwrap_or_default()
+}
+
+/// Gives the shape at `at` the text of `parts`, which a range or several ranges of its text were replaced in, with the data `ext`, and settles it once.
+pub(super) fn write_parts(doc: &mut Document, page: u32, at: &ShapeRef, parts: Vec<TextPart>, ext: Ext<OdfText>) -> Result<(), Problem> {
     let was = doc.clone();
-    // As `set_text`: the text's ODF data goes with it, for the writer to match the file's paragraphs to the new ones by content, and a text with nothing left in it is an empty `Text` of its own
-    // when the shape has a master's text to override ([`kept_text`]).
-    let ext = doc.shape(&at).and_then(|shape| shape.text.as_ref()).map(|t| t.ext.clone()).unwrap_or_default();
-    let kept = kept_text(doc, &at, parts, ext);
+    // A text with nothing left in it is an empty `Text` of its own when the shape has a master's text to override ([`kept_text`]).
+    let kept = kept_text(doc, at, parts, ext);
     let shape = shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed("the shape went away"))?;
     shape.text = kept;
     // Words on a filled bar are the bar's white.
-    crate::draw::container::swimlane_style::words_on_bars(doc, page, &at)?;
-    settle_text(doc, page, &at)?;
-    route_recalculated(doc, &was, page)?;
-    Ok(true)
+    crate::draw::container::swimlane_style::words_on_bars(doc, page, at)?;
+    settle_text(doc, page, at)?;
+    route_recalculated(doc, &was, page)
+}
+
+/// How many characters the parts of a text hold that can be edited.
+pub(super) fn length_of(parts: &[TextPart]) -> usize {
+    parts.iter().map(chars_in).fold(0, usize::saturating_add)
+}
+
+/// The words for a range that a text of `total` characters does not have.
+pub(super) fn no_such_range(start: usize, end: usize, total: usize) -> Problem {
+    Problem::bad(format!(
+        "the range {start} to {end} is not within the text, which has {total} characters (fields are not counted); `start` must not be more than `end`"
+    ))
+}
+
+/// The words for a text that would be longer than a shape holds.
+pub(super) fn too_long() -> Problem {
+    Problem::bad(format!("the text would be more than {MAX_TEXT_CHARS} characters"))
 }
 
 /// How many characters a part holds that can be edited.
@@ -279,25 +394,28 @@ fn cut(s: &str, k: usize) -> (&str, &str) {
 /// The parts that `parts` become when the characters `start..end` are replaced by `text`; `None` when that changes nothing. (The window's text box reads the
 /// paragraphs of the text it will send through it, `formatting::editor_paragraphs`.)
 pub(crate) fn replaced(parts: &[TextPart], start: usize, end: usize, text: &str) -> Result<Option<Vec<TextPart>>, Problem> {
-    let total: usize = parts.iter().map(chars_in).fold(0, usize::saturating_add);
+    let total = length_of(parts);
     if start > end || end > total {
-        return Err(Problem::bad(format!(
-            "the range {start} to {end} is not within the text, which has {total} characters (fields are not counted); `start` must not be more than `end`"
-        )));
+        return Err(no_such_range(start, end, total));
     }
-    let added = text.chars().count();
-    if total.saturating_sub(end - start).saturating_add(added) > MAX_TEXT_CHARS {
-        return Err(Problem::bad(format!("the text would be more than {MAX_TEXT_CHARS} characters")));
+    if total.saturating_sub(end - start).saturating_add(text.chars().count()) > MAX_TEXT_CHARS {
+        return Err(too_long());
     }
-    if start == end && added == 0 {
-        return Ok(None);
+    Ok(spliced(parts, start, end, text))
+}
+
+/// [`replaced`] for a range the text has (`start <= end`, `end` at most [`length_of`] the parts) and a length the caller answers for: a change of several ranges is checked whole, and a text may be
+/// longer between two of its steps than it may be at the end.
+pub(super) fn spliced(parts: &[TextPart], start: usize, end: usize, text: &str) -> Option<Vec<TextPart>> {
+    if start == end && text.is_empty() {
+        return None;
     }
-    if total == 0 {
+    if length_of(parts) == 0 {
         // No characters to join: the new ones follow the markers that start the text, ahead of a field or anything else.
         let mut out = parts.to_vec();
         let at = out.iter().position(|p| !matches!(p, TextPart::Cp(_) | TextPart::Pp(_) | TextPart::Tp(_))).unwrap_or(out.len());
         out.insert(at, TextPart::Chars(Arc::from(text)));
-        return Ok(Some(out));
+        return Some(out);
     }
     // The character whose run takes the new ones: the first replaced, else the one before the point, else (at the start) the first.
     let home = if start < end || start == 0 { start } else { start - 1 };
@@ -328,7 +446,7 @@ pub(crate) fn replaced(parts: &[TextPart], start: usize, end: usize, text: &str)
         }
         pos = pos.saturating_add(n);
     }
-    Ok(Some(out))
+    Some(out)
 }
 
 #[cfg(kani)]

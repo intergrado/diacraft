@@ -1,0 +1,58 @@
+# DiaCraft's Help in German: the topic `electrical-diagrams`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Draw electrical and electronic schematics	Elektro- und Elektronikschaltpläne zeichnen
+summary	Draw circuits, logic, wiring, telecom and radio diagrams with the twenty Electrical Engineering stencils, and label each part with its designator.	Zeichnen Sie Schaltungen, Logik, Verdrahtung, Telekommunikation und Funktechnik mit den zwanzig Schablonen für Elektrotechnik und beschriften Sie jedes Teil mit seinem Bauteilkennzeichen.
+keywords	electrical, electronic, schematic, circuit, resistor, capacitor, inductor, diode, transistor, switch, relay, logic gate, integrated circuit, transformer, terminal, connector, wiring, telecom, radio, microwave	elektrisch, elektronisch, Schaltplan, Schaltung, Stromkreis, Widerstand, Kondensator, Spule, Diode, Transistor, Schalter, Relais, Logikgatter, integrierter Schaltkreis, Transformator, Klemme, Stecker, Verdrahtung, Telekommunikation, Funk, Mikrowelle, Elektrotechnik
+para	Twenty stencils in **More Shapes**, **Engineering**, **Electrical Engineering** hold the symbols of electrical and electronic drawings. Each stencil is closed in a new drawing: open it from **More Shapes**, or start from a template that opens it.	Zwanzig Schablonen unter **Weitere Formen**, **Technik**, **Elektrotechnik** enthalten die Symbole elektrischer und elektronischer Zeichnungen. In einer neuen Zeichnung sind sie geschlossen: Öffnen Sie sie über **Weitere Formen** oder beginnen Sie mit einer Vorlage, die sie öffnet.
+para	To see each symbol first, read [Electrical Engineering stencils: A to Q](topic:stencils-electrical-engineering-1), [Electrical Engineering stencils: R to S](topic:stencils-electrical-engineering-2) and [Electrical Engineering stencils: T to V](topic:stencils-electrical-engineering-3).	Um jedes Symbol vorab zu sehen, lesen Sie [Schablonen unter „Elektrotechnik“: A bis Q](topic:stencils-electrical-engineering-1), [Schablonen unter „Elektrotechnik“: R bis S](topic:stencils-electrical-engineering-2) und [Schablonen unter „Elektrotechnik“: T bis V](topic:stencils-electrical-engineering-3).
+cell	Stencil	Schablone
+cell	For	Wofür
+cell	Fundamental Items	Fundamental Items
+cell	resistors, capacitors, inductors, sources, batteries, ground, fuses, lamps, bells, microphones, antennas	Widerstände, Kondensatoren, Spulen, Quellen, Batterien, Erdung, Sicherungen, Lampen, Klingeln, Mikrofone, Antennen
+cell	Semiconductors and Electron Tubes	Semiconductors and Electron Tubes
+cell	diodes, transistors, thyristors, field-effect transistors, electron tubes	Dioden, Transistoren, Thyristoren, Feldeffekttransistoren, Elektronenröhren
+cell	Switches and Relays	Switches and Relays
+cell	switches, contacts, push buttons, relays, breakers, limit and level switches	Schalter, Kontakte, Taster, Relais, Schutzschalter, End- und Niveauschalter
+cell	Transmission Paths	Transmission Paths
+cell	conductors, cables, buses, terminals and the marks drawn on a path	Leiter, Kabel, Sammelschienen, Klemmen und die Zeichen, die auf einem Leitungsweg stehen
+cell	Qualifying Symbols	Qualifying Symbols
+cell	the marks that say how windings are joined and what kind of current flows	die Zeichen, die sagen, wie Wicklungen verbunden sind und welche Stromart fließt
+cell	Integrated Circuit Components	Integrated Circuit Components
+cell	building blocks of a chip, multiplexers, decoders, registers, counters, converters	Bausteine eines Chips, Multiplexer, Decoder, Register, Zähler, Wandler
+cell	Composite Assemblies	Composite Assemblies
+cell	amplifiers, rectifiers, repeaters, modulators and other assemblies	Verstärker, Gleichrichter, Repeater, Modulatoren und andere Baugruppen
+cell	Analog and Digital Logic	Analog and Digital Logic
+cell	logic gates, flip-flops, function generators, amplifiers and converters with pins you choose	Logikgatter, Flipflops, Funktionsgeneratoren, Verstärker und Wandler mit wählbaren Anschlüssen
+cell	Maintenance Symbols	Maintenance Symbols
+cell	the signal generators and test points of a maintenance drawing	die Signalgeneratoren und Prüfpunkte einer Wartungszeichnung
+cell	Maps and Charts	Maps and Charts
+cell	the stations, exchanges and lines of a network map	die Stationen, Vermittlungsstellen und Leitungen einer Netzkarte
+cell	Rotating Equipment and Mechanical Functions	Rotating Equipment and Mechanical Functions
+cell	machines, armatures, brushes, fields, couplings and brakes	Maschinen, Anker, Bürsten, Felder, Kupplungen und Bremsen
+cell	Telecom Switch and Peripheral Equipment	Telecom Switch and Peripheral Equipment
+cell	switching stages, frequency bands, recorders and other telecom equipment	Koppelstufen, Frequenzbänder, Aufzeichnungsgeräte und andere Telekommunikationstechnik
+cell	Terminals and Connectors	Terminals and Connectors
+cell	terminals, plugs, sockets and multi-conductor connectors	Klemmen, Stecker, Buchsen und mehradrige Steckverbinder
+cell	Transformers and Windings	Transformers and Windings
+cell	transformers, windings, chokes and induction regulators	Transformatoren, Wicklungen, Drosseln und Induktionsregler
+cell	VHF-UHF-SHF	VHF-UHF-SHF
+cell	waveguides, resonators, filters and other parts of radio-frequency circuits	Hohlleiter, Resonatoren, Filter und andere Teile von Hochfrequenzschaltungen
+para	Five stencils are older versions of the stencils beside them: **Fundamental Items (Classic)**, **Semiconductors and Electron Tubes (Classic)**, **Switches and Relays (Classic)**, **Transmission Paths (Classic)** and **Qualifying Symbols (Classic)**. Their shapes are smaller, and a drawing made with the older shapes keeps them.	Fünf Schablonen haben eine ältere Fassung neben sich: **Fundamental Items (Classic)**, **Semiconductors and Electron Tubes (Classic)**, **Switches and Relays (Classic)**, **Transmission Paths (Classic)** und **Qualifying Symbols (Classic)**. Deren Formen sind kleiner, und eine mit den älteren Formen erstellte Zeichnung behält sie.
+heading	Label a part with its designator	Teil mit seinem Kennzeichen beschriften
+para	Most parts drop with a **Label** under the symbol: R1 for a resistor, C1 for a capacitor, L1 for an inductor. The label shows the part's **Label** shape data.	Die meisten Teile haben beim Ablegen eine Beschriftung (**Label**) unter dem Symbol: R1 für einen Widerstand, C1 für einen Kondensator, L1 für eine Spule. Sie zeigt den Wert **Label** in den Formdaten des Teils.
+item	Select the part.	Wählen Sie das Teil aus.
+item	Open **Shape Data** and type the designator in **Label**, for example R12.	Öffnen Sie **Formdaten** und geben Sie das Kennzeichen unter **Label** ein, zum Beispiel R12.
+para	The label under the symbol changes with it. Drag the label's yellow handle to move it.	Die Beschriftung unter dem Symbol ändert sich mit. Ziehen Sie ihren gelben Ziehpunkt, um sie zu verschieben.
+heading	Turn and connect parts	Teile drehen und verbinden
+para	A part's connection points are at the ends of its leads. Glue a connector to a point, or to the part as a whole, and it follows the part when you move it. Turn a part with its rotation handle: the label stays level on the page.	Die Verbindungspunkte eines Teils liegen an den Enden seiner Anschlüsse. Kleben Sie einen Verbinder an einen Punkt oder an das ganze Teil, und er folgt dem Teil, wenn Sie es verschieben. Drehen Sie ein Teil mit seinem Ziehpunkt zum Drehen: Die Beschriftung bleibt auf der Seite waagerecht.
+para	Most symbols keep their proportions when you drag a corner. A part that holds options, such as a logic gate's inputs or a building block's pins, takes them in **Shape Data**.	Die meisten Symbole behalten ihre Proportionen, wenn Sie an einer Ecke ziehen. Bei einem Teil mit Wahlmöglichkeiten, etwa den Eingängen eines Logikgatters oder den Anschlüssen eines Bausteins, legen Sie diese in **Formdaten** fest.
+heading	Choose how a part is drawn	Darstellung eines Teils wählen
+para	Some parts change their picture with a value:	Manche Teile ändern ihr Bild mit einem Wert:
+item	A **Photodiode** drops with light falling on it. To make it a light-emitting diode, open **Shape Data** and set **Type** to **Light emitting**.	Eine **Photodiode** kommt mit einfallendem Licht auf die Seite. Um eine Leuchtdiode daraus zu machen, öffnen Sie **Formdaten** und setzen Sie **Type** auf **Light emitting**.
+item	The classic **Mercury switch 2** tilts to the side that you set in **Switch position**.	Der klassische **Mercury switch 2** neigt sich zu der Seite, die Sie unter **Switch position** festlegen.
+item	A **3-phase delta 2** shows a ground sign where you set it in **Ground**.	Ein **3-phase delta 2** zeigt ein Erdungszeichen an der Stelle, die Sie unter **Ground** festlegen.
+item	To ground a **3-phase delta 1**, right-click it and select **Grounded**. To remove the ground, right-click it and select **Ungrounded**.	Um ein **3-phase delta 1** zu erden, klicken Sie mit der rechten Maustaste darauf und wählen Sie **Geerdet**. Um die Erdung zu entfernen, klicken Sie mit der rechten Maustaste darauf und wählen Sie **Nicht geerdet**.
+heading	About the symbols	Über die Symbole
+para	The symbols are DiaCraft's own drawings of familiar electrical forms, made from public descriptions. They are not copies of any published symbol set, and DiaCraft does not claim that they follow one.	Die Symbole sind DiaCrafts eigene Zeichnungen vertrauter elektrischer Zeichen, nach öffentlichen Beschreibungen angefertigt. Sie sind keine Kopien eines veröffentlichten Symbolsatzes, und DiaCraft behauptet nicht, dass sie einem folgen.

@@ -84,7 +84,7 @@ pub(in crate::cmd::stencils::my_shapes) fn files_of(s: &Session, cmd: &str) -> R
 
 // ---------------------------------------------------------------------------------------------------------------------------------------- add
 
-/// Copies the masters into a stencil of My Shapes → `{to, title, created, added: [{id, name, from}], open, unsaved}`.
+/// Copies the masters into a stencil of My Shapes → `{to, title, created, added: [{id, name, from}], open, unsaved}`, and `brought_with` for the masters that a `USE()` of them named.
 fn add(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "master.add_to_my_shapes";
     let keys = crate::cmd::masters::master_keys(p, ID)?;
@@ -102,7 +102,11 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
     let (open, unsaved) = target::state_of(s, &settled.name);
     let added_json: Vec<Value> =
         added.iter().map(|a| json!({ "id": a.id, "name": a.name, "from": a.from, "brought": a.brought, "notes": a.notes })).collect();
-    Ok(json!({ "to": settled.name.as_str(), "title": title, "created": !settled.exists, "added": added_json, "open": open, "unsaved": unsaved }))
+    let mut out =
+        json!({ "to": settled.name.as_str(), "title": title, "created": !settled.exists, "added": added_json, "open": open, "unsaved": unsaved });
+    let with: Vec<stencil::Companion> = added.into_iter().flat_map(|a| a.with).collect();
+    stencil::add_brought_with(&mut out, &with);
+    Ok(out)
 }
 
 /// The masters the call names, in the stencil it names, made ready to copy: nothing is changed.
@@ -113,6 +117,7 @@ fn pick(s: &mut Session, from: Option<&str>, keys: &[String]) -> Result<Vec<Pick
         Some(id) if stencil::named_stencil(id).is_some() => pick_built_in(s, id, keys),
         Some(id) => {
             let opened = crate::cmd::stencils::stencil_for_use(s, id, ID)?
+                // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
                 .ok_or_else(|| bad(ID, format!("no stencil `{}` is open (see stencil.list)", shown(id))))?;
             keys.iter().map(|key| from_listing(&opened, key, ID)).collect()
         }
@@ -129,6 +134,7 @@ fn pick_from_document(s: &Session, keys: &[String]) -> Result<Vec<Picked>> {
 /// The master `key` names in `listed`, with the document it is read from.
 fn from_listing(listed: &stencil::OpenedStencil, key: &str, cmd: &str) -> Result<Picked> {
     let entry: &MasterEntry =
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         listed.find(key).ok_or_else(|| bad(cmd, format!("no master `{}` in the stencil `{}` (see stencil.list)", shown(key), listed.id())))?;
     let (doc, position) = listed.source(entry).map_err(|why| failed(cmd, why))?;
     Ok(Picked { doc: doc.into_owned(), position })
@@ -137,6 +143,7 @@ fn from_listing(listed: &stencil::OpenedStencil, key: &str, cmd: &str) -> Result
 /// The masters of a stencil that comes with DiaCraft, made in the drawing's units as a drop makes them, in a document of their own.
 fn pick_built_in(s: &Session, id: &str, keys: &[String]) -> Result<Vec<Picked>> {
     const ID: &str = "master.add_to_my_shapes";
+    // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
     let spec = stencil::named_stencil(id).ok_or_else(|| bad(ID, format!("no stencil `{}` is open (see stencil.list)", shown(id))))?;
     let units = Units::of_drawing(s.document());
     let mut doc: Document = stencil::editable::blank(ID, units)?;
@@ -147,6 +154,7 @@ fn pick_built_in(s: &Session, id: &str, keys: &[String]) -> Result<Vec<Picked>> 
     let mut at = Vec::with_capacity(keys.len());
     for key in keys {
         let master = stencil::find_master_in(spec, key)
+            // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
             .ok_or_else(|| bad(ID, format!("no master `{}` in the built-in stencil `{id}` (see stencil.list)", shown(key))))?;
         if stencil::editable::is_code(master) {
             return Err(failed(ID, format!("{} is made by a rule and not drawn, so it has no master to copy.", shown(key))));

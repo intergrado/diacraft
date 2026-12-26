@@ -592,8 +592,8 @@ fn a_page_colour_is_a_shared_background_page_with_one_rectangle() {
     assert_eq!(read.doc.pages.len(), 5, "one page for each colour");
     assert_eq!(read.report.pages, 5, "the report counts the drawing's pages");
     let (red_page, green_page) = (page(&read, 3), page(&read, 4));
-    assert_eq!(&*red_page.name, "Background colour");
-    assert_eq!(&*green_page.name, "Background colour (2)");
+    assert_eq!(&*red_page.name, "Background color");
+    assert_eq!(&*green_page.name, "Background color (2)");
     assert!(red_page.background && green_page.background);
     assert_eq!(red_page.back_page, None);
     assert_eq!(page(&read, 0).back_page, Some(red_page.id));
@@ -638,9 +638,9 @@ fn a_background_page_with_a_colour_of_its_own_gets_the_colour_behind_it() {
 
 #[test]
 fn the_made_page_takes_a_free_name_and_the_cap_of_pages_drops_the_colour() {
-    let read = read_xml(&pages(&[("a", "Background colour", "background=\"#ff0000\"", "")]));
+    let read = read_xml(&pages(&[("a", "Background color", "background=\"#ff0000\"", "")]));
     assert_eq!(read.doc.pages.len(), 2);
-    assert_eq!(&*page(&read, 1).name, "Background colour (2)");
+    assert_eq!(&*page(&read, 1).name, "Background color (2)");
     let limits = Limits { max_pages: 2, ..Limits::default() };
     let xml = pages(&[("a", "A", "background=\"#ff0000\"", ""), ("b", "B", "background=\"#00ff00\"", "")]);
     let read = diacraft_mxfile::read(xml.as_bytes(), &limits).expect("read");
@@ -655,7 +655,7 @@ fn mapping_v22_two_pages_of_a_colour_share_one_background_page_and_a_page_with_i
     let read = read_xml(&pages_tsv("mapping_v22_two_pages_of_a_colour_share_one_background_page_and_a_page_with_its_own_keeps_it"));
     assert_eq!(read.doc.pages.len(), 6, "one more page, after the file's");
     let made = page(&read, 5);
-    assert_eq!(&*made.name, "Background colour");
+    assert_eq!(&*made.name, "Background color");
     assert!(made.background && made.back_page.is_none());
     assert_eq!(made.shapes.len(), 1);
     let rect = made.shapes.get(0).unwrap();

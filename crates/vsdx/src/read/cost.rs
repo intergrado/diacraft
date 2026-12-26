@@ -23,7 +23,7 @@ pub const GROWTH_BYTES: u64 = 64 * 1024 * 1024;
 
 /// What the structure of the tree of a part can cost for each item it holds (an element, an attribute, a text, a comment or an instruction), **at the worst the
 /// parser can make it**, which is what a parse is bounded by before the tree is made. The characters in the strings are not in it (they are counted from the
-/// bytes of the part, twice the text: [`parse_fixed_bytes`]). Of each string the allocator makes a chunk of at most 32 bytes more than it holds. A list of children has room for four at its
+/// bytes of the part, twice the text: [`parse_fixed_bytes`]). A page or master part that is read shape by shape is bounded so for each child, before the child is read. Of each string the allocator makes a chunk of at most 32 bytes more than it holds. A list of children has room for four at its
 /// first child (288 bytes, 304 as a chunk), so an element that has one child holds that for it; with that child's own name it is **336 an element in a chain of
 /// elements** (the dearest tree of elements: 335 measured, in chains of 190), 336 for a text or a comment that is the only child, **368 for an instruction that is
 /// the only child** (its two strings, 64, and the 304) and 272 for an element's one attribute (a list of attributes with room for four, 208, and the two strings, 64;

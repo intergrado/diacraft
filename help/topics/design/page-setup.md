@@ -15,21 +15,21 @@ Page Setup holds the settings of the page on view: its paper, size and scale, it
 - [Layout & Routing](ctl:PageSetupLayoutAndRoutingDialog), the launcher of the Layout group, opens it on Layout and Routing.
 - [Background Page...](ctl:BackgroundPageInsert) opens it on Page Properties for a new background page, made only when you choose **OK**.
 
-Nothing changes until **OK** or **Apply**. **OK** applies the changes of every tab as one step that [Undo](cmd:edit.undo) takes back, and closes the dialog. **Apply** does the same and keeps the dialog open. It is greyed until you change something. **Cancel** or [Esc](key:Escape) changes nothing more: what **Apply** sent stays.
+Nothing changes until **OK** or **Apply**. **OK** applies the changes of every tab as one step that [Undo](cmd:edit.undo) takes back, and closes the dialog. **Apply** does the same and keeps the dialog open. It is grayed until you change something. **Cancel** or [Esc](key:Escape) changes nothing more: what **Apply** sent stays.
 
 ## Choose the page's size {#size}
 
 The Page Size tab has five choices, one under the other.
 
-- **Let DiaCraft expand the page as needed**: the page grows when you put a shape past its edge. It grows by as much as one more sheet of its paper prints, the paper less two margins, so that it keeps to whole sheets. This is [Auto Size](ctl:AutoSizePage).
+- **Let DiaCraft expand the page as needed**: the page grows when you put a shape past its edge, or a connector runs past it. It grows by as much as one more sheet of its paper prints, the paper less two margins. A sheet at an edge goes again when nothing is left on it. This is [Auto Size](ctl:AutoSizePage).
 - **Pre-defined size**: choose a family in the first box, then a size in the second. A family you choose picks its smallest size.
 - **Custom size**: type a width and a height, such as 210 mm. See [Units](#units).
 - **Same as printer paper size**: the page takes the size of its paper, held the way the paper is held.
-- **Size to fit drawing contents**: the page takes the size of its shapes, with the page's margins round them. See [Fit the page to its drawing](#fit). This choice is greyed on a page with no shapes.
+- **Size to fit drawing contents**: the page takes the size of its shapes, with the page's margins round them. See [Fit the page to its drawing](#fit). This choice is grayed on a page with no shapes.
 
-Choosing a size turns Auto Size off. The width and height boxes show the size your choice gives the page. They are greyed until you choose **Custom size**.
+Choosing a size turns Auto Size off. The width and height boxes show the size your choice gives the page. They are grayed until you choose **Custom size**.
 
-**Page orientation** turns the page upright (Portrait) or on its side (Landscape). It is greyed under the first, fourth and fifth choices, where the page, the paper or the shapes decide.
+**Page orientation** turns the page upright (Portrait) or on its side (Landscape). It is grayed under the first, fourth and fifth choices, where the page, the paper or the shapes decide.
 
 ### Units {#units}
 
@@ -77,7 +77,7 @@ It is one step that Undo takes back. On a page with no shapes nothing changes, a
 
 On the Print Setup tab, choose a paper under **Printer paper**, and **Portrait** or **Landscape** under **Paper is held**. The page keeps its own size. A page that names no paper prints on Letter. A page that names a paper the list does not hold, such as A2 or an envelope, prints on a sheet of that size.
 
-The print zoom, the margins, the centring and **Print grid lines** show what the page holds. They are greyed: the dialog does not change them.
+The print zoom, the margins, the centering and **Print grid lines** show what the page holds. They are grayed: the dialog does not change them.
 
 ## The preview {#preview}
 
@@ -95,7 +95,7 @@ Under it, three lines say what the page will be after **OK**. On a scaled page t
 
 Choose **No scale (1:1)**, **Pre-defined scale** with a family and a scale, or **Custom scale**. A custom scale is a length on paper and the length in the drawing it stands for, each with its unit.
 
-**Page size (in measurement units)** shows the page's width and height at that scale, and is greyed under No scale. A new scale keeps the page's size on paper, and the shapes stay as they are. See [Set a page's drawing scale](topic:drawing-scales).
+**Page size (in measurement units)** shows the page's width and height at that scale, and is grayed under No scale. A new scale keeps the page's size on paper, and the shapes stay as they are. See [Set a page's drawing scale](topic:drawing-scales).
 
 ## Page Properties {#page-properties}
 
@@ -104,13 +104,13 @@ Choose **No scale (1:1)**, **Pre-defined scale** with a family and a scale, or *
 - **Background**: the background page shown behind this page's shapes, or **None**. See [Page backgrounds, borders and titles](topic:page-backgrounds-and-borders#add-a-background-page).
 - **Measurement units**: the units of the rulers, Size & Position and the page's measurements. They do not change the scale. See [Choose the units a page measures in](topic:page-measurement-units).
 
-**Open page in new window** is greyed: DiaCraft shows a drawing in one window.
+For a page you are about to add, **Open page in new window** shows it in a new window of the drawing when you choose OK. The window you started from stays on its page. It is grayed while the drawing has the most windows it can have.
 
 ## Layout and Routing {#layout-and-routing}
 
 **Routing** sets how the page's connectors run. A new style routes again the connectors that follow the page.
 
-- **Style**, such as Right Angle, Straight, Flowchart or Tree, and **Direction** for the styles that have one.
+- **Style**, such as Right Angle, Straight, Flowchart or Tree, and **Direction** for the styles that have one. A right-angle or curved connector that has to go round a shape prefers to set out in that direction.
 - **Separate** and **Overlap**: which lines may run apart or on top of one another.
 - **Appearance**: **Straight** or **Curved**.
 

@@ -3,7 +3,7 @@
 //! what is checked is the drawing the commands changed and what the window drew. Lengths are paper millimetres on a page at 1:1, so a Class is 65 by 26.7785 mm.
 
 use diacraft_engine::draw::container::ListPlace;
-use diacraft_engine::draw::shape_frame;
+use diacraft_engine::draw::{EndGlue, connector_info, shape_frame};
 use diacraft_ui_egui::edit::autoconnect::ARROWS_DELAY;
 use diacraft_ui_egui::edit::list_place::seams as bar_cost;
 use diacraft_ui_egui::theme::Tokens;
@@ -60,11 +60,11 @@ fn master_names(w: &Window, ids: &[u32]) -> Vec<String> {
         .collect()
 }
 
-fn undo_steps(w: &Window) -> usize {
+pub(crate) fn undo_steps(w: &Window) -> usize {
     w.state().session().history().map_or(0, |h| h.undo_len())
 }
 
-fn last_undo(w: &Window) -> Option<String> {
+pub(crate) fn last_undo(w: &Window) -> Option<String> {
     w.state().session().history().and_then(|h| h.next_undo_label()).map(str::to_owned)
 }
 
@@ -74,7 +74,7 @@ fn tile_centre(w: &Window, name: &str) -> Pos2 {
 }
 
 /// Presses at `from` and moves to `to` in steps, and stops there with the button still down.
-fn press_and_move(w: &mut Window, from: Pos2, to: Pos2) {
+pub(crate) fn press_and_move(w: &mut Window, from: Pos2, to: Pos2) {
     for _ in 0..3 {
         move_to(w, from);
     }
@@ -85,25 +85,25 @@ fn press_and_move(w: &mut Window, from: Pos2, to: Pos2) {
 }
 
 /// Drags the tile `name` over the page place `to` and holds it there. → the screen point.
-fn hold_tile(w: &mut Window, name: &str, to: (f64, f64)) -> Pos2 {
+pub(crate) fn hold_tile(w: &mut Window, name: &str, to: (f64, f64)) -> Pos2 {
     let (from, to) = (tile_centre(w, name), at(w, to.0, to.1));
     press_and_move(w, from, to);
     to
 }
 
 /// Presses on the page place `from` and drags to `to`, button still down. → the screen point of `to`.
-fn hold_drag(w: &mut Window, from: (f64, f64), to: (f64, f64)) -> Pos2 {
+pub(crate) fn hold_drag(w: &mut Window, from: (f64, f64), to: (f64, f64)) -> Pos2 {
     let (a, b) = (at(w, from.0, from.1), at(w, to.0, to.1));
     press_and_move(w, a, b);
     b
 }
 
-fn release(w: &mut Window, at: Pos2) {
+pub(crate) fn release(w: &mut Window, at: Pos2) {
     button(w, at, false);
     w.rest();
 }
 
-fn bars(w: &Window) -> Vec<ListPlace> {
+pub(crate) fn bars(w: &Window) -> Vec<ListPlace> {
     w.state().list_places()
 }
 
@@ -128,14 +128,14 @@ fn line(w: &Window, class: u32, y: f64) -> ((f64, f64), (f64, f64)) {
     ((b.0 + MM, y), (b.2 - MM, y))
 }
 
-fn assert_bar(found: &ListPlace, list: u32, at_place: usize, want: ((f64, f64), (f64, f64))) {
+pub(crate) fn assert_bar(found: &ListPlace, list: u32, at_place: usize, want: ((f64, f64), (f64, f64))) {
     assert_eq!((found.list, found.at), (list, at_place), "{found:?}");
     let (a, b) = found.bar;
     assert!(near(a.0, want.0.0) && near(a.1, want.0.1) && near(b.0, want.1.0) && near(b.1, want.1.1), "{found:?} for {want:?}");
 }
 
 /// The lines of the last frame drawn 2 points wide in the theme's accent, as screen points: the insertion bar is the only one on the page.
-fn painted_bars(w: &Window) -> Vec<[Pos2; 2]> {
+pub(crate) fn painted_bars(w: &Window) -> Vec<[Pos2; 2]> {
     fn walk(shape: &Shape, tokens: &Tokens, out: &mut Vec<[Pos2; 2]>) {
         match shape {
             Shape::LineSegment { points, stroke } if stroke.color == tokens.accent && (stroke.width - 2.0).abs() < 1.0e-3 => out.push(*points),
@@ -153,7 +153,7 @@ fn painted_bars(w: &Window) -> Vec<[Pos2; 2]> {
     out
 }
 
-fn assert_painted(w: &Window, place: &ListPlace) {
+pub(crate) fn assert_painted(w: &Window, place: &ListPlace) {
     let (a, b) = (at(w, place.bar.0.0, place.bar.0.1), at(w, place.bar.1.0, place.bar.1.1));
     let found = painted_bars(w);
     assert!(found.iter().any(|[p, q]| (*p - a).length() < 1.0 && (*q - b).length() < 1.0), "no bar painted {a:?} to {b:?}: {found:?}");
@@ -264,24 +264,42 @@ fn no_bar_over_a_rectangle_nor_on_bare_page_nor_for_a_shape_that_is_no_item() {
     release(&mut w, to);
 }
 
-/// Over an AutoConnect arrow of an item the release places the shape beside that item and joins it with a line, which is no drop into the list: no bar shows there.
+/// Over an AutoConnect arrow of an item of a class or of an entity the release places the shape beside that item and joins it with a line, which is no drop into the list: no bar shows there.
 #[test]
 fn over_an_autoconnect_arrow_no_bar_shows() {
     let mut w = list_window();
     let (class, members, _) = class_with_items(&mut w);
-    let first = middle(&w, members[0]);
-    let _ = hold_tile(&mut w, "Member", first);
-    assert_eq!(bars(&w).len(), 1);
+    no_bar_on_the_arrow_of(&mut w, "Member", class, &members);
+    assert_eq!(begins(&w), [Some(EndGlue::Whole { shape: class })], "the arrow of a row joins the class");
+    let mut w = entity_window();
+    let entity = drop_by_command(&mut w, "crows-foot.entity", CLASS);
+    let members = items(&mut w, entity);
+    no_bar_on_the_arrow_of(&mut w, "Attribute", entity, &members);
+}
+
+/// What the beginning of each connector of page 1 is glued to.
+fn begins(w: &Window) -> Vec<Option<EndGlue>> {
+    let doc = w.state().session().document().unwrap();
+    let connects = doc.pages.get(0).unwrap().connects.iter().filter(|row| row.from_cell.as_deref() == Some("BeginX"));
+    connects.map(|row| connector_info(doc, 1, row.from_sheet).begin).collect()
+}
+
+/// Holds the tile `name` over the first of the items `members` of `list` until the arrows come, and lets it go on the lower arrow.
+#[track_caller]
+fn no_bar_on_the_arrow_of(w: &mut Window, name: &str, list: u32, members: &[u32]) {
+    let first = middle(w, members[0]);
+    let _ = hold_tile(w, name, first);
+    assert_eq!(bars(w).len(), 1);
     w.advance(ARROWS_DELAY);
     w.step();
     w.step();
-    let down = arrow(&w, "down");
-    assert!(down.y > at(&w, first.0, first.1).y, "the arrow under the item, inside the class");
-    move_to(&mut w, down);
+    let down = arrow(w, "down");
+    assert!(down.y > at(w, first.0, first.1).y, "the arrow under the item, inside the list");
+    move_to(w, down);
     w.step();
-    assert!(bars(&w).is_empty() && painted_bars(&w).is_empty(), "on the arrow: {:?}", bars(&w));
-    release(&mut w, down);
-    assert_eq!(items(&mut w, class), members, "the release placed it by the arrow, not in the list");
+    assert!(bars(w).is_empty() && painted_bars(w).is_empty(), "on the arrow: {:?}", bars(w));
+    release(w, down);
+    assert_eq!(items(w, list), members, "the release placed it by the arrow, not in the list");
 }
 
 /// The bar is worked out once for each place of the pointer and the drop on a copy of the document once for the drag.
@@ -497,7 +515,7 @@ fn the_resize_list_handle_widens_the_class_and_its_items_in_one_step() {
     assert_eq!(last_undo(&w).as_deref(), Some("Modify Control"));
 }
 
-/// M8: the handle's tip says "Resize List" (the row's `Prompt`, written in `stencil/families/drawn/uml/uml_class.rs`): the
+/// M8: the handle's tip says what it does, in DiaCraft's words (the row's `Prompt`, written by `family_general/tips.rs`): the
 /// window shows what the row holds.
 #[test]
 fn the_resize_list_handle_s_tip_is_resize_list() {
@@ -507,7 +525,7 @@ fn the_resize_list_handle_s_tip_is_resize_list() {
         w.state_mut().select(&[class]);
         w.rest();
         let state = w.state().window_state()["controls"].clone();
-        assert_eq!(state["handles"][0]["tip"], "Resize List", "{master}: {state}");
+        assert_eq!(state["handles"][0]["tip"], "Change the width of the list", "{master}: {state}");
         execute(&mut w, "shape.delete", json!({"ids": [class]}));
     }
 }
@@ -803,6 +821,31 @@ fn a_member_pasted_after_a_click_on_empty_paper_goes_to_the_click_and_stays_free
     assert_eq!(items(&mut w, class), was, "the list is as it was");
     let (x, y, width, height) = frame_of(&w, pasted);
     assert!((x + width / 2.0 - AWAY.0).abs() < 0.02 && (y + height / 2.0 - (AWAY.1 - 2.0)).abs() < 0.02, "at the click: {x} {y} {width} {height}");
+}
+
+// ---- the band below a class is a length of the screen -----------------------------------------------------------------------------------------------------
+
+/// The band is 22 screen points deep, so it is 2.9 mm of paper at 200 % and 11.6 mm at 50 %. A free Member is dragged below the class with Snap off: the bar shows while the pointer is in the band, and
+/// the release joins exactly where the bar was.
+#[test]
+fn the_bar_and_the_release_of_a_drag_below_a_class_follow_the_zoom() {
+    for (percent, below, joins) in [(200.0, 2.0, true), (200.0, 6.0, false), (50.0, 10.9, true), (50.0, 12.5, false)] {
+        let mut w = list_window();
+        let class = drop_by_command(&mut w, "uml-class.class", CLASS);
+        let free = drop_by_command(&mut w, "uml-class.member", (CLASS.0 + 2.4, CLASS.1 - 1.0));
+        w.state_mut().select(&[]);
+        w.rest();
+        // The point below the class stays where it is on the screen as the zoom changes.
+        let anchor = at(&w, CLASS.0, CLASS.1 - 1.0);
+        run_command(&mut w, "view.zoom", json!({"percent": percent, "x": anchor.x, "y": anchor.y}));
+        let bottom = bounds(&w, class).1;
+        let from = middle(&w, free);
+        let across = middle(&w, class).0;
+        let to = hold_drag(&mut w, from, (across, bottom - below * MM));
+        assert_eq!(!bars(&w).is_empty(), joins, "{percent} %, {below} mm: the bar {:?}", bars(&w));
+        release(&mut w, to);
+        assert_eq!(items(&mut w, class).contains(&free), joins, "{percent} %, {below} mm: the release");
+    }
 }
 
 // ---- Crow's Foot's entities -----------------------------------------------------------------------------------------------------------

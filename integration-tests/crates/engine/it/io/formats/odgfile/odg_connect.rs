@@ -7,6 +7,12 @@ use crate::io::formats::odgfile::odg_file::{assert_reopens_as_saved, assert_save
 use crate::run;
 use crate::support::odg_build::{Dir, Drawing, content_of, id_of, open_drawing, read_back, rect_with_extras};
 
+/// A rectangle (`draw:rect`) with an attribute, an element and an id of the file's own.
+const RECT_WITH_EXTRAS: &str = concat!(
+    r#"<draw:rect xml:id="id7" draw:id="id7" ext:note="kept" draw:style-name="gr1" draw:layer="layout" draw:name="S" svg:width="4cm" svg:height="2cm" svg:x="2cm" svg:y="3cm">"#,
+    r#"<text:p/><ext:data ext:key="k">v</ext:data></draw:rect>"#
+);
+
 /// The text of the first element called `tag` (from its `<` to its end tag), or the empty text.
 fn element(content: &str, tag: &str) -> String {
     let start = content.find(&format!("<{tag} ")).unwrap_or(content.len());
@@ -29,7 +35,8 @@ fn connector_add_between_two_new_shapes_saves_as_a_glued_draw_connector_and_save
     let mut s = open_drawing(&dir, &four());
     let one = run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 0, "x": 3.0, "y": 2.0 }));
     let two = run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 0, "x": 6.0, "y": 2.0 }));
-    run(&mut s, "connector.add", json!({ "from": { "id": one["id"] }, "to": { "id": two["id"] } }));
+    let [from, to] = [&one, &two].map(|made| u32::try_from(made["id"].as_u64().unwrap()).unwrap());
+    crate::support::facing::join_points(&mut s, 0, from, to);
     let doc = s.document().unwrap().clone();
     let held = doc.pages.get(0).unwrap().shapes.iter().find(|x| x.sheet.cell("BeginX").is_some()).unwrap().clone();
     assert!(held.sheet.cell("ShapeRouteStyle").is_none() && held.sheet.cell("ConLineRouteExt").is_none(), "connector.add is unchanged for .vsdx");
@@ -123,35 +130,54 @@ fn connectors_of_each_style_and_with_free_ends_save_as_draw_connectors_and_a_cur
     assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
 }
 
-/// A new shape copied from a shape the reader read carries attributes and elements of the file's own that a new
-/// shape cannot, and the save says what it left out instead of dropping it in silence, and does not refuse (copying a shape is common). **No id of the
+/// A new shape copied from a rectangle the reader read carries attributes and elements of the file's own that the custom shape written for it
+/// cannot, and the save says what it left out instead of dropping it in silence, and does not refuse (copying a shape is common). **No id of the
 /// file's is copied** to the new shape.
 #[test]
 fn duplicating_a_read_shape_with_extras_saves_with_a_note_and_without_them_and_copies_no_id() {
     let dir = Dir::new();
-    let extra = rect_with_extras("S", (2.0, 3.0, 4.0, 2.0)).replacen("<draw:custom-shape ", "<draw:custom-shape xml:id=\"id7\" draw:id=\"id7\" ", 1);
-    let mut s = open_drawing(&dir, &Drawing::new().page(&extra));
+    let mut s = open_drawing(&dir, &Drawing::new().page(RECT_WITH_EXTRAS));
     let original = s.document().unwrap().pages.get(0).unwrap().shapes.get(0).unwrap().clone();
     // What the reader keeps of the shape's own markup is in the `odf` slot, not in the VSDX `raw` and `passthrough`.
     let kept = |shape: &diacraft_doc::Shape| shape.ext.get().map(|d| d.odf.kept.clone()).unwrap_or_default();
     assert_eq!(kept(&original).raw.get("ext:note"), Some("kept"), "the reader keeps the attribute of the file's own");
-    assert!(kept(&original).kept.iter().count() >= 2, "and the child element");
+    let is_data = |node: &diacraft_doc::RawNode| matches!(node, diacraft_doc::RawNode::Element(element) if element.name.as_ref() == "ext:data");
+    assert!(kept(&original).kept.iter().any(|placed| is_data(&placed.node)), "and the child element");
     run(&mut s, "shape.duplicate", json!({ "ids": [original.id] }));
     let copy = s.document().unwrap().pages.get(0).unwrap().shapes.get(1).unwrap().clone();
     assert_eq!(kept(&copy).raw.get("ext:note"), Some("kept"), "the copy holds what the original holds");
     assert!(kept(&copy).raw.get("xml:id").is_none() && kept(&copy).raw.get("draw:id").is_none(), "but no id: {:?}", kept(&copy).raw);
     let saved = save(&mut s);
     assert_eq!(saved["edited"], true);
-    let notes: Vec<&str> = saved["warnings"].as_array().unwrap().iter().filter_map(Value::as_str).filter(|w| w.contains("held")).collect();
+    let notes: Vec<&str> =
+        saved["warnings"].as_array().unwrap().iter().filter_map(Value::as_str).filter(|w| w.contains("had settings of another program")).collect();
     assert_eq!(notes.len(), 1, "{saved}");
-    assert!(notes[0].contains("1 attribute") && notes[0].contains("1 element") && notes[0].contains("does not write"), "{}", notes[0]);
     let content = content_of(&dir.read("a.odg"));
     assert_eq!(content.matches("ext:note").count(), 1, "only the original has the attribute: {content}");
     assert_eq!(content.matches("<ext:data ").count(), 1, "and the element: {content}");
     assert_eq!(content.matches("id7").count(), 2, "and the id (as `xml:id` and `draw:id`, once each): {content}");
-    assert_eq!(content.matches("<draw:custom-shape ").count(), 2);
+    assert_eq!((content.matches("<draw:rect ").count(), content.matches("<draw:custom-shape ").count()), (1, 1), "{content}");
     assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
     // Said once: the same drawing saved again says nothing and is no edit.
+    assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
+}
+
+/// **The copy of a custom shape is written with the element of its original**, so the attribute and the element of the file's own are in the file twice and nothing is left out.
+/// No id of the file's is copied here either.
+#[test]
+fn a_copy_of_a_custom_shape_keeps_what_another_program_put_on_it_and_copies_no_id() {
+    let dir = Dir::new();
+    let extra = rect_with_extras("S", (2.0, 3.0, 4.0, 2.0)).replacen("<draw:custom-shape ", "<draw:custom-shape xml:id=\"id7\" draw:id=\"id7\" ", 1);
+    let mut s = open_drawing(&dir, &Drawing::new().page(&extra));
+    let id = id_of(s.document().unwrap(), 0, "S");
+    run(&mut s, "shape.duplicate", json!({ "ids": [id] }));
+    let saved = save(&mut s);
+    assert_eq!((&saved["edited"], &saved["warning_count"]), (&json!(true), &json!(0)), "{saved}");
+    let content = content_of(&dir.read("a.odg"));
+    for (held, times) in [("ext:note=\"kept\"", 2), ("<ext:data ", 2), ("<draw:custom-shape ", 2), ("id7", 2)] {
+        assert_eq!(content.matches(held).count(), times, "{held} in {content}");
+    }
+    assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
     assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
 }
 

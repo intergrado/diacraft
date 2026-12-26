@@ -72,6 +72,21 @@ fn a_direction_is_the_nearest_axis() {
     assert_eq!(Dir::from_vector(f64::NAN, 1.0), None);
 }
 
+#[test]
+fn lengths_equal_but_for_their_last_bits_are_equally_long_and_the_way_is_along_x() {
+    // A diagonal of 26 mm each way, as a page of another scale makes it: the two lengths differ by the rounding of the arithmetic.
+    let short = 1.023_622_047_244_094_4_f64;
+    let long = short * (1.0 + 2.0 * f64::EPSILON);
+    assert!(long > short);
+    for (x_sign, y_sign, want) in [(1.0, 1.0, Dir::Right), (-1.0, 1.0, Dir::Left), (-1.0, -1.0, Dir::Left), (1.0, -1.0, Dir::Right)] {
+        assert_eq!(Dir::from_vector(x_sign * short, y_sign * long), Some(want), "upright the longer by a last bit");
+        assert_eq!(Dir::from_vector(x_sign * long, y_sign * short), Some(want), "level the longer by a last bit");
+    }
+    // Two thousandths of a millionth longer is longer.
+    assert_eq!(Dir::from_vector(short, short * (1.0 + 2.0e-9)), Some(Dir::Up));
+    assert_eq!(Dir::from_vector(-short, -short * (1.0 + 2.0e-9)), Some(Dir::Down));
+}
+
 /// The turns a route is asked for: none, and, where its ends face each other and so can take a Z, one out of either end.
 fn turns(bd: Option<Dir>, ed: Option<Dir>) -> Vec<Option<Turn>> {
     let mut out = vec![None];
@@ -310,4 +325,39 @@ fn ends_further_out_than_half_the_largest_number_cross_between_them() {
     assert_eq!(crossing(1.0, 4.0, None).to_bits(), 2.5f64.to_bits());
     assert_eq!(crossing(0.1, 0.3, None).to_bits(), ((0.1f64 + 0.3) / 2.0).to_bits());
     assert_eq!(crossing(0.0, 10.0, Some(Turn { distance: 1.0, near: ZlegEnd::End })), 9.0);
+}
+
+/// A way of the page is told in the frame of a group by the group's turn and mirror, in each of the eight poses of the quarter turns: what the frame calls Right, Up, Left
+/// and Down for the page's four ways.
+#[test]
+fn a_way_of_the_page_is_told_in_the_frame_of_each_quarter_turned_or_mirrored_group() {
+    use crate::draw::read::Pose;
+    use Dir::{Down, Left, Right, Up};
+    // By quarter turns counterclockwise and whether the group is mirrored (`FlipX`, which comes before the turn).
+    let cases: [(u8, bool, [Dir; 4]); 8] = [
+        (0, false, [Right, Up, Left, Down]),
+        (1, false, [Down, Right, Up, Left]),
+        (2, false, [Left, Down, Right, Up]),
+        (3, false, [Up, Left, Down, Right]),
+        (0, true, [Left, Up, Right, Down]),
+        (1, true, [Down, Left, Up, Right]),
+        (2, true, [Right, Down, Left, Up]),
+        (3, true, [Up, Right, Down, Left]),
+    ];
+    for (quarters, mirrored, want) in cases {
+        let angle = f64::from(quarters) * std::f64::consts::FRAC_PI_2;
+        let pose = Pose { pin: (7.0, 3.0), loc: (1.0, 2.0), angle, flip_x: mirrored, flip_y: false };
+        let got = [Right, Up, Left, Down].map(|way| way.in_frame(|v| pose.down_vector(v)));
+        assert_eq!(got, want, "{quarters} quarter turns, mirrored {mirrored}");
+    }
+}
+
+/// A group turned by other than a quarter turn has the way of the frame nearest the page's.
+#[test]
+fn a_way_of_the_page_in_a_group_turned_by_30_or_60_degrees_is_the_nearest_of_the_frames_four() {
+    use crate::draw::read::Pose;
+    let turned = |degrees: f64| Pose { pin: (0.0, 0.0), loc: (0.0, 0.0), angle: degrees.to_radians(), flip_x: false, flip_y: false };
+    assert_eq!(Dir::Right.in_frame(|v| turned(30.0).down_vector(v)), Dir::Right);
+    assert_eq!(Dir::Right.in_frame(|v| turned(60.0).down_vector(v)), Dir::Down);
+    assert_eq!(Dir::Up.in_frame(|v| turned(-60.0).down_vector(v)), Dir::Left);
 }

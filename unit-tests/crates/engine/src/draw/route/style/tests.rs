@@ -1,4 +1,6 @@
 use super::*;
+use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
+use diacraft_testkit::fixtures::stencil_box_steps;
 
 /// The table: the code, and the style and direction it says.
 const TABLE: [(u8, &str, Option<&str>); 22] = [
@@ -45,6 +47,44 @@ fn each_code_of_route_r1_is_its_style_and_direction_and_goes_back_to_its_code() 
     assert_eq!(route_style_of(5.4), RouteStyle::Flowchart(Flow::TopToBottom));
     assert_eq!(route_style_of(4.6), RouteStyle::Flowchart(Flow::TopToBottom));
     assert_eq!(route_style_of(-0.4), RouteStyle::RightAngle);
+}
+
+#[test]
+fn the_codes_ending_a_flow_lean_the_way_it_runs_and_no_other_leans() {
+    let flows = [(Flow::TopToBottom, Dir::Down), (Flow::LeftToRight, Dir::Right), (Flow::BottomToTop, Dir::Up), (Flow::RightToLeft, Dir::Left)];
+    for (flow, way) in flows {
+        for style in [RouteStyle::OrgChart(flow), RouteStyle::Flowchart(flow), RouteStyle::Tree(flow), RouteStyle::Simple(flow)] {
+            assert_eq!(lean_of(style), Some(way), "{style:?}");
+        }
+    }
+    // The codes 1, 2, 9, 16, 21 and 22 lean no way, and no number does that is not a code: 3 to 8, 10 to 15 and 17 to 20 are the 16 that do.
+    let leaning: Vec<u8> = (0..=30).filter(|n| lean_of(route_style_of(f64::from(*n))).is_some()).collect();
+    assert_eq!(leaning, [3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20]);
+}
+
+#[test]
+fn a_right_angle_and_a_curved_connector_lean_by_their_own_style_or_the_pages_and_no_other_does() {
+    // The page's `RouteStyle` and `LineRouteExt`, the connector's `ShapeRouteStyle` and `ConLineRouteExt`, and what is drawn and leaned.
+    let cases = [
+        (("5", "0"), ("0", "0"), (PathStyle::RightAngle, Some(Dir::Down))),
+        (("5", "0"), ("12", "0"), (PathStyle::RightAngle, Some(Dir::Up))),
+        (("5", "0"), ("1", "0"), (PathStyle::RightAngle, None)),
+        (("0", "0"), ("6", "1"), (PathStyle::RightAngle, Some(Dir::Right))),
+        (("5", "2"), ("0", "0"), (PathStyle::Curved, Some(Dir::Down))),
+        (("5", "2"), ("0", "1"), (PathStyle::RightAngle, Some(Dir::Down))),
+        (("5", "0"), ("2", "0"), (PathStyle::Straight, None)),
+        (("5", "0"), ("16", "0"), (PathStyle::CentreToCentre, None)),
+    ];
+    for ((style, appearance), (own, own_appearance), want) in cases {
+        let page = PageBuilder::new()
+            .cell("RouteStyle", style)
+            .cell("LineRouteExt", appearance)
+            .shape(ShapeBuilder::new(1).cell("ShapeRouteStyle", own).cell("ConLineRouteExt", own_appearance));
+        let doc = DocBuilder::new().page(1, page).build();
+        let reader = Reader::new(&doc);
+        let sheet = SheetRef::Shape(reader.find(1, 1).unwrap());
+        assert_eq!(path_style_and_lean(&reader, 1, &sheet), want, "page {style} {appearance}, connector {own} {own_appearance}");
+    }
 }
 
 #[test]
@@ -132,13 +172,17 @@ fn a_new_route_leaves_a_shape_by_the_least_distance_of_the_page_whatever_its_sca
     use serde_json::json;
     for template in ["basic_diagram", "floor_plan"] {
         let mut s = crate::Session::new();
-        for (command, params) in [
+        let start = [
             ("file.new", json!({"template": template, "units": "us"})),
             ("page.set_routing", json!({"connector_to_shape": {"x": 0.125, "y": 0.125}})),
-            ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[1, 1], [2, 2]]})),
-            ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[1, 4], [2, 5]]})),
-            ("connector.add", json!({"from": {"id": 1, "point": 3}, "to": {"id": 2, "point": 3}})),
-        ] {
+        ];
+        let steps = [
+            &start[..],
+            &stencil_box_steps(1, [[1.0, 1.0], [2.0, 2.0]]),
+            &stencil_box_steps(2, [[1.0, 4.0], [2.0, 5.0]]),
+            &[("connector.add", json!({"from": {"id": 1, "point": 1}, "to": {"id": 2, "point": 1}}))],
+        ];
+        for (command, params) in steps.concat() {
             s.execute(command, &params).unwrap_or_else(|e| panic!("{command} {params}: {e}"));
         }
         let path = s.execute("connector.path", &json!({"id": 3})).unwrap();

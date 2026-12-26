@@ -30,6 +30,8 @@ use diacraft_engine::file::FileStamp;
 use diacraft_engine::{EngineError, FilesRead};
 use serde_json::{Value, json};
 
+use diacraft_i18n::{n_, reason, text, tl};
+
 use crate::app::DiacraftApp;
 use crate::files::file_dialog::FileDialog;
 use crate::host::file_host::FileHost;
@@ -41,7 +43,7 @@ const PATH_MAX: usize = 4_096;
 const SHOW_EXTERNAL_DATA: &str = "window.externalData";
 
 /// What the box says when there is no chooser to open.
-const NO_CHOOSER: &str = "Browse needs a file dialog, which this build does not have: type the path of the file.";
+const NO_CHOOSER: &str = n_!("Browse needs a file dialog, which this build does not have: type the path of the file.");
 
 /// A file the browser holds in memory, and the page that holds it.
 type Held = (Arc<dyn FileHost>, PathBuf);
@@ -76,7 +78,7 @@ impl DiacraftApp {
             field.choosing = self.host_chooser(ctx, FileDialog::DataFile, wanted.want());
             return Ok(());
         }
-        let Some(picker) = self.ui.data.pickers.as_ref().map(|p| p.of(wanted)) else { return Err(NO_CHOOSER.to_owned()) };
+        let Some(picker) = self.ui.data.pickers.as_ref().map(|p| p.of(wanted)) else { return Err(text(NO_CHOOSER).to_owned()) };
         field.choosing = Some(self.start_chooser(ctx, FileDialog::DataFile, "diacraft-data-file", move || picker())?);
         Ok(())
     }
@@ -95,16 +97,8 @@ impl DiacraftApp {
             return;
         }
         if let Err(error) = self.execute(SHOW_EXTERNAL_DATA, &json!({"shown": true})) {
-            self.set_notice(&words(&error));
+            self.say_failure(&error);
         }
-    }
-}
-
-/// The words of a refused command as a person reads them.
-pub(crate) fn words(error: &EngineError) -> String {
-    match &error.clone().without_past_steps() {
-        EngineError::BadParams { msg, .. } | EngineError::Failed { msg, .. } => msg.clone(),
-        other => other.to_string(),
     }
 }
 
@@ -115,12 +109,12 @@ pub(crate) fn is_failed(error: &EngineError) -> bool {
 
 /// The name of the file at `path` for a sentence.
 pub(crate) fn name_of(path: &str) -> String {
-    Path::new(path).file_name().map_or_else(|| "the file".to_owned(), |n| n.to_string_lossy().into_owned())
+    Path::new(path).file_name().map_or_else(|| tl!("the file").to_owned(), |n| n.to_string_lossy().into_owned())
 }
 
 /// What a dialog says while it waits for the file at `path`.
 pub(crate) fn reading_words(path: &str) -> String {
-    format!("Reading {}...", name_of(path))
+    tl!("Reading {file}...").replace("{file}", &name_of(path))
 }
 
 /// What the file said to `data.preview` with `params`, from what was read for it, and how the file looked then. An `Err` is words for the person: the file could not be read at all, or what was
@@ -130,13 +124,13 @@ pub(crate) fn preview(
     params: &Value,
     read: diacraft_engine::Result<FilesRead>,
 ) -> Result<(Preview, Option<FileStamp>), String> {
-    let read = read.map_err(|e| words(&e))?;
+    let read = read.map_err(|e| crate::commands::refusal::refusal_words(&e))?;
     let stamp = read.stamp();
-    let answer = app.execute_read("data.preview", params, read).map_err(|e| words(&e))?;
+    let answer = app.execute_read("data.preview", params, read).map_err(|e| crate::commands::refusal::refusal_words(&e))?;
     let mut preview = Preview::of(&answer);
     if let Some(refusal) = preview.refusal.take() {
         let name = name_of(params["path"].as_str().unwrap_or_default());
-        preview.refusal = Some(format!("{name}: {refusal}"));
+        preview.refusal = Some(format!("{name}: {}", reason(&refusal)));
     }
     Ok((preview, stamp))
 }

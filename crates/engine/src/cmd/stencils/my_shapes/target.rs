@@ -74,6 +74,7 @@ pub(super) fn settle(s: &Session, to: &Destination) -> Result<Settled> {
         },
         Destination::Named(name) => {
             if !files.iter().any(|f| &f.name == name) {
+                // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
                 return Err(failed(ID, format!("My Shapes has no stencil called {name}: see stencil.my_shapes, or give {{new: name}} to make one.")));
             }
             (name.clone(), true)

@@ -1,7 +1,7 @@
 //! What a read of an `.odg` drawing says its model holds is at least what the model keeps, **counted**, for each kind of thing a drawing can repeat.
 //! The figure is [`diacraft_odg::ReadCost::model_bytes`]: the items the read charged (`ReadWork::items`) at the bytes an item stands for
 //! (`index::ITEM_BYTES`), and the pictures' bytes. It is the engine's hold of an open drawing in the process's ledger (`OpenFile::with_model_bytes`)
-//! and, twice over, the `.odg` save's memory gate (`ReadCost::save_bytes`: the caller's model and the model of the file read again), so a figure
+//! and part of the `.odg` save's memory gate (`ReadCost::save_bytes`: the drawing and what a read of the file again holds beside a model), so a figure
 //! under what the model keeps lets the engine hold more than it says and a save start that the process cannot finish.
 //!
 //! Here **the binary's allocator counts** (`GLOBAL` in `main.rs`): a child reads a drawing of `n` units of a kind and the same drawing with none
@@ -10,11 +10,21 @@
 
 #![cfg(target_os = "linux")]
 
+mod data_cells;
+mod data_rows;
+mod formulas;
+mod master_items;
+mod weighed;
+
 use std::process::Command;
 
+use diacraft_odg::test_support::scopes::{self, Part};
 use diacraft_odg::{Limits, ReadReport, read_partial};
 use stats_alloc::Region;
 
+use crate::ext::docfile_cost::entries;
+use crate::read::connectors::{marks_of_routes, replaced_route};
+use crate::read::shapes::{as_master, frame_as_master};
 use crate::support::drawing::Drawing;
 
 macro_rules! kinds {
@@ -38,6 +48,8 @@ kinds! {
     a_polyline_is_charged_what_it_keeps: "polyline", 16_385;
     a_path_is_charged_what_it_keeps: "path", 16_385;
     a_custom_shape_is_charged_what_it_keeps: "custom_shape", 16_385;
+    a_custom_shape_with_an_outline_of_its_own_is_charged_what_it_keeps: "custom_own_outline", 16_385;
+    a_custom_shape_that_keeps_more_than_its_outline_is_charged_what_it_keeps: "custom_and_more", 16_385;
     a_custom_shape_of_equations_is_charged_what_it_keeps: "custom_equations", 16_385;
     a_glue_point_is_charged_what_it_keeps: "glue_point", 16_385;
     a_text_box_is_charged_what_it_keeps: "text_box", 16_385;
@@ -45,6 +57,9 @@ kinds! {
     an_object_is_charged_what_it_keeps: "object", 513;
     a_connector_is_charged_what_it_keeps: "connector", 16_385;
     a_glued_connector_is_charged_what_it_keeps: "connector_glued", 16_385;
+    a_connector_with_the_rows_of_its_data_is_charged_what_it_keeps: "connector_data_rows", 16_385;
+    a_connector_with_data_of_an_old_end_is_charged_what_it_keeps: "connector_old_end", 16_385;
+    a_connector_with_a_title_is_charged_what_it_keeps: "connector_titled", 16_385;
     a_group_of_two_rectangles_is_charged_what_it_keeps: "group", 16_385;
     a_turned_rectangle_is_charged_what_it_keeps: "turned", 16_385;
     a_rectangle_in_a_hyperlink_is_charged_what_it_keeps: "link", 16_385;
@@ -71,8 +86,26 @@ kinds! {
     a_user_defined_field_is_charged_what_it_keeps: "user_defined", 16_385;
     a_cell_of_a_long_formula_is_charged_what_it_keeps: "formula_long", 2_049;
     a_cell_of_a_formula_of_many_nodes_is_charged_what_it_keeps: "formula_nodes", 129;
+    a_cell_of_data_that_the_markup_says_too_is_charged_what_it_keeps: "data_of_the_markup", 16_385;
+    a_cell_of_data_is_charged_what_it_keeps: "data_one_cell", 16_385;
+    twelve_cells_of_data_are_charged_what_they_keep: "data_twelve_cells", 16_385;
+    a_row_that_many_shapes_say_is_charged_what_it_keeps: "row_said_again", 16_385;
+    a_row_of_a_long_formula_that_many_shapes_say_is_charged_what_it_keeps: "row_said_again_long", 16_385;
+    a_row_of_its_own_is_charged_what_it_keeps: "row_of_its_own", 16_385;
+    a_formula_that_many_shapes_say_is_charged_what_it_keeps: "formula_said_again", 16_385;
+    a_hundred_thousand_different_formulas_are_charged_what_they_keep: "formula_of_its_own", 10_000;
     a_long_paragraph_is_charged_what_it_keeps: "text_long", 257;
     a_long_kept_text_is_charged_what_it_keeps: "kept_long", 17;
+    a_member_with_its_masters_geometry_is_charged_what_it_keeps: "as_master", 16_385;
+    a_member_with_thirty_sections_of_its_master_is_charged_what_it_keeps: "as_master_sections", 2_049;
+    a_member_with_the_lists_of_its_data_is_charged_what_it_keeps: "as_master_lists", 16_385;
+    a_member_with_values_of_its_own_is_charged_what_it_keeps: "as_master_values", 16_385;
+    a_member_with_its_masters_frame_is_charged_what_it_keeps: "frame_as_master", 60_000;
+    a_member_that_lost_its_masters_frame_is_charged_what_it_keeps: "frame_lost_link", 16_385;
+    the_entry_of_a_group_is_charged_what_it_keeps: "group_entry", entries::GROUPS;
+    the_connection_rows_that_the_units_of_an_entry_copy_are_charged: "group_entry_units", entries::GROUPS;
+    a_rectangle_of_a_style_with_units_is_charged_what_it_keeps: "styled_units", 16_385;
+    a_rectangle_with_units_of_its_own_is_charged_what_it_keeps: "styled_units_apart", entries::GROUPS;
 }
 
 /// The kind and the count a child reads, as `kind:n`.
@@ -90,17 +123,17 @@ const CLASS_SHARE: u64 = 8;
 
 /// What a child counted of one read.
 #[derive(Clone, Copy, Debug)]
-struct Counted {
+pub(crate) struct Counted {
     /// The bytes the document and its index hold, as the allocator was asked for them, and the allocations that hold them.
     kept: u64,
     blocks: u64,
     /// The items the read charged, and its figure for the model ([`diacraft_odg::ReadCost::model_bytes`]).
     items: u64,
-    charged: u64,
+    pub(crate) charged: u64,
 }
 
 impl Counted {
-    fn need(&self) -> u64 {
+    pub(crate) fn need(&self) -> u64 {
         need(self.kept, self.blocks)
     }
 }
@@ -173,7 +206,7 @@ fn meta_of(fields: &str) -> String {
 /// pictures, 2,049 entries, 513 objects). Each unit is its own (a size, a name or a value of its own), so that nothing is shared that a drawing of
 /// many different things would not share. The kinds are the shapes, texts, styles and definitions a LibreOffice drawing holds, the constructs of
 /// `model_measure.rs`' cases, and what the reader keeps without modelling it.
-fn drawing_of(kind: &str, n: usize) -> Drawing {
+pub(crate) fn drawing_of(kind: &str, n: usize) -> Drawing {
     match kind {
         "rect" => rect(n),
         "rect_text" => rect_text(n),
@@ -184,6 +217,8 @@ fn drawing_of(kind: &str, n: usize) -> Drawing {
         "polyline" => polyline(n),
         "path" => path(n),
         "custom_shape" => custom_shape(n),
+        "custom_own_outline" => custom_own_outline(n),
+        "custom_and_more" => custom_and_more(n),
         "custom_equations" => custom_equations(n),
         "glue_point" => glue_point(n),
         "text_box" => text_box_drawing(n),
@@ -191,6 +226,9 @@ fn drawing_of(kind: &str, n: usize) -> Drawing {
         "object" => object(n),
         "connector" => connector(n),
         "connector_glued" => connector_glued(n),
+        "connector_titled" => marks_of_routes::with_titles(n),
+        "connector_data_rows" => replaced_route::with_rows_that_stand(n),
+        "connector_old_end" => replaced_route::with_rows_of_an_old_end(n),
         "group" => group(n),
         "turned" => turned(n),
         "link" => link(n),
@@ -218,7 +256,25 @@ fn drawing_of(kind: &str, n: usize) -> Drawing {
         "formula_nodes" => formula_nodes(n),
         "text_long" => text_long(n),
         "kept_long" => kept_long(n),
+        "data_of_the_markup" => data_cells::of_the_markup(n),
+        "data_one_cell" => data_cells::new_ones(n, 1),
+        "data_twelve_cells" => data_cells::new_ones(n, 12),
+        "row_said_again" => data_rows::alike(n),
+        "row_said_again_long" => data_rows::alike_with_a_long_formula(n),
+        "row_of_its_own" => data_rows::of_their_own(n),
+        "formula_said_again" => formulas::the_same(n),
+        "formula_of_its_own" => formulas::of_their_own(n),
         "user_defined" => user_defined(n),
+        "as_master" => as_master::equal(n),
+        "as_master_sections" => master_items::with_sections(n),
+        "as_master_lists" => master_items::with_lists(n),
+        "as_master_values" => as_master::with_values(n),
+        "frame_as_master" => frame_as_master::many(n),
+        "frame_lost_link" => frame_as_master::many_that_lost_their_link(n),
+        "group_entry" => entries::of_tasks(n),
+        "group_entry_units" => entries::of_tasks_with_points(n),
+        "styled_units" => entries::with_units(n),
+        "styled_units_apart" => entries::with_units_of_their_own(n),
         other => panic!("no kind {other}"),
     }
 }
@@ -266,6 +322,26 @@ fn custom_shape(n: usize) -> Drawing {
     page_of(&many(n, |k| {
         format!(
             r#"<draw:custom-shape {}><draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:type="rectangle" draw:enhanced-path="M 0 0 L 21600 0 21600 21600 0 21600 Z N"/></draw:custom-shape>"#,
+            size(k)
+        )
+    }))
+}
+
+// A custom shape with an outline that no other has: its element is held for it alone.
+fn custom_own_outline(n: usize) -> Drawing {
+    page_of(&many(n, |k| {
+        format!(
+            r#"<draw:custom-shape {}><draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:type="rectangle" draw:enhanced-path="M 0 {k} L 21600 0 21600 21600 0 21600 Z N"/></draw:custom-shape>"#,
+            size(k)
+        )
+    }))
+}
+
+// A custom shape with the outline of all the others and a child of its own beside it: it has a list of its own for the two.
+fn custom_and_more(n: usize) -> Drawing {
+    page_of(&many(n, |k| {
+        format!(
+            r#"<draw:custom-shape {}><draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:type="rectangle" draw:enhanced-path="M 0 0 L 21600 0 21600 21600 0 21600 Z N"/><draw:zz-unread/></draw:custom-shape>"#,
             size(k)
         )
     }))
@@ -562,11 +638,12 @@ fn counted_child() {
         let bytes = drawing_of(kind, units).bytes();
         let (ok, kept, blocks, items, charged) = count_read(&bytes);
         println!("COUNTED {label} ok={ok} counting={counting} n={units} kept={kept} blocks={blocks} items={items} charged={charged}");
+        weighed::print(label, &bytes);
     }
 }
 
 /// The reads of a kind with none and with `n` units, as the child counted them.
-fn measure(kind: &str, n: usize) -> (Counted, Counted) {
+pub(crate) fn measure(kind: &str, n: usize) -> (Counted, Counted) {
     let exe = std::env::current_exe().unwrap();
     let out = Command::new(exe)
         .args(["--exact", "read::memory_counted::counted_child", "--ignored", "--nocapture", "--test-threads=1"])
@@ -585,6 +662,7 @@ fn measure(kind: &str, n: usize) -> (Counted, Counted) {
         };
         Counted { kept: field("kept="), blocks: field("blocks="), items: field("items="), charged: field("charged=") }
     };
+    weighed::check(kind, n, &text);
     (line("base"), line("full"))
 }
 
@@ -632,4 +710,54 @@ fn check(kind: &str, n: usize) {
         ));
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+// ------------------------------------------------------------------------------------------------------------ a page read for what its shapes say of themselves
+
+/// The bytes a read of `bytes` that notes every shape keeps, the drawing and the index, and those of the index alone, counted from a copy of it.
+fn count_noted(bytes: &[u8]) -> (i128, i128) {
+    let signed = |n: usize| i128::try_from(n).unwrap_or(i128::MAX);
+    let kept = |region: &Region<'_, std::alloc::System>| signed(region.change().bytes_allocated) - signed(region.change().bytes_deallocated);
+    let region = Region::new(crate::GLOBAL);
+    let read = scopes::read(bytes, &Limits::default(), |_, _| Part::Note).expect("the drawing reads");
+    let (doc, index) = (read.doc, read.report.index);
+    let whole = kept(&region);
+    let region = Region::new(crate::GLOBAL);
+    let copy = index.clone();
+    let alone = kept(&region);
+    drop((doc, index, copy));
+    (whole, alone)
+}
+
+#[test]
+#[ignore = "run by the test below in a process of its own"]
+fn noted_child() {
+    let shapes = |n: usize| custom_shape(n).bytes();
+    // The code a read runs, and what it makes once for the process, is made by a small read first.
+    let _ = (count_noted(&shapes(3)), count_read(&shapes(3)));
+    let (page, index) = count_noted(&shapes(200));
+    let (empty_page, empty_index) = count_noted(&shapes(0));
+    let one = count_read(&shapes(1)).1 - count_read(&shapes(0)).1;
+    println!("NOTED page={} index={} one={one}", page - empty_page, index - empty_index);
+}
+
+/// **A shape that is noted is let go of before the next one is read**: a read of 200 shapes holds one at a time and keeps the index of all of them, and no more beside it than one shape takes. What the
+/// shapes cost stays spent.
+#[test]
+fn a_page_of_noted_shapes_keeps_no_more_than_one_shape_beside_the_index() {
+    let bytes = custom_shape(200).bytes();
+    let whole = read_partial(&bytes, &Limits::default()).1.work;
+    let noted = scopes::read(&bytes, &Limits::default(), |_, _| Part::Note).expect("the drawing reads").report.work;
+    assert_eq!((whole.most_shapes_held, noted.most_shapes_held), (200, 1), "shapes held at once");
+    assert_eq!(noted.items, whole.items, "the items spent");
+    let out = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "read::memory_counted::noted_child", "--ignored", "--nocapture", "--test-threads=1"])
+        .output()
+        .unwrap();
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    let line = text.find("NOTED ").map(|at| text[at..].lines().next().unwrap_or_default()).unwrap_or_else(|| panic!("no count in {text}"));
+    let field = |key: &str| -> i64 { line.split_whitespace().find_map(|w| w.strip_prefix(key)).and_then(|v| v.parse().ok()).expect("a number") };
+    let (page, index, one) = (field("page="), field("index="), field("one="));
+    assert!(index > 0 && one > 0, "the binary's allocator counts: {line}");
+    assert!(page <= index + one, "200 noted shapes keep more than the index and one shape: {line}");
 }

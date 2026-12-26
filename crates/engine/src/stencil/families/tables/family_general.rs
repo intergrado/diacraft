@@ -11,6 +11,7 @@
 
 pub(in crate::stencil) mod figure;
 pub(in crate::stencil) mod tables;
+pub(in crate::stencil) mod tips;
 
 use std::sync::Arc;
 

@@ -272,3 +272,48 @@ fn a_marker_cell_that_now_has_an_answer_is_written_back_unchanged() {
         assert_eq!(cell.formula.text(), Some("THEMEVAL()"), "{name}");
     }
 }
+
+/// A shape whose `Character` row holds the two other faces as the marker, whose sheet holds `UseGroupGradient` as the marker, and whose user cells ask the three by name: the scheme cells hold
+/// `n`, the document `themes` composed theme parts, and the root style holds the three.
+fn faces_and_group_gradient(n: &str, themes: usize) -> Document {
+    let shape = on_schemes(ShapeBuilder::new(1), n)
+        .row_formula("Character", None, RowKey::Ix(0), "AsianFont", "THEMEVAL()", "Themed")
+        .row_formula("Character", None, RowKey::Ix(0), "ComplexScriptFont", "THEMEVAL()", "Themed")
+        .formula("UseGroupGradient", "THEMEVAL()", "Themed")
+        .row_formula("User", None, RowKey::name("A"), "Value", r#"THEMEVAL("AsianFont")"#, "0")
+        .row_formula("User", None, RowKey::name("C"), "Value", r#"THEMEVAL("complexfont")"#, "0")
+        .row_formula("User", None, RowKey::name("G"), "Value", r#"THEMEVAL("UseGroupGradient")"#, "0");
+    let mut doc = DocBuilder::new()
+        .root(|r| {
+            r.row_cell("Character", None, RowKey::Ix(0), "AsianFont", "Asia Face")
+                .row_cell("Character", None, RowKey::Ix(0), "ComplexScriptFont", "Complex Face")
+                .cell("UseGroupGradient", "1")
+        })
+        .page(1, PageBuilder::new().shape(shape))
+        .build();
+    for _ in 0..themes {
+        doc.themes.push(ThemeXml::default().part());
+    }
+    doc
+}
+
+/// A theme part has no face of its own for East Asian or complex script letters and no `UseGroupGradient`: the root style's cell answers, under a theme as with none, and where the scheme
+/// cells name a theme and the file has no part. Catches a marker left unanswered.
+#[test]
+fn the_two_other_faces_and_the_group_gradient_are_the_root_styles_with_a_theme_and_without() {
+    let character = |name: &str| CellAddr::in_row("Character", None, RowKey::Ix(0), name);
+    let user = |name: &str| CellAddr::in_row("User", None, RowKey::name(name), "Value");
+    for (case, n, themes) in [("a theme", "40", 1), ("no theme", "0", 0), ("scheme numbers and no part", "40", 0)] {
+        let doc = faces_and_group_gradient(n, themes);
+        for (addr, want) in [
+            (character("AsianFont"), E::T("Asia Face")),
+            (character("ComplexScriptFont"), E::T("Complex Face")),
+            (CellAddr::direct("UseGroupGradient"), E::N(1.0)),
+            (user("A"), E::T("Asia Face")),
+            (user("C"), E::T("Complex Face")),
+            (user("G"), E::N(1.0)),
+        ] {
+            expect(&format!("{case}: {addr:?}"), eval_at(&doc, addr), want);
+        }
+    }
+}

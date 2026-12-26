@@ -1,7 +1,7 @@
 //! The survivors of a `cargo mutants` run that an input kills: each test is the input, and says which line of the adapter it watches.
 
 use diacraft_doc::{Document, RowKey};
-use diacraft_engine::snap::{Axis, Rect, SnapMark, Target};
+use diacraft_engine::snap::{Axis, Rect, SnapMark, SnapSettings, Target};
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
 use serde_json::json;
 
@@ -35,7 +35,7 @@ fn drawn_square(id: u32, x0: f64, y0: f64, x1: f64, y1: f64) -> ShapeBuilder {
 
 // ---------------------------------------------------------------------------------------------------------------- adapter.rs 547 and 549: the cut of either of two queries
 
-/// 90 shapes 0.2 inch across and 0.3 apart (10 by 9) round the place (11.45, 5.4), and a big square drawn from (5.3, -2) to (15, 12): its left side is a line whose nearest point
+/// 90 shapes 0.2 inch across and 0.3 apart (10 by 9) about (11.45, 5.4), and a big square drawn from (5.3, -2) to (15, 12): its left side is a line whose nearest point
 /// to a box beside it is a place, and its corners are more than a pull from any place of a box at y 1 to 2. The crowd is out of the band of that box, which a row of shapes
 /// (equal spacing) would gather whole, and its shapes are not so small that the library's grid of buckets is finer than a window across the row.
 fn crowd_and_a_square() -> Document {
@@ -58,22 +58,23 @@ fn crowd_and_a_square() -> Document {
 
 #[test]
 fn a_crowd_at_an_own_point_cuts_the_query_that_asks_for_it_and_the_result_says_so_whether_or_not_the_other_snapped_to_a_place() {
-    // The moving shape has a place of its own 6 inches from its box, in a crowd of 90 shapes: the query that is asked with the own place meets more shapes than it looks
-    // into (64) and is cut, and the query that asks for the outlines alone (the box's own nine places) never meets the crowd and is not.
+    // The moving shape has a place of its own 11 inches from its box, past a crowd of 90 shapes no handle of which is in its reach: the query that is asked for the handles with the
+    // own place meets more shapes than it looks into (64) and is cut, and the query that asks for the outlines alone (the box's own nine places) never meets the crowd and is not.
     let doc = crowd_and_a_square();
-    let own = [(11.45, 5.4)];
+    let own = [(16.5, 9.5)];
+    let handles = SnapSettings { snap_handles: true, ..vector_settings() };
     // The outline of the square is a place the box lands on in the second query (line 547: the result is that query's, and the first query's cut is told with it).
     let beside = Rect { x0: 4.0, y0: 1.0, x1: 5.0, y1: 2.0 };
-    let out = ask(&doc, &vector_settings(), beside, &own, 6.0);
+    let out = ask(&doc, &handles, beside, &own, 6.0);
     assert!(out.hits.iter().any(|h| h.axis.is_none() && h.target == Target::Outline), "the box lands on the square's outline: {out:?}");
     assert!(out.truncated, "the crowd was cut in the first query: {out:?}");
     // Nothing snaps to a place in either (line 549: the first query's result, with the second's cut or not): the box is far from the square.
     let far = Rect { x0: 2.0, y0: 1.0, x1: 3.0, y1: 2.0 };
-    let out = ask(&doc, &vector_settings(), far, &own, 6.0);
+    let out = ask(&doc, &handles, far, &own, 6.0);
     assert!(out.hits.iter().all(|h| h.axis.is_some()), "no place: {out:?}");
     assert!(out.truncated, "{out:?}");
     // With no place of its own the crowd is not met by either query, and nothing is cut.
-    let out = ask(&doc, &vector_settings(), beside, &[], 6.0);
+    let out = ask(&doc, &handles, beside, &[], 6.0);
     assert!(!out.truncated, "{out:?}");
 }
 

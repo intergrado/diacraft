@@ -11,7 +11,7 @@ use diacraft_testkit::build::ShapeBuilder;
 
 use crate::support::*;
 use crate::{
-    painting::effects::effects::{alpha_at, in_points, near, one, pt, rows, same_pixels, square},
+    painting::effects::effects::{alpha_at, bare, doc, in_points, near, one, pt, rows, same_pixels, square},
     painting::effects::three_d,
 };
 
@@ -224,7 +224,7 @@ fn a_dark_edge_material_darkens_the_faces_turned_toward_the_outline() {
 #[test]
 fn a_soft_edge_material_fades_the_walls_and_nothing_else() {
     // A top bevel and a depth of 20 pt, turned to show the right wall: the face is whole, the wall half there.
-    let sb = three_d::turned(crate::painting::effects::three_d::deep(crate::painting::effects::three_d::mid_square(), 20.0), "1", -30.0, 0.0, 0.0)
+    let sb = three_d::turned(crate::painting::effects::three_d::deep(crate::painting::effects::three_d::mid_square(), 20.0), "1", 30.0, 0.0, 0.0)
         .cell("FillForegnd", "#808080")
         .cell("BevelTopType", "5")
         .cell("BevelTopWidth", &in_points(4.0))
@@ -353,7 +353,7 @@ fn a_bottom_bevel_is_hidden_face_on_and_shows_as_a_sloped_band_beyond_the_wall_w
     assert_eq!(rows(&face_on), []);
     // RotationType 1, RotationXAngle 60 degrees, width and height 6 pt, BevelDepthSize 12 pt: the back face's edge in view as a sloped band beyond the side wall.
     let turned = |kind: &str| {
-        one(bottom(kind).cell("RotationType", "1").cell("RotationXAngle", &60.0_f64.to_radians().to_string()).cell("BevelDepthColor", "#00FF00"))
+        one(bottom(kind).cell("RotationType", "1").cell("RotationXAngle", &(-60.0_f64).to_radians().to_string()).cell("BevelDepthColor", "#00FF00"))
     };
     let (without, with) = (turned("0"), turned("5"));
     // The wall ends 36 cos 60 + 12 sin 60 = 28.4 pt from the middle; the bevel's foot at 18 pt back and 6 pt in reaches 15 + 15.6 = 30.6.
@@ -383,7 +383,7 @@ fn a_top_and_a_bottom_bevel_of_different_sizes_are_both_drawn() {
         .cell("BevelDepthSize", &in_points(10.0))
         .cell("BevelDepthColor", "#00FF00")
         .cell("RotationType", "1")
-        .cell("RotationXAngle", &60.0_f64.to_radians().to_string());
+        .cell("RotationXAngle", &(-60.0_f64).to_radians().to_string());
     let pic = one(sb);
     // The wall is 10 pt deep: its far edge is 36 cos 60 + 10 sin 60 = 26.7 pt from the middle. The bottom bevel reaches 32 cos 60 + 14 sin 60 = 28.1 pt.
     assert!(pic.is(1.0 - pt(22.0), 1.0, (0, 255, 0), 3), "the wall");
@@ -450,6 +450,35 @@ fn a_bevel_on_a_round_shape_is_drawn_whole() {
 }
 
 #[test]
+fn no_lighter_line_shows_between_the_faces_of_a_round_corner_turned_from_the_light() {
+    // The faces of the lower right corner are turned from the key: the straight sides beside it show 0.460 of the grey, the corner between them less, and the front face 0.880.
+    let pic = one(bevelled(5, 10.0).cell("Rounding", &in_points(20.0)));
+    let most = 128.0 * 0.4598 + 2.0;
+    // The band is 10 pt wide, inside an arc of 20 pt about the place 16 pt from the middle each way.
+    let mut lighter = Vec::new();
+    for degree in 0..=180 {
+        let (sin, cos) = (f64::from(degree) / 2.0).to_radians().sin_cos();
+        for out in [12.0, 13.5, 15.0, 16.5, 18.0] {
+            let red = red_at(&pic, 16.0 + out * cos, -16.0 - out * sin);
+            if red > most {
+                lighter.push((f64::from(degree) / 2.0, out, red));
+            }
+        }
+    }
+    assert!(lighter.is_empty(), "{} places lighter than {most:.0}, the first {:?}", lighter.len(), lighter.first());
+}
+
+#[test]
+fn a_wall_does_not_show_through_a_clear_front_beside_their_edge() {
+    // Half clear and turned, the front shows nothing of the green wall that ends at its left edge.
+    let sb = three_d::turned(three_d::deep(square().cell("FillForegnd", "#000000").cell("FillForegndTrans", "0.5"), 20.0), "1", -30.0, 0.0, 0.0);
+    let pic = one(sb);
+    let edge = -36.0 * 30.0_f64.to_radians().cos();
+    let p = pic.at(1.0 + pt(edge) + 1.5 / pic.ppi, 1.0);
+    assert!(p[1] == 0 && p[3].abs_diff(128) <= 2, "{p:?}");
+}
+
+#[test]
 fn a_profile_with_a_groove_draws_every_piece_of_it() {
     // Types 9 and 10 have V grooves whose pieces descend toward the face, steeply enough to have their normals turned the wrong way by `craft-effects`, which then leaves the
     // face out: the page shows through where it was. Every sample along the band is opaque.
@@ -462,6 +491,101 @@ fn a_profile_with_a_groove_draws_every_piece_of_it() {
     }
     // The riblet's first groove, from 0.5 to 0.6 of the width (6 to 7.2 pt), faces away from the key light: 0.46 of the grey.
     near(inside_left(&one(bevelled(10, 12.0)), 6.5), 58.9, 3.0, "the groove's descending piece");
+}
+
+/// The first `bars` of two bars of 30 by 72 pt, 12 pt apart, with a top bevel of type `kind`, 10 pt wide and 12 pt high, and a green depth of 12 pt, turned -40 degrees about
+/// the vertical axis midway between them.
+fn turned_bars(kind: u32, bars: usize) -> ShapeBuilder {
+    let bar = |left: f64| {
+        let moved = move |(name, v): (&'static str, f64)| (name, if name == "X" { v + pt(left) } else { v });
+        rect_rows(pt(30.0), 1.0).into_iter().map(move |(row, cells)| (row, cells.into_iter().map(moved).collect::<Vec<_>>()))
+    };
+    let shape = geometry_of(shape_at(1, 1.0, 1.0, 1.0, 1.0), [0.0, 42.0].into_iter().take(bars).flat_map(bar).collect())
+        .cell("LocPinX", "0.5")
+        .cell("LocPinY", "0.5")
+        .cell("LinePattern", "0")
+        .cell("FillForegnd", "#808080")
+        .cell("BevelTopType", &kind.to_string())
+        .cell("BevelTopWidth", &in_points(10.0))
+        .cell("BevelTopHeight", &in_points(12.0));
+    three_d::turned(three_d::deep(shape, 12.0), "1", -40.0, 0.0, 0.0)
+}
+
+#[test]
+fn a_groove_of_a_turned_bevel_hides_the_wall_behind_it() {
+    // The left wall of the right bar is seen from 4.6 pt right of the middle to 3.1 pt left of it. The grooves of the left bar's right edge stand in front of it there: from 4.6 to
+    // 0 pt left of the middle for type 9, and from 2.2 to 0.7 for the outermost one of type 10. Each side of a groove is steeper than 45 degrees.
+    for kind in [9, 10] {
+        let (alone, both) = (one(turned_bars(kind, 1)), one(turned_bars(kind, 2)));
+        let at = |pic: &Pic| pic.at(1.0 - pt(1.5), 1.0);
+        let (band, seen) = (at(&alone), at(&both));
+        assert!(band[3] > 250 && band[0] == band[1] && band[1] == band[2], "type {kind}: the groove is the shape's grey, lit: {band:?}");
+        assert_eq!(seen, band, "type {kind}: the groove before the wall behind it");
+        assert!(three_d::is_green(&both, 2.5, 0.0), "type {kind}: the wall beside the groove");
+        assert_eq!(rows(&both), [], "type {kind}");
+    }
+}
+
+/// Where the point `(x, y, z)` of a solid, in points from the pin with z toward the viewer, is seen from the middle of the page once it is turned `about.0` degrees about the vertical axis and
+/// then `about.1` about the view.
+fn seen_at([x, y, z]: [f64; 3], about: (f64, f64)) -> (f64, f64) {
+    let ((s, c), (sin, cos)) = (about.0.to_radians().sin_cos(), about.1.to_radians().sin_cos());
+    let across = x * c - z * s;
+    (across * cos - y * sin, across * sin + y * cos)
+}
+
+#[test]
+fn no_line_shows_where_the_walls_meet_a_bottom_bevel() {
+    // A red square and a red disc of 72 pt with blue walls 10 pt deep between a top bevel of 6 pt and a bottom one of 8 pt, turned so that the front is in the light and the bottom bevel is not.
+    // A pixel on the edge of a wall and the bevel holds a share of the one's blue and the rest of the other's red. A line would hold the front's colour, which lies under the solid: a red
+    // more than twice as bright.
+    let about = (65.0, -17.0);
+    let disc = vec![("Ellipse", vec![("X", 0.5), ("Y", 0.5), ("A", 1.0), ("B", 0.5), ("C", 0.5), ("D", 1.0)])];
+    for (name, outline) in [("square", rect_rows(1.0, 1.0)), ("disc", disc)] {
+        let shape = geometry_of(shape_at(1, 1.0, 1.0, 1.0, 1.0), outline)
+            .cell("LocPinX", "0.5")
+            .cell("LocPinY", "0.5")
+            .cell("LinePattern", "0")
+            .cell("FillForegnd", "#FF0000")
+            .cell("BevelTopType", "5")
+            .cell("BevelTopWidth", &in_points(6.0))
+            .cell("BevelTopHeight", &in_points(6.0))
+            .cell("BevelBottomType", "5")
+            .cell("BevelBottomWidth", &in_points(8.0))
+            .cell("BevelBottomHeight", &in_points(8.0));
+        let shape = three_d::turned(three_d::deep(shape, 10.0).cell("BevelDepthColor", "#0000FF"), "1", about.0, 0.0, about.1);
+        let pic = bare(&doc(vec![shape]), 288.0);
+        assert_eq!(rows(&pic), [], "{name}");
+        let at = |(x, y): (f64, f64)| pic.at(1.0 + pt(x), 1.0 + pt(y)).map(f64::from);
+        let front = at(seen_at([0.0, 0.0, 6.0], about))[0];
+        // The place `along` points of the edge from its middle, `out` points from the axis and `z` high; along the disc's edge, five thirds of a degree for each point.
+        let place = |along: f64, out: f64, z: f64| {
+            let (sin, cos) = (along * 5.0 / 3.0).to_radians().sin_cos();
+            seen_at(if name == "disc" { [out * cos, out * sin, z] } else { [out, along, z] }, about)
+        };
+        let mut worst = (0.0, 0.0);
+        for step in -300..=300 {
+            let along = f64::from(step) / 10.0;
+            // The bevel beside the edge is in no light. The wall is one of the disc's many, each in a light of its own; a pixel between two of them may hold a hundredth of the front's red.
+            let red = at(place(along, 34.5, -11.5));
+            assert!(red[0] > 60.0 && red[2] < 8.0 && front > 2.0 * red[0], "{name} {along}: the bevel is {red:?} and the front {front}");
+            let walls = [-2.0, 0.0, 2.0].map(|by| at(place(along + by, 36.0, -8.5)));
+            assert!(walls.iter().all(|wall| wall[2] > 80.0 && wall[0] < 8.0), "{name} {along}: the walls are {walls:?}");
+            let (dim, bright) = walls.iter().fold((255.0_f64, 0.0_f64), |(dim, bright), wall| (dim.min(wall[2]), bright.max(wall[2])));
+            // The pixel on the edge and those half a pixel to either side of it.
+            let (edge, wall) = (place(along, 36.0, -10.0), place(along, 36.0, -8.5));
+            let away = ((wall.0 - edge.0).hypot(wall.1 - edge.1) * 8.0).recip();
+            for side in [-1.0, 0.0, 1.0] {
+                let p = at((edge.0 + (wall.0 - edge.0) * away * side, edge.1 + (wall.1 - edge.1) * away * side));
+                let of_bevel = p[0] / red[0];
+                let off = (of_bevel + p[2] / bright - 1.0).max(1.0 - of_bevel - p[2] / dim);
+                if off > worst.0 {
+                    worst = (off, along);
+                }
+            }
+        }
+        assert!(worst.0 < 0.1, "{name}: a share of {:.2} of another colour {} along the edge", worst.0, worst.1);
+    }
 }
 
 #[test]
@@ -483,12 +607,31 @@ fn a_bevel_seen_in_perspective_is_drawn_with_its_light() {
     near(red_at(&pic, 33.0, 0.0), 58.9, 3.5, "the right band");
     // Turned 30 degrees about the vertical axis, with a depth: drawn, the face in the middle, and nothing said.
     let turned =
-        one(in_perspective(bevelled(1, 6.0)).cell("RotationXAngle", &30.0_f64.to_radians().to_string()).cell("BevelDepthSize", &in_points(12.0)));
+        one(in_perspective(bevelled(1, 6.0)).cell("RotationXAngle", &(-30.0_f64).to_radians().to_string()).cell("BevelDepthSize", &in_points(12.0)));
     assert_eq!(rows(&turned), []);
     assert!(alpha_at(&turned, 1.0, 1.0) > 0.99, "the face is drawn");
-    // A positive turn shows the left wall, so the face turns 30 degrees to the right, away from the upper left key: 128 by 0.35 + 0.75 (0.707 cos 30
+    // A negative turn shows the left wall, so the face turns 30 degrees to the right, away from the upper left key: 128 by 0.35 + 0.75 (0.707 cos 30
     // - 0.5 sin 30).
     near(red_at(&turned, 0.0, 0.0), 79.6, 3.0, "the face, turned away from the light");
+}
+
+#[test]
+fn a_steep_groove_seen_in_perspective_has_its_own_light() {
+    // The square straight on with a field of view of 45 degrees. The side of the groove that descends toward the face looks away from the key light, whichever its slope: 45 degrees in the
+    // riblet as wide as it is high, 63 in the divot twice as high. A side taken for a hidden one would leave the front's colour, which lies under the solid.
+    for (kind, height, x, want) in [(10, 12.0, -29.7, 58.9), (9, 24.0, -30.0, 44.8)] {
+        let sb = bevelled(kind, 12.0)
+            .cell("BevelTopHeight", &in_points(height))
+            .cell("PinX", "1")
+            .cell("PinY", "1")
+            .cell("LocPinX", "0.5")
+            .cell("LocPinY", "0.5")
+            .cell("RotationType", "2")
+            .cell("Perspective", &45.0_f64.to_radians().to_string());
+        let pic = one(sb);
+        assert_eq!(rows(&pic), [], "type {kind}");
+        near(red_at(&pic, x, 0.0), want, 3.5, &format!("type {kind}: the groove's descending side"));
+    }
 }
 
 #[test]

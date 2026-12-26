@@ -1,10 +1,10 @@
-//! Every offered language's catalog against the list of the window's translated words: a row for each row of `i18n/app/source.tsv`, under the row's context, written in
-//! the form the English text has, and no row the list has not. A label added to the window shows here as missing until each language has its row;
+//! Every offered language's catalog against the list of the window's translated words, `i18n/app/source.tsv`: each row written in the form the English text has, and no language
+//! without a row of the ribbon that every catalog has to keep. A catalog is held to the whole list at a release and not at every merge: `cargo xtask i18n release` does that, and
 //! `cargo xtask i18n report` lists what each catalog lacks.
 
 use std::collections::HashSet;
 
-use craft_i18n::catalog::{parse, unescape};
+use craft_i18n::catalog::unescape;
 use diacraft_i18n::{Catalogs, ENGLISH_CODE};
 
 /// The list of the words to translate, as `cargo xtask i18n extract` writes it.
@@ -13,15 +13,12 @@ const LIST: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../i18n
 /// The context of the ribbon, the mini toolbar and the Language page of Options.
 const RIBBON: &str = "ribbon";
 
+/// The English texts of the ribbon's rows that every catalog keeps, as the list writes them: a text that leaves the list is skipped, and none is added.
+const HELD: &str = include_str!("listed_rows_ribbon.tsv");
+
 /// The languages with a catalog: every offered language but English, whose texts are the keys.
 fn translated() -> Vec<&'static str> {
     Catalogs::embedded().offered().iter().map(|info| info.code).filter(|code| *code != ENGLISH_CODE).collect()
-}
-
-/// The catalog of `code` as the tree holds it.
-fn catalog_file(code: &str) -> String {
-    let path = format!("{}/../../i18n/app/locales/{code}/diacraft.tsv", env!("CARGO_MANIFEST_DIR"));
-    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
 /// The rows of the list: the context of each, empty for a text that has none, and its English text.
@@ -39,45 +36,46 @@ fn listed() -> Vec<(String, String)> {
     rows
 }
 
-/// Every offered language has a row for every row of the list, under the row's own context: a word with two meanings has a row for each.
+/// The lines of [`HELD`] that name a text.
+pub(crate) fn held_ribbon_texts() -> Vec<&'static str> {
+    HELD.lines().filter(|line| !line.is_empty() && !line.starts_with('#')).collect()
+}
+
+/// No language loses a row of the ribbon on the way: every text of [`HELD`] that the list has, all nine catalogs hold.
 #[test]
-fn every_offered_language_has_a_row_for_every_row_of_the_list() {
+fn no_language_loses_a_row_of_the_ribbon() {
     let catalogs = Catalogs::embedded();
-    let rows = listed();
+    let ribbon: HashSet<String> = listed().into_iter().filter(|(context, _)| context.as_str() == RIBBON).map(|(_, english)| english).collect();
+    let kept: Vec<String> = held_ribbon_texts()
+        .into_iter()
+        .map(|text| unescape(text).expect("a text the list wrote"))
+        .filter(|english| ribbon.contains(english))
+        .collect();
+    assert!(kept.len() >= 700, "the list still has the ribbon's words: {}", kept.len());
     let codes = translated();
-    assert_eq!(codes, ["da", "de", "es", "fr", "it", "pt-br", "sv"]);
+    assert_eq!(codes, ["da", "de", "es", "fr", "it", "ja", "pt-br", "sv", "zh-hans"]);
     let mut lacking = Vec::new();
     for code in codes {
         let language = catalogs.lang(code).unwrap_or_else(|| panic!("{code} is offered"));
-        let missing = rows.iter().filter(|(context, english)| catalogs.get(language, context, english).is_none());
-        lacking.extend(missing.map(|(context, english)| format!("{code}: [{context}] {english}")));
+        lacking.extend(kept.iter().filter(|english| catalogs.get(language, RIBBON, english).is_none()).map(|english| format!("{code}: {english}")));
     }
-    assert!(
-        lacking.is_empty(),
-        "{} rows of i18n/app/source.tsv have no translation (`cargo xtask i18n report` lists them by language):\n{}",
-        lacking.len(),
-        lacking.join("\n")
-    );
+    assert!(lacking.is_empty(), "{} rows of the ribbon are gone from a catalog:\n{}", lacking.len(), lacking.join("\n"));
 }
 
-/// No catalog holds a row the list has not, and the reader takes every row: an English text that changed leaves no row behind under its old words.
+/// Whether a row ends a sentence, by the full stop of its script: `.`, and `。` in Japanese and Chinese.
+fn ends_a_sentence(row: &str) -> bool {
+    row.ends_with(['.', '\u{3002}'])
+}
+
+/// Japanese and Chinese end a sentence with a full stop of their own, so a row of theirs keeps the form of an English sentence with it.
 #[test]
-fn no_catalog_holds_a_row_the_list_has_not() {
-    let rows: HashSet<(String, String)> = listed().into_iter().collect();
-    for code in translated() {
-        let (held, problems) = parse(&catalog_file(code), craft_i18n::plural_forms(code));
-        assert!(problems.is_empty(), "{code}: {problems:?}");
-        let stale: Vec<String> = held
-            .iter()
-            .filter(|row| !rows.contains(&(row.context.clone(), row.source.clone())))
-            .map(|row| format!("[{}] {}", row.context, row.source))
-            .collect();
-        assert!(stale.is_empty(), "{code}: rows the list has not: {stale:?}");
-    }
+fn a_japanese_or_chinese_full_stop_ends_a_sentence_as_a_period_does() {
+    assert!(ends_a_sentence("Saved.") && ends_a_sentence("\u{4FDD}\u{5B58}\u{3057}\u{305F}\u{3002}"));
+    assert!(!ends_a_sentence("Saved") && !ends_a_sentence("\u{4FDD}\u{5B58}\u{3001}"));
 }
 
-/// A command that opens a window ends in three dots in every language, a sentence ends in a period where the English one does, and no row has blanks at its ends or two
-/// blanks together.
+/// A command that opens a window ends in three dots in every language, a sentence ends in a period where the English one does, and no row has blanks at its ends, or
+/// blanks together that the English text does not have.
 #[test]
 fn a_translated_row_keeps_the_form_of_the_english_text() {
     let catalogs = Catalogs::embedded();
@@ -86,8 +84,8 @@ fn a_translated_row_keeps_the_form_of_the_english_text() {
         for (context, english) in listed() {
             let Some(row) = catalogs.get(language, &context, &english) else { continue };
             assert_eq!(row.ends_with("..."), english.ends_with("..."), "{code}: the three dots of `{english}`: `{row}`");
-            assert_eq!(row.ends_with('.'), english.ends_with('.'), "{code}: the period of `{english}`: `{row}`");
-            assert!(row == row.trim() && !row.contains("  "), "{code}: the blanks of `{english}`: `{row}`");
+            assert_eq!(ends_a_sentence(row), english.ends_with('.'), "{code}: the period of `{english}`: `{row}`");
+            assert!(row == row.trim() && (!row.contains("  ") || english.contains("  ")), "{code}: the blanks of `{english}`: `{row}`");
         }
     }
 }

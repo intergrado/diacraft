@@ -4,12 +4,13 @@
 
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
+use diacraft_engine::doc::Document;
 use diacraft_engine::draw::pen::Tool as PenTool;
 use egui::{Galley, Rect};
 
 use crate::app::DiacraftApp;
 use crate::edit::geom::P;
-use crate::edit::scene::{Item, Kind, Scene};
+use crate::edit::scene::{Item, Items, Kind, Members, Scene};
 
 /// Each text block drawn, with the layout of the text the box drew in it: a test may hold more than one window, and a window's box reads its
 /// own by the layout it keeps. An entry goes once its layout is gone, or when its layout is drawn again.
@@ -17,6 +18,7 @@ static DRAWN: Mutex<Vec<(Weak<Galley>, Rect)>> = Mutex::new(Vec::new());
 
 thread_local! {
     static HIT_ASKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static PHASE_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 impl DiacraftApp {
@@ -28,6 +30,16 @@ impl DiacraftApp {
     /// Whether a drag with the pointer is on (a move, a resize, a join, a rubber band, or a tile from the Shapes window).
     pub fn edit_dragging(&self) -> bool {
         self.ui.edit.dragging()
+    }
+
+    /// Whether the pointer's scene is still being read ahead, a share in each frame.
+    pub fn scene_reading(&self) -> bool {
+        self.is_reading_scene() && !self.is_modal_open()
+    }
+
+    /// How many members of groups the pointer's scene holds.
+    pub fn scene_members_held(&self) -> usize {
+        self.ui.edit.scene().map_or(0, |scene| scene.members.len())
     }
 
     /// The drawing tool used last, which the Drawing Tools button shows (`None` before one has been).
@@ -44,15 +56,67 @@ impl Item {
 }
 
 impl Scene {
-    /// The front-most shape that is not a connector at `p`: what a connector can be glued to (a layer whose Glue box is clear lets none glue to its shapes). Geometry first, then text
-    /// blocks, as [`Scene::hit`].
+    /// The scene the window makes of the page after `before`, with nothing read ahead.
+    pub fn begun(before: Option<&Scene>, doc: &Document, page: u32, revision: u64) -> Option<Scene> {
+        Scene::begin(before, doc, page, revision)
+    }
+
+    /// Reads ahead for `time`, `p` under the pointer. → whether nothing is left.
+    pub fn read_for(&mut self, p: P, time: std::time::Duration) -> bool {
+        let started = std::time::Instant::now();
+        self.read_ahead(p, &mut |_| started.elapsed() < time)
+    }
+
+    /// The front-most shape that is not a connector at `p`: what a connector can be glued to (a layer whose Glue box is clear lets none glue to its shapes). Its outline first, filled
+    /// or not, then its text blocks.
     pub fn hit_target(&self, p: P, tol: f64) -> Option<&Item> {
-        self.hit_where(p, tol, |item| item.kind != Kind::Connector && !self.standing(item.id).no_glue)
+        self.covering_where(p, tol, |item| item.kind != Kind::Connector && !self.standing(item.id).no_glue)
     }
 
     /// The `ID`s of the shapes wholly inside the box `lo` to `hi`, in the page's order.
     pub fn inside(&self, lo: P, hi: P) -> Vec<u32> {
         self.items.iter().filter(|item| self.selectable(item.id) && item.inside(lo, hi)).map(|item| item.id).collect()
+    }
+}
+
+impl std::ops::Index<usize> for Items {
+    type Output = Item;
+
+    /// The shape at place `at` among those read.
+    #[expect(clippy::expect_used, reason = "a test that asks for a shape that was not read fails there")]
+    fn index(&self, at: usize) -> &Item {
+        self.iter().nth(at).expect("as many shapes were read")
+    }
+}
+
+impl std::ops::Index<usize> for Members {
+    type Output = Item;
+
+    /// The member at place `at` among those read.
+    #[expect(clippy::expect_used, reason = "a test that asks for a shape that was not read fails there")]
+    fn index(&self, at: usize) -> &Item {
+        self.iter().nth(at).expect("as many members were read")
+    }
+}
+
+impl PartialEq for Items {
+    fn eq(&self, other: &Items) -> bool {
+        self.iter().eq(other.iter())
+    }
+}
+
+impl PartialEq for Members {
+    fn eq(&self, other: &Members) -> bool {
+        self.iter().eq(other.iter())
+    }
+}
+
+impl<'a> IntoIterator for &'a Members {
+    type Item = &'a Item;
+    type IntoIter = Box<dyn DoubleEndedIterator<Item = &'a Item> + 'a>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        Box::new(self.iter())
     }
 }
 
@@ -74,6 +138,21 @@ pub(crate) fn text_block_of(galley: &Arc<Galley>) -> Option<Rect> {
     let this = Arc::downgrade(galley);
     let drawn = DRAWN.lock().unwrap_or_else(PoisonError::into_inner);
     drawn.iter().find(|(laid_out, _)| Weak::ptr_eq(laid_out, &this)).map(|(_, block)| *block)
+}
+
+/// Counts a reading of the lines between a flowchart's phases.
+pub(crate) fn phases_described() {
+    PHASE_READS.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// How many times the lines between a flowchart's phases were read, on this thread.
+pub fn phase_reads() -> usize {
+    PHASE_READS.with(std::cell::Cell::get)
+}
+
+/// Starts [`phase_reads`] again.
+pub fn reset_phase_reads() {
+    PHASE_READS.with(|c| c.set(0));
 }
 
 /// Counts a shape `Item::hit` was asked about.

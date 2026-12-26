@@ -10,12 +10,15 @@ use diacraft_engine::draw::{connection_points, shape_frame, text_view};
 use diacraft_engine::stencil::{MasterSpec, builtin_stencil};
 use diacraft_engine::{EngineError, Session};
 use diacraft_render::{Rendered, View};
+use diacraft_testkit_base::parts::Part;
 use serde_json::{Value, json};
 
 use crate::io::formats::odgfile::odg_file::{assert_reopens_with_text, assert_saves_again_as_no_edit, four, save, shown_at, text_at};
 use crate::io::formats::odgfile::odg_masters::assert_link_holds;
 use crate::run;
+use crate::support::facing::{glue_points, glue_points_unchecked};
 use crate::support::odg_build::{Dir, open_drawing};
+use crate::support::typing;
 
 /// The most the pixels of two drawings may differ by, in one channel: a path read back at the precision the file holds is the same path.
 pub(crate) const PIXEL_SLACK: i32 = 2;
@@ -24,6 +27,9 @@ pub(crate) const PIXEL_SLACK: i32 = 2;
 
 /// What a master's save said for other programs: the masters whose outline an `.odg` writes as a rectangle (the families' reports list them).
 pub(crate) const RECTANGLE_NOTE: &str = "outline that is written as a rectangle";
+
+/// The pixels to the inch of the picture in which the ink of a master is measured.
+const INK_PPI: f64 = 100.0;
 
 // ---- helpers, moved from `odg_stencils.rs` --------------------------------------------------------------------------------------------
 
@@ -89,7 +95,7 @@ fn shape_masters(id: &str) -> impl Iterator<Item = &'static MasterSpec> {
     masters_of(id).iter().filter(|m| !m.makes_structure())
 }
 
-/// A new drawing with the master dropped at (`x`, `y`) on page 1 and its name typed: the session and the shape's `ID`.
+/// A new drawing with the master dropped at (`x`, `y`) on page 1 and its name typed, where the master's text is not locked: the session and the shape's `ID`.
 fn dropped(stencil: &str, master: &MasterSpec, (x, y): (f64, f64), label: bool) -> (Session, u32) {
     let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
@@ -103,7 +109,7 @@ fn drop_into(s: &mut Session, stencil: &str, master: &MasterSpec, (x, y): (f64, 
     let id = u32::try_from(dropped["id"].as_u64().unwrap()).unwrap();
     if label {
         let target = label_holder(s.document().unwrap(), page, id);
-        run(s, "shape.set_text", json!({ "page": page, "id": target, "text": master.name }));
+        typing::type_unless_locked(s, page, target, master.name);
     }
     id
 }
@@ -133,6 +139,22 @@ fn first_page(s: &Session) -> u32 {
 
 // ---- 1. drop, edit, undo --------------------------------------------------------------------------------------------------------------
 
+/// Turns and flips the dropped shape. A master whose source locks turning (`LockRotate`, the classifiers, lists and nodes) refuses a turn and a flip,
+/// in words, with nothing changed and no undo step.
+fn turn_and_flip(s: &mut Session, page: u32, id: u32, key: &str) {
+    if cell(s.document().unwrap(), page, id, "LockRotate").is_some_and(|v| v != 0.0) {
+        let before = s.document().unwrap().clone();
+        let steps = s.history().unwrap().undo_len();
+        assert!(s.execute("shape.rotate", &json!({ "ids": [id], "angle": 30 })).is_err(), "{key}: a locked turn is refused");
+        assert!(s.execute("shape.flip", &json!({ "ids": [id], "axis": "horizontal" })).is_err(), "{key}: a locked flip is refused");
+        assert_eq!(s.document().unwrap(), &before, "{key}: a refused turn and flip change nothing");
+        assert_eq!(s.history().unwrap().undo_len(), steps, "{key}: a refused turn and flip make no undo step");
+    } else {
+        run(s, "shape.rotate", json!({ "ids": [id], "angle": 30 }));
+        run(s, "shape.flip", json!({ "ids": [id], "axis": "horizontal" }));
+    }
+}
+
 /// Each master is dropped, labelled, resized to twice its width and half its height (a shape that keeps its height: the width only), turned, copied, undone and redone. The geometry stays
 /// finite, the label stays, and the history is as expected.
 #[track_caller]
@@ -142,7 +164,8 @@ pub(crate) fn drop_edit_undo(stencil: &str) {
         let (mut s, id) = dropped(stencil, master, (5.0, 5.0), true);
         let page = first_page(&s);
         let held = label_holder(s.document().unwrap(), page, id);
-        assert_eq!(text_view(s.document().unwrap(), page, held).unwrap().chars, master.name, "{key}: the label");
+        // The master's name where it can be typed; where the master locks its text, what it dropped with.
+        let said = text_view(s.document().unwrap(), page, held).unwrap().chars;
         // A line in a box of no height or no width (a separator: a primary key separator, or UML Activity's) is not resized by half its height.
         let flat = !master.is_connector() && (master.width == 0.0 || master.height == 0.0);
         if !master.is_connector() && !flat {
@@ -188,29 +211,23 @@ pub(crate) fn drop_edit_undo(stencil: &str) {
                     (after.width - w).abs() < 1e-6 && (after.height - frame.height).abs() < 1e-6 && (top(&after) - top(&frame)).abs() < 1e-6,
                     "{key}: takes the width {w} and keeps its height and top edge: {after:?}"
                 );
+            } else if master.id == "bpmn.text-annotation" {
+                // A Text Annotation is never lower than it drops, for its height stops at 0.3125 inch.
+                assert!(
+                    (after.width - w).abs() < 1e-6 && (after.height - 0.3125).abs() < 1e-6,
+                    "{key}: takes the width {w} and stops at its least height: {after:?}"
+                );
             } else {
                 assert!((after.width - w).abs() < 1e-6 && (after.height - h).abs() < 1e-6, "{key}: sized to {w} by {h}: {after:?}");
             }
-            // A master whose source locks turning (`LockRotate`, the classifiers, lists and nodes) refuses a turn and a flip,
-            // in words, with nothing changed and no undo step.
-            if cell(s.document().unwrap(), page, id, "LockRotate").is_some_and(|v| v != 0.0) {
-                let before = s.document().unwrap().clone();
-                let steps = s.history().unwrap().undo_len();
-                assert!(s.execute("shape.rotate", &json!({ "ids": [id], "angle": 30 })).is_err(), "{key}: a locked turn is refused");
-                assert!(s.execute("shape.flip", &json!({ "ids": [id], "axis": "horizontal" })).is_err(), "{key}: a locked flip is refused");
-                assert_eq!(s.document().unwrap(), &before, "{key}: a refused turn and flip change nothing");
-                assert_eq!(s.history().unwrap().undo_len(), steps, "{key}: a refused turn and flip make no undo step");
-            } else {
-                run(&mut s, "shape.rotate", json!({ "ids": [id], "angle": 30 }));
-                run(&mut s, "shape.flip", json!({ "ids": [id], "axis": "horizontal" }));
-            }
+            turn_and_flip(&mut s, page, id, &key);
         }
-        assert_eq!(text_view(s.document().unwrap(), page, held).unwrap().chars, master.name, "{key}: the label stays");
+        assert_eq!(text_view(s.document().unwrap(), page, held).unwrap().chars, said, "{key}: the label stays");
         let before = s.document().unwrap().clone();
         let copy = run(&mut s, "shape.duplicate", json!({ "ids": [id] }));
         let copied = u32::try_from(copy["ids"][0].as_u64().unwrap()).unwrap();
         let held_by_copy = label_holder(s.document().unwrap(), page, copied);
-        assert_eq!(text_view(s.document().unwrap(), page, held_by_copy).unwrap().chars, master.name, "{key}: the copy has the label");
+        assert_eq!(text_view(s.document().unwrap(), page, held_by_copy).unwrap().chars, said, "{key}: the copy has the label");
         let doc = s.document().unwrap();
         let (a, b) = (doc.find_shape(Owner::Page(page), id).unwrap(), doc.find_shape(Owner::Page(page), copied).unwrap());
         assert_eq!(doc.shape(&a).unwrap().master, doc.shape(&b).unwrap().master, "{key}: the copy is of the same master");
@@ -302,25 +319,12 @@ pub(crate) fn render_inside_its_box_with_label(stencil: &str, label: impl Fn(&Ma
 /// [`render_inside_its_box_with_label`], but for the masters `beyond`, whose source draws a part outside the box it drops with (a UML lifeline's stem hangs below its head).
 #[track_caller]
 pub(crate) fn render_inside_its_box_but(stencil: &str, label: impl Fn(&MasterSpec) -> Option<&'static str>, beyond: &[&str]) {
-    const PPI: f64 = 100.0;
     for master in shape_masters(stencil) {
         let key = format!("{stencil}/{}", master.id);
-        let its_box_only = !beyond.contains(&master.id);
-        let (mut s, id) = dropped(stencil, master, (5.5, 4.25), false);
-        if let Some(text) = label(master) {
-            let page = first_page(&s);
-            let target = label_holder(s.document().unwrap(), page, id);
-            run(&mut s, "shape.set_text", json!({"page":page,"id":target,"text":text}));
-        }
-        let (doc, page) = (s.document().unwrap(), first_page(&s));
-        let drawn = render(doc, page, PPI);
-        let said = left_out(&drawn);
-        assert!(said.is_empty(), "{key}: {said:?}");
-        let height = doc.page(page).unwrap().sheet.cell("PageHeight").and_then(|c| c.value.as_ref()).and_then(|v| v.number()).unwrap();
-        let ink = ink_extent(&drawn, PPI, height).unwrap_or_else(|| panic!("{key}: the page is blank"));
-        if its_box_only {
+        let (s, id, ink) = ink_of(stencil, master, label(master));
+        if !beyond.contains(&master.id) {
             // A line's own weight and the antialiasing reach a little beyond its geometry: a tenth of an inch and a pixel.
-            let allowed = allowed_box(doc, page, id, 0.1 + 1.0 / PPI);
+            let allowed = allowed_box(s.document().unwrap(), first_page(&s), id, 0.1 + 1.0 / INK_PPI);
             assert!(
                 ink.0 >= allowed.0 - 1e-9 && ink.1 >= allowed.1 - 1e-9 && ink.2 <= allowed.2 + 1e-9 && ink.3 <= allowed.3 + 1e-9,
                 "{key}: ink {ink:?} is outside its box {allowed:?}"
@@ -329,12 +333,44 @@ pub(crate) fn render_inside_its_box_but(stencil: &str, label: impl Fn(&MasterSpe
     }
 }
 
+/// The master dropped alone on a page, with `label` typed on it where its text is not locked, and drawn with nothing skipped → the session, the shape's `ID` and the extent of its ink
+/// ([`ink_extent`]).
+#[track_caller]
+pub(crate) fn ink_of(stencil: &str, master: &MasterSpec, label: Option<&str>) -> (Session, u32, (f64, f64, f64, f64)) {
+    let key = format!("{stencil}/{}", master.id);
+    let (mut s, id) = dropped(stencil, master, (5.5, 4.25), false);
+    let page = first_page(&s);
+    if let Some(text) = label {
+        let target = label_holder(s.document().unwrap(), page, id);
+        typing::type_unless_locked(&mut s, page, target, text);
+    }
+    let doc = s.document().unwrap();
+    let drawn = render(doc, page, INK_PPI);
+    let said = left_out(&drawn);
+    assert!(said.is_empty(), "{key}: {said:?}");
+    let height = doc.page(page).unwrap().sheet.cell("PageHeight").and_then(|c| c.value.as_ref()).and_then(|v| v.number()).unwrap();
+    let ink = ink_extent(&drawn, INK_PPI, height).unwrap_or_else(|| panic!("{key}: the page is blank"));
+    (s, id, ink)
+}
+
 /// Each master is saved and read back as `.vsdx`, `.odg` and `.diacraft`: each draws the same within [`PIXEL_SLACK`], has the same connection points (as many, the same places, the same ways
 /// out), keeps its master link, and saves again as no edit. → the masters an `.odg` save writes as a rectangle for other programs (not a failure: the report names them).
 #[track_caller]
 pub(crate) fn round_trips(stencil: &str) -> Vec<String> {
+    round_trips_of(stencil, shape_masters(stencil))
+}
+
+/// [`round_trips`] for the masters of the stencil that are `part`'s.
+#[track_caller]
+pub(crate) fn round_trips_in_part(stencil: &str, part: Part) -> Vec<String> {
+    round_trips_of(stencil, part.of(shape_masters(stencil)))
+}
+
+/// What [`round_trips`] does, for each of `masters`, which are of `stencil`.
+#[track_caller]
+fn round_trips_of(stencil: &str, masters: impl Iterator<Item = &'static MasterSpec>) -> Vec<String> {
     let mut approximated = Vec::new();
-    for master in shape_masters(stencil) {
+    for master in masters {
         let key = format!("{stencil}/{}", master.id);
         for ext in ["vsdx", "diacraft"] {
             let dir = Dir::new();
@@ -404,7 +440,8 @@ fn save_in_place(s: &mut Session) -> Value {
 
 // ---- 4. glue --------------------------------------------------------------------------------------------------------------------------
 
-/// A connector master of the stencil is glued from a node of it to another. The second is moved: the end follows and the line ends stay. The drawing is saved and reopened, and the move is made again.
+/// A connector master of the stencil is glued from a point of a node of it to a point of another. The second is moved: the end follows and the line ends stay. The drawing is saved and
+/// reopened, and the move is made again.
 #[track_caller]
 pub(crate) fn glue(stencil: &str) {
     let nodes: Vec<&MasterSpec> = masters_of(stencil).iter().filter(|m| !m.is_connector() && m.point_count() > 0).take(2).collect();
@@ -423,8 +460,9 @@ pub(crate) fn glue(stencil: &str) {
         let a = drop_into(&mut s, node_stencil(from), from, (3.0, 5.0), false);
         let b = drop_into(&mut s, node_stencil(to), to, (8.0, 5.0), false);
         let link = drop_into(&mut s, stencil, connector, (5.5, 8.0), false);
-        run(&mut s, "connector.reconnect", json!({ "page": page, "id": link, "end": "begin", "target": { "id": a } }));
-        run(&mut s, "connector.reconnect", json!({ "page": page, "id": link, "end": "end", "target": { "id": b } }));
+        // A message flow joins two pools or shapes in them, and never these two nodes. A program that says so joins them all the same: what is looked at is the master.
+        let join = if connector.id == "bpmn.message-flow" { glue_points_unchecked } else { glue_points };
+        join(&mut s, page, link, (a, b));
         assert_eq!(s.document().unwrap().page(page).unwrap().connects.len(), 2, "{key}: glued at both ends");
         let ends = |s: &Session| {
             let doc = s.document().unwrap();

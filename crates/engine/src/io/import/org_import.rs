@@ -1,7 +1,12 @@
 //! Employee-file selection and relationship validation shared by File > New and Org Chart > Import.
+mod columns;
 mod preview;
+mod watch;
 
+pub use columns::recognized;
 pub use preview::Preview;
+
+pub(crate) use columns::{HEADINGS, number_of};
 
 use crate::cmd::ReadHalf;
 use crate::draw::{
@@ -10,21 +15,28 @@ use crate::draw::{
     shapedata::{self, FieldSpec, Kind},
 };
 use crate::error::{bad, failed};
+use crate::stencil::{
+    MasterSpec,
+    hooks::{Kind as PositionKind, Look},
+};
 use crate::{Result, Session};
-use diacraft_data::{Cell, Format, MAX_INPUT_BYTES, Source, Table};
+use diacraft_data::{Cell, Encoding, Format, MAX_INPUT_BYTES, Source, Table, unguarded_in};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
+use watch::Watch;
 
 const ID: &str = "orgchart.import";
 /// Each report creates a position and up to one routed connector. Bound the layout and data work.
-const MAX_EMPLOYEES: usize = 512;
-const MAX_PROPERTIES: usize = 32;
-const MAX_PAGES: usize = 64;
+pub const MAX_EMPLOYEES: usize = 512;
+pub(crate) const MAX_PROPERTIES: usize = 32;
+pub(crate) const MAX_PAGES: usize = 64;
 /// The most characters of the name or the title written into a member of a position whose words are its members' (Compact's).
 const MAX_MEMBER_WORDS: usize = 512;
+/// The masters of the cards of a chart: the head, a manager with reports and a position with none.
+const CARD_MASTERS: [&str; 3] = ["orgchart.executive", "orgchart.manager", "orgchart.position"];
 
 pub struct EmployeeSource {
     pub source: Source,
@@ -41,6 +53,9 @@ pub struct Mapping {
     pub title: Option<usize>,
     #[serde(default)]
     pub properties: Vec<usize>,
+    /// The column of the kind of card, `Master_Shape`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub master_shape: Option<usize>,
 }
 
 #[derive(Deserialize, Default, PartialEq)]
@@ -62,7 +77,7 @@ struct Input<'a> {
     choice: usize,
     headers: Option<bool>,
     fingerprint: Option<&'a str>,
-    mapping: Mapping,
+    mapping: Option<Mapping>,
     #[serde(default)]
     disconnected: Disconnected,
     page: Option<u32>,
@@ -98,12 +113,31 @@ pub(crate) struct ChartRead {
 impl EmployeeSource {
     /// Mapping requires distinct employee and supervisor columns, including when a text
     /// file was read as one compound column.
+    /// A text file's cells and headings lose the quote an export put before a text a spreadsheet would run; a workbook's are read as they are.
     pub fn table(&self, choice: usize, headers: bool) -> Result<Table> {
-        let table = self.source.table(choice, headers).map_err(|e| bad(ID, e.to_string()))?;
+        let mut table = self.source.table(choice, headers).map_err(|e| bad(ID, e.to_string()))?;
+        if let Some(encoding) = self.source.encoding() {
+            unquote(&mut table, encoding);
+        }
         if table.headers.len() < 2 {
             return Err(bad(ID, "an employee table needs at least two columns for the employee and supervisor"));
         }
         Ok(table)
+    }
+}
+
+/// Takes the guard's quote off each heading and each text cell of `table`.
+fn unquote(table: &mut Table, encoding: Encoding) {
+    for heading in &mut table.headers {
+        let plain = unguarded_in(heading, encoding).into_owned();
+        *heading = plain;
+    }
+    for cell in table.rows.iter_mut().flatten() {
+        let Cell::Text(text) = cell else { continue };
+        let plain = unguarded_in(text, encoding);
+        if plain.len() < text.len() {
+            *text = plain.into();
+        }
     }
 }
 
@@ -154,7 +188,7 @@ fn forest(table: &Table, map: &Mapping) -> Result<Forest> {
     if map.properties.len() > MAX_PROPERTIES || map.properties.iter().collect::<HashSet<_>>().len() != map.properties.len() {
         return Err(bad(ID, format!("choose at most {MAX_PROPERTIES} distinct Shape Data columns")));
     }
-    for column in [map.identifier, map.reports_to, map.name].iter().chain(map.title.iter()).chain(&map.properties) {
+    for column in [map.identifier, map.reports_to, map.name].iter().chain(map.title.iter()).chain(&map.master_shape).chain(&map.properties) {
         if *column >= table.headers.len() {
             return Err(bad(ID, "a mapped column is outside the selected table"));
         }
@@ -221,9 +255,23 @@ fn cell_field(cell: &Cell) -> Result<FieldSpec> {
     Ok(FieldSpec { kind: Some(kind), value: Some(cell.display().into_owned()), ..Default::default() })
 }
 
-fn write_fields(doc: &mut diacraft_doc::Document, page: u32, id: u32, table: &Table, map: &Mapping, i: usize) -> Result<()> {
+/// Makes each field of `fields` that names a row the card at `at` lacks a new row of that name: a Compact card comes with no Shape Data.
+fn add_missing_rows(doc: &diacraft_doc::Document, at: &diacraft_doc::ShapeRef, fields: &mut [FieldSpec]) -> Result<()> {
+    let held = shapedata::read_at(doc, at).map_err(|e| e.into_engine(ID))?.fields;
+    for field in fields {
+        if field.row.as_ref().is_some_and(|row| !held.iter().any(|one| one.row == *row)) {
+            field.name = field.row.take();
+        }
+    }
+    Ok(())
+}
+
+/// Writes the row `i` of `table` to the card `id`: its Shape Data, its identifier and the words it shows. → how many of its values were longer than a value holds and were cut.
+fn write_fields(doc: &mut diacraft_doc::Document, page: u32, id: u32, table: &Table, map: &Mapping, i: usize) -> Result<usize> {
     let row = table.rows.get(i).ok_or_else(|| failed(ID, "missing employee row"))?;
     let mut fields = Vec::new();
+    // The place in `fields` of the field the identifier's column is written to, when it is one of them.
+    let mut identifier_at = None;
     let shared_display = map.title == Some(map.name);
     let heading = |n: usize| -> Result<String> {
         let name = table.headers.get(n).ok_or_else(|| bad(ID, "missing field heading"))?;
@@ -241,6 +289,9 @@ fn write_fields(doc: &mut diacraft_doc::Document, page: u32, id: u32, table: &Ta
         let selected = index.filter(|n| map.properties.contains(n));
         field.invisible = Some(selected.is_none());
         field.label = selected.map(heading).transpose()?;
+        if index == Some(map.identifier) {
+            identifier_at.get_or_insert(fields.len());
+        }
         fields.push(field);
     }
     for &n in &map.properties {
@@ -249,15 +300,24 @@ fn write_fields(doc: &mut diacraft_doc::Document, page: u32, id: u32, table: &Ta
         }
         let mut field = cell_field(column(row, n)?)?;
         field.label = Some(heading(n)?);
+        if n == map.identifier {
+            identifier_at.get_or_insert(fields.len());
+        }
         fields.push(field);
     }
     let at = org_group::position_of(doc, page, id).map_err(|e| e.into_engine(ID))?.at;
+    add_missing_rows(doc, &at, &mut fields)?;
     // The fields and words are written and not worked out: the import settles each page once, when every card and link is on it.
-    shapedata::apply_at(doc, &at, &fields, true, false).map_err(|e| e.into_engine(ID))?;
+    let applied = shapedata::apply_at(doc, &at, &fields, true, false).map_err(|e| e.into_engine(ID))?;
+    // The identifier reads the Shape Data row that holds its column, when one does, else it holds the text.
+    let identifier = column(row, map.identifier)?.display();
+    let from = identifier_at.and_then(|i: usize| applied.rows.get(i)).map_or(org::Identifier::Text(&identifier), |name| org::Identifier::Field(name));
+    org::write_identifier(doc, &at, &from).map_err(|e| e.into_engine(ID))?;
     if shared_display {
         shared_title(doc, page, id)?;
     }
-    write_member_words(doc, page, id, row, map)
+    write_member_words(doc, page, id, row, map)?;
+    Ok(applied.cut_values)
 }
 
 /// The shared display (one column for the name and the title): the title's field, found by its formula in the title's home (the group, a member at any depth, or
@@ -296,8 +356,14 @@ fn write_member_words(doc: &mut diacraft_doc::Document, page: u32, id: u32, row:
     Ok(())
 }
 
+/// The cards and lines made on each page of `made` take its theme, or keep their own look.
+fn theme_made(doc: &mut diacraft_doc::Document, made: &[(u32, u32)], follow: bool) -> Result<()> {
+    made.iter().try_for_each(|&(page, floor)| crate::theme::new_shapes_above(doc, page, floor, follow).map_err(|e| e.into_engine(ID)))
+}
+
 /// Imports the chart of the employee file `params` names. The file is read here, or was read beside the session before the command ran ([`FileWork`](crate::FileWork)).
 pub(crate) fn import(s: &mut Session, params: &Value) -> Result<Value> {
+    Watch::new(s).reading();
     let read = match s.data_files_mut().take_held(ID, params) {
         Some(ReadHalf::Chart(read)) => read?,
         _ => read_chart(params)?,
@@ -328,7 +394,13 @@ pub(crate) fn read_chart(params: &Value) -> Result<Option<ChartRead>> {
         return Err(bad(ID, "the employee file changed; select it again and check the mapped fields"));
     }
     let table = source.table(input.choice, input.headers.unwrap_or(true))?;
-    let forest = forest(&table, &input.mapping)?;
+    let mapping = match input.mapping {
+        Some(mapping) => mapping,
+        None => recognized(&table.headers).ok_or_else(|| {
+            bad(ID, "give `mapping`: a file is read without one only when it has the headings `Unique_ID`, `Reports_To` and `Name`")
+        })?,
+    };
+    let forest = forest(&table, &mapping)?;
     let incomplete = forest.missing != 0 || forest.unreachable != 0;
     if incomplete {
         match input.disconnected {
@@ -348,7 +420,35 @@ pub(crate) fn read_chart(params: &Value) -> Result<Option<ChartRead>> {
     if forest.branches.is_empty() {
         return Err(bad(ID, "no executive or branch can be placed"));
     }
-    Ok(Some(ChartRead { mapping: input.mapping, table, forest, page: input.page }))
+    Ok(Some(ChartRead { mapping, table, forest, page: input.page }))
+}
+
+/// The family of the chart an import that starts on the page `base` adds to, as a drop finds it; `None` for a page past what the chart reads.
+fn chart_look(doc: &diacraft_doc::Document, base: u32) -> Option<crate::stencil::hooks::Look> {
+    org::positions(doc, base).ok().map(|positions| org_family::chart_family(doc, base, &positions))
+}
+
+/// The master a card of `role` is made of in a chart of the family `look`.
+fn card_master(role: &str, look: Option<crate::stencil::hooks::Look>) -> Option<&'static crate::stencil::MasterSpec> {
+    let master = crate::stencil::find_master(role)?;
+    Some(look.and_then(|look| org_family::in_family(master, look)).unwrap_or(master))
+}
+
+/// The stencils whose files `orgchart.import` onto the page `page` (the first foreground page when `None`) needs: those of the cards of the page's chart family. In the browser the window waits
+/// for them before it runs the import; the desktop, the command line and MCP read the files inside the command. Empty for a drawing with no page to import into.
+pub fn needs(doc: &diacraft_doc::Document, page: Option<u32>) -> Vec<&'static str> {
+    let Some(base) = page.or_else(|| doc.first_foreground_page().map(|p| p.id)) else { return Vec::new() };
+    let look = chart_look(doc, base);
+    let mut found: Vec<&'static str> = Vec::new();
+    // A file may name any of the positions in `Master_Shape`.
+    for master in PositionKind::POSITIONS.iter().filter_map(|&kind| card_master(&master_id(kind), look)) {
+        for stencil in crate::stencil::store::files_of_master(master.id) {
+            if !found.contains(&stencil) {
+                found.push(stencil);
+            }
+        }
+    }
+    found
 }
 
 fn place_chart(s: &mut Session, base: u32, reuse: bool, mapping: &Mapping, table: &Table, forest: &Forest) -> Result<Value> {
@@ -361,17 +461,26 @@ fn place_chart(s: &mut Session, base: u32, reuse: bool, mapping: &Mapping, table
             floors.insert(id, s.id_floor(id));
         }
     }
-    let progress = s.wizard_progress.clone();
+    let watch = Watch::new(s);
+    let follow = s.apply_theme_to_new_shapes();
+    // The employees who have a place in the chart.
+    let total = table.rows.len() - forest.unreachable;
     let (answer, marks) = s.edit("Import Organization Chart", |doc| {
+        // Each page that takes cards, with the highest `ID` it had before they were made.
+        let mut made = Vec::new();
         let previous_pages = (!reuse || forest.branches.len() > 1).then(|| doc.clone());
         let mut pages = Vec::new();
         let mut marks = Vec::new();
         let mut rows = Vec::new();
-        let mut links = 0;
+        let (mut links, mut cut) = (0, 0_usize);
         // The positions are of the chart family of the page the import starts on, the rule of a drop (its pages are one chart); a page past what the chart reads
         // keeps the masters asked for.
-        let family = org::positions(doc, base).ok().map(|positions| org_family::chart_family(doc, base, &positions));
+        let family = chart_look(doc, base);
         for (b, branch) in forest.branches.iter().enumerate() {
+            // A Stop asked for begins no further page.
+            if watch.stops_after(rows.len()) {
+                break;
+            }
             let page = if b == 0 && reuse {
                 base
             } else {
@@ -380,40 +489,42 @@ fn place_chart(s: &mut Session, base: u32, reuse: bool, mapping: &Mapping, table
                 id
             };
             pages.push(page);
+            made.push((page, crate::theme::shapes_floor(doc, page)));
             // Nothing is worked out until every card and link is on the page: the page is settled once for them all.
             let start = doc.clone();
             let mut floor = floors.get(&page).copied().unwrap_or(0);
             let mut shape_ids = HashMap::new();
             for &i in branch {
-                if progress.as_ref().is_some_and(|progress| progress.cancelled()) {
-                    return Err(failed(ID, "employee import cancelled"));
+                watch.still_wanted()?;
+                if watch.stops_after(rows.len()) {
+                    break;
                 }
+                watch.placing(rows.len(), total, shape_ids.is_empty());
                 let parent = forest.managers.get(i).copied().flatten();
-                let role = if parent.is_none() {
-                    "orgchart.executive"
-                } else if forest.children.get(i).is_some_and(|v| !v.is_empty()) {
-                    "orgchart.manager"
-                } else {
-                    "orgchart.position"
-                };
-                let master = crate::stencil::find_master(role).ok_or_else(|| failed(ID, "organization position master is unavailable"))?;
-                let master = family.and_then(|look| org_family::in_family(master, look)).unwrap_or(master);
+                let master = position_master(forest, i, family, kind_of_row(table, mapping, i))?;
                 let k = draw::units_per_inch(doc, page);
                 // Each card has a place of its own, further along than the one before it: the layout reads the order of a manager's reports from their places.
                 let n = f64::from(u32::try_from(shape_ids.len()).unwrap_or(u32::MAX));
                 let place = (4.0 * k + n, 5.0 * k - n);
                 let pos = draw::drop_shape_following(doc, page, master, place, floor, draw::Follow::Unsettled).map_err(|e| e.into_engine(ID))?;
                 floor = pos.id;
-                write_fields(doc, page, pos.id, table, mapping, i)?;
+                cut = cut.saturating_add(write_fields(doc, page, pos.id, table, mapping, i)?);
                 if let Some(p) = parent {
                     // A link of a new position replaces none and closes no loop, so the chart is not read for it (`org::link` reads it).
                     let manager = shape_ids.get(&p).copied().ok_or_else(|| failed(ID, "missing manager position"))?;
-                    let [from, to] = [manager, pos.id].map(|id| draw::End::Shape { id, point: None });
+                    let (from, to) = draw::facing_ends(doc, page, manager, pos.id).map_err(|e| e.into_engine(ID))?;
                     floor = draw::attach_connector_above(doc, page, &from, &to, floor).map_err(|e| e.into_engine(ID))?.id;
                     links += 1;
                 }
                 shape_ids.insert(i, pos.id);
                 rows.push(json!({"row":i,"page":page,"id":pos.id}));
+                crate::fault::position_placed();
+            }
+            watch.laying_out(b + 1, forest.branches.len())?;
+            // A card that is to keep its own look says so before it is worked out: a face worked out from the theme would stay on it, for with no theme nothing answers in its place. One that
+            // follows the theme is linked at the end, with the cards of every page.
+            if !follow {
+                theme_made(doc, made.get(b..).unwrap_or_default(), follow)?;
             }
             draw::settle(doc, &start, page, &[], &[]).map_err(|e| e.into_engine(ID))?;
             org::lay_out(doc, page, &org::ChartRequest { layout: Some(org::ChartLayout::TopToBottom), spacing: None })
@@ -424,13 +535,56 @@ fn place_chart(s: &mut Session, base: u32, reuse: bool, mapping: &Mapping, table
             draw::settle_pages(doc, &before).map_err(|e| e.into_engine(ID))?;
             draw::fields::refresh_all_after_edit(doc, &draw::fields::Env::none());
         }
-        Ok((json!({"positions":rows.len(),"links":links,"pages":pages,"rows":rows,"omitted":forest.unreachable}), marks))
+        theme_made(doc, &made, follow)?;
+        Ok((answer_of(&rows, links, &pages, forest.unreachable, total, cut), marks))
     })?;
     for (page, id) in marks {
         s.note_id(page, id);
     }
     s.stencils_mut().open_builtin("orgchart").ok_or_else(|| failed(ID, "organization chart stencil is unavailable"))?;
     Ok(answer)
+}
+
+/// The answer of the import: the positions and links made, the employees with no place in the chart and, when Stop ended it early, those it left out of `total`. A note says how many
+/// values were `cut`.
+fn answer_of(rows: &[Value], links: usize, pages: &[u32], omitted: usize, total: usize, cut: usize) -> Value {
+    let mut answer = json!({"positions":rows.len(),"links":links,"pages":pages,"rows":rows,"omitted":omitted});
+    let left_out = total.saturating_sub(rows.len());
+    if left_out > 0 {
+        answer["stopped"] = json!(true);
+        answer["left_out"] = json!(left_out);
+    }
+    if cut > 0 {
+        answer["notes"] = json!([shapedata::values_cut_note(cut)]);
+    }
+    answer
+}
+
+/// The kind that row `i`'s `Master_Shape` names, when the file has the column and the number is known.
+fn kind_of_row(table: &Table, map: &Mapping, i: usize) -> Option<PositionKind> {
+    columns::kind_of(table.rows.get(i)?.get(map.master_shape?)?)
+}
+
+/// The id of the master of the position of `kind`.
+fn master_id(kind: PositionKind) -> String {
+    format!("orgchart.{}", kind.key())
+}
+
+/// The master of the position of row `i`: the one `named`, else by its place (an executive has no manager, a manager has reports). It is of the family
+/// of the drawing's chart, where it has one.
+fn position_master(forest: &Forest, i: usize, family: Option<Look>, named: Option<PositionKind>) -> Result<&'static MasterSpec> {
+    let [executive, manager, position] = CARD_MASTERS;
+    let named = named.map(master_id);
+    let role = if let Some(named) = named.as_deref() {
+        named
+    } else if forest.managers.get(i).copied().flatten().is_none() {
+        executive
+    } else if forest.children.get(i).is_some_and(|v| !v.is_empty()) {
+        manager
+    } else {
+        position
+    };
+    card_master(role, family).ok_or_else(|| failed(ID, "organization position master is unavailable"))
 }
 
 #[cfg(test)]

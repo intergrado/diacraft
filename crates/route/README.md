@@ -20,12 +20,25 @@ preview calls it too.
 It returns the corners of a route (`Outcome::Routed`), or `NoWay`, `OutOfWork` or a refusal in words.
 
 A route leaves each end by a **stub** along a way the end allows, shortened when another box is nearer, and arrives against the
-end's way. It enters no obstacle grown by the clearance unless the obstacle lets it through or is exempt. Its cost is its length
+end's way. An end that may leave any way and stands on no box has no stub. A route enters no obstacle grown by the clearance unless the obstacle lets it through or is exempt. Its cost is its length
 plus a cost for each bend, each wire leg crossed and each unit run too near a wire.
 
 With no route at the full clearance, the search runs again at half, a quarter and none, with the stub at half, a quarter and none
-too. At each of these, a try that finds no way runs again on an area about three times as wide before the next smaller clearance. The
-route is then centred: a Z's middle leg lies half way between the boxes.
+too. At each of these, a try that finds no way runs again on an area about three times as wide before the next smaller clearance.
+
+**A clearance too wide for the room beside an end is left for the next.** An end with a stub leaves only by a way that is free for at
+least the clearance before the next grown box. An end with no such way ends the search at that clearance. So the gaps on both sides of
+a leg in a narrow room are alike, and the whole route keeps the smaller clearance. With no clearance, no way is left out.
+
+**The route is then centred.** Each inner leg whose two neighbours run the same way slides across to its place in its room, which
+changes neither the length nor the bends:
+
+- The middle leg of a Z and the steps of a staircase go to the middle of the room between the boxes.
+- **A leg next to the leg along a box gone round turns late**: it goes to the far end of its room, in the way the route runs. That is
+  the grown side of the next box or, for the leg before the last, the clearance before the end, whatever the stub is. So a route turns
+  just before the box it goes round, and turns back just before the end it comes to.
+- A leg keeps the middle when its far end enters a box or costs more in wires, and at no clearance.
+- The leg along the box itself stays, because a slide would make the route longer.
 
 `enters_any(&Obstacles, &[Point], exempt, &mut Work) -> bool` tells whether a leg goes into a box that does not let it through.
 The engine keeps its first try of a connector by this test.

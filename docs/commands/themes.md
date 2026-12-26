@@ -37,9 +37,9 @@
 | `page.designs` | `{backgrounds, borders}`: two lists in board order of `{id, name, board, row, column, inks}`. Sketch Paper, the last background, was drawn from no board and has no `board`, `row` or `column` |
 | `shape.allow_themes` | `{page, allow, changed, kept?, locked?, says?}`: how many shapes had a cell written or taken away, the shapes a `GUARD` formula kept as they were, and the shapes locked against formatting that were passed over, with the words of why |
 | `shape.remove_theme` | `{page, changed, cleared?, kept?, locked?, says?}`: how many shapes named had a cell written or taken away. Then come the shapes passed over because their Allow Themes is cleared, the shapes a `GUARD` kept a cell of, and the shapes locked against formatting, with the words of why |
-| `theme.apply` | `{theme, variant, scope, pages, changed_pages, shapes_linked, cells_rewritten, theme_added, style_added, locked}`. See [what the commands do](#what-the-commands-do) |
+| `theme.apply` | `{theme, variant, scope, pages, changed_pages, shapes_linked, cells_rewritten, theme_added, style_added, locked, seeds_renewed?}`. See [what the commands do](#what-the-commands-do) |
 | `theme.apply_to_new_shapes` | `{on}`: the setting, after `on` when it was given |
-| `theme.color_set` | `{color_set, scope, pages, changed_pages, shapes_linked, cells_rewritten, theme_added, style_added, locked}`, as `theme.apply` answers; `color_set` is `custom:<name>` for a set of the drawing |
+| `theme.color_set` | `{color_set, scope, pages, changed_pages, shapes_linked, cells_rewritten, theme_added, style_added, locked, seeds_renewed?}`, as `theme.apply` answers; `color_set` is `custom:<name>` for a set of the drawing |
 | `theme.colors` | `{page, themed, theme_colors, variant_colors, standard_colors}`: ten columns of `{column, slot, label, swatches}`, `column` 1 to 10, each the colour and its five shades; seven variant colours; ten standard colours as `{label, hex}`. A swatch is `{label, tooltip, hex, pick, tint, formula}`. With no theme on the page `themed` is false and the colours are those `THEMEVAL` gives with no theme. Nothing is changed |
 | `theme.colors_delete` | `{name}`. One step, "Delete Theme Colors". Refused while a page, a shape, a master or a style uses the set |
 | `theme.colors_duplicate` | `{name, id}` of the copy. One step, "Duplicate Theme Colors"; no page changes |
@@ -153,11 +153,103 @@ none, and used as it is when it has one.
   first style of the page's style variant and the first colour of its colour variant. That is what makes a variant one click. The
   font colour holds 0 (`dk1`).
 * A shape of type `Shape`, to any depth of groups, follows `Theme` for a family (line, fill or text) whose style is **none or the
-  root style**, of its own and from the master shape it stands for. A group, a guide and a picture are left alone.
+  root style**, of its own and from the master shape it stands for. So does a group that draws a figure of its own, and one
+  that draws nothing for what its members read of it. Any other group, a guide and a picture are left alone.
+* **A theme reaches a group that draws a figure of its own as it reaches a shape.** The front of a cube and of a
+  ribbon take the theme's fill, line, effects and colour of words by the same link, and no Quick Style is needed first.
+  * Its figure is a `Geometry` section, its own or its master's, that shows and paints a fill or a line, with a `DisplayMode`
+    other than 0.
+  * **The members follow the group** by shades of its fill, and none holds a call of the theme for its fill. The upper face of a
+    cube is lighter by the tint 45 and its side darker by the tint -25, and so are the tails of a ribbon. They change with the
+    group, on a page with no theme too. A style of gradients gives the group its gradient and leaves the shades plain (ours).
+  * The Quick Style numbers decide the colour, as for any shape. A cube has 100, so it has the colour of a rectangle. The four
+    ribbons have 101, the next style and colour of the variant.
+  * A fill a person set on the group stays, and its members are the shades of that fill.
+  * **A group that draws nothing itself follows the theme family by family**, line, fill and words, where a cell of a member's
+    look reads that family of the group. The members of an electrical symbol have the line of their group (`Sheet.5!LineColor`),
+    so the group takes the theme's line, and they show it. The effects go with the fill.
+    * The family is that of the cell that is read. A member filled with its group's line colour has the group follow for the line.
+    * For a family that no member reads the group is left alone, and its members take the theme each for itself.
+    * A cell that the group or a member holds itself stays, as a colour that a person set.
+    * A group that follows for a part of its look holds 65534 in the eight cells that select a theme, so it reads its page's
+      theme. A shape has them from the style, by whichever family brings them, and a group may be linked for another one.
+    * A member with a shade of the group's fill, as the edge of a raised block, stays a plain shade in a style of gradients. One
+      with the very fill has the gradient of a shape.
+    * One that a theme lock keeps is passed over with its members: a sign, and a shape with Allow Themes off.
+  * **A group that is a part of a structure takes no link, whatever it draws.** That is a container or a list, a callout, a card
+    of an organization chart or a data graphic. So are the groups in one of them, and a group that asks the theme for its
+    own words and draws a figure. One that draws nothing follows for the line and the fill that its members read.
+    What a theme colours of a structure is. A Quick Style gives such a figure the theme.
+  * Opening a drawing changes nothing. The next theme put on a page colours the cubes, the ribbons and the symbols that it holds.
+  * A file that keeps the theme of a shape keeps a group's too. In an `.odg` the group has a style of its own that names `Theme` as
+    its parent and sets nothing.
+    * An `.odg` says one parent for the whole look of a group. So a group that follows for a part of its look, and draws nothing,
+      is on `Theme` for all of it when the file is opened again. Nothing shows of the families that no member reads.
+* So the words of a group that does not follow for its words have the root style's colour, black, in their cell. On DiaCraft's
+  own themes they are drawn in another one where black does not read.
+* **Some groups ask the theme for their own words.** Their masters hold the page's scheme numbers and `THEMEVAL()` for
+  the `Color` and the `Font` of the first run, so a name on the group has the theme's text colour and body face.
+  * UML: Class, Interface, Enumeration, Component, Node, Artifact, Deployment Spec, the instances of the last four, and the Loop,
+    Optional, Alternative and Other fragment.
+  * BPMN: Task, Collapsed Sub-Process, Call Activity, the three events, Gateway, Data Object and Text Annotation.
+  * With no theme they answer with the root style's colour and face, as the words of any group.
+  * What a person types on a BPMN figure goes to its `Label` member, which follows the theme as a shape does.
 * A master that links a style gives its instances that style, and a link of the instance would outrank it. So **an instance
   follows through the master's shape it stands for**.
+* **A theme colours the headings and the edges of a structure and leaves its bodies.** Each cell that is coloured
+  holds the call of the theme with DiaCraft's own colour as its default, such as `THEMEVAL("LineColor",RGB(89,89,89))`. So the
+  part has the colour that a plain shape of its Quick Style numbers has, and a page with no theme shows the default.
+
+  | Structure | What takes the theme | What stays | Numbers: colour, matrix |
+  | --- | --- | --- | --- |
+  | Container of the gallery | the edge and the divider | the body, with its tint | 102, 102 |
+  | Basic callout | the outline, and the fill where the tile has one | the inside of an open tile | 102, 1 (102, 102 with a fill, and Underlined Text) |
+  | Cross-functional flowchart: frame, lanes, phases | the fill of the headings and all edges | the bodies, with the fill of the style | 102, 102 |
+  | BPMN pool and its lanes | the fill of the headings and the edges | the bodies | 100, 100 |
+  | Organization chart card with a white or an open body | the band, the rule or the bar, and the edge | the body, and the words on it | by the kind: Position 100, Executive and Staff 101, Manager 102, the others 103, and a Vacancy the neutral grey |
+  | Cloud Group | the edge with its badge, and the band | the body | 100, 100 |
+
+  * **The headings of a phase and of a pool are open with no theme**, and take the theme's fill under one. A pattern keeps a
+    call's default under a theme (below), so their `FillPattern` tells a theme by the colour. With `w` for
+    `THEMEVAL("FillColor",RGB(255,255,255))` and `b` for `THEMEVAL("FillColor",RGB(0,0,0))` it is
+    `IF(FillForegnd=w,IF(FillForegnd=b,1,0),1)`. Under a theme both calls give the theme's fill: 1. With none each gives its own
+    default: 0. Once a person chose a colour it is 1, so that colour shows with no theme too.
+  * **The heading of a pool's lane with no name stays open under a theme**, and takes the fill when the lane gets a name: its
+    `FillPattern` asks `LEN(SHAPETEXT(TheText))` before `b`.
+  * **A colour that a person gives a pool or its lane fills it whole**, heading and body. The `NoFill` of the body compares
+    `FillForegnd` with the call. A lane of a flowchart fills its heading alone, and the lines of the phases show through.
+  * A body takes no gradient of a theme: a tinted container and a filled inside of a flowchart hold `FillGradientEnabled` 0.
+  * **The words on a heading have the numbers of its fill**, and read on it. The words on a white body keep the
+    theme's dark colour. A lane's words are white with no theme, by the same call.
+  * **On a card a band takes the theme's fill, and a rule or a bar its line colour.** The name on a band has the colour of the title.
+    The looks Shaded, Round, Raised and Compact colour the whole card, and a theme leaves them.
+  * **A band is never the colour of its card.** The style of some kinds fills a shape white in some variants. So the band of a
+    Manager has `QuickStyleFillMatrix` 1, the full colour. That of a Position, a Consultant and an Assistant has 2, a light tint.
+  * **A Vacancy has the theme's neutral grey**, halfway between its dark and its light colour, and a light grey for a band:
+    `BLEND(THEMEVAL("Dark",c),THEMEVAL("Light",c),0.5)`, which is its own ink `c` with no theme.
+  * **Decorative designs of containers and callouts keep their own inks**, and so do the controls of the dialog and wireframe
+    stencils, which show a program's window.
+  * **A colour that a person chose stays**: it is no call.
+* **A structure that an earlier version drew takes the calls when a theme is chosen for its page.** Opening the
+  drawing changes nothing.
+  * A cell that holds exactly the colour DiaCraft gave it becomes the call, in the undo step of the theme. A cell of any other
+    colour is a person's and stays. Colour variants, effects and connectors change no such cell.
+  * A part is asked once. It then holds its Quick Style numbers, or the look with a heading for a theme, and a colour picked
+    afterwards stays, the one DiaCraft gives it too.
+  * On a part of an earlier version, a colour that a person picked and that is DiaCraft's own to the last digit cannot be told
+    apart, and becomes the call.
+  * An instance of a built-in master takes them through its master. Where that would change an instance on a locked layer, or on
+    another page with a theme, the instances of the page hold the calls themselves.
+  * A lane or a phase added to a flowchart that no theme has reached is drawn as the parts beside it.
+  * A structure on a locked layer is passed over, and counted in `locked`.
 * A shape with a style of its own keeps it, and **a cell a person set stays set**: a fill chosen with `shape.format` is not changed
   by a theme. Standard colours stay put.
+* **Signs and map marks stay as they are drawn** under every theme and variant. Whole stencils do: Symbols, Transportation Shapes,
+  Road Shapes, Metro Shapes and Directional Map Shapes 3D. So do Scale of Landmark Shapes, eight signs of Recreation Shapes and the
+  Background cursor. Their masters select no theme and hold the locks of the theme's colours and effects.
+  A colour a person gives one is kept.
+* **The stalls, islands and curbs of Parking and Roads keep their black lines**, and the stalls and islands their fill. Their words
+  follow the theme.
 
 **A theme reaches an instance through its master.** The files the reference application writes link their masters'
 shapes to the `Theme` style and leave the instances with none.
@@ -193,7 +285,54 @@ shapes to the `Theme` style and leave the instances with none.
 * That the reference application then reads the master's line ends, pattern and fill with the theme's line colour is DiaCraft's
   reading, not checked.
 
+**The parts of a figure meet without a gap.** A theme that rounds corners rounds each path of a figure by itself, so a
+wedge would show where two parts meet, as at the faces of a cube or a package's tab on its body. So a theme that links the lines of a
+built-in master to the `Theme` style also writes `Rounding` 0 on the parts that meet.
+
+* **Which masters.** Those that hold an identity DiaCraft writes or wrote in `BaseID`, and those of the bundled crops and electrical
+  clipart (`crates/engine/src/stencil/bundled_identities.tsv`). A master of another program, and a group that
+  a person makes, stay as they are.
+* **Which parts.** A part is a shape of the master. It meets another where a path stands on a side of one of its corners, within the
+  stretch that the widest radius of a theme, 1/6 in, cuts away. Both parts take the 0. A shape of several paths can meet itself.
+  * **A line that a figure draws as an area** has two edges, and one radius would round both, so that the line swells at its corners.
+    Two edges in one shape therefore meet when they stand 6 pt or less apart, the widest line of the Weight menu. Such an edge is a
+    filled path with no line, in a shape that is filled with the color of its line, as on the 3-D Host and the housing of a traffic
+    signal.
+  * Only a path of straight lines alone is cut, as the renderer rounds. A gap less than 0.004 in deep is none.
+  * A section that is hidden or paints nothing is no part. One outline drawn twice, for its fill and its line, is one part.
+  * The figure is measured at its size on a page with no drawing scale, where the radius is largest beside it. The 0 changes nothing
+    to see on a page at the master's scale.
+* **The UML masters** (ids that begin `uml-`) have square corners in their notation. There a part takes the 0 where another path
+  touches it anywhere and one of the two has a corner, and an open path with a corner takes it too. Hidden sections count. A routed
+  connector goes by the rule of the other masters.
+* **A figure of one closed outline is rounded**, and so is a part that meets no other.
+* **Two paths that are one outline drawn twice are rounded alike**, such as the outline of a symbol and the body behind it. Where one
+  takes the 0 for a third part, the other takes it too.
+* **A `Rounding` of its own stays**, on the shape and on the master's shape: a person's rounding wins.
+* **An instance that links the style itself** (a shape of an `.odg`, or one whose master is left as it is) holds the 0 itself.
+* **Choosing a theme repairs the masters** that the page's shapes follow the style through and that hold no 0, also when the page has
+  that theme. The repair is part of the command's undo step, and it reaches the master's instances on every page and layer. An
+  instance that links the style itself is repaired unless its layer is locked.
+* A drop, a variant, an effect scheme and an opening repair nothing. Another theme or none keeps the 0.
+* **The files.** A `.vsdx` holds the 0 in the master's part and nothing on the page, and an `.odg` holds square outlines, so other
+  programs draw the figure as DiaCraft does.
+* A figure is measured once for a command. One past what a command measures (10,000 shapes, 500,000 points) is left as it is.
+
+**Technical symbols, icons and frames keep sharp corners under every theme.** Their notation is square, and a small
+symbol with round corners reads as another one.
+
+* The table `crates/engine/src/theme/masters/sharp/masters.tsv` names the masters, stencil by stencil. Among them are title blocks,
+  wireframe and interface icons, the web site map, organization chart cards, five shapes of BPMN, and many symbols of the
+  electrical, process, welding and tolerance stencils.
+* Every part of such a master takes the `Rounding` 0, whether or not it meets another part. The rest of that rule
+  holds: the 0 is written when a theme is applied, a shape of an earlier drawing takes it with the next theme, and a
+  person's rounding wins.
+* Its colors, lines and words follow the theme as those of any shape.
+
 With no theme selected, a cell holding the marker reads the root style's cell of its name.
+
+* The two other faces (`Char.AsianFont`, `Char.ComplexScriptFont`) and `UseGroupGradient` read the root style's cell with a theme
+  selected too, for no theme part answers them. So does `THEMEVAL` asked for them by name. They are no finding of a frame.
 
 * **Where the root holds no such cell**, `THEMEVAL()` gives no value (`#N/A`), and each reader takes its own default, as for a cell
   found nowhere. A blank drawing's root holds no `BeginArrowSize` or `EndArrowSize`, where every file's root holds every line
@@ -229,17 +368,29 @@ turn it off. A shape put on a
 page that selects a theme follows the `Theme` style as the shapes of `theme.apply` do, an instance through its master's shape, in
 the same undo step.
 
-* It applies to `shape.drop` from a built-in stencil and from a stencil file (the instance and the members it lists), `text.box`,
-  `connector.add`, the drawing tools, and the shape and connector of `connector.autoconnect`.
-* It applies to callouts, containers, swimlanes and a data graphic legend too, and to a picture, text or link pasted from another
-  program.
+* **Every command that makes a shape on a page obeys it.**
+  * A drop, a tool, an import, an item of a shape's menu and a report's table do.
+  * So do a chart or a list that builds its own parts, and the shapes a template or a wizard puts on the page.
+  * So does a picture, text or link pasted from another program. A pasted picture keeps its own patterns of fill and line, which are
+    0, so it draws no outline until one is chosen. A line or a shadow chosen later takes the theme's colours.
+  * A member added to a group follows its group.
+* **Not these.** A command that copies a shape (a paste of DiaCraft's shapes, a duplicate, `garden.repeat`) keeps what the source
+  had, with the setting on or off. A change of an organization chart position's kind or family makes it again in place, and keeps
+  what was there. A data graphic and a page design ([Page designs](#page-designs)) are drawn in their design's own ink and are not
+  linked.
+  * The calls of a structure's part are kept with the part, and on a paste or a duplicate they are worked out on the
+    page the part arrives on. A part that follows a theme shows that page's colours. A part made with no theme reads none, there too.
+* **A chart built again keeps the looks of its parts** (`gantt.chart`, `gantt.task`, a Gantt chart's menu items,
+  `timeline.configure`, `calendar.configure`). A part made in place of an old one takes the old one's own fill, line, text and
+  effect cells, its style links and what it read of the theme. A Gantt task's parts go with the task, a timeline's mark and a
+  calendar's day with their date, and a column, a timescale cell or a band with its place. A day added to a calendar reads the theme
+  as the calendar's other members do.
 * `text.box` keeps the no fill and no line it is made with, and its text takes the theme's colour and face.
 * **A drop whose edit makes more than the shape dropped**, such as a Gantt chart's rows and columns, a timeline's parts or
   instances of other masters of the stencil, gives it to every top-level shape it made, in one pass. So each follows it through
   its master, and a later drop of one of those masters finds none of them unthemed.
 * Nothing is done when the page selects no theme, or the drawing has no `Theme` style. A page of a file that selects a theme and
   holds none is left as the file has it.
-* A shape that a paste of DiaCraft's shapes or a duplicate makes keeps the links its source had, with the setting on or off.
 * **A colour that the shape's master gives by a formula of `THEMEVAL`**, such as a C4 element's accent, **is the theme's as the
   shape is linked**. The cells of the master's shape, and of the members the instance lists, whose formula calls `THEMEVAL` or
   `THEMEPROP` are worked out for the instance.
@@ -272,26 +423,94 @@ not followed.
 * One the theme reaches, by links of its own or through its master's shape, holds the cells its master's theme formulas give it
   another value for than its master's, as `Inh` with the theme's value. That is how it shows the theme.
 
+A command that gives a page another theme gives its sketched shapes fresh seeds. Each wobble then changes
+([the sketch](format.md#the-sketch-of-single-shapes)). This is DiaCraft's rule.
+
+* The theme is another one where the page's `ThemeIndex` differs: `theme.apply` with a theme or with `none`, and `theme.color_set` on
+  a page that had no theme. A variant, a colour set on a themed page, effects, connectors and the embellishment level leave the
+  seeds. So does the same theme again, which is no step.
+* Each shape of the page that is sketched once the theme is on gets a fresh seed, whether it held one or not: `SketchEnabled` reads
+  other than 0 through its own cells, its master, a style or the theme. So a drawing switched on with `document.sketch` gets
+  seeds. Where the theme ends a sketch, a shape that was sketched and holds a seed of its own, other than 0, gets a fresh one. One
+  that holds none gets none.
+* The fresh seed is a plain number from 1 to 65,535, never the one the shape showed. Members of groups are shapes like any other.
+* Passed over: a shape on a locked layer, a shape whose Allow Themes is cleared and the members of such a group, a deleted member, a
+  guide, the ground of a page design, and a cell that `GUARD` keeps.
+* The seeds are part of the theme's own undo step, and Undo brings the old ones back. A preview keeps the old wobble. A shape
+  dropped later holds no seed and draws its wobble from its ID.
+* The answer of the command gives `seeds_renewed`, the number of shapes, when it is not 0.
+
 Each theme has **four colour variants** and **four style variants**.
 
 * The colour variants are the accents in their own order, one place on, one hue in seven tones (`monotone`: every variant colour is
   the first), and three places on. The seventh colour of each is the theme's second dark colour.
 * The style variants are:
-  * Original: a pale fill with the colour's outline, a dark fill with white text, a plain colour with dark text, and white with a
-    heavy outline.
+  * Original: a pale fill with the colour's outline, a dark fill, a plain colour, and white with a heavy outline.
   * Gradient: soft gradients and a soft shadow.
   * Outline: white or pale, thick outlines, no shadow.
   * Raised: the first variant's fills with a deeper shadow.
-* **Words read on their fill.** The six font entries are the colour the shape's font colour cell picks (1 and 2), the theme's `dk1`
-  (3), and white (4 to 6, 6 bold).
-* A style whose fill is the shape's colour, plain or a gradient that reaches it, takes entry 3. That is the third style of Original
-  and Raised, the fourth of Outline, and the first and third of Gradient.
-* A master's fill and font colour cells usually pick one colour, so entry 1 would draw the words in the fill's own colour. The pale
-  and white fills keep the shape's colour for their words, and the dark ones white.
+* **Words read on their fill**, at 4.5 to 1 or more (the contrast ratio of WCAG 2) in each of the twenty variants of the Variants
+  gallery. The six font entries are the colour the shape's font colour cell picks (1 and 2), the theme's `dk1` (3), white (4),
+  black (5, `dk1` with a shade of 0) and white bold (6).
+* The words of a pale or a white fill are the theme's dark colour. The words of a plain, a dark or a gradient fill are the first of
+  dark, white and black that reads on it. Each theme keeps a table of the entry for each of its sixteen styles, worked out for the
+  colour variant of the same number as the style variant, because a tile of the gallery sets both. The colour sets take Fernwood's.
+* A gradient is judged by the colour at its middle, where a line of words stands. One that runs from light to dark may read less
+  well at its darker edge: in the Shifted variant of Tidepool and Plumline, the words of one shape stand at 2.5 to 1 there.
+* The lists cannot ask what a shape's fill is, so has the last word on the colour.
+* A drawing that holds a theme's part keeps its own lists, also when that theme is chosen again.
 * **The variants pick lines 1 to 3 only.** A connector's list holds three entries, and an entry past a list reads the no-theme
   table.
-* The theme's look gives each its character. Tidepool and Plumline round corners (`vt:lineEx` `rndg`) and use wide soft shadows,
+* The theme's look gives each its character. Tidepool and Plumline round corners (`vt:lineEx` `rndg`), but not where the parts of a
+  figure meet, and use wide soft shadows,
   Cinderglow heavy lines and hard shadows, Inkstone fine lines and no shadow, and Fernwood thin lines.
+
+**Words read on any fill.** On DiaCraft's own themes, words that follow the theme stand at 4.5 to 1 or more on what is
+behind them. That holds with any colour set, scheme, Quick Style or fill, and in drawings that hold a theme part with older lists.
+
+* **Which themes.** The five themes, the 24 colour sets and the twelve schemes, whose `schemeGUID` begins with `{D1AC4AF7-`. The
+  effect scheme's GUID counts for a shape, and the connector scheme's for a connector. Every other theme answers with its lists.
+* **The colour.** The lists' colour stays where it reads. Else the words take the first of the theme's dark colour, white and black
+  that does. White or black reads on every colour.
+* **What the words stand on.** The paper, which is white, for a connector or another line, for a shape with no fill and for a text
+  block that lies wholly beside its shape. For any other shape it is the fill, and for a gradient the colour at its middle.
+* **A shape along a line with a filled body, such as a block arrow, is a thing**: its words stand on its fill. A body is a `Geometry`
+  section that paints the fill and comes back to where it began.
+* A shape whose every `Geometry` section has `NoFill` or `NoShow` set paints no fill, whatever its fill cells hold: its words go by
+  the paper.
+* A fill one sees through counts as the colour one sees: the paper shows through by its transparency.
+* A shape narrower or lower than its letters are tall is no ground: the letters reach past it, so its words go by the paper.
+* A fill pattern of 25 to 40 is a gradient of the two fill colours, and counts as one. A hatch and a pattern master ask for no other
+  colour: the words on them have the lists' colour.
+* **The words of a group go by its figure and its members.** Their cell holds the root style's black, or the
+  theme's answer for a group that follows or asks for it. That colour stays where it reads. Else the
+  words are drawn in the first of the theme's dark colour, white and black that does.
+  * The theme's answer to a group is for the group's own fill cells, which paint nothing in a group with no figure. So a name on a
+    dark header is drawn white, though its cell holds the theme's dark colour.
+  * The page says which theme counts: one of DiaCraft's own.
+  * What counts is what one sees under the words: the topmost member that paints a fill there, at any depth of groups. A member's
+    outline decides and not its frame. A member with no fill, on a hidden layer or beside the words shows what lies behind it,
+    and at last the paper.
+  * The group's own figure lies over its members, or behind them with the words, as its `DisplayMode` says.
+  * One word may lie on several colours, as on a 3-D icon. Up to 256 places over its letters are looked at, and the colour is one
+    that reads on at least half of them. Where none does, it is the one that reads best.
+  * Where the letters lie is reckoned from the cells of the text block and the widths of common letters, with no font. So the answer
+    is the same on every machine. Where what lies under a word is parted nearly evenly into dark and pale, the colour may be the one
+    that reads on the slightly smaller part.
+  * A format of a part of the words leaves the colour of every run as it is. A row that is written for it holds the root style's
+    colour as inherited (`F="Inh"`), or the theme's call of a group that asks the theme.
+  * A hatch, a picture and what lies behind the topmost 4,096 members are not judged. Words mostly on those stay as they are. The
+    lines of the members and their own words do not count.
+* **A colour a person sets stays.** It is in the shape's `Color` cell, which then asks no theme.
+* **Nothing is written.** The colour is worked out where the cell is read, so the cell keeps its call and a save keeps the file.
+  Another program works the colour out from the theme's lists, and shows what those give.
+* An SVG, a PDF and a picture hold the colour DiaCraft shows. So do the answer of `shape.formatting`, the window's Font Color and a
+  copy for another program's clipboard.
+* An `.odg` says that the shape follows the theme, so DiaCraft shows the colour again, and another program shows its own.
+* **A `.vsdx` and an `.odg` are written from the cells**, and the cell of a group's words says black, or the theme's call with the
+  colour it gave. DiaCraft shows the readable colour when it opens the file again, and another program shows the cell's.
+* A colour saved beside the call is worked out again when an edit changes the fill, `NoFill`, the size, the
+  text block or the size of the letters.
 
 Fonts are open families: Liberation Sans and Serif, and DejaVu Sans and Serif. A face is named in a drawing and
 never embedded. `THEMEVAL` answers `Font` with the theme's body face (`a:minorFont`); the heading face is in the part and is read
@@ -413,6 +632,10 @@ more than its share of them.
 * **The theme answers once for a look.** Two shapes with the same scheme, variation and Quick Style numbers, both
   lines or both not, have the same answer in the same cell. So a `THEMEVAL()` that names nothing is worked out for the first of
   them and kept for the rest, in at most 262,144 answers. A page of thousands of boxes of one style costs a few steps a box.
+* The colour of words on DiaCraft's own themes is kept by look as far as the lists go. The fill is asked of each
+  shape, and the text block only where it decides.
+* The words of a group are worked out once for a group: the members near the words are read once more than to draw them. A window
+  keeps the colour until the drawing changes. At most 4,096 members and 65,536 rows of their outlines are read for one group.
 * **For drawing, the themed cells.** A frame of the window has 32,000,000 steps for the cells whose saved value is the theme's, the
   preview a save writes 4,000,000, and **an export 1,000,000,000, which is more than its minute allows**. One shape has at most
   4,000,000 of them, because the clock is looked at between shapes.
@@ -420,13 +643,21 @@ more than its share of them.
   window's list of findings counts the cells, such as "12 cells left with plain colours where the file uses a theme", and an
   export's `skipped` names `ThemeUnanswered`.
 * **For drawing, the cells with no saved value.** A frame has a budget of its own beside the themed cells': as many steps again, at
-  most 32,000,000 for one shape. A read of a window of the ShapeSheet has 1,000,000.
+  most 750,000 for one shape: ten times what a shape of DiaCraft's stencils takes at the most. A read of a window of the ShapeSheet
+  has 1,000,000.
+* **A shape that takes all of its steps is alone in it.** Its cells that are left read as their defaults, and the next shape has
+  steps of its own, so it is drawn as its formulas say.
+* **A read is paid for by how far the cell is looked for.** A cell that the shape does not hold is looked for on its master shape,
+  on each style of a chain of up to 64 and on the root. For a formula with no saved value, and for the fill that words on a theme
+  stand on, each of those is two steps beside the read's own.
 * **A walk shared out among threads gives each share a part** of the steps of both kinds, of the memory they may take (1 GiB for
   each kind) and of the answers and cells it keeps. When a part is too small the page is walked again on one thread, with the whole.
   So the picture is the same on any number of threads.
-* The formatting commands, `shape.formatting` and an `.odg` save have 32,000,000 for the command, and **one for the whole gallery of
-  Quick Styles**, which lends it to the readers of its 46 tiles in turn. For the themed cells they have as many for the theme's own
-  answers, and 4,000,000 for any other formula, because they have no clock.
+* The formatting commands, `shape.formatting` and an `.odg` save have 32,000,000 for the command, of which one shape has at most
+  750,000 however often it is read. The **whole gallery of Quick Styles has one budget**, which it lends to the readers of its 46
+  tiles in turn, and a reader that runs out ends it.
+* For the themed cells those commands have as many for the theme's own answers, and 4,000,000 for any other formula, because they
+  have no clock.
 * Cells past the budget read as they did before, and the frame says so (`UnsavedUnanswered`, "cells left at their defaults").
 * **The answers are kept from one frame to the next.** The window's drawer makes a cache for each document value it draws, held with
   the document. The frames of that value, a pan, a zoom, the rough picture and the full one, work out only what an earlier frame
@@ -456,17 +687,18 @@ more than its share of them.
 * A walk reads with **one reader**, so a page of thousands of such lists works each cell out once, with an evaluator or two and not
   one for each shape.
 
-A `THEMEVAL` call that a shape takes from a style or a master answers under the shape's own scheme and Quick Style
-cells. So the value that sheet saved beside it is not the shape's.
+A call of a theme function that a shape takes from a style or a master answers under the shape's own scheme and
+Quick Style cells. So the value that sheet saved beside it is not the shape's. The theme functions are `THEMEVAL`, `THEMEPROP`,
+`THEMECBV`, `THEME` and `ISTHEMED`.
 
 * Take a cell that holds **no value of the shape's own**, whose nearest saved value is a master's or a style's, and whose formula
-  calls `THEMEVAL`. It is worked out on the shape where it is read, with the cells it reads worked out as well. That holds with or
-  without arguments, guarded or inside another call.
+  calls a theme function. It is worked out on the shape where it is read, with the cells it reads worked out as well. That holds
+  with or without arguments, guarded or inside another call.
 * The same rule covers a value beside `DOCLASTSAVE` or `CONTAINERSHEETREF`, and the cells that read such a cell.
   `SHAPETEXT` is not one of them.
 * **The saved value stands** where the shape has no answer. That is where the call gives an error other than `#N/A`, a function the
-  evaluator lacks, the steps run out, or the file holds no theme part. For `THEMEVAL` alone it is also where the shape selects no
-  theme: `ThemeIndex`, `ColorSchemeIndex` or `FontSchemeIndex` of 0.
+  evaluator lacks, the steps run out, or the file holds no theme part. For theme functions alone it is also where the shape
+  selects no theme: `ThemeIndex`, `ColorSchemeIndex` or `FontSchemeIndex` of 0.
 * A value of the shape's own (`F="Inh"` with a `V`) and the marker `Themed` read as before.
 * The readers are those: the renderer and its exports, `shape.formatting` and the format planners, the
   ShapeSheet view, the commands' reader and the window's scene. Nothing is written to the document, so a save keeps the file as it
@@ -481,7 +713,7 @@ cells. So the value that sheet saved beside it is not the shape's.
 * That cell may be on the same shape, or on another shape of the same instance: a member that names its group by `Sheet.N!` reads
   the instance's group.
 * The chain goes on through cells that hold no value of their own and have a formula. It stops at a cell that holds a value of its
-  own, the file's or the one a drop gave the instance, and at a cell with no formula. `THEMEVAL` starts none.
+  own, the file's or the one a drop gave the instance, and at a cell with no formula. A theme function starts none.
 * So the gauge of a book file shows the number of the day in its text and its needle at the end of its travel. A phase's heading
   cell follows its text, in the picture and every export of it, in the ShapeSheet, in Shape Data and in the reads the edit
   commands make.
@@ -492,7 +724,8 @@ cells. So the value that sheet saved beside it is not the shape's.
 * So `CONTAINERSHEETREF(1,"Phase")!User.Title` reads the container's cell as the container holds it, its own row's value or its
   master's cache. A separator that holds no `User.Title` row of its own reads `Stage`, its master's cache, and not its heading
   member's text, until an edit of the text works the cell out.
-* **`SHAPETEXT` is no call that answers for a shape.** The calls that do are `THEMEVAL`, `DOCLASTSAVE` and `CONTAINERSHEETREF`.
+* **`SHAPETEXT` is no call that answers for a shape.** The calls that do are the theme functions, `DOCLASTSAVE` and
+  `CONTAINERSHEETREF`.
   An inherited cell of an opened file that calls `SHAPETEXT` holds its own row's value or its master's cache.
 * An edit of the text works it out and gives the instance its own cell, `F` `Inh` with the `V` worked out, by the commit's rule
   for the cells an instance inherits.
@@ -500,8 +733,8 @@ cells. So the value that sheet saved beside it is not the shape's.
   `F` `Inh` with the `V` worked out, as a reference file holds it.
 * So a Save writes the five cells of the gauge (`Prop.Tenure`, `User.Shown`, `User.Share`, the field's `Value` and the needle's
   `Angle`), and the reference application reads the same on opening it.
-* **Not read this way:** the text the editors, Find, Copy as Text and the text measure read of a field, which keeps the field's
-  saved text.
+* **The readers of text read it this way too**: the editors, Find, Copy as Text, the reports and the text measure show what the
+  picture shows in a field of a master's text. A field of a shape's own text keeps the text saved until an edit refreshes it.
 * Nothing is written by a read: the drawing is as it was opened, and a save adds no `V` to a cell that had none.
 
 ## Theme colour sets
@@ -516,7 +749,7 @@ notes](../design/decorative-sets/0.2.6/implementation.md#theme-colour-sets).
 
 A set is a colour scheme with a number of its own, 1101 to 1124 in board order, away from the themes' 1001 to
 1005 and the 33 to 60 of the sample files' parts. The catalogue holds it as a theme part whose five components carry that number,
-with Liberation Sans fonts and the plain formats of the theme Fernwood.
+with Liberation Sans fonts, the plain formats of the theme Fernwood and its font entries for the words.
 
 * **On a page with no theme**, that part joins the drawing and is the page's whole theme. A part the drawing holds already, with
   the set's number as all five components, is used as it is.
@@ -594,7 +827,8 @@ A set is a hidden master (`Hidden` 1, `MasterType` 2) and a theme part.
 
 A page that takes a set holds `ColorSchemeIndex` with the formula `USE("<name>")+65281`, value 65535, and
 `VariationColorIndex` 0. `USE` alone gives 254, so the sum keeps the number in any program that follows the function. DiaCraft also
-reads a bare `USE` call in that cell as 65535.
+reads a bare `USE` call in that cell as 65535. The set is found whatever the letter case of the name
+([custom patterns](stencils.md#custom-fill-and-line-patterns)).
 
 The seven variant colours are accent 1 to accent 6 and dark. An edit changes a variant colour only where the
 colour it follows changed.
@@ -615,6 +849,9 @@ A page that names a set the drawing does not hold is drawn with its theme's own 
 * **Kept by a save.** `.diacraft`, `.vsdx` and `.odg` drawings keep the master, the part and the page's formula.
 * `theme.variant` colour variants do not change a custom set, which has none. A set belongs to its drawing and is not offered in
   others.
+* In the window, the four variants of the Design tab are greyed on a page with a custom set. They show the theme's own colours, take
+  no press and say why. The colour variant rows of the Colors menu are greyed too. The Colors list stays live, and a set of the
+  theme brings the variants back.
 
 Design, Variants, Colors lists the drawing's sets under **Custom**, above **Built-In**, in the drawing's order.
 With none there is no heading.
@@ -727,26 +964,23 @@ first. That holds in the window, in `diacraft-cli run` and in a headless MCP ses
 * A program that opens no settings starts with it on.
 * It is in no drawing. A change of it is no undo step and does not mark the drawing unsaved, and a file opened in the window keeps
   it.
-* **With it off**, the commands that give a shape its page's theme write no link on it. They are `shape.drop`, `text.box`,
-  `connector.add`, the drawing tools, `connector.autoconnect`, callouts, containers, swimlanes, a data graphic legend, and a
-  picture, text or link pasted from another program.
+* **With it off**, every command that makes a shape on a page writes no link on it.
 * Each shape and member they make that stands for a master shape, where neither holds a `ColorSchemeIndex`, holds its own 0. Its
   master may follow the theme already, and 0 reads as no theme for colours, formats and fonts.
 * A master is never linked for such an instance. A colour the master gives by a formula of `THEMEVAL` takes the formula's default.
   A shape with no master gets nothing.
-* A group whose master's shape holds the page's number 65534, to read the theme for itself as the three classifiers of UML Class
-  do, counts as holding none and holds its own 0 too. A later theme, variant or colour set writes 65534 into it, so it reads the
-  page's again, and it follows no style.
+* A shape whose master's shape holds the page's number 65534, to read the theme for itself, counts as holding none and holds its
+  own 0 too. The groups that ask the theme for their own words do, and an org chart card with its name (in [diagrams](diagrams.md)).
+  A later theme, variant or colour set writes 65534 into such a group, so it reads the page's again, and it follows no style.
 * **A later theme, variant or colour set**, a custom set of the drawing among them, gives the waiting shapes of masters the page's
   numbers again. They follow the `Theme` style, through the master or by links of their own
   says, also where the master was never themed.
 * A shape on a locked layer or with `LockThemeColors` keeps its 0. A shape with no master takes a theme from `theme.apply` only.
   Shapes on a page already do not change.
 * **What the setting does not touch.** A paste of DiaCraft's shapes and a duplicate keep what the source had, and so does an
-  AutoConnect copy while the setting is off.
+  AutoConnect copy while the setting is off. A shape made again in place of an old one keeps what was there.
 * A theme colour or a Quick Style chosen for a shape still makes it follow the theme. A container
   drawn again in another design follows the theme only if it did before.
-* Commands that build shapes and never apply, such as `orgchart.import`, still follow what their master links.
 * **In the window.** Design, Variants, Embellishment has the four levels, and Design, Themes ends with the check item
   `Apply Theme to New Shapes`. A page whose level is `custom` marks no row.
 
@@ -777,10 +1011,12 @@ A cell that holds the value already is not written, and a call that writes nothi
 * The look does not change while the page keeps the theme the shape shows.
 * A lock a formula holds, a `GUARD` among them, is kept, and the shape is named in `kept`. A lock that the shape's master or a style
   gives cannot be taken away from the shape, so the shape holds its own 0 for it. A shape with no lock on is left as it is.
-* **The check item** reads **ticked** while no shape selected holds one of the six locks, so one cleared shape clears the box.
-  Developer, Protection shows the five theme boxes ticked for a cleared shape, for they read these cells.
+* **The check item** reads as the shape selected first: **ticked** while that shape holds none of the six locks. Developer,
+  Protection shows the five theme boxes ticked for a cleared shape, for they read these cells.
 * The window's `format.allowThemes {allow?}` sends `shape.allow_themes` of the shapes selected on the page on view. Without `allow`
-  it is the check item's press, which sends the state the box is not in.
+  it is the check item's press: every shape selected gets the other state from the first one's.
+* On a page with no theme, Home's Quick Styles still opens its menu while a shape is selected. It shows Allow Themes and Remove
+  Theme under a line that says to choose a theme on the Design tab, and no styles.
 * **Locks.** A shape with `LockFormat` is passed over and listed, as the other format commands do. A shape
   on a locked layer refuses the call whole.
 * A group is written itself: its members read the group's numbers when they hold none of the five scheme cells. A theme applied
@@ -834,7 +1070,8 @@ it again.
   id of `borders`, or `none`.
 * **`page.design_background_color`** takes `color`: `#RRGGBB`, a colour of the theme as `theme:accent1` or `theme:accent1:40`, or
   `default`.
-* **`page.design_title`** takes `text`, the words of the title of the page's border design.
+* **`page.design_title`** takes `text`, the words of the title of the page's border design. A title whose text is locked is
+  refused in the lock's words.
 * Each call that changes the drawing is one undo step. Taking away what is not there, setting the title words it has, and giving the
   ground the colour it has make none.
 * Choosing the design the page shows already draws it again, which takes back edits to that design's shapes. The title words stay.
@@ -867,7 +1104,8 @@ id. The ground lies under the background, the background under the border and th
 them.
 
 A design page takes the size and drawing scale of the largest page, by area on paper, that names it directly or
-through other backgrounds. It does so in the same undo step as the change that made it.
+through other backgrounds. It does so in the same undo step as the change that made it. A design shape on a locked layer follows the
+page's size too, by its formulas; nothing is written into it.
 
 A person's own background page is kept: the design page names it as its own background.
 
@@ -924,7 +1162,7 @@ as the window's `format.backgroundColor` does. It writes the colour picked into 
   the row that reads **Add Paper**, or **Remove Paper** on a page that has the paper. It takes off only the paper: a page with
   another design is left as it is. No menu holds that row.
 
-**Not built:** a page added does not take the latest background or border by itself, and a theme or variant applied to a design page
+**Not built:** a page added takes the background and border of the page it is made like, and none that was put on another page. A theme or variant applied to a design page
 does not change the designs' inks.
 
 ## The colour palette and the theme preview

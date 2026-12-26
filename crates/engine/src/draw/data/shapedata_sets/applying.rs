@@ -146,7 +146,13 @@ pub(super) fn value_of(field: &Field, notes: &mut Vec<String>) -> Option<String>
     }
     let taken = reads_as(field.kind, &value, &items_of(&field.format));
     if !taken {
-        let note = format!("the value {} of {} does not read as a {}: it was left out", q(&value), q(&field.row), field.kind.label().to_lowercase());
+        let note = format!(
+            // i18n: kind = string | fixed list | number | boolean | variable list | date | duration | currency
+            crate::said!("the value {value} of {row} does not read as a {kind}: it was left out"),
+            value = q(&value),
+            row = q(&field.row),
+            kind = field.kind.label().to_lowercase()
+        );
         if notes.len() < 20 && !notes.contains(&note) {
             notes.push(note);
         }

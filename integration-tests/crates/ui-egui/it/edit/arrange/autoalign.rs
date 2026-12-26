@@ -159,13 +159,15 @@ fn a_selection_that_no_connector_joins_is_left_and_the_status_bar_says_why() {
 
 #[test]
 fn both_are_greyed_in_a_drawing_with_no_shape() {
-    let w = edit_window([1280.0, 900.0]);
+    let mut w = edit_window([1280.0, 900.0]);
     for command in ["window.autoAlign", "window.autoAlignAndSpace"] {
         assert!(w.state().command_enabled(command).is_err(), "{command}");
     }
-    for control in ["ribbon.Home.AlignGallery", "ribbon.Home.PositionMenu"] {
-        assert!(!w.state().element(control).unwrap().enabled, "{control} has no live row");
-    }
+    assert!(!w.state().element("ribbon.Home.AlignGallery").unwrap().enabled, "Align has no live row");
+    // Position opens there, for Array Shapes and Move Shapes; its row of Auto Align & Space is greyed.
+    press(&mut w, "ribbon.Home.PositionMenu");
+    w.rest();
+    assert!(!w.state().element("menu.AutoAlignAndSpace").unwrap().enabled);
 }
 
 /// Pictures of the two commands written to the folder `AUTO_ALIGN_SHOTS` names: and a flowchart of fifteen boxes, each before and after each command, and the two menus.

@@ -7,6 +7,7 @@ use egui::accesskit::{Role, Toggled};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
+use crate::drawings::opening::{close_the_front, drawings, fill_up};
 use crate::edit::text::editing::edit_window;
 use crate::stencils::stencil_files::rows;
 use crate::support::{Rest, Window, click, press, run_command};
@@ -482,12 +483,9 @@ fn space_plan_start(w: &mut Window, units: diacraft_engine::stencil::Units) {
 }
 
 #[test]
-fn wizard_host_saves_the_previous_drawing_only_after_finish_is_confirmed() {
-    let dir = crate::support::TempDir::new("wizard-save");
-    let saved = dir.file("old.diacraft");
-    let mut w = crate::files::saving::window_with_save(&saved, &Default::default());
+fn wizard_host_finish_leaves_the_previous_drawing_open_with_its_change() {
+    let mut w = new_page(WIDE);
     w.state_mut().execute("page.rename", &json!({"id":1,"name":"Original"})).unwrap();
-    run_command(&mut w, "window.backstage", json!({"page":"New"}));
     press(&mut w, "backstage.heading.Templates");
     w.rest();
     press(&mut w, "backstage.template.category");
@@ -500,16 +498,11 @@ fn wizard_host_saves_the_previous_drawing_only_after_finish_is_confirmed() {
     w.rest();
     press(&mut w, "wizard.finish");
     w.rest();
-    press(&mut w, "prompt.cancel");
-    w.rest();
-    assert!(w.state().is_dirty() && !saved.exists());
-    press(&mut w, "wizard.finish");
-    w.rest();
-    press(&mut w, "prompt.save");
-    w.rest();
+    assert!(!w.state().is_modal_open(), "nothing is asked, and the setup is gone");
     assert_eq!(w.state().session().stencils().open_builtins(), ["orgchart"]);
-    let mut old = diacraft_engine::Session::new();
-    assert_eq!(old.execute("file.open", &json!({"path":saved})).unwrap()["pages"][0]["name"], "Original");
+    assert_eq!(drawings(&w), [("Drawing1".to_owned(), true), ("Drawing2".to_owned(), false)]);
+    let old = w.state().session_numbered(1).unwrap().document().unwrap();
+    assert_eq!(&*old.pages.get(0).unwrap().name, "Original");
 }
 
 /// A tile for each template of `template.list`, with the Blank drawing first, each named for the template; and the headings of the page.
@@ -569,26 +562,19 @@ fn a_template_tile_makes_a_new_drawing_from_the_template() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// A drawing with changes that are not saved is asked about first, as Ctrl+N asks; Cancel leaves everything as it was and Don't Save goes on to the template.
+/// A drawing with changes that are not saved stays open in its tab, and nothing is asked: the drawing from the template comes beside it.
 #[test]
-fn a_template_tile_asks_about_unsaved_changes_first() {
+fn a_template_tile_leaves_a_changed_drawing_open_and_asks_nothing() {
     let mut w = new_page(WIDE);
     w.state_mut().execute("page.add", &json!({})).unwrap();
     w.rest();
     press(&mut w, "backstage.tile.blank");
     w.rest();
     press(&mut w, "backstage.detail.create");
-    assert!(w.state().prompt_open(), "the drawing has a change that is not saved");
-    assert_eq!(w.state().window_state()["backstage"], "New", "and nothing has happened yet");
-    w.get_by_label("Cancel").click();
     w.rest();
-    assert!(!w.state().prompt_open());
-    assert_eq!(w.state().window_title(), "*Drawing1 - DiaCraft", "still the same drawing, with its change");
-    press(&mut w, "backstage.detail.create");
-    w.get_by_label("Don't Save").click();
-    w.rest();
-    assert!(w.state().window_state()["backstage"].is_null());
+    assert!(!w.state().prompt_open() && w.state().window_state()["backstage"].is_null());
     assert_eq!(w.state().window_title(), "Drawing2 - DiaCraft");
+    assert_eq!(drawings(&w), [("Drawing1".to_owned(), true), ("Drawing2".to_owned(), false)]);
     assert_eq!(rows(&mut w), ["Basic Shapes"]);
 }
 
@@ -791,46 +777,24 @@ fn choosing_a_category_filters_the_tiles_and_keeps_the_chosen_start() {
 }
 
 #[test]
-fn save_discard_and_cancel_keep_the_template_and_effective_units_from_new() {
-    use std::sync::{Arc, Mutex};
-    for (choice, unit, width, height) in [("Save", "us", 11.0, 8.5), ("Don't Save", "metric", 297.0 / 25.4, 210.0 / 25.4)] {
-        let dir = crate::support::TempDir::new("template-unit-confirmation");
-        let saved = dir.file("original.diacraft");
-        let requests = Arc::new(Mutex::new(Vec::new()));
-        let mut w = crate::files::saving::window_with_save(&saved, &requests);
+fn a_changed_drawing_stays_and_the_new_one_has_the_template_and_the_units_chosen() {
+    for (unit, width, height) in [("us", 11.0, 8.5), ("metric", 297.0 / 25.4, 210.0 / 25.4)] {
+        let mut w = new_page(WIDE);
         w.state_mut().execute("page.rename", &json!({"id":1,"name":"Original page"})).unwrap();
         let original = w.state().session().document().unwrap().clone();
-        press(&mut w, "tab.File");
-        w.rest();
-        press(&mut w, "backstage.New");
-        w.rest();
         press(&mut w, "backstage.tile.template.basic_flowchart");
         w.rest();
         press(&mut w, &format!("backstage.detail.units.{unit}"));
         w.rest();
         press(&mut w, "backstage.detail.create");
         w.rest();
-        press(&mut w, "prompt.cancel");
-        w.rest();
-        assert_eq!(w.state().session().document(), Some(&original));
-        assert!(!saved.exists());
-        w.get_by_label(if unit == "us" { "Page 11 × 8.5 in" } else { "Page 297 × 210 mm" });
-        press(&mut w, "backstage.detail.create");
-        w.rest();
-        press(&mut w, if choice == "Save" { "prompt.save" } else { "prompt.dont_save" });
-        w.rest();
         let setup = w.state_mut().execute("page.setup", &json!({})).unwrap();
         assert!((setup["width"].as_f64().unwrap() - width).abs() < 1e-8);
         assert!((setup["height"].as_f64().unwrap() - height).abs() < 1e-8);
         assert_eq!(w.state().session().stencils().open_builtins(), ["flowchart", "cross-functional"]);
         assert!(!w.state().is_dirty() && w.state().window_state()["backstage"].is_null());
-        if choice == "Save" {
-            let mut opened = diacraft_engine::Session::new();
-            let info = opened.execute("file.open", &json!({"path":saved})).unwrap();
-            assert_eq!(info["pages"][0]["name"], "Original page");
-        } else {
-            assert!(requests.lock().unwrap().is_empty() && !saved.exists());
-        }
+        assert_eq!(drawings(&w), [("Drawing1".to_owned(), true), ("Drawing2".to_owned(), false)]);
+        assert_eq!(w.state().session_numbered(1).unwrap().document(), Some(&original), "{unit}");
     }
 }
 
@@ -889,20 +853,16 @@ fn a_detail_opens_on_the_units_of_the_last_drawing_made_from_a_template() {
 }
 
 #[test]
-fn a_cancelled_create_keeps_the_units_the_detail_opened_on_before() {
-    use std::sync::{Arc, Mutex};
+fn a_refused_create_keeps_the_units_the_detail_opened_on_before() {
     let (system, other) = system_and_other();
-    let dir = crate::support::TempDir::new("detail-units-cancel");
-    let requests = Arc::new(Mutex::new(Vec::new()));
-    let mut w = crate::files::saving::window_with_save(&dir.file("original.diacraft"), &requests);
-    w.state_mut().execute("page.rename", &json!({"id":1,"name":"Unsaved"})).unwrap();
+    let mut w = new_page(WIDE);
+    fill_up(&mut w);
     open_detail(&mut w, "basic_flowchart");
     press(&mut w, &format!("backstage.detail.units.{other}"));
     w.rest();
     press(&mut w, "backstage.detail.create");
     w.rest();
-    press(&mut w, "prompt.cancel");
-    w.rest();
+    assert!(w.state().open_error().is_some_and(|words| words.starts_with("20 drawings are open.")), "{:?}", w.state().open_error());
     press(&mut w, "backstage.detail.close");
     w.rest();
     open_detail(&mut w, CFF);
@@ -949,7 +909,7 @@ fn the_detail_of_the_cross_functional_flowchart_lists_its_four_variants_and_a_pr
 
 #[test]
 fn create_makes_the_marked_variant_and_the_plain_one_when_the_first_is_marked() {
-    for (id, orientation, lanes) in [("vertical", "vertical", 4), ("horizontal", "horizontal", 3), ("cross_functional", "horizontal", 3)] {
+    for (id, orientation, lanes) in [("vertical", "vertical", 4), ("horizontal", "horizontal", 3), ("cross_functional", "horizontal", 2)] {
         let mut w = new_page(WIDE);
         open_detail(&mut w, CFF);
         press(&mut w, &format!("backstage.detail.variant.{id}"));
@@ -962,29 +922,24 @@ fn create_makes_the_marked_variant_and_the_plain_one_when_the_first_is_marked() 
         let structure = &info["structures"][0];
         assert_eq!(structure["orientation"], orientation, "{id}");
         assert_eq!(structure["lanes"].as_array().unwrap().len(), lanes, "{id}");
-        assert_eq!(structure["phases"].as_array().unwrap().len(), if id == "cross_functional" { 3 } else { 1 }, "{id}");
+        assert_eq!(structure["phases"].as_array().unwrap().len(), 1, "{id}");
         assert_eq!(w.state().ui_panics(), 0, "{id}");
     }
 }
 
 #[test]
-fn a_variant_survives_the_question_about_unsaved_changes() {
-    use std::sync::{Arc, Mutex};
-    let dir = crate::support::TempDir::new("variant-after-question");
-    let requests = Arc::new(Mutex::new(Vec::new()));
-    let mut w = crate::files::saving::window_with_save(&dir.file("original.diacraft"), &requests);
-    w.state_mut().execute("page.rename", &json!({"id":1,"name":"Unsaved"})).unwrap();
+fn a_variant_survives_a_refused_create() {
+    let mut w = new_page(WIDE);
+    fill_up(&mut w);
     open_detail(&mut w, CFF);
     press(&mut w, "backstage.detail.variant.vertical");
     w.rest();
     press(&mut w, "backstage.detail.create");
     w.rest();
-    press(&mut w, "prompt.cancel");
-    w.rest();
-    assert!(tile_is_marked(&w, KINDS[3].1), "Cancel leaves the detail as it was");
+    assert!(tile_is_marked(&w, KINDS[3].1), "a Create that was refused leaves the detail as it was");
+    w.state_mut().dismiss_open_error();
+    close_the_front(&mut w);
     press(&mut w, "backstage.detail.create");
-    w.rest();
-    press(&mut w, "prompt.dont_save");
     w.rest();
     let info = w.state_mut().execute("swimlane.info", &json!({})).unwrap();
     assert_eq!(info["structures"][0]["orientation"], "vertical");

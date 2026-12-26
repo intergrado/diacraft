@@ -254,6 +254,155 @@ fn a_soft_hyphen_shows_a_hyphen_only_when_the_line_breaks_there() {
     close(short.lines[0].width, 0.4);
 }
 
+/// The line ends at the space behind the soft hyphen, not at the soft hyphen: a hyphen there would also stand past the room, which was held against the letters
+/// alone.
+#[test]
+fn a_soft_hyphen_with_a_space_behind_it_shows_no_hyphen_at_the_end_of_a_line() {
+    for whole_words in [false, true] {
+        let block = BlockFormat { whole_words, ..block() };
+        let laid = lay_text(&em_db(), "aaaaaa\u{00AD} bbbbbb", &tenth(), &left(), &block, Some(0.8));
+        assert_eq!(laid.lines.len(), 2, "whole words {whole_words}");
+        assert_eq!(glyph_count(&laid.lines[0]), 6, "whole words {whole_words}");
+        close(laid.lines[0].width, 0.6);
+    }
+}
+
+/// A word with a soft hyphen after its fourth letter, in a face of one width, where five letters fit in the block, then four, then three, and with a space right
+/// after the soft hyphen.
+#[test]
+fn a_line_ends_at_a_soft_hyphen_with_its_mark_where_the_mark_fits_and_without_it_where_only_the_letters_do() {
+    let word = "aaaa\u{00AD}bb";
+    let spaced = "aaaa\u{00AD} bb";
+    for (text, room, lines, marked) in [
+        (word, 0.55, ["aaaa\u{00AD}", "bb"], true),
+        (word, 0.45, ["aaaa\u{00AD}", "bb"], false),
+        (word, 0.35, ["aaa", "a\u{00AD}bb"], false),
+        (spaced, 0.55, ["aaaa\u{00AD} ", "bb"], false),
+        (spaced, 0.45, ["aaaa\u{00AD} ", "bb"], false),
+    ] {
+        let laid = wrap_at(text, room);
+        assert_eq!(texts(text, &laid), lines, "{text:?} in {room}");
+        assert_eq!(laid.lines.iter().map(|line| line.hyphenated).collect::<Vec<_>>(), [marked, false], "{text:?} in {room}");
+        let letters = if room < 0.4 { 3 } else { 4 };
+        assert_eq!(glyph_count(&laid.lines[0]), letters + usize::from(marked), "{text:?} in {room}");
+        assert!(!laid.overflow, "{text:?} in {room}");
+    }
+}
+
+/// Behind another word, a soft hyphen whose mark has no room is no place to break. The word goes to the next line whole, and is broken there only if it has to be.
+#[test]
+fn a_word_goes_to_the_next_line_where_the_mark_of_its_soft_hyphen_has_no_room() {
+    let text = "x aaaa\u{00AD}bb";
+    for (room, lines, marks) in [
+        (0.75, vec!["x aaaa\u{00AD}", "bb"], vec![true, false]),
+        (0.65, vec!["x ", "aaaa\u{00AD}bb"], vec![false, false]),
+        (0.55, vec!["x ", "aaaa\u{00AD}", "bb"], vec![false, true, false]),
+    ] {
+        let laid = wrap_at(text, room);
+        assert_eq!(texts(text, &laid), lines, "in {room}");
+        assert_eq!(laid.lines.iter().map(|line| line.hyphenated).collect::<Vec<_>>(), marks, "in {room}");
+        assert!(!laid.overflow, "in {room}");
+    }
+}
+
+#[test]
+fn a_soft_hyphen_must_fit_on_the_line_that_draws_it() {
+    let text = "aaaa\u{00AD}bb";
+    let tight = wrap_at(text, 0.4);
+    assert_eq!(tight.lines.len(), 2);
+    close(tight.lines[0].width, 0.4);
+    assert_eq!(glyph_count(&tight.lines[0]), 4);
+    let room = wrap_at(text, 0.5);
+    assert_eq!(room.lines.len(), 2);
+    close(room.lines[0].width, 0.5);
+    assert_eq!(glyph_count(&room.lines[0]), 5);
+}
+
+#[test]
+fn a_soft_hyphen_with_no_room_for_its_mark_does_not_make_the_text_overflow() {
+    // Two lines of the same letters: the soft hyphen adds nothing to them.
+    let plain = wrap_at("aaaabb", 0.4);
+    let soft = wrap_at("aaaa\u{00AD}bb", 0.4);
+    assert!(!plain.overflow && !soft.overflow);
+    close(soft.size.width, plain.size.width);
+    assert!(!soft.lines[0].hyphenated);
+    assert!(wrap_at("aaaa\u{00AD}bb", 0.5).lines[0].hyphenated);
+}
+
+#[test]
+fn a_line_cut_at_the_space_after_a_soft_hyphen_draws_no_mark() {
+    // The word ends at the space, so nothing of it goes to the next line.
+    let t = "aa\u{00AD} bbbb";
+    let laid = wrap_at(t, 0.4);
+    assert_eq!(texts(t, &laid), ["aa\u{00AD} ", "bbbb"]);
+    assert_eq!(glyph_count(&laid.lines[0]), 2);
+    close(laid.lines[0].width, 0.2);
+}
+
+#[test]
+fn a_character_that_shows_nothing_takes_no_line_of_a_block_narrower_than_a_letter() {
+    // One letter to a line, and none for what has no width.
+    for hidden in ['\u{00AD}', '\u{200B}'] {
+        let t = format!("a{hidden}b");
+        let laid = wrap_at(&t, 0.0);
+        assert_eq!(texts(&t, &laid), [format!("a{hidden}"), "b".to_owned()], "{hidden:?}");
+        for line in &laid.lines {
+            close(line.width, 0.1);
+        }
+        // The same before the first letter, which the line has to take.
+        let t = format!("{hidden}ab");
+        assert_eq!(texts(&t, &wrap_at(&t, 0.0)), [format!("{hidden}a"), "b".to_owned()], "{hidden:?}");
+    }
+}
+
+#[test]
+fn a_space_at_the_end_of_a_line_does_not_count_beside_a_character_that_shows_nothing() {
+    for hidden in ['\u{200B}', '\u{200E}'] {
+        // Seven letters and spaces fill the line. The space after them is not counted, though something follows it.
+        let t = format!("aaa bbb {hidden}cc");
+        let laid = wrap_at(&t, 0.7);
+        assert_eq!(laid.lines.len(), 2, "{hidden:?}: {:?}", texts(&t, &laid));
+        assert!(texts(&t, &laid)[0].starts_with("aaa bbb "), "{hidden:?}: {:?}", texts(&t, &laid));
+        close(laid.lines[0].width, 0.7);
+        assert!(!laid.overflow, "{hidden:?}");
+        // Nor at the end of the text, where no line is made for what shows nothing.
+        let t = format!("aaa bbb {hidden}");
+        let laid = wrap_at(&t, 0.7);
+        assert_eq!(laid.lines.len(), 1, "{hidden:?}: {:?}", texts(&t, &laid));
+        close(laid.lines[0].width, 0.7);
+    }
+}
+
+/// Every text of five characters, each a letter, a soft hyphen, a space, a hyphen or a zero width space, at widths from none to all of it: the lines hold the text between
+/// them, a line that draws the mark of a soft hyphen has the room for it, and only a letter alone is wider than its line may be.
+#[test]
+#[expect(clippy::cast_precision_loss, reason = "a line of the test's texts has at most six letters")]
+fn a_line_is_never_wider_than_its_room_for_the_mark_of_a_soft_hyphen() {
+    let signs = ['a', '\u{00AD}', ' ', '-', '\u{200B}'];
+    let db = em_db();
+    for n in 0..signs.len().pow(5) {
+        let text: String = (0..5u32).map(|place| signs[n / signs.len().pow(place) % signs.len()]).collect();
+        for room in [0.0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5] {
+            let laid = lay_text(&db, &text, &tenth(), &left(), &block(), Some(room + 0.2));
+            let mut next = 0;
+            for line in &laid.lines {
+                assert_eq!(line.chars.start, next, "{text:?} in {room}");
+                next = line.chars.end;
+                let marked = line_text(&text, line).ends_with('\u{00AD}') && line.hyphenated;
+                assert_eq!(line.hyphenated, marked, "{text:?} in {room}: the mark is at a soft hyphen");
+                let own = line_text(&text, line);
+                let counted = if line.hyphenated { own.as_str() } else { own.trim_end_matches([' ', '\u{00AD}', '\u{200B}']) };
+                let wide = counted.chars().filter(|c| ['a', ' ', '-'].contains(c)).count() + usize::from(line.hyphenated);
+                assert!((line.width - 0.1 * wide as f64).abs() < 1e-9, "{text:?} in {room}: {own:?} is {} wide", line.width);
+                assert!(line.width <= room + 1e-9 || (wide == 1 && !line.hyphenated), "{text:?} in {room}: {} wide", line.width);
+                let shows = own.contains(['a', ' ', '-']) || laid.lines.len() == 1;
+                assert!(shows, "{text:?} in {room}: a line of its own for what shows nothing");
+            }
+            assert_eq!(next, 5, "{text:?} in {room}");
+        }
+    }
+}
+
 /// `Customerservice` in a face of the advances of Carlito Bold (Calibri Bold's open twin, 2,048 units to the em), 12 pt, margins of
 /// 4 pt. A word longer than the measure breaks after the letters that fit, so the break moves with the block's width: one letter earlier or later at any of
 /// the three widths fails. The closest is 0.92 inch, where the next letter is 0.0117 inch over the line.

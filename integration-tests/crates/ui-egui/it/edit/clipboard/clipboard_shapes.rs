@@ -5,14 +5,14 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use diacraft_clipboard::{Backend, Capabilities, ClipboardError, Format, Item, Written};
+use diacraft_clipboard::{ClipboardError, Format, Item, Written};
 use diacraft_engine::Session;
-use diacraft_engine::doc::{ForeignData, Owner, RawAttrs, Resolver, ShapeType, TextPart};
+use diacraft_engine::doc::{ForeignData, Owner, RawAttrs, ShapeType, TextPart};
 use diacraft_engine::draw::shown_parts_with;
 use diacraft_ui_egui::render_worker::bundled_drawer;
 use diacraft_ui_egui::system_clipboard::{
-    Listed, OneRead, PasteFormat, PendingAnswer, PendingOffer, PendingPut, Put, ShapesOffer, Snapshot, Wake, list_formats, list_paste_formats,
-    read_format, read_offer, shapes_format,
+    Listed, OneRead, PasteFormat, PendingAnswer, PendingOffer, PendingPut, Platform, Put, ShapesOffer, Snapshot, Wake, list_formats_on,
+    list_paste_formats_on, read_format_on, read_offer_on, shapes_format,
 };
 use diacraft_ui_egui::{DiacraftApp, SystemClipboard};
 use egui::os::OperatingSystem;
@@ -20,6 +20,7 @@ use egui::{Event, Key, Modifiers, ViewportCommand};
 use serde_json::{Value, json};
 
 use crate::edit::text::editing::shape_ids;
+use crate::support::pretended_clipboard::Seen;
 use crate::support::{Rest, Window, call, commands, controlled_with, fast_window, press, run_command};
 
 const CTRL: Modifiers = Modifiers::COMMAND;
@@ -48,6 +49,8 @@ pub(crate) struct Desk {
     pub(crate) puts: Puts,
     pub(crate) hold_reads: bool,
     pub(crate) unavailable: bool,
+    /// The system whose format names it lists and answers to: this one's, unless a test names another.
+    pub(crate) platform: Option<Platform>,
     /// The formats of each item a window handed over.
     handed: Vec<(u32, Vec<Format>)>,
     /// How often a window asked to read.
@@ -58,13 +61,6 @@ pub(crate) struct Desk {
     pub(crate) formats_read: Vec<PasteFormat>,
     waiting_puts: VecDeque<(u32, Item, PutSlot, Arc<Mutex<bool>>)>,
     waiting_reads: VecDeque<(u32, bool, ReadSlot)>,
-}
-
-/// What the desk holds, as a backend for the portable read: whose it is, and the window that reads.
-struct Seen<'a> {
-    held: &'a BTreeMap<String, Vec<u8>>,
-    owner: Option<u32>,
-    window: u32,
 }
 
 pub(crate) struct Host(pub(crate) u32, pub(crate) Shared);
@@ -102,7 +98,13 @@ impl Desk {
         if self.unavailable {
             return ShapesOffer::Unavailable;
         }
-        read_offer(&mut Seen { held: &self.held, owner: self.owner, window }, trust_own, Instant::now() + Duration::from_secs(5))
+        let mut seen = self.seen(window);
+        let platform = seen.platform;
+        read_offer_on(&mut seen, platform, trust_own, Instant::now() + Duration::from_secs(5))
+    }
+
+    fn seen(&self, window: u32) -> Seen<'_> {
+        Seen { held: &self.held, owner: self.owner, window, platform: self.platform.unwrap_or_else(Platform::current) }
     }
 
     /// Answers the puts held, oldest first, taken or refused; a put the window gave up before it began is not made.
@@ -141,31 +143,6 @@ impl Desk {
     pub(crate) fn other_program_puts(&mut self, offered: &[(&str, &[u8])]) {
         self.held = offered.iter().map(|(name, bytes)| ((*name).to_owned(), bytes.to_vec())).collect();
         self.owner = None;
-    }
-}
-
-impl Backend for Seen<'_> {
-    fn capabilities(&self) -> Capabilities {
-        Capabilities { name: "desk" }
-    }
-
-    fn write(&mut self, _item: Item, _deadline: Instant) -> Result<Written, ClipboardError> {
-        Err(ClipboardError::Closed)
-    }
-
-    fn formats(&mut self, _deadline: Instant) -> Result<Vec<String>, ClipboardError> {
-        Ok(self.held.keys().cloned().collect())
-    }
-
-    fn read(&mut self, format: &Format, cap: usize, _deadline: Instant) -> Result<Option<Vec<u8>>, ClipboardError> {
-        match self.held.get(format.mime_names()[0]) {
-            Some(bytes) if bytes.len() > cap => Err(ClipboardError::TooLarge { limit: cap }),
-            found => Ok(found.cloned()),
-        }
-    }
-
-    fn owns(&mut self, _deadline: Instant) -> Result<bool, ClipboardError> {
-        Ok(self.owner == Some(self.window))
     }
 }
 
@@ -218,7 +195,9 @@ impl SystemClipboard for Host {
         let answer = if desk.unavailable {
             Err("there is no clipboard".to_owned())
         } else {
-            list_formats(&mut Seen { held: &desk.held, owner: desk.owner, window: self.0 }, Instant::now() + Duration::from_secs(5))
+            let mut seen = desk.seen(self.0);
+            let platform = seen.platform;
+            list_formats_on(&mut seen, platform, Instant::now() + Duration::from_secs(5))
         };
         Some(Box::new(Now(Some(answer))))
     }
@@ -229,7 +208,9 @@ impl SystemClipboard for Host {
         let answer = if desk.unavailable {
             Err("there is no clipboard".to_owned())
         } else {
-            list_paste_formats(&mut Seen { held: &desk.held, owner: desk.owner, window: self.0 }, Instant::now() + Duration::from_secs(5))
+            let mut seen = desk.seen(self.0);
+            let platform = seen.platform;
+            list_paste_formats_on(&mut seen, platform, Instant::now() + Duration::from_secs(5))
         };
         Some(Box::new(Now(Some(answer))))
     }
@@ -240,8 +221,9 @@ impl SystemClipboard for Host {
         let answer = if desk.unavailable {
             OneRead::Read(ShapesOffer::Unavailable)
         } else {
-            let mut seen = Seen { held: &desk.held, owner: desk.owner, window: self.0 };
-            read_format(&mut seen, format, snapshot.as_ref(), Instant::now() + Duration::from_secs(5))
+            let mut seen = desk.seen(self.0);
+            let platform = seen.platform;
+            read_format_on(&mut seen, platform, format, snapshot.as_ref(), Instant::now() + Duration::from_secs(5))
         };
         Some(Box::new(Now(Some(answer))))
     }
@@ -345,11 +327,11 @@ pub(crate) fn copy_all(w: &mut Window) -> Vec<String> {
 
 fn labels(w: &Window, ids: &[u32]) -> Vec<String> {
     let doc = w.state().session().document().unwrap();
-    let res = Resolver::new(doc);
+    let worked = diacraft_engine::draw::worked::Worked::new(doc);
     ids.iter()
         .map(|id| {
             let at = doc.find_shape(Owner::Page(1), *id).unwrap();
-            shown_parts_with(&res, &at)
+            shown_parts_with(&worked, &at)
                 .iter()
                 .filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None })
                 .collect::<String>()
@@ -674,7 +656,7 @@ fn a_cut_of_a_member_of_a_locked_container_is_refused_and_the_system_clipboard_i
         let steps = w.state().session().history().map_or(0, |h| h.undo_len());
         cut(&mut w);
         settle(&mut w);
-        let words = format!("shape {a} is a member of the locked container {c}, so it cannot be cut: unlock the container first");
+        let words = format!("Shape {a} is a member of the locked container {c}, so it cannot be cut: unlock the container first.");
         assert!(says(&w, &words), "{route}: the status bar: {:?}", w.state().notice());
         unchanged(&w, &before);
         assert_eq!(w.state().selection(), [a], "{route}: it stays selected");
@@ -714,7 +696,7 @@ fn a_cut_that_would_take_a_shape_out_of_another_locked_container_is_refused_in_t
     let steps = w.state().session().history().map_or(0, |h| h.undo_len());
     send(&mut w, Event::Cut);
     settle(&mut w);
-    let words = format!("shape {x} is a member of the locked container {c2}, so it cannot be cut: unlock the container first");
+    let words = format!("Shape {x} is a member of the locked container {c2}, so it cannot be cut: unlock the container first.");
     assert!(says(&w, &words), "the status bar: {:?}", w.state().notice());
     unchanged(&w, &before);
     assert_eq!(w.state().selection(), [c1], "it stays selected");

@@ -1,15 +1,20 @@
 //! The shapes format of the clipboard: the fragment is a small package behind a header that says how long it is. These tests build every fragment
 //! with this code, and every refusal is checked to be an error in words and never a panic.
 
+mod objects;
+
 use std::sync::Arc;
 
+use diacraft_container::xml::parse;
 use diacraft_doc::{
-    Cell, CellAddr, Connect, Document, ForeignData, Master, Media, Page, Part, PartRole, RawAttrs, Shape, ShapeList, ShapeType, Theme, Value,
+    Cell, CellAddr, Connect, Document, ForeignData, Master, Media, Page, Part, PartRole, RawAttrs, RowKey, SectionKey, Shape, ShapeList, ShapeType,
+    Sheet, Theme, Value,
 };
 use diacraft_native::fragment::{
     self, Entry, Fragment, FragmentError, HEADER_BYTES, Lifted, MAC_NAME, MAGIC, MAX_BYTES, MAX_SHAPES, MAX_SOURCE_CHARS, MIME_NAME, MasterIdentity,
     VERSION, WINDOWS_NAME,
 };
+use diacraft_sheetxml::passthrough::raw_element;
 use proptest::prelude::*;
 
 /// The first byte of the meta after the header, as written: the bounds, then the number of entries.
@@ -107,7 +112,7 @@ fn resum(mut bytes: Vec<u8>) -> Vec<u8> {
 #[test]
 fn the_format_has_its_own_names_on_every_system_and_a_version() {
     assert_eq!((WINDOWS_NAME, MAC_NAME, MIME_NAME), ("DiaCraft Shapes", "app.diacraft.shapes", "application/x-diacraft-shapes"));
-    assert_eq!(VERSION, 2, "version 2 names the drawing the shapes came from");
+    assert_eq!(VERSION, 4, "version 4 holds the objects that the shapes show");
     assert_eq!(&MAGIC, b"DCSHAPES");
 }
 
@@ -115,7 +120,7 @@ fn the_format_has_its_own_names_on_every_system_and_a_version() {
 fn a_fragment_reads_back_as_it_was_written_and_writes_the_same_bytes_each_time() {
     let bytes = encoded();
     assert_eq!(&bytes[..8], b"DCSHAPES");
-    assert_eq!(u16::from_le_bytes([bytes[8], bytes[9]]), 2, "a copy always writes version 2");
+    assert_eq!(u16::from_le_bytes([bytes[8], bytes[9]]), 4, "a copy always writes version 4");
     assert_eq!(bytes, encoded(), "the same fragment is the same bytes");
     let back = decode(&bytes).unwrap();
     let want = sample();
@@ -173,8 +178,8 @@ fn what_is_not_a_fragment_is_said_not_to_be_one() {
 #[test]
 fn a_newer_version_and_an_unknown_flag_are_refused_by_name() {
     let bytes = encoded();
-    let newer = with(&bytes, 8, &3_u16.to_le_bytes());
-    assert!(matches!(decode(&newer), Err(FragmentError::Newer(3))));
+    let newer = with(&bytes, 8, &5_u16.to_le_bytes());
+    assert!(matches!(decode(&newer), Err(FragmentError::Newer(5))));
     assert!(words(&newer).contains("newer"), "{}", words(&newer));
     assert!(matches!(decode(&with(&bytes, 8, &0_u16.to_le_bytes())), Err(FragmentError::Unknown(_))));
     let flagged = with(&bytes, 10, &2_u16.to_le_bytes());
@@ -369,7 +374,7 @@ proptest! {
     }
 }
 
-// ----------------------------------------------------------------------------------------------------, fragment version 2
+// ----------------------------------------------------------------------------------------------------, the source in the meta block
 
 /// The meta block and the package of the fragment `bytes`.
 fn split(bytes: &[u8]) -> (Vec<u8>, Vec<u8>) {
@@ -397,7 +402,7 @@ fn with_source_field(field: &[u8]) -> Vec<u8> {
     assert_eq!(&meta[meta.len() - 4..], &[0, 0, 0, 0], "a fragment that names no file ends its meta block with a length of 0");
     let mut meta = meta[..meta.len() - 4].to_vec();
     meta.extend_from_slice(field);
-    build(2, &meta, &package)
+    build(VERSION, &meta, &package)
 }
 
 /// A source field of `length` and `bytes`.
@@ -427,7 +432,7 @@ fn a_copy_from_a_saved_drawing_names_its_file_and_reads_it_back() {
 fn the_web_page_s_copy_names_no_file_and_is_the_same_shapes() {
     let path = "/home/a/plan.diacraft";
     let bytes = fragment::encode(&named(path)).unwrap();
-    let web = fragment::without_source(&bytes).unwrap();
+    let web = fragment::for_web_page(&bytes).unwrap();
     for part in [path, "/home/a", "plan.diacraft"] {
         assert!(!web.windows(part.len()).any(|w| w == part.as_bytes()), "{part} is in the web page's copy");
     }
@@ -435,12 +440,78 @@ fn the_web_page_s_copy_names_no_file_and_is_the_same_shapes() {
     assert_eq!(back.source, None);
     assert_eq!(back.document.pages, decode(&bytes).unwrap().document.pages);
     assert_eq!(web, encoded(), "the same bytes as the same shapes that named no file");
-    assert_eq!(fragment::without_source(&encoded()).unwrap(), encoded(), "one that names none is given as it is");
+    assert_eq!(fragment::for_web_page(&encoded()).unwrap(), encoded(), "one that names none is given as it is");
     let marker = fragment::marker(3);
-    assert_eq!(fragment::without_source(&marker).unwrap(), marker);
+    assert_eq!(fragment::for_web_page(&marker).unwrap(), marker);
     let mut padded = bytes.clone();
     padded.extend_from_slice(b"what the clipboard added");
-    assert_eq!(fragment::without_source(&padded).unwrap(), web, "only the fragment, not what follows it");
+    assert_eq!(fragment::for_web_page(&padded).unwrap(), web, "only the fragment, not what follows it");
+}
+
+/// Makes the row of `shape` name the entry `key`.
+fn names_the_entry(shape: &mut Arc<Shape>, key: &str) {
+    let row = CellAddr::in_row("User", None, RowKey::name("bpmn_settings"), "Value");
+    let shape = Arc::make_mut(shape);
+    Arc::make_mut(&mut shape.sheet).set_cell(&row, Cell::constant(Value::from_text(key)).with_unit("STR")).unwrap();
+}
+
+/// What the row of `sheet` says of an entry.
+fn named_in(sheet: &Sheet) -> Option<&str> {
+    let section = sheet.section(&SectionKey::new("User", None))?;
+    section.row(&RowKey::name("bpmn_settings"))?.cells.get("Value")?.constant_text()
+}
+
+/// The sample with a row that names `key` on a shape of the page, on a member of a group and on a master's shape.
+fn with_rows(key: &str) -> Fragment {
+    let mut f = sample();
+    let page = Arc::make_mut(f.document.pages.get_mut(0).unwrap());
+    names_the_entry(page.shapes.get_mut(0).unwrap(), key);
+    let group = Arc::make_mut(page.shapes.get_mut(1).unwrap());
+    let mut member = Arc::new(shape(11));
+    names_the_entry(&mut member, key);
+    group.kind = ShapeType::Group;
+    group.children = ShapeList::from_vec(vec![member]);
+    let master = Arc::make_mut(f.document.masters.get_mut(0).unwrap());
+    names_the_entry(master.shapes.get_mut(0).unwrap(), key);
+    f
+}
+
+/// What the three rows of [`with_rows`] say in `f`.
+fn rows_of(f: &Fragment) -> [Option<&str>; 3] {
+    let page = f.document.pages.get(0).unwrap();
+    let group = page.shapes.get(1).unwrap();
+    let master = f.document.masters.get(0).unwrap();
+    [page.shapes.get(0).unwrap(), group.children.get(0).unwrap(), master.shapes.get(0).unwrap()].map(|shape| named_in(&shape.sheet))
+}
+
+/// The copy a web page reads has no `bpmn_settings` element and each row that named an entry empty, a member's and a master's too.
+/// The values of a simulation and all else stay.
+#[test]
+fn the_web_page_s_copy_holds_no_setting_of_another_program() {
+    let key = "0000000000000001";
+    let settings = concat!(
+        r#"<dc:simulation/><dc:bpmn_settings><entry xmlns="urn:app.diacraft:extension" key="0000000000000001"><part of="element">"#,
+        r#"<attributes xmlns:acme="urn:example:acme" acme:token="s3cret"/></part></entry></dc:bpmn_settings>"#,
+    );
+    let mut f = with_rows(key);
+    f.document.diacraft = with_data(settings).document.diacraft;
+    let bytes = fragment::encode(&f).unwrap();
+    let full = decode(&bytes).unwrap();
+    assert!(full.document.diacraft_child_as_given("bpmn_settings").is_some(), "the copy DiaCraft reads keeps them");
+    assert_eq!(rows_of(&full), [Some(key); 3]);
+    let back = decode(&fragment::for_web_page(&bytes).unwrap()).unwrap();
+    assert!(back.document.diacraft_child_as_given("bpmn_settings").is_none());
+    assert!(back.document.diacraft_child_as_given("simulation").is_some());
+    assert_eq!(rows_of(&back), [Some(""); 3]);
+    assert_eq!((back.bounds, &back.entries, &back.masters), (full.bounds, &full.entries, &full.masters));
+}
+
+/// A fragment whose shapes only name entries, with no data element, loses the names too.
+#[test]
+fn a_row_that_names_an_entry_is_emptied_in_the_web_page_s_copy_without_any_entry() {
+    let bytes = fragment::encode(&with_rows("0000000000000001")).unwrap();
+    let back = decode(&fragment::for_web_page(&bytes).unwrap()).unwrap();
+    assert_eq!(rows_of(&back), [Some(""); 3]);
 }
 
 /// A version-1 fragment, which only unreleased builds wrote, is refused as one this build does not know, by a paste, by the read of the source and by
@@ -452,21 +523,60 @@ fn version_one_is_refused() {
     let one = build(1, &meta[..meta.len() - 4], &package);
     assert!(matches!(decode(&one), Err(FragmentError::Unknown("its version"))));
     assert!(matches!(fragment::source_of(&one), Err(FragmentError::Unknown("its version"))));
-    assert!(matches!(fragment::without_source(&one), Err(FragmentError::Unknown("its version"))));
+    assert!(matches!(fragment::for_web_page(&one), Err(FragmentError::Unknown("its version"))));
     let zero = with_source_field(&field(0, b""));
     assert_eq!(zero, encoded());
     assert_eq!(decode(&zero).unwrap().source, None);
 }
 
-/// A fragment whose header says version 3 is refused in words that a newer DiaCraft copied it.
+/// A fragment whose header says a version past this build's is refused in words that a newer DiaCraft copied it.
 #[test]
-fn version_three_is_refused_as_a_newer_diacraft_s() {
+fn version_five_is_refused_as_a_newer_diacraft_s() {
     let (meta, package) = split(&encoded());
-    let three = build(3, &meta, &package);
-    let said = words(&three);
-    assert!(said.contains("newer DiaCraft") && said.contains('3'), "{said}");
-    assert!(matches!(fragment::source_of(&three), Err(FragmentError::Newer(3))));
-    assert!(fragment::without_source(&three).is_err());
+    let five = build(5, &meta, &package);
+    let said = words(&five);
+    assert!(said.contains("newer DiaCraft") && said.contains('5'), "{said}");
+    assert!(matches!(fragment::source_of(&five), Err(FragmentError::Newer(5))));
+    assert!(fragment::for_web_page(&five).is_err());
+}
+
+/// The versions before this one hold no values of shapes, or no objects, and are refused as ones this build does not know.
+#[test]
+fn versions_two_and_three_are_refused_in_the_words_of_an_older_one() {
+    let (meta, package) = split(&encoded());
+    for version in [2, 3] {
+        let old = build(version, &meta, &package);
+        assert!(matches!(decode(&old), Err(FragmentError::Unknown("its version"))), "{}", words(&old));
+        assert!(matches!(fragment::source_of(&old), Err(FragmentError::Unknown("its version"))));
+    }
+}
+
+/// DiaCraft's data as a paste reads it: `inside` in a `dc:Data` element of version 1.
+fn with_data(inside: &str) -> Fragment {
+    let data = format!(r#"<dc:Data xmlns:dc="urn:app.diacraft:extension" dc:version="1">{inside}</dc:Data>"#);
+    let mut f = sample();
+    f.document.diacraft = Some(Arc::new(raw_element(&parse(data.as_bytes()).unwrap())));
+    f
+}
+
+/// The values of the shapes go and come back, and the data of a fragment holds these two elements once each and no other.
+#[test]
+fn a_fragment_holds_the_values_of_its_shapes_and_no_other_data() {
+    let values = concat!(
+        r#"<dc:simulation><bpsim:BPSimData xmlns:bpsim="http://www.bpsim.org/schemas/2.0"><bpsim:Scenario id="S1" name="Today">"#,
+        r#"<bpsim:ElementParameters elementRef="p4.s1"/></bpsim:Scenario></bpsim:BPSimData><dc:resource n="1" name="Clerk" kind="role"/></dc:simulation>"#,
+    );
+    for inside in [values.to_owned(), format!("{values}<dc:bpmn_settings/>"), "<dc:bpmn_settings/>".to_owned()] {
+        let f = with_data(&inside);
+        let bytes = fragment::encode(&f).unwrap_or_else(|e| panic!("{inside}: {e}"));
+        assert_eq!(decode(&bytes).unwrap().document.diacraft, f.document.diacraft, "{inside}");
+    }
+    let twice = format!("{values}{values}");
+    for inside in [twice.as_str(), "<dc:snap/>", "<dc:simulation/><dc:snap/>", "<simulation/>", "<dc:bpmn_settings/><dc:bpmn_settings/>", "words"] {
+        let f = with_data(inside);
+        let e = fragment::encode(&f).expect_err(inside);
+        assert!(e.to_string().contains("a selection of shapes does not have"), "{inside}: {e}");
+    }
 }
 
 /// The reader: a path length that passes the bytes of the meta block, a path that is not text, one with a NUL, and one past 4,096

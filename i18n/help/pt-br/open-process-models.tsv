@@ -1,0 +1,71 @@
+# DiaCraft's Help topic "open-process-models" in Brazilian Portuguese. A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note of docs/translating.md and the
+# terms of i18n/app/locales/pt-br/glossary.tsv. No other program's translated help or interface, no translation memory and no machine translation service was used.
+title	Open a BPMN or XPDL process model	Abrir um modelo de processo BPMN ou XPDL
+summary	Open a BPMN 2.0 or XPDL process model of another program as an editable drawing, and see what the card says and what is left out.	Abra um modelo de processo BPMN 2.0 ou XPDL de outro programa como um desenho editável e veja o que o cartão diz e o que fica de fora.
+keywords	bpmn, xpdl, process model, business process, workflow, import, open, interchange, modeler, pool, lane, task, event, gateway, sub-process, flow, layout, places, card, left out	bpmn, xpdl, modelo de processo, processo de negócio, fluxo de trabalho, importar, abrir, intercâmbio, modelador, pool, raia, tarefa, evento, gateway, subprocesso, fluxo, layout, lugares, cartão, deixado de fora
+para	DiaCraft opens a process model as a new drawing, on the desktop and in the browser. Steps, flows, pools and lanes become BPMN shapes and connectors that you can edit. The file stays as it was.	O DiaCraft abre um modelo de processo como um novo desenho, no computador e no navegador. As etapas, os fluxos, os pools e as raias viram formas e conectores BPMN que você pode editar. O arquivo fica como estava.
+heading	Open the model	Abrir o modelo de processo
+item	Choose [Open](cmd:file.open).	Escolha [Abrir](cmd:file.open).
+item	On the desktop, choose the type in the list of types. In the browser, choose the file.	No computador, escolha o tipo na lista de tipos. No navegador, escolha o arquivo.
+item	Read the card over the drawing.	Leia o cartão sobre o desenho.
+cell	Type	Tipo
+cell	List of types	Lista de tipos
+cell	Ends in	Termina em
+cell	A BPMN 2.0 process model	Um modelo de processo BPMN 2.0
+cell	**BPMN process models**	**Modelos de processo BPMN**
+cell	`.bpmn`	`.bpmn`
+cell	An XPDL process model, version 1.0 to 2.2	Um modelo de processo XPDL, versão 1.0 a 2.2
+cell	**XPDL process models**	**Modelos de processo XPDL**
+cell	`.xpdl` or `.xml`	`.xpdl` ou `.xml`
+para	DiaCraft never opens a picture, a file or an address that a model names.	O DiaCraft nunca abre uma imagem, um arquivo ou um endereço que um modelo de processo indica.
+heading	What the model becomes	O que o modelo de processo vira
+cell	In the model	No modelo de processo
+cell	In the drawing	No desenho
+cell	Tasks, sub-processes and calls	Tarefas, subprocessos e chamadas
+cell	The shapes of the BPMN stencil, with their type, loop and other markers in Shape Data.	As formas do estêncil BPMN, com o tipo, o loop e os outros marcadores delas em Dados da forma.
+cell	Events and gateways	Eventos e gateways
+cell	The event or gateway with its trigger or type. An event on the edge of an activity is attached to it and moves with it.	O evento ou o gateway com o gatilho ou o tipo dele. Um evento na borda de uma atividade fica anexado a ela e se move com ela.
+cell	Pools and lanes	Pools e raias
+cell	Pools whose lanes hold their shapes. Of lanes in lanes, the innermost are kept.	Pools com raias que contêm as formas delas. De raias dentro de raias, são mantidas as mais internas.
+cell	Data, groups and notes	Dados, grupos e notas
+cell	Their BPMN shapes, with the text.	As formas BPMN deles, com o texto.
+cell	Flows and associations	Fluxos e associações
+cell	The BPMN connectors, with their names and the mark of a default flow.	Os conectores BPMN, com os nomes deles e a marca de um fluxo padrão.
+para	The id, the documentation and other details of an element are in the [Shape Data](topic:shape-data) of its shape.	O id, a documentação e outros detalhes de um elemento estão nos [Dados da forma](topic:shape-data) da forma dele.
+heading	Where the shapes go	Onde as formas ficam
+para	The shapes and lines stand where the file puts them. Each diagram of a BPMN model and each page of an XPDL model becomes a page with its name.	As formas e as linhas ficam onde o arquivo as põe. Cada diagrama de um modelo BPMN e cada página de um modelo XPDL vira uma página com o nome dele.
+para	A model without places is laid out when it opens, and the card says so. The steps run from left to right in the order of the flows. With pools and lanes, each step stands in its own lane. Lay a page out again at any time with [Re-Layout Page](cmd:page.relayout).	Um modelo sem lugares recebe um layout quando abre, e o cartão avisa. As etapas vão da esquerda para a direita, na ordem dos fluxos. Com pools e raias, cada etapa fica na própria raia. Refaça o layout de uma página a qualquer momento com [Refazer layout da página](cmd:page.relayout).
+para	A model can say how many of its units make an inch. When it says nothing, or a number that cannot be right, DiaCraft takes 96. The card names the number it used.	Um modelo pode dizer quantas das unidades dele formam uma polegada. Quando não diz nada, ou diz um número que não pode estar certo, o DiaCraft usa 96. O cartão informa o número usado.
+heading	BPMN models	Modelos BPMN
+item	A Message shape on a message flow and data on a sequence flow are glued to the middle of the flow and follow it. So is an association from a note to a flow.	Uma forma Message em um fluxo de mensagem e os dados em um fluxo de sequência ficam presos ao meio do fluxo e o acompanham. O mesmo vale para uma associação de uma nota a um fluxo.
+item	A sub-process that the diagram shows open holds its steps, its data, its notes and the flows between them. Move, copy or delete it, and they go with it.	Um subprocesso que o diagrama mostra aberto contém as etapas, os dados, as notas e os fluxos entre eles. Mova-o, copie-o ou exclua-o, e eles vão junto.
+item	The file's colors, the places and the text sizes of its labels, who does each activity and its categories come in too. So does Shape Data that DiaCraft stored.	As cores do arquivo, os lugares e os tamanhos de texto dos rótulos dele, quem faz cada atividade e as categorias dela também são lidos. O mesmo vale para os Dados da forma que o DiaCraft armazenou.
+item	A closed sub-process is linked to the page that shows its steps, when the model has one. So is a call activity whose process has a page. See [Add hyperlinks to shapes](topic:add-hyperlinks).	Um subprocesso fechado tem um link para a página que mostra as etapas dele, quando o modelo tem uma. Uma atividade de chamada cujo processo tem uma página também. Veja [Adicionar hiperlinks a formas](topic:add-hyperlinks).
+item	Scenarios for a simulation come with the model. The card names them, and says which of their values are left out or stay unused. See [Simulate a process](topic:process-simulation#bpmn-files).	Os cenários de uma simulação vêm com o modelo. O cartão diz os nomes deles e quais dos valores ficam de fora ou sem uso. Veja [Simular um processo](topic:process-simulation#bpmn-files).
+item	The settings that the program which made the file keeps for itself are kept in the drawing, and a save writes them back. So are technical details that no shape shows, such as the date of a timer or the message an event waits for.	As configurações que o programa que criou o arquivo guarda para uso próprio são mantidas no desenho, e um salvamento as grava de novo. O mesmo vale para os detalhes técnicos que nenhuma forma mostra, como a data de um temporizador ou a mensagem que um evento espera.
+item	A drawing handed on holds those settings and details too, and no page shows them: see [Before you hand a drawing on](topic:save-process-models#other-programs).	Um desenho repassado a outra pessoa também contém essas configurações e esses detalhes, e nenhuma página os mostra: veja [Antes de repassar um desenho](topic:save-process-models#other-programs).
+para	To write a model back, see [Save a drawing as a BPMN process model](topic:save-process-models).	Para salvar o modelo de novo, veja [Salvar um desenho como modelo de processo BPMN](topic:save-process-models).
+heading	XPDL models	Modelos XPDL
+para	XPDL is the Workflow Management Coalition's file format for process models. Programs write the places in it in different ways, so DiaCraft uses the way that fits the file.	XPDL é o formato de arquivo da Workflow Management Coalition para modelos de processo. Os programas gravam os lugares nele de modos diferentes, por isso o DiaCraft usa o modo que combina com o arquivo.
+item	A shape with no place stands under the drawing, when other shapes on its page have one.	Uma forma sem lugar fica embaixo do desenho, quando outras formas da página dela têm um.
+item	A line whose points do not meet its shapes gets a new path.	Uma linha cujos pontos não encontram as formas dela ganha um novo caminho.
+item	A line that does not say which shapes it joins is glued to those its path ends on.	Uma linha que não diz quais formas liga fica presa às formas em que o caminho dela termina.
+item	A sub-process opens with its steps when the file shows it open and the steps are inside it.	Um subprocesso abre com as etapas dele quando o arquivo o mostra aberto e as etapas estão dentro dele.
+para	DiaCraft does not save XPDL files.	O DiaCraft não salva arquivos XPDL.
+heading	What the card says	O que o cartão diz
+para	The card counts what was approximated or left out, and names the first few of each. For an XPDL model it also says:	O cartão conta o que foi aproximado ou deixado de fora e indica os primeiros casos de cada tipo. Para um modelo XPDL, ele também diz:
+item	the version of the file, such as *The file was read as XPDL 2.1.*;	a versão do arquivo, como *O arquivo foi lido como XPDL 2.1.*;
+item	which places were read in another way than the standard's;	que lugares foram lidos de um modo diferente do padrão do formato;
+item	how many other programs saved places in the file. DiaCraft uses those of one.	quantos outros programas salvaram lugares no arquivo. O DiaCraft usa os de um deles.
+heading	What is left out	O que fica de fora
+item	**The steps of a closed sub-process.** The card counts the sub-process.	**As etapas de um subprocesso fechado.** O cartão conta o subprocesso.
+item	**Details for running a process.** Of an XPDL model, the card names the kinds that are left out, such as performers and data fields. Those of a BPMN model are kept in the drawing. The card counts a detail that DiaCraft cannot keep.	**Os detalhes para a execução de um processo.** De um modelo XPDL, o cartão diz os tipos que ficam de fora, como executores e campos de dados. Os de um modelo BPMN são mantidos no desenho. O cartão conta um detalhe que o DiaCraft não pode manter.
+item	**Settings of other programs.** The card counts them. Those of an XPDL model are its extended attributes, by name. Those of a BPMN model are left out only where no shape or page can hold them.	**As configurações de outros programas.** O cartão as conta. As de um modelo XPDL são os atributos estendidos dele, pelo nome. As de um modelo BPMN só ficam de fora quando nenhuma forma ou página pode contê-las.
+item	**Colors and hidden elements of an XPDL model.** Its shapes have DiaCraft's own colors.	**As cores e os elementos ocultos de um modelo XPDL.** As formas dele têm as cores do próprio DiaCraft.
+item	**Choices without a gateway.** An XPDL step can choose between the lines that leave it. The card counts such steps.	**As escolhas sem um gateway.** Uma etapa XPDL pode escolher entre as linhas que saem dela. O cartão conta essas etapas.
+item	**Choreographies** of a BPMN model.	**As coreografias** de um modelo BPMN.
+heading	When a model is refused	Quando um modelo é recusado
+para	A file that is no process model, or has a mistake in it, is refused in words. The drawing you had open stays.	Um arquivo que não é um modelo de processo, ou que tem um erro, é recusado com uma explicação. O desenho que você tinha aberto continua aberto.
+para	So is a file that is not in UTF-8, has a document type declaration or is larger than 16 MB. A drawing holds at most 5,000 shapes and 8,000 connectors of a model.	O mesmo acontece com um arquivo que não está em UTF-8, tem uma declaração de tipo de documento ou é maior do que 16 MB. Um desenho contém no máximo 5.000 formas e 8.000 conectores de um modelo.
+para	For other kinds of file, see [Open a DOT, GraphML or Mermaid file](topic:open-graph-files).	Para outros tipos de arquivo, veja [Abrir um arquivo DOT, GraphML ou Mermaid](topic:open-graph-files).

@@ -1,0 +1,1277 @@
+# The items of the shapes' own right-click menus that are DiaCraft's words: the text of the `Menu` cells of the built-in masters, without its marks, and the item of a border.
+# `cargo xtask i18n extract` makes a row of the context `shape.menu` from each line, and the window shows an item whose words have such a row in its language. An item with no letters, such
+# as `-`, is none. A test holds the list to the masters. An item whose word means something else beside certain items has a row of its own too (`ribbon/shape_actions/item_words.rs`).
+1 Light
+1 and only 1
+1 or more
+1st Angle Projection
+2 Bollards
+2 Burner With Grill
+2 Electrodes
+2 Lights
+2 Monitors
+2 Triangle
+2-Dimensional
+2-Fan Sections
+24 HR Format
+3 Bollards
+3 Electrodes
+3-Dimensional
+3-Fan Sections
+30 Degrees
+3rd Angle Projection
+4 Bollards
+4 Burner With Grill
+4 Burner Without Grill
+4 Electrodes (2 pairs)
+4 Lights
+4 Monitors
+4-Fan Sections
+45 Degrees
+5 Port
+6 Lights
+60 Degrees
+8 Lights
+90 Degrees
+Active
+Activity Type
+Actor
+Ad-Hoc
+Add 1%
+Add Arrowhead
+Add Break
+Add Checkbox
+Add Column
+Add Connection Points
+Add Controls...
+Add Fan
+Add Fins
+Add Item
+Add Level
+Add List item
+Add Microphone
+Add Multiple Subtopics...
+Add Option
+Add Peer Topic
+Add Point
+Add Radio Button
+Add Row
+Add Search Term
+Add Subtopic
+Add a Dimension
+Add a Guide
+Adjustable
+Aggregation
+Air Dryer
+Alarm Fuse
+All White
+Allow Deletion
+Allow Dismemberment...
+Alternate Select
+Alternate Shape
+Alternate Symbol
+Alternative
+Angle Pressure
+Angled Ends
+Angular Coordinates...
+Arrange Subordinates...
+Arrow
+Arrow Down
+Arrow Up
+Arrowhead
+Arrows Opposite
+Arrows Same
+Assistant
+Association
+Association Name
+Asynchronous
+Auto Size
+Automatic
+Automatic Caption Position
+Automatic Milestone Position
+Automatic Shadow
+Aux. Gas Bottle
+BPMN Attributes...
+Band-pass Filter
+Band-stop Filter
+Bar count and range
+Bar properties
+Bend callout
+Bicycles
+Big
+Black Shading
+Blank
+Blank (For Text)
+Block
+Both
+Both Arrows
+Both Directions
+Both Endpoints
+Both Extensions
+Both Valves
+Both-way Amplification
+Bottom
+Bottom Arrow
+Bottom Left To Rounded
+Bottom Left To Snip
+Bottom Right To Rounded
+Bottom Right To Snip
+Boundary
+Box callout
+Brace
+Brace pair
+Bracket
+Bracket pair
+Branch Size
+Browse for printer...
+Bubble callout
+Bumps
+Buses
+Business Rule
+Busy
+Butterfly valve 2
+Button Type
+Bypass Flow
+COM Style 1
+Call
+Callout Line
+Callout Style
+Cancel
+Cars
+Cascading
+Change Arrowhead...
+Change Bullet Style
+Change Date/Time Formats...
+Change Icon...
+Change Line End...
+Change Picture...
+Change Position
+Change Position Type
+Change Topic Shape...
+Change to 1D Line
+Change to 2D Arrow
+Change to 2D Line
+Change to Curve
+Change to Straight
+Check Box
+Checked
+Choose Contour Type...
+Choose Target Type...
+Circle
+Circular
+Circular Branch
+Circular Branch 1
+Circular Branch 2
+Circular Diffuser
+Circular Duct
+Circular Input Duct
+Circular Output Duct
+Circular Sink
+Circular To Circular
+Circular To Rectangular
+Clay With Fence
+Clay Without Fence
+Close
+Close Arrow End
+Close Both Ends
+Close Left
+Close Right
+Close Tail
+Closed
+Closed Ends
+Cloud callout
+Collapse
+Collapse Hyperlink
+Collapsed
+Collapsed Sub-Process
+Collection
+Color 'Fabrication' Black
+Color 'Inspection' Black
+Color 'Move' Black
+Color 'Store' Black
+Comment
+Compensation
+Complete Category
+Complete symbol
+Completely expanded List
+Complex
+Composition
+Concrete
+Condition Type
+Conditional
+Configure
+Configure 2-line bus elbow...
+Configure 2-line bus...
+Configure 3-line bus
+Configure 3-line bus elbow
+Configure 3-phase delta 2...
+Configure 3-phase star...
+Configure 4-line bus
+Configure 4-line bus elbow
+Configure 4-phase...
+Configure Amplifier...
+Configure Bell...
+Configure Callout...
+Configure Changer...
+Configure Chip...
+Configure Connector...
+Configure Controlled rectifier...
+Configure Converter...
+Configure Date
+Configure Delay Element...
+Configure Diode...
+Configure Direction of flow...
+Configure Filter...
+Configure Flip-flop...
+Configure Frequency band...
+Configure Frequency spectrum element...
+Configure Function Generator...
+Configure Heating Element...
+Configure Hyperlinks...
+Configure IGFET N-type...
+Configure IGFET P-type...
+Configure Indicator...
+Configure Inductor...
+Configure Interval...
+Configure Junction...
+Configure Laser/Maser...
+Configure Legend
+Configure Line/cable
+Configure Logic Gate...
+Configure MOSFET...
+Configure Material...
+Configure Microphone...
+Configure Milestone...
+Configure Networks...
+Configure Ohmic...
+Configure Pulse modulation...
+Configure Recorder/reproducer...
+Configure Road...
+Configure Surge Protector...
+Configure Terminating sets...
+Configure Time
+Configure Timeline...
+Configure Working Time...
+Configure inductance capacitance...
+Configure..
+Configure...
+Connect Inwards
+Connected
+Consultant
+Contamination Indicator
+Continuous
+Convert to Walls...
+Cooler
+Corner Type
+Create Synchronized Copy...
+Crosswind
+Crow's Foot Notation
+Curly Bracket
+Cursor Type
+Curved Ends
+Custom
+Cylindrical
+Cylindrical Block
+DN 100
+DN 150
+DN 200
+DN 32
+DN 40
+DN 50
+DN 80
+Danger
+Dark Background
+Dark Frame
+Date
+Date Options...
+Days
+Decision
+Decrease Indent
+Default
+Delete Picture
+Delete Task
+Dependency
+Description Placement Above Date
+Description Placement Below Date
+Description Position
+Detailed
+Diagonal Resize 1
+Diagonal Resize 2
+Diamond
+Dictionary
+Differential Gauge
+Directed Association
+Direction
+Disable Resizing
+Disabled
+Disconnected with jump
+Disconnected without jump
+Document
+Document Library
+Don't draw Ends
+Donut
+Doors Closed
+Double Arrow
+Double Cushion
+Double Door
+Double Headed
+Double-acting
+Down Arrow
+Drain Line
+Draw beam ends
+Draw second end
+Drawing Info...
+Dual Carriageway
+Duct Facing Away
+Duct Facing Toward
+Duplicate Shape
+Edit
+Edit Data Graphic...
+Edit Discriminator
+Edit Divisions...
+Edit Evidence Data...
+Elbow Facing Away
+Email
+Enable Horiz. Movement
+Enable Resizing
+Enabled
+Enabled / Default
+End
+End Date
+Enterprise Project Type
+Erasing
+Error
+Error (Unknown)
+Escalation
+Event
+Event Name
+Event Type
+Exclusive Data
+Exclusive Data (with Marker)
+Exclusive Event
+Exclusive Event (Instantiate)
+Executive
+Expanding
+Extend
+Extension Lines...
+Exterior
+Female Contact
+Field
+Fill Black
+Filled Circle
+Find a printer in the directory...
+First Quarter
+First half filled
+Fixed
+Flat Ends
+Flip Align
+Flip Depth
+Flip Grow Direction
+Flip Horizontal
+Flip Orientation
+Flip Sides
+Flip Vertical
+Flip Wall on Reference Line
+Flip Width
+Float Operated 2
+Floating Roof
+Flow Lines (gaseous)
+Flow Lines (liquid)
+Four Blades
+Free
+From Above
+From the End
+From the Side
+Frown
+Full Moon
+Full bracket
+Fully Opened
+Fully collapsed List
+Garage
+Gas Loaded
+Gateway Type
+Gauge
+General
+General Indication
+Generalization
+Grass With Fence
+Grass Without Fence
+Gray Shading
+Grounded
+Handwriting
+Hard With Fence
+Hard Without Fence
+Hatched
+Heater
+Help Select
+Heptagon
+Hexagon
+Hidden
+Hide Align
+Hide Arms
+Hide Border
+Hide Bottom Arrow
+Hide Bottom handrails
+Hide Chaise
+Hide Clearance
+Hide Column
+Hide Control Handles
+Hide Crossbar
+Hide Crosshair
+Hide Dimensions
+Hide Directional Arrow
+Hide Distance
+Hide Dock Leveler
+Hide Door Clearance
+Hide Dot
+Hide Duct Size
+Hide Envelope
+Hide Exit Width
+Hide Flow Arrows
+Hide Footer
+Hide Grid
+Hide Handle/Text
+Hide Handrails
+Hide Hidden Detail
+Hide Keyway
+Hide Labels
+Hide Leader
+Hide Lid
+Hide Lower Handrails
+Hide Lower Stair
+Hide Operator
+Hide Picture
+Hide Polarity Symbols
+Hide Reference Line
+Hide Right Angle Box
+Hide Section
+Hide Stair Segment
+Hide Subordinates
+Hide Tag
+Hide Text
+Hide Top handrails
+Hide U sizes
+Hide Up Arrow
+Hide Up arrow
+Hide Upper Handrails
+Hide Upper Stair
+Hide line
+Hide values
+High-pass Filter
+Histogram
+Hole Chamfer
+Hollow "Metric" SI Symbol
+Hollow Circle
+Horizontal
+Horizontal Blades
+Horizontal Resize
+Hotel
+Hours
+Http Request
+Hydraulic
+Hydraulic-pneumatic
+IDEF1X Notation
+Icon
+Icon and Selection Control
+Include
+Inclusive
+Incoming
+Increase Indent
+Indent
+Index
+Indicator
+Indirectly Heated
+Infinite Positions
+Inheritance
+Initiating
+Inlet Above Fluid
+Inlet Away From You
+Inlet Below Fluid
+Inlet Toward You
+Input/Output
+Inputs
+Insert Column...
+Insert Symbols...
+Instantiating Receive
+Integrating
+Intensifier
+Interactive Hyperlink Selection...
+Interconnected
+Interim Date Location Above
+Interim Date Location Below
+Interim Date Location Inside
+Interim Extended Line
+Interim Line
+Interim Marker Location Bottom
+Interim Marker Location Middle
+Interim Marker Location Top
+Interim Markings
+Interim Tick Mark Inside
+Interim Tick Mark Outside
+Interior
+Intermediate
+Intermediate (Non-Interrupting)
+Intermediate (Throwing)
+Internal Connection
+Intersect
+Item
+Item Name or Path
+Join by Next End
+Join to Nearest End
+Jump to Original
+Keywords
+Label Above
+Label At Left
+Label Wizard...
+Labelled/Unlabelled
+Language
+Large
+Last Quarter
+Left
+Left Arrow
+Left Endpoint
+Left Extension Only
+Left Spring
+Left and Right
+LeftOperand
+Let Go
+Library
+Light Background
+Light Sensitive
+Limit Switch
+Line
+Line Chart
+Line Only
+Line callout
+Line from Center
+Line from Edge Midpoints
+Line pair
+Link
+Link Select
+Link Tasks
+Liquid Level
+Lock Corners Diagonally
+Lock Corners Horizontally
+Lock Corners Vertically
+Lock Delete
+Lock Text Edit
+Loop
+Loop Condition
+Loop Count
+Low-pass Filter
+Magnetic
+Magnetic Element
+Make Subpage
+Male Connector
+Male Connectors
+Male-male
+Manager
+Manual
+Manual Caption Position
+Manual Shadow
+Manually Drained
+Mark Done
+Mark Pending
+Maximize
+Medium
+Medium Paragraph
+Message
+Message Flow
+Middle Milestone Position
+Minimize
+Minutes
+Mixed
+Mixed choice
+Modify Shape Text...
+Monoline
+Motor
+Motorcycles
+Motorway
+Move
+Move Text Backward
+Move Text Forward
+Move Text To Other Bend
+Move Topic to New Page...
+Multi-Input on right
+Multi-Instance
+Multiple
+Mutual Inductor
+N-Channel
+N-Type Gate
+N-type
+NPN
+Narrow Paragraph
+Narrow Road/Street
+Negative
+New Moon
+New Task
+No Arrows
+No Background
+No Cushion
+No Extensions
+No Flow Lines
+No Indication
+No Left Turn
+No Process Permitted
+No Right Turn
+No Spring
+No U-Turn
+No Valves
+Non-Electric
+Non-adjustable
+None
+Normal
+Normal Select
+Normally Closed
+Not Enclosed
+Not Interconnected
+Number of Characters
+Octagon
+Off
+On
+On Hover
+One
+One Arrow
+One Circle
+One Connection
+One Line
+One Valve
+One-way Trip
+Open
+Open Arrow End
+Open Both Ends
+Open Bottom End
+Open Bottom End Only
+Open For Editing...
+Open Gate
+Open Left
+Open Left End
+Open Left End Only
+Open One End
+Open Right
+Open Right End
+Open Right End Only
+Open Tail
+Open Tank
+Open Terminal 3-phase
+Open Terminal Board
+Open Top End
+Open Top End Only
+Open print queue
+Operator
+Options...
+Orient Left
+Orient Top
+Orientation
+Outdent
+Outgoing
+Output
+Output Variable
+Oval Sink
+Oval callout
+P-Channel
+P-Type Gate
+PNP
+Parallel
+Parallel Event (Instantiate)
+Parallel Multi-Instance
+Parallel Multiple
+Parallel Slide
+Parameters
+Parenthesis
+Parenthesis pair
+Partially Opened
+Peaked Roof
+Pedestrian Crossing
+Pedestrians
+Pentagon
+Percentage Label Off
+Percentage Label On
+Petrol
+Picture
+Pie Chart
+Pilot Controlled
+Pilot Controlled (spring)
+Pin
+Place Horizontally
+Placeholders
+Plug
+Pneumatic
+Pneumatic only
+Points Left
+Points Left, Left Endpoint
+Points Left, Right Endpoint
+Points Right
+Points Right, Both Endpoints
+Points Right, Left Endpoint
+Points Right, Right Endpoint
+Police Vehicle Information...
+Position
+Positive
+Potentiometer
+Pre-set Potentiometer
+Pre-set Resistor
+Precision & Units...
+Precision Select
+Pressed
+Pressure Switch
+Primary Route
+Priority Shuttle
+Process
+Process Outcome
+Process Settings
+Properties
+Properties...
+Proportional
+Pull
+Pump
+Pump-motor
+Push
+Push/Pull
+Radio
+Railway Crossing
+Reading
+Realization
+Receive
+Receiver
+Recorder
+Recording
+Rectangle
+Rectangular Branch
+Rectangular Branch 1
+Rectangular Branch 2
+Rectangular Coordinates...
+Rectangular Diffuser
+Rectangular Duct
+Rectangular Input Duct
+Rectangular Output Duct
+Rectangular To Circular
+Rectangular To Rectangular
+Reducing Valve 2
+Refresh Hyperlink
+Refresh Parent of Hyperlink
+Related Item
+Relational Notation
+Removal Process
+Remove Center Circle
+Remove Checkbox
+Remove Fins
+Remove Gib head
+Remove Item
+Remove Level
+Remove List item
+Remove Motor
+Remove Option
+Remove Plate
+Remove Point
+Remove Radio Button
+Remove Search Term
+Repeat Plants...
+Replace String
+Reset
+Reset Cursor Size
+Reset Tab Width
+Reset Text Position
+Resize Shape with Text
+Resize With Handles
+Resize to Fit Text
+Resize with Text
+Response Code Variable
+Response Content Variable
+Response Header Variable
+Restaurant
+Restore
+Restore Default Color
+Return Diffuser
+Return Duct
+Return Line
+Return Message
+Reverse Arrows
+Reverse Direction Arrow
+Reverse Fork Direction
+Reverse In/Out Opening
+Reverse Left/Right Opening
+Reverse brace
+Reverse bracket
+Reverse parenthesis
+Reverse rotation
+Revert To Page Default
+Right
+Right Arrow
+Right Endpoint
+Right Extension Only
+Right Spring
+RightOperand
+Road Works
+Round
+Round Post
+Rounded
+Ruby Laser Generator with Xenon Lamp
+Sand With Fence
+Sand Without Fence
+Scale Bars Independently
+Script
+Scroll One Unit Left
+Scroll One Unit Right
+Scroll To Task
+Scroll to Finish Date
+Scroll to Start Date
+Search String
+Second half filled
+Secondary Flow
+Secondary Route
+Select All Hyperlinks Beneath
+Select Center...
+Select Dot Size
+Select Sleeve Type...
+Selected
+Selection Control
+Send
+Separated
+Sequence Flow
+Sequential Multi-Instance
+Series Flow
+Service
+Set Active Tab
+Set Amplifier Type...
+Set Angle...
+Set As Hidden
+Set As Page Default
+Set As Round Landing
+Set As Straight Line
+Set Associative
+Set Autoclave Type...
+Set Begin Optional
+Set Begin Symbol
+Set Bore Angle...
+Set Boundary Style...
+Set Carrying Vessel Type...
+Set Centrifuge Type...
+Set Chamfer Angle...
+Set Chamfer Size...
+Set Chart Layout...
+Set Compressor Type...
+Set Connector Type
+Set Control Type...
+Set Converter Type...
+Set Crusher Type...
+Set Default Horizonal Spacing
+Set Delay Type...
+Set Dependent Entity
+Set Depth...
+Set Derived Attribute
+Set Device Type...
+Set Diagram Details...
+Set Dimensions...
+Set Display Options...
+Set End Cap Type...
+Set End Optional
+Set End Symbol
+Set Equipment Type...
+Set Fan Type...
+Set Fields...
+Set Fillet Radius...
+Set Finish Types...
+Set Flowmeter Type...
+Set Fluid Separator Type...
+Set Foreign Key
+Set Grid...
+Set Heat Source Type...
+Set Hoist Type...
+Set Identifying
+Set Inductor Properties...
+Set Instrument Type...
+Set Interval Type
+Set Kneader Type...
+Set Level Meter Type...
+Set Line Ends
+Set Line Ends ...
+Set Line Ends...
+Set Machine Type...
+Set Milestone Type
+Set Mill Type...
+Set Mixer Type...
+Set Multivalued Attribute
+Set Node Number...
+Set Number of Arrows...
+Set Number of Bars...
+Set Number of Cells...
+Set Number of Circles...
+Set Number of Data Points...
+Set Number of Levels...
+Set Number of Slices...
+Set Number of Steps...
+Set Number of Terminals...
+Set Number of Ticks...
+Set Offset...
+Set Optional Attribute
+Set Outlet Type...
+Set Overhead Conveyor Type...
+Set Percent Complete
+Set Point...
+Set Power...
+Set Presure Gauge Type...
+Set Primary Key
+Set Prime Mover Type...
+Set Process Details...
+Set Pump Type...
+Set Qualifier Type...
+Set Refrigerator Type...
+Set Relay Type...
+Set Repeater Type...
+Set Required
+Set Resize Type...
+Set Screw Type...
+Set Sensor Type...
+Set Slice Sizes...
+Set Socket Type...
+Set Spring Properties...
+Set Standard Sizes...
+Set Station Type...
+Set Stereotype
+Set SubStation Type...
+Set Substation Type...
+Set Switch Position...
+Set Switch Type...
+Set Swivel Joint Type...
+Set Synchro Type...
+Set Taper...
+Set Telephone Type...
+Set Thermometer Type...
+Set Thumb Length...
+Set Transformer Properties...
+Set Valve Type...
+Set Vessel Type...
+Set Wave Type...
+Set Weak Entity
+Set Weld Type...
+Set Winding Type...
+Set Wire Diameter...
+Set as Default Printer
+Set as Descending
+Set block color
+Set box color
+Set box color...
+Set circle color
+Set pyramid color...
+Set to 1 Line
+Set to 2 Line Input
+Set to Bi-directional
+Set to Bidirectional
+Set to Capacitive
+Set to Circular
+Set to Coherent
+Set to Coil Type
+Set to Current Source
+Set to Default Size
+Set to Even Extensions
+Set to Horizontal Unit
+Set to Ideal Voltage
+Set to Ionizing
+Set to Menu Width
+Set to Multicell Battery taps
+Set to N-Type Channel
+Set to NPN
+Set to Negative Pulse
+Set to Negative Step
+Set to Non-indicating
+Set to P-Type Channel
+Set to Photosensitive
+Set to Recording
+Set to Signal Lamp
+Set to Variable
+Show 3 Terminals
+Show 3-wire
+Show Active
+Show Alignment Box
+Show All Around Circle
+Show Alternate Symbol
+Show Alternative Form
+Show Arm
+Show Arrow
+Show Attribute Types
+Show Background
+Show Border
+Show Bore
+Show Both Directions
+Show Both Ends
+Show Both Tangents
+Show Bottom Only
+Show Bottom Tangent
+Show Box
+Show Break Contact
+Show Calendar
+Show Center Circle
+Show Clearance
+Show Closed Circuit
+Show Closed Contact
+Show Complementary Arc
+Show Complementary Sector
+Show Complementary Tangent
+Show ComplementaryTangent
+Show Control Handles
+Show Date
+Show Description
+Show Destruction
+Show Dimension
+Show Discriminator
+Show Door Clearance
+Show Drawer Clearance
+Show Drop-down
+Show Duct Size
+Show Elements
+Show Enabled
+Show Engaged
+Show Enumeration
+Show Envelope
+Show Escalator Break
+Show Expanded
+Show Extensions
+Show Field
+Show Four Line
+Show Fused
+Show Held Closed
+Show Held Open
+Show Icon
+Show Interface
+Show Junction
+Show Labels
+Show Ladder
+Show Landing
+Show Leader
+Show Leaves
+Show List
+Show Make Contact
+Show Multiplicity
+Show Neutral
+Show Open Circuit
+Show Overline
+Show Percent Complete
+Show Polarity Symbols
+Show Properties
+Show Push-to-test
+Show Ramp
+Show Rear Door
+Show Reflector
+Show Resize Handles
+Show Right Angle Box
+Show Safety Clearance
+Show Seam
+Show Search Terms
+Show Selected
+Show Selection
+Show Shape Handles
+Show Size Label
+Show Slewing Range
+Show Squiggle Extender
+Show Stair
+Show Stair Break
+Show Stair Stagger
+Show Stereotype
+Show Sub-Menu
+Show Sump
+Show Tail
+Show Tank Lip
+Show Template Parameter
+Show Text
+Show Text Blocks
+Show Text Outlines
+Show Time Picker
+Show Top Only
+Show Top Tangent
+Show Turning Radius
+Show Two Line
+Show Units
+Show Vanes
+Show Web
+Show color palette
+Show line
+Show lines
+Show mouse pad
+Show value
+Show/Hide Text
+Shower
+Signal
+Simplified
+Single Cushion
+Single Door
+Single Headed with Tail
+Single Headed without Tail
+Single Line
+Single Line Ducts
+Single Panel
+Single Stage
+Size
+Sleeve Joint
+Small
+Small End Size
+Smart Casuals
+Smile
+Socket weld 2
+Solder/Solvent 2
+Solid Line
+Solid SI Symbol
+Sort...
+Split AC
+Spring Loaded
+Square
+Square Bracket
+Square Post
+Staff
+Stage Status
+Stagger Stair Flight
+Stalls Inside
+Standard
+Standard Metro
+Standard Road
+Start
+Start (Non-Interrupting)
+Start Date
+Start State
+State
+Status
+Status Information
+Steel
+Still Camera
+Stop State
+String
+Strong Negative
+Strong Positive
+Style 1
+Style 2
+Style1
+Style2
+Style3
+Subordinates
+Substring
+Subtract
+Subtract Column
+Subtract Row
+Supply Diffuser
+Supply Duct
+Swap Direction
+Swap Sides
+Switch Sides
+Synchronize Interval...
+Synchronize Milestone...
+Synchronize Subordinates
+Synthetic With Fence
+Synthetic Without Fence
+T-junction
+Task
+Task Item ID
+Task Options...
+Task Outcome
+Task Settings
+Task Type
+Telephone
+Temp. Controller 1
+Temp. Controller 2
+Temperature Compensated
+Temporary
+Terminate
+Text Parallel
+Text Perpendicular
+Text Select
+Text callout
+Thick Metro
+Thick Road
+Thin Metro
+Thin Road
+Tick Marks
+Tightly Enclose
+Timeline Type
+Timer
+To
+Top
+Top Arrow
+Top Left To Rounded
+Top Left To Snip
+Top Right To Rounded
+Top Right To Snip
+Top and Bottom
+Torque Meter
+Tower AC
+Transaction
+Transducer
+Treadle
+Triangle
+Triangle callout
+Trigger/Result
+Trucks
+Tunnel In
+Tunnel Out
+Turbine
+Turn 45°
+Two
+Two Stage
+Two Windings
+Type
+Type 1
+Type 2
+Type 3
+Type 4
+Type 5
+Type1
+Type2
+U-tubes
+UnLock Corners Diagonally
+UnLock Corners Horizontally
+UnLock Corners Vertically
+Unavailable
+Unchecked
+Unequal Legs
+Unflanged
+Ungrounded
+Unhatched
+Union
+Unit
+Units
+Unlimited Paragraph
+Unlink Tasks
+Unselected
+Unspecified
+Untagged
+Up Arrow
+User
+Vacancy
+Value
+Variable
+Vehicle Data...
+Vertical
+Vertical Blades
+Vertical Resize
+Video Call
+View
+White Fill
+Window AC
+With Arm
+With Background
+With Border
+With Drain
+With Grass Lawn
+With Inverter
+With Ladder
+With Marker
+With Relief
+With Slide
+With Stairs
+With Swim Lanes
+With Vent Port
+Without Background
+Without Border
+Without Filter
+Without Grass Lawn
+Without Inverter
+Without Pavement
+Without Pressure Taps
+Without Separator
+Without center line
+Wood
+Word balloon
+Working in Background
+Wrap Text
+Writing
+X-type
+Zero or 1
+Zero or more

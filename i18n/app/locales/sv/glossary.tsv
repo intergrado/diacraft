@@ -229,3 +229,189 @@ save (a page of Options)	spara	The verb names the page, as it names a tab: Swedi
 advanced (a page of Options)	avancerat	The settings few people change. The neuter form.
 Quick Access Toolbar (a page of Options)	Snabbåtkomst	The toolbar's own name alone: "verktygsfältet Snabbåtkomst" is wider than the list of pages.
 Trust Center	förtroendecenter	Word for word: the place (center) where a person says what is trusted (förtroende).
+undo	ångra	The everyday verb for taking a step back.
+redo	göra om	To do again what was taken back.
+open	öppna	The everyday verb.
+close	stänga	The everyday verb.
+print	skriva ut	The established Swedish verb. A printer is a skrivare.
+preview	förhandsgranska	To look at a thing before it is made. The noun is förhandsgranskning.
+search	söka	The everyday verb, as for find.
+search box	sökruta	A compound of söka and ruta.
+key (on the keyboard)	tangent	The established Swedish word.
+shortcut keys	kortkommando	A command given by keys. The established Swedish word.
+KeyTips	tangenttips	A tip that shows which key to press. Built as skärmtips is.
+status bar	statusfält	A compound of status and fält.
+formula bar	formelfält	A compound of formel and fält.
+File view	vyn Arkiv	The view that the tab Arkiv opens.
+view	vy	The everyday word for what is seen from one place.
+gallery	galleri	A loanword with Swedish spelling.
+tile (in a gallery or a stencil)	ruta	The square a choice is shown in.
+check box	kryssruta	A box for a cross. The established Swedish word.
+button	knapp	The everyday word.
+handle	handtag	The everyday word for what a thing is held by.
+control handle	styrhandtag	A handle that steers one part of a shape. Kontroll is an add-in's control and a check.
+rotation handle	rotationshandtag	A compound of rotation and handtag.
+vertex	hörnpunkt	The point where two segments meet, in plain words.
+segment	segment	The same word in Swedish.
+outline	kontur	The line round a shape.
+path (of a file)	sökväg	The way to a file. The established Swedish word.
+pin	ankarpunkt	The point that holds a shape in its place on the page and that it turns about. Fästpunkt would read as a point of snapping.
+1-D shape	1D-form	A shape that is a line. Written as 3D is.
+eccentricity	excentricitet	The word of geometry.
+origin	nollpunkt	The place where both rulers say 0.
+scale	skala	The everyday word.
+measurement unit	måttenhet	A compound of mått and enhet.
+header	sidhuvud	The established Swedish word for the top of each printed page.
+footer	sidfot	The pair of sidhuvud.
+sheet (of paper)	ark	One piece of paper from the printer. Blad is less used of printing.
+printout	utskrift	What comes out of a printer.
+document properties	dokumentegenskaper	A compound of dokument and egenskaper.
+dock	docka	To fasten a window or a pane at an edge.
+float	göra flytande	To let a window lie freely over the others. The state is flytande.
+tab character	tabb	The short everyday word. A tab stop is a tabbstopp. Flik is the tab of a window.
+superscript	upphöjd	Letters set higher.
+subscript	nedsänkt	Letters set lower.
+shape data set	formdatauppsättning	A set of fields that belong together.
+data source	datakälla	Where data comes from.
+data set	datauppsättning	The rows and columns that came from one data source.
+recordset	datauppsättning	The same thing as a data set, so it takes the same word.
+column	kolumn	The established Swedish word.
+key (of a data set)	nyckel	What tells one row from another. Tangent is the key on the keyboard.
+refresh conflict	uppdateringskonflikt	A compound of uppdatering and konflikt.
+data type	datatyp	A compound of data and typ.
+label	etikett	The words that name a field or a lane.
+prompt (of Shape Data)	ledtext	A text that leads a person when a value is typed.
+currency	valuta	The established Swedish word.
+duration	varaktighet	How long a thing lasts.
+true, false	sant, falskt	The words of logic. The cells keep TRUE and FALSE.
+employee	medarbetare	A person who works in an organization. It fits every kind of post.
+manager	chef	The everyday word.
+assistant	assistent	A loanword with Swedish spelling.
+vacancy	vakans	A post that nobody holds.
+quick shapes	snabbformer	Snabb is the everyday prefix for quick, as in snabbstil.
+My Shapes	Mina former	The plain translation.
+more shapes	fler former	The plain translation.
+drop (a shape)	släppa	The everyday verb for letting go of what is dragged.
+drag	dra	The everyday verb.
+click	klicka	The established Swedish verb.
+right-click	högerklicka	The established Swedish verb.
+list (of shapes)	lista	The everyday word.
+recover	återskapa	To make again what was lost. Återställa is to reset.
+AutoRecover	automatiskt återskapande	A plain description of what it does.
+recovery copy	återskapningskopia	A copy from which a drawing is made again.
+reset	återställa	To put a thing back as it was from the start.
+safety copy	säkerhetskopia	The established Swedish word for a copy kept in case of loss.
+discard	kasta	The everyday verb for throwing away what is not saved.
+AutoSave	automatisk sparning	A plain description of what it does.
+placeholder	platshållare	What holds the place of another thing.
+stand-in	ersättare	What is shown or used in place of the right thing.
+licence	licens	The established Swedish word.
+folder	mapp	The established Swedish word.
+file extension	filtillägg	The established Swedish word for the letters after the point.
+workbook	arbetsbok	The established Swedish word for a file of worksheets.
+worksheet	kalkylblad	The established Swedish word.
+browser	webbläsare	The established Swedish word.
+screen reader	skärmläsare	The established Swedish word.
+finding (of the accessibility check)	anmärkning	What a check remarks on. Problem is the word of the diagram check.
+error	fel	The everyday word.
+warning	varning	The everyday word.
+handwriting	handstil	The everyday word for how a person writes.
+hand-drawn	handritad	The plain translation.
+sketch	skiss	A drawing made fast by hand.
+process	process	The same word in Swedish.
+activity	aktivitet	What is done in a process: a task or a subprocess.
+task	uppgift	One piece of work in a process or a chart.
+sub-process	delprocess	As subprocess.
+collapsed (a sub-process)	minimerad	The state that minimera gives.
+gateway	gateway	The word people who draw processes use in Swedish. The plural is gatewayer.
+start event	starthändelse	A compound of start and händelse.
+intermediate event	mellanhändelse	An event between the start and the end.
+end event	sluthändelse	A compound of slut and händelse.
+boundary event	kanthändelse	An event that sits on the edge (kant) of an activity.
+sequence flow	sekvensflöde	A compound of sekvens and flöde.
+message flow	meddelandeflöde	A compound of meddelande and flöde.
+pool	pool	The word people who draw processes use. The plural is pooler.
+phase	fas	The established Swedish word.
+simulation	simulering	The established Swedish word.
+run (of a simulation)	körning	The noun of köra, to run.
+token	bricka	A game piece that moves from step to step. The loan token has no settled Swedish plural.
+scenario	scenario	A loanword Swedish has. The plural is scenarier.
+resource	resurs	The established Swedish word.
+pace	takt	How fast the simulation plays.
+Gantt chart	Ganttschema	The established Swedish word. Swedish calls a plan of times a schema.
+timeline	tidslinje	The established Swedish word.
+milestone	milstolpe	The established Swedish word.
+timescale	tidsskala	A compound of tid and skala.
+schedule	schema	A plan of times.
+category	kategori	A loanword with Swedish spelling.
+wizard	guide	What leads a person step by step. Stödlinje is the line on the page.
+command line	kommandorad	The established Swedish word.
+user	användare	The established Swedish word.
+network	nätverk	The established Swedish word.
+equipment	utrustning	The established Swedish word.
+attach (an event to an activity)	fästa vid	To fasten one thing at another. It is undone by lossa från.
+detach	lossa från	The pair of fästa vid.
+sketch (a page)	skissa	To give a page the look of a drawing by hand.
+undo step	ångringssteg	What one Undo takes back. A compound of ångring and steg.
+tick (a check box)	kryssa i	To put a cross in a kryssruta.
+clear (a check box)	kryssa ur	The pair of kryssa i.
+greyed	nedtonad	Shown in faint colours because it cannot be used now.
+guide point	stödpunkt	A guide that is a point, not a line. Built as stödlinje is.
+entity (of a process)	enhet	A department, a company or a thing such as a truck that takes part. The pair is roll och enhet.
+entity (of a database)	entitet	The word of the people who draw data models.
+page on view	sidan som visas	The page a person sees now, in plain words.
+card (in the window)	kort	A small panel that lies over the window. The everyday word.
+Data Selector	Dataväljaren	Where a person chooses which data to import.
+Accessibility Assistant	Tillgänglighetsassistenten	The pane that helps to make a drawing accessible.
+kind	slag	A sort of thing. Typ is kept for the type of a file, a value or a cell.
+ShapeSheet	ShapeSheet	The name stays. It is neuter: ett ShapeSheet.
+clear (a box, a list)	rensa	To empty a thing of what it holds. The everyday word.
+gradient stop	toningsstopp	A point of a gradient that has a colour of its own.
+line cap	linjeavslut	The look of the end of a line: round, square or flat.
+responsible	utförare	The person who does the work of a task.
+accountable	ansvarig	The person who answers for a task.
+consulted	tillfrågad	A person who is asked before the work.
+informed	informerad	A person who is told after the work.
+apply (settings, changes)	tillämpa	To let a setting count for things. Använda is for putting a look on a thing.
+space (a character)	blanksteg	The established Swedish word.
+dash (a character)	tankstreck	The established Swedish word. Streck is a part of a line.
+business rule	affärsregel	A rule of how a business works.
+light (on a 3D shape)	belysning	How a shape is lit.
+preset	förval	A ready choice that sets several things at once.
+off-page reference	sidreferens	A mark that leads on to another page. A compound of sida and referens.
+share (of a way out)	andel	How often a way is taken.
+seed	startvärde	The number that random numbers start from.
+user-defined cell	egen cell	A cell that a person adds to a ShapeSheet.
+utilization	beläggning	How much of the time a person or a tool is busy.
+throwing (an event)	sändande	An event that sends something out. The pair is mottagande.
+catching (an event)	mottagande	An event that waits for something.
+non-interrupting (an event)	icke-avbrytande	The activity goes on when the event happens.
+option (of the command line)	flagga	The word people at the command line use in Swedish. Alternativ is a choice in the window.
+exit status	slutstatus	The number a program ends with. A compound of slut and status.
+standard output, standard error, standard input	standard ut, standard fel, standard in	The three streams of a program, in the short words that people who use the command line say.
+headless	utan fönster	A plain description: the program runs and shows no window.
+refuse (a request)	avvisa	To say no to something that was asked for.
+instance (of a master)	förekomst	A shape on a page that was made from a master.
+favorite	favorit	A loanword with Swedish spelling.
+resolution (of a picture)	upplösning	The established Swedish word.
+grayscale	gråskala	A compound of grå and skala.
+color reduction	färgreducering	A compound of färg and reducering.
+download	ladda ned	The established Swedish verb. The noun is hämtning.
+node (of a graph)	nod	The established Swedish word.
+edge (of a graph)	kant	The word of graph theory. It is the word for the edge of a shape too, and the nodes beside it say which is meant.
+waypoint	vägpunkt	A compound of väg and punkt.
+lifeline	livslinje	The plain translation.
+participant	deltagare	The everyday word.
+breaker	brytare	The word of the electrician.
+filler (in an electrical panel)	täckplatta	The plate that covers an empty place.
+panel (electrical)	elcentral	The established Swedish word. Panel is an area of the window.
+planting key	planteringsförklaring	A legend (förklaring) for the plants of a bed.
+raised bed	odlingslåda	The everyday word.
+scheme (of effects or connectors)	uppsättning	A set that belongs together, as färguppsättning. Schema would read as a chart or a wiring diagram.
+key names (Shift, Enter)	Shift, Enter	The window writes them so itself in menus and tips, so a sentence must not say Skift or Retur.
+space bar	mellanslag	The key. Blanksteg is the character in a text.
+origin (of the grid)	startpunkt	The point that the lines of the grid are counted from. Nollpunkt is where both rulers say 0.
+stroke (with a drawing tool)	drag	What the Freeform and Pencil tools read. Penndrag is ink.
+sheet (of a workbook)	kalkylblad	As worksheet. Blad alone is a picture of all the shapes of a stencil.
+building plan	byggritning	The word of builders for a drawing of a building. Byggnadsplan was a zoning plan in older law.
+connection (what is glued to what)	anslutning	Koppling is the connector, a shape.

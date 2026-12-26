@@ -16,7 +16,8 @@ use crate::ext::native::Display;
 use crate::read::values::names::Ns;
 use crate::read::values::units::length;
 use crate::write::changes::compare::PageDiff;
-use crate::write::elements::own::{self, PageTurn, Pose};
+use crate::write::elements::own::{self, Pose};
+use crate::write::elements::picture::{reading_unflipped, with_unsaid_cells};
 use crate::write::markup::emit::Pfx;
 use crate::write::markup::lengths::{length_text, unit_of_suffix};
 use crate::write::markup::scan::{DR3D_URI, DRAW_URI, PartKind};
@@ -110,7 +111,9 @@ impl Editor<'_, '_> {
         let turned = object_turned(self, n, read, object)?;
         let (pose, frame) = object_frame(sheet, n, object, turned.as_ref())?;
         let native = object_native(self, n, diff, sheet, &style, frame);
-        let (tier2, dia) = self.extension_of(n, &native, tc)?;
+        // In a turned or flipped group the markup says another pose than the group's members have by default: what it says and the model lacks is carried at 0.
+        let said = with_unsaid_cells(n, object_reading(n, object));
+        let (tier2, dia) = self.extension_of(said.as_ref().unwrap_or(n), &native, tc)?;
         let graphic = self.graphic_style((Some(read), &n.shape), style.ops, &dia, parents.graphic.as_deref())?;
         let element = match object {
             ObjectKind::Caption => format!("{}:caption", pfx.draw),
@@ -154,7 +157,9 @@ impl Editor<'_, '_> {
             }
             (_, None) => return Err(WriteError::Unsupported("a new shape whose frame is not numbers")),
         }
-        self.text_style_element(sheet, &parents)?;
+        // Its words are markup kept as it was, until the drawing gives it words of its own.
+        let as_it_was = n.shape.text.as_ref().is_none_or(|text| text.parts.is_empty());
+        self.text_style_beside(sheet, &parents, as_it_was)?;
         self.kept_tag(&mut tag, pfx)?;
         self.work.charge_attribute(self.limits)?;
         let tier2 = (!dia.is_empty()).then(|| std::sync::Arc::new(tier2));
@@ -180,11 +185,13 @@ fn object_style(
 ) -> Result<ObjectStyle, WriteError> {
     let look = crate::write::styling::shadow::shown(&ed.resolver, &n.at, sheet);
     let (_, mut ops, mut style_names) = super::native_style_as(&look, &[], true, true);
-    crate::write::styling::held::graphic_ops_said(&n.shape, &mut ops, &mut style_names);
+    crate::write::styling::held::graphic_ops_said(&n.shape, n.shape.sheet.cell("BeginX").is_some(), &mut ops, &mut style_names);
     crate::ext::native::gradient::say_solid(&mut ops, &ed.resolver, &diacraft_doc::SheetRef::Shape(n.at.clone()), sheet);
-    let ops = ed.in_cell_units(ops, sheet);
+    let mut ops = ed.in_cell_units(ops, sheet);
     let mut display = crate::write::styling::fx::display_of(sheet, &ops, true);
     crate::write::styling::shadow::unsay(sheet, &look, &ops, &mut style_names, &mut display);
+    ed.say_cap(n, (true, false, &style_names), &mut ops, &mut display);
+    ed.say_what_is_read(n, &ops, &mut style_names, &mut display)?;
     let (layer_text, layer) = ed.read_layer(read.layer_as_read(), sheet, &diff.layers)?;
     Ok(ObjectStyle { alt, ops, names: style_names, display, layer, layer_text })
 }
@@ -202,6 +209,13 @@ fn object_turned(ed: &mut Editor<'_, '_>, n: &NewShape, read: &AsRead, object: O
     }
 }
 
+/// The turn and the flips a read gives a callout or a scene in the axes of the frame round it: **it is written upright whatever its turn**, which rides in DiaCraft's data with its flips (`Angle`,
+/// `FlipX` and `FlipY` in tier 2), a scene in the box LibreOffice fits it into (`write::elements::shapes::objects::scene_turn`), its turn a term of `dr3d:transform` too. A dimension line's are its
+/// ends'.
+fn object_reading(n: &NewShape, object: ObjectKind) -> (f64, Flips) {
+    if object == ObjectKind::Measure { (0.0, (false, false)) } else { reading_unflipped(0.0, n.outer_turn) }
+}
+
 /// The frame of an object as the native prediction reads it: a dimension line's ends, a callout's or a scene's box.
 fn object_frame(sheet: &Sheet, n: &NewShape, object: ObjectKind, turned: Option<&Turned>) -> Result<(Option<Pose>, native::Frame), WriteError> {
     if object == ObjectKind::Measure {
@@ -209,13 +223,11 @@ fn object_frame(sheet: &Sheet, n: &NewShape, object: ObjectKind, turned: Option<
     }
     let pose = own::pose_2d(sheet, &n.outer).ok_or(WriteError::Unsupported("a new shape whose frame is not numbers"))?;
     let here = own::pose_2d(sheet, &crate::read::Affine::IDENTITY).ok_or(WriteError::Unsupported("a new shape whose frame is not numbers"))?;
-    // The frame is written upright of flips: its turn is the shape's own, and its flips are DiaCraft's data.
-    let (own_turn, _) = turn_and_flips(sheet, &here, PageTurn::NONE)?;
-    // **A callout is written upright whatever its turn**: its turn rides in DiaCraft's data, `Angle` in tier 2.
-    // **A scene is written in the box LibreOffice fits it into** (`write::elements::shapes::objects::scene_turn`), its turn a term of `dr3d:transform` and data, and a callout upright: the reader sees the box.
-    let own_turn = if matches!(object, ObjectKind::Caption | ObjectKind::Scene) { 0.0 } else { own_turn };
+    // (A frame that is scaled or sheared is refused.)
+    turn_and_flips(sheet, &pose, n.outer_turn)?;
+    let (angle, flip) = object_reading(n, object);
     let ((dx, dy), (w, h)) = turned.map_or(((0.0, 0.0), pose.size), |t| ((t.centre.0 - pose.centre.0, t.centre.1 - pose.centre.1), t.size));
-    let frame = native::Frame::TwoD { cx: here.centre.0 + dx, cy: here.centre.1 + dy, w, h, angle: own_turn, flip: (false, false) };
+    let frame = native::Frame::TwoD { cx: here.centre.0 + dx, cy: here.centre.1 + dy, w, h, angle, flip };
     Ok((Some(pose), frame))
 }
 

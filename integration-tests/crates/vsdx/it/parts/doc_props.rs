@@ -98,6 +98,51 @@ fn finding_a_field_among_many_foreign_elements_reads_each_declaration_a_bounded_
     assert!(read <= bound, "{read} declarations read, more than {bound}");
 }
 
+/// The part `name` of the package `bytes`, as text.
+fn text_of(bytes: &[u8], name: &str) -> String {
+    String::from_utf8(parts(bytes)[name].clone()).unwrap()
+}
+
+/// `original` saved with `edit` made to the drawing read from it.
+fn saved_with(original: &[u8], edit: impl FnOnce(&mut diacraft_doc::DocProps)) -> Written {
+    let (doc, _) = read_ok(original);
+    let mut edited = doc.clone();
+    edit(Arc::make_mut(&mut edited.props));
+    save(&edited, original, &doc, &options())
+}
+
+/// **A field a save adds to a property part declares no namespace the part's root declares for it**: neither the default one of the extended properties nor a prefix of
+/// the core ones.
+#[test]
+fn a_field_added_to_a_property_part_declares_no_namespace_the_root_declares() {
+    let app = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="{NS_APP}"><Application>Other</Application></Properties>"#
+    );
+    let original = drawing().app(&app).core(&core("")).build();
+    let written = saved_with(&original, |props| {
+        props.company = Some(Arc::from("Local Works"));
+        props.subject = Some(Arc::from("Roads"));
+    });
+    let (app, core) = (text_of(&written.bytes, "/docProps/app.xml"), text_of(&written.bytes, "/docProps/core.xml"));
+    assert!(app.contains("<Company>Local Works</Company>"), "{app}");
+    assert!(core.contains("<dc:subject>Roads</dc:subject>"), "{core}");
+    let (back, _) = read_ok(&written.bytes);
+    assert_eq!((back.props.company.as_deref(), back.props.subject.as_deref()), (Some("Local Works"), Some("Roads")));
+}
+
+/// A root that binds the extended properties to a prefix of its own gives the field no default namespace, so the field declares one.
+#[test]
+fn a_field_added_to_a_part_whose_root_binds_the_namespace_to_a_prefix_declares_it() {
+    let app = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><ap:Properties xmlns:ap="{NS_APP}"><ap:Application>Other</ap:Application></ap:Properties>"#
+    );
+    let original = drawing().app(&app).build();
+    let written = saved_with(&original, |props| props.company = Some(Arc::from("Local Works")));
+    let app = text_of(&written.bytes, "/docProps/app.xml");
+    assert!(app.contains(&format!(r#"<Company xmlns="{NS_APP}">Local Works</Company>"#)), "{app}");
+    assert_eq!(read_ok(&written.bytes).0.props.company.as_deref(), Some("Local Works"));
+}
+
 /// **A save makes the property part a changed field needs when the file has none**, under a name of its own when the package holds a part of the usual name that is no such part
 /// (here the usual parts are left with no relationship): the extended properties for the manager and the company, the core properties for the title.
 #[test]

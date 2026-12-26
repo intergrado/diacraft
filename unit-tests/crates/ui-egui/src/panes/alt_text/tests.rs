@@ -1,4 +1,5 @@
 use super::*;
+use crate::commands::refusal::refusal_reason;
 use diacraft_engine::EngineError;
 
 #[test]
@@ -21,16 +22,16 @@ fn the_first_characters_are_characters_and_not_bytes() {
 #[test]
 fn the_words_of_a_refusal_have_no_command_or_batch_step_in_front() {
     let bad = EngineError::BadParams { cmd: "shape.alt_text".to_owned(), msg: "the title must be at most 32768 characters".to_owned() };
-    assert_eq!(alt_words(&bad), "the title must be at most 32768 characters");
+    assert_eq!(refusal_reason(&bad), "the title must be at most 32768 characters");
     let batch = EngineError::Failed {
         cmd: "command.batch".to_owned(),
         msg: "batch step 2 (`shape.alt_text`) failed: invalid parameters for `shape.alt_text`: shape 4 is on layer 1 (\"Held\"), which is locked"
             .to_owned(),
     };
-    assert_eq!(alt_words(&batch), "shape 4 is on layer 1 (\"Held\"), which is locked");
+    assert_eq!(refusal_reason(&batch), "shape 4 is on layer 1 (\"Held\"), which is locked");
     let failed =
         EngineError::Failed { cmd: "shape.alt_text".to_owned(), msg: "the title is protected by GUARD and cannot be changed here".to_owned() };
-    assert_eq!(alt_words(&failed), "the title is protected by GUARD and cannot be changed here");
+    assert_eq!(refusal_reason(&failed), "the title is protected by GUARD and cannot be changed here");
 }
 
 fn entry_of(boxed: &str, ghost: Option<&str>) -> Entry {

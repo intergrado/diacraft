@@ -1,16 +1,13 @@
 //! What is said when a print did not work.
 
 use diacraft_engine::EngineError;
+use diacraft_i18n::tl;
 
-/// The words a person is told when `file.print` did not work: the engine's own, without the command's name. A bug's text is not told.
+/// The words a person is told when `file.print` did not work: the engine's reason, without the command's name. A bug's text is not told.
 pub(super) fn print_refusal(error: EngineError) -> String {
-    match error.without_past_steps() {
-        EngineError::Failed { msg, .. }
-        | EngineError::BadParams { msg, .. }
-        | EngineError::StencilUnavailable { msg, .. }
-        | EngineError::NotLoaded { msg, .. } => msg,
-        EngineError::Internal { .. } => "DiaCraft met an internal problem while printing. Please report this bug.".to_owned(),
-        other => other.to_string(),
+    match error {
+        EngineError::Internal { .. } => tl!("DiaCraft met an internal problem while printing. Please report this bug.").to_owned(),
+        other => crate::commands::refusal::refusal_words(&other),
     }
 }
 

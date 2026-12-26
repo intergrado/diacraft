@@ -6,6 +6,7 @@ use diacraft_doc::Shape;
 
 use crate::ext::native::{Display, Native};
 use crate::ext::payload;
+use crate::read::styling::words::Holder;
 use crate::read::values::names::Ns;
 use crate::write::changes::compare::{NewShape, PageDiff};
 use crate::write::elements::own;
@@ -16,7 +17,7 @@ use crate::write::styling::stylemap::Op;
 use super::Parents;
 use super::args::LineText;
 use super::{
-    Editor, Element, NewWrote, Paragraphs, TierCtx, WriteError, drawn_line_glue, is_line_outline, native_style_as, standard_connection, static_name,
+    Editor, Element, LineGlue, NewWrote, Paragraphs, TierCtx, WordsIn, WriteError, is_line_outline, native_style_as, standard_comes_back, static_name,
 };
 
 /// What writing one line carries from phase to phase.
@@ -46,6 +47,7 @@ struct Line<'a, 'e, 'w, 't> {
     layer_row: Option<u32>,
     tier2: payload::Tier2,
     dia: Vec<(String, String)>,
+    points: Option<&'a LineGlue>,
     glue: String,
     graphic: Option<String>,
     paragraph: Option<String>,
@@ -55,7 +57,7 @@ struct Line<'a, 'e, 'w, 't> {
 
 impl<'a, 'e, 'w, 't> Line<'a, 'e, 'w, 't> {
     fn start(ed: &'a mut Editor<'e, 'w>, args: LineText<'a, 't>) -> Result<Line<'a, 'e, 'w, 't>, WriteError> {
-        let LineText { n, diff, pfx, id, z, tc } = args;
+        let LineText { n, diff, pfx, id, z, tc, glue: points } = args;
         let sheet = &*n.shape.sheet;
         crate::write::splice::names_are_writable(&n.shape)?;
         let parents = ed.parents_of(sheet)?;
@@ -90,6 +92,7 @@ impl<'a, 'e, 'w, 't> Line<'a, 'e, 'w, 't> {
             layer_row: None,
             tier2: payload::Tier2::default(),
             dia: Vec::new(),
+            points,
             glue: String::new(),
             graphic: None,
             paragraph: None,
@@ -113,11 +116,15 @@ impl<'a, 'e, 'w, 't> Line<'a, 'e, 'w, 't> {
         let sheet = &*self.n.shape.sheet;
         let look = crate::write::styling::shadow::shown(&self.ed.resolver, &self.n.at, sheet);
         let (_, mut ops, mut style_names) = native_style_as(&look, &[], self.asread.is_some(), true);
-        crate::write::styling::held::graphic_ops_said(&self.n.shape, &mut ops, &mut style_names);
+        crate::write::styling::held::graphic_ops_said(&self.n.shape, true, &mut ops, &mut style_names);
+        crate::write::styling::line_ends::follow_the_line(&self.ed.resolver, &diacraft_doc::SheetRef::Shape(self.n.at.clone()), sheet, &mut ops);
         crate::ext::native::gradient::say_solid(&mut ops, &self.ed.resolver, &diacraft_doc::SheetRef::Shape(self.n.at.clone()), sheet);
-        let ops = if self.asread.is_some() || self.ed.work.model_path { self.ed.in_cell_units(ops, sheet) } else { ops };
+        let mut ops = if self.asread.is_some() || self.ed.work.model_path { self.ed.in_cell_units(ops, sheet) } else { ops };
         let mut display = crate::write::styling::fx::display_of(sheet, &ops, self.asread.is_some());
         crate::write::styling::shadow::unsay(sheet, &look, &ops, &mut style_names, &mut display);
+        self.ed.say_cap(self.n, (self.asread.is_some(), true, &style_names), &mut ops, &mut display);
+        self.ed.say_what_is_read(self.n, &ops, &mut style_names, &mut display)?;
+        self.ed.say_block(self.n, WordsIn::line(Holder::Plain, self.asread.as_ref(), &self.plain), &mut ops, &mut display)?;
         let layer = self.diff.layers.of_shape(sheet);
         let (layer_text, layer_row) = match &self.asread {
             Some(r) => self.ed.read_layer(r.layer_as_read(), sheet, &self.diff.layers)?,
@@ -143,7 +150,7 @@ impl<'a, 'e, 'w, 't> Line<'a, 'e, 'w, 't> {
             outline_sections: 1,
             picture: false,
             // (A line, new or of the file, is read back with the four connection rows the reader gives every shape.)
-            connection: !sheet.sections.iter().any(|s| s.name.as_str() == "Connection") || standard_connection(sheet),
+            connection: !sheet.sections.iter().any(|s| s.name.as_str() == "Connection") || standard_comes_back(sheet),
             connector: false,
             route: None,
             glued: [None; 2],
@@ -163,15 +170,9 @@ impl<'a, 'e, 'w, 't> Line<'a, 'e, 'w, 't> {
         Ok(())
     }
 
-    /// A drawn line says its connection points as its `draw:glue-point` elements, and its style that they are its own ([`drawn_line_glue`]).
+    /// A line says its connection points as its `draw:glue-point` elements, and its style that they are its own ([`LineGlue`]).
     fn glue(&mut self) -> Result<(), WriteError> {
-        self.glue = match drawn_line_glue(self.n) {
-            Some((points, frame)) => {
-                self.dia.push(("glue".to_owned(), "own".to_owned()));
-                self.ed.glue_elements_of(&points, &frame, self.pfx)?
-            }
-            None => String::new(),
-        };
+        self.glue = self.ed.line_points(self.points, &mut self.dia, self.pfx)?;
         Ok(())
     }
 

@@ -19,18 +19,14 @@ use super::kinds::kind_on_page;
 use super::walls::digits;
 use crate::draw::fields::{Env, insert_field, plan};
 use crate::draw::{Follow, Problem, Reader, drop_shape_from, require_shape, set_length, settle, sheet_refs, write_cells};
-use crate::stencil::{find_master, stencil_of_guid};
+use crate::stencil::{find_master, known_master};
 
 /// The longest text read as a length.
 const MAX_TYPED: usize = 64;
 
 /// The Controller dimension of the stencil of the wall at `at`, and that stencil.
 fn dimension_master(doc: &Document, at: &diacraft_doc::ShapeRef) -> (&'static str, &'static str) {
-    let stencil = doc
-        .shape(at)
-        .and_then(|s| s.master)
-        .and_then(|m| doc.master(m))
-        .and_then(|m| m.raw.get("BaseID").or(m.unique_id.as_deref()).and_then(stencil_of_guid));
+    let stencil = doc.shape(at).and_then(|s| s.master).and_then(|m| known_master(doc.master(m)?)).map(|(stencil, _)| stencil);
     match stencil {
         Some("walls-doors-windows") => ("walls-doors-windows.controller-dimension", "walls-doors-windows"),
         _ => ("walls-shell-structure.controller-dimension", "walls-shell-structure"),
@@ -84,6 +80,18 @@ pub(super) fn add_dimension(doc: &mut Document, page: u32, id: u32) -> Result<()
     let field = plan(doc, &dim_at, "geometry", Some("width"), None, Some(&format!("<,{unit}>0.## u")))?;
     insert_field(doc, page, dim, None, &field, &Env::none())?;
     Ok(())
+}
+
+/// The formula `source` of an end of a dimension tied to a wall ([`add_dimension`]), with the distance it stands out from the wall's band taken times `by`: that distance is the one length the
+/// formula holds. `None` for a formula of any other form.
+pub(crate) fn tie_scaled(source: &str, by: f64) -> Option<String> {
+    let (wall, rest) = source.split_once("!LocPinY+")?;
+    let (out, end) = rest.split_once(')')?;
+    if !(wall.starts_with("Sheet.") && wall.contains("ATAN2(") && end.is_empty()) {
+        return None;
+    }
+    let out = out.trim().parse::<f64>().ok().map(|out| out * by).filter(|out| out.is_finite())?;
+    Some(format!("{wall}!LocPinY+{})", digits(out)))
 }
 
 /// After an edit: the text of each dimension of the page that shows a field is worked out again, so that a dimension a wall's change moved shows its new length (a field

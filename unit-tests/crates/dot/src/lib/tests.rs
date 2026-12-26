@@ -136,6 +136,113 @@ fn a_subgraph_named_again_goes_on() {
 }
 
 #[test]
+fn reopening_a_subgraph_keeps_its_node_and_edge_defaults_over_the_parents() {
+    let graph = graph(
+        r#"digraph {
+            node [shape=ellipse color=blue]
+            edge [color=black]
+            subgraph X { node [shape=box]; edge [color=red]; a }
+            node [shape=diamond color=green]
+            subgraph "X" { b -> a; node [shape=ellipse]; edge [color=blue] }
+            subgraph X { c -> b }
+            d -> c
+        }"#,
+    );
+    assert_eq!(names(&graph), ["a", "b", "c", "d"]);
+    let looks: Vec<_> = graph.nodes.iter().map(|n| (n.attributes.text("shape"), n.attributes.text("color"))).collect();
+    assert_eq!(looks, [("box", "blue"), ("box", "green"), ("ellipse", "green"), ("diamond", "green")].map(|(s, c)| (Some(s), Some(c))));
+    let colours: Vec<_> = graph.edges.iter().map(|e| e.attributes.text("color")).collect();
+    assert_eq!(colours, [Some("red"), Some("blue"), Some("black")]);
+}
+
+#[test]
+fn local_defaults_do_not_cross_distinct_parent_subgraphs() {
+    let graph = graph(
+        r#"digraph {
+            node [shape=diamond]
+            edge [color=black]
+            subgraph A { subgraph X { node [shape=box]; edge [color=red]; a } }
+            subgraph B { subgraph X { b -> c } }
+        }"#,
+    );
+    let shapes: Vec<_> = graph.nodes.iter().map(|n| n.attributes.text("shape")).collect();
+    let colours: Vec<_> = graph.edges.iter().map(|e| e.attributes.text("color")).collect();
+    assert_eq!((shapes, colours), (vec![Some("box"), Some("diamond"), Some("diamond")], vec![Some("black")]));
+}
+
+#[test]
+fn reopening_a_child_reuses_only_members_of_that_parent() {
+    let graph = graph(
+        r#"digraph {
+            subgraph A { subgraph X { a } }
+            subgraph B { subgraph X { b } -> c }
+            subgraph "A" { subgraph "X" { d } -> e }
+        }"#,
+    );
+    assert_eq!(pairs(&graph), ["b->c", "a->e", "d->e"]);
+}
+
+/// Whatever its statements are and wherever it is cut, a subgraph in two parts is the whole one.
+#[test]
+fn a_subgraph_in_two_parts_reads_as_the_whole_one() {
+    let statements =
+        ["a", "b -> c", "node [shape=box]", "node [color=red]", "edge [color=blue]", "cluster=true", "graph [rank=same]", "subgraph z { d -> a }"];
+    let read = |parts: &str| graph(&format!("digraph {{ node [color=green, style=bold]; {parts} -> q }}"));
+    for one in statements {
+        for two in statements {
+            for three in statements {
+                let whole = read(&format!("subgraph X {{ {one}; {two}; {three} }}"));
+                assert_eq!(read(&format!("subgraph X {{ {one} }} subgraph X {{ {two}; {three} }}")), whole, "{one} | {two}; {three}");
+                assert_eq!(read(&format!("subgraph X {{ {one}; {two} }} subgraph X {{ {three} }}")), whole, "{one}; {two} | {three}");
+            }
+        }
+    }
+}
+
+/// Four files read as Graphviz 15.1.1 reads them.
+#[test]
+fn a_subgraph_opened_again_is_the_one_graphviz_makes() {
+    let two_parents = graph("digraph { subgraph A { subgraph X { a } } subgraph B { subgraph X { b } -> c } }");
+    assert_eq!(pairs(&two_parents), ["b->c"], "a name is opened again only below the same parent");
+    let looks = graph("digraph { node [color=blue] subgraph X { node [shape=box] a } node [color=green] subgraph X { b } }");
+    let look = |at: usize| (looks.nodes[at].attributes.text("color"), looks.nodes[at].attributes.text("shape"));
+    assert_eq!([look(0), look(1)], [(Some("blue"), Some("box")), (Some("green"), Some("box"))], "its own defaults over its parent's of now");
+    let lines = graph("digraph { subgraph X { edge [color=red] a -> b } subgraph X { c -> d } e -> f }");
+    assert_eq!(pairs(&lines), ["a->b", "c->d", "e->f"]);
+    let colours: Vec<_> = lines.edges.iter().map(|edge| edge.attributes.text("color")).collect();
+    assert_eq!(colours, [Some("red"), Some("red"), None], "an edge with no colour is black");
+    let no_name = graph("digraph { subgraph X { a } { subgraph X { b } -> c } }");
+    assert_eq!(pairs(&no_name), ["b->c"], "braces with no name are another parent");
+}
+
+/// Braces with no name are a parent of their own, and so is each pair of them.
+#[test]
+fn a_name_inside_braces_with_no_name_is_another_subgraph() {
+    let graph = graph("digraph { subgraph X { a } { subgraph X { b } -> p } { subgraph X { c } -> q } subgraph X {} -> r }");
+    assert_eq!(pairs(&graph), ["b->p", "c->q", "a->r"]);
+}
+
+#[test]
+fn a_subgraph_is_opened_again_as_often_as_a_file_has_statements() {
+    let again = "subgraph s {}".repeat(MAX_STATEMENTS - 6);
+    let graph = graph(&format!("digraph {{ node [color=green] subgraph s {{ node [shape=box] edge [color=red] }} {again} subgraph s {{ a }} }}"));
+    assert_eq!((graph.nodes[0].attributes.text("shape"), graph.nodes[0].attributes.text("color")), (Some("box"), Some("green")));
+}
+
+/// What an opening takes up again is charged each time, so a small file cannot make the reader copy without end.
+#[test]
+fn the_defaults_a_subgraph_takes_up_again_are_charged() {
+    let list = (0..60).fold(String::new(), |mut list, at| {
+        let _ = write!(list, "k{at}=v ");
+        list
+    });
+    let opened = |times: usize| format!("graph {{ node [z=1] subgraph s {{ node [{list}] }} {} }}", "subgraph s {}".repeat(times));
+    assert!(read(opened(100).as_bytes(), 1 << 20).is_ok());
+    let error = read(opened(1_000).as_bytes(), 1 << 20).unwrap_err();
+    assert!(error.kind == ErrorKind::OutOfMemory && error.words.contains("memory"), "{error}");
+}
+
+#[test]
 fn repeated_subgraphs_expand_both_edge_operands_from_their_current_members() {
     let graph = graph(
         r#"digraph {
@@ -352,4 +459,6 @@ fn an_object_has_a_bounded_number_of_attributes() {
     assert_eq!(graph(&format!("graph {{ a [{}] }}", list(128))).nodes[0].attributes.iter().count(), 128);
     assert!(refusal(format!("graph {{ a [{}] }}", list(129)).as_bytes()).words.contains("too many attributes"));
     assert!(refusal(format!("graph {{ node [z=1]; a [{}] }}", list(128)).as_bytes()).words.contains("too many attributes"), "a default counts");
+    let reopened = format!("graph {{ subgraph s {{ node [z=1] }} node [{}] subgraph s {{ a }} }}", list(128));
+    assert!(refusal(reopened.as_bytes()).words.contains("too many attributes"), "a reopened subgraph combines local and inherited defaults");
 }

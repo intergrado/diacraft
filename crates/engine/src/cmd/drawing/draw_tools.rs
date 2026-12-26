@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use crate::Session;
 use crate::cmd::params::{end_of, optional_bool, optional_number, optional_whole, page_for, page_scale};
 use crate::cmd::{CommandSpec, has_document, optional_text, required_text, required_u32};
+use crate::draw::pen::Calls;
 use crate::draw::pen::edit::{self, Ends, Side};
 use crate::draw::pen::{self, DEFAULT_SMOOTHING, DEFAULT_TOLERANCE, MAX_STROKE_POINTS, P, Settings, Tool};
 use crate::draw::{self, End, Problem, Which};
@@ -63,7 +64,8 @@ impl Ties {
                 }
                 Err(problem) => {
                     ties.answer.push((key, Value::Null));
-                    ties.notes.push(format!("the {key} is not glued: {}", problem.message));
+                    // i18n: key = begin | end
+                    ties.notes.push(format!(crate::said!("the {key} is not glued: {why}"), key = &key, why = problem.message));
                 }
             }
         }
@@ -269,7 +271,8 @@ fn continued_shape(s: &mut Session, cmd: &str, params: &DrawParams, id: u32) -> 
         ));
     }
     let made = s.edit(undo_label::ADD_SEGMENT, |doc| {
-        let made = edit::continue_shape(doc, params.page, id, params.side, params.close, |ends: Ends| {
+        let new_calls = Calls::of_tool(params.tool);
+        let made = edit::continue_shape(doc, params.page, id, params.side, params.close, new_calls, |ends: Ends| {
             // The stroke is tied to the vertex it goes on from, and with `close` to the other one: both are in drawing units, the stroke in inches.
             let inches = |q: P| (q.0 / params.k, q.1 / params.k);
             let (from, other) = ends.from(params.side);

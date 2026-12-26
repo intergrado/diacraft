@@ -22,3 +22,17 @@ path = "fuzz_targets/wizard_table.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "csv_writer"
+path = "fuzz_targets/csv_writer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "book_write"
+path = "fuzz_targets/book_write.rs"
+test = false
+doc = false
+bench = false

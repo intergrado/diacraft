@@ -7,6 +7,7 @@
 //! commands and the profile's `update`, each change named. [`WindowPrefs`] holds the engine's sections (`[proofing]`, `[autocorrect]`,
 //! `[language]`) and the window's own, the fields of [`InterfacePrefs`] (`[interface]`) and of the sections beside it.
 
+mod comment_author;
 mod interface_prefs;
 mod window_prefs;
 
@@ -16,10 +17,11 @@ pub use diacraft_engine::prefs::{
 pub use interface_prefs::InterfacePrefs;
 pub use window_prefs::WindowPrefs;
 
+pub(crate) use comment_author::{author_of, author_params};
 use diacraft_engine::doc::lang;
 use diacraft_engine::proof::{ProofingSetup, installed_packs_dir};
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) use interface_prefs::{DEFAULT_RECOVERY_MINUTES, MOST_RECOVERY_MINUTES};
+use diacraft_i18n::{filled, reason, tl};
+pub(crate) use interface_prefs::{DEFAULT_BROWSER_RECOVERY_MINUTES, DEFAULT_RECOVERY_MINUTES, MOST_FREEFORM_SMOOTHING, MOST_RECOVERY_MINUTES};
 use serde_json::json;
 
 use crate::app::DiacraftApp;
@@ -36,6 +38,7 @@ impl DiacraftApp {
         self.start_drawing_in_preferred_language();
         self.ui.data.recent = crate::features::data::file::Recent::from_stored(&profile.get().interface.data_files);
         self.prefs = Some(profile);
+        self.give_the_persons_author();
         self.resolve_language();
         self
     }
@@ -80,6 +83,32 @@ impl DiacraftApp {
         }
     }
 
+    /// Whether the program-wide Enable AutoConnect is on (`InterfacePrefs::enable_autoconnect`): the person's setting, or this window's own for a window with no settings.
+    pub(crate) fn enable_autoconnect(&self) -> bool {
+        self.prefs().map_or(self.ui.enable_autoconnect, |profile| profile.get().interface.enable_autoconnect)
+    }
+
+    /// Turns Enable AutoConnect on or off, keeps the choice with the person's settings and takes down the arrows that are up.
+    pub(crate) fn set_enable_autoconnect(&mut self, on: bool) {
+        match self.prefs_mut() {
+            Some(profile) => {
+                profile.update(|prefs| prefs.interface.enable_autoconnect = on);
+            }
+            None => self.ui.enable_autoconnect = on,
+        }
+        self.autoconnect_settings_changed();
+    }
+
+    /// Sets the Freeform smoothing to `smoothing` on its 0 (Tight) to 10 (Loose) scale, and keeps it with the person's settings.
+    pub(crate) fn set_freeform_smoothing(&mut self, smoothing: f64) {
+        match self.prefs_mut() {
+            Some(profile) => {
+                profile.update(|prefs| prefs.interface.freeform_smoothing = smoothing);
+            }
+            None => self.ui.freeform_smoothing = smoothing / f64::from(MOST_FREEFORM_SMOOTHING),
+        }
+    }
+
     /// Whether Run in developer mode is on (`InterfacePrefs::developer_mode`): the person's setting, or this window's own for a window with no settings. A dialog that has a
     /// developer's part asks this.
     pub fn developer_mode(&self) -> bool {
@@ -93,6 +122,51 @@ impl DiacraftApp {
                 profile.update(|prefs| prefs.interface.developer_mode = on);
             }
             None => self.ui.developer_mode = on,
+        }
+    }
+
+    /// Whether Pressing ENTER commits shape text is on (`InterfacePrefs::enter_ends_text`): the person's setting, or this window's own for a window with no settings.
+    pub(crate) fn enter_ends_text(&self) -> bool {
+        self.prefs().map_or(self.ui.enter_ends_text, |profile| profile.get().interface.enter_ends_text)
+    }
+
+    /// Turns Pressing ENTER commits shape text on or off, and keeps the choice with the person's settings.
+    pub(crate) fn set_enter_ends_text(&mut self, on: bool) {
+        match self.prefs_mut() {
+            Some(profile) => {
+                profile.update(|prefs| prefs.interface.enter_ends_text = on);
+            }
+            None => self.ui.enter_ends_text = on,
+        }
+    }
+
+    /// The name and initials of File, Options, General as they are kept, each empty where the person gave none.
+    pub(crate) fn person_author(&self) -> (String, String) {
+        self.prefs().map_or_else(
+            || (self.ui.user_name.clone(), self.ui.user_initials.clone()),
+            |profile| (profile.get().interface.user_name.clone(), profile.get().interface.user_initials.clone()),
+        )
+    }
+
+    /// Keeps the name and initials with the person's settings.
+    pub(crate) fn set_person_author(&mut self, name: String, initials: String) {
+        match self.prefs_mut() {
+            Some(profile) => {
+                profile.update(|prefs| (prefs.interface.user_name, prefs.interface.user_initials) = (name, initials));
+            }
+            None => (self.ui.user_name, self.ui.user_initials) = (name, initials),
+        }
+    }
+
+    /// Gives the session the person's name and initials for the comments they add, when they gave a name. A later session of the window takes them over from this one.
+    fn give_the_persons_author(&mut self) {
+        let (name, initials) = self.person_author();
+        if name.is_empty() {
+            return;
+        }
+        let initials = (!initials.is_empty()).then_some(initials.as_str());
+        if let Err(error) = self.session.execute("comment.author", &author_params(Some(&name), initials)) {
+            log::warn!("the name for comments was not set: {error}");
         }
     }
 
@@ -113,7 +187,7 @@ impl DiacraftApp {
                 && let Err(e) = profile.save_change(&change)
             {
                 log::warn!("a change of the proofing settings was not saved: {e}");
-                failed.push(format!("DiaCraft could not save its settings: {e}"));
+                failed.push(cannot_save(&e.to_string()));
             }
         }
         let on = self.session.apply_theme_to_new_shapes();
@@ -137,7 +211,7 @@ impl DiacraftApp {
     pub(crate) fn keep_session_settings(&mut self) {
         let failed = self.save_session_settings();
         if !failed.is_empty() {
-            self.set_notice(&failed.join("; "));
+            self.set_notice(&failed.iter().map(|note| reason(note)).collect::<Vec<_>>().join("; "));
         }
     }
 
@@ -166,7 +240,9 @@ impl DiacraftApp {
         }
         notes.extend(self.recent.take_notes());
         if let Some(failed) = recent.failed {
-            notes.push(format!("DiaCraft could not save its list of recent drawings: {failed}"));
+            let said = failed.to_string();
+            let why = reason(&said);
+            notes.push(filled(tl!("DiaCraft could not save its list of recent drawings: {why}"), &[("why", &why)]));
         }
         if let Some(profile) = self.prefs.as_mut() {
             let tick = profile.tick();
@@ -175,11 +251,11 @@ impl DiacraftApp {
             }
             notes.extend(profile.take_notes());
             if let Some(failed) = tick.failed {
-                notes.push(format!("DiaCraft could not save its settings: {failed}"));
+                notes.push(cannot_save(&failed.to_string()));
             }
         }
         if !notes.is_empty() {
-            self.set_notice(&notes.join("; "));
+            self.set_notice(&notes.iter().map(|note| reason(note)).collect::<Vec<_>>().join("; "));
         }
     }
 
@@ -195,6 +271,11 @@ impl DiacraftApp {
             log::warn!("the settings were not saved when the window closed: {e}");
         }
     }
+}
+
+/// What a person is told when the settings could not be saved.
+fn cannot_save(why: &str) -> String {
+    filled(tl!("DiaCraft could not save its settings: {why}"), &[("why", &reason(why))])
 }
 
 /// The proofing settings of `profile`, with the folder of the dictionaries the person adds where there is one, and the packs that ship with the program.

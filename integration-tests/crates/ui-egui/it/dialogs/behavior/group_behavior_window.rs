@@ -491,7 +491,7 @@ fn pause(w: &mut Window) {
 }
 
 /// Group only never reaches a member, group first picks the group and then the member, and members first picks the member, then on a second click its group, and a
-/// click on the group's own paths the group at once.
+/// click on the group's own words the group at once. Between its members a group with no words of its own takes no click.
 #[test]
 fn a_click_picks_by_the_groups_select_mode() {
     let (mut w, g, a, b, _) = drawing();
@@ -517,11 +517,16 @@ fn a_click_picks_by_the_groups_select_mode() {
     pause(&mut w);
     crate::edit::text::editing::click_at(&mut w, 5.0, 6.0);
     assert_eq!(w.state().selection(), [g], "members first: a second click on it, the group");
-    // A click where no member is (between the two rectangles of the group's box) picks the group at once.
+    // A click where no member is, between the two rectangles, picks nothing while the group has no words there, and the group at once when it has.
     select(&mut w, &[]);
     pause(&mut w);
     crate::edit::text::editing::click_at(&mut w, 3.5, 6.0);
-    assert_eq!(w.state().selection(), [g], "members first: the group's box, at once");
+    assert!(w.state().selection().is_empty(), "an empty gap takes no click: {:?}", w.state().selection());
+    run_command(&mut w, "shape.set_text", json!({"id": g, "page": 1, "text": "group"}));
+    select(&mut w, &[]);
+    pause(&mut w);
+    crate::edit::text::editing::click_at(&mut w, 3.5, 6.0);
+    assert_eq!(w.state().selection(), [g], "members first: the group's own words, at once");
     assert_eq!(w.state().ui_panics(), 0);
 }
 

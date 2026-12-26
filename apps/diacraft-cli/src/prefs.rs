@@ -79,6 +79,8 @@ fn person_with(shared: Option<&Shared>, dictionaries: Option<PathBuf>, rooted: b
         proofing.person_dictionaries = dictionaries.filter(|_| profile.is_persistent());
         // The packs a download holds beside the program are read whether or not the person's settings are kept.
         proofing.shipped_dictionaries = installed_packs_dir();
+        // A session kept to automation folders saves its changes in memory only.
+        proofing.autocorrect.kept_nowhere |= rooted;
         (profile.get().themes.clone(), profile.session_languages(), proofing)
     };
     Person { themes, languages, proofing, sink: Some(sink_of(Arc::clone(shared), rooted)), changed_languages: None }

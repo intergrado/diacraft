@@ -9,11 +9,12 @@
 use serde_json::{Value, json};
 
 use crate::Session;
-use crate::cmd::params::{optional_number, page_or_first};
+use crate::cmd::params::{optional_bool, optional_number, page_or_first};
 use crate::cmd::{CommandSpec, has_document, optional_text};
 use crate::draw::ruler_grid::{AxisChange, AxisSettings, GridKind, LengthField, RulerGrid, Subdivisions, ruler_grid, set_ruler_grid};
 use crate::draw::units_per_inch;
 use crate::error::{Result, bad};
+use crate::session::undo_label;
 
 pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
     vec![
@@ -41,9 +42,11 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
              Grid origin (YGridOrigin); subdivisions_x: text, optional, fine, normal or coarse. It sets the ticks of the top ruler \
              (XRulerDensity 32, 16 or 8); subdivisions_y: text, optional, the ticks of the left ruler (YRulerDensity); ruler_zero_x: \
              number, optional, paper inches from the page's left edge. It is where the top ruler reads 0 (XRulerOrigin); ruler_zero_y: \
-             number, optional, paper inches up from the page's bottom edge, where the left ruler reads 0 (YRulerOrigin); page: whole \
-             number, optional. The id of the page (default: the first page that is not a background). Give at least one value. A cell \
-             that holds the value given already is left as it is, and the others are written as one undo step",
+             number, optional, paper inches up from the page's bottom edge, where the left ruler reads 0 (YRulerOrigin); grid_follows: boolean, \
+             optional, false when it is left out. With true, on an axis that gives ruler_zero and not grid_origin, the grid's origin takes \
+             the new zero when the two were equal before, and a call that gives only the zeros is the undo step Move Ruler Zero; page: \
+             whole number, optional. The id of the page (default: the first page that is not a background). Give at least one value. A \
+             cell that holds the value given already is left as it is, and the others are written as one undo step",
             has_document,
             set
         ),
@@ -132,14 +135,17 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
     let page = page_or_first(s, p, ID)?;
     let k = units_per_inch(s.document_or(ID)?, page);
     let (x, y) = (axis_change(p, "x", k)?, axis_change(p, "y", k)?);
+    let follows = optional_bool(p, "grid_follows", ID)? == Some(true);
     if x.is_empty() && y.is_empty() {
         return Err(bad(
             ID,
             "give at least one of grid_x, grid_y, min_spacing_x, min_spacing_y, grid_origin_x, grid_origin_y, subdivisions_x, subdivisions_y, ruler_zero_x and ruler_zero_y",
         ));
     }
-    s.edit_if("Ruler & Grid", |doc| {
-        let written = set_ruler_grid(doc, page, &x, &y, length_key).map_err(|e| e.into_engine(ID))?;
+    let moved_only = [x, y].iter().all(|a| a.is_empty() || a.moves_only_the_zero());
+    let label = if follows && moved_only { undo_label::MOVE_RULER_ZERO } else { "Ruler & Grid" };
+    s.edit_if(label, |doc| {
+        let written = set_ruler_grid(doc, page, &x, &y, follows, length_key).map_err(|e| e.into_engine(ID))?;
         let now = ruler_grid(doc, page).map_err(|e| e.into_engine(ID))?;
         let mut answer = settings_json(page, &now, k);
         if let Some(map) = answer.as_object_mut() {

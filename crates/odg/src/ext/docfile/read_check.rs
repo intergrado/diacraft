@@ -6,6 +6,7 @@ use crate::ext::docfile::Native;
 use crate::ext::docfile::apply_to;
 use crate::ext::docfile::read_group_entries;
 use crate::read::Reader;
+use crate::read::kept::master_geometry::{MasterGeometry, Wanted};
 use crate::write::WriteError;
 use diacraft_container::xml::El;
 use diacraft_doc::{Document, Page, SharedVec, Style};
@@ -16,7 +17,7 @@ pub(crate) const WORDS_READER_ITEMS: &str =
     "items to read DiaCraft's document file with (the reader's items for a drawing, less what the rest of the file takes)";
 
 /// The words of the refusal of a file the reader refuses for another cap.
-const WORDS_READER_REFUSES: &str = "a document file that the reader would refuse";
+pub(crate) const WORDS_READER_REFUSES: &str = "a document file that the reader would refuse";
 
 /// What the reader says to the file a save is about to write, asked before it is written (a model of masters may pass the writer's
 /// node check and still make a file the reader refuses for its items, which DiaCraft could not open again).
@@ -32,6 +33,8 @@ pub(super) struct ReadCheck<'a> {
     pub(super) room: u64,
     /// The items the reader charges for the walk of the pages' shapes that maps their links to the style sheets, which the document of the markup alone does not hold the shapes of.
     pub(super) walk: u64,
+    /// The masters' shapes whose geometry the save says the shapes it writes have, which the reader reads ahead of the pages and again with the masters.
+    pub(super) named: &'a Wanted,
 }
 
 impl ReadCheck<'_> {
@@ -77,17 +80,27 @@ impl ReadCheck<'_> {
     pub(super) fn reads(&self, root: &mut El, len: usize, limits: &crate::Limits) -> Result<(), WriteError> {
         let scoped = crate::Limits { max_items: usize::try_from(self.room).unwrap_or(usize::MAX), ..limits.clone() };
         let mut r = Reader::new(&scoped);
-        let refused = |e: OdgError| match e {
-            OdgError::Limit { kind: LimitKind::Items, .. } => WriteError::Limit { what: WORDS_READER_ITEMS, max: self.room },
-            OdgError::TooComplex { what, max } => WriteError::Limit { what, max },
-            _ => WriteError::Unsupported(WORDS_READER_REFUSES),
-        };
+        let refused = |e: OdgError| refusal(e, self.room);
         r.take_model_bytes(len).map_err(refused)?;
         r.take_items(usize::try_from(self.walk).unwrap_or(usize::MAX)).map_err(refused)?;
-        drop(read_group_entries(&mut r, root).map_err(refused)?);
+        let groups = read_group_entries(&mut r, root).map_err(refused)?;
+        if !self.named.is_empty() {
+            let before = std::mem::replace(&mut r.groups, groups);
+            MasterGeometry::default().read_masters(&mut r, root, self.named).map_err(refused)?;
+            r.groups = before;
+        }
         let mut scratch = self.scratch();
         r.master_pages = self.after.masters.iter().map(|(&at, (name, _))| (name.clone(), at)).collect();
         apply_to(&mut r, &mut scratch, Some(root), false).map_err(refused)?;
         Ok(())
+    }
+}
+
+/// What the reader's refusal of DiaCraft's data is to the save about to write it, when the reader has `room` items for it.
+pub(crate) fn refusal(e: OdgError, room: u64) -> WriteError {
+    match e {
+        OdgError::Limit { kind: LimitKind::Items, .. } => WriteError::Limit { what: WORDS_READER_ITEMS, max: room },
+        OdgError::TooComplex { what, max } => WriteError::Limit { what, max },
+        _ => WriteError::Unsupported(WORDS_READER_REFUSES),
     }
 }

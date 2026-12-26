@@ -77,7 +77,7 @@ fn own_tag(res: &Resolver<'_>, at: &ShapeRef) -> Option<Tag> {
 }
 
 /// Every shape of `list` and its members, depth first, each with where it is; at most [`MAX_SHAPES`] of them, a deleted-member marker none.
-fn walk(page: u32, list: &ShapeList, left: &mut usize, mut each: impl FnMut(&ShapeRef, &Shape)) {
+pub(super) fn walk(page: u32, list: &ShapeList, left: &mut usize, mut each: impl FnMut(&ShapeRef, &Shape)) {
     let mut stack: Vec<(&ShapeList, usize)> = vec![(list, 0)];
     let mut path: Vec<u32> = Vec::new();
     while let Some(frame) = stack.last_mut() {

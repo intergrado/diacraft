@@ -8,7 +8,7 @@ use serde_json::{Value as Json, json};
 use crate::edit::text::editing::edit_window;
 use crate::support::{Rest, Window, elements_named, press, run_command};
 
-const TAB: &str = "Cross-Functional Flowchart";
+pub(super) const TAB: &str = "Cross-Functional Flowchart";
 
 fn tabs(w: &Window) -> Vec<String> {
     diacraft_ui_egui::ribbon::spec::tab_names(w.state().tab_context()).iter().map(|s| (*s).to_owned()).collect()
@@ -18,7 +18,7 @@ fn enabled(w: &Window, name: &str) -> bool {
     w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).enabled
 }
 
-fn select(w: &mut Window, ids: &[u32]) {
+pub(super) fn select(w: &mut Window, ids: &[u32]) {
     run_command(w, "edit.select", json!({"ids": ids}));
 }
 
@@ -46,7 +46,7 @@ fn with_lanes() -> (Window, Json) {
     (w, made)
 }
 
-fn ids(v: &Json) -> Vec<u32> {
+pub(super) fn ids(v: &Json) -> Vec<u32> {
     v.as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as u32).collect()
 }
 
@@ -134,13 +134,15 @@ fn rotate_lane_label_turns_the_labels_of_the_lanes_selected_or_of_all_when_none_
     press(&mut w, &format!("ribbon.{TAB}.RotateLaneLabel"));
     w.rest();
     let st = info(&mut w);
-    assert_eq!((st["lanes"][0]["heading"].as_str(), st["lanes"][1]["heading"].as_str()), (Some("top"), Some("left")));
-    // With nothing selected, every lane of the page's structure.
+    assert_eq!((st["lanes"][0]["heading"].as_str(), st["lanes"][1]["heading"].as_str()), (Some("left"), Some("left")), "a title keeps its side");
+    let angle = |w: &mut Window, lane: u32| {
+        w.state_mut().execute("sheet.cell", &json!({"id": lane, "page": 1, "cell": "TxtAngle"})).unwrap()["value"].as_f64().unwrap()
+    };
+    assert!(angle(&mut w, lanes[0]).abs() < 1.0e-9 && angle(&mut w, lanes[1]) > 1.0, "the words of the selected lane alone turned");
     select(&mut w, &[]);
     w.rest();
     run_command(&mut w, "window.swimlaneDo", json!({"op": "rotate_label"}));
-    let st = info(&mut w);
-    assert_eq!((st["lanes"][0]["heading"].as_str(), st["lanes"][1]["heading"].as_str()), (Some("left"), Some("top")));
+    assert!(angle(&mut w, lanes[0]) > 1.0 && angle(&mut w, lanes[1]).abs() < 1.0e-9, "the first turned back and the second turned");
 }
 
 #[test]
@@ -706,23 +708,21 @@ fn the_page_button_gives_the_new_frame_and_lanes_the_margin_of_the_structure_on_
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-// "The frame's heading height" (DiaCraft's reading for the drawn bar): the frame on a page the tab's Page made holds a heading height of
-// 0.5 in, as a new US frame does, and draws its title bar that thick above its lists, with the edge band, a third of it, to their left.
+// "The frame's heading height" (DiaCraft's reading): a frame the tab's Page made holds 0.5 in, and its bar is that thick, above lists whose other edges it shares.
 #[test]
 fn the_page_buttons_new_frame_draws_its_title_bar_as_thick_as_its_heading_height() {
     let (mut w, made) = with_lanes();
     select(&mut w, &[made["frame"].as_u64().unwrap() as u32]);
     let (new, _setup, copied) = press_page_on(&mut w);
     let id = |key: &str| copied[key].as_u64().unwrap_or_else(|| panic!("no {key}: {copied}")) as u32;
-    // The tab's Page gives the new page one phase whatever the structure on view has (step B), so the frame holds the lane list and the phase list.
     let (frame, lane_list, phase_list) = (id("frame"), id("lane_list"), id("phase_list"));
     inches_are(user_number_on(&w, new, frame, "visHeadingHeight"), 0.5);
     let doc = w.state().session().document().unwrap();
     let box_of = |shape: u32| diacraft_engine::draw::shape_frame(doc, new, shape).unwrap_or_else(|| panic!("no shape {shape} on page {new}"));
     let (f, lanes, phases) = (box_of(frame), box_of(lane_list), box_of(phase_list));
-    // The lists' bottom and right are the frame's: the bar is what the frame is taller than its phase list, and the edge band what it is wider.
+    // The lists' bottom, left and right are the frame's: the bar is what the frame is taller than its phase list, and it is as wide as its lanes.
     inches_are(f.height - phases.height, 0.5);
-    inches_are(f.width - lanes.width, 0.5 / 3.0);
+    inches_are(f.width - lanes.width, 0.0);
     assert_eq!(w.state().ui_panics(), 0);
 }
 

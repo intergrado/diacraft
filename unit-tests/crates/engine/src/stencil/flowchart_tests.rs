@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use diacraft_doc::{CellAddr, Document, Owner, Resolver, ShapeRef, SheetRef};
-use diacraft_render::{Rendered, Renderer, View};
+use diacraft_geom::kurbo::{PathEl, Size, flatten};
+use diacraft_render::{Rendered, Renderer, View, geom_rows};
 use serde_json::{Value, json};
 
 use super::{MasterSpec, Points, find_master, stencils};
@@ -97,11 +98,11 @@ const PROBES: [Probe; 23] = [
         on: &[(0.5, 0.0), (0.0, 0.7), (1.0, 0.7), (0.5, 1.0), (0.25, 0.2), (0.75, 0.2)],
     },
     Probe {
-        // A cylinder on its side: its ends an eighth of the height deep, the right one seen whole (M18).
+        // A cylinder on its side: its ends 0.0375 of the width deep, the right one seen whole beside the text block (M6, M18).
         id: "database",
-        inside: &[(0.5, 0.5), (0.2, 0.5), (0.93, 0.5)],
+        inside: &[(0.5, 0.5), (0.2, 0.5), (0.85, 0.5), (0.9625, 0.5)],
         outside: &[(0.01, 0.05), (0.99, 0.95), (0.01, 0.95), (0.99, 0.05)],
-        on: &[(0.5, 1.0), (0.5, 0.0), (0.0, 0.5), (1.0, 0.5), (0.85, 0.5)],
+        on: &[(0.5, 1.0), (0.5, 0.0), (0.0, 0.5), (1.0, 0.5), (0.925, 0.5)],
     },
     Probe {
         id: "internal_storage",
@@ -347,7 +348,7 @@ fn every_flowchart_master_drops_with_its_size_its_geometry_and_its_connection_po
         };
         let master_rows = geometry_of(&master_doc, &SheetRef::Shape(ShapeRef::top(Owner::Master(master), 0)));
         assert_eq!(rows, master_rows, "{}: the instance reads the master's geometry", spec.name);
-        // Every connection point is on the page inside the box, and leaves along an axis.
+        // Every connection point is on the page inside the box, and faces along an axis.
         let points = connection_points(d, 1, id);
         assert_eq!(points.len(), spec.point_count(), "{}", spec.name);
         for p in &points {
@@ -446,9 +447,9 @@ fn a_filled_symbol_keeps_its_fill_under_an_inner_stroke() {
     let database = find_master("database").unwrap();
     let (s, _) = dropped(database);
     let r = render(&s);
-    let rim = place(database, (0.85, 0.5));
+    let rim = place(database, (0.925, 0.5));
     assert!(ink_near(&r, rim) > 0);
-    assert_eq!(px(&r, rim.0 + 0.05, rim.1), [255, 255, 255, 255], "right of the rim: the end's face");
+    assert_eq!(px(&r, rim.0 + 0.035, rim.1), [255, 255, 255, 255], "right of the rim: the end's face");
     assert_eq!(px(&r, rim.0 - 0.05, rim.1), [255, 255, 255, 255], "left of the rim: the body");
 }
 
@@ -473,7 +474,7 @@ fn a_resized_terminator_keeps_round_ends_and_a_resized_data_symbol_keeps_its_sla
     let g = instance_geometry(d, data);
     near(g[0][1].1, 2.8, "the bottom right corner");
     near(g[0][3].1, 0.2, "the top left corner");
-    // The database's ends are still half-ellipses: an eighth of the height deep (0.15) and half of it tall (0.6), whatever the width.
+    // The database's ends are still half-ellipses: 0.0375 of the width deep (0.075) and half of the height tall (0.6).
     let res = Resolver::new(d);
     let sheet = sheet_of(d, database);
     let keys = res.effective_sections(&sheet, "Geometry").unwrap();
@@ -482,7 +483,7 @@ fn a_resized_terminator_keeps_round_ends_and_a_resized_data_symbol_keeps_its_sla
         let addr = CellAddr::in_row("Geometry", keys[0].ix, row.key.clone(), "D");
         res.resolve(&sheet, &addr).unwrap().value.cell.and_then(|c| c.value.as_ref()).and_then(|v| v.number()).unwrap()
     });
-    near(ratio.unwrap(), 0.15 / 0.6, "the end's ratio");
+    near(ratio.unwrap(), 0.075 / 0.6, "the end's ratio");
     // Connection points follow: the right point of the data symbol is on the box's right side (M7).
     let points = connection_points(d, 1, data);
     near(points[1].x, 3.0 + 1.5, "the data symbol's right point");
@@ -491,7 +492,49 @@ fn a_resized_terminator_keeps_round_ends_and_a_resized_data_symbol_keeps_its_sla
     assert_eq!(px(&r, 1.53, 3.73)[3], 0, "the corner of the wide terminator is bare");
     assert!(ink_near(&r, (1.5, 4.0)) > 0 && ink_near(&r, (4.5, 4.0)) > 0, "both ends");
     assert!(ink_near(&r, (3.0, 3.7)) > 0 && ink_near(&r, (3.0, 4.3)) > 0, "the straight edges run the whole way");
-    assert!(ink_near(&r, (9.0 - 0.3, 4.0)) > 0, "the rim of the wide database");
+    assert!(ink_near(&r, (9.0 - 0.15, 4.0)) > 0, "the rim of the wide database");
+}
+
+/// The points of the path of `Geometry` section `n` of the shape `id`, in the shape's own frame, its curves cut to within a ten-thousandth of an inch.
+fn drawn_points(d: &Document, id: u32, n: usize) -> Vec<(f64, f64)> {
+    let res = Resolver::new(d);
+    let sheet = sheet_of(d, id);
+    let keys = res.effective_sections(&sheet, "Geometry").unwrap();
+    let (rows, skipped) = geom_rows(&res.effective_rows(&sheet, &keys[n]).unwrap());
+    assert_eq!(skipped, 0, "every row is drawn");
+    let path = diacraft_geom::build_path(&rows, Size::new(num(d, id, "Width"), num(d, id, "Height"))).unwrap();
+    let mut points = Vec::new();
+    flatten(path, 1e-4, |step| {
+        if let PathEl::MoveTo(p) | PathEl::LineTo(p) = step {
+            points.push((p.x, p.y));
+        }
+    });
+    points
+}
+
+#[test]
+fn the_ends_of_a_database_leave_its_text_block_free_at_every_proportion() {
+    // The size of the drop (25 by 15 mm), and 1.2 by 1.0, 1 by 3 and 3 by 1 inches.
+    for (w, h) in [(25.0 / 25.4, 15.0 / 25.4), (1.2, 1.0), (1.0, 3.0), (3.0, 1.0)] {
+        let mut s = blank();
+        let id = id_of(&run(&mut s, "shape.drop", json!({"master": "database", "page": 1, "x": 5.0, "y": 4.0})));
+        run(&mut s, "shape.resize", json!({"id": id, "x": 4.0, "y": 2.0, "width": w, "height": h}));
+        let d = s.document().unwrap();
+        let cell = |name: &str| num(d, id, name);
+        let (left, bottom) = (cell("TxtPinX") - cell("TxtLocPinX"), cell("TxtPinY") - cell("TxtLocPinY"));
+        let (right, top) = (left + cell("TxtWidth"), bottom + cell("TxtHeight"));
+        // The block is the observed one: 0.85 of the width in the middle, the whole height (M6).
+        for (got, want) in [(left, 0.075 * w), (right, 0.925 * w), (bottom, 0.0), (top, h)] {
+            assert!((got - want).abs() < 1e-6, "{w} by {h}: the block's edge is at {got}, not {want}");
+        }
+        for (n, part) in ["the outline", "the rim"].into_iter().enumerate() {
+            let points = drawn_points(d, id, n);
+            assert!(points.len() > 8, "{w} by {h}: {part} is a curve");
+            let over: Vec<_> =
+                points.iter().filter(|(x, y)| *x > left + 1e-5 && *x < right - 1e-5 && *y > bottom + 1e-5 && *y < top - 1e-5).collect();
+            assert!(over.is_empty(), "{w} by {h}: {part} runs through the text block, {left} to {right}: {over:?}");
+        }
+    }
 }
 
 #[test]

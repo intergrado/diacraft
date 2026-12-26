@@ -141,8 +141,8 @@ fn parts_of(made: &Json) -> (u32, u32, u32, Vec<u32>, Vec<u32>) {
         one("frame"),
         one("lane_list"),
         one("phase_list"),
-        crate::draw::container::swimlane::ids(&made["lanes"]),
-        crate::draw::container::swimlane::ids(&made["phases"]),
+        crate::draw::container::lanes::swimlane::ids(&made["lanes"]),
+        crate::draw::container::lanes::swimlane::ids(&made["phases"]),
     )
 }
 
@@ -150,7 +150,7 @@ fn parts_of(made: &Json) -> (u32, u32, u32, Vec<u32>, Vec<u32>) {
 fn the_lanes_the_phases_and_both_lists_a_window_made_hold_objtype_4_and_the_frame_holds_1() {
     // A cross-functional flowchart made by the window with two lanes: each lane, the list of lanes and the list of phases read 4, as the reference's do; the outer frame reads 1.
     for orientation in ["horizontal", "vertical"] {
-        let (mut s, made) = crate::draw::container::swimlane::made(orientation);
+        let (mut s, made) = crate::draw::container::lanes::swimlane::made(orientation);
         let (frame, lane_list, phase_list, lanes, phases) = parts_of(&made);
         assert_eq!((lanes.len(), phases.len()), (2, 2));
         let d = doc(&s);
@@ -188,7 +188,7 @@ fn the_cross_functional_template_opens_with_lanes_and_lists_that_hold_4_and_a_fr
     }
     let parts: Vec<u32> =
         structure["lanes"].as_array().unwrap().iter().chain(structure["phases"].as_array().unwrap()).map(|p| one(&p["id"])).collect();
-    assert_eq!(parts.len(), 6, "three lanes and three phases");
+    assert_eq!(parts.len(), 3, "two lanes and one phase");
     for id in parts {
         assert_eq!(own(d, id, "ObjType"), Some(4.0), "a lane or a phase: {id}");
     }
@@ -196,7 +196,7 @@ fn the_cross_functional_template_opens_with_lanes_and_lists_that_hold_4_and_a_fr
 
 #[test]
 fn a_swimlane_and_a_separator_dropped_on_a_page_with_lanes_make_lanes_and_phases_that_hold_4() {
-    let (mut s, made) = crate::draw::container::swimlane::made("horizontal");
+    let (mut s, made) = crate::draw::container::lanes::swimlane::made("horizontal");
     let (_, _, _, lanes, phases) = parts_of(&made);
     let lane = id_of(&run(&mut s, "shape.drop", json!({"master": "xfunc.swimlane", "stencil": "cross-functional", "page": 1, "x": 3.0, "y": 7.0})));
     let phase = id_of(&run(&mut s, "shape.drop", json!({"master": "xfunc.separator", "stencil": "cross-functional", "page": 1, "x": 3.0, "y": 7.0})));
@@ -236,13 +236,18 @@ fn the_cross_functional_hidden_parts_hold_their_objtype_and_a_drop_reads_it_from
 
 #[test]
 fn a_glue_to_a_lane_writes_nothing_on_it_and_a_lane_is_no_obstacle_for_another_connector() {
-    // A connector glued to a lane's edge leaves the lane at 4 (no write), and the lane is still no obstacle; the boxes in the lanes are.
-    let (mut s, made) = crate::draw::container::swimlane::made("horizontal");
+    // A connector glued to a lane's edge leaves the lane at 4 (no write), and the lane is still no obstacle; the boxes in the lanes are. A lane takes glue at a connection
+    // point only, and has none, so it is given one by hand.
+    let (mut s, made) = crate::draw::container::lanes::swimlane::made("horizontal");
     let (_, _, _, lanes, _) = parts_of(&made);
     let (a, b) = (text_box(&mut s, 2.0, 7.0), text_box(&mut s, 5.0, 5.8));
+    run(&mut s, "sheet.add_section", json!({"id": lanes[1], "section": "Connections"}));
+    for (cell, formula) in [("Connections.X1", "0"), ("Connections.Y1", "Height*0.5")] {
+        run(&mut s, "sheet.set_cell", json!({"id": lanes[1], "cell": cell, "formula": formula}));
+    }
     let before = doc(&s).clone();
     run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}}));
-    run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": lanes[1]}}));
+    run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": lanes[1], "point": 0}}));
     let d = doc(&s);
     assert_eq!(own(d, lanes[1], "ObjType"), Some(4.0), "neither stays neither: the glue writes nothing");
     let (was, now) = (before.find_shape(Owner::Page(1), lanes[1]).unwrap(), d.find_shape(Owner::Page(1), lanes[1]).unwrap());
@@ -276,7 +281,7 @@ fn strip_objtype(s: &mut Session, ids: &[u32]) {
 fn a_structure_an_earlier_build_made_keeps_what_it_holds_in_each_format_and_a_lane_made_after_it_holds_4() {
     // An older file holds lanes, phases and lists with no `ObjType`. A save changes none of them, in any format; only the shapes DiaCraft makes now hold 4.
     for ext in FORMATS {
-        let (mut s, made) = crate::draw::container::swimlane::made("horizontal");
+        let (mut s, made) = crate::draw::container::lanes::swimlane::made("horizontal");
         let (frame, lane_list, phase_list, lanes, phases) = parts_of(&made);
         let old: Vec<u32> = [frame, lane_list, phase_list].into_iter().chain(lanes.iter().copied()).chain(phases.iter().copied()).collect();
         strip_objtype(&mut s, &old);
@@ -699,7 +704,7 @@ fn an_object_type_that_a_glue_wrote_and_one_a_master_holds_come_back_in_each_for
 #[test]
 fn the_cross_functional_parts_and_a_dropped_master_come_back_with_their_object_types_in_each_format() {
     for ext in FORMATS {
-        let (mut s, made) = crate::draw::container::swimlane::made("horizontal");
+        let (mut s, made) = crate::draw::container::lanes::swimlane::made("horizontal");
         let (frame, lane_list, phase_list, lanes, phases) = parts_of(&made);
         let dir = Dir::new();
         let path = dir.path(&format!("structure.{ext}"));
@@ -797,8 +802,8 @@ fn a_drawing_read_from_a_file_and_edited_by_a_glue_keeps_the_cell_and_the_connec
 }
 
 #[test]
-fn a_relayout_that_glues_the_connectors_again_makes_their_shapes_placeable() {
-    // Holds for every way a connector is glued, among them Re-Layout Page, which glues the ends again.
+fn a_relayout_glues_nothing_again_so_it_writes_no_obj_type() {
+    // Holds for every way a connector is glued. Re-Layout Page glues nothing again, so it writes no ObjType.
     let mut s = blank_session();
     let (a, b) = (text_box(&mut s, 3.0, 4.0), text_box(&mut s, 9.0, 6.0));
     run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}}));
@@ -808,7 +813,7 @@ fn a_relayout_that_glues_the_connectors_again_makes_their_shapes_placeable() {
     }
     assert_eq!((objtype(doc(&s), a), objtype(doc(&s), b)), (Some(0.0), Some(0.0)), "both read 0 and a connector is glued to each");
     run(&mut s, "page.relayout", json!({"style": "flowchart", "direction": "left_to_right"}));
-    assert_eq!((objtype(doc(&s), a), objtype(doc(&s), b)), (Some(1.0), Some(1.0)), "glued again: placeable");
+    assert_eq!((objtype(doc(&s), a), objtype(doc(&s), b)), (Some(0.0), Some(0.0)), "nothing was glued again");
     assert_eq!(check_session(&s), Ok(()));
 }
 

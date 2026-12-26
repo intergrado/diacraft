@@ -4,10 +4,13 @@
 //! `docs/commands/containers.md`, "In the window" and "Styles", gives `window.swimlaneDo` and the Style gallery. The window
 //! holds no swimlane state of its own: what the tab knows is read with `swimlane.info` for the shapes selected, once for each revision, page
 //! and selection ([`DiacraftApp::refresh_swimlane_view`]), and every press is a `swimlane.*` command of the engine sent by `window.swimlaneDo`.
-//! A lane dragged by its header is reordered by the engine when it is let go (`shape.move`), so the window has no drag of its own for it.
+//! A lane dragged by its header is reordered by the engine when it is let go (`shape.move`), so the window has no drag of its own for it; the bar
+//! that shows where it will land is `edit/drawing/list_place.rs`.
 //! The Style gallery holds the engine's styles (`draw::container::swimlane_style::FLOWCHART_STYLES`) in its order,
 //! and a tile's picture is the style itself, drawn by the renderer from `swimlane_style::sample`: a structure of two lanes and two phases put
 //! through the very command, made the first time the menu opens at a screen's scale and then kept.
+
+use std::collections::BTreeSet;
 
 use diacraft_engine::EngineError;
 use diacraft_engine::draw::container::swimlane_style::{self, FLOWCHART_STYLES};
@@ -19,6 +22,7 @@ use serde_json::{Map, Value, json};
 use crate::answer::id_of;
 use crate::app::DiacraftApp;
 use crate::commands::optional_text;
+use crate::edit::drags::phase_line::PhaseLines;
 use crate::help::ScreenTips as _;
 use crate::ribbon::controls::{Cx, chosen};
 use crate::ribbon::spec::Mark;
@@ -55,8 +59,6 @@ pub(crate) struct SwimlaneView {
     key: Option<(u64, u64, u32, Vec<u32>)>,
     /// The page has a structure of lanes.
     pub(crate) present: bool,
-    /// How the lanes of the first structure lie: `horizontal` or `vertical`.
-    pub(crate) orientation: Option<String>,
     /// The shapes selected that are parts of a structure: the shape, its role (`frame`, `lanes`, `phases`, `lane` or `phase`) and the list of lanes of its structure.
     pub(crate) selected: Vec<(u32, String, u32)>,
     /// The lanes of each structure, in order: the list of lanes and the lane ids.
@@ -67,6 +69,10 @@ pub(crate) struct SwimlaneView {
     styles: Vec<(u32, Option<String>)>,
     /// The way each structure runs, by its list of lanes (`swimlane.info`'s `direction`).
     directions: Vec<(u32, String)>,
+    /// How the lanes of each structure lie, by its list of lanes (`swimlane.info`'s `orientation`).
+    orientations: Vec<(u32, String)>,
+    /// The lines between the phases, which the drawing area takes hold of (`phase_line.rs`): read again only when the drawing or the page changes.
+    pub(crate) phase_lines: PhaseLines,
 }
 
 impl DiacraftApp {
@@ -81,7 +87,9 @@ impl DiacraftApp {
         if self.ui.swimlane.key.as_ref() == Some(&key) {
             return;
         }
-        let mut view = SwimlaneView { key: Some(key), ..SwimlaneView::default() };
+        // The lines are kept: a change of the selection alone reads them no more.
+        let phase_lines = std::mem::take(&mut self.ui.swimlane.phase_lines);
+        let mut view = SwimlaneView { key: Some(key), phase_lines, ..SwimlaneView::default() };
         if self.session.document().is_some()
             && let Ok(answer) = self.session.execute("swimlane.info", &json!({"ids": selection, "page": page}))
         {
@@ -89,13 +97,13 @@ impl DiacraftApp {
                 let Some(list) = id_of(st, "lane_list") else { continue };
                 if !view.present {
                     view.present = true;
-                    view.orientation = st["orientation"].as_str().map(str::to_owned);
                     view.first = Some((id_of(st, "frame"), list));
                 }
                 let lanes: Vec<u32> = st["lanes"].as_array().into_iter().flatten().filter_map(|l| id_of(l, "id")).collect();
                 view.lanes.push((list, lanes));
                 view.styles.push((list, st["style"].as_str().map(str::to_owned)));
                 view.directions.extend(st["direction"].as_str().map(|word| (list, word.to_owned())));
+                view.orientations.extend(st["orientation"].as_str().map(|word| (list, word.to_owned())));
             }
             for s in answer["selected"].as_array().into_iter().flatten() {
                 if let (Some(id), Some(role), Some(list)) = (id_of(s, "id"), s["role"].as_str(), id_of(s, "lane_list")) {
@@ -115,10 +123,10 @@ impl DiacraftApp {
     pub(crate) fn swimlane_state(&self) -> Value {
         let v = &self.ui.swimlane;
         let selected: Vec<Value> = v.selected.iter().map(|(id, role, list)| json!({"id": id, "role": role, "laneList": list})).collect();
-        json!({"present": v.present, "orientation": v.orientation, "direction": self.swimlane_direction(), "selected": selected, "style": self.swimlane_style()})
+        json!({"present": v.present, "orientation": self.swimlane_orientation(), "direction": self.swimlane_direction(), "selected": selected, "style": self.swimlane_style()})
     }
 
-    /// The list of lanes of the structure the selection is a part of, else of the page's first: what the tab's menus are about.
+    /// The list of lanes of the first structure the selection is a part of, else of the page's first.
     fn swimlane_list(&self) -> Option<u32> {
         let v = &self.ui.swimlane;
         v.selected.first().map(|(_, _, list)| *list).or_else(|| v.first.map(|(_, list)| list))
@@ -130,16 +138,31 @@ impl DiacraftApp {
         self.ui.swimlane.styles.iter().find(|(l, _)| *l == list).and_then(|(_, style)| style.clone())
     }
 
-    /// The way that structure runs: what the Direction menu marks.
-    pub(crate) fn swimlane_direction(&self) -> Option<&str> {
-        let list = self.swimlane_list()?;
-        self.ui.swimlane.directions.iter().find(|(l, _)| *l == list).map(|(_, word)| word.as_str())
+    /// How the lanes of the chosen structures lie: what the Orientation menu marks.
+    fn swimlane_orientation(&self) -> Option<&str> {
+        self.swimlane_shared(&self.ui.swimlane.orientations)
     }
 
-    /// Whether the row of a menu that names an orientation or a direction is the one the structure has.
+    /// The way the chosen structures run: what the Direction menu marks.
+    pub(crate) fn swimlane_direction(&self) -> Option<&str> {
+        self.swimlane_shared(&self.ui.swimlane.directions)
+    }
+
+    /// The word of `words` (one for each structure, by its list of lanes) that all the chosen structures have, `None` when they differ. The chosen
+    /// ones are those the selection is a part of, else the page's first.
+    fn swimlane_shared<'a>(&self, words: &'a [(u32, String)]) -> Option<&'a str> {
+        let selected = self.ui.swimlane.selected.iter().map(|(_, _, list)| *list);
+        // `swimlane_list` is a selected part's list already, or the page's first when no part is selected.
+        let chosen: BTreeSet<u32> = selected.chain(self.swimlane_list()).collect();
+        let mut theirs = words.iter().filter(|(list, _)| chosen.contains(list)).map(|(_, word)| word.as_str());
+        let first = theirs.next()?;
+        theirs.all(|word| word == first).then_some(first)
+    }
+
+    /// Whether the row of a menu that names an orientation or a direction is the one the chosen structures have.
     pub(crate) fn swimlane_mark_is_current(&self, mark: Mark) -> bool {
         match mark {
-            Mark::SwimlaneOrientation(word) => self.ui.swimlane.orientation.as_deref() == Some(word),
+            Mark::SwimlaneOrientation(word) => self.swimlane_orientation() == Some(word),
             Mark::SwimlaneDirection(word) => self.swimlane_direction() == Some(word),
             _ => false,
         }

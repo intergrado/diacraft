@@ -149,11 +149,13 @@ fn a_slider_let_go_in_the_frame_of_its_last_move_is_one_undo_step() {
     let (mut w, id) = window_with_a_shape();
     let before = steps(&w);
     let at = drag_the_transparency(&mut w, &[0.2, 0.4]);
-    let last = at + egui::vec2(24.0, 0.0);
+    // The last move is a long one, to 0.8 of the slider: without it the drag would end far short of where it ends with it.
+    let last = at + egui::vec2(rect_of(&w, "pane.format.fill.transparency.slider").width() * 0.4, 0.0);
     w.input_mut().events.push(egui::Event::PointerMoved(last));
     button(&mut w, last, false);
     w.rest();
-    assert!(look(&mut w, id)["fill_transparency"].as_f64().unwrap() > 40.0, "the value is the one it was let go at");
+    let value = look(&mut w, id)["fill_transparency"].as_f64().unwrap();
+    assert!(value > 70.0, "the value is the one it was let go at: {value}");
     assert_eq!(steps(&w), before + 1, "one step for the whole drag");
 }
 
@@ -405,7 +407,10 @@ fn the_fill_and_line_menus_set_transparency_gradients_and_patterns() {
 fn quick_styles_wait_for_a_theme_and_then_apply_a_style_from_a_gallery_of_forty_six_tiles() {
     let (mut w, id) = window_with_a_shape();
     run_command(&mut w, "window.tab", json!({"tab": "Home"}));
-    assert!(!is_enabled(&w, "ribbon.Home.ShapeStylesGallery"), "a page with no theme has no styles");
+    hit(&mut w, "ribbon.Home.ShapeStylesGallery");
+    assert!(w.state().element("menu.quickstyle.variant.0").is_none(), "a page with no theme has no styles");
+    w.key_press(egui::Key::Escape);
+    w.rest();
     let why = w.state().command_enabled("format.quickStyle").unwrap_err();
     assert!(why.contains("no theme") && why.contains("Design"), "{why}");
     run_command(&mut w, "theme.apply", json!({"theme": "tidepool"}));
@@ -575,8 +580,8 @@ fn one_paint_of_the_effects_is_one_undo_step() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// The Format Painter copies the sketch cells the source holds, and not its seed: the shape painted keeps the seed it holds, or is given the one made
-/// for it. A source that holds none writes none, so the shape painted keeps its own.
+/// The Format Painter copies the sketch cells the source holds, and not its seed: the shape painted is given a new one at each paint. A source that holds none writes
+/// none, so the shape painted keeps its own.
 #[test]
 fn the_format_painter_carries_the_sketch_cells_the_source_holds_and_no_other() {
     let mut w = edit_window(WIDE);
@@ -598,10 +603,10 @@ fn the_format_painter_carries_the_sketch_cells_the_source_holds_and_no_other() {
     assert_eq!(steps(&w), steps_before + 1, "a paint is one undo step");
     let (source, painted) = (look(&mut w, a), look(&mut w, b));
     assert_eq!(source["sketch"], json!({"on": true, "amount": 9.0, "line": 40.0, "fill": 60.0, "weight": 2.0, "seed": 4321.0}), "{source}");
-    // The target held no seed: it is made the one its page and its own ID give, and it is not the source's 4321.
-    let first = 1.0 + (diacraft_doc::splitmix64((u64::from(page) << 32) | u64::from(b)) % 65_535) as f64;
-    assert_eq!(painted["sketch"]["seed"], json!(first), "{painted}");
-    assert_eq!(painted["sketch_held"]["seed"], json!(first), "{painted}");
+    // The seed is a new one drawn at random, which the shape painted holds itself, and it is not the source's 4321.
+    let fresh = painted["sketch"]["seed"].clone();
+    assert!(fresh.as_f64().is_some_and(|n| n.fract() == 0.0 && (1.0..=65_535.0).contains(&n)) && fresh != json!(4321.0), "{painted}");
+    assert_eq!(painted["sketch_held"]["seed"], fresh, "{painted}");
     let without_seed = |look: &Value, key: &str| {
         let mut cells = look[key].clone();
         cells["seed"] = Value::Null;

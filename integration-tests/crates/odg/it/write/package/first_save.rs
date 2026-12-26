@@ -192,6 +192,23 @@ fn odg_package_a_first_save_of_a_signed_package_says_the_signature_is_stale() {
     assert_eq!(part_text(&saved.bytes, "META-INF/documentsignatures.xml"), "<sig/>", "the signature file keeps its bytes");
 }
 
+/// A Save As writes the time of the save into `meta.xml`, so a signed package is changed by it and the save says so, once, whatever else the save changes. A Save that
+/// is no edit copies the package and says nothing.
+#[test]
+fn odg_package_a_save_as_of_a_signed_package_says_once_that_the_signature_is_stale() {
+    let mut parts = parts();
+    parts.push(("META-INF/documentsignatures.xml".to_owned(), b"<sig/>".to_vec()));
+    let signed = write(Some(DRAWING), &with_manifest(DRAWING, parts));
+    let plain = save(&signed, &WriteOptions::default()).unwrap();
+    assert_eq!((plain.bytes.as_slice(), plain.notes.len()), (signed.as_slice(), 0), "a Save with no edit is the file's bytes");
+    let as_new = WriteOptions { save_as: true, modified: Some("2026-01-02T03:04:05Z".into()), ..WriteOptions::default() };
+    let saved = save(&signed, &as_new).unwrap();
+    assert_ne!(saved.bytes, signed, "the time is written");
+    assert_eq!(saved.notes, [SaveNote::SignatureStale]);
+    let as_template = save(&signed, &WriteOptions { variant: Some(Variant::Template), ..as_new }).unwrap();
+    assert_eq!(as_template.notes, [SaveNote::SignatureStale], "one note for the new kind and the time");
+}
+
 /// A package whose manifest lists the thumbnail and whose archive holds no entry for it (a row for a file the package lacks stays as it is).
 fn lists_a_thumbnail_it_lacks() -> Vec<u8> {
     let mut with = with_manifest(DRAWING, parts());

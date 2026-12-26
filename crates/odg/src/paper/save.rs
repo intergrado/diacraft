@@ -61,15 +61,24 @@ pub fn write_counted(
     }
     // The pages have more than one scale: the file that is saved into says none from here on, so that the pages' own are found missing.
     work.carry_consumed(&first);
+    let one_scale = drawn;
     let drawn = remade(
-        &drawn,
+        &one_scale,
         limits,
         &mut work.package,
         |name, part, work| if DRAWN.contains(&name) { Ok(None) } else { items::saying(part, None, limits, work) },
     )
     .map_err(WriteError::Original)?;
-    let written = write_unscaled(doc, Some(&OriginalPackage { bytes: &drawn, index: file.index }), &beside, work)?;
+    let index = refitted(file.index, &one_scale, &drawn);
+    drop(one_scale);
+    let written = write_unscaled(doc, Some(&OriginalPackage { bytes: &drawn, index: index.as_ref().unwrap_or(file.index) }), &beside, work)?;
     finished(written, scales, Some((file.bytes, &drawn)), limits, work)
+}
+
+/// The index of the flat drawing `was`, for the same drawing with other settings, `now`: a flat drawing is one part, and its settings are in it. `None` when the index is good for `now` as it is.
+fn refitted(index: &ShapeIndex, was: &[u8], now: &[u8]) -> Option<ShapeIndex> {
+    (Form::of(now) == Form::Flat && index.fingerprint() == Some(&flat_fingerprint(was)))
+        .then(|| index.clone().with_fingerprint(flat_fingerprint(now)))
 }
 
 /// The file a save made with its lengths on paper and the scale in its settings, and the index that goes with it. `file` is the file saved into, as it is and in the lengths of the drawing.

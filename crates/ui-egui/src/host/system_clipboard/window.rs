@@ -9,30 +9,38 @@
 //! desktop whose keys arrive raw, the window takes Ctrl+C, X and V itself.
 
 mod ask;
+mod asked;
 mod board;
+mod left_out;
+mod pasting;
+mod ready_copy;
+mod send;
+mod told;
+mod waiting;
 
 pub(crate) use ask::Ask;
+use asked::Asked;
 pub(crate) use board::Board;
+use left_out::what_was_left_out;
+pub(crate) use ready_copy::ReadyCopy;
+use told::{joined_reasons, not_put, page_not_copied};
 
-use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-use diacraft_clipboard::{ClipboardError, Format, Written};
+use diacraft_clipboard::{Format, Written};
 use diacraft_engine::doc::Shape;
 use diacraft_engine::draw::ClipboardPicture;
 use diacraft_engine::formatting::TextOffers;
-use diacraft_engine::{ClipboardOffer, Received};
+use diacraft_i18n::{filled, reason, tl};
 use egui::os::OperatingSystem;
 use egui::{Event, Key, Modifiers, ViewportCommand};
 use serde_json::{Value, json};
 
-use super::label_text::text_item;
-use super::offer::{Platform, copy_item, page_picture_item, shapes_format, web_data_format, web_map_format};
-use super::{PendingOffer, PendingPut, Put, ShapesOffer, Wake};
-use crate::answer::ids_of;
-use crate::app::DiacraftApp;
+use super::offer::shapes_format;
+use super::{PendingOffer, PendingPut, Wake};
 use crate::window::sentence::capitalised;
+use crate::{app::DiacraftApp, commands::refusal::refusal_reason, commands::refusal::refusal_words};
 
 /// The most pastes asked for while one read waits.
 const MAX_ASKS: usize = 8;
@@ -59,6 +67,8 @@ pub(crate) struct SystemCopy {
 
 /// The page Copy Page as Picture puts on the system clipboard as pictures alone.
 pub(crate) struct PageCopy {
+    /// The page's id.
+    pub page: u32,
     /// The pictures of the page as it was when the command ran: made when the clipboard asks for them.
     pub picture: ClipboardPicture,
     /// The page's name, as the status bar says it.
@@ -89,8 +99,8 @@ struct Putting {
 /// What was handed over.
 struct Sent {
     labels: String,
-    /// Whether it is characters of a label: the session's own copy is not what the system clipboard is given.
-    of_label: bool,
+    /// Whether it holds the shapes of the session's copy, which a paste takes while it is on its way.
+    shapes: bool,
     fragment: Option<Vec<u8>>,
     serial: u64,
     cut: Option<Cut>,
@@ -113,14 +123,6 @@ struct Reading {
     /// A reading of the window's clock when it was asked.
     since: Duration,
     said: bool,
-}
-
-/// What a key asks of the clipboard.
-#[derive(Clone, Copy)]
-enum Asked {
-    Copy,
-    Cut,
-    Paste,
 }
 
 impl DiacraftApp {
@@ -161,7 +163,7 @@ impl DiacraftApp {
     /// Says why a cut, if one waited, takes nothing off the page.
     fn keep_the_shapes(&mut self, cut: Option<Cut>, why: &str) {
         if cut.is_some() {
-            self.set_notice(&format!("The shapes were not cut and stay on the page: {why}"));
+            self.set_notice(&tl!("The shapes were not cut and stay on the page: {why}").replace("{why}", &reason(why)));
         }
     }
 
@@ -187,23 +189,23 @@ impl DiacraftApp {
 
     fn cut_now(&mut self, cut: &Cut, serial: u64) -> Result<(), String> {
         if self.clock.now().saturating_sub(cut.asked) >= SAY_AFTER {
-            return Err("the system clipboard did not take them in time".to_owned());
+            return Err(tl!("the system clipboard did not take them in time").to_owned());
         }
         if cut.generation != self.ui.generation {
-            return Err("another drawing is open".to_owned());
+            return Err(tl!("another drawing is open").to_owned());
         }
         if serial != self.session.copy_serial() {
-            return Err("a newer copy took their place".to_owned());
+            return Err(tl!("a newer copy took their place").to_owned());
         }
         if self.ui.edit.editing_text() || self.ui.edit.dragging() {
-            return Err("the drawing was being edited when the system clipboard took them".to_owned());
+            return Err(tl!("the drawing was being edited when the system clipboard took them").to_owned());
         }
-        let now = self.session.cut_takes(cut.page, &cut.ids).map_err(|e| e.to_string())?;
+        let now = self.session.cut_takes(cut.page, &cut.ids).map_err(|e| refusal_words(&e))?;
         if now != cut.takes {
-            return Err("they changed while the system clipboard took them".to_owned());
+            return Err(tl!("they changed while the system clipboard took them").to_owned());
         }
         let params = json!({"ids": cut.ids, "page": cut.page, "keep_clipboard": true});
-        let answer = self.execute("edit.cut", &params).map_err(|e| e.to_string())?;
+        let answer = self.execute("edit.cut", &params).map_err(|e| refusal_words(&e))?;
         // Only what the engine says went leaves the selection: a shape its locks kept stays selected, and the one it says to select after is selected, as on the
         // other routes.
         self.ui.edit.after_removal(cut.page, &answer, &cut.ids);
@@ -214,20 +216,24 @@ impl DiacraftApp {
     fn fragment_to_put(&mut self, cut: bool) -> (Option<Vec<u8>>, Option<String>) {
         match self.session.clipboard_fragment() {
             Ok(Some(made)) => {
-                let stays = made.not_carried.as_ref().map(|why| format!("they cannot leave this DiaCraft: {why}"));
+                let stays =
+                    made.not_carried.as_ref().map(|why| tl!("they cannot leave this DiaCraft: {why}").replace("{why}", &reason(&why.to_string())));
                 if let Some(why) = &made.not_carried
                     && !cut
                 {
-                    self.set_notice(&format!("The shapes stay in this DiaCraft: {why}"));
+                    self.set_notice(&tl!("The shapes stay in this DiaCraft: {why}").replace("{why}", &reason(&why.to_string())));
+                }
+                if let Some(why) = &made.pictures_alone {
+                    self.set_notice(&capitalised(&reason(why)));
                 }
                 (Some(made.fragment), stays)
             }
-            Ok(None) => (None, Some("there is nothing to put there".to_owned())),
+            Ok(None) => (None, Some(tl!("there is nothing to put there").to_owned())),
             Err(why) => {
                 if !cut {
-                    self.set_notice(&format!("The shapes were not put on the system clipboard: {why}"));
+                    self.set_notice(&not_put(&refusal_reason(&why)));
                 }
-                (None, Some(why.to_string()))
+                (None, Some(refusal_reason(&why)))
             }
         }
     }
@@ -259,7 +265,7 @@ impl DiacraftApp {
                     if self.command_enabled("clipboard.paste").is_ok()
                         && let Err(e) = self.execute("clipboard.paste", &Value::Null)
                     {
-                        self.set_notice(&e.to_string());
+                        self.say_failure(&e);
                     }
                 }
                 Asked::Paste => ctx.send_viewport_cmd(ViewportCommand::RequestPaste),
@@ -275,93 +281,17 @@ impl DiacraftApp {
         self.board.page_paste = raised && !self.automated();
     }
 
-    /// Puts a copy on the system clipboard: on the host's, else its text (the labels', or the characters copied from one) through egui. **One of the two, never
-    /// both**: egui's text would take the clipboard from the item.
-    pub(crate) fn send_system_copy(&mut self, ctx: &egui::Context, copy: SystemCopy) {
-        // A newer copy takes the place of one on its way, which is given up if it has not begun.
-        if let Some(mut old) = self.board.putting.take() {
-            old.pending.cancel();
-            self.keep_the_shapes(old.copy.cut, "a newer copy took their place");
-        }
-        if let Some(page) = copy.page {
-            self.send_page_picture(ctx, page, copy.serial);
-            return;
-        }
-        let mut cut = copy.cut;
-        if self.system_clipboard.is_none() {
-            self.keep_the_shapes(cut, "there is no system clipboard");
-            if !copy.labels.is_empty() {
-                ctx.copy_text(copy.labels);
-            }
-            return;
-        }
-        let (fragment, stays) = if copy.shapes { self.fragment_to_put(cut.is_some()) } else { (None, None) };
-        // The pictures are of the copy the fragment is of: made when the clipboard asks for them.
-        let picture = if copy.shapes { self.session.clipboard_picture() } else { None };
-        if let Some(why) = &stays {
-            self.keep_the_shapes(cut.take(), why);
-        }
-        if let Some(fragment) = &fragment
-            && let Err(why) = self.session.clipboard_offered(fragment)
-        {
-            self.set_notice(&why.to_string());
-        }
-        let platform = self.board.copy_platform.unwrap_or_else(Platform::current);
-        let (item, notes) = match &copy.label {
-            Some(offers) => text_item(offers, platform, self.in_browser()),
-            None => copy_item(fragment.as_deref(), &copy.labels, picture.as_ref(), platform),
-        };
-        if !notes.is_empty() {
-            self.set_notice(&notes.join("; "));
-        }
-        if item.is_empty() {
-            self.keep_the_shapes(cut, "they could not be put on the system clipboard");
-            return;
-        }
-        let sent = Sent { labels: copy.labels, of_label: copy.label.is_some(), fragment, serial: copy.serial, cut, page: None };
-        self.put_on_the_host(ctx, item, sent);
-    }
-
-    /// Puts an item on the host's system clipboard: how it began is how it goes on (a put that is still under way is polled by the frame).
-    fn put_on_the_host(&mut self, ctx: &egui::Context, item: diacraft_clipboard::Item, sent: Sent) {
-        let Some(host) = self.system_clipboard.as_mut() else { return };
-        match host.put(item, wake(ctx)) {
-            Put::Done(written) => self.put_ended(ctx, sent, Ok(written)),
-            Put::Failed(why) => self.put_ended(ctx, sent, Err(why)),
-            Put::Running(pending) => self.board.putting = Some(Putting { pending, copy: sent, since: self.clock.now(), said: false }),
-        }
-    }
-
-    /// Copy Page as Picture: the pictures of the page alone go on the system clipboard, in the item of
-    /// [`page_picture_item`], with no shapes, no labels and no text. The shapes of the session's copy are not on the clipboard now: a paste reads what is there.
-    fn send_page_picture(&mut self, ctx: &egui::Context, page: PageCopy, serial: u64) {
-        if self.system_clipboard.is_none() {
-            self.set_notice(&format!("The picture of page {} was not copied: there is no system clipboard", page.name));
-            return;
-        }
-        let platform = self.board.copy_platform.unwrap_or_else(Platform::current);
-        let (item, notes) = page_picture_item(&page.picture, platform);
-        if item.is_empty() {
-            let why = if notes.is_empty() { "nothing of it could be offered".to_owned() } else { notes.join("; ") };
-            self.set_notice(&format!("The picture of page {} was not copied: {why}", page.name));
-            return;
-        }
-        let sent =
-            Sent { labels: String::new(), of_label: false, fragment: None, serial, cut: None, page: Some(PageSent { name: page.name, notes }) };
-        self.put_on_the_host(ctx, item, sent);
-    }
-
     /// What the status bar says once a Copy Page as Picture has gone to the system clipboard: the page, then what of it the item or the clipboard left out.
     fn say_page_picture(&mut self, page: &PageSent, written: &Written) {
         if written.offered.is_empty() {
-            let why = what_was_left_out(written).or_else(|| page.notes.first().cloned()).unwrap_or_else(|| "nothing of it was taken".to_owned());
-            self.set_notice(&format!("The picture of page {} was not copied: {why}", page.name));
+            let why = what_was_left_out(written).or_else(|| page.notes.first().cloned()).unwrap_or_else(|| tl!("nothing of it was taken").to_owned());
+            self.set_notice(&page_not_copied(&page.name, &why));
             return;
         }
-        let mut said = format!("Copied page {} as a picture", page.name);
+        let mut said = tl!("Copied page {page} as a picture").replace("{page}", &page.name);
         for more in page.notes.iter().cloned().chain(what_was_left_out(written)) {
             said.push_str(". ");
-            said.push_str(&capitalised(&more));
+            said.push_str(&capitalised(&reason(&more)));
         }
         self.set_notice(&said);
     }
@@ -377,13 +307,13 @@ impl DiacraftApp {
                     return;
                 }
                 let Some(fragment) = &sent.fragment else {
-                    self.keep_the_shapes(sent.cut, "they are not on the system clipboard");
+                    self.keep_the_shapes(sent.cut, tl!("they are not on the system clipboard"));
                     return;
                 };
                 let shapes: Option<Format> = shapes_format();
                 if shapes.is_some_and(|format| written.offered.contains(&format)) {
                     if let Err(why) = self.session.clipboard_published(fragment) {
-                        self.set_notice(&why.to_string());
+                        self.say_failure(&why);
                     }
                     let kept = sent.cut.is_some_and(|cut| !self.cut_what_was_taken(ctx, cut, sent.serial));
                     // A cut that kept its shapes said so; that stands.
@@ -391,11 +321,11 @@ impl DiacraftApp {
                         self.say_what_was_left_out(&written);
                     }
                 } else {
-                    let why = written.left_out.first().map_or_else(|| "it was not offered".to_owned(), |(_, why)| why.to_string());
+                    let why = written.left_out.first().map_or_else(|| tl!("it was not offered").to_owned(), |(_, why)| why.to_string());
                     if sent.cut.is_some() {
                         self.keep_the_shapes(sent.cut, &why);
                     } else {
-                        self.set_notice(&format!("The shapes were not put on the system clipboard: {why}"));
+                        self.set_notice(&not_put(&why));
                     }
                 }
             }
@@ -403,17 +333,18 @@ impl DiacraftApp {
                 // A newer copy was made meanwhile: nothing of this one is wanted.
                 if sent.serial != self.session.copy_serial() {
                     log::debug!("an older copy did not reach the system clipboard: {why}");
-                    self.keep_the_shapes(sent.cut, "a newer copy took their place");
+                    self.keep_the_shapes(sent.cut, tl!("a newer copy took their place"));
                     return;
                 }
                 if let Some(page) = &sent.page {
-                    self.set_notice(&format!("The picture of page {} was not copied: the system clipboard did not take it: {why}", page.name));
+                    let form = tl!("The picture of page {page} was not copied: the system clipboard did not take it: {why}");
+                    self.set_notice(&filled(form, &[("page", &page.name), ("why", &reason(&why))]));
                     return;
                 }
                 if sent.cut.is_some() {
-                    self.keep_the_shapes(sent.cut, &format!("the system clipboard did not take them: {why}"));
+                    self.keep_the_shapes(sent.cut, &tl!("the system clipboard did not take them: {why}").replace("{why}", &reason(&why)));
                 } else if sent.fragment.is_some() {
-                    self.set_notice(&format!("The shapes could not be put on the system clipboard: {why}"));
+                    self.set_notice(&tl!("The shapes could not be put on the system clipboard: {why}").replace("{why}", &reason(&why)));
                 } else {
                     log::debug!("the labels go through egui's clipboard: {why}");
                 }
@@ -431,9 +362,12 @@ impl DiacraftApp {
         }
         let text_copied =
             ctx.output(|o| o.commands.iter().any(|c| matches!(c, egui::OutputCommand::CopyText(_) | egui::OutputCommand::CopyImage(_))));
+        if text_copied {
+            self.forget_waiting_copy(tl!("a newer copy took their place"));
+        }
         if text_copied && let Some(mut old) = self.board.putting.take() {
             old.pending.cancel();
-            self.keep_the_shapes(old.copy.cut, "a newer copy took their place");
+            self.keep_the_shapes(old.copy.cut, tl!("a newer copy took their place"));
         }
         if let Some(mut putting) = self.board.putting.take() {
             match putting.pending.poll() {
@@ -443,8 +377,8 @@ impl DiacraftApp {
                         putting.said = true;
                         match putting.copy.cut.take() {
                             // The copy goes on; the cut does not wait for it any longer.
-                            Some(cut) => self.keep_the_shapes(Some(cut), "the system clipboard has not taken them yet"),
-                            None => self.set_notice("The system clipboard has not taken the copy yet"),
+                            Some(cut) => self.keep_the_shapes(Some(cut), tl!("the system clipboard has not taken them yet")),
+                            None => self.set_notice(tl!("The system clipboard has not taken the copy yet")),
                         }
                     }
                     self.board.putting = Some(putting);
@@ -459,7 +393,7 @@ impl DiacraftApp {
             } else {
                 if !reading.said && self.clock.now().saturating_sub(reading.since) >= SAY_AFTER {
                     reading.said = true;
-                    self.set_notice("Waiting for the system clipboard");
+                    self.set_notice(tl!("Waiting for the system clipboard"));
                 }
                 self.board.reading = Some(reading);
             }
@@ -487,9 +421,11 @@ impl DiacraftApp {
 
     /// A paste of the person's, through the system clipboard: whether it waits for the clipboard's answer, or the session's copy is to be pasted now.
     pub(crate) fn paste_through_the_system(&mut self, ask: Ask) -> bool {
-        // A copy of shapes on its way is the newest there is: it is what a paste gives. Characters of a label and a page's picture on their way are not a
-        // shapes copy in the session, and are read from the system clipboard, after them.
-        if self.board.putting.as_ref().is_some_and(|putting| putting.copy.page.is_none() && !putting.copy.of_label) {
+        // A newer paste takes the place of one that waits for a stencil's file.
+        self.forget_paste_wait();
+        // A copy of shapes on its way, or waiting for the handwriting face, is the newest there is: it is what a paste gives. Anything else on its way (a label's characters, a page's picture, a diagram's
+        // text) is not the session's copy, and is read from the system clipboard once it is there.
+        if self.board.putting.as_ref().is_some_and(|putting| putting.copy.shapes) || self.ui.handwriting.waits.holds_shapes() {
             return false;
         }
         if let Some(reading) = &mut self.board.reading {
@@ -505,106 +441,6 @@ impl DiacraftApp {
         let Some(pending) = host.read_shapes(trust, wake) else { return false };
         self.board.reading = Some(Reading { pending, asks: vec![ask], serials, since: self.clock.now(), said: false });
         true
-    }
-
-    /// What the session makes of what the system clipboard held (`Session::receive_clipboard`).
-    fn received(&mut self, offer: &ShapesOffer) -> diacraft_engine::Result<Received> {
-        let offer = match offer {
-            ShapesOffer::Own => ClipboardOffer::Own,
-            ShapesOffer::Shapes(bytes) => ClipboardOffer::Shapes(bytes),
-            ShapesOffer::Other => ClipboardOffer::Other,
-            ShapesOffer::Empty => ClipboardOffer::Empty,
-            ShapesOffer::Unreadable(why) => ClipboardOffer::Unreadable(why),
-            ShapesOffer::Unavailable => ClipboardOffer::Unavailable,
-            ShapesOffer::External(content) => ClipboardOffer::External(content),
-            ShapesOffer::Refused(why) => ClipboardOffer::Refused(why),
-        };
-        self.session.receive_clipboard(offer)
-    }
-
-    /// Pastes `offer`, what one read of the system clipboard found, where `ask` says (Paste Special): the shapes by `edit.paste`, another program's content by
-    /// `edit.paste_external`, each one undo step with what it made selected. An error says why nothing was pasted.
-    pub(crate) fn paste_offer_at(&mut self, offer: &ShapesOffer, ask: Ask) -> diacraft_engine::Result<()> {
-        match self.received(offer)? {
-            Received::Local | Received::Replaced => self.paste_the_sessions_copy(ask),
-            Received::External => {
-                self.paste_the_external_content(ask)?;
-                if let ShapesOffer::External(content) = offer {
-                    self.offer_the_drawing(content);
-                }
-                Ok(())
-            }
-            Received::Stale => Err(diacraft_engine::EngineError::Failed {
-                cmd: "edit.paste".to_owned(),
-                msg: "the system clipboard holds nothing DiaCraft can paste".to_owned(),
-            }),
-        }
-    }
-
-    fn read_ended(&mut self, offer: ShapesOffer, asks: Vec<Ask>) {
-        let received = self.received(&offer);
-        match received {
-            Ok(Received::Local | Received::Replaced) => {
-                for ask in asks {
-                    if let Err(e) = self.paste_the_sessions_copy(ask) {
-                        self.set_notice(&e.to_string());
-                        break;
-                    }
-                }
-            }
-            Ok(Received::External) => {
-                for ask in asks {
-                    if let Err(e) = self.paste_the_external_content(ask) {
-                        self.set_notice(&e.to_string());
-                        break;
-                    }
-                }
-                if let ShapesOffer::External(content) = &offer {
-                    self.offer_the_drawing(content);
-                }
-            }
-            Ok(Received::Stale) => self.set_notice("The system clipboard holds nothing DiaCraft can paste"),
-            Err(e) => self.set_notice(&e.to_string()),
-        }
-    }
-
-    /// `edit.paste_external` of what the session received where `ask` says; the shapes made are selected and what was left out is said.
-    fn paste_the_external_content(&mut self, ask: Ask) -> diacraft_engine::Result<()> {
-        let answer = self.execute("edit.paste_external", &ask.params())?;
-        let shapes = ids_of(&answer, "ids");
-        self.use_up_click(&shapes);
-        self.select_if_shown(ask.page, &shapes);
-        let notes: Vec<&str> = answer.get("notes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
-        if !notes.is_empty() {
-            self.set_notice(&capitalised(&notes.join("; ")));
-        }
-        Ok(())
-    }
-
-    /// `edit.paste` of the session's copy where `ask` says, with the shapes selected on that page, for a paste with no place (a paste with the originals selected steps from them);
-    /// the shapes pasted are selected.
-    pub(crate) fn paste_the_sessions_copy(&mut self, ask: Ask) -> diacraft_engine::Result<()> {
-        let mut params = ask.params();
-        let selection = self.ui.edit.selection();
-        if self.ui.edit.selection_page() == Some(ask.page)
-            && !selection.is_empty()
-            && let Some(map) = params.as_object_mut()
-        {
-            map.insert("selected".to_owned(), json!(selection));
-        }
-        let answer = self.execute("edit.paste", &params)?;
-        let shapes = ids_of(&answer, "ids");
-        self.use_up_click(&shapes);
-        self.select_if_shown(ask.page, &shapes);
-        Ok(())
-    }
-
-    /// Selects `shapes` of `page` in the view in front, **only if that view shows the page**: a paste that waited for the system clipboard goes to the page it was asked for, and
-    /// the view in front may have gone to another page or another view meanwhile.
-    fn select_if_shown(&mut self, page: u32, shapes: &[u32]) {
-        if self.current_page() == Some(page) {
-            self.select(shapes);
-        }
     }
 }
 
@@ -625,75 +461,6 @@ fn clipboard_key(key: Key, modifiers: Modifiers, os: OperatingSystem) -> Option<
         Key::Insert if windows && modifiers.shift && !modifiers.ctrl && !modifiers.alt => Some(Asked::Paste),
         Key::Delete if windows && modifiers.shift && !modifiers.ctrl && !modifiers.alt => Some(Asked::Cut),
         _ => None,
-    }
-}
-
-/// Whether `format` of a copy's item is one of its pictures: not the shapes' own formats and not the text.
-fn picture_format(format: &Format) -> bool {
-    *format != Format::Text && [shapes_format(), web_map_format(), web_data_format(0)].iter().all(|own| own.as_ref() != Some(format))
-}
-
-/// The compact name a picture format goes by in the status bar; `None` for a format that is not one of a copy's pictures.
-fn picture_name(format: &Format) -> Option<String> {
-    if !picture_format(format) {
-        return None;
-    }
-    Some(match format {
-        Format::Png => "PNG".to_owned(),
-        // `Dib` is only read from another program and a copy never offers it; were it named, it is a bitmap like `DibV5`.
-        Format::DibV5 | Format::Dib => "bitmap".to_owned(),
-        Format::Emf => "EMF".to_owned(),
-        Format::Custom(custom) => match custom.mime() {
-            "image/svg+xml" => "SVG".to_owned(),
-            "application/pdf" => "PDF".to_owned(),
-            "image/tiff" => "TIFF".to_owned(),
-            "text/html" => "HTML".to_owned(),
-            other => other.to_owned(),
-        },
-        // A list of files is no picture (and, like `Dib`, only ever read from another program).
-        Format::Text | Format::FileList => return None,
-    })
-}
-
-/// What of a copy's pictures the system clipboard left off, in words, when it did: each picture format it did not take, with the reason it was left off.
-///
-/// An EMF left out has a sentence of its own, first, in the writer's words. Then the names of the others come first, in the order the formats
-/// were left off, so that the status bar's bound cuts the reasons and never a name; a later format's reason is still said when it fits.
-fn what_was_left_out(written: &Written) -> Option<String> {
-    let mut seen = HashSet::new();
-    // Each format's name and the reason it was left off, in the order they were left off.
-    let mut omitted: Vec<(String, String)> = Vec::new();
-    let mut emf: Option<String> = None;
-    for (format, why) in &written.left_out {
-        // A format it also offered was taken: only what is not there is said to be left off.
-        if written.offered.contains(format) || !seen.insert(format.clone()) {
-            continue;
-        }
-        if *format == Format::Emf {
-            // The words of the writer's refusal as it gave them, or the clipboard's own.
-            emf = Some(match why {
-                ClipboardError::Render(words) => words.clone(),
-                other => other.to_string(),
-            });
-            continue;
-        }
-        let Some(name) = picture_name(format) else { continue };
-        omitted.push((name, why.to_string()));
-    }
-    let emf = emf.map(|why| format!("The EMF picture was left out: {why}"));
-    let others = omitted.first().map(|(_, first_why)| {
-        let names = omitted.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>().join(", ");
-        if omitted.iter().all(|(_, why)| why == first_why) {
-            format!("Part of the picture was left off the system clipboard: {names} ({first_why})")
-        } else {
-            let reasons: Vec<String> = omitted.iter().map(|(name, why)| format!("{name}: {why}")).collect();
-            format!("Part of the picture was left off the system clipboard: {names} ({})", reasons.join("; "))
-        }
-    });
-    match (emf, others) {
-        (Some(emf), Some(others)) => Some(format!("{emf}. {others}")),
-        (Some(text), None) | (None, Some(text)) => Some(text),
-        (None, None) => None,
     }
 }
 

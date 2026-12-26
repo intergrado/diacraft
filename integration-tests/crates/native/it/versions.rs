@@ -63,7 +63,7 @@ fn vector_6(required: bool, role: &str) -> Vec<u8> {
         &mut items,
         "manifest.xml",
         manifest(
-            "1.3",
+            "1.4",
             "drawing",
             &[
                 ("document.xml", "document", ""),
@@ -306,6 +306,26 @@ fn a_file_states_the_first_version_that_has_everything_it_says() {
     shape.set_rel_source(None);
     page.shapes.set(0, Arc::new(shape)).unwrap();
     assert_eq!(write_doc(&again), before);
+}
+
+#[test]
+fn a_text_that_says_where_its_links_stand_is_of_the_version_that_added_it() {
+    let with = |links: Option<diacraft_doc::OdfLinks>| {
+        let mut shape = diacraft_doc::Shape::new(1);
+        let mut text = diacraft_doc::Text { parts: vec![diacraft_doc::TextPart::Chars(Arc::from("see here"))], ..diacraft_doc::Text::default() };
+        text.ext.make_mut().odf.paragraphs = vec![diacraft_doc::OdfParagraph::default()];
+        text.ext.make_mut().odf.links = links.map(Arc::new);
+        shape.text = Some(Arc::new(text));
+        let mut page = page_showing(1, &[]);
+        page.push_shape(Arc::new(shape));
+        drawing_of(vec![page])
+    };
+    let place = diacraft_doc::OdfLinkPlace { paragraph: 0, run: 0, at: 0, from: 4, to: 8 };
+    let listed = with(Some(diacraft_doc::OdfLinks { characters: diacraft_doc::Stamp(5), lost: 1, places: vec![place] }));
+    assert_eq!((format_of(&with(None)), format_of(&listed)), ((1, 1), (1, 2)));
+    let bytes = write_doc(&listed);
+    assert_eq!(manifest_format(&bytes), "1.2");
+    assert_eq!(first_difference(&open_ok(&bytes).0, &listed), None);
 }
 
 #[test]

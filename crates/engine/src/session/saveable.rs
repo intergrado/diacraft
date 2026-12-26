@@ -14,25 +14,25 @@
 //! **A drawing of a VSDX file with a page too large for such a file** has `.diacraft` left as the type that takes it, so from the edit that makes the page so large it is judged as
 //! the drawing of one ([`Judged::vsdx`], [`vsdx_page`]).
 
+mod judged;
 mod judgements;
 mod section_rows;
 mod vsdx_page;
 
+pub(crate) use judged::Judged;
 pub(crate) use judgements::Judgements;
 use judgements::{Proof, Standing};
 pub(crate) use section_rows::section_rows_refusal;
 use vsdx_page::{LargestPage, largest_page};
 
-use std::cell::LazyCell;
+use std::cell::{LazyCell, OnceCell};
 use std::sync::Arc;
 
 use diacraft_container::limits::{MAX_PART_BYTES, MAX_XML_NODES};
 use diacraft_doc::Document;
 use diacraft_sheetxml::model::{
-    Broken, CodecError, OPEN_CHUNK_BYTES, OPEN_MODEL_BYTES, OPEN_POOL_BYTES, SaveCaps, SaveFigures, save_figures, save_growth, save_room_within,
+    Broken, CodecError, OPEN_CHUNK_BYTES, OPEN_MODEL_BYTES, OPEN_POOL_BYTES, SaveCaps, SaveFigures, save_figures, save_room_within,
 };
-
-use crate::file::{FileFormat, OpenFile};
 
 /// **How many bytes an open is charged, at the most, for each byte of the figure's charge** ([`SaveFigures::charge`]), as measured and rounded up. The figure counts what the
 /// count of memory counts, a shape, a text and a row in every place the file says them, a formula's parsed nodes and the strings a file says again. Measured
@@ -74,6 +74,8 @@ pub(crate) struct Room {
     pub caps: SaveCaps,
     /// The XML items and the bytes that a page of a VSDX file may have.
     pub vsdx_page: (u64, u64),
+    /// The XML items that one shape at the top of a page of a VSDX file may have, with its members.
+    pub vsdx_shape: u64,
 }
 
 /// What a document is judged to be, to keep for the edit after it.
@@ -84,14 +86,6 @@ pub(crate) struct Verdict {
     standing: Standing,
     /// What is known of the largest page of the drawing of a VSDX file; `None` for the drawing of a `.diacraft` file.
     page: Option<LargestPage>,
-}
-
-/// An edit, as the guard judges it: the document it started from and the one it made.
-pub(crate) struct Judged<'a> {
-    pub before: &'a Arc<Document>,
-    pub next: &'a Document,
-    /// Whether the drawing stands on a VSDX file.
-    pub vsdx: bool,
 }
 
 /// The edit is refused: the drawing it makes is one no `.diacraft` save would write.
@@ -216,7 +210,8 @@ impl Default for Room {
             margin: MARGIN_BYTES,
             chunks: CHUNKS_BYTES,
             caps: SaveCaps::open(),
-            vsdx_page: (MAX_XML_NODES as u64, MAX_PART_BYTES),
+            vsdx_page: (diacraft_vsdx::MAX_PART_ITEMS as u64, MAX_PART_BYTES),
+            vsdx_shape: MAX_XML_NODES as u64,
         }
     }
 }
@@ -235,44 +230,57 @@ pub(crate) fn fits_an_open(f: &SaveFigures) -> bool {
     f.broken.is_none() && !Room::default().near(f)
 }
 
-/// The edit that made `next` from `before`, for the guard to judge, by what a Save of a drawing that stands on `source` writes: a `.diacraft` file for a new drawing, which has no file, for one
-/// made from a template and for a `.diacraft` file; a VSDX file for one of those. `None` for the other formats, whose drawings the guard does not judge.
-pub(crate) fn to_judge<'a>(source: Option<&OpenFile>, before: &'a Arc<Document>, next: &'a Document) -> Option<Judged<'a>> {
-    match source.and_then(OpenFile::format) {
-        None | Some(FileFormat::Diacraft) => Some(Judged { before, next, vsdx: false }),
-        Some(FileFormat::Vsdx) => Some(Judged { before, next, vsdx: true }),
-        Some(_) => None,
-    }
-}
-
 /// The words of a refused edit of the drawing of a VSDX file (`vsdx`) or of a `.diacraft` file.
 pub(crate) fn refusal_words(refused: Refused, vsdx: bool) -> String {
     match (refused, vsdx) {
-        (Refused::TooLarge(what), false) => format!(
-            "the edit was not made, because the drawing would be too large to save as a DiaCraft file ({what}). Save the drawing as a .vsdx file, or split it into smaller \
+        (Refused::TooLarge(words), false) => format!(
+            crate::said!(
+                // i18n: A row is a row of the ShapeSheet, the table of the cells of a shape.
+                // i18n: A part is one of the files that together make a drawing or stencil file.
+                "the edit was not made, because the drawing would be too large to save as a DiaCraft file ({words}). Save the drawing as a .vsdx file, or split it into smaller \
              drawings. Nothing was changed"
+            ),
+            words = &words
         ),
-        (Refused::TooLarge(what), true) => format!(
-            "the edit was not made, because the page would be too large for a .vsdx file, and the drawing too large to save as a DiaCraft file ({what}). Put some of the shapes on \
+        (Refused::TooLarge(words), true) => format!(
+            crate::said!(
+                // i18n: A row is a row of the ShapeSheet, the table of the cells of a shape.
+                // i18n: A part is one of the files that together make a drawing or stencil file.
+                "the edit was not made, because the page would be too large for a .vsdx file, and the drawing too large to save as a DiaCraft file ({words}). Put some of the shapes on \
              another page. Nothing was changed"
+            ),
+            words = &words
         ),
-        (Refused::PastCap((what, most)), false) => {
-            format!("the edit was not made, because a DiaCraft file holds at most {most} {what}. Nothing was changed")
-        }
+        (Refused::PastCap((what, most)), false) => format!(
+            // i18n: what = cells in one place | sections in a sheet | rows in a section | bytes in a cell, section or row name (and at least one) | pages | styles | masters | color table entries | parts | definitions of a family | bytes in one part as written | levels of nested shapes | shapes in a part
+            // i18n: A row is a row of the ShapeSheet, the table of the cells of a shape.
+            // i18n: A part is one of the files that together make a drawing or stencil file.
+            crate::said!("the edit was not made, because a DiaCraft file holds at most {most} {what}. Nothing was changed"),
+            most = &most,
+            what = &what
+        ),
         (Refused::PastCap((what, most)), true) => format!(
-            "the edit was not made, because the page would be too large for a .vsdx file, and a DiaCraft file holds at most {most} {what}. Nothing was changed"
+            crate::said!(
+                // i18n: what = cells in one place | sections in a sheet | rows in a section | bytes in a cell, section or row name (and at least one) | pages | styles | masters | color table entries | parts | definitions of a family | bytes in one part as written | levels of nested shapes | shapes in a part
+                // i18n: A row is a row of the ShapeSheet, the table of the cells of a shape.
+                // i18n: A part is one of the files that together make a drawing or stencil file.
+                "the edit was not made, because the page would be too large for a .vsdx file, and a DiaCraft file holds at most {most} {what}. Nothing was changed"
+            ),
+            most = &most,
+            what = &what
         ),
     }
 }
 
-/// **Whether a save has the memory it needs beside what the process holds**: `now` is what the process holds before the edit, `after` what it holds
-/// once the edit is made, both as a save asks [`diacraft_native::Limits::for_save`]. The figure is the process's own ledger ([`crate::memory::held`]), which says what every other
+/// **Whether a save has the memory it needs beside what the process holds** once the edit is made ([`Judged::process`]: both figures as a save asks
+/// [`diacraft_native::Limits::for_save`]). The figure is the process's own ledger ([`crate::memory::held`]), which says what every other
 /// open drawing, a stencil and this drawing's file hold, so that nothing of another drawing is walked. **An edit that takes a drawing a save has the room for to one it has not is
 /// refused**, in the save's words, as the check of the guard refuses the edit that takes a drawing a save writes to one it does not. A drawing that has no room already is let be edited
 /// (the count of the drawing moves by what an edit copies, and the step of the history that keeps what the edit started from is that, so that a count that is more is not a larger
-/// drawing; the figure of the count still holds it), and the save says what it needs. **A drawing whose save writes a VSDX file is not asked** (`verdict`): that save has another need.
-pub(crate) fn room_to_save(verdict: &Verdict, now: u64, after: u64) -> Result<(), Refused> {
-    if after <= now || matches!(verdict.page, Some(LargestPage::Within(..))) {
+/// drawing; the figure of the count still holds it), and the save says what it needs. **A drawing whose save writes a VSDX file is not asked**: that save has another need.
+fn room_to_save(edit: &Judged<'_>) -> Result<(), Refused> {
+    let (now, after) = edit.process;
+    if after <= now {
         return Ok(());
     }
     // What it refuses for another reason is not this guard's: the save says it.
@@ -291,32 +299,63 @@ pub(crate) fn judge(
     enlarges: impl FnOnce() -> bool,
     work: &mut Work,
 ) -> Result<Verdict, Refused> {
+    let enlarged = LazyCell::new(enlarges);
+    let base = OnceCell::new();
+    let before = |work: &mut Work| *base.get_or_init(|| before_it(room, memory, edit.before, work));
     if !edit.vsdx {
-        return judge_own(room, memory, edit, enlarges, work);
+        let verdict = match by_proof(room, before(work), edit, &enlarged)? {
+            Some(verdict) => verdict,
+            None => by_check(room, before(work), edit, &enlarged, work)?,
+        };
+        return room_to_save(edit).map(|()| verdict);
     }
-    match largest_page(room, memory, edit, work) {
-        (figures, page @ LargestPage::Within(..)) => Ok(Verdict { figures, standing: Standing::default(), page: Some(page) }),
-        // The proofs count what the edits copied from the figures they were kept with, so these are the judgement's own.
-        (_, page @ LargestPage::TooLarge(..)) => judge_own(room, memory, edit, enlarges, work).map(|verdict| Verdict { page: Some(page), ..verdict }),
+    // **A page that was too large for a VSDX file is taken to be so still**, with no walk of the drawing, while the edits are within what is proved of it as the drawing of a `.diacraft` file.
+    // It is measured again before the drawing is checked or an edit refused.
+    if let Some(page @ LargestPage::TooLarge(..)) = memory.page(edit.before)
+        && let Ok(Some(verdict)) = by_proof(room, before(work), edit, &enlarged)
+        && room_to_save(edit).is_ok()
+    {
+        return Ok(Verdict { page: Some(page), ..verdict });
     }
+    let page = match largest_page(room, memory, edit, work) {
+        (figures, page @ LargestPage::Within(..)) => return Ok(Verdict { figures, standing: Standing::default(), page: Some(page) }),
+        (_, page @ LargestPage::TooLarge(..)) => page,
+    };
+    // The proofs count what the edits copied from the figures they were kept with, so these are the judgement's own.
+    let verdict = match by_proof(room, before(work), edit, &enlarged)? {
+        Some(verdict) => verdict,
+        None => by_check(room, before(work), edit, &enlarged, work)?,
+    };
+    room_to_save(edit).map(|()| Verdict { page: Some(page), ..verdict })
 }
 
-/// [`judge`] for a drawing whose save writes a `.diacraft` file.
-fn judge_own(room: Room, memory: &Judgements, edit: &Judged<'_>, enlarges: impl FnOnce() -> bool, work: &mut Work) -> Result<Verdict, Refused> {
-    let enlarged = LazyCell::new(enlarges);
-    let base = before_it(room, memory, edit.before, work);
-    if let Some(base) = base {
-        let growth = save_growth(edit.before, edit.next);
-        // A cap of the model that what the edit made passes is the edit's, unless the drawing before was past one.
-        if let (Some(broken), None) = (growth.broken, base.figures.broken) {
-            return Err(Refused::PastCap(broken));
-        }
-        let bound = base.figures.after(&growth);
-        if stands(room, &base.standing, &bound, || *enlarged) {
-            return Ok(Verdict { figures: bound, standing: base.standing, page: None });
-        }
+/// What a proof that the drawing `base` stands on says of the edit, read off what the edit made: `None` when it says nothing, and the drawing is to be measured whole.
+fn by_proof(
+    room: Room,
+    base: Option<Verdict>,
+    edit: &Judged<'_>,
+    enlarged: &LazyCell<bool, impl FnOnce() -> bool>,
+) -> Result<Option<Verdict>, Refused> {
+    let Some(base) = base else { return Ok(None) };
+    let growth = edit.growth();
+    // A cap of the model that what the edit made passes is the edit's, unless the drawing before was past one.
+    if let (Some(broken), None) = (growth.broken, base.figures.broken) {
+        return Err(Refused::PastCap(broken));
     }
-    let figures = walk(edit.next, work);
+    let bound = base.figures.after(&growth);
+    let within = stands(room, &base.standing, &bound, || **enlarged);
+    Ok(within.then_some(Verdict { figures: bound, standing: base.standing, page: None }))
+}
+
+/// What the drawing the edit made is, measured whole and, near a cap, checked.
+fn by_check(
+    room: Room,
+    base: Option<Verdict>,
+    edit: &Judged<'_>,
+    enlarged: &LazyCell<bool, impl FnOnce() -> bool>,
+    work: &mut Work,
+) -> Result<Verdict, Refused> {
+    let figures = edit.figures(work);
     if let Some(broken) = figures.broken
         && base.map_or_else(|| walk(edit.before, work).broken, |b| b.figures.broken).is_none()
     {
@@ -326,7 +365,7 @@ fn judge_own(room: Room, memory: &Judgements, edit: &Judged<'_>, enlarges: impl 
         // What the edits copied since a proof is lost with the figures that counted it, and so is the proof: a drawing that comes near again is checked.
         return Ok(Verdict { figures, standing: Standing::default(), page: None });
     }
-    check(room, figures, edit, &enlarged, work)
+    check(room, figures, edit, enlarged, work)
 }
 
 /// Whether an edit that takes the drawing to the figures `bound` is within a proof it stands on. `enlarges` is asked only of a drawing that stands on a proof with no margin.

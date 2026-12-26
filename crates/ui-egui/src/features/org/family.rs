@@ -2,7 +2,7 @@
 //! shapes in the reference's Change Style order, no Compact, beside Card Styles.
 //!
 //! A tile sends `window.orgChartDo {op: "family", value: id}`, which runs `orgchart.change_family` on the page on view, with
-//! the mark of Apply Automatic Layouts to Shape Styles under the tiles (`spec.rs` `ORG_FAMILY_ITEMS`) as its `layout`, and
+//! the mark of Apply Automatic Layouts to Shape Styles under the tiles (`spec/design.rs` `ORG_FAMILY_ITEMS`) as its `layout`, and
 //! opens the family's stencil in the Shapes window; `docs/commands/window.md` gives both window commands. The list is the engine's
 //! (`org_family::families`), and a tile's picture is the family itself: three positions dropped from its own stencil (`org_family::sample`),
 //! drawn by the renderer the first time the menu opens at a screen's scale. Two dialogs of a position's right-click menu are here too
@@ -10,7 +10,7 @@
 //! picture chooser of `orgchart.picture_set`.
 
 use diacraft_engine::draw::relayout::{org_family, org_style};
-use diacraft_i18n::tc;
+use diacraft_i18n::{n_, reason, tc, text, tl};
 use diacraft_render::Renderer;
 use egui::{Context, CornerRadius, Id, Key, Modifiers, Rect, RichText, Sense, Stroke, StrokeKind, TextureHandle, Ui, pos2, vec2};
 use serde_json::json;
@@ -32,10 +32,10 @@ pub(crate) const WIDTH: f32 = COLUMNS as f32 * TILE.x + (COLUMNS as f32 - 1.0) *
 
 /// The arrangements the dialog offers: the words of `orgchart.arrange` and their names.
 const ARRANGEMENTS: [(&str, &str); 4] = [
-    ("horizontal", "Horizontal"),
-    ("vertical_right", "Vertical, to the Right"),
-    ("vertical_left", "Vertical, to the Left"),
-    ("inherit", "Same as the Chart"),
+    ("horizontal", n_!("Horizontal")),
+    ("vertical_right", n_!("Vertical, to the Right")),
+    ("vertical_left", n_!("Vertical, to the Left")),
+    ("inherit", n_!("Same as the Chart")),
 ];
 
 /// What the window keeps of the gallery: the pictures of the tiles, by id and by the pixels they were drawn at (one set of pixels at a time).
@@ -82,7 +82,7 @@ impl DiacraftApp {
                     .unwrap_or("inherit");
                 (chosen, None)
             }
-            Err(e) => ("inherit", Some(crate::dialogs::shape_data::words(&e))),
+            Err(e) => ("inherit", Some(crate::commands::refusal::refusal_words(&e))),
         };
         self.ui.org_arrange = Some(ArrangeDialog { page, id, chosen, error });
     }
@@ -91,7 +91,7 @@ impl DiacraftApp {
     pub(crate) fn open_org_picture(&mut self, id: u32) {
         self.select(&[id]);
         if let Err(e) = self.command_insert_picture_for(Some(id), None) {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 
@@ -100,9 +100,9 @@ impl DiacraftApp {
         let Some(mut dialog) = self.ui.org_arrange.take() else { return };
         let (mut ok, mut cancel) = (false, false);
         let mut seen: Vec<(String, Rect)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("org_arrange_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("org_arrange_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(300.0);
-            ui.label(RichText::new("Arrange Subordinates").font(theme::font(size::TAB + 1.0)).color(t.text));
+            ui.label(RichText::new(tl!("Arrange Subordinates")).font(theme::font(size::TAB + 1.0)).color(t.text));
             if let Some(error) = &dialog.error {
                 ui.add_space(4.0);
                 let said = ui.add(egui::Label::new(RichText::new(error.as_str()).font(theme::font(size::LABEL)).color(t.notice_text)).wrap());
@@ -110,13 +110,13 @@ impl DiacraftApp {
             }
             ui.add_space(6.0);
             for (word, name) in ARRANGEMENTS {
-                let r = ui.radio_value(&mut dialog.chosen, word, RichText::new(name).font(theme::font(size::LABEL)));
+                let r = ui.radio_value(&mut dialog.chosen, word, RichText::new(text(name)).font(theme::font(size::LABEL)));
                 seen.push((format!("org_arrange.{word}"), r.rect));
             }
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "org_arrange", None);
-                for (label, key, is_ok) in [("OK", "org_arrange.ok", true), ("Cancel", "org_arrange.cancel", false)] {
+                for (label, key, is_ok) in [(tl!("OK"), "org_arrange.ok", true), (tl!("Cancel"), "org_arrange.cancel", false)] {
                     let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                     seen.push((key.to_owned(), b.rect));
                     if b.clicked() {
@@ -135,7 +135,7 @@ impl DiacraftApp {
         if ok {
             let params = json!({"id": dialog.id, "arrangement": dialog.chosen, "page": dialog.page});
             if let Err(e) = self.execute("orgchart.arrange", &params) {
-                self.set_notice(&e.to_string());
+                self.say_failure(&e);
             }
         } else if !cancel {
             self.ui.org_arrange = Some(dialog);
@@ -180,7 +180,7 @@ fn tile(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, refusal: Option<&str>, (id, 
     }
     resp.clone().menu_tip(match refusal {
         None => name.to_owned(),
-        Some(why) => format!("{name} ({why})"),
+        Some(why) => format!("{name} ({})", reason(why)),
     });
     app.note(format!("menu.orgchart.family.{id}"), rect, enabled);
     if resp.clicked() && enabled {

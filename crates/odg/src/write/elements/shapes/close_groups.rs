@@ -2,10 +2,11 @@
 
 use diacraft_doc::Owner;
 
+use crate::write::elements::own;
 use crate::write::markup::emit::Pfx;
 use crate::write::markup::scan::ScanPage;
 
-use super::group_points;
+use super::connection_points::group_points;
 use super::{Editor, NewShape, NewWrote, PageDiff, WriteError, scope_of_new};
 
 impl Editor<'_, '_> {
@@ -21,7 +22,7 @@ impl Editor<'_, '_> {
     ) -> Result<(), WriteError> {
         let mut split = vec![false; news.len()];
         for (k, n) in news.iter().enumerate().rev() {
-            if n.shape.children.is_empty() {
+            if !own::is_drawn_group(&n.shape) {
                 continue;
             }
             let mut inside = String::new();

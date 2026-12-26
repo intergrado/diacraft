@@ -42,7 +42,7 @@ pub(crate) fn page_cell(d: &Document, name: &str) -> Option<f64> {
     found.value.cell.and_then(|c| c.value.as_ref()).and_then(|v| v.number())
 }
 
-/// Shapes 1.5 by 1, dropped in a row (x = 2, 5, 8, ... on y = 4), joined each to the next from its right point to the next one's left. → the shapes and the connectors.
+/// Shapes 1.5 by 1, dropped in a row (x = 2, 5, 8, ... on y = 4), joined each to the next from its left point to the next one's right. → the shapes and the connectors.
 #[expect(clippy::cast_precision_loss, reason = "a chain of at most four shapes is exact in f64")]
 fn chain(s: &mut Session, n: usize) -> (Vec<u32>, Vec<u32>) {
     let shapes: Vec<u32> = (0..n).map(|i| drop_shape(s, "rectangle", 2.0 + 3.0 * i as f64, 4.0)).collect();
@@ -100,27 +100,29 @@ fn the_corner_of_the_diagram_stays_where_it_was() {
 
 #[test]
 fn the_connectors_are_routed_again_and_follow_the_shapes() {
-    // After the layout each connector still runs from the shape it begins at to the shape it ends at: its first point is on its begin shape's box, its last on its end's.
+    // After the layout each connector still runs from the shape it begins at to the shape it ends at: each end is on the point it was glued to, which is
+    // the same place of its shape's box as before (from the left of one shape to the right of the next).
     let mut s = blank_session();
     let (shapes, wires) = chain(&mut s, 3);
-    run(&mut s, "page.relayout", json!({"style": "flowchart", "direction": "top_to_bottom", "spacing": 1.0}));
-    let d = doc(&s);
-    // A flow down the page leaves a shape by its bottom and comes to the next by its top: the route is a straight drop from the bottom middle to the top middle.
-    for (i, wire) in wires.iter().enumerate() {
-        let path = route(d, *wire);
-        let (a, b) = (bounds(d, shapes[i]), bounds(d, shapes[i + 1]));
+    let ends = |d: &Document, i: usize, wire: u32| {
+        let path = route(d, wire);
         let (first, last) = (path[0], *path.last().unwrap());
-        assert!(near(first.1, a.1) && near(first.0, (a.0 + a.2) / 2.0), "connector {wire} begins at the bottom middle of its shape: {path:?} {a:?}");
-        assert!(near(last.1, b.3) && near(last.0, (b.0 + b.2) / 2.0), "and ends at the top middle of the next: {path:?} {b:?}");
-    }
-    run(&mut s, "page.relayout", json!({"style": "flowchart", "direction": "left_to_right", "spacing": 1.0}));
-    let d = doc(&s);
-    for (i, wire) in wires.iter().enumerate() {
-        let path = route(d, *wire);
-        let (first, last) = (path[0], *path.last().unwrap());
-        let (a, b) = (bounds(d, shapes[i]), bounds(d, shapes[i + 1]));
-        let on = |p: P, b: (f64, f64, f64, f64)| p.0 >= b.0 - 1e-6 && p.0 <= b.2 + 1e-6 && p.1 >= b.1 - 1e-6 && p.1 <= b.3 + 1e-6;
-        assert!(on(first, a) && on(last, b), "connector {wire}: {path:?}, shapes {a:?} {b:?}");
+        let (a, b) = (centre(d, shapes[i]), centre(d, shapes[i + 1]));
+        ((first.0 - a.0, first.1 - a.1), (last.0 - b.0, last.1 - b.1))
+    };
+    let was: Vec<_> = wires.iter().enumerate().map(|(i, &wire)| ends(doc(&s), i, wire)).collect();
+    for direction in ["top_to_bottom", "left_to_right"] {
+        run(&mut s, "page.relayout", json!({"style": "flowchart", "direction": direction, "spacing": 1.0}));
+        let d = doc(&s);
+        for (i, &wire) in wires.iter().enumerate() {
+            let (first, last) = ends(d, i, wire);
+            assert!(
+                near(first.0, was[i].0.0) && near(first.1, was[i].0.1),
+                "{direction}: connector {wire} begins where it did on its shape: {first:?} {:?}",
+                was[i].0
+            );
+            assert!(near(last.0, was[i].1.0) && near(last.1, was[i].1.1), "{direction}: and ends where it did on the next: {last:?} {:?}", was[i].1);
+        }
     }
 }
 
@@ -478,7 +480,7 @@ fn three_squares(s: &mut Session) -> Vec<u32> {
 
 /// A connector glued from shape `a` to shape `b`, each end at the shape's connection point nearest the other.
 pub(crate) fn join(s: &mut Session, a: u32, b: u32) -> u32 {
-    id_of(&run(s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}})))
+    id_of(&crate::support::facing::join_points(s, 1, a, b))
 }
 
 /// The x of the middle of each shape.

@@ -1,15 +1,30 @@
-//! The phases in which the links of a shape are set in its `Hyperlink` rows.
+//! The phases in which the links of a shape are set in its `Hyperlink` rows, and the rows that are written anew as links to a page.
 
-use diacraft_doc::{CellAddr, CellEdit, Document, Row, RowKey, ShapeRef, SheetRef, Value};
+use diacraft_doc::{CellAddr, CellEdit, Document, Resolver, Row, RowKey, ShapeRef, SheetRef, Value};
 
 use super::{Link, LinkSpec, address_turns, check_text, fresh_name, key, read_links_at};
-use crate::draw::link_page_ref::sub_address_edit;
-use crate::draw::{Problem, row_names, shape_mut};
+use crate::draw::link_page_ref::{reads_ours, sub_address_edit};
+use crate::draw::{Problem, row_names, shape_mut, write_cells};
 
 /// The links a set makes and the rows it leaves out.
 pub(super) struct PlannedLinks<'a> {
     pub(super) finals: Vec<(Link, bool)>,
     pub(super) gone: Vec<&'a String>,
+}
+
+/// Writes the named row of each shape of the page anew as a link to the page `sub_address` names: its address and description empty, its name, its place and its other cells as
+/// they were, and every other row untouched.
+pub(crate) fn rewrite_rows(doc: &mut Document, page: u32, rows: &[(ShapeRef, String)], sub_address: &str) -> Result<(), Problem> {
+    let mut writes = Vec::new();
+    for (at, name) in rows {
+        let current = read_links_at(doc, at)?;
+        let was = current.iter().find(|link| link.name == *name).ok_or_else(|| Problem::failed("the link's row went away"))?;
+        let link = Link { description: String::new(), address: String::new(), sub_address: sub_address.to_owned(), ..was.clone() };
+        writes.extend(link_writes(doc, at, &current, &[(link, false)]));
+    }
+    let changed: Vec<(SheetRef, CellAddr)> = writes.iter().map(|(sheet, addr, _)| (sheet.clone(), addr.clone())).collect();
+    write_cells(doc, writes)?;
+    crate::draw::settle::settle_cells(doc, page, changed)
 }
 
 /// What each spec makes: the link as the row will hold it, and whether the row is new.
@@ -92,7 +107,9 @@ pub(super) fn link_writes(doc: &Document, at: &ShapeRef, current: &[Link], final
     };
     for (link, is_new) in finals {
         let was = current.iter().find(|l| l.name == link.name);
-        let turns = address_turns(was, link);
+        // A link that gains or loses its address has its sub-address written again, unless a person's own formula gives it.
+        let turns = address_turns(was, link)
+            && reads_ours(&Resolver::new(doc), &sheet, &CellAddr::in_row("Hyperlink", None, RowKey::name(&link.name), "SubAddress"));
         let strings = [
             ("Description", &link.description, was.map(|l| &l.description)),
             ("Address", &link.address, was.map(|l| &l.address)),

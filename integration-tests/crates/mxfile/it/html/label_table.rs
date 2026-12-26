@@ -92,8 +92,16 @@ fn s_r25_text_and_the_six_named_references_and_numeric_references_are_characters
 
 #[test]
 fn s_r25_another_named_reference_is_kept_as_its_literal_text() {
-    let got = html("&copy; &hellip; &eacute; &unknown; &amp");
-    assert_eq!(lines(&got), ["&copy; &hellip; &eacute; &unknown; &amp"]);
+    let got = html("&unknown; &Copy; &amp &eacute");
+    assert_eq!(lines(&got), ["&unknown; &Copy; &amp &eacute"]);
+}
+
+#[test]
+fn s_r25_every_named_reference_of_the_html_standard_is_a_character() {
+    let got = html("&copy; &hellip; &eacute; &check; &NotEqualTilde; &amp;eacute;");
+    assert_eq!(lines(&got), ["\u{a9} \u{2026} \u{e9} \u{2713} \u{2242}\u{338} &eacute;"], "a name is decoded once");
+    let got = html("<font face=\"Caf&eacute;\">x</font>");
+    assert_eq!(runs(&got), [("x".to_owned(), RunFmt { family: Some("Caf\u{e9}".into()), ..fmt() })], "an attribute too");
 }
 
 #[test]
@@ -168,6 +176,17 @@ fn design_a_br_at_the_end_of_a_block_makes_no_line_of_its_own() {
     assert_eq!(lines(&html("<div>A<br><br></div>")), [format!("A{BR}")], "two make one empty line");
     assert_eq!(lines(&html("<div>A<br>B</div>")), [format!("A{BR}B")]);
     assert_eq!(lines(&html("<br><br>A")), [format!("{BR}{BR}A")], "and at the start they are lines");
+}
+
+#[test]
+fn s_r25_an_empty_line_before_the_end_of_a_block_stays() {
+    // The lines draw.io shows: a paragraph is one, and each break in it is one more. The block is at the start of the label, then at its end.
+    for (block, shown) in [("<div>a<br></div>", 1), ("<div>a<br><br></div>", 2), ("<div>a<br><br><br></div>", 3), ("<div><br></div>", 1)] {
+        for value in [format!("{block}b"), format!("b{block}")] {
+            let count: usize = lines(&html(&value)).iter().map(|line| 1 + line.matches(BR).count()).sum();
+            assert_eq!(count, shown + 1, "{value}");
+        }
+    }
 }
 
 #[test]

@@ -1,0 +1,12 @@
+# The help topic in Brazilian Portuguese: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the style note in
+# docs/translating.md and the glossary beside the window's catalog. No other program's translation was consulted; see ATTRIBUTION.md.
+title	DiaCraft help	Ajuda do DiaCraft
+summary	The start of DiaCraft's help: the sections of topics, and where to begin.	O início da ajuda do DiaCraft: as seções de tópicos e por onde começar.
+keywords	help, home, start, contents, topics, sections, index	ajuda, início, começar, conteúdo, sumário, tópicos, seções, índice
+description	DiaCraft's help in short topics and plain words, grouped by what you are doing: how to find your way in it, and where to turn when a topic does not answer.	A ajuda do DiaCraft em tópicos curtos e palavras simples, agrupados pelo que você está fazendo: como se orientar nela e a quem recorrer se ela não bastar.
+para	This is DiaCraft's help: short topics in plain words, each about one thing you do in DiaCraft. Help opens in a pane beside your drawing, so you can follow the steps as you read.	Esta é a ajuda do DiaCraft: tópicos curtos, em palavras simples, cada um sobre uma coisa que você faz no DiaCraft. A ajuda abre em um painel ao lado do desenho, então você pode seguir os passos enquanto lê.
+para	The sections below list the topics by what you are doing. Choose a topic to read it, or type a few words in **Search help** at the top of the pane.	As seções abaixo listam os tópicos pelo que você está fazendo. Escolha um tópico para lê-lo ou digite algumas palavras em **Buscar na ajuda**, no alto do painel.
+item	New to DiaCraft? Start with [Learn DiaCraft](topic:learn) and [The DiaCraft window](topic:the-window).	É a sua primeira vez no DiaCraft? Comece por [Aprender a usar o DiaCraft](topic:learn) e [A janela do DiaCraft](topic:the-window).
+item	[Use help](topic:use-help) says how to move around in help, what its links do and which keys it takes.	[Usar a ajuda](topic:use-help) diz como percorrer a ajuda, o que os links dela fazem e quais teclas ela usa.
+item	Something not working? [Troubleshooting](topic:troubleshooting) covers the problems people meet most, and [Get help](topic:get-help) says where to turn when a topic does not answer your question.	Algo não funciona? [Solução de problemas](topic:troubleshooting) trata dos problemas mais comuns, e [Obter ajuda](topic:get-help) diz a quem recorrer quando um tópico não responde à sua dúvida.

@@ -59,6 +59,13 @@ fn a_drawing_there_is_no_memory_for_is_refused_in_words() {
     assert!(matches!(refused, Refusal::NoMemory), "{refused:?}");
     let said = refused.said("a.mmd", &HeldMemory::default(), 0);
     assert_eq!(said, "a.mmd is a Mermaid flowchart DiaCraft cannot read: the drawing needs more memory than is left.");
-    assert!(is_refusal("a.mmd", &said) && !is_refusal("a.txt", &said) && !is_refusal("a.mmd", "the part a.mmd is a Mermaid file"));
+    assert_eq!(refused.refusal(&HeldMemory::default()), Some(crate::error::ImportRefusal::Refused));
     assert!(refused.said_of_a_paste().contains("so nothing was pasted"));
+}
+
+#[test]
+fn a_diagram_of_a_type_that_is_not_opened_is_refused_and_a_broken_one_is_damaged() {
+    let kind = |text: &str| read(text.as_bytes(), "a.mmd", 1 << 30).unwrap_err().refusal(&HeldMemory::default());
+    assert_eq!(kind("pie\n\"a\": 1"), Some(crate::error::ImportRefusal::Refused));
+    assert_eq!(kind("graph\nA[\"x"), Some(crate::error::ImportRefusal::Damaged));
 }

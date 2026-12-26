@@ -2,13 +2,13 @@
 //! leaves the old file; what an edit did not touch is the file's own; the drawing is unsaved from the first edit to the next save, and undo
 //! back to what was saved makes it clean again.
 
-pub(crate) mod clock_cells;
 pub(crate) mod deleted_object;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use diacraft_engine::test_support::disk_write::{confirm, leave_unconfirmed};
 use diacraft_engine::{EngineError, Session};
 use diacraft_opc::{Limits, Package};
 use diacraft_testkit::package::{PageSpec, Pkg, VsdxBuilder, ZipItem, shape, zip};
@@ -247,6 +247,37 @@ fn a_save_that_cannot_be_written_leaves_the_old_file_and_the_drawing_unsaved() {
     check_session(&s).unwrap();
 }
 
+/// Some network drives and mounted file systems never confirm that a folder is on the disk. The save works, the file holds the drawing and the drawing is not unsaved, and the
+/// answer says `flushed: false`, by `file.save` and by `file.save_as`. A safe save has no such field, and a save that did not happen is an error as ever.
+#[test]
+fn a_save_into_a_folder_that_is_not_confirmed_is_done_and_says_flushed_false() {
+    let dir = Dir::new();
+    let mut s = blank_session();
+    let path = dir.path("plan.diacraft");
+    let safe = run(&mut s, "file.save_as", json!({"path": path}));
+    assert!(safe.get("flushed").is_none(), "{safe}");
+    leave_unconfirmed(&dir.0);
+    run(&mut s, "page.add", json!({"name": "Second"}));
+    let saved = run(&mut s, "file.save", json!({}));
+    assert_eq!(saved.get("flushed"), Some(&json!(false)), "{saved}");
+    assert_eq!(saved["dirty"], false);
+    assert!(!s.is_dirty(), "the file holds the drawing");
+    assert_eq!(std::fs::metadata(&path).unwrap().len(), saved["bytes"].as_u64().unwrap());
+    assert_eq!(run(&mut Session::isolated(), "file.open", json!({"path": path}))["pages"].as_array().unwrap().len(), 2);
+    for name in ["other.vsdx", "other.drawio"] {
+        let other = run(&mut s, "file.save_as", json!({"path": dir.path(name)}));
+        assert_eq!(other.get("flushed"), Some(&json!(false)), "{name}: {other}");
+        assert!(std::fs::metadata(dir.path(name)).unwrap().len() > 0, "{name}");
+    }
+    run(&mut s, "page.add", json!({"name": "Third"}));
+    let error = s.execute("file.save_as", &json!({"path": dir.path("no/such/folder/x.diacraft")})).unwrap_err();
+    assert!(error.to_string().contains("folder does not exist"), "{error}");
+    assert!(s.is_dirty(), "a save that did not happen leaves the drawing unsaved");
+    confirm(&dir.0);
+    let again = run(&mut s, "file.save", json!({}));
+    assert!(again.get("flushed").is_none(), "{again}");
+}
+
 #[test]
 fn an_edit_the_writer_cannot_write_is_an_error_and_the_disk_is_untouched() {
     let dir = Dir::new();
@@ -285,7 +316,7 @@ fn saving_inside_a_batch_is_refused() {
 // ------------------------------------------------------------------------------------------------ what the editing commands make
 
 /// The document with what only the file knows (the relationship ids, the times, the document's unknown elements, the font table the writer
-/// lists for a drawing that names no face) cleared.
+/// lists for a drawing that names no face, the icons that a save draws of the masters: [`with_icon`]) cleared.
 fn as_file_holds(doc: &diacraft_doc::Document) -> diacraft_doc::Document {
     let mut doc = doc.clone();
     doc.props = std::sync::Arc::new(diacraft_doc::DocProps::default());
@@ -309,10 +340,16 @@ fn as_file_holds(doc: &diacraft_doc::Document) -> diacraft_doc::Document {
             let master = std::sync::Arc::make_mut(slot);
             master.rel_id = None;
             master.part_name = None;
+            master.icon = None;
             master.ext = Default::default();
         }
     }
     doc
+}
+
+/// The names of the masters of `doc` that have an icon, as every master that DiaCraft made has in a file and none has in the drawing of the session (`docs/commands/file.md`).
+fn with_icon(doc: &diacraft_doc::Document) -> Vec<&str> {
+    doc.masters.iter().filter(|master| master.icon.is_some()).filter_map(|master| master.name.as_deref()).collect()
 }
 
 fn reopened(path: &str) -> Session {
@@ -341,6 +378,8 @@ fn shapes_dropped_and_connected_are_saved_and_read_back_as_the_model() {
     let model = s.document().unwrap();
     assert_eq!(as_file_holds(&read), as_file_holds(model));
     assert_eq!(read.masters.len(), 2, "rectangle and ellipse");
+    assert_eq!(with_icon(&read), ["Rectangle", "Ellipse"], "each master is written with the icon that is drawn from it");
+    assert_eq!(with_icon(model), Vec::<&str>::new(), "the icons are in the file, and not in the drawing");
     assert!(read.masters.iter().all(|m| m.rel_id.is_some() && m.unique_id.is_some()));
     let page = read.page(1).unwrap();
     assert_eq!(page.shapes.len(), 4, "three shapes and a connector");

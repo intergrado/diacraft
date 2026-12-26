@@ -1,8 +1,10 @@
 //! The dialog a master asks the window for (ours): after a drop a person makes, and for a menu item that opens one. A command opens nothing: `shape.drop` and
 //! `shape.run_action` name no window, and a program uses the command the dialog sends.
 
+pub(crate) mod off_page;
+
 use diacraft_engine::draw::actions::{Dialog, drop_dialog};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
 
@@ -23,6 +25,8 @@ pub(crate) const OWN: &[(&str, Opener)] = &[
     ("org_picture", |app, _page, id| app.open_org_picture(id)),
     // A plant's Repeat Plants... opens the card of its block (`garden.rs`).
     (diacraft_engine::draw::garden::REPEAT_PLANTS_DIALOG, DiacraftApp::open_repeat_plants),
+    // An off-page reference asks which page it leads to (`drop/off_page.rs`).
+    ("off_page_reference", DiacraftApp::open_off_page),
 ];
 
 /// Opens a family's dialog for a shape: the window, the page and the shape's `ID`.
@@ -33,19 +37,20 @@ impl DiacraftApp {
     pub(crate) fn open_links_of(&mut self, _page: u32, id: u32) {
         self.select(&[id]);
         if let Err(e) = self.open_links() {
-            self.set_notice(&crate::dialogs::shape_data::words(&e));
+            self.say_failure(&e);
         }
     }
 
     /// After a person dropped the shapes `ids` on `page` (a drag, Ctrl+Enter, a drop on an AutoConnect arrow): **one** dialog at the most, that of the first shape whose master declares one,
     /// else the values each shape's master asks for on drop, one card after another (every master inserted is asked for). Cancel keeps the shapes as they fell, and
-    /// records nothing.
-    pub(crate) fn after_user_drop(&mut self, page: u32, ids: &[u32]) {
+    /// records nothing. `answer` is the drop's: what its rules said waits while a card is up.
+    pub(crate) fn after_user_drop(&mut self, page: u32, ids: &[u32], answer: &Value) {
         let declared = self.session.document().and_then(|doc| ids.iter().find_map(|id| drop_dialog(doc, page, *id).map(|dialog| (*id, dialog))));
         match declared {
             Some((id, dialog)) => self.open_shape_dialog(page, id, dialog),
             None => self.ask_for_inserted_data(page, Vec::from(ids).into_iter()),
         }
+        self.hold_follow_note(answer);
     }
 
     /// Opens `dialog` for the shape `id` of `page`. Nothing while a card waits for an answer: it is neither replaced nor stacked.
@@ -58,7 +63,7 @@ impl DiacraftApp {
             Dialog::LineEnds => {
                 self.select(&[id]);
                 if let Err(e) = self.execute("format.options", &json!({})) {
-                    self.set_notice(&crate::dialogs::shape_data::words(&e));
+                    self.say_failure(&e);
                 }
             }
             Dialog::Own(name) => {

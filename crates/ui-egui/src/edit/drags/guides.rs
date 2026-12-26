@@ -11,9 +11,11 @@
 use std::collections::HashSet;
 
 use diacraft_engine::snap::{Axis, GuideLine, GuidePoint, SlantedGuide, SnapPage};
+use diacraft_i18n::tl;
 use egui::{CornerRadius, CursorIcon, Painter, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::json;
 
+use super::ruler_drag::RulerDrag;
 use super::snapping::sent;
 use crate::app::DiacraftApp;
 use crate::canvas::grid::ruler_label;
@@ -37,16 +39,6 @@ const HELD_PARTS: std::ops::RangeInclusive<u32> = 1..=6;
 
 /// The most guides along no axis drawn in a frame (the snap reads at most 1,000 guides in all).
 const MAX_SLANTED_DRAWN: usize = 256;
-
-/// A guide being dragged out of a ruler, or a guide point out of the corner where the rulers meet.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum RulerDrag {
-    /// A line guide: `Y` (a horizontal guide) from the top ruler, `X` (a vertical one) from the left ruler. `at` is where it would go, in paper inches
-    /// along `axis`, while the pointer is over the drawing area; `None` over the ruler or elsewhere.
-    Line { axis: Axis, at: Option<f64> },
-    /// A guide point: where it would go, in paper inches, while the pointer is over the drawing area.
-    Point { at: Option<P> },
-}
 
 impl DiacraftApp {
     /// The guides that move together in the drag under way, and by how much (paper inches): the one pressed and the other guides selected, when there are others.
@@ -195,7 +187,7 @@ impl DiacraftApp {
     }
 
     /// The screen point a guide's line passes through at the middle of the drawing area, and the band along it that takes the pointer.
-    fn guide_band(cx: &Cx, axis: Axis, at: f64) -> Rect {
+    pub(super) fn guide_band(cx: &Cx, axis: Axis, at: f64) -> Rect {
         let reach = HIT_REACH;
         match axis {
             Axis::X => {
@@ -213,6 +205,7 @@ impl DiacraftApp {
     /// each guide's band (`canvas.guide.<id>`) and each point's cross (`canvas.guide_point.<id>`) as elements for the control channel. Nothing while guides
     /// are hidden.
     pub(crate) fn paint_guides(&mut self, painter: &Painter, t: &Tokens, cx: &Cx) {
+        self.paint_ruler_zero(painter, t, cx);
         if !self.ui.show_guides || !self.ensure_snap_page(cx.page) {
             return;
         }
@@ -331,11 +324,8 @@ impl DiacraftApp {
         // The expanded Shapes panel registers its resize handle at this shared edge before the ruler.
         // Leave its grab band plus one point of clearance out of the ruler's interaction rectangle;
         // ruler painting still uses the full strip, and the minimised strip and a floating pane have no resize handle.
-        let left_start = if self.ui.shapes_collapsed || self.ui.panes.floats.is_floating(crate::window::inner_window::Window::Shapes) {
-            bounds.left()
-        } else {
-            (bounds.left() + ui.style().interaction.resize_grab_radius_side + 1.0).min(area.left())
-        };
+        let left_start =
+            if self.shapes_window_has_a_handle() { (bounds.left() + crate::canvas::handle_reach(ui)).min(area.left()) } else { bounds.left() };
         let left = Rect::from_min_max(pos2(left_start, area.top()), pos2(area.left(), area.bottom()));
         self.corner_input(ui, Rect::from_min_max(pos2(left_start, bounds.top()), pos2(area.left(), area.top())), cx);
         for (strip, axis, name) in [(top, Axis::Y, "canvas.ruler.top"), (left, Axis::X, "canvas.ruler.left")] {
@@ -347,7 +337,11 @@ impl DiacraftApp {
             if response.hovered() || response.dragged() {
                 ui.ctx().set_cursor_icon(if axis == Axis::Y { CursorIcon::ResizeVertical } else { CursorIcon::ResizeHorizontal });
             }
-            if response.drag_started() && self.ui.edit.text.is_none() {
+            // The top ruler moves its own zero, the x axis, though its guide is a horizontal line.
+            if self.zero_input(ui, &response, cx, (axis == Axis::Y, axis == Axis::X)) {
+                continue;
+            }
+            if response.drag_started() && self.ui.edit.text.is_none() && !self.says_the_drawing_is_locked() {
                 self.begin_ruler_drag(RulerDrag::Line { axis, at: None });
             }
             if !matches!(self.ui.edit.ruler, Some(RulerDrag::Line { axis: ours, .. }) if ours == axis) {
@@ -376,12 +370,15 @@ impl DiacraftApp {
             return;
         }
         let name = "canvas.ruler.corner";
-        let response = ui.interact(corner, ui.scope_id().with(name), Sense::drag());
+        let response = ui.interact(corner, ui.scope_id().with(name), Sense::click_and_drag());
         self.note(name, corner, true);
         if response.hovered() || response.dragged() {
             ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
         }
-        if response.drag_started() && self.ui.edit.text.is_none() {
+        if self.zero_input(ui, &response, cx, (true, true)) {
+            return;
+        }
+        if response.drag_started() && self.ui.edit.text.is_none() && !self.says_the_drawing_is_locked() {
             self.begin_ruler_drag(RulerDrag::Point { at: None });
         }
         if !matches!(self.ui.edit.ruler, Some(RulerDrag::Point { .. })) {
@@ -473,7 +470,7 @@ impl DiacraftApp {
         };
         match self.execute("guide.delete", &params) {
             Ok(_) => self.ui.edit.guides.clear(),
-            Err(e) => self.set_notice(&format!("The guide was not deleted: {e}")),
+            Err(e) => self.set_notice(&tl!("The guide was not deleted: {why}").replace("{why}", &crate::commands::refusal::refusal_reason(&e))),
         }
     }
 
@@ -487,7 +484,7 @@ impl DiacraftApp {
 }
 
 /// A small label by the pointer with where a guide being placed is, as the ruler reads it (the page's unit, at the drawing's scale).
-fn paint_guide_tag(painter: &Painter, t: &Tokens, cx: &Cx, axis: Axis, at: f64, pointer: P) {
+pub(super) fn paint_guide_tag(painter: &Painter, t: &Tokens, cx: &Cx, axis: Axis, at: f64, pointer: P) {
     let s = &cx.settings;
     let unit = diacraft_engine::lengths::ruler_unit(s.ruler_unit);
     let per_unit = diacraft_engine::lengths::inches_per_unit(unit);
@@ -547,7 +544,7 @@ pub(in crate::edit) fn point_words(cx: &Cx, at: P) -> Option<String> {
 }
 
 /// A small label by a guide being placed, its corner where `corner` puts it for the label's size, kept inside the drawing area.
-fn paint_tag(painter: &Painter, t: &Tokens, cx: &Cx, words: String, corner: impl FnOnce(egui::Vec2) -> Pos2) {
+pub(super) fn paint_tag(painter: &Painter, t: &Tokens, cx: &Cx, words: String, corner: impl FnOnce(egui::Vec2) -> Pos2) {
     let galley = painter.layout_no_wrap(words, theme::font(11.0), t.text);
     let size = galley.size() + vec2(10.0, 6.0);
     let at = corner(size);

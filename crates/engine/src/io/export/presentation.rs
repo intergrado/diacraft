@@ -118,8 +118,8 @@ pub fn make(doc: &Document, renderer: &mut Renderer, request: &Request<'_>) -> R
     Ok(Presentation { bytes: deck.finish().map_err(refused)?, pages, hidden, properties_left_out, skipped })
 }
 
-/// The pixels to the inch that make the longer side of a page [`LONGER_SIDE`] pixels.
-fn resolution((width, height): (f64, f64)) -> f64 {
+/// The pixels to the inch that make the longer side of a picture 2,400 pixels, as a slide's is.
+pub(crate) fn resolution((width, height): (f64, f64)) -> f64 {
     // A hair under, since the renderer rounds a side up: a quotient rounded the other way would be a pixel more.
     LONGER_SIDE * (1.0 - 1e-12) / width.max(height)
 }

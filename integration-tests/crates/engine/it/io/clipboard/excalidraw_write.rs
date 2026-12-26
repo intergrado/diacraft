@@ -11,6 +11,7 @@ use diacraft_scenejson::{Limits, Read};
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
 use serde_json::{Value, json};
 
+use crate::io::clipboard::excalidraw_sketch::look_cells;
 use crate::io::formats::drawiofile::drawio_save_shapes::{box_geometry, boxed, ellipse, flag, geometry_at, letter, lines, one_page, rect, sized};
 use crate::support::native_common::PINNED;
 
@@ -94,7 +95,7 @@ fn inch(x: f64, y: f64) -> (f64, f64) {
 }
 
 /// A rectangle whose box is (`x`, `y`, `w`, `h`) px on a letter page, with a line 1.5 pt wide.
-fn rect_px(id: u32, x: f64, y: f64, w: f64, h: f64) -> ShapeBuilder {
+pub(crate) fn rect_px(id: u32, x: f64, y: f64, w: f64, h: f64) -> ShapeBuilder {
     let (cx, cy) = inch(x + w / 2.0, y + h / 2.0);
     rect(id, cx, cy, w / 96.0, h / 96.0).cell("LineWeight", &(1.5 / 72.0).to_string())
 }
@@ -142,11 +143,11 @@ fn glued(mut doc: Document, connects: Vec<Connect>) -> Document {
     doc
 }
 
-fn font(shape: ShapeBuilder, face: &str, points: f64) -> ShapeBuilder {
+pub(crate) fn font(shape: ShapeBuilder, face: &str, points: f64) -> ShapeBuilder {
     shape.row_cell("Character", None, RowKey::Ix(0), "Font", face).row_cell("Character", None, RowKey::Ix(0), "Size", &(points / 72.0).to_string())
 }
 
-fn user(shape: ShapeBuilder, name: &str, value: &str) -> ShapeBuilder {
+pub(crate) fn user(shape: ShapeBuilder, name: &str, value: &str) -> ShapeBuilder {
     shape.row_cell("User", None, RowKey::name(name), "Value", value)
 }
 
@@ -415,6 +416,18 @@ fn a_text_is_written_as_it_is_laid_out() {
     assert!(saved.classes().is_empty(), "{:?}", saved.classes());
 }
 
+/// A line cut at a soft hyphen ends in the hyphen that is drawn there, which the text with its own breaks has not.
+#[test]
+fn a_line_cut_at_a_soft_hyphen_is_written_with_its_hyphen() {
+    let written = |width: f64| {
+        let shape = font(rect_px(1, 0.0, 0.0, width, 200.0), "Liberation Sans", 12.0).text("represent\u{AD}ation");
+        let text = saved(&one_page(letter().shape(shape))).at(1, "text").clone();
+        (text["text"].clone(), text["originalText"].clone())
+    };
+    assert_eq!(written(100.0), (json!("represent-\nation"), json!("representation")));
+    assert_eq!(written(200.0), (json!("representation"), json!("representation")), "no mark where the word is whole");
+}
+
 /// A text in a face the file names Liberation Sans in its place is as wide as it is in that face, so that the drawing it opens as breaks its lines where DiaCraft broke them.
 #[test]
 fn a_text_in_a_face_put_in_the_place_of_its_own_keeps_its_lines() {
@@ -456,13 +469,13 @@ fn elements_rise_in_the_order_of_the_page_and_a_page_is_written_the_same_twice()
     assert_eq!(saved(&doc).bytes, first.bytes);
 }
 
-fn opened(elements: &Value) -> Document {
+pub(crate) fn opened(elements: &Value) -> Document {
     let file = serde_json::to_vec(&json!({"type": "excalidraw", "version": 2, "elements": elements})).unwrap();
     diacraft_scenejson::read(&file, &Limits::default()).unwrap().doc
 }
 
 /// Page `id` of an opened scene written again.
-fn again(doc: &Document) -> Saved {
+pub(crate) fn again(doc: &Document) -> Saved {
     saved_page(doc, doc.first_foreground_page().unwrap().id)
 }
 
@@ -474,10 +487,12 @@ fn an_opened_element_keeps_its_id_and_its_seed_alone() {
     assert_eq!(first.elements().len(), 1);
     let element = first.at(0, "rectangle");
     assert_eq!((&element["id"], &element["seed"], &element["version"], &element["created"]), (&json!("A"), &json!(7), &json!(1), &Value::Null));
-    assert_eq!((&element["roughness"], &element["fillStyle"]), (&json!(0), &json!("solid")));
+    assert_eq!((&element["roughness"], &element["fillStyle"]), (&json!(2), &json!("hachure")));
     assert_eq!(element["backgroundColor"], json!("#ffc9c9"));
-    assert!(first.read_classes().is_empty(), "no sketch: {:?}", first.read_classes());
-    assert_eq!(again(&first.back.doc).at(0, "rectangle")["id"], json!("A"));
+    assert!(first.classes().is_empty() && first.read_classes().is_empty(), "{:?} {:?}", first.classes(), first.read_classes());
+    assert_eq!(look_cells(&first.back.doc), look_cells(&doc));
+    let second = again(&first.back.doc);
+    assert_eq!((&second.at(0, "rectangle")["id"], &second.at(0, "rectangle")["seed"]), (&json!("A"), &json!(7)));
 
     let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
     let mut shape = diacraft_doc::Shape::clone(page.shapes.iter().next().unwrap());
@@ -791,10 +806,10 @@ fn the_labels_of_an_opened_scene_are_bound_again() {
             "fontSize": 20, "fontFamily": 5, "lineHeight": 1.25, "textAlign": "center", "verticalAlign": "middle"})
     };
     let doc = opened(&json!([
-        {"id": "R", "type": "rectangle", "x": 0, "y": 0, "width": 100, "height": 60, "boundElements": [{"id": "in", "type": "text"}, {"id": "go", "type": "arrow"}]},
+        {"id": "R", "type": "rectangle", "x": 0, "y": 0, "width": 100, "height": 60, "roughness": 0, "boundElements": [{"id": "in", "type": "text"}, {"id": "go", "type": "arrow"}]},
         text("in", "R", 35.0, 17.5),
         {"id": "go", "type": "arrow", "x": 100, "y": 30, "width": 200, "height": 0, "points": [[0, 0], [200, 0]], "endArrowhead": "arrow",
-            "boundElements": [{"id": "on", "type": "text"}], "startBinding": {"elementId": "R", "focus": 0, "gap": 1}},
+            "roughness": 0, "boundElements": [{"id": "on", "type": "text"}], "startBinding": {"elementId": "R", "focus": 0, "gap": 1}},
         text("on", "go", 185.0, 17.5)
     ]));
     let saved = again(&doc);
@@ -823,7 +838,7 @@ fn a_label_too_long_for_its_box_is_bound_again() {
 fn what_the_file_has_no_place_for_is_counted() {
     let at = |id: u32| rect_px(id, f64::from(id) * 60.0, 0.0, 50.0, 50.0);
     let page = letter()
-        .shape(at(1).cell("FillPattern", "5").cell("FillForegnd", "#112233"))
+        .shape(at(1).cell("FillPattern", "9").cell("FillForegnd", "#112233"))
         .shape(at(2).cell("FillPattern", "28"))
         .shape(at(3).cell("ShdwPattern", "1").cell("GlowSize", "0.1"))
         .shape(user(at(4), "msvStructureType", "Container"));

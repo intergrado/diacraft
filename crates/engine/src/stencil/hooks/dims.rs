@@ -7,7 +7,7 @@ use diacraft_doc::{Cell, CellAddr, Document, Owner, Resolver, RowKey, ShapeRef, 
 
 use crate::draw::actions::Handler;
 use crate::draw::{Problem, Reader, settle_pages};
-use crate::stencil::{number_text, stencil_of_guid};
+use crate::stencil::{known_master, number_text};
 
 /// The items of the Units row, in order (M10); the index of an item is the unit the text formulas read.
 pub(in crate::stencil) const UNITS: &str =
@@ -39,11 +39,7 @@ fn missing(id: u32, page: u32) -> Problem {
 /// Where shape `id` of `page` is, and the stencil of its master.
 fn read(doc: &Document, page: u32, id: u32) -> Result<(ShapeRef, Option<&'static str>), Problem> {
     let at = doc.find_shape(Owner::Page(page), id).ok_or_else(|| missing(id, page))?;
-    let stencil = doc
-        .shape(&at)
-        .and_then(|s| s.master)
-        .and_then(|m| doc.master(m))
-        .and_then(|m| m.raw.get("BaseID").or(m.unique_id.as_deref()).and_then(stencil_of_guid));
+    let stencil = doc.shape(&at).and_then(|s| s.master).and_then(|m| known_master(doc.master(m)?)).map(|(stencil, _)| stencil);
     Ok((at, stencil))
 }
 

@@ -265,7 +265,9 @@ fn m20_each_master_drops_at_its_box_with_four_points_the_first_at_the_middle_of_
         // M4: a group of two members, the glyph and its outline form, each the group's box and with no lock of its own.
         let held = members(&doc, p, id);
         let names: Vec<&str> = held.iter().map(|(_, n)| n.as_str()).collect();
-        if names != ["Outline form", "Glyph"] {
+        // A picture of DiaCraft's own drawings has a member for each layer of one look.
+        let is_drawn = !names.is_empty() && names.iter().all(|name| name.starts_with("Drawing "));
+        if names != ["Outline form", "Glyph"] && !is_drawn {
             bad.push(format!("{spec} {vector} {master}: members {names:?}"));
         }
         for (m, name) in &held {
@@ -302,7 +304,13 @@ fn each_master_draws_its_picture_as_editable_relative_rows_inside_its_box_with_n
         let (w, h) = (direct(doc, p, id, "Width"), direct(doc, p, id, "Height"));
         for sheet in drawers(doc, p, id) {
             let at = SheetRef::Shape(doc.find_shape(Owner::Page(p), sheet).unwrap());
-            assert_eq!(direct(doc, p, sheet, "LineWeight"), weight, "{master}: one weight");
+            // A drawing's finer lines are shares of the one weight, and a layer of solid parts draws none.
+            let own = direct(doc, p, sheet, "LineWeight");
+            let layer = members(doc, p, id).iter().any(|(held, name)| *held == sheet && name.starts_with("Drawing "));
+            let is_lined = direct(doc, p, sheet, "LinePattern") != 0.0;
+            // A Tabler icon is fitted with its stroke. A drawing is made for the box: its points stay in it.
+            let room = if layer { 0.0 } else { weight / 2.0 };
+            assert!(own == weight || (layer && (!is_lined || own > weight * 0.4 && own < weight * 2.0)), "{master}: a line of {own} beside {weight}");
             assert_eq!(direct(doc, p, sheet, "LineCap"), 0.0, "{master}: round ends");
             for key in geometry(doc, p, sheet).iter().filter(|key| drawn(doc, p, sheet, key)) {
                 for row in res.effective_rows(&at, key).unwrap() {
@@ -311,7 +319,7 @@ fn each_master_draws_its_picture_as_editable_relative_rows_inside_its_box_with_n
                             // A curve's control point may stand a little outside the box the curve keeps to.
                             assert!((-0.25..=1.25).contains(&v), "{master}: {name} {v}");
                             if name == "X" || name == "Y" {
-                                assert!(v * side >= weight / 2.0 - 1e-6 && v * side <= side - weight / 2.0 + 1e-6, "{master}: {name} {v} of {side}");
+                                assert!(v * side >= room - 1e-6 && v * side <= side - room + 1e-6, "{master}: {name} {v} of {side}");
                             }
                         }
                     }
@@ -463,7 +471,7 @@ fn each_sample_reopens_from_diacraft_vsdx_and_odg_as_its_group_of_two_with_its_s
             let f = shape_frame(doc, p, id).unwrap_or_else(|| panic!("{ext} {master}: the shape is back"));
             assert!((f.width - w).abs() < 1e-3 && (f.height - h).abs() < 1e-3, "{ext} {master}: {} × {}", f.width, f.height);
             let back_names: Vec<String> = members(doc, p, id).into_iter().map(|(_, n)| n).collect();
-            assert_eq!(back_names.len(), 2, "{ext} {master}: a group of two members, not {back_names:?}");
+            assert_eq!(back_names.len(), names.len(), "{ext} {master}: a group of {names:?}, not {back_names:?}");
             if ext != "odg" {
                 assert_eq!(back_names, names, "{ext} {master}: the glyph and its outline form");
             }

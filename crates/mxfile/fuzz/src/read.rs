@@ -97,8 +97,10 @@ fn role_holds(g: &Graph, id: diacraft_mxfile::cells::CellId, root: diacraft_mxfi
 /// The first invariant that does not hold, in words.
 pub fn tree_holds(g: &Graph, limits: &Limits) -> Result<(), String> {
     let n = g.cells.len();
-    if n > limits.max_shapes_per_page {
-        return Err(format!("{n} cells, past the cap"));
+    // The cap is of the file's cells: the layers the reader makes for shapes below the root are not among them.
+    let file = g.cells.iter().filter(|c| !c.made).count();
+    if file > limits.max_shapes_per_page {
+        return Err(format!("{file} cells, past the cap"));
     }
     let Some(root) = g.root else {
         return if n == 0 { Ok(()) } else { Err("cells and no root".to_owned()) };

@@ -11,7 +11,7 @@ use crate::support::native_common::{Dir, opened};
 
 const PAGE_SHEET: &str = r#"<Cell N="PageWidth" V="8.5"/><Cell N="PageHeight" V="11"/>"#;
 
-// ------------------------------------------------------------------------------------------------------------------ items 2 and 3: the crossing refuses what the visit refuses; objects
+// ------------------------------------------------------------------------------------------------------------------ items 2 and 3: a picture that nothing draws; objects
 
 /// The namespace of tables, beside the ones `odg_build::NS` declares.
 const TABLE_NS: &str = r#" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0""#;
@@ -248,7 +248,7 @@ fn png() -> Vec<u8> {
 
 /// A drawing of a picture frame whose picture is `picture` (bytes, with its name and type).
 fn picture_drawing(name: &str, media: &str, picture: &[u8]) -> Vec<u8> {
-    let mut d = Odg::new();
+    let mut d = Odg { common: crate::support::odg_build::BLACK_LETTERS.to_owned(), ..Odg::new() };
     d.shapes = format!(
         r#"<draw:frame draw:style-name="gr1" draw:layer="layout" draw:name="P" svg:width="4cm" svg:height="3cm" svg:x="2cm" svg:y="10cm"><draw:image xlink:href="{name}" {LINKS}><text:p/></draw:image></draw:frame>{RECT}"#
     );
@@ -258,7 +258,7 @@ fn picture_drawing(name: &str, media: &str, picture: &[u8]) -> Vec<u8> {
 
 /// A drawing of a table of two cells (a frame holding `table:table`, then its replacement picture `replacement`, as LibreOffice writes a table).
 fn table_drawing(replacement: &[u8]) -> Vec<u8> {
-    let mut d = Odg::new();
+    let mut d = Odg { common: crate::support::odg_build::BLACK_LETTERS.to_owned(), ..Odg::new() };
     d.shapes = format!(
         concat!(
             r#"<draw:frame draw:style-name="gr1" draw:layer="layout" draw:name="T" svg:width="6cm" svg:height="2cm" svg:x="2cm" svg:y="14cm"><table:table><table:table-column/><table:table-column/>"#,
@@ -292,7 +292,7 @@ fn object_files() -> Vec<(String, String, Vec<u8>)> {
 
 /// A drawing of an embedded formula (a frame holding `draw:object`, then its replacement picture `replacement` under `ObjectReplacements/`).
 fn object_drawing(replacement: &[u8]) -> Vec<u8> {
-    let mut d = Odg::new();
+    let mut d = Odg { common: crate::support::odg_build::BLACK_LETTERS.to_owned(), ..Odg::new() };
     d.shapes = format!(
         r#"<draw:frame draw:style-name="gr1" draw:layer="layout" draw:name="O" svg:width="4cm" svg:height="3cm" svg:x="10cm" svg:y="10cm"><draw:object xlink:href="./Object 1" {LINKS}/><draw:image xlink:href="./ObjectReplacements/Object 1" {LINKS}/></draw:frame>{RECT}"#
     );
@@ -301,35 +301,35 @@ fn object_drawing(replacement: &[u8]) -> Vec<u8> {
     d.bytes()
 }
 
-/// **The crossing refuses what the plain visit refuses**, by the `.odg` writer's own rule (`diacraft_odg::model_refusal`), which both paths call: when a drawing holds a
-/// picture in a format the reader does not draw, the plain visit (`.odg` to `.diacraft` to `.odg`) refuses in words, and the crossing (`.odg` to `.diacraft` to VSDX to `.diacraft` to `.odg`)
-/// refuses in the visit's words, whether the drawing stands on its `.odg` or on a `.diacraft` file made of it, and nothing is written.
+/// **A picture that nothing here draws goes along as its bytes**: on the plain visit (`.odg` to `.diacraft` to `.odg`) and through a VSDX file, which shows a placeholder for it, holds the picture in
+/// DiaCraft's data and says by number and kind what other programs do not find, whether the drawing stands on its `.odg` or on a `.diacraft` file made of it.
 #[test]
-fn the_crossing_refuses_what_the_plain_visit_refuses() {
-    // (SVG and WMF are held and both paths write them.)
-    let tiff = b"II*\0\x08\0\0\0\0\0\0\0";
-    let cases: [(&str, Vec<u8>); 3] = [
-        ("a picture of another format", picture_drawing("Pictures/a.tif", "image/tiff", tiff)),
-        ("a table whose replacement is a metafile of LibreOffice's", table_drawing(METAFILE)),
-        ("an embedded object whose replacement is a metafile of LibreOffice's", object_drawing(METAFILE)),
+fn a_picture_that_nothing_draws_goes_along_on_the_plain_visit_and_through_a_vsdx_file() {
+    let unknown = &b"a picture of no kind"[..];
+    let cases: [(&str, Vec<u8>, &[u8], &str); 3] = [
+        (
+            "a picture",
+            picture_drawing("Pictures/a.bin", "x/y", unknown),
+            unknown,
+            "1 picture in a format that a .vsdx does not hold is an empty frame",
+        ),
+        ("a table", table_drawing(METAFILE), METAFILE, "1 table with no picture that a .vsdx holds is an empty frame"),
+        ("an object", object_drawing(METAFILE), METAFILE, "1 embedded object with no picture that a .vsdx holds is an empty frame"),
     ];
-    for (what, source) in cases {
+    for (what, source, picture, words) in cases {
         let dir = Dir::new();
         dir.write("a.odg", &source);
-        let visit = trip(&dir, &["a.odg", "b.diacraft", "c.odg"]).expect_err(what);
-        assert!(visit.contains("a new picture in a format the reader does not draw"), "{what}: the visit is refused in words: {visit}");
-        assert!(!dir.files().contains(&"c.odg".to_owned()), "{what}");
+        let holds = |name: &str| entries_under(&dir.read(name), "").iter().any(|(_, bytes)| bytes == picture);
+        trip(&dir, &["a.odg", "b.diacraft", "c.odg"]).unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert!(holds("c.odg"), "{what}: the visit");
         for (from, name) in [("b.diacraft", "d.vsdx"), ("a.odg", "e.vsdx")] {
-            let crossing = leg(&dir, from, name).expect_err(what);
-            assert!(
-                crossing.contains("a new picture in a format the reader does not draw"),
-                "{what}, from {from}: the crossing is refused in the visit's words: {crossing}"
-            );
-            assert!(
-                crossing.contains("does not write what a save of it as an .odg does not") && crossing.contains("Nothing was written"),
-                "{what}: {crossing}"
-            );
-            assert!(!dir.files().contains(&name.to_owned()), "{what}: nothing is written");
+            let saved = leg(&dir, from, name).unwrap_or_else(|e| panic!("{what}, from {from}: {e}"));
+            // (A page called `page1` is given another name in a VSDX file, which the save says too.)
+            let said =
+                saved["warnings"].as_array().unwrap().iter().filter_map(Value::as_str).filter(|said| !said.contains("given a new name in the file"));
+            assert_eq!((said.collect::<Vec<_>>(), &saved["checked"]["classes"]), (vec![words], &json!([])), "{what}, from {from}");
+            trip(&dir, &[name, "f.odg"]).unwrap_or_else(|e| panic!("{what}, from {from}: {e}"));
+            assert!(holds("f.odg"), "{what}, from {from}: the way back");
         }
     }
 }
@@ -1105,8 +1105,7 @@ fn lo_files_of_round_2() {
     }
 }
 
-/// An object whose replacement picture is an SVG, which DiaCraft holds as a picture, is written by the visit and by the
-/// crossing, and its object and SVG come back.
+/// An object whose replacement picture is an SVG, held as a picture, is written by the visit and the crossing, and object and SVG come back.
 #[test]
 fn an_object_with_an_svg_replacement_is_written_by_the_visit_and_the_crossing() {
     let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"><rect width="4" height="3" fill="#080"/></svg>"##;

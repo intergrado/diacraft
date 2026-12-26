@@ -30,8 +30,11 @@ fn ends_on(doc: &Document, page: u32, shape: u32, lost: &HashSet<u32>) -> Vec<En
 
 /// A refusal of the renumbering in the words of an update: the code is a halving's too, and says so.
 fn reworded(problem: Problem) -> Problem {
-    match problem.message.strip_prefix("halving would remove") {
-        Some(rest) => Problem::failed(format!("the update would remove{rest}")),
+    let said = problem.message.strip_prefix("halving would remove the last connection point of shape ");
+    match said.and_then(|rest| rest.strip_suffix(" names")).and_then(|rest| rest.split_once(", which ")) {
+        Some((shape, named_by)) => {
+            Problem::failed(format!("the update would remove the last connection point of shape {shape}, which {named_by} names"))
+        }
         None => problem,
     }
 }

@@ -1,4 +1,4 @@
-//! Numbers, colours and text as an SVG file writes them.
+//! Numbers and colours as an SVG file writes them.
 
 use std::fmt::Write as _;
 
@@ -54,25 +54,6 @@ pub(crate) fn hex(c: Rgba) -> String {
 /// An opacity from an alpha byte: `None` for a fully opaque colour, which needs no attribute.
 pub(crate) fn opacity(alpha: u8) -> Option<String> {
     (alpha != 255).then(|| num(f64::from(alpha) / 255.0, 4))
-}
-
-/// Text for an attribute value or element content: the five characters XML reserves are escaped, and a character XML 1.0 does not allow
-/// (a control character other than tab, line feed and carriage return, U+FFFE and U+FFFF) becomes a space.
-pub(crate) fn escape(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&apos;"),
-            '\t' | '\n' | '\r' => out.push(c),
-            c if (c as u32) < 0x20 || c == '\u{FFFE}' || c == '\u{FFFF}' || (0x7F..=0x9F).contains(&(c as u32)) => out.push(' '),
-            c => out.push(c),
-        }
-    }
-    out
 }
 
 #[cfg(test)]

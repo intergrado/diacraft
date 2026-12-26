@@ -1,0 +1,13 @@
+# DiaCraft's Help in French: the topic `home`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md
+# and by i18n/app/locales/fr/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	DiaCraft help	Aide de DiaCraft
+summary	The start of DiaCraft's help: the sections of topics, and where to begin.	Le point de départ de l’aide de DiaCraft : les sections de rubriques, et par où commencer.
+keywords	help, home, start, contents, topics, sections, index	aide, accueil, début, commencer, sommaire, rubriques, sections, index, table des matières
+description	DiaCraft's help in short topics and plain words, grouped by what you are doing: how to find your way in it, and where to turn when a topic does not answer.	L’aide de DiaCraft : des rubriques courtes, en mots simples, classées selon ce que vous faites. Comment vous y repérer, et où chercher une réponse absente.
+para	This is DiaCraft's help: short topics in plain words, each about one thing you do in DiaCraft. Help opens in a pane beside your drawing, so you can follow the steps as you read.	Voici l’aide de DiaCraft : des rubriques courtes, en mots simples, chacune sur une seule chose que vous faites dans DiaCraft. L’aide s’ouvre dans un volet à côté de votre dessin : vous pouvez suivre les étapes tout en lisant.
+para	The sections below list the topics by what you are doing. Choose a topic to read it, or type a few words in **Search help** at the top of the pane.	Les sections ci-dessous classent les rubriques selon ce que vous faites. Choisissez une rubrique pour la lire, ou saisissez quelques mots dans **Rechercher dans l’aide**, en haut du volet.
+item	New to DiaCraft? Start with [Learn DiaCraft](topic:learn) and [The DiaCraft window](topic:the-window).	Vous découvrez DiaCraft ? Commencez par [Découvrir DiaCraft](topic:learn) et [Fenêtre de DiaCraft](topic:the-window).
+item	[Use help](topic:use-help) says how to move around in help, what its links do and which keys it takes.	[Utiliser l’aide](topic:use-help) explique comment se déplacer dans l’aide, ce que font ses liens et quelles touches elle accepte.
+item	Something not working? [Troubleshooting](topic:troubleshooting) covers the problems people meet most, and [Get help](topic:get-help) says where to turn when a topic does not answer your question.	Quelque chose ne marche pas ? [Résoudre un problème](topic:troubleshooting) traite les problèmes les plus fréquents, et [Obtenir de l’aide](topic:get-help) indique où vous adresser quand une rubrique ne répond pas à votre question.

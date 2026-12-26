@@ -48,7 +48,6 @@ fn even_space_makes_the_gaps_equal_and_a_negative_gap_is_still_equal() {
     let layout = layout(&shapes, Way::Spacing).unwrap();
     // The span 0 to 5 holds 6 of boxes: two gaps of -0.5.
     assert_eq!(keyed(&layout), [(1, 0.0), (2, 1.5), (3, 3.0)]);
-    assert_eq!(layout.before, [0.0, 2.0, 4.0]);
     let wide = [span(1, 0.0, 1.0), span(2, 2.0, 5.0), span(3, 10.0, 11.0), span(4, 12.0, 13.0)];
     let layout = layout_of(&wide);
     let gaps: Vec<f64> = layout.order.iter().zip(&layout.keys).collect::<Vec<_>>().windows(2).map(|w| w[1].1 - (w[0].1 + w[0].0.size())).collect();

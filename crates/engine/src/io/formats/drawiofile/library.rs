@@ -9,8 +9,9 @@
 //! ([`TEXT_PLACE_CELLS`], [`level_block`]), its connection points ([`connection`], [`settle`]), its parts
 //! ([`paint_parts`]) and, for a line master, its ends ([`lay_as_line`]).
 
-mod alike;
+pub(super) mod alike;
 mod allowance;
+mod hidden;
 mod swap;
 
 use std::collections::hash_map::Entry;
@@ -79,6 +80,8 @@ struct Mark {
     key: usize,
     points: Points,
     inside: bool,
+    /// Whether the file hides the shape.
+    hidden: bool,
 }
 
 /// Every mark of a drawing, and the texts the marks name once each.
@@ -215,7 +218,7 @@ fn mark_of(shape: &Shape, page: usize, path: &[u32], marks: &mut Marks) -> Optio
     let inside = user_text(&shape.sheet, MARK_TEXT).as_deref() == Some(MARK_TEXT_INSIDE);
     let target = marks.intern(&target);
     let key = marks.key_of(row.key, name);
-    Some(Mark { page, path: path.to_vec(), id: shape.id, target, key, points, inside })
+    Some(Mark { page, path: path.to_vec(), id: shape.id, target, key, points, inside, hidden: hidden::is_hidden(&shape.sheet) })
 }
 
 fn collect(doc: &Document) -> Marks {
@@ -374,7 +377,7 @@ fn paint_below(list: &mut ShapeList, given: &[(&'static str, Cell)], parts: &Kep
 /// Takes the marks off a sheet.
 fn strip_marks(sheet: &mut Sheet) {
     for section in sheet.sections.iter_mut().filter(|s| s.name.as_str() == "User" && s.ix.is_none()) {
-        Arc::make_mut(section).retain_rows(|row| !matches!(row.name.as_deref(), Some(MARK_MASTER | MARK_POINTS | MARK_TEXT)));
+        Arc::make_mut(section).retain_rows(|row| !row.name.as_deref().is_some_and(library::is_mark));
     }
 }
 
@@ -507,21 +510,9 @@ fn instance(old: &Shape, mark: &Mark, master: &Prepared) -> Option<(Shape, Vec<O
     }
     let sheet = Arc::make_mut(&mut shape.sheet);
     // The master's outline shows, and a stand-in that was hidden stays hidden on it.
-    let hidden = {
-        let mut sections = sheet.sections.iter().filter(|s| s.name.as_str() == "Geometry");
-        let first = sections.next();
-        first.is_some()
-            && first
-                .into_iter()
-                .chain(sections)
-                .all(|s| s.cells.get("NoShow").and_then(|cell| cell.value.as_ref()).and_then(Value::number) == Some(1.0))
-    };
     sheet.remove_sections(|s| s.name.as_str() == "Geometry");
-    if hidden && let Some(one) = Value::from_number(1.0) {
-        for ix in &master.geometry {
-            // A sheet that has no room for the cell keeps the master's outline shown.
-            sheet.set_cell(&CellAddr::in_section("Geometry", *ix, "NoShow"), Cell::constant(one.clone())).ok();
-        }
+    if mark.hidden {
+        hidden::hide_outline(sheet, &master.geometry);
     }
     strip_marks(sheet);
     // The label is the shape's own, so typing on the shape writes it there and not into a member, where a save would no longer write the library shape.

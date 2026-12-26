@@ -58,8 +58,8 @@ impl Row {
         colour.map_or_else(|| "none".to_owned(), |(r, g, b)| format!("#{r:02x}{g:02x}{b:02x}"))
     }
 
-    /// The `layer.set` this row needs, or `None` when nothing of it changed.
-    pub(super) fn set_params(&self, page: u32) -> Option<Value> {
+    /// The change to the layer this row needs, as `layer.set` takes it but for the page, or `None` when nothing of it changed.
+    pub(super) fn set_params(&self) -> Option<Value> {
         let was = self.was.as_ref()?;
         let mut out = Map::new();
         if self.name != was.name {
@@ -86,15 +86,13 @@ impl Row {
         if out.is_empty() {
             return None;
         }
-        out.insert("page".into(), json!(page));
         out.insert("layer".into(), json!(was.name));
         Some(Value::Object(out))
     }
 
-    /// The `layer.add` of a layer made in the dialog.
-    pub(super) fn add_params(&self, page: u32) -> Value {
+    /// A layer made in the dialog, as `layer.add` takes it but for the page.
+    pub(super) fn add_params(&self) -> Value {
         let mut out = Map::new();
-        out.insert("page".into(), json!(page));
         out.insert("name".into(), json!(self.name));
         for (key, on, default) in [
             ("visible", self.visible, true),

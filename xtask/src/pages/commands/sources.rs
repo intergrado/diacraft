@@ -5,9 +5,6 @@ use std::path::Path;
 use super::source_file::SourceFile;
 use crate::pages::help::engine_commands::{self, FOLDER};
 
-/// The window's table of commands.
-pub(super) const WINDOW_COMMANDS: &str = "crates/ui-egui/src/commands.rs";
-
 /// Every logic file of the engine's commands under `root`, in the order of their paths.
 pub(super) fn engine(root: &Path) -> Result<Vec<SourceFile>, String> {
     let mut files = Vec::new();
@@ -18,12 +15,6 @@ pub(super) fn engine(root: &Path) -> Result<Vec<SourceFile>, String> {
         files.push(SourceFile { rel, module, text });
     }
     Ok(files)
-}
-
-/// The window's table.
-pub(super) fn window(root: &Path) -> Result<SourceFile, String> {
-    let text = engine_commands::read(&root.join(WINDOW_COMMANDS))?.replace("\r\n", "\n");
-    Ok(SourceFile { rel: WINDOW_COMMANDS.to_owned(), module: String::new(), text })
 }
 
 /// The module of the engine's commands a file is part of: the first folder or file name under [`FOLDER`].

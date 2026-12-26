@@ -312,7 +312,7 @@ const fn parts(keyword: &'static Dress) -> [MemberSpec; 4] {
     ]
 }
 
-/// What a classifier and the Member add to what the family writes: the formulas that say how tall the header is and where the name stands under it, which part hides with its
+/// What a classifier and the Member add to what the family writes: the formulas that say how tall the header is (at least what the name's lines need) and where the name stands under it, which part hides with its
 /// words, how the template parameter box grows the header, where the classifier's and the header band's local pins are, how tall a Member is and what margin it reads, and how a Separator's line and
 /// place read.
 pub(in crate::stencil) fn finish(id: &str, units: Units, shape: &mut Shape) {
@@ -361,7 +361,8 @@ fn finish_classifier(shape: &mut Shape) {
     if let Some(parameter) = parameter {
         write(sheet, &user("TemplateParmHgt"), &format!("Sheet.{parameter}!Height"), "MM");
     }
-    write(sheet, &user("HdrHgt"), &format!("IF(User.StereoType,{shown},{hidden})*{factor}+User.TemplateParmHgt*0.5"), "MM");
+    let header = format!("MAX(IF(User.StereoType,{shown},{hidden})*{factor}+User.TemplateParmHgt*0.5,{})", header_lines());
+    write(sheet, &user("HdrHgt"), &header, "MM");
     write(sheet, &user("TextOffset"), "IF(User.StereoType,User.StereoTypeHgt,0)", "MM");
     // The name's block is the header under the keyword line (M6), kept to the top however tall the list grows.
     for (name, formula) in [
@@ -409,6 +410,15 @@ fn finish_classifier(shape: &mut Shape) {
     }
 }
 
+/// What a classifier's header needs for its lines at the classifier's width: the name's height, under the keyword line, with half the parameter box; 0 while the name is one line. One line of the
+/// name, with its margins, is the hidden header's height ([`HEADER_HIDDEN_MM`]), on paper, whatever the page's scale; so only a name of more lines, or in a larger size, grows the header.
+fn header_lines() -> String {
+    let one_line = number_text(HEADER_HIDDEN_MM / 25.4);
+    format!(
+        "IF(TEXTHEIGHT(TheText,Width)>{one_line}*ThePage!DrawingScale/ThePage!PageScale*1.001,TEXTHEIGHT(TheText,Width)+User.TextOffset+User.TemplateParmHgt*0.5,0)"
+    )
+}
+
 /// What the US Class has in place of the metric master's lengths, over what [`finish_classifier`] wrote.
 fn finish_us_class(shape: &mut Shape) {
     let factor = drop_factor(Factor::Shape);
@@ -416,7 +426,7 @@ fn finish_us_class(shape: &mut Shape) {
     let least = number_text(US_LEAST_HEADER_IN);
     let sheet = Arc::make_mut(&mut shape.sheet);
     // The header is at least 7/16 in, and else what its lines and half the parameter box need ((e)).
-    let header = format!("MAX({least}*{factor},IF(User.StereoType,{shown},{hidden})*{factor}+User.TemplateParmHgt*0.5)");
+    let header = format!("MAX({least}*{factor},IF(User.StereoType,{shown},{hidden})*{factor}+User.TemplateParmHgt*0.5,{})", header_lines());
     write(sheet, &user("HdrHgt"), &header, "MM");
     // The lengths follow the drop factor, as the family's other `User` lengths do.
     for (name, inches) in [("msvSDContainerMargin", US_MARGIN_IN), ("WidthMin", US_WIDTH_MIN_IN)] {
@@ -431,48 +441,6 @@ fn finish_us_class(shape: &mut Shape) {
     }
     // The members' cached outlines were made at the metric size: every value is worked out again, at the US one.
     meta::forget_values(shape);
-}
-
-/// The name's colour and the fill's transparency of a classifier are the theme's, by each cell's own property. A classifier is a group and follows no style, so it holds the numbers of the Theme
-/// style that say which theme and which of its entries it reads (the page's scheme, and the style's own entries), and `THEMEVAL()` is answered on it as on its parts, in every format: an `.odg` holds no
-/// style of a group. It draws nothing, so what it takes from the theme colours its name alone. The build calls it after it has forgotten the values it works out again: it has no theme to work these two
-/// out from, so the colour holds black, which is what the name shows with no theme, and the transparency holds the theme's marker, as a style's themed cells do, since no root style has one. A loop,
-/// an optional and an other fragment of UML Sequence are groups whose own words are their guard, the alternative fragment one whose own words are its operator, and a Node and
-/// a Node Instance groups whose own words are their name, as an Artifact, a Deployment Spec, a Component and their instances are: they ask the theme for its colour
-/// the same way.
-pub(in crate::stencil) fn ask_the_theme(id: &str, shape: &mut Shape) {
-    if !matches!(
-        id,
-        "uml-class.class"
-            | "uml-class.interface"
-            | "uml-class.enumeration"
-            | "uml-sequence.loop-fragment"
-            | "uml-sequence.optional-fragment"
-            | "uml-sequence.alternative-fragment"
-            | "uml-sequence.other-fragment"
-            | "uml-component.component"
-            | "uml-deployment.node"
-            | "uml-deployment.node-instance"
-            | "uml-deployment.artifact"
-            | "uml-deployment.artifact-instance"
-            | "uml-deployment.deployment-spec"
-            | "uml-deployment.deployment-spec-instance"
-            | "uml-deployment.component"
-            | "uml-deployment.component-instance"
-    ) {
-        return;
-    }
-    let sheet = Arc::make_mut(&mut shape.sheet);
-    let numbers = crate::theme::selection_numbers().map(|(name, value)| (CellAddr::direct(name), Cell::constant(Value::from_text(value))));
-    let colour = CellAddr::in_row("Character", None, RowKey::Ix(0), "Color");
-    let asked = [
-        (colour, Cell::with_formula("THEMEVAL()", Some(Value::from_text("#000000")))),
-        (CellAddr::direct("FillForegndTrans"), Cell::with_formula("THEMEVAL()", Some(Value::from_text("Themed")))),
-    ];
-    for (addr, cell) in numbers.chain(asked) {
-        let written = sheet.set_cell(&addr, cell);
-        debug_assert!(written.is_ok(), "{written:?}");
-    }
 }
 
 /// A Member is at least 6.35 mm tall on paper, and else as tall as its words need at its width. Its words start at its left edge, and its block grows with them. Its

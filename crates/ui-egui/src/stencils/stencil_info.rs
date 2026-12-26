@@ -36,6 +36,11 @@ impl StencilInfo {
         self.kind != Kind::Normal
     }
 
+    /// The name the window shows. The Quick Shapes stencil is the window's own gathering, so its name is a word of the window; every other name stays as it is.
+    pub(crate) fn shown_name(&self) -> &str {
+        if self.kind == Kind::Quick { diacraft_i18n::text(&self.name) } else { &self.name }
+    }
+
     /// The masters the AutoConnect strip offers from this stencil (`stencil.quick`'s `offer`): at most [`OFFERED`] of the Quick Shapes it may offer
     /// (no connector, no part of a structure, nothing of a stencil that does not feed it), and **the stencil's first ones it may when it has none**. A gathering offers the first it may.
     /// None for a stencil that feeds the strip nothing: the flyout then takes the next stencil's (`DiacraftApp::autoconnect_offer`).

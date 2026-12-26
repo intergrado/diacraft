@@ -29,13 +29,13 @@ const STACKS: [&str; 7] = [
 ];
 
 /// The themes whose corners are rounded (`theme/catalogue.rs`: the looks `SOFT` and `ROUNDER`).
-const ROUNDED: [&str; 2] = ["tidepool", "plumline"];
+pub(crate) const ROUNDED: [&str; 2] = ["tidepool", "plumline"];
 
 /// What makes a drawing of lanes, with a theme or none.
 type Maker = fn(Option<&str>) -> Session;
 
 /// The `ID`s of every shape of page 1, at any depth, in document order.
-fn all_ids(d: &Document) -> Vec<u32> {
+pub(crate) fn all_ids(d: &Document) -> Vec<u32> {
     let mut out = Vec::new();
     let mut stack: Vec<_> = d.page(1).unwrap().shapes.iter().collect();
     stack.reverse();
@@ -59,7 +59,7 @@ fn members_of(d: &Document, id: u32) -> Vec<u32> {
 }
 
 /// What the shape `id` of page 1 finds for a cell, through its master and its styles: the number of a cell it holds itself, or `None` for the theme's marker, which is no number.
-fn found_number(d: &Document, id: u32, cell: &str) -> Option<f64> {
+pub(crate) fn found_number(d: &Document, id: u32, cell: &str) -> Option<f64> {
     let at = d.find_shape(Owner::Page(1), id).unwrap();
     let found = Resolver::new(d).resolve(&SheetRef::Shape(at), &CellAddr::direct(cell))?;
     found.value.cell.and_then(|c| c.value.as_ref()).and_then(|v| v.number())
@@ -77,14 +77,14 @@ fn scene(master: &str, theme: Option<(&str, u8)>) -> (Session, u32) {
 }
 
 /// Writes a `Rounding` of 0 into every shape of page 1: what a drawing holds when no theme's rounding can reach a piece.
-fn square_everything(s: &mut Session) {
+pub(crate) fn square_everything(s: &mut Session) {
     for id in all_ids(doc(s)) {
         run(s, "sheet.set_cell", json!({"page": 1, "id": id, "cell": "Rounding", "formula": "0"}));
     }
 }
 
 /// Page 1 drawn at 100 pixels to the inch on white paper: its size and its pixels.
-fn picture(s: &Session) -> (u32, u32, Vec<u8>) {
+pub(crate) fn picture(s: &Session) -> (u32, u32, Vec<u8>) {
     let d = doc(s);
     let view = View::fit_page(d, 1, 100.0).unwrap();
     let mut renderer = crate::support::untimed::renderer();
@@ -96,7 +96,7 @@ fn picture(s: &Session) -> (u32, u32, Vec<u8>) {
 }
 
 /// How many pixels of the two pictures differ.
-fn differing(a: &(u32, u32, Vec<u8>), b: &(u32, u32, Vec<u8>)) -> usize {
+pub(crate) fn differing(a: &(u32, u32, Vec<u8>), b: &(u32, u32, Vec<u8>)) -> usize {
     assert_eq!((a.0, a.1), (b.0, b.1), "the pictures are the same size");
     a.2.iter().zip(b.2.iter()).filter(|(x, y)| x != y).count()
 }
@@ -180,7 +180,7 @@ fn pool_session(theme: Option<&str>) -> Session {
     s
 }
 
-/// The cross-functional flowchart template: three lanes under three phases.
+/// The cross-functional flowchart template: two lanes under one phase.
 fn flowchart_session(theme: Option<&str>) -> Session {
     let mut s = blank_session();
     run(&mut s, "file.new", json!({"template": "cross_functional_flowchart"}));

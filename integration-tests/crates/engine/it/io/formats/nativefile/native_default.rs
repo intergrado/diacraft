@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use crate::draw::shapes::edit::drop_shape;
 use crate::support::native_common::{Dir, PINNED, made, opened, status, vsdx_drawing};
 use crate::support::odg_build::Drawing;
+use crate::theme::colours::theme_words_read::as_written_before;
 use crate::{check_session, run};
 
 /// The built-in templates a new drawing may start from, and the blank drawing (`None`).
@@ -76,7 +77,8 @@ fn entry_text(bytes: &[u8], name: &str) -> String {
 
 /// Build the Basic Diagram and Basic Flowchart packages from their original page and
 /// stencil definitions. Opening those files must still reproduce the released model fingerprints
-/// even though the built-in catalogue now starts different drawings.
+/// even though the built-in catalogue now starts different drawings. A file holds its theme's part as the build that made it wrote it, so Fernwood's is that of the build
+/// that made these ([`as_written_before`]).
 fn legacy_start(template: Option<&str>) -> Session {
     use diacraft_engine::{draw, theme};
     let Some(template) = template else { return diacraft_testkit::fixtures::landscape_session() };
@@ -86,6 +88,8 @@ fn legacy_start(template: Option<&str>) -> Session {
     let stencils = if template == "basic_flowchart" {
         draw::set_orientation(&mut doc, 1, draw::paper::Orientation::Portrait).unwrap();
         theme::apply(&mut doc, &[1], theme::Choice::Theme(theme::find("fernwood").unwrap(), 0), theme::Base::Root).unwrap();
+        let part = doc.themes.get_mut(0).unwrap();
+        *part = as_written_before(part);
         ["flowchart", "basic"]
     } else {
         draw::set_orientation(&mut doc, 1, draw::paper::Orientation::Landscape).unwrap();
@@ -126,18 +130,21 @@ fn legacy_start(template: Option<&str>) -> Session {
 ///
 /// **The Basic Flowchart's four pins hold both changes**, neither alone; the other eight are the same.
 ///
+/// **The font table of a template's drawing lists `Calibri`**, the face the root of the template's file names, where it listed the unused
+/// `Arial`: the four pins of each of the two templates moved, and those of the blank drawing did not.
+///
 /// **A new drawing's page holds quarter inch print margins**: `pins` has that model for the blank drawing, and `fractional`, `before` and `without_text` are of the model with the margins at 0
 /// (`without_page_margins`). The template files, which hold 0, keep their pins.
 #[test]
 fn earlier_template_files_still_start_their_exact_original_models() {
     let pins: [(Option<&str>, &str); 3] =
-        [(None, "3db42d1d41aeafca"), (Some("basic_diagram"), "35ed259ac307c896"), (Some("basic_flowchart"), "b10a334dae8c0137")];
+        [(None, "3db42d1d41aeafca"), (Some("basic_diagram"), "7b170c8574cfc539"), (Some("basic_flowchart"), "0bc0600f901be94a")];
     let fractional: [(Option<&str>, &str); 3] =
-        [(None, "f071ddd2747cb588"), (Some("basic_diagram"), "35ed259ac307c896"), (Some("basic_flowchart"), "b10a334dae8c0137")];
+        [(None, "f071ddd2747cb588"), (Some("basic_diagram"), "7b170c8574cfc539"), (Some("basic_flowchart"), "0bc0600f901be94a")];
     let without_text: [(Option<&str>, &str); 3] =
-        [(None, "57d3da0b4c2cbf31"), (Some("basic_diagram"), "dae6fe1d68a7dd39"), (Some("basic_flowchart"), "9212823fb652b14a")];
+        [(None, "57d3da0b4c2cbf31"), (Some("basic_diagram"), "7f3b235cc53318f6"), (Some("basic_flowchart"), "0481866afe021a97")];
     let before: [(Option<&str>, &str); 3] =
-        [(None, "d60ea187d92bb3b5"), (Some("basic_diagram"), "86c97b0377bff463"), (Some("basic_flowchart"), "2c7a19144f2e0590")];
+        [(None, "d60ea187d92bb3b5"), (Some("basic_diagram"), "9dbd5a4b8db7ec0a"), (Some("basic_flowchart"), "efb21e2215978fab")];
     let mut seen: Vec<(Option<&str>, String)> = Vec::new();
     let mut earlier: Vec<(Option<&str>, String)> = Vec::new();
     let mut dropscale: Vec<(Option<&str>, String)> = Vec::new();

@@ -70,3 +70,29 @@ fn crafted_archives_hold_the_law() {
         law::add_dictionary_archive(data);
     }
 }
+
+#[test]
+fn crafted_texts_being_typed_hold_the_law() {
+    let head = [0, 0, 0, 255];
+    let texts: [&[u8]; 9] = [
+        b"",
+        b"teh ",
+        b"a -- 1st ",
+        b"\xff\xfe\"",
+        "\u{301}\u{feff}İ\u{fffc}Σ ".as_bytes(),
+        b"teh \0teh\tthe\n",
+        b"a \0a\tb\nb\ta\n",
+        b"a \0a\tb\tc",
+        b"\0\\t\t\\",
+    ];
+    for text in texts {
+        for language in 0..8 {
+            law::autocorrect(&[&[language, 0, 0, 255][..], text].concat());
+        }
+        law::autocorrect(&[&[0, 0, 0x80, 1][..], text].concat());
+    }
+    for piece in ["'", "\"", "1", "a", "A", ".", " ", "--", "‘", "é"] {
+        law::autocorrect(&[&head[..], piece.repeat(100_000).as_bytes()].concat());
+    }
+    law::autocorrect(&head[..3]);
+}

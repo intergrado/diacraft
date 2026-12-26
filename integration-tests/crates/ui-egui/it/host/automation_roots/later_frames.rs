@@ -1,11 +1,8 @@
-//! What a program asks for and the window does in a later frame keeps the program's roots: a comparison its press started, an open that waited on a save, a recovery copy, a file
+//! What a program asks for and the window does in a later frame keeps the program's roots: a comparison its press started, a file its press opened, a recovery copy, a file
 //! for the bin, and a data file it was let read once. What the person asks for is under none, whatever a program did before.
-
-use std::sync::Arc;
 
 use diacraft_engine::file_access::confine_automation;
 use diacraft_engine::prefs::RecentStore;
-use diacraft_ui_egui::SavePicker;
 use diacraft_ui_egui::prefs_host::{LocaleSource, Profile, WindowPrefs};
 use diacraft_ui_egui::system_bin::Outcome;
 use serde_json::{Value, json};
@@ -68,32 +65,32 @@ fn the_persons_results_of_a_comparison_a_program_asked_for_are_written_where_the
     assert!(world.exists("outside", "results.csv"), "{}", compared(&window));
 }
 
-/// A recent drawing a program pressed is opened after the save it waited on, in whatever frame the person names the file: the open is still the program's.
+/// A recent drawing a program pressed is read on a thread, in frames after the press: the open is still the program's, and the changed drawing on view stays.
 #[test]
-fn an_open_that_waited_on_a_save_is_kept_to_the_read_roots_of_the_program_that_asked_for_it() {
+fn an_open_that_a_program_pressed_is_kept_to_its_read_roots() {
     let world = World::new();
     let wanted = world.dir.file("outside").join("drawing.diacraft");
     let mut recent = RecentStore::in_memory();
     recent.add(&wanted).unwrap();
-    let saved = world.dir.file("outside").join("mine.diacraft");
-    let chosen = saved.clone();
-    let picker: SavePicker = Arc::new(move |_| Some(chosen.clone()));
     let roots = world.roots.clone();
-    let (mut window, tx) = controlled_with(move |app| app.with_automation_roots(Some(roots)).with_save_picker(picker).with_recent(recent));
+    let (mut window, tx) = controlled_with(move |app| app.with_automation_roots(Some(roots)).with_recent(recent));
     window.state_mut().execute("file.new", &json!({})).unwrap();
     window.state_mut().execute("page.add", &json!({"name": "Edited"})).unwrap();
     execute(&mut window, &tx, "window.openView", json!({})).unwrap();
     window.rest();
     call(&mut window, &tx, "ui.click", json!({"element": "open.recent.row.0"})).unwrap();
     pump(&mut window);
-    assert!(window.state().prompt_open(), "the window asks about the drawing on view first");
-    call(&mut window, &tx, "ui.click", json!({"element": "prompt.save"})).unwrap();
-    pump(&mut window);
     wait_for_the_open(&mut window);
-    assert!(saved.exists(), "the person named the file in the Save dialog, and it is written");
-    assert_ne!(window.state().session().path(), Some(wanted.as_path()), "the open that waited on the save read a drawing outside the read roots");
+    assert_ne!(window.state().session().path(), Some(wanted.as_path()), "the open read a drawing outside the read roots");
+    assert!(window.state().is_dirty() && window.state().session_numbered(2).is_none(), "and left no tab");
     let said = window.state().open_error().unwrap_or_default().to_owned();
     assert!(said.contains("automation"), "{said}");
+    // The person presses it: no roots keep it.
+    execute(&mut window, &tx, "window.openView", json!({})).unwrap();
+    window.rest();
+    press(&mut window, "open.recent.row.0");
+    window.rest();
+    assert_eq!(window.state().session().path(), Some(wanted.as_path()));
 }
 
 /// The recovery copies are files outside the roots: a program that presses Open reads none, and one that presses Discard deletes none. The person's press does.

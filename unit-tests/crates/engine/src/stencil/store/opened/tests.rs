@@ -1,5 +1,7 @@
 //! A master's icon when the master cannot be read from the stencil.
 
+use diacraft_doc::{Media, Shape, ShapeList};
+
 use super::*;
 
 /// An entry of a master that the stencil does not hold.
@@ -15,6 +17,7 @@ fn entry_of_a_master_that_is_not_there() -> MasterEntry {
         hidden: false,
         top_shapes: 0,
         icon: IconState::None,
+        pictured: false,
         part: false,
     }
 }
@@ -41,7 +44,7 @@ fn a_listing_made_a_master_at_a_time_reads_the_styles_of_the_document_part_once_
     let mut listing = Listing::default();
     diacraft_doc::work::reset();
     for id in 1..=MASTERS {
-        let shapes = diacraft_doc::ShapeList::from_vec(vec![Arc::new(diacraft_doc::Shape::new(5))]);
+        let shapes = ShapeList::from_vec(vec![Arc::new(Shape::new(5))]);
         let master = Master { id, name: Some(Arc::from(format!("Master {id}").as_str())), shapes, ..Master::default() };
         listing.take_alone(&skeleton, usize::try_from(id).unwrap(), &Arc::new(master));
     }
@@ -66,10 +69,10 @@ fn a_listing_of_masters_whose_size_is_a_formula_with_no_value_reads_the_styles_o
     let mut listing = Listing::default();
     diacraft_doc::work::reset();
     for id in 1..=MASTERS {
-        let mut shape = diacraft_doc::Shape::new(5);
+        let mut shape = Shape::new(5);
         let width = diacraft_doc::Cell::with_formula("1/0", None);
         Arc::make_mut(&mut shape.sheet).set_cell(&diacraft_doc::CellAddr::direct("Width"), width).unwrap();
-        let shapes = diacraft_doc::ShapeList::from_vec(vec![Arc::new(shape)]);
+        let shapes = ShapeList::from_vec(vec![Arc::new(shape)]);
         let master = Master { id, name: Some(Arc::from(format!("Master {id}").as_str())), shapes, ..Master::default() };
         listing.take_alone(&skeleton, usize::try_from(id).unwrap(), &Arc::new(master));
     }
@@ -86,17 +89,37 @@ fn a_listing_of_masters_whose_size_is_a_formula_with_no_value_reads_the_styles_o
 #[test]
 fn a_connector_master_past_the_sizing_share_is_still_listed_as_one_dimensional() {
     let mut doc = Document::new_blank();
-    let shapes_of = |n: u32| diacraft_doc::ShapeList::from_vec((1..=n).map(|id| Arc::new(diacraft_doc::Shape::new(id))).collect());
+    let shapes_of = |n: u32| ShapeList::from_vec((1..=n).map(|id| Arc::new(Shape::new(id))).collect());
     for id in 1..=1_250 {
         doc.add_master(Master { id, shapes: shapes_of(8), ..Master::default() }).unwrap();
     }
-    let mut line = diacraft_doc::Shape::new(1);
+    let mut line = Shape::new(1);
     for name in ["BeginX", "BeginY", "EndX", "EndY"] {
         let zero = diacraft_doc::Cell::constant(diacraft_doc::Value::from_number(0.0).unwrap());
         Arc::make_mut(&mut line.sheet).set_cell(&CellAddr::direct(name), zero).unwrap();
     }
-    doc.add_master(Master { id: 2_000, shapes: diacraft_doc::ShapeList::from_vec(vec![Arc::new(line)]), ..Master::default() }).unwrap();
+    doc.add_master(Master { id: 2_000, shapes: ShapeList::from_vec(vec![Arc::new(line)]), ..Master::default() }).unwrap();
     let stencil = OpenedStencil::new("file-1".to_owned(), "Lines".to_owned(), None, 0, ModelCost::default(), doc);
     let connector = stencil.entry_by_id(2_000).unwrap();
     assert!(connector.one_d, "a connector past the share of sized shapes is listed as {connector:?}");
+}
+
+/// A listing says that a master shows a picture for one of its own shapes or of a group's members, and looks at the first shapes only.
+#[test]
+fn a_master_is_pictured_by_a_shape_or_a_member_that_shows_a_picture() {
+    let media = Media { part: Arc::from("/m/image1.png"), content_type: Arc::from("image/png"), bytes: Arc::from(b"a picture".as_slice()) };
+    let picture = Arc::new(crate::stencil::picture_shape(9, (0.5, 0.5), (1.0, 1.0), "Bitmap", Arc::new(media)));
+    let plain = |id: u32| Arc::new(Shape::new(id));
+    let of = |shapes: Vec<Arc<Shape>>| Master { shapes: ShapeList::from_vec(shapes), ..Master::default() };
+    let mut group = Shape::new(1);
+    group.children = ShapeList::from_vec(vec![plain(2), Arc::clone(&picture)]);
+    assert!(is_pictured(&of(vec![plain(1), Arc::clone(&picture)])));
+    assert!(is_pictured(&of(vec![Arc::new(group)])));
+    assert!(!is_pictured(&of(vec![plain(1), plain(2)])));
+    let deleted = Shape { del: true, ..(*picture).clone() };
+    assert!(!is_pictured(&of(vec![Arc::new(deleted)])), "a shape a file marks as deleted is not there");
+    let last = u32::try_from(LOOKED_AT_FOR_A_PICTURE).unwrap();
+    let behind = |before: u32| of((1..=before).map(plain).chain([Arc::clone(&picture)]).collect());
+    assert!(is_pictured(&behind(last - 1)));
+    assert!(!is_pictured(&behind(last)), "no more than {last} shapes are looked at");
 }

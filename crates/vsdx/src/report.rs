@@ -95,7 +95,9 @@ pub struct Stats {
     /// The most bytes the pool was charged at any moment, the trees of the parts being read held in it: what a sample-file run sets beside the pool, which is
     /// `Limits::max_memory` less `file_bytes` and `uncompressed_bytes`.
     pub memory_peak: u64,
-    /// The most bytes the tree of one part held (every element, attribute and text of it, as it is allocated), at the parts read.
+    /// The most bytes the largest tree held that the read had in hand (every element, attribute and text of it, as it is allocated): the tree of a part, and **of a page or master part that is read
+    /// shape by shape the tree of one child** (a shape with all that is in it). So a drawing whose largest page is read so has a smaller figure here than the tree of that page would be, and a smaller
+    /// [`Stats::memory_peak`] with it.
     pub max_tree_bytes: u64,
     pub themes: usize,
     pub connects: usize,
@@ -114,8 +116,8 @@ pub struct Stats {
     /// The largest `.rels` part read, in bytes, and the most rows in one.
     pub max_rels_bytes: u64,
     pub max_rels_rows: usize,
-    /// Over the XML parts of the document the reader parsed: the most items in one tree (as `opc` counts them: each element, attribute, text,
-    /// comment and instruction), the deepest nesting, and the longest attribute name or value in bytes.
+    /// Over the XML parts of the document the reader parsed: the most items in one part (as `opc` counts them: each element, attribute, text,
+    /// comment and instruction), the deepest nesting, and the longest attribute name or value in bytes. They are the part's, whether it is read from its tree or shape by shape.
     pub max_xml_items: usize,
     pub max_xml_depth: usize,
     pub max_xml_attr_bytes: usize,

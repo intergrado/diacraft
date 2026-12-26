@@ -2,4 +2,6 @@
 
 pub(crate) mod find;
 pub(crate) mod find_cost;
+pub(crate) mod replace_locked_text;
 pub(crate) mod replace_names;
+pub(crate) mod width_kana;

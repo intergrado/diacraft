@@ -1,16 +1,16 @@
 ---
 id: layers
 title: Put shapes on layers
-summary: Use a page's layers to show, hide, lock, print or colour groups of shapes together, and put shapes on them with Assign to Layer.
+summary: Use a page's layers to show, hide, lock, print or color groups of shapes together, and put shapes on them with Assign to Layer.
 keywords: layers, layer, assign to layer, layer properties, new layer, rename layer, remove layer, unreferenced, hide, show, visible, lock, print, active, snap, glue, colour, color, transparency, group member layers, overlay
 aliases: layer-properties
-description: Put shapes on a page's layers in DiaCraft, then show or hide, lock, print or colour all the shapes of a layer at once from Home, Editing, Layers.
+description: Put shapes on a page's layers in DiaCraft, then show or hide, lock, print or color all the shapes of a layer at once from Home, Editing, Layers.
 ---
 A layer is a named set of shapes on a page, such as walls, furniture and wiring on a floor plan. The shapes of a layer can be hidden, locked or left off the printout together, while the rest of the page stays as it is.
 
 Each page has layers of its own, and a shape can be on several layers or on none.
 
-Some stencils put the shapes you drop on layers of their own: the page gets those layers the first time. Both dialogs below are on the Home tab, in the Editing group, under [Layers](ctl:LayersMenu).
+Some stencils put the shapes you drop on layers of their own: the page gets those layers the first time. A shape you paste, move or copy to another page brings its layers with it, with their settings. Both dialogs below are on the Home tab, in the Editing group, under [Layers](ctl:LayersMenu).
 
 ## Put shapes on a layer {#assign}
 
@@ -20,9 +20,9 @@ Some stencils put the shapes you drop on layers of their own: the page gets thos
 4. Choose **OK**.
 
 - A tick means every shape selected is on the layer, an empty box none, and a dash only some. A box with a dash that you leave alone changes nothing.
-- **All** and **None** tick or clear every box. They are greyed while the list is empty.
+- **All** and **None** tick or clear every box. They are grayed while the list is empty.
 - **New...** opens [New Layer](#new), and the layer it names is ticked. On a page with no layer, New Layer opens at once.
-- A locked layer's box is greyed, since a locked layer takes no new shapes.
+- A locked layer's box is grayed, since a locked layer takes no new shapes.
 - **Preserve group member layers**, ticked, changes only a group's own layers. Clear it to put the shapes inside the group on its layers too.
 
 **OK** makes all the changes in one step of Undo, and **Cancel** or [Esc](key:Escape) makes none.
@@ -36,21 +36,21 @@ Some stencils put the shapes you drop on layers of their own: the page gets thos
 | **Name** and **#** | The layer's name, and how many shapes are on it. |
 | **Visible** | The layer's shapes are drawn. A shape is hidden only when every layer it is on is hidden. |
 | **Print** | The layer's shapes print. |
-| **Active** | New shapes you draw, drop or connect go on this layer. |
+| **Active** | New shapes you make go on this layer. A connector made with the Connector tool or an AutoConnect arrow goes on the layer **Connector** instead. |
 | **Lock** | The layer's shapes cannot be selected, moved or changed, and no new shape joins the layer. |
 | **Snap**, **Glue** | Other shapes snap to the layer's shapes, and connectors glue to them. |
-| **Color** | The layer's shapes are drawn in the layer's colour, at its transparency. |
+| **Color** | The layer's shapes are drawn in the layer's color, at its transparency. |
 
-A locked layer cannot be active: ticking **Lock** clears **Active**, and the Active box of a locked row is greyed.
+A locked layer cannot be active: ticking **Lock** clears **Active**, and the Active box of a locked row is grayed.
 
 Under the list:
 
 - **New...** opens [New Layer](#new). **Rename...** lets you type over the selected row's name, until you press [Enter](key:Enter).
 - **Remove** takes the selected layer away. When shapes are on it, DiaCraft asks first: **Delete the layer and its shapes**, **Delete the layer, keep the shapes** or **Cancel**.
-- **Layer color** is a row of sixteen swatches and **None**, for the selected layer. Ticking **Color** gives the layer the swatch last chosen. **Transparency** sets how much of the colour shows, from 0 to 100 percent.
+- **Layer color** is a row of sixteen swatches and **None**, for the selected layer. Ticking **Color** gives the layer the swatch last chosen. **Transparency** sets how much of the color shows, from 0 to 100 percent.
 - **Remove unreferenced layers** takes away, on **OK**, every layer of the page that no shape is on.
 
-Nothing changes until **Apply** or **OK**, which make all your changes as one step that [Undo](cmd:edit.undo) takes back. **Apply** is greyed until you change something, and keeps the dialog open. **Cancel** or [Esc](key:Escape) changes nothing.
+Nothing changes until **Apply** or **OK**, which make all your changes as one step that [Undo](cmd:edit.undo) takes back. **Apply** is grayed until you change something, and keeps the dialog open. **Cancel** or [Esc](key:Escape) changes nothing.
 
 ## New Layer {#new}
 
@@ -69,4 +69,4 @@ A name that is empty, the name of another layer of the page, or a name DiaCraft 
 
 A drawing keeps its layers when you save it as a .diacraft, .vsdx or .odg file.
 
-A shape's right-click menu has no Assign to Layer, and a layer's colour has no other colour box than the swatches.
+A shape's right-click menu has no Assign to Layer, and a layer's color has no other color box than the swatches.

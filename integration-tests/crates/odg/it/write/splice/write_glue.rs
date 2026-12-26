@@ -956,7 +956,7 @@ fn the_model_writer_gives_a_shape_of_the_file_an_element_for_each_row_the_model_
         let cm = |name: &str| attr(&tag, name).unwrap().trim_end_matches("cm").parse::<f64>().unwrap();
         let (x, y) = (0.5 + (k % 7) as f64 / 20.0, 0.25 + (k % 5) as f64 / 10.0);
         assert!((cm("svg:x") - 10.0 * (x / w - 0.5)).abs() < 1e-4 && (cm("svg:y") - 10.0 * (0.5 - y / h)).abs() < 1e-4, "{tag}");
-        assert_eq!(attr(&tag, "draw:escape-direction").as_deref(), Some("up"), "{tag}");
+        assert_eq!(attr(&tag, "draw:escape-direction").as_deref(), Some("down"), "the row faces up from the lower half: {tag}");
     }
     assert_eq!(rows_of(&open_bytes(from_the_model(&o.doc)).doc, 1), 9, "the file reads back with the rows the model has");
     // The rows taken away take their elements: the four standard rows and the file's two again.
@@ -1001,7 +1001,7 @@ fn the_model_writer_writes_the_element_of_a_turned_shape_in_the_pages_axes() {
     let mut o = open(&Drawing::a4().page(&rect_with_points(0)));
     set_rows(&mut o.doc, 1, 5);
     {
-        // Row 4 at (0.75, 0.25) of the frame, and the way out up.
+        // Row 4 at (0.75, 0.25) of the frame, facing up: the bottom is nearer than the top, so its way out is down.
         set_angle(&mut o.doc, 1, std::f64::consts::FRAC_PI_2);
         let shape = shape_mut(&mut o.doc, 0, 1);
         let sheet = Arc::make_mut(&mut shape.sheet);
@@ -1019,8 +1019,8 @@ fn the_model_writer_writes_the_element_of_a_turned_shape_in_the_pages_axes() {
     assert!((cm("svg:x") - 2.5).abs() < 1e-4 && (cm("svg:y") + 2.5).abs() < 1e-4, "{tag}");
     assert_eq!(
         attr(&tag, "draw:escape-direction").as_deref(),
-        Some("left"),
-        "the way out up, turned a quarter turn counterclockwise, is left: {tag}"
+        Some("right"),
+        "the way out down, turned a quarter turn counterclockwise, is right: {tag}"
     );
 }
 

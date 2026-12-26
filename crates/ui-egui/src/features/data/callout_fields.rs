@@ -9,6 +9,7 @@
 use std::collections::HashSet;
 
 use diacraft_engine::Result;
+use diacraft_i18n::tl;
 use egui::{Context, Id, Key, Modifiers, RichText, Ui, vec2};
 use serde_json::{Map, Value, json};
 
@@ -72,7 +73,7 @@ impl DiacraftApp {
     /// Opens the dialog for the data callout `id` of page `page`, as its menu item does. A callout with nothing to ask of (tied to no shape) opens none and the notice says why.
     pub(crate) fn open_callout_fields(&mut self, page: u32, id: u32) {
         if let Err(e) = self.try_open_callout_fields(page, id) {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 
@@ -105,13 +106,13 @@ impl DiacraftApp {
         let Some(params) = self.ui.callout_fields.as_ref().map(CalloutFieldsDialog::params) else { return };
         self.close_callout_fields();
         if let Err(e) = self.execute("callout.fields", &params) {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 
     pub(crate) fn callout_fields_dialog(&mut self, ctx: &Context, t: Tokens) {
         let Some(mut dialog) = self.ui.callout_fields.take() else { return };
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(260.0, 420.0);
         let content_h = (screen.height() - 240.0).clamp(80.0, 320.0);
         let (mut ok, mut cancel) = (false, false);
@@ -120,20 +121,20 @@ impl DiacraftApp {
             ok = true;
         }
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("callout_fields_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("callout_fields_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Configure Callout").font(theme::font(size::TAB + 1.0)).color(t.text));
+            ui.label(RichText::new(tl!("Configure Callout")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
-            ui.label(RichText::new("Shape data the callout shows").font(theme::font(size::LABEL)).color(t.text_dim));
+            ui.label(RichText::new(tl!("Shape data the callout shows")).font(theme::font(size::LABEL)).color(t.text_dim));
             ui.style_mut().spacing.scroll = egui::style::ScrollStyle::solid();
-            egui::ScrollArea::vertical().id_salt("callout_fields_rows").max_height(content_h).auto_shrink([false, true]).show(ui, |ui| {
+            crate::card_scroll(content_h).id_salt("callout_fields_rows").auto_shrink([false, true]).show(ui, |ui| {
                 rows(ui, &t, &mut dialog, &mut seen);
             });
             ui.add_space(6.0);
-            let labels = ui.checkbox(&mut dialog.labels, RichText::new("Show labels").font(theme::font(size::LABEL)));
+            let labels = ui.checkbox(&mut dialog.labels, RichText::new(tl!("Show labels")).font(theme::font(size::LABEL)));
             seen.push(("callout_fields.labels".to_owned(), labels.rect, true));
             ui.horizontal(|ui| {
-                let caption = ui.label(RichText::new("Between label and value").font(theme::font(size::LABEL)).color(t.text));
+                let caption = ui.label(RichText::new(tl!("Between label and value")).font(theme::font(size::LABEL)).color(t.text));
                 let field = ui
                     .add_enabled(
                         dialog.labels,
@@ -145,7 +146,7 @@ impl DiacraftApp {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "callout_fields", None);
-                for (label, key, is_ok) in [("OK", "callout_fields.ok", true), ("Cancel", "callout_fields.cancel", false)] {
+                for (label, key, is_ok) in [(tl!("OK"), "callout_fields.ok", true), (tl!("Cancel"), "callout_fields.cancel", false)] {
                     let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                     seen.push((key.to_owned(), b.rect, true));
                     if b.clicked() {
@@ -158,7 +159,7 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        if crate::window::widgets::take_escape(ctx, self.ui.menu_was_open) {
             cancel = true;
         }
         self.ui.callout_fields = Some(dialog);
@@ -204,7 +205,7 @@ fn read(page: u32, id: u32, answer: &Value) -> CalloutFieldsDialog {
 /// A box for each row, with the row's label and what it shows now.
 fn rows(ui: &mut Ui, t: &Tokens, dialog: &mut CalloutFieldsDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
     if dialog.rows.is_empty() {
-        ui.label(RichText::new("The shape it points at has no shape data.").font(theme::font(size::LABEL)).color(t.text));
+        ui.label(RichText::new(tl!("The shape it points at has no shape data.")).font(theme::font(size::LABEL)).color(t.text));
     }
     for (n, row) in dialog.rows.iter_mut().enumerate() {
         let box_ = ui.checkbox(&mut row.on, RichText::new(row.words.as_str()).font(theme::font(size::LABEL)).color(t.text));

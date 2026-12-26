@@ -771,7 +771,8 @@ fn drawings_with_no_file_and_no_odg_picture(dir: &Dir) -> Vec<(&'static str, Sta
         .page(PageSpec::new(1, "Page-1").sheet(r#"<Cell N="PageWidth" V="8.5"/><Cell N="PageHeight" V="11"/>"#).shapes(&shape(1, &rect_cells(2.0))))
         .build();
     let rects = format!("{}{}", rect("R", (2.0, 8.0, 4.0, 2.0), ""), rect("S", (8.0, 8.0, 4.0, 2.0), ""));
-    let otg = Drawing::new().page(&rects).bytes_of_type(crate::support::odg_build::TEMPLATE);
+    // It names the colour of its letters: where a file names none they are automatic, which no VSDX file holds.
+    let otg = Drawing::new().common(crate::support::odg_build::BLACK_LETTERS).page(&rects).bytes_of_type(crate::support::odg_build::TEMPLATE);
     vec![
         ("a new drawing", Box::new(new_drawing)),
         ("a drawing made from an .otg of two rectangles", Box::new(move || opened(dir, "rects.otg", &otg))),

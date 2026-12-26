@@ -10,11 +10,14 @@
 mod base;
 mod check_steps;
 mod default_run;
+mod empty_look;
 mod first_text;
+mod followed_links;
 mod in_place_edit;
 mod insert_steps;
 mod landing;
 mod links;
+mod lists;
 mod para_at;
 mod retext_steps;
 mod space;
@@ -32,33 +35,35 @@ use diacraft_container::xml_scan::{AttrSpan, tag_attributes};
 use diacraft_doc::Shape;
 use diacraft_sort::SharedSort as _;
 
-use super::runs::{self, Props, Rows, Step, View};
+use super::runs::{self, Props, Step, View};
 use super::zero::{self, Target, Zero};
-use crate::limits::Limits;
 use crate::read::kept::readback::MOST_SPACES;
 use crate::read::values::names::Ns;
 use crate::write::elements::frame::Editor;
 use crate::write::markup::lengths::length_text;
-use crate::write::markup::scan::{Ask, Fam, Kid, PartKind, StyleDef, scan_part_asking};
-use crate::write::splice::attrs::TagEdit;
+use crate::write::markup::scan::{Fam, Kid, Scan, StyleDef};
+use crate::write::splice::attrs::{OPACITY, TagEdit};
 use crate::write::styling::stylemap::{Op, Val};
 use crate::write::styling::styles::Written;
 use crate::write::{WriteError, WriteWork};
-use crate::write::{elements, markup, markup::emit::Pfx, splice, styling};
+use crate::write::{markup, markup::emit::Pfx, splice, styling};
 use base::Base;
+pub(crate) use empty_look::has_a_look;
+pub(crate) use followed_links::FollowedLinks;
+use lists::levels::ListStyles;
+use lists::new_list::NewList;
+use lists::rows::LineRows;
+use lists::shape_lists::{ShapeLists, TextOf};
 use para_at::ParaAt;
 use space::Space;
 pub(crate) use style_keys::StyleKeys;
-pub(crate) use text_edit::{TextEdit, text_edit_in_markup};
+pub(crate) use text_edit::{TextChange, TextEdit, text_edit_in_markup};
 
 /// The most bytes of text a retext holds beside the model's own (the paragraphs of the old text and of the new).
 pub(crate) const MOST_EDITED_TEXT: usize = 16 << 20;
 
 /// The words of a refusal of a list whose bullet is not one character.
 const WORDS_BULLET_STR: &str = "a bullet that is more than one character (a list level holds one character, `text:bullet-char`; R25)";
-
-/// The words of a refusal of a text format that no character carries.
-pub(crate) const WORDS_UNUSED_ROW: &str = "a text format set on a shape that has no character to carry it (the cells of a run's or a paragraph's row that no paragraph of the text uses are not written, and the file would read as having none)";
 
 /// The bytes of memory a retext holds for each paragraph of a text (its view: the characters' place, the row, the runs; and the place of its element), and for
 /// each paragraph of the plan (a step, the place the next paragraph is looked for from, and the list of the paragraphs of the file): about 240 in
@@ -91,9 +96,6 @@ pub(crate) const MEMORY_WORDS: &str = "memory for the paragraphs of a retext";
 /// The state at the start of a paragraph.
 const START: State = (true, false);
 
-/// The words of a refusal of a paragraph added or taken out next to a list item that holds more than the paragraph.
-const WORDS_ITEM: &str = "a paragraph added beside or taken out of a list item that holds more than one paragraph, a list header or another list";
-
 /// The words of a refusal of a paragraph that holds what the writer does not map.
 const WORDS_UNMAPPED: &str = "a paragraph that holds an element or a reference the writer does not map";
 
@@ -103,13 +105,6 @@ const WORDS_FIELD_CUT: &str = "a text format that cuts through the characters of
 /// The words of a refusal of a zero-width element put where the prefixes its bytes use are not those in force.
 const WORDS_ZERO_SCOPE: &str =
     "a zero-width element put in a paragraph where the namespace prefixes its bytes use are not the ones in force (it is not copied there)";
-
-/// The words of a refusal of a paragraph put between two items of one list when neither has its row.
-const WORDS_BETWEEN: &str =
-    "a paragraph put between two items of a list, where neither has its row (the specification does not say how a list is split in two)";
-
-/// The words of a refusal of a list item whose paragraph row changed.
-const WORDS_LIST_CHANGED: &str = "a paragraph of a list whose paragraph settings changed (its settings are the list's)";
 
 /// The words of a refusal of a font family that cannot be written as the name of a declaration.
 const WORDS_FACE: &str =
@@ -157,7 +152,9 @@ struct ItemAt {
 /// A list the save makes, held until the paragraphs that go in it are all given: the paragraphs with one list's row that come in a row at one place are the items of one `text:list`.
 struct PendingList {
     place: usize,
-    props: Arc<Props>,
+    /// The key of the row of its items.
+    key: String,
+    list: Rc<NewList>,
     /// The prefix of the text namespace at the place, and the declarations the list's start tag carries for the prefixes the place does not bind.
     text: String,
     declare: String,
@@ -187,6 +184,8 @@ struct NearCache {
     checking: bool,
     /// Every soft page break between paragraphs of the shape, as where it begins (with the white space before it) and ends, in order: [`ParaAt::brks`] ranges over it.
     breaks: Vec<(usize, usize)>,
+    /// What was read of the lists of the text.
+    lists: ShapeLists,
 }
 
 /// How the paragraph a text edit changes is written (the first pass of [`Editor::retext`]).
@@ -225,6 +224,8 @@ pub(crate) struct TextStyles {
     index: HashMap<Fam, StyleKeys>,
     /// The list style the save made for each row of a list, by the row's cells.
     pub(in crate::write) lists: HashMap<String, String>,
+    /// The list styles of the file that lines whose rows changed stand under, and the copies made of them.
+    list_styles: ListStyles,
     /// The style made from a style of the file for a row that changed in some of its cells, by the family, the style, the row it was made for and the row it is for:
     /// asked for each paragraph and run of the row, made once.
     derived: HashMap<(Fam, String, String, String), String>,
@@ -277,8 +278,8 @@ struct KeptSpan {
 /// whether the last character written is a collapsed space (which the paragraph's end takes off when its run lays the file out).
 type State = (bool, bool);
 
-/// The views of the two texts and their plan.
-type ViewsAndPlan = (Vec<View>, Vec<View>, Vec<Step>);
+/// The views of the two texts, their plan and the sheets they were made from.
+type ViewsAndPlan<'s> = (Vec<View>, Vec<View>, Vec<Step>, runs::SaidSheets<'s>);
 
 impl TextStyles {
     pub(crate) fn new(faces: Vec<markup::scan::FaceDef>) -> TextStyles {
@@ -309,7 +310,7 @@ impl Editor<'_, '_> {
         self.work.order_steps = self.work.order_steps.saturating_add(edit.steps.len() as u64);
         let following = retext_steps::following_paragraphs(edit);
         let landing = retext_steps::plan_and_land(self, &paras, edit, breaks, &following, who)?;
-        retext_steps::write_steps(self, &paras, edit, &following, landing)
+        retext_steps::write_steps(self, TextOf { paras: &paras, edit }, shape.scope, &following, landing)
     }
 
     /// The prefixes and the qualified name of the paragraph element at `at`.
@@ -339,7 +340,8 @@ impl Editor<'_, '_> {
                     };
                     // The breaks before the paragraph are given their places in the order first, so that they come before what the paragraph holds at one offset.
                     let breaks = break_zeros(&at, cache, &mut seq)?;
-                    let plan = self.plan_edit(&at, old, (o, n), cache, (&mut anchors, &mut seq))?;
+                    let links = edit.links.as_ref().map(|links| (links, new));
+                    let plan = self.plan_edit(&at, (old, links), (o, n), cache, (&mut anchors, &mut seq))?;
                     // A paragraph kept or edited in place keeps its breaks where they stand; one written whole carries them over with its block (R10 item 3).
                     if matches!(plan, EditPlan::Whole { .. }) {
                         self.anchor_breaks(old, breaks, &mut anchors)?;
@@ -362,11 +364,12 @@ impl Editor<'_, '_> {
     }
 
     /// Reads the paragraph at `at`, which the baseline has as `old` and the model as `new`: how it is written ([`EditPlan`]) and, for a paragraph written whole,
-    /// the zero-width elements and fields it holds (added to `found` under `ix`). A paragraph that holds what the writer does not map is refused in words.
+    /// the zero-width elements and fields it holds (added to `found` under `ix`). A paragraph that holds what the writer does not map is refused in words. `links` is where the drawing has the links
+    /// of the text, when it says so, with the paragraph's number in the model.
     fn plan_edit(
         &mut self,
         at: &ParaAt,
-        ix: usize,
+        (ix, links): (usize, Option<(&FollowedLinks, usize)>),
         (old, new): (&View, &View),
         cache: &mut NearCache,
         (found, seq): (&mut HashMap<usize, Vec<Zero>>, &mut usize),
@@ -385,7 +388,7 @@ impl Editor<'_, '_> {
         // save may hold, and given back when it is.
         let held = tokens_bytes(&tokens);
         self.work.hold(held, MEMORY_WORDS)?;
-        let planned = self.plan_tokens((at, ix), (old, new), cache, (found, seq), (&tokens, structure), &pfx);
+        let planned = self.plan_tokens((at, ix, links), (old, new), cache, (found, seq), (&tokens, structure), &pfx);
         self.work.release(held);
         planned
     }
@@ -393,7 +396,7 @@ impl Editor<'_, '_> {
     /// The rest of [`Editor::plan_edit`], with the paragraph's `tokens` read: how the paragraph is written, and the elements and fields it holds.
     fn plan_tokens(
         &mut self,
-        (at, ix): (&ParaAt, usize),
+        (at, ix, links): (&ParaAt, usize, Option<(&FollowedLinks, usize)>),
         (old, new): (&View, &View),
         cache: &mut NearCache,
         (found, seq): (&mut HashMap<usize, Vec<Zero>>, &mut usize),
@@ -416,12 +419,9 @@ impl Editor<'_, '_> {
         // The runs and the row are the same: where the edit lies inside one run of raw text, only that text is replaced, and every element stays (R10 item 2).
         if structure
             && same_runs
-            && let Some((from, to, text)) = Self::in_place(self.bytes, tokens, old, new, pfx)
+            && let Some((from, to, text)) = Self::in_place(self.bytes, tokens, (old, new), links.map(|(links, new)| (links, (ix, new))), pfx)
         {
             return Ok(EditPlan::InPlace { from, to, text });
-        }
-        if !old.pp_same(new) && at.item.is_some() {
-            return Err(WriteError::Unsupported(WORDS_LIST_CHANGED));
         }
         // The styles the paragraph's own spans name for its runs are used again for the runs of the same row (and kept for the paragraphs put beside it).
         // The style of each run's span, found once (a step for each run, each token and each segment looked at): it is what the runs of the same row use again, and
@@ -630,13 +630,13 @@ impl Editor<'_, '_> {
         Ok(incoming)
     }
 
-    /// Writes the paragraph at `at` of the shape `shape`, whose number in the file is `ix.0` and in the model `ix.1`, as the plan of the first pass says: `true` when it was an edit in
-    /// place (the paragraph keeps its bytes but for it, and takes the elements that land at its start and end).
+    /// Writes the paragraph at `at` of the shape `shape`, whose number in the file is `ix.0` and in the model `ix.1`, as the plan of the first pass says: an edit in place leaves the paragraph its
+    /// bytes but for it, and puts the elements in that land at its start and end. `rows` is what the paragraph's style says of its row, and the list that is made round it.
     fn write_edit(
         &mut self,
         at: &ParaAt,
         (ix, new_ix): (usize, usize),
-        (old, new, shape): (&View, &View, Option<&diacraft_doc::ShapeRef>),
+        (old, new, shape, rows): (&View, &View, Option<&diacraft_doc::ShapeRef>, &LineRows),
         plan: EditPlan,
         incoming: &mut HashMap<Target, Vec<Zero>>,
         cache: &mut NearCache,
@@ -662,7 +662,7 @@ impl Editor<'_, '_> {
         // its own cells are unchanged).
         let styles = cache.run_styles.get(&ix).map(Rc::clone).unwrap_or_default();
         let mut base = (!ground.leaves).then(|| Base::new(old, new, &styles));
-        let whole = self.whole_runs(new, (shape, ground.under), &[&own], base.as_ref())?;
+        let whole = self.whole_runs(new, (shape, ground.under, (!ground.leaves).then_some(old), &zeros), &[&own], base.as_ref())?;
         let runs = whole.as_deref().unwrap_or(&new.runs);
         // A paragraph a paragraph put in is beside takes its styles as the file has them, so its own are copied and not edited where they stand.
         let beside_new = cache.near_inserted.get(ix).copied().unwrap_or(false);
@@ -688,19 +688,16 @@ impl Editor<'_, '_> {
         }
         self.put_content(at.empty, at.open, content, &name, body);
         if !old.pp_same(new) {
-            let style = match self.derived_paragraph_style(at, old, new, !beside_new)? {
-                Some(style) => Some(style),
-                None => self.paragraph_style(&new.pp)?,
+            let style = match (self.derived_paragraph_style(at, rows, !beside_new)?, &rows.now) {
+                (None, Some(row)) => self.style_for(Fam::Paragraph, row)?,
+                (style, _) => style,
             };
             self.set_style_name(at.open, at.scope, style.as_deref(), Fam::Paragraph)?;
             // A paragraph that was no list's and is given a list's row is the item of a list this save makes around it.
-            if let Some(props) = new.pp.as_ref().filter(|p| p.bullet) {
-                let name = self.list_style(props)?;
-                self.work.charge_attribute(self.limits)?;
-                let t = &pfx.text;
-                self.splicer
-                    .insert(at.lead, format!("<{t}:list{} {t}:style-name=\"{}\"><{t}:list-item>", pfx.declare, splice::escape_value(&name, b'"')));
-                self.splicer.insert(at.end, format!("</{t}:list-item></{t}:list>"));
+            if let Some(list) = &rows.wrap {
+                let (open, close) = self.list_tags(list, &pfx.text, &pfx.declare)?;
+                self.splicer.insert(at.lead, format!("{open}<{}:list-item>", pfx.text));
+                self.splicer.insert(at.end, format!("</{}:list-item>{close}", pfx.text));
                 self.texts.restructured = true;
             }
         }
@@ -792,14 +789,24 @@ impl Editor<'_, '_> {
 
     /// The edit of one run of raw text of the paragraph, in the paragraph's own bytes: the bytes it replaces (from, to) and what it puts there, when the edit is
     /// one the paragraph's bytes map one to one; `None` when it is not (the paragraph is then written again whole). The elements of the paragraph stay where
-    /// they are (R10 item 2).
-    fn in_place(bytes: &[u8], tokens: &[Token], old: &View, new: &View, pfx: &Pfx) -> Option<(usize, usize, String)> {
+    /// they are (R10 item 2). `links` is where the drawing has the links of the text, when it says so, with the numbers of the paragraph in the file and in the model.
+    fn in_place(
+        bytes: &[u8],
+        tokens: &[Token],
+        (old, new): (&View, &View),
+        links: Option<(&FollowedLinks, (usize, usize))>,
+        pfx: &Pfx,
+    ) -> Option<(usize, usize, String)> {
         let span = in_place_edit::shared_span(old, new);
         if !in_place_edit::runs_hold(old, new, &span) {
             return None;
         }
         let at = in_place_edit::span_target(tokens, &span)?;
-        if !links::stays_in_place(tokens, at.token, &span, (&old.chars, &new.chars)) {
+        let links_stay = match links {
+            Some((links, paragraph)) => links.stay_in_place(paragraph, links::link_round(tokens, at.token), &span),
+            None => links::stays_in_place(tokens, at.token, &span, (&old.chars, &new.chars)),
+        };
+        if !links_stay {
             return None;
         }
         let (node, held) = in_place_edit::text_node(bytes, tokens, &at)?;
@@ -923,57 +930,26 @@ impl Editor<'_, '_> {
     }
 
     /// Puts the model's paragraph `new` into the text (see [`insert_steps`]), after the paragraph of the file `prev` (before the one `next` when there
-    /// is none before it).
+    /// is none before it), where the lists of the file stay as they are.
     ///
     /// **Beside a paragraph that has its row** it is put next to that paragraph's unit (a new item of the list when the neighbour is an item). **Where no
-    /// neighbour has its row** it is put outside any list: after the list the paragraph before it is in, or before the list the one after it is in, and
-    /// refused when it would fall between two items of one list (the specification does not say how a list is split). A paragraph with a list's row there is the
-    /// item of a new list, and the paragraphs that come so in a row at one place are the items of one list (`pending`).
+    /// neighbour has its row** it is put outside any list: after the list the paragraph before it is in, or before the list the one after it is in.
+    /// A paragraph with a list's row there is the item of a new list, and the paragraphs that come so in a row at one place are the items of one list (`pending`).
     ///
     /// **The paragraphs put in at one place are written in the model's order** (`cache.last`): one that has the row of a list item beside it would go inside the
-    /// list, which can be before a paragraph already put in after the list, and is put after that paragraph and outside the list instead; where there is no
-    /// such place (the paragraph already put in is a new item of a list, and this one would fall before it, between it and the next item) it is refused.
+    /// list, which can be before a paragraph already put in after the list, and is put after that paragraph and outside the list instead. Where there is no such
+    /// place, the list is cut and the paragraph is written with the others of the list ([`Editor::write_region`]).
     fn insert_para(
         &mut self,
-        paras: &[ParaAt],
-        edit: &TextEdit,
-        (new_ix, new, zeros): (usize, &View, &mut Vec<Zero>),
-        (prev, next): (Option<usize>, Option<usize>),
+        text: TextOf<'_>,
+        (new_ix, new, zeros): (usize, &View, Vec<Zero>),
+        near: insert_steps::Near,
         cache: &mut NearCache,
         pending: &mut Option<PendingList>,
     ) -> Result<(), WriteError> {
-        let neighbour = insert_steps::neighbour_for(paras, edit, new, (prev, next), cache.last)?;
-        let insert_steps::Placed { style, wrapped, near, as_list } =
-            insert_steps::placed_paragraph(self, paras, new, neighbour, (prev, next), cache)?;
-        let (at, place) = near;
-        insert_steps::place_inserted(cache, new_ix, &style, place, neighbour.is_none() || at.item.is_none())?;
-        let pfx = Pfx::of(&mut self.scopes, at.scope, self.work);
-        // A style the save made for the paragraph states nothing of its runs; the neighbour's may.
-        let under = if neighbour.is_some() { self.under_paragraph(style.as_deref())? } else { unstated::Groups::NONE };
-        let maps = insert_steps::neighbour_styles(self, paras, edit, (prev, next), (&style, under), cache)?;
-        let refs: Vec<&HashMap<String, String>> = maps.iter().map(|m| &**m).collect();
-        let whole = self.whole_runs(new, (edit.at.as_ref(), under), &refs, None)?;
-        let runs = whole.as_deref().unwrap_or(&new.runs);
-        insert_steps::write_inserted(
-            self,
-            insert_steps::Inserted {
-                new,
-                runs,
-                zeros,
-                cache,
-                pending,
-                new_ix,
-                pfx: &pfx,
-                refs: &refs,
-                style: &style,
-                wrapped,
-                as_list,
-                place,
-                at: &at,
-            },
-        )?;
-        self.release_runs(whole);
-        Ok(())
+        let placed = insert_steps::placed_paragraph(self, text, new, near, cache)?;
+        insert_steps::place_inserted(cache, new_ix, &placed)?;
+        insert_steps::write_inserted(self, text, (placed, (new_ix, new, zeros), near), cache, pending)
     }
 
     /// The styles the spans of the file's paragraph at `at` (which the baseline has as `old`) name for its runs, by the row of each run.
@@ -1072,19 +1048,14 @@ impl Editor<'_, '_> {
 
     /// The style of a paragraph written whole whose row changed, made from the style the file's paragraph names: the attributes of the cells that changed written
     /// again, every other attribute and element as the file has it (the tab stops' leaders and the spelling of `start` and `end`, which the cells
-    /// do not say, stay while their cells are unchanged). `None` when it cannot be made so (the paragraph names no automatic style of the part, or one of the rows
-    /// is a list's, whose cells are the list's), and the style is then the row's attributes.
-    fn derived_paragraph_style(&mut self, at: &ParaAt, old: &View, new: &View, may_stand: bool) -> Result<Option<String>, WriteError> {
-        let Some(new_pp) = new.pp.as_deref().filter(|p| !p.bullet) else { return Ok(None) };
-        if old.pp.as_deref().is_some_and(|p| p.bullet) {
-            return Ok(None);
-        }
+    /// do not say, stay while their cells are unchanged). The cells of a list's row that are the list's are none of its (`rows`). `None` when it cannot be made so (the paragraph
+    /// names no automatic style of the part, or has no row), and the style is then the row's attributes.
+    fn derived_paragraph_style(&mut self, at: &ParaAt, rows: &LineRows, may_stand: bool) -> Result<Option<String>, WriteError> {
+        let Some(now) = &rows.now else { return Ok(None) };
         let Some(base) = self.style_name_of(at)? else { return Ok(None) };
-        let nothing = Props::nothing();
-        let old_pp = old.pp.as_deref().unwrap_or(&nothing);
         // A paragraph style is edited where it stands when `may_stand` and nothing else names it (the paragraph's own `text:style-name` is its one reference): the
         // count of references is looked at once, where the style is made ([`Editor::derived_style`]).
-        self.derived_style(Fam::Paragraph, &base, old_pp, new_pp, may_stand)
+        self.derived_style(Fam::Paragraph, &base, &rows.was, now, may_stand)
     }
 
     /// The styles of the file that the paragraph written whole may edit where they stand (a style is cloned only when another paragraph or run names it, and
@@ -1220,14 +1191,11 @@ impl Editor<'_, '_> {
         Ok(Some(named))
     }
 
-    /// Writes the list the save has been collecting items for, if there is one: a `text:list` of the automatic list style the row of its items asks for.
+    /// Writes the list the save has been collecting items for, if there is one: a `text:list` of the list style that the row of its items asks for.
     fn flush_list(&mut self, pending: &mut Option<PendingList>) -> Result<(), WriteError> {
-        let Some(list) = pending.take() else { return Ok(()) };
-        let name = self.list_style(&list.props)?;
-        self.work.charge_attribute(self.limits)?;
-        let t = &list.text;
-        let text = format!("<{t}:list{} {t}:style-name=\"{}\">{}</{t}:list>", list.declare, splice::escape_value(&name, b'"'), list.items.concat());
-        self.splicer.insert(list.place, text);
+        let Some(PendingList { place, list, text, declare, items, .. }) = pending.take() else { return Ok(()) };
+        let (open, close) = self.list_tags(&list, &text, &declare)?;
+        self.splicer.insert(place, format!("{open}{}{close}", items.concat()));
         Ok(())
     }
 
@@ -1562,7 +1530,11 @@ impl Editor<'_, '_> {
                 continue;
             }
             let Some((prefix, local)) = name.split_once(':') else { return Ok(None) };
-            let ns = self.scopes.ns_of_prefix(props.scope, prefix, self.work);
+            let (ns, apart) = self.scopes.ns_of_prefix_exact(props.scope, prefix, self.work);
+            // Another program's `opacity` is not LibreOffice's, which a row's is: the style stands for no row.
+            if ns == Ns::Other && local == OPACITY && !apart {
+                return Ok(None);
+            }
             let value = crate::package::unescape(bytes.get(a.value.0..a.value.1).unwrap_or_default());
             parts.try_reserve(1).map_err(|_| WriteError::Limit { what: "memory for the styles of a part", max: parts.len() as u64 })?;
             parts.push(format!("{ns:?}:{local}={value}"));
@@ -1636,8 +1608,8 @@ pub(in crate::write) fn take<'t>(text: &'t str, chars: &mut std::iter::Peekable<
     text.get(start..end).ok_or(WriteError::Mismatch("characters of a paragraph that are not in its text"))
 }
 
-/// The change from the text of `old` to the text of `new`: `None` when the paragraphs are the same (the rows of a text that nothing in it uses are no
-/// change a file shows), an edit, or the words of why not. Two paragraphs are the same when their characters, the cells of their `Paragraph` row and
+/// The change from the text of `old` to the text of `new`: no edit when the paragraphs are the same (the rows of a text that nothing in it uses are no
+/// change a paragraph shows, and are said apart: [`TextChange::rows_alone`]), an edit, or the words of why not. Two paragraphs are the same when their characters, the cells of their `Paragraph` row and
 /// the cells of the `Character` row of each run are; the `IX` of a row is no part of it, because the engine numbers the rows of a text anew when it
 /// formats part of one. The plan keeps those that are the same, edits those that differ, and puts in or takes out the paragraphs the model has more
 /// or fewer of.
@@ -1647,37 +1619,24 @@ pub(crate) fn text_edit(
     palette: &dyn Fn(i64) -> Option<String>,
     steps: &mut u64,
     room: &mut u64,
-) -> Result<Option<TextEdit>, &'static str> {
-    let ride = elements::own::rows_ride_over(old, new, palette, steps);
-    text_edit_with(old, new, palette, (steps, room), ride)
-}
-
-/// [`text_edit()`], **the text's rows riding whole in DiaCraft's data when `rows_ride`** (`own::shape_change` carries them): a row that no character uses is kept there, and is
-/// no loss, so it is not refused.
-pub(crate) fn text_edit_with(
-    old: &Shape,
-    new: &Shape,
-    palette: &dyn Fn(i64) -> Option<String>,
-    (steps, room): (&mut u64, &mut u64),
-    rows_ride: bool,
-) -> Result<Option<TextEdit>, &'static str> {
-    let (mut a, mut b, plan) = views_and_plan(old, new, palette, (&mut *steps, &mut *room))?;
-    let (all_kept, mut now) = text_edit::unused_rows(old, new, &plan, steps);
-    text_edit::check_unused_rows(rows_ride, all_kept, &b, &mut now, steps)?;
-    if all_kept {
-        return Ok(None);
+) -> Result<TextChange, &'static str> {
+    let (mut a, mut b, mut plan, said) = views_and_plan(old, new, palette, (&mut *steps, &mut *room))?;
+    let links = FollowedLinks::of((old, new), &mut plan, steps);
+    let rows_alone = text_edit::rows_alone(&said, new.text.as_deref(), &b, &plan, steps);
+    if text_edit::all_kept(&plan) {
+        return Ok(TextChange { edit: None, rows_alone });
     }
     text_edit::clear_kept_chars(&mut a, &mut b, &plan);
-    Ok(Some(TextEdit { old: a, new: b, steps: plan, at: None, in_data: false }))
+    Ok(TextChange { edit: Some(TextEdit { old: a, new: b, steps: plan, links, at: None, in_data: false }), rows_alone })
 }
 
 /// The views of the two texts and their plan, after charging the memory a save may hold for them.
-fn views_and_plan(
-    old: &Shape,
-    new: &Shape,
+fn views_and_plan<'s>(
+    old: &'s Shape,
+    new: &'s Shape,
     palette: &dyn Fn(i64) -> Option<String>,
     (steps, room): (&mut u64, &mut u64),
-) -> Result<ViewsAndPlan, &'static str> {
+) -> Result<ViewsAndPlan<'s>, &'static str> {
     // The lists of the paragraphs of the two texts, and the plan, are charged to the memory a save may hold before they are made: the paragraphs are counted
     // from the line breaks of the texts (a step for each part), and what they come to is taken from `room`, what is left of the estimate the gate made.
     let paragraphs = |s: &Shape| -> usize {
@@ -1691,20 +1650,12 @@ fn views_and_plan(
     let need = (before.saturating_add(after) as u64).saturating_mul(VIEW_BYTES).saturating_add((before.max(after) as u64).saturating_mul(PLAN_BYTES));
     *room = room.checked_sub(need).ok_or(MEMORY_WORDS)?;
     // (The cells that no style says are left out of both, and the data carries them.)
-    let (old_sheet, new_sheet) = runs::said_by_styles(&old.sheet, &new.sheet, palette, steps);
-    let a = {
-        let (mut characters, mut paragraphs) =
-            (Rows::of_values(&old_sheet, false, palette, steps), Rows::of_values(&old_sheet, true, palette, steps));
-        runs::views(old.text.as_ref(), &mut characters, &mut paragraphs, steps)?
-    };
-    let b = {
-        // A run's cell that holds a formula is written as its value, and the formula rides in DiaCraft's data (`own::sheet_change`).
-        let (mut characters, mut paragraphs) =
-            (Rows::of_values(&new_sheet, false, palette, steps), Rows::of_values(&new_sheet, true, palette, steps));
-        runs::views(new.text.as_ref(), &mut characters, &mut paragraphs, steps)?
-    };
+    let said = runs::said_by_styles(&old.sheet, &new.sheet, palette, steps);
+    let a = runs::views_of(old, &said.0, palette, steps)?;
+    // A shape with no text before and after has the paragraph it had, whatever its rows say now ([`text_edit::rows_alone`]).
+    let b = if old.text.is_none() && new.text.is_none() { a.clone() } else { runs::views_of(new, &said.1, palette, steps)? };
     let plan = runs::plan(&a, &b, steps);
-    Ok((a, b, plan))
+    Ok((a, b, plan, said))
 }
 
 /// Where the tag that starts at `at` ends (after its `>`): a `>` inside a quoted value does not end it. `None` for a tag that is not closed.
@@ -2254,17 +2205,14 @@ fn local_name(local: &str) -> &'static str {
 /// it, in the place its number gives it (so two paragraphs of one text put in the wrong order are told apart by their styles), and a `text:p` that is
 /// the child of a list is refused (the reader skips it). The styles made are read back by [`crate::write::check_styles`], and the package made is
 /// read again through the reader when a paragraph was put in, taken out or made a list's. `edited` are the shapes' places in the part made (the
-/// page's place in the part and the element's ordinal) with the paragraphs written there.
+/// page's place in the part and the element's ordinal) with the paragraphs written there; `scan` looked inside each.
 pub(crate) fn check_paragraphs(
     part: &[u8],
-    kind: PartKind,
+    scan: &Scan,
     (edited, inserted, zeros): (&[crate::write::PagedParas], &[crate::write::PagedStyles], &[crate::write::PagedZero]),
-    limits: &Limits,
     work: &mut WriteWork,
 ) -> Result<(), WriteError> {
     let failed = |words: &str| WriteError::SelfCheck(words.to_owned());
-    let ask = Ask { styles: false, inside: edited.iter().map(|(page, ord, _)| (*page, *ord)).collect(), ..Ask::default() };
-    let scan = scan_part_asking(part, kind, &ask, limits, work).map_err(|e| WriteError::SelfCheck(format!("the part made does not scan: {e}")))?;
     let named = check_steps::named_styles(inserted, work)?;
     let expected_zero = check_steps::expected_zero_elements(zeros)?;
     for (page, ord, paras) in edited {

@@ -12,11 +12,14 @@ pub mod callout_preview;
 
 mod add_phases;
 mod following;
+mod leader;
 pub(crate) mod staying;
 
 pub use super::ties::MAX_TIE_MARKS;
 
-pub(crate) use following::{Following, follow_of, followers, followers_held};
+pub(crate) use following::{Following, followers, followers_held, follows_of};
+pub(crate) use leader::keep_as_read;
+pub(super) use leader::{drag_end, free_cells, holds_tip, is_handle, tip_addr};
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
@@ -31,7 +34,7 @@ use super::scan::scan;
 use super::ties::{CALLOUTS, TARGET, Ties};
 use super::{Problem, checked, require_page, require_shape, write_cells};
 use super::{read::Reader, route::P};
-use crate::stencil::{CalloutStyle, free_tip_cells, tied_tip_cells};
+use crate::stencil::{CalloutStyle, free_tip_cells};
 
 /// The most callouts one shape has.
 pub const MAX_CALLOUTS_PER_SHAPE: usize = 256;
@@ -120,18 +123,9 @@ fn is_callout(doc: &Document, at: &ShapeRef, shape: &Shape) -> bool {
         || Ties::of_shape(shape).is_some_and(|t| !t.targets(TARGET).is_empty())
 }
 
-/// Whether DiaCraft keeps the end of the shape's leader in `Scratch` row 0: a callout of the gallery, or a data callout.
-pub(super) fn holds_tip(doc: &Document, at: &ShapeRef, shape: &Shape) -> bool {
-    style_of(shape).is_some() || effective_user_text(doc, at, super::callout_fields::MARK_ROW).is_some()
-}
-
 /// The gallery tile's id a callout DiaCraft made holds, and so whether it holds a tip DiaCraft can move.
 fn style_of(shape: &Shape) -> Option<String> {
     user_text(shape, "CalloutStyle")
-}
-
-pub(super) fn tip_addr(cell: &str) -> CellAddr {
-    CellAddr::in_row("Scratch", None, RowKey::Ix(0), cell)
 }
 
 /// What shape `id` of a page is to callouts.
@@ -144,8 +138,8 @@ pub fn info(doc: &Document, page: u32, id: u32) -> Result<Info, Problem> {
     let style = style_of(shape);
     let ours = holds_tip(doc, &at, shape);
     let tip = ours.then(|| reader.to_page(&at, (reader.addr_number(&sheet, &tip_addr("X")), reader.addr_number(&sheet, &tip_addr("Y")))));
-    // The words of a design of several paints are the member on top (`stencil/families/drawn/callout/decor.rs`).
-    let words = ours.then(|| shape.children.iter().next_back().map_or(shape.id, |member| member.id));
+    // The words of a design of several paints are the member on top (`stencil/families/drawn/callout/decor.rs`), and a note's are its own.
+    let words = ours.then(|| shape.children.iter().next_back().filter(|_| style.is_some()).map_or(shape.id, |member| member.id));
     let says = is_callout(doc, &at, shape);
     let nearest = if says && !ours { nearest_tile(doc, shape) } else { None };
     Ok(Info { callouts: ties.targets(CALLOUTS), target: ties.targets(TARGET).first().copied(), is_callout: says, style, tip, words, nearest })
@@ -253,11 +247,7 @@ fn tie_writes_for(
             }
         }
     }
-    if doc.shape(c_at).is_some_and(|s| holds_tip(doc, c_at, s)) {
-        for (name, cell) in tied_tip_cells() {
-            writes.push((c_sheet.clone(), tip_addr(name), CellEdit::Cell(cell)));
-        }
-    }
+    writes.extend(leader::tied_writes(doc, c_at));
     Ok(writes)
 }
 
@@ -300,13 +290,7 @@ pub fn untie(doc: &mut Document, page: u32, callout: u32, at: Option<P>) -> Resu
         writes.push(c_ties.write(c_sheet.clone()));
     }
     if ours {
-        let (x, y) = match at {
-            Some(place) => reader.pose(&c_sheet).down(place),
-            None => (reader.addr_number(&c_sheet, &tip_addr("X")), reader.addr_number(&c_sheet, &tip_addr("Y"))),
-        };
-        for (name, cell) in free_tip_cells((x, y)) {
-            writes.push((c_sheet.clone(), tip_addr(name), CellEdit::Cell(cell)));
-        }
+        writes.extend(leader::free_writes(&reader, &c_at, at));
     }
     let wanted: HashSet<u32> = targets.iter().copied().collect();
     let found = scan(doc, page, &wanted)?;
@@ -383,7 +367,7 @@ fn subtree_links<T>(
     visits: &mut usize,
     ids: &mut HashSet<u32>,
     out: &mut Vec<T>,
-    link: impl Fn(&Shape, &Ties) -> Result<Vec<T>, Problem>,
+    mut link: impl FnMut(&Shape, &Ties) -> Result<Vec<T>, Problem>,
 ) -> Result<(), Problem> {
     each_in(shape, visits, |s| {
         ids.insert(s.id);

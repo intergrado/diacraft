@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellAddr, Document, Owner, SheetRef, Value};
+use diacraft_doc::{Cell, CellAddr, Document, Owner, Shape, SheetRef, Value};
 
 use crate::draw::{DropInfo, Problem};
 
@@ -20,6 +20,11 @@ pub(crate) const CELLS: [(&str, &str); 4] = [
 /// Whether the shape of the master `master` of `doc` holds the formulas of a page-sized master.
 fn is_page_sized(doc: &Document, master: u32) -> bool {
     let Some(shape) = doc.master(master).and_then(|m| m.shapes.iter().find(|s| !s.del)) else { return false };
+    follows_its_page(shape)
+}
+
+/// Whether `shape` is a page-sized frame on its page: its own size and pin are the page's formulas, so it is as big as the page whatever becomes of that.
+pub(crate) fn follows_its_page(shape: &Shape) -> bool {
     CELLS.iter().all(|(name, formula)| shape.sheet.cell(name).and_then(|c| c.formula.text()) == Some(*formula))
 }
 

@@ -17,7 +17,7 @@ impl ThemePick {
             None => (text, None),
         };
         let slot = ThemeSlot::parse(word).ok_or_else(|| {
-            format!("`{}` names no theme colour: use light, dark, background, accent1 to accent6 or variant1 to variant7", crate::error::shown(word))
+            format!("`{}` names no theme color: use light, dark, background, accent1 to accent6 or variant1 to variant7", crate::error::shown(word))
         })?;
         let tint = match tint {
             None => 0,

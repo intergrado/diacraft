@@ -11,12 +11,14 @@
 
 mod act;
 mod aim;
+mod notice;
 mod points_view;
 
 pub(crate) use points_view::PointsView;
 
 pub(crate) use act::Act;
 pub(crate) use aim::Aim;
+use notice::notice_of;
 use std::sync::Arc;
 
 use diacraft_engine::doc::Document;
@@ -372,61 +374,6 @@ fn request_of(p: &Map<String, Value>) -> Result<(Act, Aim)> {
         Some(_) => return Err(bad(COMMAND, "`target` must be text: pointer, all or menu")),
     };
     Ok((act, aim))
-}
-
-/// The words of the status bar for what a call did: "Connection points doubled on 1 edge of shape 3 (1 to 3)", the points of the shape in all when it was several edges, and a shape the engine left as it was.
-/// The numbers are joined by a word ("1 to 3"), as the notice has always said them, where an arrow could be; the window's faces draw U+2192, so the word is the notice's own wording and not a gap in the faces.
-fn notice_of(act: Act, answer: &Value) -> String {
-    let shapes = answer["shapes"].as_array().map_or(&[][..], Vec::as_slice);
-    let count = |v: &Value| v.as_array().map_or(0, Vec::len);
-    let changed: Vec<&Value> = shapes.iter().filter(|s| count(&s["edges"]) > 0).collect();
-    let edges: usize = changed.iter().map(|s| count(&s["edges"])).sum();
-    let plural = |n: usize, one: &str| if n == 1 { format!("{n} {one}") } else { format!("{n} {one}s") };
-    let mut text = match changed.as_slice() {
-        [] => format!("No connection points were {}", act.past()),
-        [only] => {
-            let id = only["id"].as_u64().unwrap_or(0);
-            match only["edges"].as_array().map(Vec::as_slice) {
-                Some([edge]) => format!(
-                    "Connection points {} on 1 edge of shape {id} ({} to {})",
-                    act.past(),
-                    edge["before"].as_u64().unwrap_or(0),
-                    edge["after"].as_u64().unwrap_or(0)
-                ),
-                _ => format!(
-                    "Connection points {} on {} of shape {id} ({} to {} points in all)",
-                    act.past(),
-                    plural(edges, "edge"),
-                    only["points_before"].as_u64().unwrap_or(0),
-                    only["points_after"].as_u64().unwrap_or(0)
-                ),
-            }
-        }
-        many => {
-            let sum = |key: &str| many.iter().map(|s| s[key].as_u64().unwrap_or(0)).sum::<u64>();
-            format!(
-                "Connection points {} on {} of {} ({} to {} points in all)",
-                act.past(),
-                plural(edges, "edge"),
-                plural(many.len(), "shape"),
-                sum("points_before"),
-                sum("points_after")
-            )
-        }
-    };
-    // What the engine left as it was: a shape that could not be changed, in its words, and the edges that had no room under the minimum distance.
-    let left: Vec<&str> = shapes.iter().filter_map(|s| s["skipped"].as_str()).collect();
-    if let Some(first) = left.first() {
-        text.push_str(&format!(". {first}"));
-        if left.len() > 1 {
-            text.push_str(&format!(" ({} more shapes were left as they were)", left.len() - 1));
-        }
-    }
-    let no_room: usize = shapes.iter().map(|s| count(&s["skipped_edges"])).sum();
-    if no_room > 0 {
-        text.push_str(&format!(". {} had no room under the minimum distance (Options)", plural(no_room, "edge")));
-    }
-    text
 }
 
 #[cfg(test)]

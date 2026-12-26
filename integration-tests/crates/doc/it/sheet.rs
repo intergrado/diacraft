@@ -8,6 +8,7 @@ pub(crate) mod merge;
 pub(crate) mod order;
 pub(crate) mod places;
 pub(crate) mod raw;
+pub(crate) mod root_face;
 pub(crate) mod root_text;
 pub(crate) mod rows;
 pub(crate) mod shared;

@@ -129,6 +129,7 @@ fn a_script_builds_its_drawing_and_a_failing_step_names_itself_and_makes_none() 
     .unwrap();
     let said = build(&Budget::private(), &bad, Units::Metric).unwrap_err();
     assert!(said.starts_with("step 2 (`shape.set_text`) failed:"), "{said}");
+    assert_eq!(said.matches("shape.set_text").count(), 1, "the command is named once: {said}");
 }
 
 /// A byte order mark that an editor puts before the header is not part of it, and a blank line between steps is nothing.
@@ -136,4 +137,16 @@ fn a_script_builds_its_drawing_and_a_failing_step_names_itself_and_makes_none() 
 fn a_byte_order_mark_and_blank_lines_are_passed_over() {
     let text = format!("\u{feff}{HEAD}\n\n{{\"command\":\"edit.copy\"}}\n\n");
     assert_eq!(parse(&text).unwrap().steps.len(), 1);
+}
+
+/// The window shows a sample's name and description in its language, and a row exists for each only while the list of words holds them as the header writes them.
+#[test]
+fn the_list_of_words_holds_each_samples_name_and_description() {
+    for sample in &SAMPLES {
+        let header = parse(sample.script).unwrap_or_else(|e| panic!("{}: {e}", sample.id)).header;
+        for words in [&header.name, &header.description] {
+            assert!(SAMPLE_WORDS.contains(&words.as_str()), "{}: {words}", sample.id);
+        }
+    }
+    assert_eq!(SAMPLE_WORDS.len(), 2 * SAMPLES.len());
 }

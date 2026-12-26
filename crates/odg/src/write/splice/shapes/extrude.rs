@@ -18,7 +18,6 @@ use super::super::super::changes::compare::NewShape;
 use super::super::super::elements::frame::Editor;
 use super::super::super::elements::own::{Tier2Delta, Tier2Edit};
 use super::super::super::markup::emit::Pfx;
-use super::super::super::markup::kept::Need;
 use super::super::super::markup::scan::{DR3D_URI, DRAW_URI, Kid, ScanPage, ScanShape};
 use super::super::attrs::TagEdit;
 use super::super::escape_value;
@@ -30,6 +29,8 @@ use crate::read::values::names::Ns;
 
 const ON: Name = (Ns::Draw, "extrusion");
 const VIEWPOINT: Name = (Ns::Draw, "extrusion-viewpoint");
+const PROJECTION: Name = (Ns::Dr3d, "projection");
+const ORIGIN: Name = (Ns::Draw, "extrusion-origin");
 
 /// What a save does to the extrusion of a shape of the file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,7 +39,7 @@ pub(crate) enum ExtrusionEdit {
     Write,
     /// What the shape shows changed and leaves no bevel and no turn.
     Off,
-    /// No effect cell changed, but the shape's size did, and the perspective's viewpoint is made from it.
+    /// No effect cell changed, but the element's viewpoint is at another distance than the cells make.
     Viewpoint,
 }
 
@@ -59,6 +60,8 @@ struct Of<'a> {
     unchanged: Option<&'a dyn Fn(Part) -> bool>,
     /// DiaCraft made every attribute, from values the shape takes no more.
     all_ours: bool,
+    /// The element says an origin of its own.
+    has_origin: bool,
 }
 
 /// What an edit of an extrusion wrote.
@@ -127,10 +130,11 @@ impl Editor<'_, '_> {
                 held.push((name, at, tag.text(at)));
             }
         }
+        let has_origin = tag.find(&mut self.scopes, ORIGIN.0, ORIGIN.1, self.work).is_some();
         let of = |name: Name| held.iter().find(|(n, _, _)| *n == name);
         let before = extrusion::parts_digest(was);
         let unchanged = |part: Part| extrusion::part_unchanged(&before, part, sheet);
-        let knows = Of { inherited, unchanged: Some(&unchanged), all_ours: false };
+        let knows = Of { inherited, unchanged: Some(&unchanged), all_ours: false, has_origin };
         let Some(plan) = planned(edit, sheet, Some(was), &|name| of(name).map(|(_, _, v)| v.clone()), &knows) else { return Ok(None) };
         let mut done = Extruded { wrote: Vec::new(), colour: plan.colour, stamped: plan.stamped, record: plan.record };
         for (name, value) in &plan.changes {
@@ -181,7 +185,8 @@ impl Editor<'_, '_> {
         let edit = held_edit(shape, (shown.as_deref(), before.as_deref()), of(VIEWPOINT).as_deref());
         let read = held_attribute(shape, crate::read::EXTRUSION_PARTS_HELD);
         let unchanged = |part: Part| read.is_some_and(|read| extrusion::part_unchanged(read, part, sheet));
-        let knows = Of { inherited: shown.is_some(), unchanged: Some(&unchanged), all_ours: shown.is_none() && recorded(shape) };
+        let has_origin = el.attrs.iter().any(|(key, _)| key.split_once(':').is_some_and(|(_, local)| local == ORIGIN.1));
+        let knows = Of { inherited: shown.is_some(), unchanged: Some(&unchanged), all_ours: shown.is_none() && recorded(shape), has_origin };
         let Some(plan) = edit.and_then(|edit| planned(edit, sheet, before.as_deref(), &of, &knows)) else { return Ok(out) };
         out.colour = plan.colour;
         out.stamped.extend(plan.stamped);
@@ -227,13 +232,8 @@ impl Editor<'_, '_> {
         for (at, (key, value)) in el.attrs.iter().enumerate() {
             let Some((prefix, local)) = key.split_once(':').filter(|(p, _)| *p != "xmlns") else { continue };
             let Some(name) = extrusion::made_names().find(|(_, l)| *l == local) else { continue };
-            let uri = match super::super::super::markup::kept::own_binding(&el.attrs, prefix) {
-                Some(uri) => Some(uri.to_owned()),
-                None => match self.need(page, prefix, pfx, (false, None)) {
-                    Need::Bound(uri) | Need::Declare(uri) => Some(uri),
-                    Need::Unknown => None,
-                },
-            };
+            let own = super::super::super::markup::kept::own_binding(&el.attrs, prefix).map(str::to_owned);
+            let uri = own.or_else(|| self.need(page, prefix, pfx, (false, None)).uri());
             if uri.as_deref() == Some(uri_of(name.0)) && !held.iter().any(|(n, _, _)| *n == name) {
                 held.push((name, at, value));
             }
@@ -272,7 +272,7 @@ pub(crate) fn edit_of((was_own, was): (&Sheet, &Sheet), (now_own, now): (&Sheet,
     // A change of the cells the shape holds writes its data's fingerprints again, though what it shows is the same.
     let own_changed = !same_effects(was_own, now_own);
     if !own_changed && same_effects(was, now) {
-        return extrusion::viewpoint_moved(was, now).then_some(ExtrusionEdit::Viewpoint);
+        return None;
     }
     if Extrusion::of(now, None).is_some() {
         Some(ExtrusionEdit::Write)
@@ -317,8 +317,12 @@ fn planned(edit: ExtrusionEdit, sheet: &Sheet, was: Option<&Sheet>, held: &dyn F
         ExtrusionEdit::Write => {
             let made = Extrusion::of(sheet, viewpoint.as_deref())?;
             let ours = |name: Name| of.writes(name, on, sheet, was);
-            let changes: Vec<(Name, Option<String>)> =
+            let mut changes: Vec<(Name, Option<String>)> =
                 extrusion::made_names().filter(|&name| ours(name)).map(|name| (name, made.value(name).map(str::to_owned))).collect();
+            // The element comes to a perspective, and says no origin of its own.
+            let comes = held(PROJECTION).as_deref() != Some("perspective")
+                && changes.iter().any(|(n, v)| *n == PROJECTION && v.as_deref() == Some("perspective"));
+            changes.extend(made.origin.filter(|_| comes && !of.has_origin).map(|origin| (ORIGIN, Some(origin.to_owned()))));
             let colour = made.colour.clone().filter(|_| ours((Ns::Draw, extrusion::SECONDARY)));
             // The fingerprints are over what the element says after the write.
             let after = |name: Name| match changes.iter().find(|(n, _)| *n == name) {
@@ -373,6 +377,10 @@ pub(in crate::write) fn new_attributes(made: &Extrusion, pfx: &Pfx, text: &mut S
             text.push_str(&pfx.attr(*ns, local, value));
         }
         wrote.push((*ns, *local));
+    }
+    if let Some(origin) = made.origin {
+        text.push_str(&pfx.attr(ORIGIN.0, ORIGIN.1, origin));
+        wrote.push(ORIGIN);
     }
 }
 
@@ -442,8 +450,8 @@ pub(in crate::write) fn restate(t: &mut Tier2, edit: &Tier2Edit) -> Vec<&'static
 pub(in crate::write) fn stamp_restated(t: &mut Tier2, added: &[&'static str], natives: Option<&Natives>) {
     let Some(natives) = natives else { return };
     for name in added {
-        if let Some(fp) = natives.cells.get(*name) {
-            t.fps.insert(Key::Cell((*name).to_owned()).attr(), fp.text());
+        if let Some(said) = natives.cells.get(*name) {
+            t.fps.insert(Key::Cell((*name).to_owned()).attr(), said.own.text());
         }
     }
 }

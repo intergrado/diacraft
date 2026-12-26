@@ -1,6 +1,7 @@
 //! A table read, with what the request keeps of it.
 
 use super::{File, Request, model_type};
+use crate::data_refresh::left_out_entries;
 use diacraft_data as table;
 use diacraft_doc::data_sets::{Cell, Column, ColumnType, Key, NewDataSet, Source};
 use std::collections::HashSet;
@@ -83,19 +84,8 @@ impl Read {
         let key = if key_names.is_empty() { Key::RowOrder } else { Key::Columns(key_names) };
         let kept: HashSet<usize> = self.kept_rows.iter().copied().collect();
         // A row left out is told apart as a refresh will: by its key values, or by its place.
-        let rows_left_out: Vec<Vec<Arc<str>>> = self
-            .values
-            .iter()
-            .enumerate()
-            .filter(|(at, _)| !kept.contains(at))
-            .map(|(at, row)| {
-                if self.key.is_empty() {
-                    vec![Arc::from(at.saturating_add(1).to_string())]
-                } else {
-                    self.key.iter().map(|&place| Arc::from(row.get(place).and_then(|v| v.as_deref()).unwrap_or_default())).collect()
-                }
-            })
-            .collect();
+        let key_places: Vec<(usize, ColumnType)> = self.key.iter().filter_map(|&place| Some((place, columns.get(place)?.kind))).collect();
+        let rows_left_out = left_out_entries(&key_places, &self.values, |at| !kept.contains(&at));
         let columns_kept = (identities.len() < self.headings.len()).then(|| identities.clone());
         let source = Source {
             kind: request.kind,

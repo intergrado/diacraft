@@ -159,10 +159,11 @@ impl<'d> Walk<'d> {
 pub(crate) fn text_blocks(doc: &Document, held: Option<&Document>) -> Option<Document> {
     let mut walk = Walk::of(doc);
     walk.masters(held);
-    let pages: HashMap<u32, &Page> = held.into_iter().flat_map(|doc| doc.pages.iter()).map(|page| (page.id, page.as_ref())).collect();
+    // Of two pages of one number the first counts, in the file as in the drawing.
+    let held = held.map(Resolver::new);
     for page in doc.pages.iter() {
         if walk.resolver.page(page.id).is_some_and(|first| Arc::ptr_eq(first, page)) {
-            walk.page(page, pages.get(&page.id).copied());
+            walk.page(page, held.as_ref().and_then(|held| held.page(page.id)).map(Arc::as_ref));
         }
     }
     if walk.found.is_empty() {
@@ -200,3 +201,7 @@ fn is_filed(filed: &Filed<'_>, shape: &Shape) -> bool {
         (old.master, old.master_shape) == (shape.master, shape.master_shape) && LENGTHS.iter().all(|length| same(length.name)) && same(ANGLE)
     })
 }
+
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/vsdx/src/pages/text_blocks/tests.rs"]
+mod tests;

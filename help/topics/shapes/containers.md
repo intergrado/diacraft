@@ -7,7 +7,9 @@ site: no
 ---
 A container is a frame with a heading that holds shapes. A shape dropped inside the frame joins it, and a shape moved out leaves it.
 
-Moving, copying or deleting the container does the same to what it holds. Bring to Front and Bring Forward also take the contents along, and Send to Back moves the container alone. A shape [locked against deletion](topic:locked-shapes#delete) stays on the page when you delete or cut the container.
+Moving, copying or deleting the container does the same to what it holds. A connector glued to two shapes of a container is in it too, wherever its line runs, and goes with it.
+
+Bring to Front and Bring Forward also take the contents along, and Send to Back moves the container alone. A shape [locked against deletion](topic:locked-shapes#delete) stays on the page when you delete or cut the container.
 
 ## Add a container {#add}
 
@@ -15,13 +17,15 @@ Moving, copying or deleting the container does the same to what it holds. Bring 
 2. On the Insert tab, choose [Container](ctl:ContainerGallery).
 3. Choose a style or a design. Rest the pointer on a tile to [see it on the page](topic:align-and-space-shapes#preview) first. With the keyboard, press the down arrow to move through the tiles and press Enter. The tile that has the focus has a ring inside it.
 
-The container is the box that holds the shapes you selected, with room round them. An empty container is placed in the middle of the view. Each choice is one step that [Cmd+Z](key:Cmd+Z) takes back.
+The container is the box that holds the shapes you selected, with room round them. An empty container is placed in the middle of the view. Each choice is one step that [Ctrl+Z](key:Cmd+Z) takes back.
 
-A container of a style keeps the room that style gives round its shapes, and has three connection points on each side. It goes on the layer **Container**, which is made when the page has none. An empty one is 75 by 50 millimetres.
+A container of a style keeps the room that style gives round its shapes, and has three connection points on each side. It goes on the layer **Container**, which is made when the page has none. An empty one is 75 by 50 millimeters.
 
 ## Styles and designs
 
 The gallery lists the styles first, then the designs. A style is one shape with a plain, tinted, dashed or bracketed frame. A design draws the container with colored parts, such as a header band, a tab or a pair of rails.
+
+The frame of a style takes the color of the page's [theme](topic:themes#changes), and the ground inside stays white or tinted.
 
 Designs are groups of shapes, so you can change the fill or line of one part after you click the part a second time. A theme does not recolor a design.
 
@@ -45,15 +49,34 @@ The title, its formatting, the size, the members, the settings and a side you ch
 ## Size and members {#members}
 
 - [Margins](ctl:ContainerMargins) sets the room kept round the shapes inside. Its menu lists nine lengths, 0 to 40 mm on a metric page or 0 to 1 in on a US page. It marks the length the container has.
-- [Automatic Resize](ctl:AutomaticResize) decides whether the container grows or shrinks with its shapes, and [Fit to Contents](ctl:FitToContents) fits it now.
+- [Automatic Resize](ctl:AutomaticResize) decides whether the container grows or shrinks with its shapes, and [Fit to Contents](ctl:FitToContents) fits it now. See [Automatic Resize](#automatic-resize).
 - [Lock Container](ctl:ContainerLock) keeps shapes from joining or leaving. See [The lock](#lock).
-- [Select Contents](ctl:SelectContents) selects what the container holds. It and [Fit to Contents](ctl:FitToContents) are quiet while the container holds nothing.
+- [Select Contents](ctl:SelectContents) selects what the container holds. It and [Fit to Contents](ctl:FitToContents) are grayed while the container holds nothing.
 - Group shapes of a container, and the group stays in the container. Take the group apart, and its shapes are in the container again.
+- To put a shape in the container under it, right-click it, choose **Container**, then **Add to Underlying Container**. **Remove from Container**, in the same menu, takes it out of its container and leaves it where it is.
+- A row of that menu is grayed when it would change nothing, and its tip says why. In a lane, **Remove from Container** takes the shape out of its lane and its phase in one step.
+- A connector glued to two shapes is in the containers that hold both. It leaves them when a shape it joins leaves.
 - [Disband Container](ctl:ContainerDisband) removes the frame and keeps the shapes. A design is not ungrouped into separate parts: use Disband Container instead.
+
+## Automatic Resize {#automatic-resize}
+
+Select a container and choose [Automatic Resize](ctl:AutomaticResize) on the Container Format tab. Its menu says how the container follows the shapes inside as you add, move, size or delete them, and marks the choice it has:
+
+- [No Automatic Resize](ctl:AutomaticResizeNone): the container keeps its size, whatever its shapes do.
+- [Expand as Needed](ctl:AutomaticResizeExpandAsNeeded): the container grows when a shape in it needs more room, and never shrinks. A new container starts with this choice.
+- [Always Fit to Contents](ctl:AutomaticResizeAlwaysFitToContents): the container is always just big enough for its shapes and the margin round them, so it grows and shrinks with them.
+
+A choice works at once: Always Fit to Contents fits the container as soon as you choose it. Fit to Contents fits it one time and leaves the choice as it is.
+
+A container that holds nothing keeps its size, and so does one that is turned or flipped.
+
+A container that you move, copy or align together with everything in it keeps its size. So does a container of an opened file while one of its shapes stands outside it. Fit to Contents makes it hold that shape too.
 
 ## The lock {#lock}
 
-While Lock Container is on, a shape in the container cannot be moved out of it, deleted, cut or put into a group. This holds even along with another container that also holds it: DiaCraft says why and changes nothing.
+While Lock Container is on, a shape dropped on the container does not join it, and none is taken out of it. A member you drag out moves and stays a member: the status bar says so once, and the container takes it along when you move it.
+
+A member cannot be deleted, cut, put into a group or taken out with **Remove from Container**. This holds even along with another container that also holds it: DiaCraft says why and changes nothing.
 
 The frame of a cross-functional flowchart is always locked, and Lock Container is unavailable while it is selected.
 
@@ -71,7 +94,7 @@ Some containers have no Container Format tab:
 - the lists and the field container of a legend;
 - a container from a file that asks for no tab.
 
-The container commands still work on them from a script, and the right-click row Add to Underlying Container is there. Select a container of your own beside one of these parts and the tab shows. A script reads which containers bring the tab with [container.info](cmd:container.info).
+The container commands still work on them from a script, and the right-click Container rows are there. Select a container of your own beside one of these parts and the tab shows. A script reads which containers bring the tab with [container.info](cmd:container.info).
 
 ## UML classes {#classifier-lists}
 
@@ -80,7 +103,7 @@ A UML Class, Interface and Enumeration are lists. Their attributes and operation
 A Crow's Foot Entity and Entity With Attributes are lists in the same way. Their Attribute, Primary Key Attribute and Primary Key Separator shapes join and leave them as the members of a class do. See [Build a Crow's Foot entity](topic:uml-and-database#entity).
 
 - Drop or move a Member or a Separator so that its middle is inside the class, and it joins at that place.
-- Let its middle go just under the class, within 10 mm and between its sides, and it joins at the end. The others make room, and the class grows.
+- Let its middle go just under the class, between its sides, and it joins at the end. Just under is within 22 points on the screen, about 6 mm of the page at 100% zoom. Zoom out for more room on the page. The others make room, and the class grows.
 - While you drag a Member or a Separator over a class, a bar across the class shows where it would join.
 - A shape that cannot join shows no bar: a connector, a callout, a shape a lock holds where it is, or an item of a class with Lock Container on.
 - A shape that a lock holds where it is does not join when you move it together with other shapes.
@@ -107,7 +130,7 @@ The Side Title styles put the title bar down the left side; the others put it ac
 
 - The styles with Fill color the lanes blue gray, and the No Fill styles leave them white.
 - Lane labels are white on a dark band. So is a title you type on the frame's title bar, unless you give it a color of your own.
-- A new flowchart starts with Style No Fill 1, and the current style's tile is marked. Each choice is one step that [Cmd+Z](key:Cmd+Z) takes back.
+- A new flowchart starts with Style No Fill 1, and the current style's tile is marked. Each choice is one step that [Ctrl+Z](key:Cmd+Z) takes back.
 - A flowchart from an older file keeps its look until you pick a style.
 - A flowchart you dropped on a page with a drawing scale keeps the size of its lane labels when you pick another style.
 
@@ -122,7 +145,7 @@ The tab's [Margins](ctl:ContainerMargins) sets the room inside the lanes.
 - With the frame selected, the length you choose goes to the frame and to every lane at once, and the menu marks the frame's length. A lane on a locked layer keeps its own.
 - With one lane selected, only that lane changes.
 - A new flowchart starts at 0.25 in on a US page and 7.5 mm on a metric page. A lane you add later takes the flowchart's margin as it stands.
-- Each choice is one step that [Cmd+Z](key:Cmd+Z) takes back. Choosing the length already marked changes nothing.
+- Each choice is one step that [Ctrl+Z](key:Cmd+Z) takes back. Choosing the length already marked changes nothing.
 
 ## What a saved file keeps
 

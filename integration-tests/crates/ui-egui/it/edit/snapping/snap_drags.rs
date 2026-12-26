@@ -359,6 +359,38 @@ fn a_connectors_free_end_snaps_where_its_preview_showed_and_alt_leaves_it() {
     assert!(near(landed.0, 8.0, 1e-3) && near(landed.1, 2.75, 1e-3), "connector.reconnect snapped it as the preview did: {landed:?}");
 }
 
+/// A shape dragged past a corner of another to a guide goes to the guide, its ghost and the shape let go at one place, and is held there; the corner, 2 points off, gives it its height.
+/// With Selection handles off the height is where the pointer left it, whatever connection points and vertices are near.
+#[test]
+fn a_drag_past_a_corner_to_a_guide_lands_on_the_guide_where_its_ghost_showed() {
+    for handles in [true, false] {
+        let mut w = edit_window([1280.0, 900.0]);
+        run_command(
+            &mut w,
+            "snap.set",
+            json!({"grid": false, "ruler": false, "dynamic_grid": false, "snap_geometry": false, "snap_handles": handles}),
+        );
+        // The rectangle that stays is 1.5 by 1: its lower left corner is at (6.25, 5.5). The guide is 8 points left of that corner.
+        rectangle_at(&mut w, 7.0, 6.0);
+        let line = 6.25 - 8.0 / 96.0;
+        let guide = add_guide(&mut w, "vertical", line);
+        let dragged = rectangle_at(&mut w, 3.0, 2.5);
+        // Its upper right corner, at (3.75, 3), is taken to 2 points left of the corner and 2 points below it.
+        let (from, to) = (at(&w, 3.0, 2.5), at(&w, 3.0, 2.5) + (at(&w, 6.25, 5.5) - at(&w, 3.75, 3.0)) + vec2(-2.0, 2.0));
+        press_and_drag(&mut w, from, to);
+        let delta = w.state().drag_preview().unwrap().delta.unwrap();
+        release(&mut w, to);
+        let after = bounds(&w, dragged);
+        let top = if handles { 5.5 } else { 5.5 - 2.0 / 96.0 };
+        assert!(near(after.2, line, 1e-6) && near(after.3, top, 1e-3), "handles {handles}: the right side on the guide, the top at {top}: {after:?}");
+        assert!(
+            near(after.0 - 2.25, delta.0, 1e-9) && near(after.1 - 2.0, delta.1, 1e-9),
+            "handles {handles}: the release is the ghost: {delta:?} {after:?}"
+        );
+        assert_eq!(held_to(&w, guide), [dragged], "handles {handles}");
+    }
+}
+
 /// A Ctrl copy-drag lines up with its originals: they stay where they are and are targets of the copy's snap, so a copy let go just past the
 /// original's edge abuts it (the grid alone would put it elsewhere).
 #[test]
@@ -487,20 +519,21 @@ fn a_zoom_in_the_middle_of_a_drag_lands_it_again() {
 }
 
 /// A move pulls the shapes' own connection points with their box (`own_points`, as `shape.move` does): a point 0.3 along a box's bottom edge, let go a
-/// few points from another box's point, joins it, and the preview showed it there (without its own points it would show the box's middle pulled to the
-/// other's corner instead).
+/// few points from a guide point, lands on it, and the preview showed it there (without its own points it would show the box pulled to the other box instead).
 #[test]
 fn a_moves_own_connection_points_are_pulled_as_the_command_pulls_them() {
     let dir = TempDir::new("own-points");
     let mut w = file_window(&dir, &fixture::off_middle_points_vsdx());
-    // Box 1's point is at (2.3, 2.0); box 2's at (5.7, 6.0). By the pointer, box 1 goes 3.42 right and 4.02 up: its point to (5.72, 6.02), under 3
-    // points from box 2's, and its bottom middle to (5.92, 6.02), 8 points from box 2's corner.
+    // Box 1's point is at (2.3, 2.0) and the guide point where box 2's is, at (5.7, 6.0). By the pointer, box 1 goes 3.42 right and 4.02 up: its point to (5.72, 6.02), under 3
+    // points from the guide point, and its bottom middle to (5.92, 6.02), 8 points from box 2's corner.
+    let page = page_id(&w);
+    run_command(&mut w, "guide.add", json!({"page": page, "x": 5.7, "y": 6.0}));
     let (from, to) = (at(&w, 2.5, 2.5), at(&w, 5.92, 6.52));
     press_and_drag(&mut w, from, to);
     let delta = w.state().drag_preview().unwrap().delta.unwrap();
     release(&mut w, to);
     let after = bounds(&w, 1);
-    assert!(near(after.0, 5.4, 1e-9) && near(after.1, 6.0, 1e-9), "box 1's point is on box 2's: {after:?}");
+    assert!(near(after.0, 5.4, 1e-9) && near(after.1, 6.0, 1e-9), "box 1's point is on the guide point: {after:?}");
     assert!(near(after.0 - 2.0, delta.0, 1e-9) && near(after.1 - 2.0, delta.1, 1e-9), "the preview showed it there: {delta:?}");
 }
 

@@ -84,7 +84,7 @@ pub(super) fn membership(now: &PageParts, was: &PageParts, notes: &mut Vec<Strin
         }
         let fresh = (distinct < MAX_BLOCKS).then(|| free_number(&used)).flatten();
         let Some(fresh) = fresh else {
-            push_once(notes, "A page holds at most 1,024 blocks of plants, and the copies are in none.");
+            push_once(notes, crate::said!("A page holds at most 1,024 blocks of plants, and the copies are in none."));
             for id in ids {
                 set.insert(id, (0, 0, 0));
             }
@@ -168,10 +168,14 @@ pub(super) fn relayout(now: &PageParts, was: &PageParts, notes: &mut Vec<String>
         if let Some(bed) = held {
             let frame = now.beds.iter().find(|b| b.id == bed.id).unwrap_or(bed);
             if targets.iter().any(|(_, at)| !frame.holds(*at)) {
-                let name = if first.name.is_empty() { "unnamed plants" } else { first.name.as_str() };
+                let name = if first.name.is_empty() { crate::said!("unnamed plants") } else { first.name.as_str() };
                 push_once(
                     notes,
-                    &format!("The block of {name} at {} does not fit the bed. Its plants stay where they are.", spacing_words(first, new)),
+                    &format!(
+                        crate::said!("The block of {words} at {spacing} does not fit the bed. Its plants stay where they are."),
+                        words = name,
+                        spacing = spacing_words(first, new)
+                    ),
                 );
                 continue;
             }

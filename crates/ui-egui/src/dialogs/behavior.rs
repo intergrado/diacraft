@@ -11,12 +11,14 @@
 use std::collections::BTreeMap;
 
 use diacraft_engine::{EngineError, Result};
-use egui::{Context, CornerRadius, Id, Key, Modifiers, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
+use diacraft_i18n::{n_, nc_, text, tl};
+use egui::{Context, CornerRadius, Id, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 use serde_json::{Map, Value, json};
 
 use crate::answer::id_of;
 use crate::app::DiacraftApp;
 use crate::commands::bad;
+use crate::commands::refusal::refusal_words;
 use crate::features::format::Pressed;
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets::{BoxMark, paint_check_box};
@@ -25,19 +27,23 @@ use crate::window::widgets::{BoxMark, paint_check_box};
 const ROW_H: f32 = 24.0;
 
 /// What the Double-Click tab's tip says.
-const DOUBLE_CLICK_TIP: &str = "The Double-Click tab is not available yet.";
+const DOUBLE_CLICK_TIP: &str = n_!("The Double-Click tab is not available yet.");
 
 const SELECTION_HIGHLIGHTING: [Tick; 3] =
-    [("show_handles", "Show shape handles"), ("show_control_handles", "Show control handles"), ("show_box", "Show alignment box")];
+    [("show_handles", n_!("Show shape handles")), ("show_control_handles", n_!("Show control handles")), ("show_box", n_!("Show alignment box"))];
 
-const RESIZE_BEHAVIOR: [Pick; 3] = [("group", "Use group's setting"), ("reposition", "Reposition only"), ("scale", "Scale with group")];
-const CONNECTOR_SPLITTING: [Tick; 2] = [("can_be_split", "Connector can be split by shapes"), ("splits", "Shape can split connectors")];
-const MISCELLANEOUS: [Tick; 2] = [("non_printing", "Non-printing shape"), ("joins_groups", "Add shape to groups on drop")];
-const SELECTION: [Pick; 3] = [("group_only", "Group only"), ("group_first", "Group first"), ("members_first", "Members first")];
-const GROUP_DATA: [Pick; 3] = [("hide", "Hide"), ("behind", "Behind member shapes"), ("front", "In front of member shapes")];
+const RESIZE_BEHAVIOR: [Pick; 3] =
+    [("group", n_!("Use group's setting")), ("reposition", n_!("Reposition only")), ("scale", n_!("Scale with group"))];
+const CONNECTOR_SPLITTING: [Tick; 2] = [("can_be_split", n_!("Connector can be split by shapes")), ("splits", n_!("Shape can split connectors"))];
+const MISCELLANEOUS: [Tick; 2] = [("non_printing", n_!("Non-printing shape")), ("joins_groups", n_!("Add shape to groups on drop"))];
+const SELECTION: [Pick; 3] = [("group_only", n_!("Group only")), ("group_first", n_!("Group first")), ("members_first", n_!("Members first"))];
+const GROUP_DATA: [Pick; 3] = [("hide", n_!("Hide")), ("behind", n_!("Behind member shapes")), ("front", n_!("In front of member shapes"))];
 
-const GROUP_TICKS: [Tick; 3] =
-    [("edit_group_text", "Edit text of group"), ("snap_to_members", "Snap to member shapes"), ("takes_drops", "Accept dropped shapes")];
+const GROUP_TICKS: [Tick; 3] = [
+    ("edit_group_text", n_!("Edit text of group")),
+    ("snap_to_members", n_!("Snap to member shapes")),
+    ("takes_drops", n_!("Accept dropped shapes")),
+];
 
 /// Every key the dialog writes, in the order the tab lists them.
 const KEYS: [&str; 13] = [
@@ -227,14 +233,14 @@ impl DiacraftApp {
             [one] => self.execute("shape.set_behavior", one),
             many => {
                 let commands: Vec<Value> = many.iter().map(|p| json!({"command": "shape.set_behavior", "params": p})).collect();
-                self.execute("command.batch", &json!({"commands": commands, "label": "Shape behavior"}))
+                self.execute("command.batch", &json!({"commands": commands, "label": nc_!("command", "Shape behavior")}))
             }
         };
         match result {
             Ok(_) => self.close_behavior(),
             Err(e) => {
                 if let Some(d) = self.ui.behavior.as_mut() {
-                    d.error = Some(e.to_string());
+                    d.error = Some(refusal_words(&e));
                 }
             }
         }
@@ -242,18 +248,18 @@ impl DiacraftApp {
 
     pub(crate) fn behavior_dialog(&mut self, ctx: &Context, t: Tokens) {
         let Some(mut dialog) = self.ui.behavior.take() else { return };
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(280.0, 460.0);
         let content_h = (screen.height() - 160.0).clamp(140.0, 760.0);
         let mut pressed = Press::default();
         // Enter is OK while no control has the keyboard; one that has it (reached by Tab) takes Enter as a press of its own.
-        if crate::window::widgets::take_default_enter(ctx) {
+        if crate::window::widgets::take_default_enter(ctx, self.ui.menu_was_open) {
             pressed.ok = true;
         }
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("behavior_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("behavior_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Behavior").font(theme::font(size::TAB + 1.0)).color(t.text));
+            ui.label(RichText::new(tl!("Behavior")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
             tabs(ui, &t, &mut seen);
             ui.add_space(6.0);
@@ -276,7 +282,7 @@ impl DiacraftApp {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "behavior", None);
-                for (label, key, ok) in [("OK", "behavior.ok", true), ("Cancel", "behavior.cancel", false)] {
+                for (label, key, ok) in [(tl!("OK"), "behavior.ok", true), (tl!("Cancel"), "behavior.cancel", false)] {
                     let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                     seen.push((key.to_owned(), b.rect, true));
                     if b.clicked() {
@@ -289,7 +295,7 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        if crate::window::widgets::take_escape(ctx, self.ui.menu_was_open) {
             pressed.cancel = true;
         }
         self.ui.behavior = Some(dialog);
@@ -301,13 +307,21 @@ impl DiacraftApp {
     }
 }
 
-/// What a box that fits none of the shapes selected says: the boxes' own words, by key.
-fn is_for(key: &str) -> &'static str {
+/// What a box that fits none of the shapes selected says, by key.
+fn box_tip(key: &str) -> &'static str {
     match key {
-        "in_group" | "splits" => "a two-dimensional shape",
-        "can_be_split" => "a connector or a line",
-        "select" | "own_content" | "edit_group_text" | "snap_to_members" | "takes_drops" => "a group",
-        _ => "a shape that is no guide",
+        "in_group" | "splits" => tl!("This box is for a two-dimensional shape, and none of the shapes selected is one."),
+        "can_be_split" => tl!("This box is for a connector or a line, and none of the shapes selected is one."),
+        "edit_group_text" | "snap_to_members" | "takes_drops" => tl!("This box is for a group, and none of the shapes selected is one."),
+        _ => tl!("This box is for a shape that is no guide, and none of the shapes selected is one."),
+    }
+}
+
+/// What a list of choices that fits none of the shapes selected says, by key.
+fn list_tip(key: &str) -> &'static str {
+    match key {
+        "in_group" => tl!("This list is for a two-dimensional shape, and none of the shapes selected is one."),
+        _ => tl!("This list is for a group, and none of the shapes selected is one."),
     }
 }
 
@@ -315,16 +329,16 @@ fn is_for(key: &str) -> &'static str {
 fn tabs(ui: &mut Ui, t: &Tokens, seen: &mut Vec<(String, egui::Rect, bool)>) {
     ui.horizontal(|ui| {
         let behavior =
-            ui.add(egui::Label::new(RichText::new("Behavior").font(theme::font(size::LABEL)).color(t.accent).underline()).sense(Sense::click()));
-        behavior.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, true, "Behavior"));
+            ui.add(egui::Label::new(RichText::new(tl!("Behavior")).font(theme::font(size::LABEL)).color(t.accent).underline()).sense(Sense::click()));
+        behavior.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, true, tl!("Behavior")));
         seen.push(("behavior.tab.behavior".to_owned(), behavior.rect, true));
         ui.add_space(12.0);
         let double = ui.add_enabled(
             false,
-            egui::Label::new(RichText::new("Double-Click").font(theme::font(size::LABEL)).color(t.text_dim)).sense(Sense::hover()),
+            egui::Label::new(RichText::new(tl!("Double-Click")).font(theme::font(size::LABEL)).color(t.text_dim)).sense(Sense::hover()),
         );
-        double.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, false, false, "Double-Click"));
-        let double = double.on_disabled_hover_text(DOUBLE_CLICK_TIP);
+        double.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, false, false, tl!("Double-Click")));
+        let double = double.on_disabled_hover_text(text(DOUBLE_CLICK_TIP));
         seen.push(("behavior.tab.double_click".to_owned(), double.rect, false));
     });
 }
@@ -338,25 +352,25 @@ fn heading(ui: &mut Ui, t: &Tokens, text: &str) {
 
 fn behavior_tab(ui: &mut Ui, t: &Tokens, dialog: &mut BehaviorDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
     ui.spacing_mut().item_spacing.y = 2.0;
-    heading(ui, t, "Interaction style");
+    heading(ui, t, tl!("Interaction style"));
     let line = dialog.is_line();
     for (key, label, on) in
-        [("behavior.line", "Line (1-dimensional)", line == Some(true)), ("behavior.shape", "Box (2-dimensional)", line == Some(false))]
+        [("behavior.line", tl!("Line (1-dimensional)"), line == Some(true)), ("behavior.shape", tl!("Box (2-dimensional)"), line == Some(false))]
     {
-        radio_row(ui, t, label, on, Some("DiaCraft does not turn a line into a box or a box into a line."), key.to_owned(), seen);
+        radio_row(ui, t, label, on, Some(tl!("DiaCraft does not turn a line into a box or a box into a line.")), key.to_owned(), seen);
     }
-    heading(ui, t, "Selection highlighting");
+    heading(ui, t, tl!("Selection highlighting"));
     ticks(ui, t, dialog, &SELECTION_HIGHLIGHTING, seen);
-    heading(ui, t, "Resize behavior");
+    heading(ui, t, tl!("Resize behavior"));
     choices(ui, t, dialog, "in_group", &RESIZE_BEHAVIOR, seen);
-    heading(ui, t, "Connector splitting");
+    heading(ui, t, tl!("Connector splitting"));
     ticks(ui, t, dialog, &CONNECTOR_SPLITTING, seen);
-    heading(ui, t, "Miscellaneous");
+    heading(ui, t, tl!("Miscellaneous"));
     ticks(ui, t, dialog, &MISCELLANEOUS, seen);
-    heading(ui, t, "Group behavior");
-    ui.label(RichText::new("Selection").font(theme::font(size::LABEL)).color(t.text));
+    heading(ui, t, tl!("Group behavior"));
+    ui.label(RichText::new(tl!("Selection")).font(theme::font(size::LABEL)).color(t.text));
     choices(ui, t, dialog, "select", &SELECTION, seen);
-    ui.label(RichText::new("Group data").font(theme::font(size::LABEL)).color(t.text));
+    ui.label(RichText::new(tl!("Group data")).font(theme::font(size::LABEL)).color(t.text));
     choices(ui, t, dialog, "own_content", &GROUP_DATA, seen);
     ticks(ui, t, dialog, &GROUP_TICKS, seen);
 }
@@ -364,8 +378,8 @@ fn behavior_tab(ui: &mut Ui, t: &Tokens, dialog: &mut BehaviorDialog, seen: &mut
 fn ticks(ui: &mut Ui, t: &Tokens, dialog: &mut BehaviorDialog, boxes: &[Tick], seen: &mut Vec<(String, egui::Rect, bool)>) {
     for (key, label) in boxes {
         let (state, live) = (dialog.tick(key), dialog.live(key));
-        let tip = (!live).then(|| format!("This box is for {}, and none of the shapes selected is one.", is_for(key)));
-        if tick_row(ui, t, label, state, tip.as_deref(), format!("behavior.box.{key}"), seen)
+        let tip = (!live).then(|| box_tip(key));
+        if tick_row(ui, t, text(label), state, tip, format!("behavior.box.{key}"), seen)
             && live
             && let Some(slot) = dialog.draft_slot(key)
         {
@@ -377,11 +391,11 @@ fn ticks(ui: &mut Ui, t: &Tokens, dialog: &mut BehaviorDialog, boxes: &[Tick], s
 
 fn choices(ui: &mut Ui, t: &Tokens, dialog: &mut BehaviorDialog, key: &'static str, list: &[Pick], seen: &mut Vec<(String, egui::Rect, bool)>) {
     let (now, live) = (dialog.chosen(key), dialog.live(key));
-    let tip = (!live).then(|| format!("This list is for {}, and none of the shapes selected is one.", is_for(key)));
+    let tip = (!live).then(|| list_tip(key));
     for (word, label) in list {
         let on = now.as_deref() == Some(*word);
         let name = format!("behavior.choice.{key}.{word}");
-        if radio_row(ui, t, label, on, tip.as_deref(), name, seen)
+        if radio_row(ui, t, text(label), on, tip, name, seen)
             && live
             && let Some(slot) = dialog.draft_slot(key)
         {

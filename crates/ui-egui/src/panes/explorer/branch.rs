@@ -1,5 +1,7 @@
 //! A branch of the tree.
 
+use diacraft_i18n::{n_, nc_};
+
 /// A branch of the tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Branch {
@@ -39,13 +41,13 @@ impl Branch {
 
     pub const fn title(self) -> &'static str {
         match self {
-            Branch::ForegroundPages => "Foreground Pages",
-            Branch::BackgroundPages => "Background Pages",
-            Branch::Masters => "Masters",
-            Branch::Styles => "Styles",
-            Branch::FillPatterns => "Fill Patterns",
-            Branch::LinePatterns => "Line Patterns",
-            Branch::LineEnds => "Line Ends",
+            Branch::ForegroundPages => n_!("Foreground Pages"),
+            Branch::BackgroundPages => n_!("Background Pages"),
+            Branch::Masters => n_!("Masters"),
+            Branch::Styles => nc_!("ribbon", "Styles"),
+            Branch::FillPatterns => n_!("Fill Patterns"),
+            Branch::LinePatterns => n_!("Line Patterns"),
+            Branch::LineEnds => n_!("Line Ends"),
         }
     }
 
@@ -59,14 +61,14 @@ impl Branch {
         matches!(self, Branch::ForegroundPages | Branch::BackgroundPages)
     }
 
-    /// The branch a master with these pattern flags is listed under.
+    /// The branch a master with these pattern flags is listed under, by their bits:
+    /// 4 a fill pattern, 1 a line pattern, 2 a line end, and the other bits say how it covers.
     pub(super) fn of_master(flags: Option<u32>) -> Branch {
-        match flags {
-            Some(1 | 65) => Branch::LinePatterns,
-            Some(2 | 1026) => Branch::LineEnds,
-            Some(4100 | 20484) => Branch::FillPatterns,
-            _ => Branch::Masters,
-        }
+        let flags = flags.unwrap_or(0);
+        [(4, Branch::FillPatterns), (1, Branch::LinePatterns), (2, Branch::LineEnds)]
+            .into_iter()
+            .find(|(bit, _)| flags & bit != 0)
+            .map_or(Branch::Masters, |(_, branch)| branch)
     }
 }
 

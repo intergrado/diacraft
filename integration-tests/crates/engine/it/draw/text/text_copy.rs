@@ -215,6 +215,7 @@ fn read_back(kind: Kind, bytes: &[u8]) -> Option<String> {
         },
         Read::Nothing(_) => None,
         Read::Skipped(why) => panic!("skipped: {why}"),
+        Read::Waits(stencils) => panic!("waits: {stencils:?}"),
     }
 }
 
@@ -329,6 +330,23 @@ fn bold_italic_and_underline_are_the_style_bits_of_the_runs() {
     assert!(html.contains("font-weight:bold\">a</span>"), "{html}");
     assert!(html.contains("font-style:italic\">b</span>"), "{html}");
     assert!(html.contains("text-decoration:underline\">c</span>"), "{html}");
+}
+
+#[test]
+fn a_double_underline_is_uldb_in_rtf_and_underline_double_in_html() {
+    let (mut s, id) = shape_with("abc");
+    format(&mut s, id, 0, 1, json!({"double_underline": true}));
+    format(&mut s, id, 1, 2, json!({"underline": true}));
+    // Strikethrough is not copied, double or single.
+    format(&mut s, id, 2, 3, json!({"double_strike": true}));
+    let made = offers(&s, id, 0, 3);
+    let rtf = made.rtf.clone().unwrap();
+    assert!(rtf.contains(r"\uldb a}") && rtf.contains(r"\ul b}"), "{rtf}");
+    let html = made.html.clone().unwrap();
+    assert!(html.contains("text-decoration:underline double\">a</span>"), "{html}");
+    assert!(html.contains("text-decoration:underline\">b</span>"), "{html}");
+    assert!(!html.contains("line-through") && !rtf.contains(r"\strike"), "{html} {rtf}");
+    assert_eq!(rtf_text(&made).as_deref(), Some("abc"));
 }
 
 #[test]
@@ -536,6 +554,22 @@ fn text_copy_is_a_query_that_copies_the_whole_text_when_no_range_is_given() {
     let one_bound = s.execute("text.copy", &json!({"id": id, "start": 0})).unwrap_err();
     assert!(bad_params_msg(&one_bound).contains("`start` and `end`"), "{one_bound}");
     assert!(s.execute("text.copy", &json!({})).is_err(), "the shape is named");
+}
+
+#[test]
+fn text_copy_with_no_range_copies_a_text_that_is_one_field_and_a_point_copies_nothing() {
+    let mut s = blank_session();
+    let id = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    run(&mut s, "text.insert_field", json!({"id": id, "category": "page", "field": "page_number"}));
+    let before = snapshot(&s);
+    let answer = run(&mut s, "text.copy", json!({"id": id}));
+    assert_eq!((answer["text"].as_str(), answer["start"].as_u64(), answer["end"].as_u64()), (Some("1"), Some(0), Some(0)));
+    assert_eq!(answer["rtf"].as_str().and_then(|rtf| read_back(Kind::Rtf, rtf.as_bytes())).as_deref(), Some("1"));
+    assert!(answer["html"].as_str().is_some_and(|html| html.contains(">1<")), "{answer}");
+    // A range given is a range of characters, of which there are none: it selects nothing.
+    let point = run(&mut s, "text.copy", json!({"id": id, "start": 0, "end": 0}));
+    assert_eq!((point["text"].as_str(), point["rtf"].is_null(), point["html"].is_null()), (Some(""), true, true));
+    assert_eq!(snapshot(&s), before, "a query changes nothing");
 }
 
 // ---- any text, any range --------------------------------------------------------------------------------------------------------------------

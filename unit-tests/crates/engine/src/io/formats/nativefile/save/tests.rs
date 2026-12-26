@@ -1,4 +1,5 @@
 use super::*;
+use crate::Session;
 
 #[test]
 fn native_save_and_preview_keep_the_editing_floor_for_repeated_nested_ids() {
@@ -22,7 +23,7 @@ fn native_save_and_preview_keep_the_editing_floor_for_repeated_nested_ids() {
     crate::memfs::use_on_this_thread(true);
     let params = json!({ "path": "/web/floor.diacraft" });
     let preview = s.execute("file.check_compatibility", &params).unwrap();
-    assert_eq!(ledger_of(&s, s.document().unwrap()).0.get(&1), Some(&23), "the preview writer reads the baseline");
+    assert_eq!(ledger_of(&s.save_inputs().unwrap(), s.document().unwrap()).0.get(&1), Some(&23), "the preview writer reads the baseline");
     assert_eq!(s.id_floor(1), 23);
     let saved = s.execute("file.save_as", &params).unwrap();
     assert_eq!(preview["bytes"], saved["bytes"]);

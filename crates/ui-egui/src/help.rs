@@ -2,28 +2,37 @@
 //! window command `window.help` and where its topics come from.
 //!
 //! A desktop window reads the help tree the program was built with (`diacraft_help::embedded`), so help works with no network. A window
-//! with an [`crate::AssetHost`] (the browser version, whose module carries no topic) asks the host for [`crate::Asset::Help`] the first
-//! time the pane draws and keeps the packed file; until it comes the pane says it is loading, and a file that does not come, comes late,
+//! with an [`crate::AssetHost`] (the browser version, whose module carries no topic) asks the host for [`crate::Asset::Help`], or for the
+//! file of the window's language when its Help is translated, the first time the pane draws and keeps the packed file; until it comes
+//! the pane says it is loading, and a file that does not come, comes late,
 //! is damaged or is the wrong size is said in words with Try again. The modules: `pane.rs` draws the pane, `blocks.rs` a topic's
-//! blocks, `links.rs` what a link to a control or a command says, `generated.rs` the topics the program makes, `context.rs` what F1 and
+//! blocks, `shapes_block.rs` the shapes of a stencil, `links.rs` what a link to a control or a command says, `open_stencil.rs` what a link to a stencil does, `generated.rs` the topics the program makes, `context.rs` what F1 and
 //! the dialogs' help buttons open, `over_dialog.rs` the pane above a dialog, `feedback.rs` `app.feedback`, `update.rs` the notice after
-//! an update, `search.rs` the title bar's search box and `candidates.rs` what it can list.
+//! an update, `search.rs` the title bar's search box and `candidates.rs` what it can list, `language.rs` which language the pane is in, `words.rs` the desktop's translated
+//! topics, `topics.rs` what the topics are read from and `fetch.rs` the browser's file.
 
 mod blocks;
-mod candidates;
+pub(crate) mod candidates;
 mod context;
 mod feedback;
+mod fetch;
 mod generated;
+mod language;
 mod links;
+mod long_words;
+mod open_stencil;
 mod over_dialog;
 mod pane;
 mod place;
 mod search;
+mod shapes_block;
 pub(crate) mod tips;
 mod topics;
 pub(crate) mod update;
+mod words;
 
 pub use context::{DIALOGS, Dialog, Need, places_there, places_to_cover};
+pub use links::link_label;
 
 pub(crate) use search::{SearchState, push_recent};
 pub(crate) use tips::ScreenTipStyle;
@@ -37,28 +46,25 @@ use diacraft_engine::{Result, shown};
 use diacraft_help::fold::{Casing, cut_query};
 use diacraft_help::index::{IndexTopic, TopicIndex};
 use diacraft_help::nav::History;
-use diacraft_help::{Bundle, MAX_BUNDLE_BYTES, MAX_QUERY_CHARS, Parts, Topic, catalog, from_parts};
+use diacraft_help::{Bundle, MAX_QUERY_CHARS, Topic};
+use diacraft_i18n::tl;
 use egui::os::OperatingSystem;
 use egui::{Id, Pos2, Rect};
 use serde_json::{Map, Value, json};
 
 use crate::app::DiacraftApp;
 use crate::commands::{bad, flag, optional_text};
-use crate::host::asset_host::{Asset, Fetch};
 use crate::panes::Pane;
 pub(crate) use tips::ScreenTips;
 
 pub(crate) use place::Place;
-pub(crate) use topics::Topics;
+pub(crate) use topics::{Shown, Source, Topics};
 
 /// The id of the help home.
 pub(crate) const HOME: &str = "home";
 
 /// The longest topic id and anchor `window.help` takes, in characters: what is longer is no id of ours, and is not kept.
 const MAX_ID_CHARS: usize = 64;
-
-/// How long the browser version waits for the help file before the pane says it is late.
-const LATE: Duration = Duration::from_secs(30);
 
 /// How long a control that a link of a topic points at stays outlined.
 const OUTLINE: Duration = Duration::from_secs(2);
@@ -128,7 +134,7 @@ pub(crate) struct HelpState {
     area: Option<Rect>,
     scroll: Option<Scroll>,
     /// The browser version's topics, once fetched and read.
-    fetched: Option<Arc<Bundle>>,
+    fetched: Option<fetch::Fetched>,
     /// Why the fetched file could not be read.
     broken: Option<String>,
     /// When the window began to wait for the file.
@@ -137,8 +143,18 @@ pub(crate) struct HelpState {
     index: Option<(Arc<TopicIndex>, Arc<Vec<String>>)>,
     /// The results of the last search: the words and the ids found.
     results: Option<(String, Arc<Vec<String>>)>,
-    /// The topics the program makes, made once.
+    /// The topics the program makes, made once for each language.
     generated: Vec<Arc<Topic>>,
+    /// What the words of the topics made and of the searches were made from ([`candidates::language_now`]).
+    made_in: Option<(usize, diacraft_i18n::Lang)>,
+    /// The language the index, the results and the made topics are of.
+    language: Option<&'static str>,
+    /// The translated topics of the window's language, on a desktop.
+    words: Option<Arc<words::Words>>,
+    /// A help tree in place of the program's own, for a test.
+    pub(crate) tree: Option<Arc<Bundle>>,
+    /// Languages whose Help is translated beyond those the list of languages says, for a test.
+    pub(crate) languages: Vec<String>,
     outline: Option<Outline>,
     /// The dialogs the last frame drew, bottom first, and where the pointer and the keyboard were: what F1 reads (`context.rs`).
     dialogs: Vec<DrawnDialog>,
@@ -156,11 +172,14 @@ pub(crate) struct HelpState {
     pub(crate) said: Option<String>,
     /// The words of the notice after an update, while it may be up: a click on them opens What's New (`update.rs`).
     update_words: Option<String>,
+    /// The stencils whose shapes topics draw, and the files the pane waits to ask for (`shapes_block.rs`).
+    shapes: shapes_block::ShapesState,
 }
 
 impl DiacraftApp {
     /// `window.help`: the Help pane at the home, a topic, a heading of it or a search, back or forward, or closed. A search of nothing is the home.
     pub(crate) fn help_command(&mut self, p: &Map<String, Value>) -> Result<Value> {
+        self.help_follow_language();
         let (topic, anchor, search) =
             (optional_text(HELP_ID, p, "topic")?, optional_text(HELP_ID, p, "anchor")?, optional_text(HELP_ID, p, "search")?);
         let on = |key: &str| flag(HELP_ID, p, key).map(Option::unwrap_or_default);
@@ -266,65 +285,9 @@ impl DiacraftApp {
 
     /// What the help home says of this program.
     pub(crate) fn help_about(&self) -> About {
-        let line = format!("DiaCraft {} ({})", env!("CARGO_PKG_VERSION"), self.build_info().git);
+        let line = tl!("DiaCraft {version} ({build})").replace("{version}", env!("CARGO_PKG_VERSION")).replace("{build}", &self.build_info().git);
         let repository = diacraft_help::host::WEB_PREFIXES.last().map_or_else(String::new, |prefix| format!("{prefix}/"));
         About { line, repository, report: self.feedback_address() }
-    }
-
-    /// Where the topics stand without asking for them: a window command answers with what it knows.
-    fn help_known_topics(&self) -> Option<Topics> {
-        if let Some(bundle) = &self.ui.help.fetched {
-            return Some(Topics::Fetched(bundle.clone()));
-        }
-        (!self.has_asset_host() && !cfg!(target_arch = "wasm32")).then_some(Topics::Program)
-    }
-
-    /// Where the topics stand, asking the host for them where there is one.
-    pub(crate) fn help_standing(&mut self, ctx: &egui::Context) -> Standing {
-        if let Some(topics) = self.help_known_topics() {
-            return Standing::Ready(topics);
-        }
-        if let Some(why) = &self.ui.help.broken {
-            return Standing::Failed(why.clone());
-        }
-        let source = self.asset_source();
-        match source.get(ctx, Asset::Help) {
-            Fetch::Waiting => {
-                let now = self.clock.now();
-                let since = *self.ui.help.waiting_since.get_or_insert(now);
-                let waited = now.saturating_sub(since);
-                if waited >= LATE {
-                    Standing::Failed("the help is taking too long to arrive".to_owned())
-                } else {
-                    ctx.request_repaint_after(LATE.saturating_sub(waited));
-                    Standing::Loading
-                }
-            }
-            Fetch::Failed(why) => Standing::Failed(why),
-            Fetch::Ready(bytes) => match read_packed(bytes.as_slice()) {
-                Ok(bundle) => {
-                    let bundle = Arc::new(bundle);
-                    self.ui.help.fetched = Some(bundle.clone());
-                    self.ui.help.waiting_since = None;
-                    self.ui.help.index = None;
-                    self.ui.help.results = None;
-                    source.taken(Asset::Help);
-                    Standing::Ready(Topics::Fetched(bundle))
-                }
-                Err(why) => {
-                    source.taken(Asset::Help);
-                    self.ui.help.broken = Some(why.clone());
-                    Standing::Failed(why)
-                }
-            },
-        }
-    }
-
-    /// Try again: the host lets the file go, and the next frame asks for it again.
-    pub(crate) fn help_retry(&mut self) {
-        self.ui.help.broken = None;
-        self.ui.help.waiting_since = None;
-        self.asset_source().taken(Asset::Help);
     }
 
     /// The topic the program makes for `id`, made the first time.
@@ -332,6 +295,7 @@ impl DiacraftApp {
         if !diacraft_help::host::GENERATED_TOPICS.contains(&id) {
             return None;
         }
+        self.help_follow_language();
         if let Some(topic) = self.ui.help.generated.iter().find(|t| t.header.id == id) {
             return Some(topic.clone());
         }
@@ -343,6 +307,7 @@ impl DiacraftApp {
 
     /// The words found by a search of the topics, best first, as ids: the index is built on the first search and kept.
     pub(crate) fn help_search(&mut self, ctx: &egui::Context, topics: &Topics, words: &str) -> Arc<Vec<String>> {
+        self.help_follow_language();
         if let Some((searched, found)) = &self.ui.help.results
             && searched == words
         {
@@ -369,8 +334,8 @@ impl DiacraftApp {
         let mut entries: Vec<IndexTopic<'_>> = Vec::new();
         let mut ids: Vec<String> = Vec::new();
         for id in bundle.ids() {
-            if let Some(topic) = bundle.topic(id) {
-                entries.push(IndexTopic { topic, english: None, order: place(id) });
+            if let Read::Topic(topic) = topics.read(id) {
+                entries.push(IndexTopic { topic, english: topics.english(id), order: place(id) });
                 ids.push(id.to_owned());
             }
         }
@@ -378,7 +343,9 @@ impl DiacraftApp {
             entries.push(IndexTopic { topic, english: None, order: place(&topic.header.id) });
             ids.push(topic.header.id.clone());
         }
-        let index = TopicIndex::build(&entries, Casing::Standard);
+        // A language's own lower case only for words in that language: a Turkish rule on English text would hide `I` from `i`.
+        let casing = topics.code().map_or(Casing::Standard, Casing::for_language);
+        let index = TopicIndex::build(&entries, casing);
         if index.truncated {
             log::warn!("help: the search index is full; words past it are not found");
         }
@@ -448,7 +415,7 @@ impl DiacraftApp {
     }
 
     /// Who has the keyboard: a press in the pane gives it to the pane, a press elsewhere takes it away, and the keyboard focus on a widget of the pane (Tab)
-    /// gives it too. Called when the pane has been drawn.
+    /// or on its title (F1 when the pane was closed) gives it too. Called when the pane has been drawn.
     pub(crate) fn help_focus_update(&mut self, ctx: &egui::Context) {
         if !self.help_on_top() {
             self.ui.help.keys = false;
@@ -468,7 +435,7 @@ impl DiacraftApp {
                 self.ui.help.keys = self.ui.help.area.is_some_and(|area| area.contains(at));
             }
         } else if let Some(focused) = ctx.memory(|m| m.focused()) {
-            self.ui.help.keys = self.ui.help.focus_ids.contains(&focused);
+            self.ui.help.keys = self.ui.help.focus_ids.contains(&focused) || self.ui.panes.news.is_title_of(Pane::Help, focused);
         }
     }
 
@@ -484,15 +451,19 @@ impl DiacraftApp {
                 _ => None,
             },
         };
-        let (topic, anchor, search, not_found, title) = match &place {
-            Place::Search(words) => (Value::Null, Value::Null, json!(words), Value::Null, Value::Null),
+        let (topic, anchor, search, not_found, title, language) = match &place {
+            Place::Search(words) => {
+                (Value::Null, Value::Null, json!(words), Value::Null, Value::Null, topics.as_ref().and_then(Topics::code).unwrap_or("en"))
+            }
             Place::Topic { id, anchor } => {
                 let missing = generated::title(id).is_none() && matches!(topics.as_ref().map(|t| t.read(id)), Some(Read::Missing));
                 // The topic's own id: the place may name one of its aliases.
                 let shown_id = if missing { HOME } else { topics.as_ref().map_or(id.as_str(), |t| t.bundle().resolve(id)) };
                 let anchor = if missing { Value::Null } else { json!(anchor) };
                 let not_found = if missing { json!(shown(id, MAX_ID_CHARS)) } else { Value::Null };
-                (json!(shown_id), anchor, Value::Null, not_found, json!(title_of(shown_id)))
+                let made = generated::title(shown_id).is_some();
+                let language = if made { self.display_language_code() } else { topics.as_ref().map_or("en", |t| t.language_of(shown_id)) };
+                (json!(shown_id), anchor, Value::Null, not_found, json!(title_of(shown_id)), language)
             }
         };
         let results =
@@ -502,6 +473,7 @@ impl DiacraftApp {
             "topic": topic,
             "anchor": anchor,
             "title": title,
+            "language": language,
             "search": search,
             "results": results,
             "notFound": not_found,
@@ -519,20 +491,4 @@ impl DiacraftApp {
 /// The ids of the topics in the order the help home lists them.
 pub(crate) fn section_order() -> Vec<String> {
     diacraft_help::embedded().sections().sections().iter().flat_map(|s| s.topics.iter().cloned()).collect()
-}
-
-/// Reads the file the browser fetched (`catalog::pack`): its topics, with the tables the program carries.
-fn read_packed(bytes: &[u8]) -> std::result::Result<Bundle, String> {
-    if bytes.len() > MAX_BUNDLE_BYTES {
-        return Err("the help file is larger than a help file may be".to_owned());
-    }
-    let damaged = || "the help file is damaged".to_owned();
-    let text = std::str::from_utf8(bytes).map_err(|_| damaged())?;
-    let topics = catalog::unpack(text).map_err(|_| damaged())?;
-    let named: Vec<(&str, &str)> = topics.iter().map(|(id, text)| (id.as_str(), text.as_str())).collect();
-    let bundle = from_parts(&Parts { topics: &named, ..Parts::default() });
-    for (file, problem) in bundle.problems().iter().take(20) {
-        log::warn!("help: {}: {problem}", shown(file, 80));
-    }
-    Ok(bundle)
 }

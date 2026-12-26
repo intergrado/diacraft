@@ -5,8 +5,8 @@ use crate::read::geom::{Pt, Rect};
 
 /// The bends between `source` and `target`, through the first waypoint `waypoint` alone. `top_to_bottom` is the way the style asks for, and `overruled` lets the waypoint, or two
 /// shapes that just touch, change it.
-pub(super) fn bends(source: &Terminal<'_, '_>, target: &Terminal<'_, '_>, waypoint: Option<Pt>, top_to_bottom: bool, overruled: bool) -> Vec<Pt> {
-    let top_to_bottom = match (source.tgt, target.tgt) {
+pub(super) fn bends(source: &Terminal, target: &Terminal, waypoint: Option<Pt>, top_to_bottom: bool, overruled: bool) -> Vec<Pt> {
+    let top_to_bottom = match (source.shape, target.shape) {
         (Some(a), Some(b)) if overruled => chosen(a.rect, b.rect, waypoint, top_to_bottom),
         _ => top_to_bottom,
     };

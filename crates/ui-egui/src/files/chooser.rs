@@ -79,7 +79,7 @@ impl Chooser {
     pub(crate) fn of_purpose(self, purpose: Purpose) -> Chooser {
         match purpose {
             Purpose::SaveStencil => self.of_any_drawing(),
-            Purpose::Save | Purpose::Export | Purpose::PrintPdf => self,
+            Purpose::Save | Purpose::Export | Purpose::PrintPdf | Purpose::SimulationResults => self,
         }
     }
 
@@ -173,7 +173,9 @@ impl DiacraftApp {
 
     /// Takes the answers of the choosers that no dialog of the window waits for, tells the person of a choice made for a drawing that is gone, and writes to the log which
     /// file dialog opened or closed. Runs before every frame, after every dialog has taken its answer.
-    pub(crate) fn advance_file_dialogs(&mut self) {
+    pub(crate) fn advance_file_dialogs(&mut self, ctx: &Context) {
+        // The chooser of Import Rules From, From a Drawing..., which no dialog of the window waits for.
+        self.advance_rules_import(ctx);
         let left = std::mem::take(&mut kept(&self.ui.choosers).left);
         for mut chooser in left {
             match chooser.take() {

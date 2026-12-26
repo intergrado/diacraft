@@ -34,6 +34,8 @@ impl Fx {
                 scale_y: 1.0,
                 skew_x: 0,
                 skew_y: 0,
+                align: Some("ctr".into()),
+                rotate_with_shape: Some(false),
                 colour: tone.colour(),
             }),
             has_inner_shadow: false,

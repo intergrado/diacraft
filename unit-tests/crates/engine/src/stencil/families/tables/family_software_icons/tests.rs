@@ -11,8 +11,13 @@ use crate::stencil::family_icons::build::{Fit, bounds};
 use crate::stencil::icon_data::tabler;
 use crate::stencil::{MasterSpec, Units, ensure_master_in, find_master};
 
-/// Every master of the family with its art, in DiaCraft's order.
+/// Every master of the family whose picture is a glyph, with its art, in DiaCraft's order.
 fn every() -> Vec<(&'static MasterSpec, &'static Pic)> {
+    all().into_iter().filter(|(_, pic)| !matches!(pic, Pic::Drawing)).collect()
+}
+
+/// Every master of the family with its art, in DiaCraft's order.
+fn all() -> Vec<(&'static MasterSpec, &'static Pic)> {
     STENCILS.iter().zip(HELD.iter()).flat_map(|(s, held)| s.masters().iter().zip(held.art.iter())).collect()
 }
 
@@ -26,11 +31,12 @@ fn pic_of(id: &str) -> &'static Pic {
 }
 
 #[test]
-fn the_family_holds_203_masters_188_drawn_from_tabler_and_15_of_its_own_from_119_published_files() {
-    let all = every();
+fn the_family_holds_203_masters_186_drawn_from_tabler_and_17_of_its_own_from_119_published_files() {
+    let all = all();
     assert_eq!(all.len(), 203);
     let own = all.iter().filter(|(_, pic)| matches!(pic, Pic::Own(_))).count();
-    assert_eq!((all.len() - own, own), (188, 15));
+    let drawn = all.iter().filter(|(_, pic)| matches!(pic, Pic::Drawing)).count();
+    assert_eq!((all.len() - own - drawn, own, drawn), (186, 14, 3));
     let files: BTreeSet<&str> = all.iter().flat_map(|(_, pic)| pic.definitions()).map(|d| d.id).collect();
     assert_eq!(files.len(), 119, "the published definitions the family draws");
     for (stencil, held) in STENCILS.iter().zip(HELD.iter()) {
@@ -42,7 +48,7 @@ fn the_family_holds_203_masters_188_drawn_from_tabler_and_15_of_its_own_from_119
 
 #[test]
 fn each_master_is_found_with_its_own_art_by_its_identity() {
-    for (m, pic) in every() {
+    for (m, pic) in all() {
         let (held, place) = held_of(m).unwrap_or_else(|| panic!("{}", m.id));
         assert!(std::ptr::eq(&held.art[place], pic), "{}", m.id);
     }
@@ -68,9 +74,6 @@ fn two_stencils_that_show_one_icon_refer_to_its_one_definition_with_their_own_id
     }
     // Two masters of one name in two stencils keep their own identities.
     assert_eq!(master("ui-cursors.select").name, master("wireframe-cursors-gestures.select").name);
-    // The Background cursor sets the pointer and the hourglass together, which Select and Busy show alone.
-    let both: Vec<&str> = pic_of("ui-cursors.background").definitions().iter().map(|d| d.id).collect();
-    assert_eq!(both, ["tabler.pointer", "tabler.hourglass"]);
 }
 
 /// The runs of a glyph, rounded, to compare two pictures.
@@ -119,9 +122,10 @@ fn a_mapped_master_draws_its_icons_runs_and_a_marked_one_adds_its_own() {
         let runs = pic.glyph().runs.len();
         let published: usize = pic.definitions().iter().map(|d| d.paths.len()).sum();
         match pic {
-            Pic::Tabler(_) | Pic::Pair(_) => assert_eq!(runs, published, "{}", m.id),
+            Pic::Tabler(_) => assert_eq!(runs, published, "{}", m.id),
             Pic::Over(..) => assert!(runs > published, "{}: the mark is drawn too", m.id),
             Pic::Own(_) => assert!(published == 0 && runs > 0, "{}", m.id),
+            Pic::Drawing => panic!("{} is no glyph", m.id),
         }
     }
 }
@@ -197,7 +201,7 @@ fn an_icon_of_the_software_folder_is_one_shape_of_unfilled_geometry_with_its_loc
 fn every_cursor_and_wireframe_master_is_a_group_of_its_own_parts_over_its_whole_box_and_holds_its_menu() {
     let grouped: Vec<&MasterSpec> = STENCILS.iter().zip(HELD.iter()).filter(|(_, held)| held.grouped).flat_map(|(s, _)| s.masters().iter()).collect();
     assert_eq!(grouped.len(), 145, "the 14 cursors and the Wireframe folder's 79, 26 and 26");
-    for m in grouped {
+    for m in grouped.into_iter().filter(|m| !matches!(pic_of(m.id), Pic::Drawing)) {
         let cursor = m.id.starts_with("ui-cursors.") || m.id.starts_with("wireframe-cursors-gestures.");
         let (doc, made) = built(m.id);
         let group = doc.master(made).unwrap().shapes.get(0).unwrap().clone();
@@ -250,6 +254,28 @@ fn every_cursor_and_wireframe_master_is_a_group_of_its_own_parts_over_its_whole_
     assert_eq!(number(&group.sheet.cells, "LockTextEdit"), Some(1.0));
 }
 
+/// A cursor or a gesture that is a drawing of `assets/stencil-art/`: a group whose members follow its line and its light body, and which holds the menu and the words.
+#[test]
+fn a_drawn_cursor_is_a_group_whose_parts_follow_its_line_and_its_body() {
+    let drawn: Vec<&MasterSpec> = all().into_iter().filter(|(_, pic)| matches!(pic, Pic::Drawing)).map(|(m, _)| m).collect();
+    assert_eq!(drawn.len(), 3);
+    for m in drawn {
+        let (doc, made) = built(m.id);
+        let group = doc.master(made).unwrap().shapes.get(0).unwrap().clone();
+        assert_eq!(group.kind, diacraft_doc::ShapeType::Group, "{}", m.id);
+        assert!(!group.sheet.sections.iter().any(|s| s.name.as_str() == "Geometry"), "{}: the group draws nothing of its own", m.id);
+        assert_eq!(number(&group.sheet.cells, "LockAspect"), Some(1.0), "{}", m.id);
+        assert!(formula_of(&group.sheet.cells, "LineColor").starts_with("THEMEVAL(\"LineColor\""), "{}", m.id);
+        assert!(formula_of(&group.sheet.cells, "FillForegnd").starts_with("THEMEVAL(\"Light\""), "{}", m.id);
+        assert!(!group.children.is_empty(), "{}", m.id);
+        for member in group.children.iter() {
+            assert_eq!(formula_of(&member.sheet.cells, "LineColor"), "Sheet.5!LineColor", "{}", m.id);
+            no_text_block(member, m.id);
+        }
+        group_holds_its_words(&group, m.id, true);
+    }
+}
+
 #[test]
 fn a_groups_parts_together_draw_its_whole_picture_and_the_body_is_its_closed_shapes() {
     for (m, pic) in every().into_iter().filter(|(m, _)| held_of(m).is_some_and(|(h, _)| h.grouped)) {
@@ -265,7 +291,6 @@ fn a_groups_parts_together_draw_its_whole_picture_and_the_body_is_its_closed_sha
     let names = |id: &str| super::group::parts(&pic_of(id).glyph()).into_iter().map(|p| p.name).collect::<Vec<_>>();
     assert_eq!(names("ui-cursors.select"), ["Body", "Outline"], "the pointer: its body and its outline");
     assert_eq!(names("ui-cursors.help"), ["Outline", "Detail"], "an open pointer, and the question mark is a detail");
-    assert_eq!(names("ui-cursors.background"), ["Body", "Outline", "Detail"], "the pointer and the bulbs filled, the hourglass's rims a detail");
     assert_eq!(names("ui-cursors.vertical-resize"), ["Outline", "Detail"], "no closed shape: the shaft and the heads");
     assert_eq!(names("wireframe-common-icons.remove"), ["Outline"], "a single stroke is one part");
     assert_eq!(names("wireframe-web-media-icons.stop"), ["Body", "Outline"], "a square: its body and its outline");

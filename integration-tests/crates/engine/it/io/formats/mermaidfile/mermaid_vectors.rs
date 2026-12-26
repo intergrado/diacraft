@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use diacraft_doc::{Owner, SectionKey, SheetRef, alt_text};
+use diacraft_doc::{CellAddr, Owner, RowKey, SectionKey, SheetRef, alt_text};
 
 use crate::draw::shapes::edit::geometry;
 use crate::support::opened::{Opened, assert_near, assert_white_space, near};
@@ -166,6 +166,14 @@ fn v7_metadata_names_the_shape_and_the_label() {
     let dot = o.node("D");
     assert_eq!((o.num(dot, "Width"), o.num(dot, "Height"), o.num(dot, "HideText"), o.num(dot, "FillPattern")), (0.15, 0.15, 1.0, 1.0));
     assert_eq!(o.text_cell(dot, "FillForegnd"), o.text_cell(dot, "LineColor"));
+}
+
+/// The name of a shape the drawing only stands in for, or draws with geometry of its own, is in a `User` row, and no other shape has one.
+#[test]
+fn a_shape_that_is_no_master_keeps_its_name_in_a_row_and_a_decision_has_none() {
+    let o = open("flowchart LR\nA@{ shape: bolt, label: \"x\" } --> B{y}\nC>z] --> B");
+    let row = |name: &str| o.cell(o.node(name), &CellAddr::in_row("User", None, RowKey::name("mermaid_shape"), "Value"));
+    assert_eq!((row("A").as_str(), row("B").as_str(), row("C").as_str()), ("bolt", "", "odd"));
 }
 
 /// As the drawing has them.

@@ -21,7 +21,9 @@ On a trackpad, a pinch zooms smoothly about the pointer. The wheel without Ctrl 
 
 ## Zoom with the keys {#keys}
 
-[Zoom In](cmd:view.zoomIn), [Alt+F6](key:Alt+F6) or [Cmd+=](key:Cmd+=), goes to the next zoom of the list that is at least a quarter larger. [Zoom Out](cmd:view.zoomOut), [Alt+Shift+F6](key:Alt+Shift+F6) or [Cmd+-](key:Cmd+-), goes to the next one at least a fifth smaller. The middle of the drawing area stays where it is.
+[Zoom In](cmd:view.zoomIn), [Alt+F6](key:Alt+F6) or [Ctrl+=](key:Cmd+=), goes to the next zoom of the list that is at least a quarter larger. While you type in a shape, [Ctrl+=](key:Cmd+=) is Subscript instead. [Zoom Out](cmd:view.zoomOut), [Alt+Shift+F6](key:Alt+Shift+F6) or [Ctrl+-](key:Cmd+-), goes to the next one at least a fifth smaller. The middle of the drawing area stays where it is.
+
+These keys zoom the drawing only, never the ribbon, panes or dialogs. While a dialog, the File view or a shape's text is open, Ctrl with Plus or Minus (Command on a Mac) does nothing.
 
 ## Zoom with the status bar {#status-bar}
 
@@ -50,11 +52,21 @@ The magnifier never selects a shape, and its right click opens no menu.
 
 ## Fit the page {#fit}
 
-- [Fit to Window](ctl:ZoomFitToWindow) shows the whole page in the drawing area, centred, with a little room round it. Its keys are [Cmd+Shift+W](key:Cmd+Shift+W), or Command+0 on a Mac; the status bar's Zoom to Fit button does the same. The page stays fitted as the window is resized, until you zoom or move it.
+- [Fit to Window](ctl:ZoomFitToWindow) shows the whole page in the drawing area, centered, with a little room round it. Its keys are [Ctrl+Shift+W](key:Cmd+Shift+W), or Command+0 on a Mac; the status bar's Zoom to Fit button does the same. The page stays fitted as the window is resized, until you zoom or move it.
 - [Page Width](ctl:ZoomPageWidth) makes the page as wide as the drawing area, from its top.
 
 A very large page can be fitted below 10%, and a small one past 1,000%.
 
 ## Pan & Zoom {#pan-zoom}
 
-The Pan & Zoom pane shows the whole page with a rectangle for the part in view. Drag the rectangle to move the page, drag one of its corners to zoom, or press the page to centre the view there. Its slider runs from 10% to 400%, like the status bar's.
+The Pan & Zoom pane shows a picture of the whole page, as it is drawn, with a rectangle for the part in view. Drag the rectangle to move the page, drag one of its corners to zoom, or press the page to center the view there.
+
+The picture follows your changes after a short pause. Until it is there, or when it cannot be made, outlines of the shapes stand for it. The shapes you select have an outline over the picture.
+
+The slider beside the picture has ten positions. The top is the largest zoom, and the bottom shows the whole page. Press a position to go to it, or drag the slider. From the top down, the positions between the two ends are 1,013%, 800%, 587%, 400%, 200%, 147%, 100% and 73%.
+
+The top is 1,173%. When you go there in one move from the whole page, it is 400%.
+
+After you press the slider, the keys move it: Up and Right zoom in by one position, and Down and Left zoom out. Home goes to the top and End to the whole page.
+
+When the zoom is none of these, the slider stands at the nearest position and the zoom does not change.

@@ -7,6 +7,7 @@ use crate::error::OdgError;
 use crate::read::Reader;
 use crate::read::styling::props::Base;
 use crate::read::styling::props::Own;
+use crate::read::styling::props::SaidCells;
 use crate::read::styling::props::View;
 use crate::read::values::cells;
 use diacraft_doc::Cell;
@@ -32,9 +33,8 @@ pub(crate) struct Out {
     /// The arrow cells (`BeginArrow`, `EndArrow`) whose marker is not one of DiaCraft's own, so that the cell holds the stand-in 4: tier 3 tells such a marker from
     /// DiaCraft's own number 4, which the cell holds too.
     pub other_ends: Vec<&'static str>,
-    /// What the whole chain of a shape's automatic style says of the cells whose fingerprint is on a grid (`ext::fingerprint::GRID_CELLS`), whatever its links
-    /// give as well: tier 3 judges them by it. Only for a style that carries DiaCraft's data.
-    pub said: Vec<(&'static str, Cell)>,
+    /// What the markup of a shape's automatic style says of the cells that have a fingerprint, whatever its links give as well: tier 3 judges them by it. Only for a style that carries DiaCraft's data.
+    pub said: SaidCells,
 }
 
 /// What the character cells are made from: the style texts, the view, the properties the conversion owns, the size, the base values, the
@@ -262,13 +262,15 @@ fn case_and_position(r: &mut Reader, view: &View<'_>, own: Own<'_>, out: &mut Ou
     }
 }
 
-/// The colour, letter spacing and scale cells.
+/// The colour, letter spacing, scale and see-through cells.
 fn colour_spacing_scale(r: &mut Reader, view: &View<'_>, own: Own<'_>, out: &mut Out) {
     let k = Kind::Text;
-    if own(k, P::Color)
-        && let Some(c) = view.colour(r, k, P::Color)
-    {
-        out.character.push(("Color", cells::text(&c)));
+    if own(k, P::Color) || own(k, P::WindowFontColor) {
+        if view.colour_level(r).is_some_and(|(_, automatic)| automatic) {
+            out.character.push(("Color", Cell::automatic_colour()));
+        } else if let Some(c) = view.colour(r, k, P::Color) {
+            out.character.push(("Color", cells::text(&c)));
+        }
     }
     if own(k, P::LetterSpacing)
         && let Some((typed, _)) = view.typed(r, k, P::LetterSpacing)
@@ -283,6 +285,30 @@ fn colour_spacing_scale(r: &mut Reader, view: &View<'_>, own: Own<'_>, out: &mut
         && let Some(p) = view.percent(r, k, P::TextScale)
     {
         out.character.push(("FontScale", cells::plain(p / 100.0)));
+    }
+    if let Some(share) = see_through(r, view, own) {
+        out.character.push(("ColorTrans", cells::plain(share)));
+    }
+}
+
+/// `ColorTrans`, the share that lets the page through: 0 for the opacity of 100%. **A share goes with its colour** (item 4): the nearest level that says one gives
+/// it, and none from above the level that gives the colour, so a level with a colour and no share is opaque. Beside the automatic colour, which is also that of words no level gives one,
+/// LibreOffice's 0% is opaque.
+fn see_through(r: &mut Reader, view: &View<'_>, own: Own<'_>) -> Option<f64> {
+    let k = Kind::Text;
+    if ![P::TextOpacity, P::Color, P::WindowFontColor].into_iter().any(|p| own(k, p)) {
+        return None;
+    }
+    let (said, at) = view.typed(r, k, P::TextOpacity)?;
+    let &Typed::Percent(Some(percent)) = said else { return None };
+    if !(0.0..=100.0).contains(&percent) {
+        return None;
+    }
+    match view.colour_level(r) {
+        // The colour is given under the share: opaque, which is said where the level above has another value.
+        Some((colour, _)) if colour.rank() < at.rank() => (percent != 100.0).then_some(0.0),
+        colour if percent == 0.0 && colour.is_none_or(|(_, automatic)| automatic) => Some(0.0),
+        _ => Some(cells::round9(1.0 - percent / 100.0)),
     }
 }
 

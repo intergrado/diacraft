@@ -141,7 +141,7 @@ fn open_a_copy_makes_a_new_drawing_named_after_the_file() {
     assert!(w.state().window_title().starts_with("Drawing"), "{}", w.state().window_title());
 }
 
-/// A copy of the very file the window holds with changes that are not saved is refused in words, and the drawing stays as it is; with no changes, the copy replaces it.
+/// A copy of the very file the window holds with changes that are not saved is refused in words, and the drawing stays as it is; with no changes, the copy comes beside it.
 #[test]
 fn a_copy_of_the_drawing_on_view_with_unsaved_changes_is_refused() {
     let dir = TempDir::new("open-copy-own");
@@ -160,6 +160,9 @@ fn a_copy_of_the_drawing_on_view_with_unsaved_changes_is_refused() {
     w.rest();
     assert_eq!(w.state().window_title(), "Copy of labelled.vsdx - DiaCraft");
     assert!(w.state().session().path().is_none());
+    // In a tab behind it is held as it is in front.
+    w.state_mut().execute_behind(1, "shape.drop", &json!({"master": "rectangle", "page": page, "x": 2.0, "y": 2.0})).unwrap();
+    assert!(w.state_mut().open_copy(&ctx, &own).is_err_and(|words| words.contains("not saved")));
 }
 
 /// Files named `names` in `dir`, each with [`BYTES`], recorded in a list in memory in that order (the last the newest).
@@ -258,7 +261,7 @@ fn clear_asks_then_keeps_only_the_favourites() {
     act(&mut w, &dir.file("b.vsdx"), RowAction::AddFavorite);
     act(&mut w, &dir.file("a.vsdx"), RowAction::Clear);
     assert!(w.state().clear_question_open(), "the question");
-    assert!(w.query_by_label("Clear the recent drawings that are not favourites?").is_some());
+    assert!(w.query_by_label("Clear the recent drawings that are not favorites?").is_some());
     press(&mut w, "recent.clear.cancel");
     w.rest();
     assert!(!w.state().clear_question_open());
@@ -279,7 +282,7 @@ fn clear_asks_then_keeps_only_the_favourites() {
     }
     assert_eq!(
         w.state().recent_said().map(Said::words),
-        Some("2 recent drawings were cleared from the list. The files were not deleted, and the favourites stay.")
+        Some("2 recent drawings were cleared from the list. The files were not deleted, and the favorites stay.")
     );
 }
 

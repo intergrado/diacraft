@@ -11,11 +11,15 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellName, Document, Page, Row, Section, Shape, ShapeList, Sheet, Value};
 use diacraft_engine::memory::Budget;
 use diacraft_engine::{EngineError, Session};
-use diacraft_sheetxml::model::{EDIT_MODEL_BYTES, held_bytes_of};
+use diacraft_sheetxml::model::{EDIT_MODEL_BYTES, allocations_walked, held_bytes_of};
+use diacraft_sheetxml::test_support::{gauge_bytes_read, whole_walks};
 
 use crate::blank_session;
 
 const SCENARIO: &str = "ENGINE_MODEL_GUARD_SCENARIO";
+
+/// The shapes of the drawing that is nudged.
+const NUDGED: usize = 20_000;
 
 /// A line of `/proc/self/status`, in kibibytes.
 fn status_kib(key: &str) -> u64 {
@@ -250,7 +254,7 @@ fn scenario_edit_loop() {
 fn scenario_save_vsdx(scenario: &str) {
     let mut s = blank_session();
     s.edit("install", |doc| {
-        *doc = most_shared(300);
+        *doc = most_shared(if scenario == "save_vsdx" { 1_000 } else { 300 });
         // A page with a size, so that there is something to export.
         let page = Arc::make_mut(doc.pages.get_mut(0).expect("the page"));
         let sheet = Arc::make_mut(&mut page.sheet);
@@ -263,7 +267,7 @@ fn scenario_save_vsdx(scenario: &str) {
     let dir = std::env::temp_dir().join(format!("diacraft-guard-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a folder");
     let (command, file) = match scenario {
-        "save_vsdx" => ("file.save_as", "out.vsdx"),
+        "save_vsdx" | "save_vsdx_300" => ("file.save_as", "out.vsdx"),
         "export_svg" => ("file.export", "out.svg"),
         _ => ("file.export", "out.pdf"),
     };
@@ -271,9 +275,17 @@ fn scenario_save_vsdx(scenario: &str) {
     println!("GUARD {scenario}: {:?}, VmPeak {} MiB", out.as_ref().err().map(ToString::to_string), status_kib("VmPeak") >> 10);
     let _ = std::fs::remove_dir_all(&dir);
     if scenario == "save_vsdx" {
-        // 300 shapes that each hold 33,000 items of sheet are 10 million items in a part: the writer's own reader refuses it, and the save says so and keeps nothing.
-        let message = out.expect_err("a part of 10 million items is more than the reader takes").to_string();
-        assert!(message.contains("could not be saved") && message.contains("items"), "{message}");
+        // 1,000 shapes that each hold 33,000 items of sheet are 33 million items and 340 MB in a part: the writer makes no more of it than a file may have, and the save says so and names the type
+        // that takes the drawing.
+        let message = out.expect_err("a part of 33 million items is more than the reader takes").to_string();
+        assert!(message.contains("could not be saved") && message.contains("larger than a VSDX file can take"), "{message}");
+        assert!(message.contains("save it as a .diacraft file"), "{message}");
+        assert!(status_kib("VmPeak") >> 10 < 2_500, "the save of the most-shared drawing took {} MiB", status_kib("VmPeak") >> 10);
+    } else if scenario == "save_vsdx_300" {
+        // 10 million items and 100 MB are a page that a file may have, and what reads it back holds the equal sheets once.
+        if let Err(refusal) = &out {
+            assert!(refusal.to_string().contains("could not be saved"), "{refusal}");
+        }
         assert!(status_kib("VmPeak") >> 10 < 2_500, "the save of the most-shared drawing took {} MiB", status_kib("VmPeak") >> 10);
     } else {
         // What is drawn is what each shape has, and the shared sheet is read by each and copied by none.
@@ -379,34 +391,47 @@ fn scenario_reedit() {
     assert!(s.history().unwrap().undo_len() < k + 85, "the history let steps go to make room");
 }
 
-/// A select-all and a nudge of a drawing of 100,000 shapes that each have a sheet of their own: each is a copy of every shape and sheet, and the step before it holds the
-/// other. The process aborted at the 12th edit.
+/// A select-all and a nudge of a drawing whose shapes each have a sheet of their own: each is a copy of every shape and sheet, and the step before it holds the other. **The figure and
+/// the drawing are a fifth** of an edit's own and of 100,000 shapes, with which the process aborted at the 12th edit: what the process holds besides the session leaves it that much, and the
+/// history has to let go of steps as it had there. **The work is counted**: no nudge walks all that is held or tries the save, and none looks at more than putting the drawing in did.
 fn scenario_nudge() {
-    let mut s = foreign_session("nudge");
+    let budget = Budget::private();
+    let mut s = foreign_session_on(&budget, "nudge");
+    let most = EDIT_MODEL_BYTES / 5;
+    let _others = budget.hold(EDIT_MODEL_BYTES - most);
+    let start = (allocations_walked(), gauge_bytes_read());
     s.edit("install", |doc| {
-        *doc = diagram(100_000);
+        *doc = diagram(NUDGED);
         Ok(())
     })
     .expect("a drawing");
+    let installed = (allocations_walked() - start.0, gauge_bytes_read() - start.1);
     let one = held_now(&s);
-    let mut passed = 0usize;
+    let (mut passed, mut looked, mut read) = (0usize, 0u64, 0u64);
     for x in 0..30 {
+        let before = (whole_walks(), allocations_walked(), gauge_bytes_read());
         match nudge_all(&mut s, x) {
             Ok(()) => passed += 1,
             Err(EngineError::Failed { msg, .. }) => assert!(msg.contains("Nothing was changed"), "{msg}"),
             Err(other) => panic!("{other:?}"),
         }
+        assert_eq!(whole_walks(), before.0, "nudge {x}: counts of all that the session holds, and trials of the save");
+        looked = looked.max(allocations_walked() - before.1);
+        read = read.max(gauge_bytes_read() - before.2);
     }
     let held = held_now(&s);
     println!(
-        "GUARD nudge: drawing {} MiB, {passed} of 30 passed, held {} MiB, {} steps, VmPeak {} MiB",
+        "GUARD nudge: drawing {} MiB, {passed} of 30 passed, held {} MiB, {} steps, {looked} allocations looked at and {read} bytes read by a nudge ({installed:?} to put the drawing in), VmPeak {} MiB",
         one >> 20,
         held >> 20,
         s.history().unwrap().undo_len(),
         status_kib("VmPeak") >> 10
     );
+    assert!(looked <= installed.0, "a nudge looks at {looked} allocations, and putting the drawing in looked at {}", installed.0);
+    // What a nudge copied is read, and when what the nudges added might take the page past a file's, the drawing once.
+    assert!(read <= 2 * installed.1, "a nudge reads {read} bytes, and putting the drawing in read {}", installed.1);
     assert_eq!(passed, 30, "each nudge makes the drawing no larger, and the steps make room");
-    assert!(held <= EDIT_MODEL_BYTES, "the session holds {} MiB", held >> 20);
+    assert!(held <= most, "the session holds {} MiB", held >> 20);
     assert!(s.history().unwrap().undo_len() <= 4, "a drawing of {} MiB keeps few steps", one >> 20);
 }
 
@@ -463,7 +488,7 @@ fn scenario_save_vsdx_duplicates(scenario: &str) {
     let _ = std::fs::remove_dir_all(&dir);
     let message = out.expect_err("a part of 100 million items is more than the reader takes").to_string();
     println!("GUARD {scenario}: {message}, VmPeak {} MiB", status_kib("VmPeak") >> 10);
-    assert!(message.contains("could not be saved") && message.contains("items in one page or master part"), "{message}");
+    assert!(message.contains("could not be saved") && message.contains("larger than a VSDX file can take"), "{message}");
     assert!(!wrote, "a file that does not read back is not kept");
     assert!(status_kib("VmPeak") >> 10 < 2_500, "the save took {} MiB", status_kib("VmPeak") >> 10);
 }
@@ -544,7 +569,7 @@ fn model_guard_child() {
     let scenario = std::env::var(SCENARIO).unwrap_or_default();
     match scenario.as_str() {
         "edit_loop" => scenario_edit_loop(),
-        "save_vsdx" | "export_svg" | "export_pdf" => scenario_save_vsdx(&scenario),
+        "save_vsdx" | "save_vsdx_300" | "export_svg" | "export_pdf" => scenario_save_vsdx(&scenario),
         "undo_redo" => scenario_undo_redo(),
         "reedit" => scenario_reedit(),
         "nudge" => scenario_nudge(),
@@ -572,6 +597,12 @@ fn run(scenario: &str) -> String {
 #[cfg(target_os = "linux")]
 fn the_save_of_the_most_shared_drawing_as_a_vsdx_is_refused_in_words_by_the_writer_and_does_not_run_out_of_address_space() {
     run("save_vsdx");
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn the_save_as_a_vsdx_of_the_most_shared_drawing_of_three_hundred_shapes_ends_as_a_save_or_in_words_and_does_not_abort() {
+    run("save_vsdx_300");
 }
 
 #[test]
@@ -606,7 +637,7 @@ fn the_edit_of_shapes_that_were_unshared_to_a_gigabyte_is_counted_with_the_histo
 
 #[test]
 #[cfg(target_os = "linux")]
-fn a_select_all_and_a_nudge_of_a_hundred_thousand_shapes_keeps_the_steps_that_fit_and_does_not_run_out_of_address_space() {
+fn a_select_all_and_a_nudge_of_twenty_thousand_shapes_keeps_the_steps_that_fit_and_does_not_run_out_of_address_space() {
     run("nudge");
 }
 

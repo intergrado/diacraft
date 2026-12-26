@@ -327,6 +327,64 @@ fn a_page_sheet_from_another_namespace_leaves_the_page_with_a_new_page_s_sheet()
     opened.counted(&[("vdx_element_unknown", 1, &["PageSheet"])]);
 }
 
+/// The sides of the page of a drawing whose one page sheet holds `properties`, each the text of its value.
+fn sides(properties: &str) -> (Option<String>, Option<String>) {
+    let opened = open(&document(&format!("<Pages><Page ID='0'><PageSheet><PageProps>{properties}</PageProps></PageSheet></Page></Pages>")));
+    opened.counted(&[]);
+    let side = |name: &str| opened.page().sheet.cell(name).and_then(|cell| cell.value.as_ref()).map(|value| value.text().to_owned());
+    (side("PageWidth"), side("PageHeight"))
+}
+
+fn both(width: &str, height: &str) -> (Option<String>, Option<String>) {
+    (Some(width.to_owned()), Some(height.to_owned()))
+}
+
+/// A page sheet that leaves out a side gets the side of a new drawing's page and keeps the other, and a side that is written is
+/// kept as it is. A master's sheet gets nothing.
+#[test]
+fn a_page_sheet_that_leaves_out_a_side_gets_a_new_page_s_side() {
+    assert_eq!(sides("<PageWidth>17</PageWidth>"), both("17", "8.5"));
+    assert_eq!(sides("<PageHeight>3</PageHeight>"), both("11", "3"));
+    assert_eq!(sides("<PageScale>1</PageScale>"), both("11", "8.5"));
+    assert_eq!(sides("<PageWidth>0</PageWidth>"), both("0", "8.5"), "a written 0 is kept");
+    assert_eq!(sides("<PageHeight>-2</PageHeight>"), both("11", "-2"), "a written negative side is kept");
+    let opened = open(&document(
+        "<Masters><Master ID='1'><PageSheet><PageProps><PageScale>1</PageScale></PageProps></PageSheet><Shapes><Shape ID='5'/></Shapes></Master></Masters>",
+    ));
+    let sheet = &opened.doc.master(1).unwrap().sheet;
+    assert!(sheet.cell("PageScale").is_some() && sheet.cell("PageWidth").is_none() && sheet.cell("PageHeight").is_none());
+}
+
+/// A missing side is as large as the drawing's scale over the page's makes it. A scale that is no number above 0 counts as 1.
+#[test]
+fn a_missing_side_is_as_large_as_the_drawing_s_scale_makes_it() {
+    let scales = |page: &str, drawing: &str| sides(&format!("<PageScale>{page}</PageScale><DrawingScale>{drawing}</DrawingScale>"));
+    assert_eq!(scales("1", "48"), both("528", "408"));
+    assert_eq!(scales("0.5", "1"), both("22", "17"));
+    assert_eq!(sides("<DrawingScale>48</DrawingScale>"), both("528", "408"), "an absent scale is 1");
+    assert_eq!(sides("<PageWidth>17</PageWidth><DrawingScale>48</DrawingScale>"), both("17", "408"), "the written side is not scaled");
+    for unusable in ["0", "-2", "NaN", "1e400", "one"] {
+        assert_eq!(scales(unusable, "48"), both("528", "408"), "{unusable}");
+        assert_eq!(scales("0.5", unusable), both("22", "17"), "{unusable}");
+    }
+}
+
+/// An element with no value and no formula of its own gives no side, so the side is put in; one with a formula is kept.
+#[test]
+fn a_side_with_no_value_and_no_formula_is_missing() {
+    assert_eq!(sides("<PageWidth/><PageHeight/>"), both("11", "8.5"));
+    assert_eq!(sides("<PageWidth Unit='MM'/><PageHeight>  </PageHeight>"), both("11", "8.5"));
+    assert_eq!(sides("<PageWidth F='No Formula'/><PageHeight F='Inh'/>"), both("11", "8.5"));
+    assert_eq!(sides("<PageWidth/><PageScale>1</PageScale><DrawingScale>48</DrawingScale>"), both("528", "408"));
+    let opened =
+        open(&document("<Pages><Page ID='0'><PageSheet><PageProps><PageWidth F='4*3'/><PageHeight/></PageProps></PageSheet></Page></Pages>"));
+    let sheet = &opened.page().sheet;
+    assert_eq!(formula(sheet.cell("PageWidth")), Some("4*3"));
+    assert_eq!(value(sheet.cell("PageHeight")), Some("8.5"));
+    assert_eq!(sheet.cell("PageHeight").unwrap().unit.as_deref(), Some("IN"));
+    opened.counted(&[]);
+}
+
 /// The preview and the window's path are dropped unread, and the macros are counted.
 #[test]
 fn macros_are_counted_and_a_path_is_never_kept() {

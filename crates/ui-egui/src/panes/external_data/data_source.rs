@@ -10,13 +10,15 @@
 
 use diacraft_engine::doc::{Document, MAX_NAME_CHARS, page_name_key};
 use diacraft_engine::{EngineError, Result};
+use diacraft_i18n::tl;
 use egui::text::CCursorRange;
 use egui::{Align2, Context, EventFilter, Frame, Id, Key, Margin, Order, Rect, RichText, Stroke, TextEdit, Ui, WidgetInfo, vec2};
 use serde_json::{Value, json};
 
+use super::refusal::Refusal;
 use super::tabs_of;
 use crate::app::DiacraftApp;
-use crate::dialogs::shape_data::words as refusal_words;
+use crate::commands::refusal::refusal_words;
 use crate::window::theme::{self, Tokens, size};
 
 /// The widest the note of a refused name is, in points.
@@ -29,7 +31,7 @@ pub(super) struct Rename {
     was: String,
     name: String,
     /// Why the name typed last was refused, until it is changed.
-    error: Option<String>,
+    error: Option<Refusal>,
     /// Whether the editor has yet to select what it holds.
     fresh: bool,
 }
@@ -37,7 +39,7 @@ pub(super) struct Rename {
 impl Rename {
     /// What the window state says of the editor.
     pub(super) fn state(&self) -> Value {
-        json!({"set": self.set, "name": self.name, "error": self.error})
+        json!({"set": self.set, "name": self.name, "error": self.error.as_ref().map(Refusal::english)})
     }
 
     /// The data set it names.
@@ -56,10 +58,14 @@ impl DiacraftApp {
     pub(crate) fn open_rename(&mut self, set: Option<u32>) -> Result<()> {
         const ID: &str = "window.renameDataSet";
         let bad = |msg: String| EngineError::BadParams { cmd: ID.to_owned(), msg };
+        // i18n: A data set is a table of data that shapes are linked to.
         let id = set.or_else(|| self.external_data_front()).ok_or_else(|| bad("the drawing holds no data set".to_owned()))?;
         let doc = self.session.document().ok_or_else(|| bad("no document open".to_owned()))?;
+        // i18n: A data set is a table of data that shapes are linked to.
         let data = doc.data_sets.get(id).ok_or_else(|| bad(format!("no data set has id {id}")))?;
         if !data.settings().shown_in_window() {
+            // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
+            // i18n: A data set is a table of data that shapes are linked to.
             return Err(bad(format!("data set {id} has no tab in the External Data window: rename it with data.set")));
         }
         let name = data.name().to_owned();
@@ -98,7 +104,7 @@ impl DiacraftApp {
                 .char_limit(MAX_NAME_CHARS)
                 .desired_width(area.width()),
         );
-        typed.widget_info(|| WidgetInfo::labeled(egui::Role::TextInput, true, "Data source name"));
+        typed.widget_info(|| WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Data source name")));
         // Escape is the editor's: without this egui takes the keyboard from it as the frame begins, and the drawing takes the Escape (as in a page tab, `page_tabs.rs`).
         ui.memory_mut(|m| m.set_focus_lock_filter(field, EventFilter { tab: false, horizontal_arrows: true, vertical_arrows: true, escape: true }));
         if typed.changed() {
@@ -107,7 +113,7 @@ impl DiacraftApp {
         let refused = rename.error.clone();
         self.note("externaldata.rename.name", area, true);
         if let Some(why) = refused {
-            let said = refusal_note(&ctx, t, area, &why);
+            let said = refusal_note(&ctx, t, area, &why.shown());
             self.note("externaldata.rename.error", said, true);
         }
         let (escape, enter) = ui.input(|i| (i.key_pressed(Key::Escape), i.key_pressed(Key::Enter)));
@@ -116,6 +122,11 @@ impl DiacraftApp {
         } else if enter || typed.lost_focus() {
             self.keep_rename(enter);
         }
+    }
+
+    /// The drawing goes to the back: the name typed in a tab is kept, as a press elsewhere keeps it.
+    pub(crate) fn finish_data_set_name(&mut self) {
+        self.keep_rename(false);
     }
 
     /// Sends the name typed. One that is refused keeps the editor open when Enter sent it (`stays`), with the words over it; a press elsewhere closes the editor, and the status bar says
@@ -127,7 +138,10 @@ impl DiacraftApp {
             return;
         }
         let refused = self.session.document().and_then(|doc| name_refusal(doc, rename.set, &wanted));
-        let why = refused.or_else(|| self.execute("data.set", &json!({"set": rename.set, "rename": wanted})).err().map(|e| refusal_words(&e)));
+        let why = refused.or_else(|| {
+            let sent = self.execute("data.set", &json!({"set": rename.set, "rename": wanted}));
+            sent.err().map(|e| Refusal::Command(refusal_words(&e)))
+        });
         match why {
             None => {}
             Some(why) if stays => {
@@ -135,7 +149,7 @@ impl DiacraftApp {
                 rename.fresh = true;
                 self.ui.external_data.rename = Some(rename);
             }
-            Some(why) => self.set_notice(&why),
+            Some(why) => self.set_notice(&why.shown()),
         }
     }
 
@@ -167,15 +181,15 @@ pub(super) fn words(text: impl Into<String>) -> RichText {
     RichText::new(text).font(theme::font(size::LABEL))
 }
 
-/// Why `name` cannot be the name of data set `set`, in words: it is empty, or another data set has it, ignoring letter case. `None` when it can be.
-pub(super) fn name_refusal(doc: &Document, set: u32, name: &str) -> Option<String> {
+/// Why `name` cannot be the name of data set `set`: it is empty, or another data set has it, ignoring letter case. `None` when it can be.
+pub(super) fn name_refusal(doc: &Document, set: u32, name: &str) -> Option<Refusal> {
     let name = name.trim();
     if name.is_empty() {
-        return Some("A data source's name cannot be empty.".to_owned());
+        return Some(Refusal::Empty);
     }
     let key = page_name_key(name);
     let taken = doc.data_sets.iter().any(|other| other.id() != set && page_name_key(other.name().trim()) == key);
-    taken.then(|| format!("Another data source is called \"{}\". Each data source needs a name of its own.", diacraft_engine::shown(name, 40)))
+    taken.then(|| Refusal::Taken(diacraft_engine::shown(name, 40)))
 }
 
 /// Says over the editor at `area` why its name is refused. → where the note is.

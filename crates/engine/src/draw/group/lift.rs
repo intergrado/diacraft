@@ -8,21 +8,22 @@
 //! which a mirror would turn about, and no source says what a viewer would then draw. One that lies along the axes of its parent keeps its `Angle`,
 //! and what it holds as numbers is carried (`along.rs`).
 
-mod along;
+pub(in crate::draw) mod along;
 
 use std::collections::HashSet;
 
-use diacraft_doc::{CachedUnit, CellAddr, CellEdit, CellWrite, Document, FormulaSlot, ShapeRef, Sheet, SheetRef, Value, WriteOrigin};
+use diacraft_doc::{CachedUnit, Cell, CellAddr, CellEdit, CellWrite, Document, FormulaSlot, ShapeRef, Sheet, SheetRef, Value, WriteOrigin};
 
 use self::along::Along;
 use crate::draw::Problem;
 use crate::draw::arrange::{Kind, SAME_PLACE, Write, apply, same_angle, tidy_angle};
+use crate::draw::pin_glue::PinGlue;
 use crate::draw::read::{Pose, Reader};
 use crate::draw::route::P;
 use crate::stencil::number_text;
 
 /// The most rows of paths one carry reads, of the shapes sized by their ends: past it a path is left as its rows are.
-const MAX_CARRIED_ROWS: usize = 200_000;
+pub(in crate::draw) const MAX_CARRIED_ROWS: usize = 200_000;
 
 /// The cells that say where a shape is in its frame: what a formula that carries a point between frames reads of it.
 pub(crate) const POSE_CELLS: [&str; 7] = ["PinX", "PinY", "LocPinX", "LocPinY", "Angle", "FlipX", "FlipY"];
@@ -45,16 +46,29 @@ pub(crate) struct Lift {
     pub by: Affine,
 }
 
+/// What a carry leaves to the formulas that place it.
+#[derive(Clone, Copy)]
+struct Followed<'a> {
+    /// The ends of connectors that are glued: `(ID, true)` for the end, `(ID, false)` for the begin.
+    ends: &'a HashSet<(u32, bool)>,
+    cells: &'a Kept,
+}
+
 /// What carrying shapes writes: cells as a drag writes them, and the cached values of glued ends.
 struct Plan {
     writes: Vec<Write>,
-    /// The cached value of a glued end cell, carried: the cell's shape, its name and the number.
+    /// The cached value of a glued end cell, or of a glued pin, carried: the cell's shape, its name and the number.
     cached: Vec<(SheetRef, &'static str, f64)>,
+    /// The cells of the pins that are glued at a distance which goes another way in the new frame.
+    glued: Vec<(SheetRef, [(&'static str, Cell); 2])>,
     /// The shapes sized by their ends, as they are before the ends are carried through a turn.
     along: Vec<Along>,
     /// How many rows of their paths may still be read.
     rows: usize,
 }
+
+/// The cells of places that a carry leaves to their formulas, a shape's `ID` and the name of the cell: their values are carried, and the formulas are worked out again.
+pub(in crate::draw) type Kept = HashSet<(u32, &'static str)>;
 
 impl Affine {
     /// A move by (`dx`, `dy`).
@@ -65,6 +79,18 @@ impl Affine {
     /// The map from a shape's frame to its parent's.
     pub(crate) fn of_pose(pose: &Pose) -> Affine {
         Affine { angle: pose.angle, flip_x: pose.flip_x, flip_y: pose.flip_y, t: pose.up((0.0, 0.0)) }.normal()
+    }
+
+    /// The map from the frame the cells of the shape at `at` are in (its parent's) to the page: the poses of its groups, the innermost first.
+    pub(crate) fn to_page(reader: &Reader<'_>, at: &ShapeRef) -> Affine {
+        let mut map = Affine::translation(0.0, 0.0);
+        for k in (1..at.path.len()).rev() {
+            if let Some(prefix) = at.path.get(..k) {
+                let group = ShapeRef { owner: at.owner, path: prefix.to_vec() };
+                map = map.then(&Affine::of_pose(&reader.pose(&SheetRef::Shape(group))));
+            }
+        }
+        map
     }
 
     fn normal(mut self) -> Affine {
@@ -86,9 +112,14 @@ impl Affine {
         Affine { angle, flip_x, flip_y, t }.normal()
     }
 
+    /// The pose of a shape whose frame this map takes to its parent's.
+    pub(crate) fn pose(&self) -> Pose {
+        Pose { pin: self.t, loc: (0.0, 0.0), angle: self.angle, flip_x: self.flip_x, flip_y: self.flip_y }
+    }
+
     /// Where a point goes.
     pub(crate) fn apply(&self, p: P) -> P {
-        Pose { pin: self.t, loc: (0.0, 0.0), angle: self.angle, flip_x: self.flip_x, flip_y: self.flip_y }.up(p)
+        self.pose().up(p)
     }
 
     /// Whether the map mirrors: a turn and a move do not.
@@ -141,7 +172,7 @@ fn push_length(writes: &mut Vec<Write>, sheet: &SheetRef, name: &'static str, wa
 }
 
 /// The writes that carry a one-dimensional shape.
-fn plan_line(reader: &Reader<'_>, item: &Lift, glued: &HashSet<(u32, bool)>, plan: &mut Plan) -> Result<(), Problem> {
+fn plan_line(reader: &Reader<'_>, item: &Lift, followed: Followed<'_>, plan: &mut Plan) -> Result<(), Problem> {
     let writes = &mut plan.writes;
     let sheet = SheetRef::Shape(item.at.clone());
     let pose = reader.pose(&sheet);
@@ -151,16 +182,14 @@ fn plan_line(reader: &Reader<'_>, item: &Lift, glued: &HashSet<(u32, bool)>, pla
     for (end, x_cell, y_cell) in [(false, "BeginX", "BeginY"), (true, "EndX", "EndY")] {
         let was = (reader.number(&sheet, x_cell), reader.number(&sheet, y_cell));
         let now = item.by.apply(was);
-        if glued.contains(&(item.id, end)) {
-            for (name, was, now) in [(x_cell, was.0, now.0), (y_cell, was.1, now.1)] {
-                if (now - was).abs() > SAME_PLACE {
-                    plan.cached.push((sheet.clone(), name, now));
-                }
+        let glued = followed.ends.contains(&(item.id, end));
+        for (name, was, now) in [(x_cell, was.0, now.0), (y_cell, was.1, now.1)] {
+            if !glued && !followed.cells.contains(&(item.id, name)) {
+                push_length(writes, &sheet, name, was, now);
+            } else if (now - was).abs() > SAME_PLACE {
+                plan.cached.push((sheet.clone(), name, now));
             }
-            continue;
         }
-        push_length(writes, &sheet, x_cell, was.0, now.0);
-        push_length(writes, &sheet, y_cell, was.1, now.1);
     }
     // The cells a recalculation gives from the ends are left to it; the others are carried.
     if !has_formula(reader, &sheet, "PinX") && !has_formula(reader, &sheet, "PinY") {
@@ -181,23 +210,27 @@ fn plan_line(reader: &Reader<'_>, item: &Lift, glued: &HashSet<(u32, bool)>, pla
 }
 
 /// The writes that carry one shape.
-fn plan_one(reader: &Reader<'_>, item: &Lift, glued: &HashSet<(u32, bool)>, plan: &mut Plan) -> Result<(), Problem> {
+fn plan_one(reader: &Reader<'_>, item: &Lift, followed: Followed<'_>, plan: &mut Plan) -> Result<(), Problem> {
     let sheet = SheetRef::Shape(item.at.clone());
     if reader.is_one_d(&sheet) {
-        return plan_line(reader, item, glued, plan);
+        return plan_line(reader, item, followed, plan);
     }
-    let writes = &mut plan.writes;
     let pose = reader.pose(&sheet);
     let (pin, angle, flip_x, flip_y) = item.by.lift(&pose);
+    let glue = reader.doc().shape(&item.at).and_then(|shape| PinGlue::of(shape));
+    if let Some(glue) = &glue {
+        carry_glued(plan, &sheet, (glue, &item.by), (pose.pin, pin));
+    }
+    let writes = &mut plan.writes;
     // Frame-aware pins (including attached text) recalculate in their new parent.
     // Carry their caches exactly as for glued connector ends, retaining the formulas.
-    for (name, was, now) in [("PinX", pose.pin.0, pin.0), ("PinY", pose.pin.1, pin.1)] {
+    for (name, was, now) in [("PinX", pose.pin.0, pin.0), ("PinY", pose.pin.1, pin.1)].into_iter().filter(|_| glue.is_none()) {
         let frame_aware = reader
             .resolver()
             .resolve(&sheet, &CellAddr::direct(name))
             .and_then(|found| found.formula.cell)
             .is_some_and(|cell| parent_coordinate_pin(&cell.formula, name));
-        if frame_aware {
+        if frame_aware || followed.cells.contains(&(item.id, name)) {
             if (now - was).abs() > SAME_PLACE {
                 plan.cached.push((sheet.clone(), name, now));
             }
@@ -215,6 +248,21 @@ fn plan_one(reader: &Reader<'_>, item: &Lift, glued: &HashSet<(u32, bool)>, plan
         }
     }
     Ok(())
+}
+
+/// The pin of a shape that is glued to a connection point of another shape stays glued when its shape is carried by `by` from `was` to `now`: its saved numbers are carried, and so is its distance from the
+/// point, which is told in the directions of the parent.
+fn carry_glued(plan: &mut Plan, sheet: &SheetRef, (glue, by): (&PinGlue, &Affine), (was, now): (P, P)) {
+    let (origin, end) = (by.apply((0.0, 0.0)), by.apply(glue.off));
+    let off = (end.0 - origin.0, end.1 - origin.1);
+    if (off.0 - glue.off.0).abs() > SAME_PLACE || (off.1 - glue.off.1).abs() > SAME_PLACE {
+        plan.glued.push((sheet.clone(), PinGlue { off, ..*glue }.cells(now)));
+    }
+    for (name, was, now) in [("PinX", was.0, now.0), ("PinY", was.1, now.1)] {
+        if (now - was).abs() > SAME_PLACE {
+            plan.cached.push((sheet.clone(), name, now));
+        }
+    }
 }
 
 /// Only a known parent-coordinate projection adjusts itself when reparented. A frame call in
@@ -259,19 +307,37 @@ pub(in crate::draw) fn parent_coordinate_point<'a>(formula: &'a FormulaSlot, nam
 /// are carried. → for each shape of `items`, in their order, the names of the cells written under it: one pass, so that a caller finds the cells of a
 /// shape by its place and does not search the whole list for each shape. The shapes are where `items` says in the document as it is now.
 pub(crate) fn lift(doc: &mut Document, items: &[Lift], glued: &HashSet<(u32, bool)>) -> Result<Vec<Vec<&'static str>>, Problem> {
-    let mut plan = Plan { writes: Vec::new(), cached: Vec::new(), along: Vec::new(), rows: MAX_CARRIED_ROWS };
+    lift_keeping(doc, items, glued, &Kept::new())
+}
+
+/// [`lift`] that leaves the cells `kept` to their formulas: they are among the names given back, for the caller to have them worked out.
+pub(in crate::draw) fn lift_keeping(
+    doc: &mut Document,
+    items: &[Lift],
+    glued: &HashSet<(u32, bool)>,
+    kept: &Kept,
+) -> Result<Vec<Vec<&'static str>>, Problem> {
+    let followed = Followed { ends: glued, cells: kept };
+    let mut plan = Plan { writes: Vec::new(), cached: Vec::new(), glued: Vec::new(), along: Vec::new(), rows: MAX_CARRIED_ROWS };
     let mut written: Vec<Vec<&'static str>> = Vec::with_capacity(items.len());
     {
         let reader = Reader::new(doc);
         for item in items {
             let (planned, cached, along) = (plan.writes.len(), plan.cached.len(), plan.along.len());
-            plan_one(&reader, item, glued, &mut plan)?;
+            plan_one(&reader, item, followed, &mut plan)?;
             let names = plan.writes.iter().skip(planned).map(|w| w.name).chain(plan.cached.iter().skip(cached).map(|(_, name, _)| *name));
             let framed: &[&'static str] = if plan.along.len() > along { &along::CHANGED } else { &[] };
             written.push(names.chain(framed.iter().copied()).collect());
         }
     }
     apply(doc, plan.writes)?;
+    let glued = plan.glued.into_iter().flat_map(|(sheet, cells)| cells.map(|(name, cell)| (sheet.clone(), name, cell)));
+    let glued: Vec<(SheetRef, CellWrite)> = glued
+        .map(|(sheet, name, cell)| (sheet, CellWrite { addr: CellAddr::direct(name), edit: CellEdit::Cell(cell), origin: WriteOrigin::Drawing }))
+        .collect();
+    if !glued.is_empty() {
+        doc.write_batch(glued)?;
+    }
     let cached: Vec<(SheetRef, CellWrite)> = plan
         .cached
         .into_iter()

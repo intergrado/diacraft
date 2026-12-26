@@ -9,6 +9,7 @@
 //! with the number of reads. A write of a cell changes none of the maps by `ID` or of shapes, so [`Document::write_batch`] hands them from the
 //! resolver that judged one write to the one that judges the next ([`Carried`]); what depends on the cells is built again.
 
+mod default_spec;
 mod inherited;
 mod located;
 mod path_entry;
@@ -16,16 +17,19 @@ mod resolved;
 mod shape_paths;
 mod style_chain;
 mod walk;
+mod walked;
 mod warnings;
 
+pub use default_spec::DefaultSpec;
 pub use located::Located;
 pub use path_entry::PathEntry;
-pub use resolved::{INSTANCE_ANSWERED_CALLS, Resolved};
+pub use resolved::{CALLS_OF_ANY_SHAPE, INSTANCE_ANSWERED_CALLS, Resolved};
 pub use warnings::Warnings;
 
 use shape_paths::ShapePaths;
 use style_chain::StyleChain;
 use walk::Walk;
+use walked::Walked;
 
 use std::cell::{Cell as StdCell, OnceCell, RefCell};
 use std::collections::hash_map::Entry;
@@ -40,7 +44,6 @@ use crate::parts::shape::{MAX_SHAPE_DEPTH, Shape, ShapeList};
 use crate::sheet::name::{CellName, SectionName};
 use crate::sheet::shared_vec::SharedVec;
 use crate::sheet::sheet_ref::{Owner, ShapeRef, SheetRef, Visit, chain_in, find_shape_in, shape_in, walk};
-use crate::sheet::value::ValueKind;
 use crate::sheet::{CellAddr, Lookup, Row, RowKey, Section, SectionKey, Sheet};
 
 /// Most styles a walk along a style link visits. Real files reach the root in 5 steps at most.
@@ -64,15 +67,6 @@ pub enum Source {
     Style { id: u32, family: Option<Family> },
     /// Nowhere: the default.
     Default,
-}
-
-/// What a cell found nowhere is, and the formula a few cells read instead.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DefaultSpec {
-    pub kind: ValueKind,
-    /// The printed formula some cells read in place of the default: the six `Text Transform` cells that print one and the
-    /// two picture size cells. `calc` evaluates it on the sheet asked.
-    pub formula: Option<&'static str>,
 }
 
 /// How a formula found on a master names the inheritor's own shapes.
@@ -222,6 +216,8 @@ pub struct Resolver<'a> {
     section_index: RefCell<HashMap<usize, Rc<SectionIndex>>>,
     /// Per style and family, whether the style takes part.
     flags: RefCell<HashMap<(u32, Family), FlagMemo>>,
+    /// How far cells have been looked for, counted.
+    walked: Walked,
 }
 
 /// A map of the positions of a list by `ID`, shared between resolvers.
@@ -255,7 +251,7 @@ impl<'a> Resolver<'a> {
     /// A resolver for `doc` that starts from what an earlier one built for a document with the same pages, masters, styles and shapes
     /// (the same document after cells were written).
     pub(crate) fn resume(doc: &'a Document, carried: Carried) -> Resolver<'a> {
-        Resolver { doc, carried, section_index: RefCell::new(HashMap::new()), flags: RefCell::new(HashMap::new()) }
+        Resolver { doc, carried, section_index: RefCell::new(HashMap::new()), flags: RefCell::new(HashMap::new()), walked: Walked::default() }
     }
 
     /// What this resolver built that a write of a cell does not undo, to hand to the next one.
@@ -757,15 +753,7 @@ impl<'a> Resolver<'a> {
         crate::work::cell_looked_up(sheet, addr);
         let local = self.sheet(sheet)?;
         let info = cell_info(addr.section.as_ref().map(|k| k.name.as_str()), addr.cell.as_str());
-        let mut walk = Walk {
-            default: DefaultSpec { kind: info.kind, formula: info.default_formula },
-            warnings: Warnings::default(),
-            first_value: None,
-            stopper: None,
-            rebind: None,
-            listed: info.listed,
-            met_a_cell: false,
-        };
+        let mut walk = Walk::new(DefaultSpec::of(self, sheet, local, addr, &info), info.listed);
         match self.lookup(local, addr) {
             Lookup::Deleted => return None,
             Lookup::Found(cell) if !skip_local && walk.visit(Source::Local, cell) => return Some(walk.finish(sheet.clone())),
@@ -773,6 +761,7 @@ impl<'a> Resolver<'a> {
         }
         let plan = self.plan(sheet, local, info.class, &mut walk.warnings);
         if let Some((step, master_sheet)) = plan.master {
+            self.walked.one_more();
             match self.lookup(master_sheet, addr) {
                 Lookup::Deleted => return walk.ended_by_a_deletion(sheet),
                 Lookup::Found(cell) => {
@@ -802,6 +791,7 @@ impl<'a> Resolver<'a> {
         if plan.root
             && let Some(root) = self.style(0)
         {
+            self.walked.one_more();
             match self.lookup(&root.sheet, addr) {
                 Lookup::Deleted => return walk.ended_by_a_deletion(sheet),
                 Lookup::Found(cell) => {

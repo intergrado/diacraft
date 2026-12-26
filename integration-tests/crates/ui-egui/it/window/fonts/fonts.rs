@@ -12,13 +12,25 @@ use diacraft_ui_egui::DiacraftApp;
 use diacraft_ui_egui::fonts::{font_definitions, font_definitions_with, strong_family};
 use egui::{FontDefinitions, FontFamily, FontId};
 
-use crate::support::window;
+use crate::support::{Rest, mac_window, window};
 
 /// The five code points of `egui-icons`: Android, Windows, GitHub, the word `git`, Apple.
 const LOGOS: [char; 5] = ['\u{E618}', '\u{E61F}', '\u{E624}', '\u{E625}', '\u{F8FF}'];
 
+/// Arabic "marhaban" and Hebrew "shalom", as a person types them.
+const ARABIC_AND_HEBREW: &str = "\u{645}\u{631}\u{62D}\u{628}\u{627} \u{5E9}\u{5DC}\u{5D5}\u{5DD}";
+
 fn installed(window: &crate::support::Window) -> FontDefinitions {
     window.ctx.fonts(|fonts| fonts.definitions().clone())
+}
+
+/// The fonts installed, without the Japanese and Chinese faces that every desktop window stands last (`han.rs`).
+fn without_han(mut definitions: FontDefinitions) -> FontDefinitions {
+    definitions.font_data.retain(|name, _| !name.starts_with("Han-"));
+    for chain in definitions.families.values_mut() {
+        chain.retain(|name| !name.starts_with("Han-"));
+    }
+    definitions
 }
 
 fn has_glyph(window: &crate::support::Window, family: FontFamily, c: char) -> bool {
@@ -28,7 +40,7 @@ fn has_glyph(window: &crate::support::Window, family: FontFamily, c: char) -> bo
 #[test]
 fn the_installed_fonts_have_no_icon_font() {
     let window = window(DiacraftApp::new(Session::new(), None), [800.0, 500.0]);
-    let definitions = installed(&window);
+    let definitions = without_han(installed(&window));
     let names: Vec<&String> = definitions.font_data.keys().collect();
     assert!(!names.iter().any(|n| n.contains("icon")), "an icon font is installed: {names:?}");
     for (family, chain) in &definitions.families {
@@ -48,15 +60,93 @@ fn no_optional_faces_still_means_only_the_two_bundled_text_typefaces() {
     assert_eq!(definitions.families.get(&strong_family()), Some(&vec!["Ubuntu-Light".to_owned(), "Hack".to_owned()]));
 }
 
-/// The web build hands the bundled faces in (`app.rs`), which hold the DejaVu Sans every build carries for a drawing's words:
-/// the interface keeps Ubuntu Light and Hack, and takes no face for Arabic or Hebrew from it.
+/// The web build hands the faces the program carries in (`app.rs`). The interface keeps Ubuntu Light and Hack as its faces. The DejaVu Sans carried
+/// for a drawing's words stands behind them for Arabic and Hebrew, which those two lack and no face of a browser's machine gives. It is no
+/// interface face, and the monospace text does not take it.
 #[test]
 fn the_dejavu_sans_every_build_carries_does_not_become_an_interface_face() {
     let db = FontDb::bundled();
     assert!(db.has_family("DejaVu Sans"), "{:?}", db.families());
     let definitions = font_definitions_with(&db);
-    assert_eq!(definitions.font_data.keys().map(String::as_str).collect::<Vec<_>>(), ["Hack", "Ubuntu-Light"]);
-    assert_eq!(definitions.families, font_definitions().families);
+    assert_eq!(definitions.font_data.keys().map(String::as_str).collect::<Vec<_>>(), ["Arabic-Script-DejaVu Sans", "Hack", "Ubuntu-Light"]);
+    for family in [FontFamily::Proportional, strong_family()] {
+        assert_eq!(definitions.families.get(&family).unwrap(), &["Ubuntu-Light", "Hack", "Arabic-Script-DejaVu Sans"], "{family:?}");
+    }
+    assert_eq!(definitions.families.get(&FontFamily::Monospace), font_definitions().families.get(&FontFamily::Monospace));
+}
+
+/// What a browser's window shows of Arabic and Hebrew typed into a box: letters, not a box for each. The window is strict here, so a letter that no
+/// face draws is a panic.
+#[test]
+fn a_window_with_only_the_faces_the_program_carries_draws_arabic_and_hebrew_typed_in_a_box() {
+    let app = DiacraftApp::new(diacraft_testkit::fixtures::landscape_session(), None)
+        .with_inline_pictures(diacraft_ui_egui::render_worker::bundled_drawer());
+    let mut w = window(app, [1280.0, 900.0]);
+    // The browser's window installs these on its first pass (`app.rs`).
+    w.ctx.set_fonts(font_definitions_with(&FontDb::bundled()));
+    w.step();
+    for family in [FontFamily::Proportional, strong_family()] {
+        for letter in ARABIC_AND_HEBREW.chars().filter(|c| !c.is_whitespace()) {
+            assert!(has_glyph(&w, family.clone(), letter), "{family:?} draws a box for U+{:04X}", letter as u32);
+        }
+    }
+    let search = w.state().element("shapes.filter").expect("the Shapes window's search box is drawn").rect.center();
+    crate::support::click(&mut w, search);
+    w.rest();
+    crate::edit::text::editing::type_text(&mut w, ARABIC_AND_HEBREW);
+    assert_eq!(w.state().window_state()["shapeFilter"], ARABIC_AND_HEBREW);
+}
+
+/// A face of the machine for a script comes before the one the program carries, which serves only the scripts the machine lacks.
+#[test]
+fn a_face_of_the_machine_for_a_script_comes_before_the_one_the_program_carries() {
+    let hebrew: String = ('\u{5D0}'..='\u{5EA}').collect();
+    let arabic: String = ('\u{627}'..='\u{64A}').collect();
+    // The `OS/2` range bits a face declares for its letters. The drawing falls back on a face that declares them before the carried one.
+    let (hebrew_range, arabic_range) = (1u32 << 11, 1u32 << 13);
+    let mut hebrew_only = FontDb::bundled();
+    let face = SynthFont { unicode_ranges: [hebrew_range, 0, 0, 0], ..SynthFont::new("Test Hebrew").chars(&hebrew, 600) };
+    assert_eq!(hebrew_only.add_font_data(face.build()).added, 1);
+    let definitions = font_definitions_with(&hebrew_only);
+    assert_eq!(proportional(&definitions), ["Ubuntu-Light", "Hack", "Hebrew-Script-Test Hebrew", "Arabic-Script-DejaVu Sans"]);
+    let mut both = FontDb::bundled();
+    let face =
+        SynthFont { unicode_ranges: [hebrew_range | arabic_range, 0, 0, 0], ..SynthFont::new("Test Both").chars(&format!("{arabic}{hebrew}"), 600) };
+    assert_eq!(both.add_font_data(face.build()).added, 1);
+    let definitions = font_definitions_with(&both);
+    assert_eq!(proportional(&definitions), ["Ubuntu-Light", "Hack", "Arabic-Script-Test Both"]);
+}
+
+/// The carried face lays out the hard text of the two scripts without a panic: the browser cannot unwind, so a panic in it ends the page.
+#[test]
+fn the_carried_face_lays_out_hard_arabic_and_hebrew_without_a_panic() {
+    let ctx = egui::Context::default();
+    ctx.set_fonts(font_definitions_with(&FontDb::bundled()));
+    let hard = [
+        "\u{644}\u{627} \u{627}\u{644}\u{644}\u{647} \u{FDF2} \u{FEFB}".to_owned(),
+        format!("\u{628}{}", "\u{64E}".repeat(300)),
+        "\u{640}".repeat(500),
+        format!("\u{5D0}{}", "\u{5B8}".repeat(300)),
+        "abc \u{202E}\u{5D0}\u{200F}\u{627}\u{200E} 123 \u{2067}\u{644}\u{2069}".to_owned(),
+        "\u{645}\u{200C}\u{646}\u{200D}\u{647}\n\u{5DD}\t\u{5E5}".to_owned(),
+    ];
+    let mut out = ctx.run_pass(egui::RawInput::default(), |ctx| {
+        for text in &hard {
+            for family in [FontFamily::Proportional, strong_family()] {
+                for size in [0.5_f32, 14.0, 96.0] {
+                    let id = FontId::new(size, family.clone());
+                    let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        ctx.fonts_mut(|f| {
+                            f.layout_no_wrap(text.clone(), id.clone(), Default::default());
+                            f.layout(text.clone(), id.clone(), Default::default(), 60.0);
+                        });
+                    }));
+                    assert!(drawn.is_ok(), "{text:?} in {family:?} at {size}");
+                }
+            }
+        }
+    });
+    out.textures_delta.clear();
 }
 
 /// The behaviour, not only the list: no logo can be drawn, and the text the window shows still can.
@@ -70,6 +160,42 @@ fn no_platform_logo_can_be_drawn_and_the_windows_text_still_can() {
         }
         for shown in "DiaCraft No document open 0123456789 · …".chars() {
             assert!(has_glyph(&window, family.clone(), shown), "{family:?} cannot draw {shown:?}, which the window shows");
+        }
+    }
+}
+
+/// A Mac writes its keys with the signs of its menus, which the interface's faces lack: the carried DejaVu Sans stands at the end of each chain, behind
+/// every other face, and its bytes are the program's own. The other systems' chains are as they were (`the_installed_fonts_have_no_icon_font`).
+#[test]
+fn on_a_mac_the_chains_end_with_the_carried_face_and_have_the_signs_of_its_keys() {
+    let mut db = FontDb::empty();
+    add(&mut db, "Inter", "Regular");
+    let found = DiacraftApp::new(Session::new(), None).with_fonts(SharedFonts::ready(Arc::new(db)));
+    for (app, face) in [(DiacraftApp::new(Session::new(), None), None), (found, Some("Inter-UI-Regular"))] {
+        let mut w = mac_window(app, [800.0, 500.0]);
+        if let Some(face) = face {
+            wait_for_interface_face(&mut w, face);
+        }
+        let definitions = without_han(installed(&w));
+        for (family, bold) in [(FontFamily::Proportional, false), (strong_family(), true)] {
+            let last = definitions.families[&family].last().unwrap();
+            let bytes: &[u8] = (*definitions.font_data[last].font).as_ref();
+            assert_eq!(bytes.as_ptr(), diacraft_fonts::carried_dejavu_sans(bold).as_ptr(), "{family:?} ends with {last}");
+            assert!(w.ctx.fonts_mut(|f| f.has_glyphs(&FontId::new(14.0, family.clone()), "\u{2318}\u{2325}\u{2303}\u{21E7}")), "{family:?}");
+        }
+    }
+}
+
+#[test]
+fn the_carried_faces_draw_the_four_signs_of_a_macs_keys() {
+    let db = FontDb::bundled();
+    for bold in [false, true] {
+        let face = db.resolve("DejaVu Sans", diacraft_fonts::FontStyle { bold, italic: false }).face;
+        assert!(diacraft_fonts::is_carried_dejavu_sans(&face), "bold {bold}");
+        for sign in "\u{2318}\u{2325}\u{2303}\u{21E7}".chars() {
+            let glyph = face.glyph_for(sign);
+            let drawn = glyph != 0 && matches!(face.outline_glyph(glyph), diacraft_fonts::Outline::Drawn(_));
+            assert!(drawn, "bold {bold}: U+{:04X}", u32::from(sign));
         }
     }
 }
@@ -165,7 +291,7 @@ fn shared_faces_upgrade_the_interface_once_after_the_scan_finishes() {
     set_measure_fonts(None);
     let mut w = window(DiacraftApp::new(Session::new(), None).with_fonts(fonts.clone()), [800.0, 500.0]);
     assert!(!fonts.is_ready(), "the first frame must not wait for the scan");
-    assert_eq!(installed(&w).font_data, font_definitions().font_data);
+    assert_eq!(without_han(installed(&w)).font_data, font_definitions().font_data);
     release.send(()).unwrap();
     let _db = fonts.get(); // Only the test waits, after releasing the gate.
     wait_for_interface_face(&mut w, "Inter-UI-Regular");
@@ -192,7 +318,7 @@ fn watching_document_faces_alone_does_not_change_interface_typography() {
     add(&mut db, "Inter", "Regular");
     let mut w = window(DiacraftApp::new(Session::new(), None).with_font_watch(SharedFonts::ready(Arc::new(db))), [800.0, 500.0]);
     w.step();
-    assert_eq!(installed(&w).font_data, font_definitions().font_data);
+    assert_eq!(without_han(installed(&w)).font_data, font_definitions().font_data);
 }
 
 /// A hand-built TrueType collection of synthetic faces, with each table offset made absolute.

@@ -281,6 +281,7 @@ fn export_takes_a_drawing_an_output_and_the_options_that_suit_the_format() {
         dpi: None,
         outlines: false,
         transparent: false,
+        picture: None,
     };
     assert_eq!(parse(&["export", "d.vsdx", "--out", "p.svg"]), Ok(Action::Export(make("d.vsdx", None, "p.svg", Format::Svg))));
     assert_eq!(parse(&["export", "d.vsdx", "--out", "p.pptx"]), Ok(Action::Export(make("d.vsdx", None, "p.pptx", Format::Pptx))));
@@ -318,7 +319,7 @@ fn export_takes_a_drawing_an_output_and_the_options_that_suit_the_format() {
         &["export", "d.vsdx"],
         &["export", "--out", "p.svg"],
         &["export", "d.vsdx", "e.vsdx", "--out", "p.svg"],
-        &["export", "d.vsdx", "--out", "p.gif"],
+        &["export", "d.vsdx", "--out", "p.webp"],
         &["export", "d.vsdx", "--out", "p"],
         &["export", "d.vsdx", "--out", "p.svg", "--out", "q.svg"],
         &["export", "d.vsdx", "--out", "p.svg", "--page", "0"],
@@ -391,18 +392,7 @@ fn the_start_shares_the_faces_with_the_engine_for_the_commands_that_set_text() {
     let bundled = crate::measure::measure_fonts().expect("the engine has the faces");
     assert_eq!(bundled.face_count(), FontDb::bundled().face_count(), "nothing was read from the machine");
     assert!(Arc::ptr_eq(&crate::measure::renderer_fonts(), &bundled), "an export draws in the faces the commits measure in");
-    crate::start_fonts(
-        &Action::Export(args::ExportArgs {
-            file: "d.vsdx".to_owned(),
-            page: None,
-            out: "p.svg".to_owned(),
-            format: args::Format::Svg,
-            dpi: None,
-            outlines: false,
-            transparent: false,
-        }),
-        System,
-    );
+    crate::start_fonts(&Action::Export(export_args("p.svg", args::Format::Svg)), System);
     let system = crate::measure::measure_fonts().expect("the engine has the faces");
     assert!(system.face_count() >= bundled.face_count() && !Arc::ptr_eq(&system, &bundled));
     assert!(Arc::ptr_eq(&crate::measure::renderer_fonts(), &system));
@@ -593,11 +583,11 @@ fn convert_takes_a_drawing_and_an_output_whose_extension_says_the_type_and_the_o
 }
 
 fn convert_action(file: &str, out: &str, to: ConvertTo, drop_macros: bool, drop_objects: bool, compressed: bool) -> Action {
-    Action::Convert(ConvertArgs { file: file.to_owned(), out: out.to_owned(), to, drop_macros, drop_objects, compressed })
+    Action::Convert(ConvertArgs { file: file.to_owned(), out: out.to_owned(), to, drop_macros, drop_objects, compressed, drop_unread: false })
 }
 
 fn export_args(out: &str, format: Format) -> ExportArgs {
-    ExportArgs { file: "d.vsdx".to_owned(), page: None, out: out.to_owned(), format, dpi: None, outlines: false, transparent: false }
+    ExportArgs { file: "d.vsdx".to_owned(), page: None, out: out.to_owned(), format, dpi: None, outlines: false, transparent: false, picture: None }
 }
 
 fn convert_drawing_types() {
@@ -653,7 +643,7 @@ fn convert_refused_lines() {
         &["convert", "d.vsdx", "e.vsdx", "--out", "a.vsdx"],
         &["convert", "d.vsdx", "--out"],
         &["convert", "d.vsdx", "--out", "a.vsdx", "--out", "b.vsdx"],
-        &["convert", "d.vsdx", "--out", "a.gif"],
+        &["convert", "d.vsdx", "--out", "a.webp"],
         &["convert", "d.vsdx", "--out", "a"],
         // Written by no one: not a type of the engine's (a flat drawing is opened, and saved by Save alone).
         &["convert", "d.vsdx", "--out", "a.fodg"],
@@ -705,7 +695,7 @@ fn convert_drawing_type_fonts() {
 fn the_drawing_types_are_the_engines_own_names_in_the_order_the_help_lists_them() {
     assert_eq!(
         crate::convert::drawing_types(),
-        ["diacraft", "diacraft-stencil", "diacraft-template", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "drawio"]
+        ["diacraft", "diacraft-stencil", "diacraft-template", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "drawio", "bpmn"]
     );
     // The draw.io type is the engine's own list, and `.dio` is its other name: taken where typed, listed nowhere.
     assert!(diacraft_engine::file::DRAWIO_SAVE_TYPES.iter().all(|name| crate::convert::drawing_types().contains(name)));
@@ -918,6 +908,7 @@ fn two_dashes_end_the_options_and_one_dash_is_an_option() {
             dpi: None,
             outlines: false,
             transparent: false,
+            picture: None,
         })
     };
     assert_eq!(parse(&["export", "--out", "p.svg", "--", "-odd.vsdx"]), Ok(export("-odd.vsdx")));

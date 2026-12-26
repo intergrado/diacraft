@@ -42,6 +42,11 @@ impl Binding {
         self.key(name).and_then(|key| groups.get(&key))
     }
 
+    /// [`Binding::get`], to change the entry.
+    pub(crate) fn get_mut<'g>(self, groups: &'g mut PageGroups, name: &str) -> Option<&'g mut GroupEntry> {
+        self.key(name).and_then(|key| groups.get_mut(&key))
+    }
+
     /// The entry the group called `name` is bound to, taken out of `groups` (an entry is for one group).
     pub(crate) fn take(self, groups: &mut PageGroups, name: &str) -> Option<GroupEntry> {
         self.key(name).and_then(|key| groups.remove(&key))

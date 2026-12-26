@@ -5,9 +5,9 @@
 //! ([`package`]) or flat drawing ([`flat`]), so that the fuzzer explores the writer's scan, splice and numbering and not only the archive. A first
 //! byte of 255 reads the rest as a package as it is and saves it unedited; 254 and 253 do the same, asking for a drawing or for a template. A save
 //! gives bytes that read again, with an index of as many pages as the model, or an error of a known class; an unedited save keeps every part; and a
-//! second save of the same model through the new index is no edit, and gives the same bytes. Each op's function, and the comment above each check,
-//! says what else a save holds; the model is also written from nothing ([`model_write`], [`empty_fields`], [`model_points`]). Anything else is a
-//! crash the fuzzer reports.
+//! second save of the same model through the new index is no edit, and gives the same bytes. A save that reads the file it goes into whole finds the same
+//! edits and makes the same bytes ([`saved_both_ways`]). Each op's function, and the comment above each check, says what else a save holds; the
+//! model is also written from nothing ([`model_write`], [`empty_fields`], [`model_points`]). Anything else is a crash the fuzzer reports.
 #![no_main]
 
 use std::sync::Arc;
@@ -18,8 +18,11 @@ use diacraft_doc::{
     TextPart, Value,
 };
 use diacraft_odg::package::Package;
+use diacraft_odg::test_support::{edits, entries, stamps, whole_reads};
 use diacraft_odg::write::shifted_path;
-use diacraft_odg::{Form, Limits, OriginalPackage, SaveNote, Variant, WriteOptions, Written, copy_account, diff_packages, read, sniff, write_with};
+use diacraft_odg::{
+    Form, Limits, OriginalPackage, SaveNote, Variant, WriteError, WriteOptions, Written, copy_account, diff_packages, read, sniff, write_with,
+};
 use libfuzzer_sys::fuzz_target;
 
 const MEDIA: &str = "application/vnd.oasis.opendocument.graphics";
@@ -302,10 +305,126 @@ fn more_pages(content: &mut Vec<u8>, body: &[u8]) {
     }
 }
 
+/// Whether the page of `body` starts with a group whose members say that their outline and the formulas of their frame are their master's ([`instance`]): one input in five, with automatic styles.
+fn has_an_instance(body: &[u8], flags: Flags) -> bool {
+    body.len() % 5 == 4 && !flags.no_automatic_styles()
+}
+
+/// The outline of the shape of the master, by its two `X`.
+fn outline_of_a_master(first: &str, second: &str) -> Section {
+    let mut section = Section::new("Geometry", Some(0));
+    for (ix, kind, x, formula) in [(1, "MoveTo", "0.1", first), (2, "LineTo", "0.9", second)] {
+        let mut row = Row { ix: Some(ix), row_type: Some(Arc::from(kind)), ..Row::default() };
+        row.cells.insert(CellName::new("X"), Cell::read(Some(formula), Some(x), None, None, &mut 1_000));
+        row.cells.insert(CellName::new("Y"), Cell::constant(Value::from_text("0")));
+        section.rows.push(Arc::new(row));
+    }
+    section
+}
+
+/// The frame of the shape of the master: its cells, each with its value and its formula.
+const FRAME_OF_A_MASTER: [(&str, &str, &str); 6] = [
+    ("PinX", "0", "Sheet.5!Width*0"),
+    ("PinY", "0.375", "Sheet.5!Height*0.5"),
+    ("LocPinX", "0", "Width*0"),
+    ("LocPinY", "0.375", "Height*0.5"),
+    ("Width", "1", "GUARD(1)"),
+    ("Height", "0.75", "Sheet.5!Height*1"),
+];
+
+/// An instance of a group master with two members, one that holds its master's outline and one that holds none, which both have the formulas of their frame from the master: their automatic styles, the group, and DiaCraft's document file with the master.
+/// **The file is spelled as a save of DiaCraft's writes it** (the entries of the groups first, each with its `ID`): in another spelling the first save that has something to say in it writes it whole, which
+/// may be the second, and that is an edit with nothing changed. No other program writes this file.
+fn instance() -> (String, String, String) {
+    const PATH: &str = "M 2160 21600 L 19440 21600 N";
+    const VIEW_BOX: &str = "0 0 21600 21600";
+    let mut theirs = Shape::new(6);
+    Arc::make_mut(&mut theirs.sheet).sections.push(Arc::new(outline_of_a_master("Width*0.1", "Width*0.9")));
+    for (name, value, formula) in FRAME_OF_A_MASTER {
+        Arc::make_mut(&mut theirs.sheet).cells.insert(CellName::new(name), Cell::read(Some(formula), Some(value), None, None, &mut 1_000));
+    }
+    let (stamp, fp) = (stamps::master_geometry(&theirs), stamps::custom_outline(PATH, VIEW_BOX, "non-primitive"));
+    let of_the_frame = stamps::master_frame(&theirs);
+    let (mut styles, mut members) = (String::new(), String::new());
+    for (id, way) in [(900, "c.0"), (901, "i.0")] {
+        let (left, middle) = (id - 900, f64::from(id - 900) + 0.5);
+        let frame = format!("1 m.{of_the_frame} c.PinX={left} c.PinY=0.375 c.LocPinX=0 c.LocPinY=0.375 c.Width=1 c.Height=0.75");
+        styles.push_str(&format!(
+            r#"<style:style style:name="m{id}" style:family="graphic"><style:graphic-properties xmlns:diacraft="urn:app.diacraft:extension" draw:fill="none" diacraft:version="1" diacraft:id="{id}" diacraft:master-shape="6" diacraft:as-master="1 m.{stamp} z=1,0.75 {way}" diacraft:frame-as-master="{frame}" diacraft:member-positions="1 {middle:e} 3.75e-1 - - - -" diacraft:fp-master="{fp}" diacraft:fp-as-master="{fp}"/></style:style>"#
+        ));
+        members.push_str(&format!(
+            r#"<draw:custom-shape draw:style-name="m{id}" svg:x="{}in" svg:y="2in" svg:width="1in" svg:height="0.75in"><text:p/><draw:enhanced-geometry svg:viewBox="{VIEW_BOX}" draw:type="non-primitive" draw:enhanced-path="{PATH}"/></draw:custom-shape>"#,
+            id - 899
+        ));
+    }
+    let row = |kind: &str, ix: u32, x: &str| {
+        format!(r#"<diacraft:Row IX="{ix}" T="{kind}"><diacraft:Cell N="X" V="{x}" F="Width*{x}"/><diacraft:Cell N="Y" V="0"/></diacraft:Row>"#)
+    };
+    let frame: String =
+        FRAME_OF_A_MASTER.iter().map(|(name, value, formula)| format!(r#"<diacraft:Cell N="{name}" V="{value}" F="{formula}"/>"#)).collect();
+    let file = format!(
+        "{}\n{}{frame}{}{}{}",
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#,
+        r#"<diacraft:document xmlns:diacraft="urn:app.diacraft:extension" version="2"><diacraft:group page="p" name="Box" id="899" master="1"/><diacraft:master xmlns:diacraft="urn:app.diacraft:extension" id="1" name="Box"><diacraft:shape id="5" type="Group"><diacraft:shape id="6" type="Shape"><diacraft:sheet>"#,
+        r#"<diacraft:Section N="Geometry" IX="0">"#,
+        row("MoveTo", 1, "0.1"),
+        row("LineTo", 2, "0.9") + "</diacraft:Section></diacraft:sheet></diacraft:shape></diacraft:shape></diacraft:master></diacraft:document>"
+    );
+    (styles, format!(r#"<draw:g draw:name="Box">{members}</draw:g>"#), file)
+}
+
+/// The sheet of a member of the instance ([`instance`]).
+fn sheet_of_a_member(doc: &mut Document, at: usize) -> Option<&mut Sheet> {
+    let page = doc.pages.get_mut(0).map(Arc::make_mut)?;
+    let at_the_top = page.shapes.iter().position(|shape| shape.master == Some(1) && !shape.children.is_empty())?;
+    let group = page.shapes.get_mut(at_the_top).map(Arc::make_mut)?;
+    group.children.get_mut(at).map(|member| Arc::make_mut(&mut Arc::make_mut(member).sheet))
+}
+
+/// An edit of a cell of a member's frame, or of the formula that the master has for it: inherited with another value, a formula, or a constant.
+fn frame_edit(doc: &mut Document, which: u8, amount: u8) {
+    let (name, _, _) = FRAME_OF_A_MASTER[usize::from(which / 4) % FRAME_OF_A_MASTER.len()];
+    let number = (f64::from(amount) / 64.0).to_string();
+    let slot = usize::from(amount) % 3;
+    let (sheet, formula) = if which % 4 == 0 {
+        let master = doc.masters.get_mut(0).map(Arc::make_mut).and_then(|master| master.shapes.get_mut(0)).map(Arc::make_mut);
+        let sheet = master.and_then(|group| group.children.get_mut(0)).map(|shape| Arc::make_mut(&mut Arc::make_mut(shape).sheet));
+        (sheet, [None, Some("Sheet.5!Width*0.25"), Some("GUARD(0.5)")][slot])
+    } else {
+        (sheet_of_a_member(doc, usize::from(which) % 2), [None, Some("Inh"), Some("GUARD(0.5)")][slot])
+    };
+    if let Some(sheet) = sheet {
+        sheet.cells.insert(CellName::new(name), Cell::read(formula, Some(&number), None, None, &mut 1_000));
+    }
+}
+
+/// An edit of the instance ([`instance`]) or of its master: of a frame ([`frame_edit`]), another formula of the master's outline, another value of a member's, or a formula or a constant of the member's own.
+fn instance_edit(doc: &mut Document, (_, which, amount): (u8, u8, u8)) {
+    if which >= 128 {
+        return frame_edit(doc, which - 128, amount);
+    }
+    let number = f64::from(amount) / 64.0;
+    if which % 4 == 0 {
+        let Some(master) = doc.masters.get_mut(0).map(Arc::make_mut) else { return };
+        let Some(shape) = master.shapes.get_mut(0).map(Arc::make_mut).and_then(|group| group.children.get_mut(0)) else { return };
+        Arc::make_mut(&mut Arc::make_mut(shape).sheet).sections = vec![Arc::new(outline_of_a_master(&format!("Width*{number}"), "Width*0.9"))];
+        return;
+    }
+    let Some(sheet) = sheet_of_a_member(doc, usize::from(which) % 2) else { return };
+    let Some(section) = sheet.sections.iter_mut().find(|section| section.name.as_str() == "Geometry") else { return };
+    let Some(row) = Arc::make_mut(section).rows.get_mut(1).map(Arc::make_mut) else { return };
+    let formula = [Some("Inh"), Some("Width*0.25"), None][usize::from(which / 4) % 3];
+    row.cells.insert(CellName::new("X"), Cell::read(formula, Some(&number.to_string()), None, None, &mut 1_000));
+}
+
 /// An honest package around the page body `body`, as `flags` says, of the kind `kind` says.
 fn package(body: &[u8], flags: Flags, kind: Kind) -> Option<Vec<u8>> {
     let sheets = style_sheets_and_fill_image(body);
-    let styles = automatic_styles(flags);
+    let instance = has_an_instance(body, flags).then(instance);
+    let mut styles = automatic_styles(flags).to_owned();
+    if let Some((of_members, ..)) = &instance {
+        styles = styles.replacen("</office:automatic-styles>", &format!("{of_members}</office:automatic-styles>"), 1);
+    }
     let version = flags.version();
     let fonts = if flags.empty_font_decls() { "<office:font-face-decls/>" } else { "" };
     let mut content = format!(
@@ -323,6 +442,9 @@ fn package(body: &[u8], flags: Flags, kind: Kind) -> Option<Vec<u8>> {
         // One input in three (the length of the body modulo 3) starts with the text a visit writes back as it was.
         if body.len() % 3 == 1 {
             content.extend_from_slice(SEED_TEXT.as_bytes());
+        }
+        if let Some((_, group, _)) = &instance {
+            content.extend_from_slice(group.as_bytes());
         }
         content.extend_from_slice(body);
         content.extend_from_slice(b"</draw:page>");
@@ -356,10 +478,20 @@ fn package(body: &[u8], flags: Flags, kind: Kind) -> Option<Vec<u8>> {
             1,
         );
     }
+    if instance.is_some() {
+        manifest = manifest.replacen(
+            "</manifest:manifest>",
+            r#"<manifest:file-entry manifest:full-path="DiaCraft/document.xml" manifest:media-type="text/xml"/></manifest:manifest>"#,
+            1,
+        );
+    }
     let mut w = ArchiveWriter::new();
     w.add("mimetype", media.as_bytes(), Method::Stored).ok()?;
     w.add("content.xml", &content, Method::Deflated).ok()?;
     w.add("styles.xml", styles.as_bytes(), Method::Deflated).ok()?;
+    if let Some((_, _, file)) = &instance {
+        w.add("DiaCraft/document.xml", file.as_bytes(), Method::Deflated).ok()?;
+    }
     if is_scaled(body) {
         let settings =
             format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-settings {ROOT}{version}>{SCALE}</office:document-settings>");
@@ -948,6 +1080,10 @@ fn segment_new(doc: &mut Document, (_, which, amount): (u8, u8, u8), next_id: u3
             let (a, b) = (length / 3.0, length * 2.0 / 3.0);
             let text = format!("NURBS(1,3,1,1,{a},{y},0,1,{b},{y},0,1)");
             row.cells.insert(CellName::new("E"), Cell::constant(Value::from_text(&text)));
+            // Some lines have a curve that leaves its weights out: the renderer draws nothing of it.
+            for (name, v) in [("A", 0.0), ("B", 1.0), ("C", 0.0), ("D", 1.0)].into_iter().filter(|_| which & 0x40 == 0) {
+                row.cells.insert(CellName::new(name), Cell::constant(number(v)));
+            }
         }
         geometry.rows.push(Arc::new(row));
     }
@@ -1114,6 +1250,15 @@ fn route_corners(doc: &Document) -> std::collections::BTreeMap<u32, (bool, Vec<(
     out
 }
 
+/// Whether the file draws a line jump of a connector of page 0: a row of its route that lifts the pen or bows (a `MoveTo` past the first, an `ArcTo`, a `PolylineTo`), as a path in two pieces reads.
+fn draws_a_jump(doc: &Document) -> bool {
+    let Some(page) = doc.pages.get(0) else { return false };
+    page.shapes.iter().filter(|s| s.sheet.cell("ShapeRouteStyle").is_some()).any(|shape| {
+        let route = shape.sheet.sections.iter().find(|s| s.name.as_str() == "Geometry" && s.ix == Some(0));
+        route.is_some_and(|route| route.rows.iter().skip(1).any(|row| matches!(row.row_type.as_deref(), Some("MoveTo" | "ArcTo" | "PolylineTo"))))
+    })
+}
+
 /// Ops 24 to 27 (not 20 to 23: 22 has an `op % 16` of 6, which the zero-width text-edit property takes for a text edit): a drag of a custom shape's handle, as a
 /// recalculation leaves the sheet (the cached values move, the formulas stay). The handles' section is the model's `Control` (a formula spells it `Controls.`), and
 /// the modifiers are the `User` rows `ODFMod<n>`. Op 24 moves the handle and the modifiers, 25 the handle and one modifier, 26 the handle alone (no modifier
@@ -1144,7 +1289,25 @@ fn handle_drag(doc: &mut Document, (op, which, amount): (u8, u8, u8)) {
     }
 }
 
-/// Makes the edit `(op, which, amount)` to the first page's top-level shapes, or (`op` 192 and up) to the pages. Ops 16 to 19, 24 to 27 and 40 to 53
+/// Op 55: a person gives a shape or a group of the first page another name, that of another shape of the page among them, or an undo takes its name away. The entry of a group in DiaCraft's document file
+/// is found by its name.
+fn new_name(doc: &mut Document, (which, amount): (u8, u8)) {
+    let Some(page) = doc.pages.get_mut(0) else { return };
+    let page = Arc::make_mut(page);
+    let count = page.shapes.len().max(1);
+    let name: Option<Arc<str>> = match amount % 4 {
+        0 => None,
+        1 => Some(Arc::from("Box")),
+        2 => Some(Arc::from("A & <b> \"c\"")),
+        _ => page.shapes.get(usize::from(amount / 4) % count).and_then(|shape| shape.name.clone()),
+    };
+    if let Some(shape) = page.shapes.get_mut(usize::from(which) % count) {
+        let shape = Arc::make_mut(shape);
+        (shape.name, shape.name_u) = (name.clone(), name);
+    }
+}
+
+/// Makes the edit `(op, which, amount)` to the first page's top-level shapes, or (`op` 192 and up) to the pages. Ops 16 to 19, 24 to 27 and 40 to 55
 /// are made by the functions whose docs name them. Any other `op` below 192 is read by `op % 16`: a move (0), a deletion (1), a reorder (2), a resize
 /// (3), a restyle (4 and 5), a retext (6), the page's height (7), a point of an outline moved (8), a new rectangle on the page (9), a turn (10), a
 /// flip (11), a new connector between two shapes (12), a gradient turned off with a colour (13), a line end (14), and a text edit across runs and
@@ -1157,6 +1320,10 @@ fn edit(doc: &mut Document, (op, which, amount): (u8, u8, u8), next_id: u32) {
     }
     if matches!(op, 24..=27) {
         handle_drag(doc, (op, which, amount));
+        return;
+    }
+    if op == 55 {
+        new_name(doc, (which, amount));
         return;
     }
     if op == 46 {
@@ -1189,6 +1356,10 @@ fn edit(doc: &mut Document, (op, which, amount): (u8, u8, u8), next_id: u32) {
     }
     if op == 53 {
         points_look(doc, (op, which, amount));
+        return;
+    }
+    if op == 54 {
+        instance_edit(doc, (op, which, amount));
         return;
     }
     if matches!(op, 40..=45) {
@@ -1596,6 +1767,15 @@ fn attribute(tag: &[u8], name: &str) -> Option<Vec<u8>> {
     Some(rest.get(..rest.iter().position(|b| *b == b'"')?)?.to_vec())
 }
 
+/// A start tag without the name of its graphic style.
+fn without_style(tag: &[u8]) -> Vec<u8> {
+    let key = b" draw:style-name=\"";
+    let Some(at) = tag.windows(key.len()).position(|w| w == key) else { return tag.to_vec() };
+    let value = at + key.len();
+    let end = tag.get(value..).and_then(|rest| rest.iter().position(|b| *b == b'"')).map_or(tag.len(), |quote| value + quote + 1);
+    [tag.get(..at).unwrap_or_default(), tag.get(end..).unwrap_or_default()].concat()
+}
+
 /// The bytes of the first `draw:page` of a content part (its start tag to the next page's, or the end): the page the target's size edit changes.
 fn first_page(content: &[u8]) -> &[u8] {
     let starts = |from: usize| {
@@ -1864,6 +2044,24 @@ fn connector_routes(content: &[u8]) -> (usize, usize) {
     (paths, boxes)
 }
 
+/// The save of `doc` into `original`, held to the same save with the file read whole: the edits it finds, the bytes, what its index says of each shape, and the words of a refusal. A save that reads the
+/// file whole holds more, so it alone may be refused for a limit.
+fn saved_both_ways(doc: &Document, original: &OriginalPackage<'_>, options: &WriteOptions) -> Result<Written, WriteError> {
+    let save = || write_with(doc, Some(original), options);
+    let (gave, found) = edits::of(save);
+    let (wanted, all) = edits::of(|| whole_reads::of(save));
+    match (&gave, &wanted) {
+        (_, Err(WriteError::Limit { .. })) => {}
+        (Ok(gave), Ok(wanted)) => {
+            assert_eq!(edits::same(&found, &all), Ok(()), "the edits are those of a save that reads the file whole");
+            assert!(gave.bytes == wanted.bytes && gave.notes == wanted.notes, "and so are the bytes and the notes");
+            assert_eq!(entries::same(&gave.index, &wanted.index), Ok(()), "and so is the index");
+        }
+        (gave, wanted) => assert_eq!(gave.as_ref().err(), wanted.as_ref().err(), "one save is refused in the words of the other"),
+    }
+    gave
+}
+
 fuzz_target!(|data: &[u8]| {
     let limits = Limits::default();
     let (bytes, edits, flags, kind): (Vec<u8>, Vec<(u8, u8, u8)>, Flags, Kind) = match data.split_first() {
@@ -1897,7 +2095,7 @@ fuzz_target!(|data: &[u8]| {
     let next_id = report.index.next_id(0).unwrap_or(1);
     // The zero-width text-edit property: a run of text edits only (ops 6 and 15), which move zero-width elements and never take a shape out.
     let retext_only = !edits.is_empty() && edits.iter().all(|(op, _, _)| matches!(op % 16, 6 | 15));
-    // A run of route respells alone (op 46): no connector's start tag changes in the save, nor in a second one with the hop the other way.
+    // A run of route respells alone (op 46): no connector's start tag changes in the save, nor in a second one with the hop the other way, but for the name of the style that holds the rows of the hop.
     let route_only = !edits.is_empty() && edits.iter().all(|(op, _, _)| *op == 46);
     // ... and a run of ops 46, 47 and 48: the corners may be other than the file's, and a route with no hop is the file's after the save, **in the
     // page as the save leaves it** (op 48 sets the page's size, and a save that changes its height changes the frame the corners kept for a route are in).
@@ -1918,6 +2116,7 @@ fuzz_target!(|data: &[u8]| {
     let page_again: Vec<(u8, u8, u8)> = if route_chain { edits.iter().copied().filter(|e| e.0 == 48).collect() } else { Vec::new() };
     let route_edits: Vec<(u8, u8, u8)> =
         if route_chain && page_sizes { edits.iter().copied().filter(|e| matches!(e.0, 46 | 47)).collect() } else { Vec::new() };
+    let file_jumps = draws_a_jump(&doc);
     for e in edits {
         edit(&mut doc, e, next_id);
     }
@@ -1940,7 +2139,7 @@ fuzz_target!(|data: &[u8]| {
     // A save that asks for the kind the package says it is writes `mimetype` as R2 asks when it is not, edited or not.
     let was_regular = Package::read(&bytes, &limits).is_ok_and(|p| p.mimetype_regular());
     let repaired = kind.asked().is_some() && !retyped && !was_regular;
-    match write_with(&doc, Some(&OriginalPackage { bytes: &bytes, index: &report.index }), &options) {
+    match saved_both_ways(&doc, &OriginalPackage { bytes: &bytes, index: &report.index }, &options) {
         Err(e) => {
             assert!(CLASSES.contains(&e.class()) || is_unscannable_part(&e, &bytes), "an unknown class: {e:?}");
             let _shown = e.to_string();
@@ -2055,8 +2254,9 @@ fuzz_target!(|data: &[u8]| {
                 }
             }
             // A connector whose route the edits only respelled keeps its start tag, `svg:d` and `draw:line-skew` with it, in the save and in a
-            // second save from the index the first gave, whichever way the hop is in the second.
-            if route_only && !to_flat {
+            // second save from the index the first gave, whichever way the hop is in the second. The rows of the hop ride on its style, which may be another
+            // for them. Not where the file itself draws a jump: a jump that the route has no more goes from the file, and the route is written again.
+            if route_only && !to_flat && !file_jumps {
                 let tags = |file: &[u8]| -> Vec<Vec<u8>> {
                     let Some(part) = content_of(file) else { return Vec::new() };
                     let mut out = Vec::new();
@@ -2064,7 +2264,7 @@ fuzz_target!(|data: &[u8]| {
                     while let Some(at) = part.get(from..).and_then(|rest| rest.windows(13).position(|w| w == b"<draw:connect")) {
                         let start = from + at;
                         let end = part.get(start..).and_then(|rest| rest.iter().position(|b| *b == b'>')).map_or(part.len(), |e| start + e + 1);
-                        out.push(part.get(start..end).unwrap_or_default().to_vec());
+                        out.push(without_style(part.get(start..end).unwrap_or_default()));
                         from = end.max(start + 1);
                     }
                     out
@@ -2370,7 +2570,7 @@ fuzz_target!(|data: &[u8]| {
                 for e in &second_round {
                     page_edit(&mut next, *e);
                 }
-                match write_with(&next, Some(&OriginalPackage { bytes: &saved.bytes, index: &saved.index }), &options) {
+                match saved_both_ways(&next, &OriginalPackage { bytes: &saved.bytes, index: &saved.index }, &options) {
                     Err(e) => assert!(CLASSES.contains(&e.class()) || is_unscannable_part(&e, &saved.bytes), "an unknown class: {e:?}"),
                     Ok(second) => {
                         let (back, _) = read(&second.bytes, &limits).expect("the bytes written read");

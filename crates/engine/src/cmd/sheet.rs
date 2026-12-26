@@ -10,7 +10,7 @@
 use std::collections::HashSet;
 
 use crate::json_object;
-use diacraft_calc::{EvalOptions, FileInfo, cell_address, clock_at};
+use diacraft_calc::{Clock, EvalOptions, FileInfo, cell_address, clock_at};
 use diacraft_doc::{CellAddr, DISPLAY_ORDER, Document, Lookup, Resolver, SectionKind, SheetKind, SheetRef, Source, cell_info, section_spelling};
 use serde_json::{Map, Value, json};
 
@@ -20,7 +20,7 @@ use crate::Session;
 use crate::draw::sheet::{self as writing, Recalculated, Write, WriteResult};
 use crate::error::{Result, bad, failed};
 use crate::sheetview::{
-    self, Counts, Ctx, MAX_LINES_PER_READ, MAX_SECTION_NAMES, Options, Outline, Place, SectionInfo, Target, ViewError, cut_text, default_at,
+    self, Counts, Ctx, MAX_LINES_PER_READ, MAX_SECTION_NAMES, Options, Outline, Place, Reading, SectionInfo, Target, ViewError, cut_text, default_at,
     kind_word, read_count, read_lines,
 };
 use crate::undo_label;
@@ -59,8 +59,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              In each, section is the spelling a reference uses (Geometry2, Prop, User) for a section of rows and the label for a group of cells (Shape Transform). \
              Its kind is cells or rows, and columns are the cell names of a section of rows. A line is a header, a cell, the column titles, a row or a note, each \
              {line, section, kind, row, cells}. A row is {key, label, type, origin} and a cell {ref, name, col, formula, value, unit, shown, error, origin, from, \
-             guarded, parsed, worked_out, truncated}. Its ref is the reference a formula names the cell by (send it back as cell), formula is the text the file holds \
-             or the value as a literal, and value is the cached value in its unit. Its shown is the text of the Values view (four decimals), origin local, inherited \
+             guarded, parsed, worked_out, truncated}. Its ref is the reference a formula names the cell by (send it back as cell), formula is the text the file holds, \
+             with each page it names by the name of its tab, or the value as a literal, and value is the cached value in its unit. Its shown is the text of the Values view (four decimals), origin local, inherited \
              or default and from the master or style an inherited cell comes from. A text longer than 4096 characters is cut with truncated true (sheet.cell gives it \
              whole). Nothing is worked out and nothing is written; page: whole number, the page, whose sheet is read when it is alone; master: whole number, the \
              master, whose page sheet is read when it is alone. With id it is the master's shape; style: whole number, the style, whose sheet is read; document: \
@@ -79,8 +79,9 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             None,
             "id: whole number, the shape whose sheet holds the cell (with page: on that page, else on the first page that holds it, and with master: the shape of \
              that master). Give one sheet: id (with page), page, master (with id), style or document. Answers the cell whole, as sheet.read gives a cell but with \
-             no text cut: {sheet, ref, name, formula, value, unit, shown, error, origin, from, guarded, parsed, worked_out, truncated, kind, class, listed, \
-             default, chain}. Its kind is what the cell holds (scalar, length, angle, days, color, text, font or point) and class which sheets it is looked for \
+             no text cut: {sheet, ref, name, formula, formula_u, value, unit, shown, error, origin, from, guarded, parsed, worked_out, truncated, kind, class, \
+             listed, default, chain}. Its formula names a page by the name of its tab (Pages[Ground floor]), and formula_u is the text the file holds, with the \
+             universal name of the page, which a rename leaves as it was (Pages[Plan]). Its kind is what the cell holds (scalar, length, angle, days, color, text, font or point) and class which sheets it is looked for \
              on (shape-only, style-any, fill-family, line-family, text-family, page-sheet, style-flag, style-local, local-only or unlisted). Its listed says whether the \
              catalogue lists it, default {value, shown, formula} what it reads when found nowhere, and chain the sheets it is looked for on, nearest first, each \
              {source, id, name, holds}. A cell that is not in the sheet reads its default; page: whole number, the page, whose sheet is read when it is alone; \
@@ -115,8 +116,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "id: whole number, the shape whose sheet the formula is worked out on (with page: on that page, else on the first page that holds it, and with \
              master: the shape of that master). Give one sheet: id (with page), page, master (with id), style or document. Answers {sheet, value, unit, \
              shown, error, parse_error, budget_exhausted, worked_out, steps} and writes nothing. Its value is the number, text or true or false the formula \
-             works out to (in unit), shown its text as the Values view shows it, and error the error it works out to (#DIV/0!). Its parse_error is {kind, \
-             offset, words} when the text does not parse (offset is the byte in the text as given). It has budget_exhausted when the work passed 200000 \
+             works out to (in unit), shown its text as the Values view shows it, and error the error it works out to (#DIV/0!). \
+             A page is found as sheet.set_cell finds it, by the name of its tab first. Its parse_error is {kind, offset, words} when the text does not parse (offset is the byte in the text as given). It has budget_exhausted when the work passed 200000 \
              steps of the evaluator. Its worked_out is false for a function the evaluator does not have; page: whole number, the page, whose sheet is read \
              when it is alone; master: whole number, the master, whose page sheet is read when it is alone. With id it is the master's shape; style: whole \
              number, the style, whose sheet is read; document: true, the document's sheet is read; formula: text, the formula to try, at most 65536 bytes. \
@@ -140,10 +141,14 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              words. A number alone (3, 3 in, -0.25 mm, 25%) is a value with no formula, and a bare number is read in the unit the cell shows (3 in a cell showing \
              50 mm is 3 mm). In a cell that expects text, what is typed without a leading = is a string. A cell must be there: one the sheet holds or inherits, or \
              the catalogue lists for this kind of sheet (a cell of a row that is not there is refused: add the row first). Quotes a shape's name does not need are \
-             dropped from a formula as it is entered: 'Step.3'!Width is kept as Step.3!Width where that reads the same shape, and a file's formulas are never \
-             rewritten. A guarded cell (GUARD) is refused unless force is true. A shape on a locked layer is refused; page: whole number, the page, whose sheet is \
-             written when it is alone; master: whole number, the master, whose page sheet is written when it is alone. With id it is the master's shape; style: \
-             whole number, the style, whose sheet is written; document: true, the document's sheet is written; cell: text, the reference a formula names the cell \
+             dropped from a formula as it is entered: 'Step.3'!Width is kept as Step.3!Width where that reads the same shape. Pages[Ground floor] names the page whose \
+             tab says Ground floor, or else the page with that universal name. The formula is kept with the universal name of the page, so that a rename leaves it as it \
+             is, and the answer shows the name of the tab. What it reads of another page's own \
+             sheet or of a master's is named in full (Pages[Plan]!PageWidth is kept as Pages[Plan]!ThePage!PageWidth), a page's name without quotes \
+             (Pages['Bob''s plan'] is kept as Pages[Bob's plan]), a shape of the page by its ID alone (ThePage!Sheet.5!Width is kept as Sheet.5!Width), and a \
+             blank outside ASCII between two parts is a plain one. A file's formulas are never rewritten. A guarded cell (GUARD) is refused unless force is true. \
+             A shape on a locked layer is refused; page: whole number, the page, whose sheet is written when it is alone; master: whole number, \
+             the master, whose page sheet is written when it is alone. With id it is the master's shape; style: whole number, the style, whose sheet is written; document: true, the document's sheet is written; cell: text, the reference a formula names the cell \
              by with no sheet before it. Examples are Width, Geometry1.X2, Scratch.A1, Prop.Cost.Value and User.Total.Prompt (a row's name matches in any letter \
              case, and so does a cell directly under the sheet that the catalogue lists: WIDTH is Width); formula: text. The formula typed, or an empty text to \
              clear the cell's own formula; force: true or false, optional (default false). True replaces a formula that GUARD protects",
@@ -264,7 +269,7 @@ fn set_cell(s: &mut Session, p: &Value) -> Result<Value> {
 /// The name of the undo step of the texts entered: "Clear formula" when each is empty, else the label of a formula entered.
 fn formula_label<'a>(texts: impl IntoIterator<Item = &'a str>) -> &'static str {
     let cleared = texts.into_iter().all(|text| cut_text(text).0.trim().is_empty());
-    if cleared { "Clear formula" } else { undo_label::ENTER_FORMULA }
+    if cleared { crate::step!("Clear formula") } else { undo_label::ENTER_FORMULA }
 }
 
 /// `sheet.set_cells`.
@@ -437,14 +442,17 @@ fn cell(s: &mut Session, p: &Value) -> Result<Value> {
     let (doc, place, sheet) = target(s, p, ID)?;
     let res = Resolver::new(doc);
     let addr = reference(&res, &sheet, p, "cell", ID)?.ok_or_else(|| bad(ID, "missing `cell`"))?;
-    let mut eval = sheetview::read_eval_ctx();
-    let ctx = Ctx::new(&res, &sheet, &mut eval);
+    let mut reading = Reading::new(doc);
+    let ctx = Ctx::new(&res, &sheet, &mut reading);
     let mut counts = Counts::default();
     let name = addr.cell.as_str().to_owned();
     let view = sheetview::view(&ctx, &addr, &name, None, None, &mut counts)
+        // i18n: A row is a row of the ShapeSheet, the table of the cells of a shape.
         .ok_or_else(|| failed(ID, "the cell is not on this sheet: the row or the section it is in is deleted here"))?;
     let info = cell_info(addr.section.as_ref().map(|k| k.name.as_str()), &name);
-    let default = default_at(&addr, info.kind);
+    // The row's type makes the kind of some cells.
+    let kind = res.resolve(&sheet, &addr).map_or(info.kind, |found| found.default.kind);
+    let default = default_at(&addr, kind);
     let chain: Vec<Value> = res
         .lookup_layers(&sheet, info.class)
         .unwrap_or_default()
@@ -460,7 +468,8 @@ fn cell(s: &mut Session, p: &Value) -> Result<Value> {
         }
     };
     out.insert("sheet".into(), place.json());
-    out.insert("kind".into(), json!(kind_word(info.kind)));
+    out.insert("formula_u".into(), json!(view.formula_u.as_ref().unwrap_or(&view.formula)));
+    out.insert("kind".into(), json!(kind_word(kind)));
     out.insert("class".into(), json!(sheetview::class_word(info.class)));
     out.insert("listed".into(), json!(info.listed));
     out.insert("default".into(), json!({"value": default.value.json(), "shown": default.shown, "formula": info.default_formula}));
@@ -518,7 +527,7 @@ fn sections(s: &mut Session, p: &Value) -> Result<Value> {
 
 /// The options of an evaluation the session makes: its clock and its file, and the faces text is measured in.
 pub(super) fn options_of(s: &Session) -> EvalOptions {
-    let clock = s.now().map_or_else(Default::default, |n| clock_at(n, 0));
+    let clock = s.local_now().map_or_else(Default::default, |n| Clock { zone: Some(n.zone), ..clock_at(n.unix, n.utc_offset) });
     let (name, directory) = s
         .source()
         .and_then(|f| {

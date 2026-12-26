@@ -122,7 +122,7 @@ fn the_instructions_name_the_help_queries_and_command_run_answers_them() {
     let words = replies[0]["result"]["instructions"].as_str().unwrap();
     assert!(words.contains("help.search") && words.contains("help.topic"), "{words}");
     let found: Value = serde_json::from_str(&tool_text(&replies[1])).unwrap();
-    assert_eq!(found["topics"][0]["id"], "theme-colour-sets", "{found}");
+    assert_eq!(found["topics"][0]["id"], "theme-color-sets", "{found}");
     let topic: Value = serde_json::from_str(&tool_text(&replies[2])).unwrap();
     assert_eq!(topic["title"], "Use help");
     let topics: Value = serde_json::from_str(&tool_text(&replies[3])).unwrap();
@@ -163,11 +163,11 @@ fn ping_is_answered_and_unknown_methods_are_not_found() {
 // ---------- the tools ----------
 
 #[test]
-fn tools_list_names_exactly_the_six_tools() {
+fn tools_list_names_exactly_the_seven_tools() {
     let replies = talk(&[request(1, "tools/list", json!({}))]);
     let tools = replies[0]["result"]["tools"].as_array().unwrap();
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["command_list", "command_run", "command_batch", "doc_inspect", "ui_inspect", "ui_screenshot"]);
+    assert_eq!(names, ["command_list", "command_run", "command_batch", "doc_inspect", "page_picture", "ui_inspect", "ui_screenshot"]);
     for tool in tools {
         let name = tool["name"].as_str().unwrap();
         assert!(tool["description"].as_str().is_some_and(|d| d.len() > 20), "{name}: {tool}");
@@ -176,7 +176,7 @@ fn tools_list_names_exactly_the_six_tools() {
         assert_eq!(tool["inputSchema"]["additionalProperties"], false, "{name}");
         assert!(tool["annotations"]["readOnlyHint"].is_boolean(), "{name}");
     }
-    // The three that only look say so; the ones that change the document, or a file, do not.
+    // The four that only look say so; the ones that change the document, or a file, do not.
     let read_only: Vec<(&str, bool)> = tools.iter().map(|t| (t["name"].as_str().unwrap(), t["annotations"]["readOnlyHint"] == true)).collect();
     assert_eq!(
         read_only,
@@ -185,10 +185,61 @@ fn tools_list_names_exactly_the_six_tools() {
             ("command_run", false),
             ("command_batch", false),
             ("doc_inspect", true),
+            ("page_picture", true),
             ("ui_inspect", true),
             ("ui_screenshot", false)
         ]
     );
+}
+
+/// The four tools that work on a drawing take its number, and no other tool does.
+#[test]
+fn the_tools_that_work_on_a_drawing_take_its_number() {
+    for tool in tool_definitions() {
+        let (name, properties) = (tool["name"].as_str().unwrap(), &tool["inputSchema"]["properties"]);
+        let takes = ["command_run", "command_batch", "doc_inspect", "page_picture"].contains(&name);
+        assert_eq!(properties.get("drawing").is_some(), takes, "{name}");
+        if takes {
+            assert_eq!((&properties["drawing"]["type"], &properties["drawing"]["minimum"]), (&json!("integer"), &json!(1)), "{name}");
+            assert!(tool["inputSchema"]["required"].as_array().is_none_or(|required| !required.contains(&json!("drawing"))), "{name}");
+        }
+    }
+    // A batch is one drawing's: a step names none.
+    let step = json!({"steps": [{"id": "page.add", "drawing": 2}]});
+    let replies = talk(&[call(1, "command_run", json!({"id": "file.new"})), call(2, "command_batch", step)]);
+    assert!(tool_text(&replies[1]).contains("steps[0] has an unknown key `drawing`"), "{replies:?}");
+}
+
+/// A headless session has one drawing, so a number is refused in words and nothing runs; `null` is no number.
+#[test]
+fn a_headless_session_refuses_a_drawing_in_words() {
+    let replies = talk(&[
+        call(1, "command_run", json!({"id": "file.new", "drawing": 1})),
+        call(2, "doc_inspect", json!({})),
+        call(3, "command_run", json!({"id": "file.new", "drawing": null})),
+        call(4, "command_batch", json!({"steps": [{"id": "page.add"}], "drawing": 1})),
+        call(5, "doc_inspect", json!({"drawing": "1"})),
+        call(6, "doc_inspect", json!({"drawing": null})),
+    ]);
+    for refused in [0, 3, 4] {
+        assert_eq!(replies[refused]["result"]["isError"], true, "{}", replies[refused]);
+        assert_eq!(tool_text(&replies[refused]), "`drawing` needs the app: a headless session has one drawing.");
+    }
+    assert!(tool_text(&replies[1]).contains("no document open"), "nothing ran: {}", replies[1]);
+    assert_eq!((&replies[2]["result"]["isError"], tool_json(&replies[5])["pages"].as_array().unwrap().len()), (&json!(false), 1));
+}
+
+/// A client learns from the instructions how to see the drawings of a window and which command keeps the one in front.
+#[test]
+fn the_instructions_say_how_to_see_the_open_drawings() {
+    let replies = talk(&[initialize(1, json!(PROTOCOL_VERSION))]);
+    let words = replies[0]["result"]["instructions"].as_str().unwrap();
+    let sentence = words.split(". ").find(|sentence| sentence.contains("several drawings")).unwrap_or_else(|| panic!("{words}"));
+    for part in
+        ["ui_inspect", "command_run, command_batch and doc_inspect", "file.open replaces the drawing in front", "window.openDrawing opens another"]
+    {
+        assert!(sentence.contains(part), "{part}: {sentence}");
+    }
 }
 
 #[test]
@@ -214,9 +265,17 @@ fn command_list_narrows_by_filter_enabled_and_brief() {
     // The filter ignores case and matches the id or the label: every page command, and nothing else (the page setup commands are included).
     let page_commands = ids(&replies[0]);
     assert!(page_commands.starts_with(&["page.add".to_owned(), "page.rename".to_owned()]), "{page_commands:?}");
-    // The label counts too: Move off Page Breaks, the Page Breaks box and Move Shapes to Page are named for the page and are not
-    // `page.` commands, and so is Copy Page as Excalidraw.
-    let by_label = ["shape.move_off_page_breaks", "page_breaks.settings", "page_breaks.set", "shape.transfer_page", "edit.copy_page_excalidraw"];
+    // The label counts too: Move off Page Breaks, the Page Breaks box, Move Shapes to Page and Link Off-Page Reference are named for the page and are not
+    // `page.` commands, and so are Copy Page as Excalidraw and Copy Page as Mermaid.
+    let by_label = [
+        "shape.move_off_page_breaks",
+        "page_breaks.settings",
+        "page_breaks.set",
+        "shape.transfer_page",
+        "shape.link_off_page",
+        "edit.copy_page_excalidraw",
+        "edit.copy_page_mermaid",
+    ];
     assert!(
         page_commands.iter().all(|id| id.starts_with("page.") || by_label.contains(&id.as_str())) && page_commands.contains(&"page.size".to_owned()),
         "{page_commands:?}"
@@ -285,9 +344,9 @@ fn the_editing_commands_draw_a_diagram_through_command_run() {
     for reply in &replies[..7] {
         assert_eq!(reply["result"]["isError"], false, "{reply}");
     }
-    // The Rectangle's right point and the Ellipse's left one, by their observed numbers.
-    assert_eq!(tool_json(&replies[3])["begin"], json!({"id": 1, "point": 1}));
-    assert_eq!(tool_json(&replies[3])["end"], json!({"id": 2, "point": 2}));
+    // The whole of the Rectangle and of the Ellipse, though both have connection points.
+    assert_eq!(tool_json(&replies[3])["begin"], json!({"id": 1, "point": null}));
+    assert_eq!(tool_json(&replies[3])["end"], json!({"id": 2, "point": null}));
     let list = tool_json(&replies[6]);
     // A blank drawing has Basic Shapes open and nothing else built in.
     let open = list["stencils"].as_array().unwrap();
@@ -440,7 +499,7 @@ fn meta_is_accepted_in_the_params_of_every_request_whatever_its_shape() {
         assert_eq!(replies.len(), 5, "{shown}: {replies:?}");
         assert_eq!(replies[0]["result"]["protocolVersion"], "2025-03-26", "{shown}: {:?}", replies[0]);
         assert_eq!(replies[1]["result"], json!({}), "{shown}");
-        assert_eq!(replies[2]["result"]["tools"].as_array().map(Vec::len), Some(6), "{shown}");
+        assert_eq!(replies[2]["result"]["tools"].as_array().map(Vec::len), Some(7), "{shown}");
         assert_eq!(replies[3]["result"]["isError"], false, "{shown}: {:?}", replies[3]);
         // The call that carried it ran: the document it made is there to inspect.
         assert_eq!(tool_json(&replies[4])["pages"].as_array().map(Vec::len), Some(1), "{shown}");
@@ -856,7 +915,7 @@ fn reverse_ends_is_reached_through_command_run_and_command_list_and_a_refusal_is
         call(1, "command_run", json!({"id": "file.new"})),
         call(2, "command_run", json!({"id": "shape.drop", "params": {"master": "Rectangle", "page": 1, "x": 2, "y": 2}})),
         call(3, "command_run", json!({"id": "shape.drop", "params": {"master": "Ellipse", "page": 1, "x": 6, "y": 2}})),
-        call(4, "command_run", json!({"id": "connector.add", "params": {"from": {"id": 1}, "to": {"id": 2}}})),
+        call(4, "command_run", json!({"id": "connector.add", "params": {"from": {"id": 1, "point": 1}, "to": {"id": 2, "point": 2}}})),
         call(5, "command_run", json!({"id": "connector.reverse_ends", "params": {"id": 3}})),
         call(6, "command_run", json!({"id": "connector.reverse_ends", "params": {"ids": [1]}})),
         call(7, "command_list", json!({"filter": "connector.reverse_ends"})),

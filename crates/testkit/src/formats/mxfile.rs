@@ -21,7 +21,7 @@ pub const ROOT_CELLS: &str = r#"<mxCell id="0"/><mxCell id="1" parent="0"/>"#;
 
 /// The kinds of drawing the counted-memory tests of the draw.io reader read: the things a drawing can repeat that the reader builds in different ways.
 /// The first thirteen are the kinds the readback measured; the rest hold what those thirteen leave out. `pages` repeats a page of one box, not a cell.
-pub const COUNTED_KINDS: [&str; 21] = [
+pub const COUNTED_KINDS: [&str; 23] = [
     "rect",
     "label",
     "html",
@@ -42,6 +42,8 @@ pub const COUNTED_KINDS: [&str; 21] = [
     "glued",
     "member",
     "onto",
+    "wrapped",
+    "wrappedkept",
     "pages",
 ];
 
@@ -170,6 +172,9 @@ fn counted_unit(kind: &str, i: usize) -> String {
         "ellipse" => vertex("", "ellipse;"),
         "rounded" => vertex("", "rounded=1;shadow=1;dashed=1;gradientColor=#ff0000;fillColor=#00ff00;"),
         "link" => wrapped(format!("link=\"https://example.test/{i}\"")),
+        // A label whose words stay whole, in a shape with no other row of its own and in one that keeps values of its style in rows beside it.
+        "wrapped" => vertex(&format!("Shape {i}"), "whiteSpace=wrap;html=1;"),
+        "wrappedkept" => vertex("", "shape=mxgraph.nothing.known;whiteSpace=wrap;"),
         "standin" => vertex("", "shape=mxgraph.nothing.known;resIcon=mxgraph.nothing.icon;"),
         "layers" => format!("<mxCell id=\"l{i}\" value=\"Layer {i}\" parent=\"0\"/>{}", vertex_of(format!("v{i}"), "", "", &format!("l{i}"))),
         "edgelabel" => format!(

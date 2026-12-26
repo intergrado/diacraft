@@ -108,8 +108,8 @@ pub(in crate::stencil) static FACTS: [Eng; 18] = [
             us_in: None,
             vector_mm: None,
             points: &[
-                Mark { x: 0.0, y: 0.5, arrival: Some(180.0), both: false, row: None },
-                Mark { x: 1.0, y: 0.5, arrival: Some(360.0), both: false, row: None },
+                Mark { x: 0.0, y: 0.5, arrival: Some(0.0), both: false, row: None },
+                Mark { x: 1.0, y: 0.5, arrival: Some(180.0), both: false, row: None },
             ],
             handles: &[],
             locks: &["LockGroup"],
@@ -149,8 +149,8 @@ pub(in crate::stencil) static FACTS: [Eng; 18] = [
             us_in: None,
             vector_mm: None,
             points: &[
-                Mark { x: 0.0, y: 0.5, arrival: Some(180.0), both: false, row: None },
-                Mark { x: 1.0, y: 0.5, arrival: Some(360.0), both: false, row: None },
+                Mark { x: 0.0, y: 0.5, arrival: Some(0.0), both: false, row: None },
+                Mark { x: 1.0, y: 0.5, arrival: Some(180.0), both: false, row: None },
             ],
             handles: &[],
             locks: &["LockGroup"],
@@ -190,8 +190,8 @@ pub(in crate::stencil) static FACTS: [Eng; 18] = [
             us_in: None,
             vector_mm: None,
             points: &[
-                Mark { x: 0.167, y: 0.5, arrival: Some(180.0), both: false, row: None },
-                Mark { x: 1.0, y: 0.5, arrival: Some(360.0), both: false, row: None },
+                Mark { x: 0.167, y: 0.5, arrival: Some(0.0), both: false, row: None },
+                Mark { x: 1.0, y: 0.5, arrival: Some(180.0), both: false, row: None },
             ],
             handles: &[],
             locks: &["LockGroup"],

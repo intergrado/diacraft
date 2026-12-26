@@ -1,12 +1,13 @@
 //! The words of a picture. A frame's `draw:image` holds them: LibreOffice draws the paragraphs it finds there over the picture, and keeps them. DiaCraft's data on the frame says
 //! that they are the shape's own (`words="image"`), so the words another program put in a picture stay that program's markup.
 //!
-//! **An object frame has no such place** (a chart, a table, an embedded file): a new one keeps its words in DiaCraft's data and the save says so, and a change of one in its file is refused in words.
+//! **An object frame has no such place** (a chart, a table, an embedded file): it keeps its words in DiaCraft's data and the save says so. One of the file whose words changed is written anew for it.
 
-use diacraft_doc::{RawNode, Shape, TextPart};
+pub(crate) use diacraft_doc::package::is_object_frame;
+use diacraft_doc::{RawNode, Shape, ShapeType, TextPart};
 
 use super::frame::Editor;
-use super::shapes::is_new_picture;
+use super::shapes::picture_text::linked::shows_picture;
 use crate::write::WriteError;
 use crate::write::markup::scan::{ChildKind, Kid, ScanShape};
 use crate::write::paragraphs::text::{Retexted, TextEdit};
@@ -21,9 +22,6 @@ pub(crate) const WORDS_TAKEN: &str =
 
 /// The words of the refusal of a picture that is taken away or exchanged and holds the words of another program.
 pub(crate) const WORDS_TAKEN_WITH_PICTURE: &str = "a picture taken off its shape, or another put in its place, whose image holds words another program wrote (DiaCraft does not show them, and they would be lost)";
-
-/// The elements of a frame that make it an object frame, by their local names.
-const OBJECT_ELEMENTS: [&str; 6] = ["object", "object-ole", "applet", "plugin", "floating-frame", "table"];
 
 impl Editor<'_, '_> {
     /// The `draw:image` the frame `shape` shows, when it holds no paragraph: where its start tag is, where its content ends and where it ends.
@@ -61,6 +59,11 @@ impl Editor<'_, '_> {
     }
 }
 
+/// Whether `shape` shows an embedded object or a table, whose element it keeps, and is written as the frame of it.
+pub(crate) fn is_object(shape: &Shape) -> bool {
+    shape.kind == ShapeType::Foreign && shape.children.is_empty() && is_object_frame(shape)
+}
+
 /// Whether the shape holds a text: characters, a field or a marker.
 pub(crate) fn holds_text(shape: &Shape) -> bool {
     shape.text.as_ref().is_some_and(|text| !text.parts.is_empty())
@@ -69,23 +72,15 @@ pub(crate) fn holds_text(shape: &Shape) -> bool {
 /// Whether the text of the shape has a character that is seen.
 pub(crate) fn holds_words(shape: &Shape) -> bool {
     shape.text.iter().flat_map(|text| text.parts.iter()).any(|part| match part {
-        TextPart::Chars(chars) => !chars.trim().is_empty(),
+        TextPart::Chars(chars) | TextPart::Hidden(chars) => !chars.trim().is_empty(),
         TextPart::Fld { text, .. } => !text.trim().is_empty(),
         _ => false,
     })
 }
 
-/// Whether the shape is a frame round an object: its element is among the children the shape keeps.
-pub(crate) fn is_object_frame(shape: &Shape) -> bool {
-    let local = |name: &str| name.split_once(':').map_or(name, |(_, local)| local).to_owned();
-    shape.ext.get().is_some_and(|data| {
-        data.odf.kept.kept.iter().any(|p| matches!(&p.node, RawNode::Element(e) if OBJECT_ELEMENTS.contains(&local(&e.name).as_str())))
-    })
-}
-
 /// Whether the shape is a picture whose `draw:image` holds its text.
 pub(crate) fn in_image(shape: &Shape) -> bool {
-    is_new_picture(shape) && !is_object_frame(shape) && holds_text(shape)
+    shows_picture(shape) && !is_object_frame(shape) && holds_text(shape)
 }
 
 /// Whether the image of the picture holds words of another program, which the shape keeps as markup. An element of another kind in the image takes no place from the shape's own.
@@ -100,7 +95,7 @@ pub(crate) fn holds_others_words(shape: &Shape) -> bool {
 
 /// Why a change of the text of a foreign shape of the file has no place in it; `None` for a picture.
 pub(crate) fn refused(old: &Shape, new: &Shape) -> Option<&'static str> {
-    if [old, new].iter().any(|shape| !is_new_picture(shape) || is_object_frame(shape)) {
+    if [old, new].iter().any(|shape| !shows_picture(shape) || is_object_frame(shape)) {
         Some(WORDS_OBJECT_FRAME)
     } else {
         [old, new].iter().any(|shape| holds_others_words(shape)).then_some(WORDS_TAKEN)

@@ -6,14 +6,25 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, Row, Section, Shape, Value};
+use diacraft_doc::{Cell, CellName, Row, Section, Shape, ShapeList, Value};
 
 use super::spec::{Extra, Handle, Write};
+use crate::stencil::art;
 use crate::stencil::build::put_row_cell;
+use crate::stencil::model::word_places;
 use crate::stencil::{MasterSpec, Units, number_text, put};
 
 /// The factor of the drop scale on the shape itself.
 const FACTOR: &str = "IF(DropOnPageScale>0,DropOnPageScale,1)";
+/// How many paths of a sign's drawing are its plate and its marker.
+const PLATE_PATHS: usize = 2;
+/// The width of the casing of the bridge of an interchange: 13 where its road is 9.
+const CASING: &str = "Sheet.5!LineWeight*13/9";
+/// The masters whose words stand below the shape, centred and clear of it.
+const WORDS_BELOW: [&str; 3] = ["parking-roads.road-divider", "parking-roads.sidewalk-ramp", "parking-roads-classic.sidewalk-ramp"];
+/// How far the middle of those words stands below the lower edge: a length of the drawing, which follows the drop factor. It is never nearer than clear of
+/// the shape, half of the text block's height less its upper margin, a length on paper ([`words_below`]).
+const BELOW: &str = "474.1 mm";
 
 fn constant(text: &str) -> Cell {
     Cell::constant(Value::from_text(text))
@@ -43,6 +54,9 @@ pub(super) fn finish(spec: &MasterSpec, extra: &Extra, units: Units, shape: &mut
         text_cells(extra, shape);
         block_cells(extra, shape);
     }
+    if WORDS_BELOW.contains(&spec.id) {
+        words_below(shape);
+    }
     if !extra.handles.is_empty() {
         let size = spec.size_in(units);
         let paper = spec.master_scale(units);
@@ -54,10 +68,63 @@ pub(super) fn finish(spec: &MasterSpec, extra: &Extra, units: Units, shape: &mut
         apply(write, shape);
     }
     super::bands::show(spec, units, shape);
+    super::curbs::dress(spec.id, shape);
+    pictogram(spec, shape);
+    match spec.id {
+        // A square road ends flat where a round one ends round.
+        "road-shapes.road-square" => put(&mut Arc::make_mut(&mut shape.sheet).cells, "LineCap", constant("1")),
+        "road-shapes.roundabout" => roundabout(spec, shape),
+        "road-shapes.cloverleaf-interchange" => interchange(spec, shape),
+        _ => {}
+    }
     // M13: the accessible sign's fill is colour 14, so that its cut pictogram shows.
     if spec.id.ends_with(".accessible-sign") {
         put(&mut Arc::make_mut(&mut shape.sheet).cells, "FillForegnd", constant("14"));
     }
+}
+
+/// The pictogram of a sign that is a drawing of `assets/stencil-art/`, on members over the plate. The plate, the first path of the table, and the marker, which
+/// has a `NoShow` of its own, follow `User.Type` and stay.
+fn pictogram(spec: &MasterSpec, shape: &mut Shape) {
+    if !spec.id.starts_with("points-of-interest") {
+        return;
+    }
+    let Some(drawing) = art::of(spec.id) else { return };
+    let sheet = Arc::make_mut(&mut shape.sheet);
+    let hidden = |section: &Section| section.cells.get(&CellName::new("NoShow")).is_some_and(|cell| cell.formula.text().is_some());
+    sheet.remove_sections(|section| section.name.as_str() == "Geometry" && section.ix != Some(0) && !hidden(section));
+    for (section, ix) in sheet.sections.iter_mut().filter(|section| section.name.as_str() == "Geometry").zip(0_u32..) {
+        Arc::make_mut(section).ix = Some(ix);
+    }
+    art::over(drawing, PLATE_PATHS, shape);
+}
+
+/// The interchange of `assets/stencil-art/`: its roads are lines as wide as the road the menu chooses, its ramps two thirds of that, and the road on the bridge
+/// stands in a white casing that is wider than it by the same share at every width.
+fn interchange(spec: &MasterSpec, shape: &mut Shape) {
+    roads(spec, shape);
+    let mut members: Vec<Arc<Shape>> = shape.children.iter().map(Arc::clone).collect();
+    let is_casing =
+        |member: &&mut Arc<Shape>| member.sheet.cell("LineColor").and_then(|cell| cell.formula.text()).is_some_and(|text| text.starts_with("RGB("));
+    for casing in members.iter_mut().filter(is_casing) {
+        let casing = Arc::make_mut(casing);
+        put(&mut Arc::make_mut(&mut casing.sheet).cells, "LineWeight", length_of(CASING).with_unit("PT"));
+    }
+    shape.children = ShapeList::from_vec(members);
+}
+
+/// The roundabout of `assets/stencil-art/`: its arms are lines as wide as the road the menu chooses, which end flat at the edges of the box. The ring and its
+/// island keep their size.
+fn roundabout(spec: &MasterSpec, shape: &mut Shape) {
+    put(&mut Arc::make_mut(&mut shape.sheet).cells, "LineCap", constant("1"));
+    roads(spec, shape);
+}
+
+/// Puts the drawing of `spec` on members, in the place of the lines of the table. The line of the shape is the road, whose width the menu sets.
+fn roads(spec: &MasterSpec, shape: &mut Shape) {
+    let Some(drawing) = art::of(spec.id) else { return };
+    Arc::make_mut(&mut shape.sheet).remove_sections(|section| section.name.as_str() == "Geometry");
+    art::over(drawing, 0, shape);
 }
 
 /// Margins and alignment.
@@ -79,6 +146,13 @@ fn text_cells(extra: &Extra, shape: &mut Shape) {
 /// block where the spec gives one, written as formulas so that it follows a resize, and never narrower than the words it holds (`TEXTWIDTH`).
 fn block_cells(extra: &Extra, shape: &mut Shape) {
     let Some([x, y, w, h]) = extra.block else { return };
+    // A reading of no block places nothing: the words stay on the whole shape, or follow the handle that moves them.
+    if word_places::no_block_read(&[x, y, w, h]) {
+        if let Some(handle) = extra.handles.iter().find(|handle| word_places::moves_the_words(handle.tip)) {
+            word_places::words_at_handle(shape, handle.row);
+        }
+        return;
+    }
     let cells = &mut Arc::make_mut(&mut shape.sheet).cells;
     for (name, text) in [
         ("TxtPinX", format!("Width*{}", digits(x))),
@@ -91,6 +165,14 @@ fn block_cells(extra: &Extra, shape: &mut Shape) {
     ] {
         put(cells, name, length_of(&text));
     }
+}
+
+/// Puts the words of `shape` below it, under the middle of its width: the larger of the two distances of [`BELOW`].
+fn words_below(shape: &mut Shape) {
+    let cells = &mut Arc::make_mut(&mut shape.sheet).cells;
+    let clear = "TEXTHEIGHT(TheText,TxtWidth)*0.5-TopMargin*ThePage!DrawingScale/ThePage!PageScale";
+    put(cells, "TxtPinX", length_of("Width*0.5"));
+    put(cells, "TxtPinY", length_of(&format!("-MAX({BELOW}*{FACTOR},{clear})")));
 }
 
 /// The formula of a handle's place on one axis: `of` is `Width` or `Height`, `share` its place, `size` the master's size on that axis in drawing units and `code`

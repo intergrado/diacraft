@@ -15,17 +15,21 @@ A stencil file holds shapes, called masters, for the Shapes window. DiaCraft ope
 
 The stencil gets a title row of its own in the Shapes window, named by the stencil's title or by its file's name, and the Shapes window shows its shapes. Opening the same file again shows the stencil that is open.
 
-A stencil file is read as it is opened, so a very large one holds the window for a moment. If DiaCraft cannot open the file, the status bar says why and nothing changes. At most 16 stencil files are open at once.
+DiaCraft reads the file while you go on working. Until the stencil is ready, a gray title row shows the file's name and **Reading...** beside it. To stop waiting, right-click that row and choose **Close**. Several files are read one after the other.
+
+If DiaCraft cannot open a file, the status bar says why and nothing changes. At most 16 stencil files are open at once. The browser version reads a file at once, so a very large one holds the window for a moment.
 
 In the browser version, Open Stencil shows your browser's file chooser. See [Files in the browser version](topic:files-in-the-browser).
 
 ## Use its shapes {#use}
 
-Drag a shape from the stencil onto the page, or select it and press [Ctrl+Enter](key:Cmd+Enter), as you do with the shapes of the built-in stencils. Each shape's picture is drawn from the stencil's own icon for it, or else from the shape's outline.
+Drag a shape from the stencil onto the page, or select it and press [Ctrl+Enter](key:Cmd+Enter), as you do with the shapes of the built-in stencils. Each shape's picture is drawn from the stencil's own icon for it, or else from the shape itself.
 
-The first time a drawing takes a shape of the stencil, DiaCraft copies its master into the drawing, with the styles and colours it needs. The drawing then keeps the master, so it does not need the stencil file afterwards.
+The first time a drawing takes a shape of the stencil, DiaCraft copies its master into the drawing. The styles, colors, pictures, line and fill patterns and line ends that the master needs come with it. The drawing then keeps the master, so it does not need the stencil file afterwards.
 
-DiaCraft does not copy a master that holds a picture or another part of the file it cannot carry across. Then the status bar says why, and the drawing stays as it was.
+A pattern the drawing has under the same name is used as it is, and the status bar says so when it differs.
+
+DiaCraft does not copy a master that holds an object of another program, a control or a picture kept outside the stencil's file. Then the status bar says why, and the drawing stays as it was.
 
 ## Close a stencil {#close}
 
@@ -39,9 +43,9 @@ Stencil files stay open when you open or start another drawing. If a stencil's f
 
 A stencil file opened with [Open](cmd:file.open) is opened as the stencil itself. Save writes it back as a stencil, and Save As offers only `.diacraft-stencil`, `.vssx` and `.vssm` for it.
 
-## Greyed controls {#not-yet}
+## Grayed controls {#not-yet}
 
-These are shown but greyed, and their tips say why:
+These are shown but grayed, and their tips say why:
 
 - **New Stencil (Metric)** and **New Stencil (US Units)** at the foot of More Shapes, and [New Stencil (US Units)](ctl:NewBlankStencilUS) and [New Stencil (Metric)](ctl:NewBlankStencilMetric) on the Developer tab.
 - **Show Document Stencil** in More Shapes.

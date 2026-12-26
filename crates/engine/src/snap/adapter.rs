@@ -11,6 +11,7 @@
 mod call;
 mod doc_detail;
 mod guide_point;
+mod guides_first;
 mod kinds;
 mod opts;
 mod policy;
@@ -106,19 +107,23 @@ struct Spent {
     pairs: u64,
     /// The containers a question for a room looked at.
     rooms_looked: usize,
-    /// The pairs of a line guide and a connection point of the moving shapes weighed for a pull (`guide_point.rs`).
+    /// The pairs of a guide and a part of the box or a connection point of the moving shapes weighed for a pull (`guide_point.rs`).
     guide_pairs: usize,
 }
 
-/// What a query does about the outlines of other shapes (`Kind::Nearest`).
+/// Which of the targets a query asks for.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum OutlineMode {
-    Normal,
-    /// The outlines are not pulled to.
-    Without,
+enum Part {
+    All,
+    /// The outlines (`Kind::Nearest`) are not pulled to.
+    WithoutOutlines,
     /// Only the outlines are pulled to, and only by the nine places of the box: the library offers each point of an outline to every place of the subject, the
     /// moving shapes' own connection points among them, and the engine always paired a point with the place it was found for and left the own places out.
-    Alone,
+    Outlines,
+    /// The guides, the guide points and every other line, and no place of another shape.
+    Lines,
+    /// The handles of other shapes, which pull both axes, and the lines that pull along this axis.
+    Handles(Axis),
 }
 
 impl Spent {
@@ -273,7 +278,7 @@ pub(super) fn snap_ext(doc: &Document, page: &SnapPage, settings: &SnapSettings,
 }
 
 fn snap_in(policy: Policy, extras: Extras, doc: &Document, page: &SnapPage, settings: &SnapSettings, query: &Query<'_>) -> Snapped {
-    let mut call = Call { policy, doc, page, settings, extras, spent: Spent::new(), room: None };
+    let mut call = Call { policy, doc, page, settings, extras, spent: Spent::new(), room: None, pulls: None };
     let mut out = call.solve(query);
     if let Subject::Point(p) = query.subject {
         call.offer(query, p, &mut out);
@@ -424,7 +429,7 @@ pub(super) fn snap_turn(doc: &Document, page: &SnapPage, settings: &SnapSettings
         grid: false,
         ruler: false,
     };
-    let call = Call { policy, doc, page, settings, extras: Extras::default(), spent: Spent::new(), room: None };
+    let call = Call { policy, doc, page, settings, extras: Extras::default(), spent: Spent::new(), room: None, pulls: None };
     let targets = targets_for(doc, page, moving, matching, false, policy).targets;
     let settings_cs = settings_of(policy, &rules, None);
     let q = cs::Query {

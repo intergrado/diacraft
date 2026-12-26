@@ -13,9 +13,11 @@ pub use diacraft_engine::view::{NEW_DRAWING, ViewSettings};
 use std::sync::Arc;
 
 use diacraft_engine::doc::{Document, RawElement, WindowFlags};
+use diacraft_i18n::tl;
 use serde_json::json;
 
 use crate::app::DiacraftApp;
+use crate::commands::refusal::refusal_reason;
 
 impl DiacraftApp {
     /// Shows the View settings `settings`: the four boxes of the View tab, and what the drawing area draws (hidden guides are not selected or dragged).
@@ -49,7 +51,7 @@ impl DiacraftApp {
         match self.session.execute("window.settings.set", &params) {
             // What the drawing shows now, which is what was turned.
             Ok(_) => self.showed_drawings_window_settings(),
-            Err(e) => self.set_notice(&format!("{e} (the box is turned in this window only)")),
+            Err(e) => self.set_notice(&tl!("{why} (the box is turned in this window only)").replace("{why}", &refusal_reason(&e))),
         }
     }
 

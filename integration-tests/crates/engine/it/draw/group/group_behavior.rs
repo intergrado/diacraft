@@ -6,8 +6,12 @@ use diacraft_engine::{EngineError, Session};
 use serde_json::{Value as Json, json};
 
 use crate::draw::protect::protect::box_at;
-use crate::draw::shapes::edit::{doc, id_of};
+use crate::draw::shapes::edit::{doc, drop_shape, id_of, num};
+use crate::stencil::store::stencil_open::Dir;
 use crate::{bad_params_msg, blank_session, run, snapshot};
+
+/// The numbers a member holds, in this order.
+const MEMBER_CELLS: [&str; 8] = ["PinX", "PinY", "Width", "Height", "LocPinX", "LocPinY", "Angle", "FlipX"];
 
 fn shape_of(d: &Document, id: u32) -> &diacraft_doc::Shape {
     d.shape(&d.find_shape(Owner::Page(1), id).unwrap_or_else(|| panic!("no shape {id}"))).unwrap()
@@ -270,4 +274,383 @@ fn a_box_reads_the_cell_the_shape_holds() {
         (b["select"].as_str(), b["own_content"].as_str(), b["snap_to_members"].as_bool(), b["show_box"].as_bool()),
         (Some("group_only"), Some("behind"), Some(false), Some(false))
     );
+}
+
+// ---- `ResizeMode`: how a member follows a resize of its group --------------------------------
+
+/// A rectangle drawn with the tool, whose cells are numbers (a shape with no master): its lower left (`x`, `y`), `w` by `h` inches.
+fn drawn(s: &mut Session, x: f64, y: f64, w: f64, h: f64) -> u32 {
+    id_of(&run(s, "shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[x, y], [x + w, y + h]]})))
+}
+
+fn grouped(s: &mut Session, ids: &[u32]) -> u32 {
+    id_of(&run(s, "shape.group", json!({"ids": ids})))
+}
+
+/// Sets the Behavior tab's Resize behavior of a shape: `group`, `reposition` or `scale`.
+fn mode(s: &mut Session, id: u32, word: &str) {
+    run(s, "shape.set_behavior", json!({"ids": [id], "in_group": word}));
+}
+
+fn number(s: &Session, id: u32, name: &str) -> f64 {
+    num(doc(s), id, name)
+}
+
+fn resize(s: &mut Session, id: u32, (x, y): (f64, f64), (width, height): (f64, f64)) {
+    run(s, "shape.resize", json!({"page": 1, "id": id, "x": x, "y": y, "width": width, "height": height}));
+}
+
+/// Writes a number in a cell of a shape, by the ShapeSheet's command.
+fn set_number(s: &mut Session, id: u32, cell: &str, formula: &str) {
+    run(s, "sheet.set_cell", json!({"page": 1, "id": id, "cell": cell, "formula": formula}));
+}
+
+fn near(got: f64, want: f64, what: &str) {
+    assert!((got - want).abs() < 1.0e-6, "{what}: {got}, not {want}");
+}
+
+fn member_numbers(s: &Session, id: u32) -> [f64; 8] {
+    MEMBER_CELLS.map(|name| number(s, id, name))
+}
+
+/// A group doubling in width and a member with `Width` 1, `PinX` 0.5: `ResizeMode` 1 gives `Width` 1 and `PinX` 1, 2 gives 2 and 1, and 0 is as 2. The group comes to the
+/// size asked, though its one member does not fill it.
+#[test]
+fn a_member_set_to_reposition_only_keeps_its_size_and_the_group_the_size_asked() {
+    for (word, width) in [("reposition", 1.0), ("scale", 2.0), ("group", 2.0)] {
+        let mut s = blank_session();
+        let m = drawn(&mut s, 1.0, 1.0, 1.0, 1.0);
+        let g = grouped(&mut s, &[m]);
+        mode(&mut s, m, word);
+        near(number(&s, m, "Width"), 1.0, word);
+        near(number(&s, m, "PinX"), 0.5, word);
+        resize(&mut s, g, (1.0, 1.0), (2.0, 1.0));
+        near(number(&s, m, "Width"), width, &format!("{word}: the member's width"));
+        near(number(&s, m, "PinX"), 1.0, &format!("{word}: the member's pin"));
+        near(number(&s, m, "Height"), 1.0, &format!("{word}: the member's height"));
+        near(number(&s, m, "LocPinX"), width / 2.0, &format!("{word}: the member's local pin"));
+        near(number(&s, g, "Width"), 2.0, &format!("{word}: the group's width"));
+        near(number(&s, g, "Height"), 1.0, &format!("{word}: the group's height"));
+    }
+}
+
+/// The size a person gave wins over the box of the members: a member that keeps its size at the edge stands over it when the group shrinks, and does not reach it when the group grows. A later edit of a
+/// member leaves the frame, as for any frame a person set.
+#[test]
+fn a_group_keeps_the_size_asked_when_a_member_that_keeps_its_size_does_not_fill_it() {
+    for (width, pin, span) in [(1.5, 1.25, (0.75, 1.75)), (6.0, 5.0, (4.5, 5.5))] {
+        let mut s = blank_session();
+        let a = drawn(&mut s, 3.0, 1.0, 1.0, 1.0);
+        let b = drawn(&mut s, 1.0, 1.0, 1.0, 1.0);
+        let g = grouped(&mut s, &[a, b]);
+        mode(&mut s, a, "reposition");
+        near(number(&s, g, "Width"), 3.0, "the group before");
+        resize(&mut s, g, (1.0, 1.0), (width, 1.0));
+        near(number(&s, g, "Width"), width, "the group");
+        near(number(&s, g, "PinX") - number(&s, g, "LocPinX"), 1.0, "the group's left edge");
+        near(number(&s, a, "Width"), 1.0, "a keeps its width");
+        near(number(&s, a, "PinX"), pin, "a's pin goes with the stretch");
+        assert_eq!((number(&s, a, "PinX") - 0.5, number(&s, a, "PinX") + 0.5), span, "where a stands in the group");
+        near(number(&s, b, "Width"), width / 3.0, "b is scaled");
+        let _ = run(&mut s, "shape.move", json!({"ids": [b], "dx": -0.25, "dy": 0.0, "page": 1}));
+        near(number(&s, g, "Width"), width, "a later move of a member leaves the frame the person gave");
+    }
+}
+
+/// A member's own `ResizeMode` says alone: at 0 ("use group's setting"), at 2 and at a number that is none of the three it scales with its group, whatever the group's own mode, and the cell stays.
+#[test]
+fn a_member_at_0_or_another_number_scales_with_its_group_whatever_the_groups_own_mode() {
+    for group_word in ["reposition", "scale", "group"] {
+        for cell in [None, Some("2"), Some("3"), Some("-1"), Some("255")] {
+            let mut s = blank_session();
+            let m = drawn(&mut s, 1.0, 1.0, 1.0, 1.0);
+            let g = grouped(&mut s, &[m]);
+            if let Some(value) = cell {
+                set_number(&mut s, m, "ResizeMode", value);
+            }
+            mode(&mut s, g, group_word);
+            resize(&mut s, g, (1.0, 1.0), (2.0, 1.0));
+            near(number(&s, m, "Width"), 2.0, &format!("group {group_word}, member {cell:?}"));
+            near(number(&s, m, "PinX"), 1.0, &format!("group {group_word}, member {cell:?}: the pin"));
+            if let Some(value) = cell {
+                near(number(&s, m, "ResizeMode"), value.parse().unwrap(), "the cell stays");
+            }
+        }
+    }
+}
+
+/// A member `m` in the group `inner`, which stands in `outer` beside `n`, each group with its own mode.
+fn nested(outer_word: &str, inner_word: &str) -> (Session, [u32; 4]) {
+    let mut s = blank_session();
+    let m = drawn(&mut s, 1.0, 1.0, 1.0, 1.0);
+    let inner = grouped(&mut s, &[m]);
+    let n = drawn(&mut s, 3.0, 1.0, 1.0, 1.0);
+    let outer = grouped(&mut s, &[inner, n]);
+    mode(&mut s, outer, outer_word);
+    mode(&mut s, inner, inner_word);
+    (s, [outer, inner, m, n])
+}
+
+/// In a group in a group, too, each member's own mode says alone. A group at 1 that is a member of another keeps its size when the outer one is resized, so nothing in it changes.
+#[test]
+fn a_group_in_a_group_scales_a_member_at_0_whatever_the_groups_round_it_say() {
+    // The inner group itself resized to twice its width: its member, at 0, doubles.
+    for (outer_word, inner_word) in [("reposition", "group"), ("group", "reposition"), ("reposition", "reposition"), ("scale", "group")] {
+        let (mut s, [_, inner, m, _]) = nested(outer_word, inner_word);
+        resize(&mut s, inner, (1.0, 1.0), (2.0, 1.0));
+        near(number(&s, inner, "Width"), 2.0, &format!("{outer_word}/{inner_word}: the inner group"));
+        near(number(&s, m, "Width"), 2.0, &format!("{outer_word}/{inner_word}: the member"));
+        near(number(&s, m, "PinX"), 1.0, &format!("{outer_word}/{inner_word}: the member's pin"));
+    }
+    // The outer group resized to twice its width: (outer's mode, inner's mode, the inner group's width, which is its member's too). The other member, at 0, is scaled.
+    for (outer_word, inner_word, inner_width) in [
+        ("reposition", "reposition", 1.0),
+        ("scale", "reposition", 1.0),
+        ("reposition", "group", 2.0),
+        ("reposition", "scale", 2.0),
+        ("group", "group", 2.0),
+    ] {
+        let (mut s, [outer, inner, m, n]) = nested(outer_word, inner_word);
+        resize(&mut s, outer, (1.0, 1.0), (6.0, 1.0));
+        let what = format!("{outer_word}/{inner_word}");
+        near(number(&s, outer, "Width"), 6.0, &format!("{what}: the outer group"));
+        near(number(&s, inner, "Width"), inner_width, &format!("{what}: the inner group"));
+        near(number(&s, inner, "PinX"), 1.0, &format!("{what}: the inner group's pin"));
+        near(number(&s, m, "Width"), inner_width, &format!("{what}: the member"));
+        near(number(&s, m, "PinX"), inner_width / 2.0, &format!("{what}: the member's pin"));
+        near(number(&s, n, "Width"), 2.0, &format!("{what}: the other member"));
+        near(number(&s, n, "PinX"), 5.0, &format!("{what}: the other member's pin"));
+    }
+}
+
+/// A member turned by 45 degrees and one flipped keep their size, angle and flips, and their pins go by the stretch of each page axis.
+#[test]
+fn a_turned_and_a_flipped_member_keep_their_size_and_angle_and_move_their_pins() {
+    let mut s = blank_session();
+    let turned = drawn(&mut s, 1.0, 1.0, 2.0, 1.0);
+    let flipped = drawn(&mut s, 5.0, 1.0, 2.0, 1.0);
+    let scaled = drawn(&mut s, 1.0, 4.0, 1.0, 1.0);
+    run(&mut s, "shape.rotate", json!({"ids": [turned], "angle": 45.0, "page": 1}));
+    run(&mut s, "shape.flip", json!({"ids": [flipped], "axis": "horizontal", "page": 1}));
+    let g = grouped(&mut s, &[turned, flipped, scaled]);
+    mode(&mut s, turned, "reposition");
+    mode(&mut s, flipped, "reposition");
+    let (was_turned, was_flipped) = (member_numbers(&s, turned), member_numbers(&s, flipped));
+    let origin = (number(&s, g, "PinX") - number(&s, g, "LocPinX"), number(&s, g, "PinY") - number(&s, g, "LocPinY"));
+    let (w, h) = (number(&s, g, "Width"), number(&s, g, "Height"));
+    resize(&mut s, g, origin, (w * 2.0, h * 3.0));
+    for (id, was) in [(turned, was_turned), (flipped, was_flipped)] {
+        let now = member_numbers(&s, id);
+        near(now[0], was[0] * 2.0, "PinX");
+        near(now[1], was[1] * 3.0, "PinY");
+        for (k, cell) in MEMBER_CELLS.iter().enumerate().skip(2) {
+            near(now[k], was[k], cell);
+        }
+    }
+    near(number(&s, scaled, "Width"), 2.0, "the other member is scaled");
+    near(number(&s, scaled, "Height"), 3.0, "the other member is scaled");
+}
+
+/// Several shapes resized as one, and `shape.size`, follow the same rule as `shape.resize` with one `id`.
+#[test]
+fn a_resize_of_several_shapes_and_shape_size_keep_a_reposition_only_member_too() {
+    let fixture = || {
+        let mut s = blank_session();
+        let a = drawn(&mut s, 1.0, 1.0, 1.0, 1.0);
+        let b = drawn(&mut s, 3.0, 1.0, 1.0, 1.0);
+        let g = grouped(&mut s, &[a, b]);
+        let other = drawn(&mut s, 5.0, 1.0, 1.0, 1.0);
+        mode(&mut s, a, "reposition");
+        (s, [g, a, b, other])
+    };
+    let (mut s, [g, a, b, other]) = fixture();
+    run(&mut s, "shape.resize", json!({"page": 1, "ids": [g, other], "x": 1.0, "y": 1.0, "width": 10.0, "height": 2.0}));
+    near(number(&s, g, "Width"), 6.0, "several: the group");
+    near(number(&s, a, "Width"), 1.0, "several: the member that repositions keeps its width");
+    near(number(&s, a, "Height"), 1.0, "several: and its height");
+    near(number(&s, b, "Width"), 2.0, "several: the other member");
+    near(number(&s, a, "PinX"), 1.0, "several: the pin is carried");
+    near(number(&s, other, "Width"), 2.0, "several: the other shape");
+
+    let (mut s, [g, a, b, _]) = fixture();
+    run(&mut s, "shape.size", json!({"page": 1, "ids": [g], "width": 6.0, "height": 2.0}));
+    near(number(&s, g, "Width"), 6.0, "size: the group");
+    near(number(&s, g, "PinX"), 2.5, "size: the group keeps its pin");
+    near(number(&s, a, "Width"), 1.0, "size: the member that repositions");
+    near(number(&s, a, "PinX"), 1.0, "size: its pin goes");
+    near(number(&s, b, "Width"), 2.0, "size: the other member");
+}
+
+/// A text box and a picture keep their size as a rectangle does; a line is carried by its ends whatever its mode says; undo takes the whole resize back.
+#[test]
+fn a_text_box_and_a_picture_keep_their_size_and_a_line_is_carried_by_its_ends() {
+    let dir = Dir::new();
+    let picture_file = dir.write("small.png", &crate::draw::pictures::pictures::real_png(4, 2));
+    let mut s = blank_session();
+    let text = id_of(&run(&mut s, "text.box", json!({"page": 1, "x": 2.0, "y": 2.0, "width": 1.0, "height": 0.5, "text": "kept"})));
+    let picture = id_of(&run(&mut s, "insert.picture", json!({"path": picture_file, "x": 4.0, "y": 2.0, "width": 1.0, "height": 0.5})));
+    let line = id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "line", "points": [[1.5, 3.0], [4.5, 4.0]]})));
+    let g = grouped(&mut s, &[text, picture, line]);
+    mode(&mut s, text, "reposition");
+    mode(&mut s, picture, "reposition");
+    set_number(&mut s, line, "ResizeMode", "1");
+    let origin = (number(&s, g, "PinX") - number(&s, g, "LocPinX"), number(&s, g, "PinY") - number(&s, g, "LocPinY"));
+    let (w, h) = (number(&s, g, "Width"), number(&s, g, "Height"));
+    let pins = [text, picture].map(|id| (number(&s, id, "PinX"), number(&s, id, "PinY")));
+    let ends = ["BeginX", "BeginY", "EndX", "EndY"].map(|name| number(&s, line, name));
+    let before = snapshot(&s).document;
+    resize(&mut s, g, origin, (w * 2.0, h * 2.0));
+    for ((id, what), (px, py)) in [(text, "text"), (picture, "picture")].into_iter().zip(pins) {
+        near(number(&s, id, "Width"), 1.0, &format!("{what}: width"));
+        near(number(&s, id, "Height"), 0.5, &format!("{what}: height"));
+        near(number(&s, id, "PinX"), px * 2.0, &format!("{what}: pin x"));
+        near(number(&s, id, "PinY"), py * 2.0, &format!("{what}: pin y"));
+    }
+    for (name, was) in ["BeginX", "BeginY", "EndX", "EndY"].iter().zip(ends) {
+        near(number(&s, line, name), was * 2.0, &format!("line: {name} is carried"));
+    }
+    near(number(&s, g, "Width"), w * 2.0, "the group has the size asked");
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(snapshot(&s).document, before, "one undo step takes it all back");
+}
+
+/// The last: a member of a file whose size is tied to its group's by a formula goes on following the tie, whatever its mode (ours): the cell is data. The member stands between two others, so the
+/// formula, which gives the width it has, moves no edge of the group.
+#[test]
+fn a_size_held_as_a_formula_of_the_group_follows_the_group_whatever_the_mode() {
+    let mut s = blank_session();
+    let left = drawn(&mut s, 1.0, 1.0, 1.0, 1.0);
+    let m = drawn(&mut s, 3.0, 1.0, 1.0, 1.0);
+    let right = drawn(&mut s, 5.0, 1.0, 1.0, 1.0);
+    let g = grouped(&mut s, &[left, m, right]);
+    let text = format!("Sheet.{g}!Width*0.2");
+    set_number(&mut s, m, "Width", &text);
+    set_number(&mut s, m, "ResizeMode", "1");
+    near(number(&s, m, "Width"), 1.0, "the tie before");
+    resize(&mut s, g, (1.0, 1.0), (10.0, 1.0));
+    near(number(&s, m, "Width"), 2.0, "the tie after");
+    near(number(&s, m, "Height"), 1.0, "its height follows a height that is what it was");
+    near(number(&s, left, "Width"), 2.0, "the others are scaled");
+    assert_eq!(formula(&s, m, "Width").as_deref(), Some(text.as_str()), "the formula stays");
+}
+
+/// What the resize left is what the drawing reads back from `.diacraft`, `.vsdx` and `.odg`: the member's size, the mode and the group's size that the person gave.
+#[test]
+fn a_resized_group_with_a_reposition_only_member_reads_back_as_it_was_saved() {
+    for extension in ["diacraft", "vsdx", "odg"] {
+        let dir = Dir::new();
+        let mut s = blank_session();
+        let a = drawn(&mut s, 3.0, 1.0, 1.0, 1.0);
+        let b = drawn(&mut s, 1.0, 1.0, 1.0, 1.0);
+        let g = grouped(&mut s, &[a, b]);
+        mode(&mut s, a, "reposition");
+        resize(&mut s, g, (1.0, 1.0), (6.0, 1.0));
+        let path = dir.path(&format!("resized.{extension}"));
+        run(&mut s, "file.save_as", json!({ "path": path }));
+        let mut again = Session::new();
+        run(&mut again, "file.open", json!({ "path": path }));
+        let page = doc(&again).pages.get(0).unwrap();
+        let group = page.shapes.iter().find(|shape| !shape.children.is_empty()).expect("the group");
+        let members: Vec<u32> = group.children.iter().map(|shape| shape.id).collect();
+        assert_eq!(members.len(), 2, "{extension}");
+        let id = group.id;
+        // A drawing in OpenDocument form writes lengths in centimetres.
+        let close = |got: f64, want: f64, what: &str| assert!((got - want).abs() < 1.0e-4, "{extension}: {what}: {got}, not {want}");
+        close(number(&again, id, "Width"), 6.0, "the group's width");
+        close(number(&again, members[0], "Width"), 1.0, "the member that repositions");
+        close(number(&again, members[1], "Width"), 2.0, "the member that scales");
+        close(number(&again, members[0], "ResizeMode"), 1.0, "the mode");
+    }
+}
+
+// ---- a member made from a master, whose size is tied to its group --------------------------------------------------------------------------------
+
+/// The formula a shape holds itself in a cell, if it holds one.
+fn formula(s: &Session, id: u32, name: &str) -> Option<String> {
+    shape_of(doc(s), id).sheet.cell(name).and_then(|cell| cell.formula.text().map(str::to_owned))
+}
+
+/// Two dropped rectangles, `a` and `b`, and nothing else done.
+fn two_dropped() -> (Session, u32, u32) {
+    let mut s = blank_session();
+    let a = drop_shape(&mut s, "rectangle", 2.0, 2.0);
+    let b = drop_shape(&mut s, "rectangle", 5.0, 2.0);
+    (s, a, b)
+}
+
+/// Resizes the group `g` to twice its width and height from its lower left corner.
+fn double(s: &mut Session, g: u32) {
+    let origin = (number(s, g, "PinX") - number(s, g, "LocPinX"), number(s, g, "PinY") - number(s, g, "LocPinY"));
+    let size = (number(s, g, "Width") * 2.0, number(s, g, "Height") * 2.0);
+    resize(s, g, origin, size);
+}
+
+#[test]
+fn a_dropped_shape_set_to_reposition_only_before_it_is_grouped_takes_no_size_tie_and_keeps_its_size() {
+    let (mut s, a, b) = two_dropped();
+    mode(&mut s, a, "reposition");
+    let g = grouped(&mut s, &[a, b]);
+    let tie = |name: &str| format!("Sheet.{g}!{name}*");
+    for name in ["Width", "Height"] {
+        assert_eq!(formula(&s, a, name), None, "{name}: no size tie");
+        assert!(formula(&s, b, name).is_some_and(|f| f.starts_with(&tie(name))), "{name}: the other member is tied");
+    }
+    assert!(formula(&s, a, "PinX").is_some_and(|f| f.starts_with(&tie("Width"))), "its place is tied, so it goes with the group");
+    let (was, other) = ([number(&s, a, "Width"), number(&s, a, "Height")], number(&s, b, "Width"));
+    let pin = number(&s, a, "PinX");
+    double(&mut s, g);
+    near(number(&s, a, "Width"), was[0], "a keeps its width");
+    near(number(&s, a, "Height"), was[1], "a keeps its height");
+    near(number(&s, a, "PinX"), pin * 2.0, "a's pin goes with the group");
+    near(number(&s, b, "Width"), other * 2.0, "b is scaled");
+}
+
+#[test]
+fn choosing_reposition_only_writes_numbers_over_the_size_ties_and_undo_gives_them_back() {
+    let (mut s, a, b) = two_dropped();
+    let g = grouped(&mut s, &[a, b]);
+    let ties = ["Width", "Height"].map(|name| formula(&s, a, name));
+    assert!(ties.iter().all(Option::is_some), "the group writes size ties: {ties:?}");
+    let was = [number(&s, a, "Width"), number(&s, a, "Height")];
+    mode(&mut s, a, "reposition");
+    for (name, value) in ["Width", "Height"].into_iter().zip(was) {
+        assert_eq!(formula(&s, a, name), None, "{name}: the tie is gone");
+        near(number(&s, a, name), value, &format!("{name}: the number stays"));
+    }
+    assert!(formula(&s, a, "PinX").is_some_and(|f| f.starts_with(&format!("Sheet.{g}!"))), "the pin tie stays");
+    let other = number(&s, b, "Width");
+    double(&mut s, g);
+    near(number(&s, a, "Width"), was[0], "a keeps its width");
+    near(number(&s, b, "Width"), other * 2.0, "b is scaled");
+    run(&mut s, "edit.undo", json!({}));
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(["Width", "Height"].map(|name| formula(&s, a, name)), ties, "undo gives the ties back");
+}
+
+/// A file's formulas stay until the person chooses: a member whose mode is 1 in the file grows by its tie, and choosing Reposition only for it, though that is what it reads, writes the numbers.
+#[test]
+fn choosing_reposition_only_for_a_member_that_already_reads_it_writes_the_numbers_over_its_size_ties() {
+    let (mut s, a, b) = two_dropped();
+    let g = grouped(&mut s, &[a, b]);
+    set_number(&mut s, a, "ResizeMode", "1");
+    let width = number(&s, a, "Width");
+    double(&mut s, g);
+    near(number(&s, a, "Width"), width * 2.0, "a file's tie goes on until the person chooses");
+    let answer = run(&mut s, "shape.set_behavior", json!({"ids": [a], "in_group": "reposition"}));
+    assert_eq!(answer["changed"], 1, "{answer}");
+    assert_eq!(formula(&s, a, "Width"), None);
+    double(&mut s, g);
+    near(number(&s, a, "Width"), width * 2.0, "and now it keeps the size it has");
+}
+
+#[test]
+fn a_formula_of_another_form_stays_when_reposition_only_is_chosen() {
+    let (mut s, a, b) = two_dropped();
+    let g = grouped(&mut s, &[a, b]);
+    set_number(&mut s, a, "Width", &format!("GUARD(Sheet.{g}!Width*0.25)"));
+    set_number(&mut s, a, "Height", &format!("Sheet.{g}!Height*0.5+0 in"));
+    let before = ["Width", "Height"].map(|name| formula(&s, a, name));
+    assert!(before.iter().all(Option::is_some), "{before:?}");
+    mode(&mut s, a, "reposition");
+    assert_eq!(["Width", "Height"].map(|name| formula(&s, a, name)), before);
 }

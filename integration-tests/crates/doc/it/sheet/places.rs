@@ -412,6 +412,23 @@ fn a_section_made_for_a_shape_moves_the_nodes_of_the_sheet_and_of_the_shape_that
 }
 
 #[test]
+fn a_geometry_section_made_before_a_higher_one_moves_the_nodes_of_the_sheet_and_of_its_shape() {
+    let mut doc = world();
+    let shape = Arc::make_mut(Arc::make_mut(doc.pages.get_mut(0).unwrap()).shapes.get_mut(0).unwrap());
+    let mut sheet = Sheet::default();
+    sheet.cells.insert(CellName::new("PinX"), Cell::default());
+    sheet.section_mut(&SectionKey::new("Geometry", Some(2))).unwrap();
+    sheet.passthrough = nodes(&[1, 2]);
+    shape.sheet = Arc::new(sheet);
+    shape.passthrough = nodes(&[0, 1, 2]);
+    let mut counted = shape.counted_sheet();
+    counted.section_mut(&SectionKey::new("Geometry", Some(0))).unwrap();
+    assert_eq!(counted.sheet.sections.iter().map(|s| s.ix).collect::<Vec<_>>(), [Some(0), Some(2)]);
+    assert_eq!(places(&counted.sheet.passthrough), [2, 3], "the new first section goes right after the cell, ahead of the node that stood there");
+    assert_eq!(places(counted.owner.as_deref().unwrap()), [0, 2, 3], "the shape's nodes move the same way");
+}
+
+#[test]
 fn a_cell_a_command_writes_on_a_shape_that_holds_unknown_nodes_moves_them_and_the_other_shapes_are_not_touched() {
     let mut doc = world();
     let (shape, other) = (shape_at(), SheetRef::Style(3));

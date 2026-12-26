@@ -20,6 +20,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
+use crate::edit::text::autocorrect::turn_off;
 use crate::edit::text::editing::{click_at, drag_tile_to, edit_window, edit_window_with, key, shape_ids, type_text};
 use crate::files::fixture;
 use crate::files::saving::ctrl;
@@ -120,6 +121,7 @@ fn a_shape_that_is_not_checked_has_no_mark() {
 fn the_word_being_typed_is_marked_when_the_caret_leaves_it() {
     dictionary("en-US", ENGLISH);
     let mut w = edit_window([1280.0, 800.0]);
+    turn_off(&mut w);
     boxed(&mut w, "cat");
     open_box(&mut w);
     key(&mut w, Key::End, Modifiers::NONE);

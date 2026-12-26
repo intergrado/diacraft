@@ -6,19 +6,34 @@
 
 use std::collections::BTreeMap;
 
+use diacraft_doc::Document;
 use diacraft_engine::Session;
-use diacraft_engine::stencil::{ensure_master, stencils};
+use diacraft_engine::stencil::{StencilSpec, ensure_master, stencils};
 use diacraft_opc::{Limits, Package};
 use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder, shape, shape_with};
 use serde_json::json;
 
 use crate::stencil::store::stencil_open::{CT_STENCIL, Dir, box_cells};
-use crate::{blank_session, run};
+use crate::{blank_session, for_a_sweep, run, taken_bytes};
 
-// The built-in masters of these files are three arrows of one series with one size each, so that `guid_for` is `guid`.
-const SIMPLE_ARROW: &str = "{D1AC0005-0000-4000-8000-000000000009}";
-const SIMPLE_DOUBLE_ARROW: &str = "{D1AC0005-0000-4000-8000-00000000000A}";
-const MODERN_ARROW: &str = "{D1AC0005-0000-4000-8000-00000000000B}";
+macro_rules! shards {
+    ($($name:ident => $n:expr),* $(,)?) => {
+        $(
+            #[test]
+            fn $name() {
+                check_files($n);
+            }
+        )*
+    };
+}
+
+// The built-in masters of these files are three arrows of one series with a US and a metric size each; the files' pages are US ones, so these are the US identities.
+const SIMPLE_ARROW: &str = "{D1AC0005-0001-4000-8000-00000000003C}";
+const SIMPLE_DOUBLE_ARROW: &str = "{D1AC0005-0001-4000-8000-00000000003D}";
+const MODERN_ARROW: &str = "{D1AC0005-0001-4000-8000-000000000039}";
+
+/// The tests that share the stencils, so that they run beside each other: the stencils are dealt out to them in turn.
+const SHARDS: usize = 8;
 
 /// The attributes of one `Master` row of a saved file's `masters.xml`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,33 +101,67 @@ fn session_with(ids: &[&str]) -> Session {
     s
 }
 
-#[test]
-fn a_stencil_file_of_each_built_in_stencil_holds_masters_whose_unique_ids_differ_in_their_first_three_groups() {
-    let dir = Dir::new();
-    // Every master written, by its BaseID (a hidden line end that two stencils' connectors bring is one master).
-    let mut all: BTreeMap<String, Row> = BTreeMap::new();
-    for stencil in stencils() {
-        let mut s = blank_session();
-        s.edit("All masters", |doc| {
-            for master in stencil.masters() {
-                ensure_master(doc, master).unwrap();
-            }
-            Ok(())
-        })
-        .unwrap();
-        let bytes = saved(&mut s, &dir, &format!("{}.vssx", stencil.id));
-        let found = rows(&bytes);
+/// A session whose drawing holds every master of `stencil`.
+fn session_of(stencil: &StencilSpec) -> Session {
+    let mut s = blank_session();
+    s.edit("All masters", |doc| {
+        for master in stencil.masters() {
+            ensure_master(doc, master).unwrap();
+        }
+        Ok(())
+    })
+    .unwrap();
+    s
+}
+
+/// The rows a save writes of the masters the drawing holds.
+fn held(doc: &Document) -> Vec<Row> {
+    let text = |value: Option<&str>| value.unwrap_or_default().to_owned();
+    doc.masters
+        .iter()
+        .map(|m| Row { name_u: text(m.name_u.as_deref()), unique: text(m.unique_id.as_deref()), base: text(m.raw.get("BaseID")) })
+        .collect()
+}
+
+/// The stencil file of each stencil of the shard `shard` holds the masters of the drawing it is made from, with their ids.
+fn check_files(shard: usize) {
+    for stencil in stencils().iter().skip(shard).step_by(SHARDS) {
+        let mut s = session_of(stencil);
+        let path = format!("{}.vssx", stencil.id);
+        run(for_a_sweep(&mut s), "file.save_as", json!({ "path": path }));
+        let found = rows(&taken_bytes(&path));
         assert!(found.len() >= stencil.masters().len(), "{}: a master row for each master", stencil.id);
         assert_distinct_prefixes(stencil.id, &found);
         for row in &found {
             assert_ne!(row.unique, row.base, "{}: the UniqueID is not the BaseID's text: {}", stencil.id, row.name_u);
             assert!(row.base.starts_with("{D1AC"), "{}: the BaseID is the fixed identity: {}", stencil.id, row.base);
         }
-        for row in found {
+        let ids = |rows: &[Row]| -> BTreeMap<String, String> { rows.iter().map(|row| (row.base.clone(), row.unique.clone())).collect() };
+        assert_eq!(ids(&found), ids(&held(s.document().unwrap())), "{}: the file has the ids of the drawing", stencil.id);
+    }
+}
+
+shards! {
+    a_stencil_file_of_each_built_in_stencil_holds_masters_whose_unique_ids_differ_in_their_first_three_groups_0 => 0,
+    a_stencil_file_of_each_built_in_stencil_holds_masters_whose_unique_ids_differ_in_their_first_three_groups_1 => 1,
+    a_stencil_file_of_each_built_in_stencil_holds_masters_whose_unique_ids_differ_in_their_first_three_groups_2 => 2,
+    a_stencil_file_of_each_built_in_stencil_holds_masters_whose_unique_ids_differ_in_their_first_three_groups_3 => 3,
+    a_stencil_file_of_each_built_in_stencil_holds_masters_whose_unique_ids_differ_in_their_first_three_groups_4 => 4,
+    a_stencil_file_of_each_built_in_stencil_holds_masters_whose_unique_ids_differ_in_their_first_three_groups_5 => 5,
+    a_stencil_file_of_each_built_in_stencil_holds_masters_whose_unique_ids_differ_in_their_first_three_groups_6 => 6,
+    a_stencil_file_of_each_built_in_stencil_holds_masters_whose_unique_ids_differ_in_their_first_three_groups_7 => 7,
+}
+
+/// Across stencils too: a drawing that holds masters of several of them (a drop from each) tells every one apart. The files hold the ids of the drawings, as [`check_files`] finds.
+#[test]
+fn the_masters_of_every_built_in_stencil_have_unique_ids_that_differ_in_their_first_three_groups() {
+    // Every master, by its BaseID (a hidden line end that two stencils' connectors bring is one master).
+    let mut all: BTreeMap<String, Row> = BTreeMap::new();
+    for stencil in stencils() {
+        for row in held(session_of(stencil).document().unwrap()) {
             all.insert(row.base.clone(), row);
         }
     }
-    // Across stencils too: a drawing that holds masters of several of them (a drop from each) tells every one apart.
     assert!(all.len() > 150, "the whole catalogue: {}", all.len());
     assert_distinct_prefixes("every stencil", &all.values().cloned().collect::<Vec<_>>());
 }
@@ -131,12 +180,12 @@ fn two_drawings_with_different_built_in_masters_at_the_same_place_write_unique_i
 #[test]
 fn the_same_built_in_master_in_two_new_drawings_has_the_same_unique_id_and_base_id() {
     let dir = Dir::new();
-    // A master with one size (no US and metric variants), so its `BaseID` is the one of its descriptor.
+    // The new drawings' pages are US ones, so a master with two sizes is the US variant, whose identity is in its `BaseID`.
     let (mut one, mut two) = (session_with(&["arrows.simple"]), session_with(&["arrows.flexible", "arrows.simple"]));
     let (a, b) = (rows(&saved(&mut one, &dir, "one.vsdx")), rows(&saved(&mut two, &dir, "two.vsdx")));
     let again = b.iter().find(|r| r.name_u == "Simple Arrow").expect("the second drawing has a Simple Arrow");
     assert_eq!(&a[0], again, "the same text in both files");
-    assert_eq!(a[0].base, "{D1AC0005-0000-4000-8000-000000000009}", "the BaseID keeps the text the master had");
+    assert_eq!(a[0].base, SIMPLE_ARROW, "the BaseID keeps the text the master had");
     assert_ne!(a[0].unique, a[0].base);
 }
 

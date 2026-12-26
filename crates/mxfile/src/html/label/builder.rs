@@ -164,7 +164,7 @@ impl<'r, 'l, 'o> Builder<'r, 'l, 'o> {
     /// A piece of text: its references decoded, then each character as the paragraph takes it.
     pub(super) fn text(&mut self, raw: &str) -> Result<(), DrawioError> {
         self.reading.charge(Unit::LabelSteps, entity::cost(raw))?;
-        for c in entity::unescape(raw).chars() {
+        for c in entity::unescape_html(raw).chars() {
             self.html_char(c);
         }
         Ok(())
@@ -174,7 +174,7 @@ impl<'r, 'l, 'o> Builder<'r, 'l, 'o> {
     fn attribute<'t>(&mut self, tag: &Tag<'t>, name: &str) -> Result<Option<Cow<'t, str>>, DrawioError> {
         let Some(raw) = tag.attr(name) else { return Ok(None) };
         self.reading.charge(Unit::LabelSteps, entity::cost(raw))?;
-        Ok(Some(entity::unescape(raw)))
+        Ok(Some(entity::unescape_html(raw)))
     }
 
     /// A start tag, which the lexer holds.

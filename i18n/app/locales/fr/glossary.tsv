@@ -194,3 +194,287 @@ save (a page of Options)	enregistrement	A page is named by a noun: the saving of
 advanced (a page of Options)	options avancées	A page is named by a noun: the settings few people change.
 Quick Access Toolbar (a page of Options)	barre d’accès rapide	Shortened from « barre d’outils d’accès rapide », which is wider than the list of pages.
 Trust Center	centre de confiance	Word for word: the place where a person says what is trusted.
+account	compte	The everyday word for a person's place with a service.
+activity (of a process)	activité	The same root. A task and a sub-process are activities.
+alignment box	zone d’alignement	The frame of a shape that lining up goes by.
+appointment	rendez-vous	The everyday word in a calendar.
+assistant (in an org chart)	assistant	The same word in French.
+attach (an event to an activity)	attacher	The literal word; its opposite is "détacher".
+AutoConnect	connexion automatique	A plain description: shapes are joined at a click.
+automatic recovery	récupération automatique	A plain description: copies are kept so that a drawing can be got back.
+axis	axe	The same root.
+begin point	point de début	Where a line starts. The arrow there is "flèche de début".
+behavior	comportement	The everyday word for how a thing acts.
+bitmap	image matricielle	The French phrase for a picture made of dots.
+boundary event	événement de bordure	An event that lies on the outline of an activity.
+branch (of a tree)	branche	The everyday word.
+browser version	version pour navigateur	DiaCraft in a web browser.
+calendar	calendrier	The everyday word.
+card (a small window)	fiche	A small window with a few boxes, as a filing card. The card of an org chart is "carte".
+cell	cellule	The usual word for one place of a table.
+check box	case	The usual word. To tick is "cocher", to clear is "décocher".
+collate	assembler	The word of print shops for putting the sheets of a copy in order.
+column	colonne	The everyday word.
+command line	ligne de commande	The usual phrase.
+compare	comparer	The same root.
+conflict (of data)	conflit	Two rows that claim one shape.
+connection string	chaîne de connexion	The usual phrase.
+control handle	poignée de contrôle	The yellow mark of a shape that a person drags.
+control (of a form)	contrôle	A button or a box on a drawing.
+corner rounding	arrondi	How round a corner is.
+cost	coût	The everyday word.
+crop	rogner	The word for cutting the edges of a picture away.
+cursor (in a text)	curseur	The blinking line where letters go in. The arrow of the mouse is "pointeur".
+data set	jeu de données	The rows of a table that a drawing keeps.
+data source	source de données	The file or the base the rows come from.
+desktop app	application de bureau	DiaCraft installed on a computer.
+diagram part	élément de diagramme	A container, a callout and the like.
+dock	ancrer	To fix a pane to a side of the window.
+documentation (of a process)	documentation	The same word in French.
+double-click	double-clic	The everyday word.
+drag	faire glisser	The usual phrase for moving with the button held down.
+drawing scale	échelle du dessin	The everyday word on a plan.
+drop	déposer	To let go of a shape on the page.
+duration	durée	The everyday word.
+elevation (of a door, a floor)	altitude	The height above the ground of a plan.
+enclosure (electrical)	coffret	The box that holds the breakers.
+end point	point de fin	Where a line ends.
+event	événement	The same root, in the spelling with two acute accents.
+Favorites	Favoris	The everyday word for what one keeps at hand.
+File view	vue Fichier	The full-window view behind the File tab.
+filter	filtrer	The same root.
+finding (of the accessibility check)	constat	What a check has seen.
+float (a pane)	rendre flottant	The literal phrase; the opposite of "ancrer".
+flow (of a process)	flux	"Flux de séquence" and "flux de message" are the words of French process diagrams.
+fold, unfold (a section, a branch)	replier, déplier	The everyday verbs. The ribbon is "réduit" and "développé".
+folder	dossier	The everyday word.
+foreground page	page de premier plan	A page that is no background page.
+form (to fill in)	formulaire	A sheet with boxes to fill in.
+Gantt chart	diagramme de Gantt	The usual phrase.
+gateway	passerelle	The word of French process diagrams for the diamond where paths part.
+gradient stop	point de dégradé	A colour at a place along a gradient.
+greyed	grisé	The usual word for a control that cannot be used now.
+hand-drawn (the look)	à main levée	The phrase of drawing classes for lines made without a ruler. "Forme libre" is the tool.
+handle	poignée	The literal word for what one takes hold of.
+handwritten	manuscrit	Written by hand.
+header (of a table, a section)	en-tête	The usual word.
+indent, outdent (a task)	mettre en retrait, sortir du retrait	As for a paragraph.
+installer	programme d’installation	The usual phrase.
+interval (of a timeline)	intervalle	The same root.
+item (of a data graphic, a list)	élément	The everyday word for one part of a set.
+joined shapes	formes reliées	Shapes that connectors join. "Joindre" is the operation on outlines.
+key (of a data set)	clé	The column that tells one row from another.
+keyboard shortcut	raccourci clavier	The usual phrase.
+KeyTips	lettres d’accès	A plain description: letters shown over the ribbon that give access to a command.
+lighting	éclairage	The everyday word.
+list box	liste	The everyday word.
+loop	boucle	The everyday word.
+manager (in an org chart)	responsable	The everyday word, the same for a woman and a man.
+master window	fenêtre de forme mère	The window in which a master is edited.
+material (of a 3-D look)	matière	What a thing seems made of.
+measurement unit	unité de mesure	The usual phrase.
+metafile	métafichier	The literal word.
+milestone	jalon	The word of French project plans.
+My Shapes	Mes formes	The literal phrase.
+opacity, opaque	opacité, opaque	The same root.
+origin	origine	The same root.
+outline (of a shape)	contour	The line round a figure.
+overwrite	remplacer	What is new takes the place of what was there.
+page tab	onglet de page	A tab under the drawing.
+password	mot de passe	The everyday word.
+path (of a shape)	tracé	The run of lines and curves a shape is made of. The path of a file is "chemin".
+phase	phase	The same word in French.
+pick up (a tool), put down	prendre, poser	As one does with a tool in the hand.
+picture of a person	photo	The everyday word in an org chart.
+pin (of a shape)	pivot	The point a shape turns about.
+pin (to a list)	épingler	To fix a drawing at the top of a list.
+plant (of a garden plan)	plante	The everyday word.
+pool (of a process)	pool	The word French process diagrams keep.
+preset	préréglage	A ready group of settings.
+preview	aperçu	The everyday word for a look before.
+print preview	aperçu avant impression	The usual phrase.
+printer paper	papier de l’imprimante	The sheets a page is printed on.
+process	processus	The same root.
+process document	document de processus	The paper that tells a process step by step.
+prompt	invite	The line that says what to type.
+property	propriété	The same root.
+quarter turn	quart de tour	The everyday phrase.
+Quick Shapes	formes rapides	The first shapes of a stencil. Built as "style rapide".
+recovery copy	copie de récupération	The copy a lost drawing is brought back from.
+redo	rétablir	To do again what was taken back.
+reference (off-page)	renvoi	The word for a mark that leads to another page.
+release notes	notes de version	The usual phrase.
+report (a list made from a drawing)	rapport	The everyday word. A person who reports to a manager is a "subordonné".
+resize	redimensionner	The usual verb.
+resource (of a process)	ressource	The same root.
+responsible, accountable, consulted, informed	réalisateur, autorité, consulté, informé	The four roles of an activity: who does it, who answers for it, who is asked, who is told.
+rotation handle	poignée de rotation	The mark a shape is turned by.
+route (of a connector)	parcours	The way a connector takes across the page.
+run (of a simulation)	exécution	One pass of a simulation from start to end. The command is "Exécuter".
+safety copy	copie de sécurité	The copy kept before a change or a deletion.
+scale	échelle	The everyday word.
+scenario	scénario	The same root.
+schedule (a list of doors, windows)	nomenclature	The word on French building plans for a table of parts.
+screen reader	lecteur d’écran	The usual phrase.
+script	script	The same word in French.
+section (of a ShapeSheet)	section	The same word in French.
+seed (of a simulation)	graine	The literal word: the number the chance of a run starts from.
+segment	segment	The same word in French.
+selection	sélection	The same root.
+sequence flow	flux de séquence	See "flow".
+shape data set	jeu de données de forme	A named group of fields.
+sheet (of paper)	feuille	The everyday word.
+shortcut (to a file)	raccourci	The everyday word.
+simulation	simulation	The same word in French.
+sketch	croquis	A quick drawing by hand.
+snap (verb)	s’aimanter à	The verb of "magnétisme": a shape is drawn to a line.
+sort	trier	The everyday verb.
+space (between shapes)	espace	See "gap".
+status bar	barre d’état	The usual phrase.
+stop (a tab)	taquet	The mark on a ruler that a tab goes to; the word of typewriters.
+stroke	trait	One movement of the pen, and what it leaves.
+subdivision	subdivision	The same word in French.
+superscript, subscript	exposant, indice	The words of mathematics lessons.
+supervisor (a column of a table)	supérieur	The person an employee reports to.
+task	tâche	The everyday word.
+thumbnail, tile (of a gallery)	vignette	The usual word for a small picture to click.
+timeline	chronologie	Events set out along a line of time.
+timescale	échelle de temps	The usual phrase.
+token (of a simulation)	jeton	The piece that moves through the process, as on a board game.
+tolerance	tolérance	The same root.
+undo	annuler	To take back the last change.
+undo step	étape d’annulation	What one use of Undo takes back.
+universal name	nom universel	The name of a thing that is the same in every language.
+portrait, landscape (a page)	portrait, paysage	The usual words for a page held upright or on its side.
+valve	vanne	The word on French piping plans.
+vertex	sommet	The geometric name for a corner of an outline.
+visibility	visibilité	The same root.
+warm-up (of a simulation)	mise en route	The first stretch of a run, which is not counted.
+web page	page web	The everyday phrase.
+wizard	assistant	The usual word for steps that lead a person through a task.
+workbook	classeur	The French word for a file of sheets.
+worksheet	feuille	A sheet of a workbook.
+Shift (the key)	Maj	As a French keyboard labels the key.
+Enter (the key)	Entrée	As a French keyboard labels the key.
+Delete (the key)	Suppr	As a French keyboard labels the key.
+Space bar	barre d’espace	The usual phrase.
+arrow keys	touches fléchées	The usual phrase.
+Page Up, Page Down (the keys)	Page précédente, Page suivante	Written out: the keyboard shows only an arrow.
+Home, End (the keys)	Début, Fin	What the keys do to the cursor.
+help topic	rubrique	One page of Help. "Article" would name a text of a newspaper.
+page on view	page affichée	The page the drawing area shows.
+AI agent	agent d’IA	A program that acts for a person by means of a language model. Help uses it.
+arrowhead	pointe de flèche	The everyday phrase.
+back up	sauvegarder	To keep a second copy elsewhere. "Enregistrer" is to save a file.
+changelog	journal des versions	What changed in each version. The website uses it.
+control channel	canal de contrôle	The way a program drives the window.
+crash	plantage	The everyday word for a program that stops by itself.
+download	télécharger, téléchargement	The usual words.
+wheel (of a mouse)	molette	The wheel of a mouse.
+drawing area	zone de dessin	The middle of the window, with the page.
+embedded object	objet incorporé	An object of another program inside a drawing.
+feature (of the program)	fonction	What the program can do. Shorter than "fonctionnalité" and as clear.
+free (of charge)	gratuit	Costs nothing. "Libre" says that the source is open.
+guide (a page to read)	guide	The same word in French. The line on the page is "repère".
+headless	sans fenêtre	A plain description: the program runs and shows no window.
+launcher (of a group)	lanceur	The small button in the corner of a group that opens its dialog.
+leg (of a connector)	segment	One straight part of a path that turns.
+limits (a heading of Help)	limites	What is not done yet or has a bound.
+open source	logiciel libre	The French phrase for software whose source is open.
+pinch	pincement	Two fingers moved together on a touch screen.
+pointer	pointeur	The arrow of the mouse.
+privacy	confidentialité	What is known about a person, and by whom.
+right-click (to)	cliquer avec le bouton droit	A plain description of the act. The noun is "clic droit".
+round trip	aller-retour	A file opened in one program, saved, and opened again.
+screenshot	capture d’écran	The usual phrase.
+step by step	pas à pas	The usual phrase.
+title bar	barre de titre	The usual phrase.
+title block	cartouche	The word of French technical drawings.
+trademark	marque	The usual word.
+tutorial	tutoriel	The usual word.
+version, release	version	One word for both: people do not tell them apart.
+working copy	copie de travail	The file one goes on working in.
+business process	processus métier	The usual phrase of French process work. "Processus d'entreprise" says the same and is rarer.
+brainstorming	brainstorming	The word people use. "Remue-méninges" is known and seldom said.
+wireframe (of a screen)	maquette filaire	The drawing of a page or a screen in lines. "Fil de fer" is the look of a 3-D body.
+throwing, catching (event)	d’émission, de réception	What the event does with its message: it sends it or it gets it.
+publish	publier	To write a file that others read. "Exporter" is kept for the other types.
+range of pages	étendue de pages	From one page to another. "Plage" is kept for the cells of a table.
+clip (of a picture)	zone de découpe	The part that shows. "Rogner" is kept for a picture that a person crops.
+manifest (of a package)	manifeste	The list of the files in it.
+section sign, pilcrow	paragraphe, pied-de-mouche	The French names of the signs § and ¶.
+cap (of a line)	bout	The shape of the end of a stroke. "Extrémité" is the place where the line ends, and its arrow.
+floating point (a number format)	nombre décimal	The plain word, beside "nombre entier".
+Undo, Redo (before the name of a step)	Annuler :, Rétablir :	The colon keeps two infinitives apart: "Annuler : Aligner les formes".
+dimension (a measuring shape)	cote	The word of technical drawing.
+enclosure, busbar (electrical)	coffret, jeu de barres	The words of an electrician.
+duct	gaine	The word on French ventilation plans.
+stall, parking strip	place, bande de stationnement	What a driver calls them.
+evidence marker, bearing	marqueur d’indice, azimut	"Repère" is the guide line of the page.
+rack, rack unit, backbone	baie, unité, dorsale	The words of a server room.
+directional valve, cylinder (fluid power)	distributeur, vérin	"Vanne" is the valve of a pipe.
+tee, wye, bend, trap (plumbing)	té, culotte, coude, siphon	The words of French plumbing.
+reducer (of a pipe)	réduction	The same.
+sticky note	note adhésive	A plain description.
+reporting line	lien hiérarchique	Who answers to whom.
+raised bed, crop	carré potager, culture	The words of a gardener.
+topic, subtopic (brainstorming)	sujet, sous-sujet	The plain word. "Rubrique" is a page of Help.
+lifeline, operand	ligne de vie, opérande	The words of French UML lessons.
+node, edge (of a graph)	nœud, arête	The words of graph theory. "Bord" is the side of a shape.
+flat (an OpenDocument file)	à plat	One file in place of a package.
+library shape	forme de bibliothèque	A shape of another program's library. "Gabarit" is DiaCraft's.
+exit status	code de sortie	The usual phrase of a terminal.
+look (of a shape)	apparence	What a shape looks like. "Aspect" is the name of one box.
+public issue (of the repository)	ticket	"Problème" stays for what a check finds.
+repository	dépôt	The word of French developers.
+release (of git, in the About panel)	révision	The exact state of the source, beside the version's number.
+splash	écran de démarrage	What it is.
+crow's foot notation	notation à pattes de corbeau	The window has it in the name of a template.
+entity relationship diagram	diagramme entité-association	The word of French database lessons.
+to undo (what the program does)	défaire	"Annuler" is the name of the command, and "Annuler annule" says nothing.
+folder of More Shapes	as the window has it: Entreprise, Cartes et plans d’étage	The folders are translated. The names of the stencils in them stay as they are.
+undo history, undo list	historique d’annulation	The usual phrase. One word for both English ones.
+one Undo (a single use)	une seule annulation	The noun for one use. "Annuler" is the name of the command.
+corner (of a shape, a page)	coin	"Angle" is a number of degrees, and stays in "à angle droit".
+box (of a dialog, to type in)	zone	"Case" is a check box, "champ" a field of data and "cadre" a line round something.
+grayed control (of the ribbon)	commande grisée	"Contrôle" is the part of the window, where a sentence sets it beside a command.
+help home	accueil de l’aide	The button beside it is "Accueil".
+rail (of the File view)	colonne de gauche	Says where it is.
+magnifier	loupe	The everyday word.
+space (of a pane in the stack)	emplacement	The word of the pane's own menu.
+tap, hold (with a finger)	toucher, maintenir le doigt	"Appuyer" is kept for keys and buttons.
+net, rubber band (of a selection)	cadre de sélection	What it does.
+surrogate pair	paire de substitution	The plain French of the Unicode term.
+title (of a person)	fonction	What a person does. "Titre" is the title of a drawing or a page.
+mail address	adresse de messagerie	As the program that opens it: logiciel de messagerie.
+keywords	mots-clés	With a hyphen, as the window writes it.
+Up, Down, Left, Right (the keys)	Flèche haut, Flèche bas, Flèche gauche, Flèche droite	"Touches fléchées" is the word for all four.
+form (of a copy on the clipboard)	format	"Forme" is a shape.
+designator (R1, C1)	référence	The everyday word in electronics.
+spine (cause and effect)	arête centrale	The picture is a fishbone.
+slice (of a pie chart)	secteur	From "graphique en secteurs".
+call activity	activité d’appel	Literal.
+trigger (of an event)	déclencheur	What starts the event.
+filler plate, double-pole breaker	obturateur, disjoncteur bipolaire	The words of an electrician.
+stem (of a lifeline)	tige	What it looks like.
+block arrow	flèche pleine	A plain description.
+legacy XML	ancien format XML	Plain words.
+approximated	approché, de façon approchée	As the reasons of the window say it.
+arrange (rows by a column)	ranger	The window's word for "Arrange by".
+row in focus, current row	ligne courante	The usual word in computing.
+control port	port de contrôle	As "canal de contrôle".
+completions (of a shell)	complétion	The usual word for shells.
+pattern tile	carreau	What repeats in a fill, as on a floor. "Vignette" is the tile of a gallery.
+wobble (of a hand-drawn line)	tremblé	The word for an unsteady line.
+scheme (of theme effects)	style de thème	The window's word.
+turn (a page)	tourner	"Faire pivoter" is kept for shapes.
+waypoint	point de passage	The point a connector goes through.
+placeholder (in a text)	champ de substitution	A plain description.
+master page	page maîtresse	A page of another program. "Forme mère" is a shape.
+mind map	carte mentale	The everyday phrase.
+the vendor	l’éditeur	The company that publishes a program. So "editor" is "l'application" beside it.
+plan (a subscription)	forfait	"Formule" is a formula of the ShapeSheet.
+boundary (C4 model)	limite	The plain word.
+analytics	mesure d’audience	The usual phrase for counting visitors.
+pattern (of integration), pattern (what a master is)	patron	"Motif" is the figure of a fill, and "modèle" a template.
+contents list (of a PDF)	table des matières	The usual phrase.

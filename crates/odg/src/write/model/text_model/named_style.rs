@@ -3,11 +3,12 @@
 use diacraft_doc::HeldStyleValue;
 
 use super::{Foreign, Remainder};
-use crate::read::values::names::Ns;
+use crate::read::values::names::{LOEXT_URI, Ns};
 use crate::write::WriteError;
 use crate::write::elements::frame::Editor;
 use crate::write::markup::emit::Pfx;
 use crate::write::markup::scan::Fam;
+use crate::write::splice::attrs::OPACITY;
 use crate::write::styling::stylemap::Op;
 use crate::write::styling::styles::Written;
 
@@ -50,6 +51,10 @@ impl Editor<'_, '_> {
         for (ns, local, value) in &extra {
             self.work.charge_attribute(self.limits)?;
             attrs.push_str(&inner.attr(*ns, local, value));
+        }
+        // The cell's own opacity is the one written: what the style held of it (a value no cell reads) is not written beside it.
+        if kept_ops.iter().any(|o| o.ns == Ns::Other && o.local == OPACITY) {
+            remainder.same_foreign.retain(|held| !(held.uri == LOEXT_URI && held.local == OPACITY));
         }
         carriers.append(&mut remainder.same_foreign);
         text_carriers.append(&mut remainder.other_foreign);

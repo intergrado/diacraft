@@ -116,7 +116,8 @@ fn the_note_holds_the_leads_that_shapes_named_each_in_its_own_part() {
         vec![row(PAGE1, "rId1", &kind), row(PAGE2, "rId1", &kind), row(PAGE1, "rId9", &kind), row(PAGE1, "rId3", &format!("{NS_REL}/hyperlink"))];
     let doc = drawing(rels, vec![page(1, Some(PAGE1), vec![object(1, "rId1"), object(2, "rId3")]), page(2, Some(PAGE2), vec![Shape::new(1)])]);
     let note = NamedLeads::of(&doc);
-    assert!(note.holds(PAGE1, "rId1") && note.holds("/Visio/Pages/PAGE1.xml", "RID1"), "names are compared as a package compares them");
+    assert!(note.holds(PAGE1, "rId1") && note.holds("/Visio/Pages/PAGE1.xml", "rId1"), "part names are compared as a package compares them");
+    assert!(!note.holds(PAGE1, "RID1"), "relationship Ids are compared as written");
     assert!(!note.holds(PAGE2, "rId1"), "the shape of page 1 names no lead of page 2");
     assert!(!note.holds(PAGE1, "rId9"), "no shape names it");
     assert!(!note.holds(PAGE1, "rId3"), "a relationship of another kind is no lead");
@@ -137,8 +138,9 @@ fn a_shape_on_a_page_with_no_part_names_the_lead_of_the_part_it_says_or_every_le
     let note = NamedLeads::of(&doc);
     assert!(note.holds(PAGE1, "rId1") && note.holds(PAGE2, "rId1"));
     assert!(!note.holds("/visio/document.xml", "rId1"), "the document part is no page");
-    let names = LeadNames::of(&doc, &ids(&["rid1"]), Care::MayBe).unwrap();
+    let names = LeadNames::of(&doc, &ids(&["rId1"]), Care::MayBe).unwrap();
     assert!(names.has(PAGE1, "rId1") && names.has("/visio/pages/gone.xml", "rId1"), "in doubt it names the lead of a page that is gone too");
+    assert!(!names.has(PAGE1, "RID1"), "relationship Ids are compared as written");
 }
 
 #[test]
@@ -147,7 +149,7 @@ fn a_picture_that_was_read_names_no_lead_on_a_page_or_a_master_with_no_part() {
         let doc = drawing(Vec::new(), vec![page(1, part, vec![shape])]);
         LeadNames::of(&doc, &ids(&["rid1"]), Care::MayBe).unwrap()
     };
-    let gone = "/pages/gone.xml";
+    let gone = "/visio/pages/gone.xml";
     assert!(!names(picture(1, "rid1"), None).has(gone, "rid1"), "it is held whole, and its `Id` was of the part that the page left");
     let on_its_page = names(picture(1, "rid1"), Some(PAGE1));
     assert!(on_its_page.has(PAGE1, "rid1") && !on_its_page.has(gone, "rid1"));
@@ -178,10 +180,10 @@ fn a_shape_elsewhere_that_says_a_part_is_told_from_the_shapes_of_its_page() {
     let mut says = object(1, "rId1");
     says.set_rel_source(Some(PAGE1));
     let copied = vec![page(1, Some(PAGE1), vec![Shape::new(1)]), page(2, None, vec![says.clone()])];
-    let names = LeadNames::of(&drawing(Vec::new(), copied), &ids(&["rid1"]), Care::MayBe).unwrap();
+    let names = LeadNames::of(&drawing(Vec::new(), copied), &ids(&["rId1"]), Care::MayBe).unwrap();
     assert!(names.has(PAGE1, "rId1") && names.only_said(PAGE1, "rId1"));
     let both = vec![page(1, Some(PAGE1), vec![object(1, "rId1")]), page(2, None, vec![says])];
-    let names = LeadNames::of(&drawing(Vec::new(), both), &ids(&["rid1"]), Care::MayBe).unwrap();
+    let names = LeadNames::of(&drawing(Vec::new(), both), &ids(&["rId1"]), Care::MayBe).unwrap();
     assert!(names.has(PAGE1, "rId1") && !names.only_said(PAGE1, "rId1"));
 }
 

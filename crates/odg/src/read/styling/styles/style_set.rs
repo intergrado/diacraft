@@ -1,12 +1,19 @@
 //! Every style and common element of a drawing.
 
 mod add_read;
+mod dash;
+mod definitions;
 mod found;
+mod graphic_walks;
 mod props_read;
 mod remainder;
 mod spelled_groups;
+mod tab_stops;
 mod whole;
 
+pub(crate) use dash::{Dash, Run};
+
+use super::super::marker::Stand;
 use super::super::typed::{Marker, Name, Prop, Size, Typed};
 use crate::error::OdgError;
 use crate::read::Reader;
@@ -20,12 +27,14 @@ use crate::read::styling::styles::OdfStyle;
 use crate::read::styling::styles::P;
 use crate::read::styling::styles::PARAGRAPH;
 use crate::read::styling::styles::TEXT;
+use crate::read::styling::styles::named;
 use crate::read::values::names::{Names, Ns};
 use crate::read::values::units::{self, Length};
-use crate::read::{Tab, cost, document, elements, kept, values};
+use crate::read::{cost, document, elements, kept, values};
 use diacraft_container::xml::El;
 use diacraft_doc::{Kept, RawAttrs, RawElement, RawNode};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use tab_stops::{tab_stops_exact, tabs_of};
 
 /// The properties of `style:graphic-properties` the model maps, by namespace and name.
 const GRAPHIC: &[(Ns, &str, P)] = &[
@@ -44,6 +53,8 @@ const GRAPHIC: &[(Ns, &str, P)] = &[
     (Ns::Draw, "marker-end", P::MarkerEnd),
     (Ns::Draw, "marker-start-width", P::MarkerStartWidth),
     (Ns::Draw, "marker-end-width", P::MarkerEndWidth),
+    (Ns::Draw, "marker-start-center", P::MarkerStartCenter),
+    (Ns::Draw, "marker-end-center", P::MarkerEndCenter),
     (Ns::Draw, "shadow", P::Shadow),
     (Ns::Draw, "shadow-color", P::ShadowColor),
     (Ns::Draw, "shadow-opacity", P::ShadowOpacity),
@@ -64,25 +75,6 @@ const MOST_FRAME_TEXT: usize = 256;
 /// The most tab stops one style holds: two cells each, in one row, which holds `MAX_CELLS_PER_CONTAINER` cells. More are refused here,
 /// before any is stored, and not by the model's own check afterwards.
 const MOST_TABS: usize = diacraft_doc::MAX_CELLS_PER_CONTAINER / 2;
-
-/// A length or a share of the stroke width: a run of a dash.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Run {
-    Percent(f64),
-    Inches(f64),
-}
-
-/// A `draw:stroke-dash`. Each field is `None` when the attribute is absent or unreadable.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Dash {
-    /// The pattern and cap form its name says, when its name is one DiaCraft writes (`props::own_dash`), worked out once when it is read.
-    pub own: Option<(u8, bool)>,
-    pub dots1: Option<u32>,
-    pub dots1_length: Option<Run>,
-    pub dots2: Option<u32>,
-    pub dots2_length: Option<Run>,
-    pub distance: Option<Run>,
-}
 
 /// A page layout's properties.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -115,7 +107,7 @@ pub(crate) struct StyleSet {
     /// once, when its part is read ([`StyleSet::resolve`]), and keeps the index.
     dash_list: Vec<Dash>,
     dashes: HashMap<String, usize>,
-    markers: HashSet<String>,
+    markers: HashMap<String, Stand>,
     gradient_list: Vec<Gradient>,
     gradients: HashMap<String, usize>,
     /// The most rows of `FillGradient` a gradient of the drawing stands in with: a sheet that stands in with fewer deletes the rows past its own up to this many, so that
@@ -187,6 +179,8 @@ impl StyleSet {
             spelled: Vec::new(),
             mirror: None,
             secondary: None,
+            words: crate::read::styling::words::WordsSaid::default(),
+            walks: Default::default(),
         };
         let mut build = add_read::StyleBuild {
             style,
@@ -218,32 +212,6 @@ impl StyleSet {
     fn hold_definition<'t>(&mut self, r: &mut Reader, names: &mut Names<'t>, child: &'t El) -> Result<(), OdgError> {
         if !self.doc.definition(r, names, child)? {
             self.doc.keep_style(r, names, kept::odfdoc::Container::Common, child)?;
-        }
-        Ok(())
-    }
-
-    /// Reads a `draw:stroke-dash`.
-    fn add_dash<'t>(&mut self, r: &mut Reader, names: &Names<'t>, el: &'t El) -> Result<(), OdgError> {
-        let attrs = names.attrs(el);
-        r.saw_attrs(attrs.len());
-        let Some(name) = attrs.peek(Ns::Draw, "name") else { return Ok(()) };
-        // Each style-level thing is charged where it is read: one item, and its strings' bytes.
-        r.take_items(1)?;
-        r.take_bytes(name.len())?;
-        let run =
-            |text: Option<&str>| text.and_then(|t| units::percent(t).map(Run::Percent).or_else(|| units::length(t).map(|l| Run::Inches(l.inches))));
-        let count = |text: Option<&str>| text.and_then(units::integer).and_then(|n| u32::try_from(n).ok());
-        let dash = Dash {
-            own: super::super::props::own_dash(name),
-            dots1: count(attrs.peek(Ns::Draw, "dots1")),
-            dots1_length: run(attrs.peek(Ns::Draw, "dots1-length")),
-            dots2: count(attrs.peek(Ns::Draw, "dots2")),
-            dots2_length: run(attrs.peek(Ns::Draw, "dots2-length")),
-            distance: run(attrs.peek(Ns::Draw, "distance")),
-        };
-        if let std::collections::hash_map::Entry::Vacant(slot) = self.dashes.entry(name.to_owned()) {
-            slot.insert(self.dash_list.len());
-            self.dash_list.push(dash);
         }
         Ok(())
     }
@@ -376,13 +344,7 @@ impl StyleSet {
                     self.hold_definition(r, names, child)?;
                 }
                 (Ns::Draw, "marker") => {
-                    let a = names.attrs(child);
-                    r.saw_attrs(a.len());
-                    if let Some(name) = a.peek(Ns::Draw, "name") {
-                        r.take_items(1)?;
-                        r.take_bytes(name.len())?;
-                        self.markers.insert(name.to_owned());
-                    }
+                    self.add_marker(r, names, child)?;
                     self.hold_definition(r, names, child)?;
                 }
                 (Ns::Draw, "gradient") => {
@@ -540,15 +502,10 @@ impl StyleSet {
     pub(super) fn parent(&self, r: &mut Reader, at: usize) -> Option<usize> {
         let style = self.list.get(at)?;
         let parent = style.parent.as_deref()?;
-        let key = (style.family, parent.to_owned());
-        if let Some(&found) = self.common.get(&key) {
-            return Some(found);
-        }
-        let auto = match style.file {
-            File::Styles => &self.auto_styles,
-            File::Content => &self.auto_content,
-        };
-        if let Some(&found) = auto.get(&key) {
+        if let Some((found, is_automatic)) = self.place_of_parent(style) {
+            if !is_automatic {
+                return Some(found);
+            }
             r.warn("style_parent_automatic", || "a style's parent is an automatic style, which the standard forbids; it is followed".to_owned());
             if let Some(parent) = self.list.get(found) {
                 parent.named.set(true);
@@ -557,35 +514,6 @@ impl StyleSet {
         }
         if r.first_missing(parent) {
             r.warn("style_not_found", || "a style's parent names no style; the chain ends there".to_owned());
-        }
-        None
-    }
-
-    /// The mirrors the graphic style at `at` gives a picture (`style:mirror`), from it or the nearest parent that says any: none when none does. The walk is at most
-    /// [`MAX_CHAIN`] styles.
-    pub(crate) fn mirror_of(&self, r: &mut Reader, at: usize) -> (bool, bool) {
-        let mut next = Some(at);
-        for _ in 0..MAX_CHAIN {
-            let Some(at) = next else { break };
-            r.style_step();
-            if let Some(mirrors) = self.list.get(at).and_then(|s| s.mirror) {
-                return mirrors;
-            }
-            next = self.parent(r, at);
-        }
-        (false, false)
-    }
-
-    /// The `draw:secondary-fill-color` the graphic style at `at` gives, from it or the nearest parent that says one. The walk is at most [`MAX_CHAIN`] styles.
-    pub(crate) fn secondary_of(&self, r: &mut Reader, at: usize) -> Option<String> {
-        let mut next = Some(at);
-        for _ in 0..MAX_CHAIN {
-            let at = next?;
-            r.style_step();
-            if let Some(colour) = self.list.get(at).and_then(|s| s.secondary.as_deref()) {
-                return Some(colour.to_owned());
-            }
-            next = self.parent(r, at);
         }
         None
     }
@@ -657,10 +585,10 @@ impl StyleSet {
                         Typed::Gradient(Name::Unresolved) => Typed::Gradient(by_name(&self.gradients)),
                         Typed::Marker(Marker::Unresolved) => Typed::Marker(if name.is_empty() {
                             Marker::Empty
-                        } else if !self.markers.contains(name) {
-                            Marker::Missing
+                        } else if let Some(&stand) = self.markers.get(name) {
+                            super::super::props::own_marker(name).map_or(Marker::Other(stand), Marker::Own)
                         } else {
-                            super::super::props::own_marker(name).map_or(Marker::Other, Marker::Own)
+                            Marker::Missing
                         }),
                         _ => continue,
                     };
@@ -733,8 +661,12 @@ fn unread_value(p: P, prop: &Prop) -> bool {
     use super::super::typed::{LineHeight, Spacing};
     // **The languages are read into a cell and held all the same**: a run's `LangID` is made of one of three triplets, so the
     // other two have no cell, a tag the three cannot say rides beside them, and a file writes back as it was read while the cell is unchanged.
-    if p.is_language() {
+    if p.is_language() || p == P::TextDisplay && prop.text != "none" {
         return true;
+    }
+    // An opacity outside 0 to 100 percent is no value of the cell's: it is passed over and written as it was.
+    if let (P::TextOpacity, Typed::Percent(Some(percent))) = (p, &prop.typed) {
+        return !(0.0..=100.0).contains(percent);
     }
     match &prop.typed {
         Typed::Length(None)
@@ -801,7 +733,7 @@ fn props_of<'t>(
             props_read::held_as_written(&mut walk, *a);
             continue;
         }
-        if let Some(p) = props_read::property_of(table, &attrs, a) {
+        if let Some(p) = props_read::property_of(table, (names, &attrs), a) {
             props_read::mapped(&mut walk, *a, p);
         } else if a.ns == Ns::Diacraft
             && let Some((original, uri)) = crate::ext::odf14::carried_on_properties(holder, a.local)
@@ -975,68 +907,13 @@ fn keep_graphic_text<'t>(names: &mut Names<'t>, (paragraph_el, text_el): (Option
         let mark = names.enter(element);
         let holder = element.name.as_str();
         for a in names.attrs(element).iter() {
-            let read = table.iter().any(|(ns, local, p)| *ns == a.ns && *local == a.local && *p != P::TabStopDistance);
+            let read = table.iter().any(|(ns, local, p)| *ns == a.ns && *local == a.local && *p != P::TabStopDistance && named(names, *ns, a.name));
             if read {
                 collect.unmapped(names, holder, a.name, a.value);
             }
         }
         names.leave(mark);
     }
-}
-
-/// Whether the tab cells say everything a `style:tab-stops` holds: its stops are `style:tab-stop` elements that name a position that reads and a type of the four, and
-/// nothing else is on them or in it.
-fn tab_stops_exact<'t>(r: &mut Reader, names: &mut Names<'t>, el: &'t El) -> bool {
-    if names.attrs(el).iter().next().is_some() {
-        return false;
-    }
-    for stop in el.elements() {
-        r.saw_element();
-        let mark = names.enter(stop);
-        let exact = names.is(stop, Ns::Style, "tab-stop") && {
-            let attrs = names.attrs(stop);
-            r.saw_attrs(attrs.len());
-            r.value_parses(1);
-            attrs.iter().all(|a| a.ns == Ns::Style && matches!(a.local, "position" | "type"))
-                && attrs.peek(Ns::Style, "position").and_then(units::length).is_some()
-                && matches!(attrs.peek(Ns::Style, "type").unwrap_or("left"), "left" | "center" | "right" | "char")
-                && stop.elements().next().is_none()
-        };
-        names.leave(mark);
-        if !exact {
-            return false;
-        }
-    }
-    true
-}
-
-fn tabs_of<'t>(r: &mut Reader, names: &mut Names<'t>, el: &'t El) -> Result<Vec<Tab>, OdgError> {
-    let mut out = Vec::new();
-    for stop in el.elements() {
-        r.saw_element();
-        if !names.is(stop, Ns::Style, "tab-stop") {
-            r.keep("style_element");
-            continue;
-        }
-        let attrs = names.attrs(stop);
-        r.saw_attrs(attrs.len());
-        r.value_parses(1);
-        let Some(position) = attrs.peek(Ns::Style, "position").and_then(units::length) else {
-            r.keep("tab_stop");
-            continue;
-        };
-        let alignment = match attrs.peek(Ns::Style, "type").unwrap_or("left") {
-            "center" => 1,
-            "right" => 2,
-            "char" => 3,
-            _ => 0,
-        };
-        if out.len() >= MOST_TABS {
-            return Err(OdgError::TooComplex { what: "tab stops in one style", max: MOST_TABS as u64 });
-        }
-        out.push(Tab { position, alignment });
-    }
-    Ok(out)
 }
 
 /// The children of a list level: its text properties (face and size) and the label alignment's margin and indent.

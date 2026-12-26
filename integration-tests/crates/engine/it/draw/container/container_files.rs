@@ -5,15 +5,18 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{CellAddr, Owner, Resolver, Shape, TextPart};
+use diacraft_doc::{CellAddr, Owner, Shape, TextPart};
 use diacraft_engine::Session;
 use diacraft_engine::draw::shown_parts_with;
 use serde_json::{Value as Json, json};
 
 use crate::draw::container::container::{add_container, boxed, info, members, ties};
+use crate::draw::container::lanes::lane_ties::in_containers;
+use crate::draw::container::lanes::swimlane::codes;
 use crate::draw::shapes::edit::{doc, drop_shape, num};
 use crate::support::odg_build::Dir;
-use crate::{blank_session, run};
+use crate::{blank_session, run, snapshot};
+use diacraft_engine::draw::worked::Worked;
 
 /// A page with two squares round which a container with a heading is put (locked, with a wide margin and its heading on the left), and a second container inside the first.
 fn made() -> Session {
@@ -171,7 +174,7 @@ fn locked_member_state(s: &mut Session, id: u32) -> Json {
     let cells: Vec<f64> = ["PinX", "PinY", "Width", "Height", "LockDelete"].iter().map(|c| six(num(doc(s), id, c))).collect();
     let looks = run(s, "shape.formatting", json!({"ids": [id], "page": 1}))["shapes"][0].clone();
     let at = doc(s).find_shape(Owner::Page(1), id).unwrap();
-    let text: String = shown_parts_with(&Resolver::new(doc(s)), &at)
+    let text: String = shown_parts_with(&Worked::new(doc(s)), &at)
         .iter()
         .filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None })
         .collect();
@@ -235,8 +238,8 @@ fn a_locked_member_that_outlives_its_container_comes_back_from_each_format() {
 #[test]
 fn a_list_that_stays_with_its_locked_lane_comes_back_from_each_format() {
     for ext in ["diacraft", "vsdx", "odg"] {
-        let (mut s, made) = crate::draw::container::swimlane::made("horizontal");
-        let lanes = crate::draw::container::swimlane::ids(&made["lanes"]);
+        let (mut s, made) = crate::draw::container::lanes::swimlane::made("horizontal");
+        let lanes = crate::draw::container::lanes::swimlane::ids(&made["lanes"]);
         let list = u32::try_from(made["lane_list"].as_u64().unwrap()).unwrap();
         crate::draw::protect::protect::lock(&mut s, lanes[1], "LockDelete", "1");
         run(&mut s, "shape.delete", json!({"ids": [list], "page": 1}));
@@ -254,15 +257,15 @@ fn a_list_that_stays_with_its_locked_lane_comes_back_from_each_format() {
 
 /// A Cross-Functional Flowchart of two lanes, the second (B) with a heading and a red fill of its own and `LockDelete` 1. → (session, the frame, what goes with it, B)
 fn a_chart_with_a_locked_lane() -> (Session, u32, Vec<u32>, u32) {
-    let (mut s, made) = crate::draw::container::swimlane::made("horizontal");
+    let (mut s, made) = crate::draw::container::lanes::swimlane::made("horizontal");
     let one = |key: &str| u32::try_from(made[key].as_u64().unwrap()).unwrap();
     let (frame, list, phase_list) = (one("frame"), one("lane_list"), one("phase_list"));
-    let lanes = crate::draw::container::swimlane::ids(&made["lanes"]);
+    let lanes = crate::draw::container::lanes::swimlane::ids(&made["lanes"]);
     let b = lanes[1];
     run(&mut s, "shape.set_text", json!({"id": b, "text": "Kept lane"}));
     run(&mut s, "shape.format", json!({"ids": [b], "page": 1, "fill": "#ff0000"}));
     crate::draw::protect::protect::lock(&mut s, b, "LockDelete", "1");
-    let gone = [frame, list, lanes[0], phase_list].into_iter().chain(crate::draw::container::swimlane::ids(&made["phases"])).collect();
+    let gone = [frame, list, lanes[0], phase_list].into_iter().chain(crate::draw::container::lanes::swimlane::ids(&made["phases"])).collect();
     (s, frame, gone, b)
 }
 
@@ -305,7 +308,7 @@ fn the_commands_on_what_is_left(s: &mut Session, b: u32, ext: &str) {
     let made = run(s, "swimlane.create", json!({"x": 1.0, "y": 4.0, "length": 5.0, "thickness": 1.0, "lanes": 2}));
     let found = run(s, "swimlane.info", json!({}));
     assert_eq!(found["structures"].as_array().map(Vec::len), Some(1), "{ext}: {found}");
-    let lanes = crate::draw::container::swimlane::ids(&made["lanes"]);
+    let lanes = crate::draw::container::lanes::swimlane::ids(&made["lanes"]);
     assert!(!lanes.contains(&b), "{ext}: {made}");
     assert_eq!(all_but_ties(s, b), kept, "{ext}: B is left alone");
 }
@@ -345,10 +348,10 @@ fn a_locked_lane_that_outlives_its_frame_comes_back_from_each_format() {
 
 /// A flowchart of two lanes with a rectangle R in the first, with a text, a red fill and `LockDelete` 1. → (session, the frame, the list of lanes, R)
 fn a_chart_with_a_locked_shape_in_a_free_lane() -> (Session, u32, u32, u32) {
-    let (mut s, made) = crate::draw::container::swimlane::made("horizontal");
+    let (mut s, made) = crate::draw::container::lanes::swimlane::made("horizontal");
     let one = |key: &str| u32::try_from(made[key].as_u64().unwrap()).unwrap();
     let (frame, list) = (one("frame"), one("lane_list"));
-    let lane = crate::draw::container::swimlane::ids(&made["lanes"])[0];
+    let lane = crate::draw::container::lanes::swimlane::ids(&made["lanes"])[0];
     let (x0, y0, x1, y1) = boxed(doc(&s), lane);
     let r = drop_shape(&mut s, "rectangle", x0 + (x1 - x0) * 0.4, (y0 + y1) / 2.0);
     assert!(members(&mut s, lane).contains(&r), "the fixture: R stands in the lane");
@@ -371,18 +374,21 @@ fn kept_state(s: &mut Session, r: u32) -> (Vec<u32>, Json, Vec<String>) {
 }
 
 /// Project rule: after the list's case and after the frame's, the drawing saved as `.diacraft`, `.vsdx` and `.odg` and opened again holds the same shapes,
-/// with R's cells as after the delete. A second Delete with the empty list still selected takes the list, as with any empty list of lanes, and after the
+/// with R's cells as after the delete. A second Delete with the list still selected removes nothing, since the list holds R still, and after the
 /// frame's case the page lists no structure.
 #[test]
 fn a_locked_shape_that_outlives_its_lanes_comes_back_from_each_format() {
     for ext in ["diacraft", "vsdx", "odg"] {
         for from_frame in [false, true] {
             let (mut s, frame, list, r) = a_chart_with_a_locked_shape_in_a_free_lane();
-            let cells = all_but_ties(&s, r);
+            let (cells, named) = (all_but_ties(&s, r), codes(doc(&s), r)[&4].clone());
             run(&mut s, "shape.delete", json!({"ids": [if from_frame { frame } else { list }], "page": 1}));
             assert_eq!(all_but_ties(&s, r), cells, "{ext} {from_frame}: every cell of R but Relationships");
             let want = kept_state(&mut s, r);
-            assert!(ties(doc(&s), r).is_empty(), "{ext} {from_frame}: R is in no container");
+            // The list and the phase that stay name R still, as its lane did. The frame takes them along.
+            assert_eq!((named.len(), named[1]), (3, list), "the fixture: a lane, the list of lanes and a phase");
+            let left = if from_frame { String::new() } else { in_containers(&named[1..]) };
+            assert_eq!(ties(doc(&s), r), left, "{ext} {from_frame}: what R names");
             assert_eq!(want.0.contains(&list), !from_frame, "{ext} {from_frame}: {:?}", want.0);
             let dir = Dir::new();
             let path = dir.path(&format!("kept.{ext}"));
@@ -395,16 +401,17 @@ fn a_locked_shape_that_outlives_its_lanes_comes_back_from_each_format() {
                 assert_eq!(found["structures"].as_array().map(Vec::len), Some(0), "{ext}: {found}");
             }
         }
-        // The empty list, still selected after the first Delete, goes with the second; the frame, the phases and R stay.
-        let (mut s, frame, list, r) = a_chart_with_a_locked_shape_in_a_free_lane();
-        run(&mut s, "shape.delete", json!({"ids": [list], "page": 1}));
-        let was = page_ids(&s);
-        let answer = run(&mut s, "shape.delete", json!({"ids": [list], "page": 1}));
-        assert_eq!(answer["deleted"].as_u64(), Some(1), "{ext}: {answer}");
-        let now = page_ids(&s);
-        assert_eq!(now, was.iter().copied().filter(|i| *i != list).collect::<Vec<_>>(), "{ext}: {answer}");
-        assert!(now.contains(&frame) && now.contains(&r), "{ext}");
     }
+    // The list, still selected after the first Delete, holds R and no lane: it stays as R does, and the words name what it holds.
+    let (mut s, frame, list, r) = a_chart_with_a_locked_shape_in_a_free_lane();
+    run(&mut s, "shape.delete", json!({"ids": [list], "page": 1}));
+    let (was, ids) = (snapshot(&s), page_ids(&s));
+    assert!([frame, list, r].iter().all(|id| ids.contains(id)), "{ids:?}");
+    let words = s.execute("shape.delete", &json!({"ids": [list], "page": 1})).expect_err("the list holds a locked shape").to_string();
+    assert!(words.contains("which is locked against deletion"), "{words}");
+    assert!(snapshot(&s) == was, "a refused delete changes nothing");
+    let answer = run(&mut s, "edit.cut", json!({"ids": [list], "page": 1}));
+    assert_eq!((answer["cut"].as_u64(), page_ids(&s)), (Some(0), ids), "{answer}");
 }
 
 /// A shape that takes the number of one that is gone, after a save and a reopening, is no member of the container the other was in. Whatever command took the first shape

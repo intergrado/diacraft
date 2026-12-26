@@ -5,6 +5,8 @@
 //!
 //! Lengths are paper millimetres on a page of the default scale, where they are the cells' own inches. The Class's left edge is 2 in from the page's left, its top edge 7 in from the bottom.
 
+mod drag_bar;
+
 use std::sync::Arc;
 
 use diacraft_doc::{
@@ -15,10 +17,11 @@ use diacraft_engine::{EngineError, Session};
 use serde_json::{Value as Json, json};
 
 use crate::draw::container::container::{boxed, members};
-use crate::draw::container::swimlane::{codes, user_text};
-use crate::draw::container::swimlane_cells::opened;
+use crate::draw::container::lanes::swimlane::{codes, user_text};
+use crate::draw::container::lanes::swimlane_cells::opened;
 use crate::draw::shapes::edit::{doc, num, paste_step};
 use crate::support::odg_build::Dir;
+use crate::uml_lists::band::{AT_62, AT_100, drop_at_62, move_to};
 use crate::{blank_session, check_session, run, snapshot};
 
 /// The Class's left edge and top edge, in inches.
@@ -35,7 +38,6 @@ const SEPARATOR_MM: f64 = 1.0;
 const EMPTY_MM: f64 = HEADER_MM + 2.0 * MARGIN_MM;
 
 const FORMS: [Form; 2] = [Form::Ours, Form::File];
-
 const CLASS_MASTER: u32 = 1;
 const MEMBER_MASTER: u32 = 2;
 const SEPARATOR_MASTER: u32 = 3;
@@ -44,10 +46,10 @@ const SEPARATOR_MASTER: u32 = 3;
 
 /// The measured Class: 65 x 26.7785 mm, its left edge at 92.5 mm and its bottom edge at 133.2215 mm.
 const CENSUS_LEFT: f64 = 92.5;
-const CENSUS_BOTTOM: f64 = 133.2215;
+pub(crate) const CENSUS_BOTTOM: f64 = 133.2215;
 const CENSUS_TALL: f64 = 26.7785;
 /// The middle across the measured Class.
-const CENSUS_MID: f64 = CENSUS_LEFT + CLASS_W_MM / 2.0;
+pub(crate) const CENSUS_MID: f64 = CENSUS_LEFT + CLASS_W_MM / 2.0;
 
 // ----: removing -------------------------------------------------------------------------------------------------------------------------------
 
@@ -568,28 +570,28 @@ fn a_rectangle_dropped_on_a_class_joins_no_list() {
 }
 
 /// Drops the built-in master with its middle at `(x, y)` millimetres.
-fn dropped_mm(s: &mut Session, master: &str, (x, y): (f64, f64)) -> u32 {
+pub(crate) fn dropped_mm(s: &mut Session, master: &str, (x, y): (f64, f64)) -> u32 {
     dropped(s, master, mm(x), mm(y))
 }
 
 /// The fixture page counted as metric, 1:1: the measured Class is the metric one, and a US page drops the US variant.
-fn census_session() -> Session {
+pub(crate) fn census_session() -> Session {
     let mut s = blank_session();
     run(&mut s, "page.scale", json!({ "paper": 1.0, "paper_unit": "mm", "drawing": 1.0, "drawing_unit": "mm" }));
     s
 }
 
-fn census_class(s: &mut Session) -> u32 {
+pub(crate) fn census_class(s: &mut Session) -> u32 {
     dropped_mm(s, "uml-class.class", (CENSUS_MID, CENSUS_BOTTOM + CENSUS_TALL / 2.0))
 }
 
 /// The middle of the shape's box, in millimetres.
-fn middle_mm(s: &Session, id: u32) -> (f64, f64) {
+pub(crate) fn middle_mm(s: &Session, id: u32) -> (f64, f64) {
     let b = at(s, id);
     ((b.0 + b.2) / 2.0 * 25.4, (b.1 + b.3) / 2.0 * 25.4)
 }
 
-fn names_no_list(s: &Session, id: u32) -> bool {
+pub(crate) fn names_no_list(s: &Session, id: u32) -> bool {
     !codes(doc(s), id).contains_key(&5)
 }
 
@@ -600,7 +602,7 @@ fn move_mm(s: &mut Session, id: u32, (x, y): (f64, f64)) {
 }
 
 #[test]
-fn cls_v34_a_member_or_a_separator_let_go_up_to_10_mm_below_a_class_joins_at_the_end() {
+fn cls_v34_a_member_or_a_separator_let_go_up_to_9_mm_below_a_class_at_62_percent_joins_at_the_end() {
     let cases = [
         ("uml-class.member", 4.068, 131.0465),
         ("uml-class.member", 6.101, 131.0465),
@@ -612,7 +614,7 @@ fn cls_v34_a_member_or_a_separator_let_go_up_to_10_mm_below_a_class_joins_at_the
         let class = census_class(&mut s);
         let was = items(&mut s, class);
         let steps = undo_steps(&s);
-        let new = dropped_mm(&mut s, master, (CENSUS_MID, CENSUS_BOTTOM - below));
+        let new = drop_at_62(&mut s, master, (CENSUS_MID, CENSUS_BOTTOM - below));
         let mut want = was.clone();
         want.push(new);
         assert_eq!(items(&mut s, class), want, "{master} {below} mm below: fourth");
@@ -655,14 +657,14 @@ fn cls_v34_a_move_6_mm_below_a_class_joins_at_the_end_a_paste_there_stays_free_a
     let mut s = census_session();
     let class = census_class(&mut s);
     let was = items(&mut s, class);
-    let bar = list_place(doc(&s), 1, (mm(below.0), mm(below.1)), &["Member"], &[]).unwrap().expect("a place in the band");
+    let bar = list_place(doc(&s), 1, (mm(below.0), mm(below.1)), &["Member"], &[], AT_62).unwrap().expect("a place in the band");
     assert_eq!((bar.list, bar.at), (class, was.len()));
     let (last_bottom, bar_y) = (at(&s, was[2]).1, bar.bar.0.1);
     assert!(bar_y <= last_bottom + 1.0e-6 && bar_y >= mm(CENSUS_BOTTOM) - 1.0e-6, "the bar {bar_y} under the last item {last_bottom}");
     // A move.
     let free = dropped_mm(&mut s, "uml-class.member", (220.0, 80.0));
     assert!(names_no_list(&s, free));
-    move_mm(&mut s, free, below);
+    move_to(&mut s, free, below, Some(AT_62));
     assert_eq!(items(&mut s, class), [was[0], was[1], was[2], free], "a move into the band");
     // A paste of a copy of the first Member at a place there: a paste joins by the box alone.
     let mut s = census_session();
@@ -683,7 +685,7 @@ fn cls_r19_an_item_moved_into_its_own_lists_band_stays_at_the_end_and_leaves_pas
     let mut s = census_session();
     let class = census_class(&mut s);
     let [first, separator, last] = <[u32; 3]>::try_from(items(&mut s, class)).unwrap();
-    move_mm(&mut s, first, (CENSUS_MID, CENSUS_BOTTOM - 6.0));
+    move_to(&mut s, first, (CENSUS_MID, CENSUS_BOTTOM - 6.0), Some(AT_62));
     assert_eq!(items(&mut s, class), [separator, last, first], "into its own band: the end");
     near_mm("it keeps the inside width", at(&s, first).2 - at(&s, first).0, ITEM_W_MM);
     // The Class has kept its height, so its bottom edge is where it was; past the band the item leaves.
@@ -704,14 +706,14 @@ fn a_locked_class_keeps_an_item_moved_into_its_band_and_refuses_one_moved_past_i
         (mm(CENSUS_MID - now.0), mm(y - now.1))
     };
     let band = to(&s, was[2], CENSUS_BOTTOM - 6.0);
-    assert!(!list_drag(doc(&s), 1, &[was[2]], false).unwrap().refused_at(band), "the bar's reading of the band");
+    assert!(!list_drag(doc(&s), 1, &[was[2]], false).unwrap().refused_at(band, AT_62), "the bar's reading of the band");
     let past = to(&s, was[2], CENSUS_BOTTOM - 11.0);
-    assert!(list_drag(doc(&s), 1, &[was[2]], false).unwrap().refused_at(past));
+    assert!(list_drag(doc(&s), 1, &[was[2]], false).unwrap().refused_at(past, AT_62));
     let before = snapshot(&s);
     let refused = s.execute("shape.move", &json!({ "ids": [was[2]], "dx": past.0, "dy": past.1 }));
     assert!(refused.is_err(), "{refused:?}");
     assert_eq!(snapshot(&s), before);
-    run(&mut s, "shape.move", json!({ "ids": [was[2]], "dx": band.0, "dy": band.1 }));
+    run(&mut s, "shape.move", json!({ "ids": [was[2]], "dx": band.0, "dy": band.1, "zoom": AT_62 }));
     assert_eq!(items(&mut s, class), was);
 }
 
@@ -753,9 +755,9 @@ fn a_list_that_runs_across_has_no_band() {
 }
 
 #[test]
-fn the_band_is_10_mm_on_paper_at_another_drawing_scale() {
+fn the_band_is_22_points_on_paper_at_another_drawing_scale() {
     // 1:4 is within the range of eight: the Class keeps its size in drawing units (its items grow with a 10 pt text on paper). Drops are given in paper inches; the box is read in drawing units.
-    for (below, joins) in [(9.0, true), (11.0, false)] {
+    for (below, joins) in [(5.0, true), (7.0, false)] {
         let mut s = census_session();
         run(&mut s, "page.scale", json!({ "paper": 1.0, "paper_unit": "mm", "drawing": 4.0, "drawing_unit": "mm" }));
         let class = census_class(&mut s);
@@ -808,6 +810,22 @@ fn a_turned_item_moved_out_keeps_its_own_width_and_a_plain_one_takes_the_masters
         near_mm(&format!("{form:?}: the flipped Member"), num(doc(&f.s), 8, "Width"), ITEM_W_MM);
         check_session(&f.s).unwrap();
     }
+}
+
+#[test]
+fn a_file_item_that_leaves_the_list_keeps_no_local_width_in_its_sheet_or_its_saved_file() {
+    let mut f = fx(Form::File);
+    let dx = mm(CLASS_W_MM - MARGIN_MM + 40.0);
+    run(&mut f.s, "shape.move", json!({ "ids": [8], "dx": dx, "dy": 0.0 }));
+    let d = doc(&f.s);
+    let at = d.find_shape(diacraft_doc::Owner::Page(1), 8).unwrap();
+    assert!(d.shape(&at).unwrap().sheet.cell("Width").is_none(), "the item's sheet holds no local Width");
+    check_session(&f.s).unwrap();
+    run(&mut f.s, "file.save", json!({}));
+    let dir = f._dir.as_ref().expect("a file's fixture stands in a folder");
+    let (saved, _) = diacraft_vsdx::read(&dir.read("lanes.vsdx"), &diacraft_vsdx::Limits::default()).unwrap();
+    let at = saved.find_shape(diacraft_doc::Owner::Page(1), 8).unwrap();
+    assert!(saved.shape(&at).unwrap().sheet.cell("Width").is_none(), "the saved file holds no local Width");
 }
 
 #[test]
@@ -1070,10 +1088,10 @@ fn cls_v30_the_last_item_pasted_stays_free_in_the_band_and_a_duplicate_of_it_joi
     let was = items(&mut s, class);
     let source = at(&s, was[2]);
     let step = paste_step(doc(&s), 1);
-    // The copy's middle is a step under the last item's: under the Class's bottom edge and within the 10 mm band.
+    // The copy's middle is a step under the last item's: under the Class's bottom edge and within the band, 22 screen points at 100 %.
     let middle = middle_mm(&s, was[2]).1 - step * 25.4;
     let bottom = at(&s, class).1 * 25.4;
-    assert!(middle < bottom && bottom - middle <= 10.0, "the copy's middle {middle} mm is in the band below {bottom} mm");
+    assert!(middle < bottom && bottom - middle <= 22.0 / 96.0 * 25.4, "the copy's middle {middle} mm is in the band below {bottom} mm");
     run(&mut s, "edit.copy", json!({ "ids": [was[2]] }));
     let made = run(&mut s, "edit.paste", json!({}));
     let new = ids_in(&made["ids"])[0];
@@ -1249,7 +1267,6 @@ fn a_class_with_lock_container_takes_and_loses_no_item_and_is_not_laid_out() {
         assert!(e.to_string().contains("locked"), "{form:?}: {e}");
         let e = f.s.execute("list.reorder", &json!({ "list": 1, "ids": [8], "at": 1 })).unwrap_err();
         assert!(e.to_string().contains("locked"), "{form:?}: {e}");
-        // A locked list loses none: the move of an item out of it is refused, as a move out of a locked container is (the rule).
         let e = f.s.execute("shape.move", &json!({ "ids": [8], "dx": 3.0, "dy": 0.0 })).unwrap_err();
         assert!(e.to_string().contains("moved out of it"), "{form:?}: {e}");
         let e = f.s.execute("shape.delete", &json!({ "ids": [8] })).unwrap_err();
@@ -2007,7 +2024,7 @@ fn a_container_deleted_round_a_class_with_a_locked_item_leaves_that_item_alone()
 fn the_place_of_a_dragged_shape_is_the_list_the_place_and_a_bar_between_the_items() {
     for form in FORMS {
         let mut f = fx(form);
-        let place = |s: &Session, y: f64, categories: &[&str], moving: &[u32]| list_place(doc(s), 1, (mid_x(), y), categories, moving).unwrap();
+        let place = |s: &Session, y: f64, categories: &[&str], moving: &[u32]| list_place(doc(s), 1, (mid_x(), y), categories, moving, 96.0).unwrap();
         // Above the Separator's middle: second place, the bar between the first Member and the Separator, across the inside.
         let sep_middle = (at(&f.s, 7).1 + at(&f.s, 7).3) / 2.0;
         let p = place(&f.s, sep_middle + mm(1.0), &["Member"], &[]).unwrap();
@@ -2025,9 +2042,9 @@ fn the_place_of_a_dragged_shape_is_the_list_the_place_and_a_bar_between_the_item
         assert_eq!(place(&f.s, down(13.0), &[], &[]), None, "{form:?}: a shape of no category the list requires");
         assert_eq!(place(&f.s, down(13.0), &["Member", "DoNotContain"], &[]), None, "{form:?}");
         assert_eq!(place(&f.s, 1.0, &["Member"], &[]), None, "{form:?}: not inside a list");
-        assert_eq!(list_place(doc(&f.s), 1, (f64::NAN, 0.0), &["Member"], &[]).unwrap(), None);
+        assert_eq!(list_place(doc(&f.s), 1, (f64::NAN, 0.0), &["Member"], &[], AT_100).unwrap(), None);
         run(&mut f.s, "container.lock", json!({ "ids": [1], "locked": true }));
-        assert_eq!(list_place(doc(&f.s), 1, (mid_x(), down(13.0)), &["Member"], &[]).unwrap(), None, "{form:?}: a locked list takes none");
+        assert_eq!(list_place(doc(&f.s), 1, (mid_x(), down(13.0)), &["Member"], &[], AT_100).unwrap(), None, "{form:?}: a locked list takes none");
     }
 }
 
@@ -2234,238 +2251,5 @@ fn the_names_of_a_classifier_and_a_member_stay_what_the_shape_says() {
     run(&mut f.s, "list.reorder", json!({ "list": 1, "ids": [8], "at": 1 }));
     for row in ["DiaCraftListDirection", "DiaCraftSwimlane", "DiaCraftContainerStyle", "DiaCraftContainerLock"] {
         assert_eq!(user_text(doc(&f.s), 1, row), "", "{row}");
-    }
-}
-
-// ---- for the shapes being moved: the bar agrees with what the drop does --------------------------------------------------------------------------
-
-/// Where the insertion bar of the drag of `ids` by (`dx`, `dy`) inches would stand for the shape `id`, as the window asks it: read the drag once, hold the distance by the
-/// shape's move locks, and ask where its middle would join. `copy` is a Ctrl-drag, whose originals stay.
-fn bar_for(s: &Session, id: u32, ids: &[u32], (dx, dy): (f64, f64), copy: bool) -> bool {
-    let drag = list_drag(doc(s), 1, ids, copy).unwrap();
-    if drag.refused_at((dx, dy)) {
-        return false;
-    }
-    let Some(mover) = drag.movers.iter().find(|m| m.id == id) else { return false };
-    let Some(middle) = mover.goes((dx, dy)) else { return false };
-    let words: Vec<&str> = mover.categories.iter().map(String::as_str).collect();
-    let moving: &[u32] = if copy { &[] } else { ids };
-    list_place(doc(s), 1, middle, &words, moving).unwrap().is_some()
-}
-
-/// The distance that takes the middle of `id` to the point `to`.
-fn to_point(s: &Session, id: u32, (x, y): (f64, f64)) -> (f64, f64) {
-    let b = at(s, id);
-    (x - (b.0 + b.2) / 2.0, y - (b.1 + b.3) / 2.0)
-}
-
-/// The bar and the move say the same of whether `id` joins the Class 1: `want`. A refused move joins nothing. → whether the move was made.
-fn assert_agrees(what: &str, f: &mut Fx, id: u32, ids: &[u32], delta: (f64, f64), want: bool) -> bool {
-    assert_eq!(bar_for(&f.s, id, ids, delta, false), want, "{what}: the bar");
-    let before = snapshot(&f.s);
-    let moved = f.s.execute("shape.move", &json!({ "ids": ids, "dx": delta.0, "dy": delta.1 }));
-    if moved.is_err() {
-        assert_eq!(snapshot(&f.s), before, "{what}: a refused move changes nothing: {moved:?}");
-    }
-    let joined = items(&mut f.s, 1).contains(&id);
-    assert_eq!(joined, want, "{what}: the move: {moved:?}");
-    moved.is_ok()
-}
-
-/// A Member free on the page, away from the Class.
-fn free_member(f: &mut Fx) -> u32 {
-    dropped(&mut f.s, "uml-class.member", 7.0, 2.0)
-}
-
-fn inside() -> (f64, f64) {
-    (mid_x(), down(13.0))
-}
-
-#[test]
-fn a_free_member_has_a_bar_and_joins() {
-    for form in FORMS {
-        let mut f = fx(form);
-        let id = free_member(&mut f);
-        let delta = to_point(&f.s, id, inside());
-        assert_agrees(&format!("{form:?}: a free Member"), &mut f, id, &[id], delta, true);
-    }
-}
-
-#[test]
-fn a_connector_a_callout_and_a_held_pin_that_name_member_have_no_bar_and_join_nothing() {
-    let addr = |name: &str| CellAddr::in_row("User", None, RowKey::name(name), "Value");
-    let text = |t: &str| Cell::with_formula(&format!("\"{t}\""), Some(Value::from_text(t)));
-    for form in FORMS {
-        // A connector that names Member.
-        let mut f = fx(form);
-        let c = u32::try_from(
-            run(&mut f.s, "connector.add", json!({ "from": { "x": 6.0, "y": 2.0 }, "to": { "x": 8.0, "y": 2.0 } }))["id"].as_u64().unwrap(),
-        )
-        .unwrap();
-        put_cell(&mut f.s, c, addr("msvShapeCategories"), text("Member"));
-        let delta = to_point(&f.s, c, inside());
-        assert_agrees(&format!("{form:?}: a connector"), &mut f, c, &[c], delta, false);
-        // A callout.
-        let mut f = fx(form);
-        let id = free_member(&mut f);
-        put_cell(&mut f.s, id, addr("msvStructureType"), text("Callout"));
-        let delta = to_point(&f.s, id, inside());
-        assert_agrees(&format!("{form:?}: a callout"), &mut f, id, &[id], delta, false);
-        // A pin a formula holds: SETATREF takes the write and GUARD refuses the whole move.
-        for held in ["SETATREF(User.Spare)", "GUARD(7 in)"] {
-            let mut f = fx(form);
-            let id = free_member(&mut f);
-            run(&mut f.s, "sheet.set_cell", json!({ "id": id, "page": 1, "cell": "PinX", "formula": held }));
-            let delta = to_point(&f.s, id, inside());
-            assert_agrees(&format!("{form:?}: PinX {held}"), &mut f, id, &[id], delta, false);
-        }
-    }
-}
-
-/// A shape whose own pin a GUARD holds refuses the whole move: a free Member moved with it has no bar either.
-#[test]
-fn a_move_that_a_guarded_pin_refuses_gives_no_bar_to_the_others() {
-    for form in FORMS {
-        let mut f = fx(form);
-        let (id, guarded) = (free_member(&mut f), dropped(&mut f.s, "uml-class.member", 7.0, 1.0));
-        run(&mut f.s, "sheet.set_cell", json!({ "id": guarded, "page": 1, "cell": "PinY", "formula": "GUARD(1 in)" }));
-        let delta = to_point(&f.s, id, inside());
-        assert_agrees(&format!("{form:?}: moved with a guarded pin"), &mut f, id, &[id, guarded], delta, false);
-    }
-}
-
-#[test]
-fn a_move_lock_holds_the_bar_where_the_shape_goes() {
-    for form in FORMS {
-        // Held left and right: the shape cannot reach the Class from the side.
-        let mut f = fx(form);
-        let id = free_member(&mut f);
-        run(&mut f.s, "shape.protect", json!({ "ids": [id], "locks": { "move_x": true } }));
-        let delta = to_point(&f.s, id, inside());
-        assert_agrees(&format!("{form:?}: LockMoveX from the side"), &mut f, id, &[id], delta, false);
-        // Held left and right, and above the Class already: the move down is free, and it joins.
-        let mut f = fx(form);
-        let id = dropped(&mut f.s, "uml-class.member", mid_x(), 9.0);
-        run(&mut f.s, "shape.protect", json!({ "ids": [id], "locks": { "move_x": true } }));
-        let delta = (3.0, down(13.0) - 9.0);
-        assert_agrees(&format!("{form:?}: LockMoveX from above"), &mut f, id, &[id], delta, true);
-        // Held both ways: nowhere to go.
-        let mut f = fx(form);
-        let id = free_member(&mut f);
-        run(&mut f.s, "shape.protect", json!({ "ids": [id], "locks": { "move_x": true, "move_y": true } }));
-        let delta = to_point(&f.s, id, inside());
-        assert_agrees(&format!("{form:?}: both move locks"), &mut f, id, &[id], delta, false);
-    }
-}
-
-/// A Member written into the box of the Class 1 (a ShapeSheet write is no move: it joins nothing), then given the Protection `locks`. → its id.
-fn written_inside(f: &mut Fx, locks: &Json) -> u32 {
-    let id = free_member(f);
-    let (x, y) = inside();
-    run(&mut f.s, "sheet.set_cell", json!({ "id": id, "page": 1, "cell": "PinX", "formula": format!("{x} in") }));
-    run(&mut f.s, "sheet.set_cell", json!({ "id": id, "page": 1, "cell": "PinY", "formula": format!("{y} in") }));
-    if locks.as_object().is_some_and(|l| !l.is_empty()) {
-        run(&mut f.s, "shape.protect", json!({ "ids": [id], "locks": locks }));
-    }
-    assert!(!items(&mut f.s, 1).contains(&id), "a write in the ShapeSheet joins nothing");
-    id
-}
-
-/// A shape that the move locks leave where it is, standing in a Class without being its item, does not join it in a move of several shapes, as
-/// a move of it alone changes nothing; the bar shows none for it. With no lock it joins (so the shape does stand where one would).
-#[test]
-fn a_shape_the_locks_leave_where_it_is_joins_no_list_in_a_move_of_several() {
-    for form in FORMS {
-        let cases = [
-            (json!({}), (0.1, 0.0), true),
-            (json!({ "move_x": true, "move_y": true }), (0.1, 0.05), false),
-            (json!({ "move_x": true }), (0.1, 0.0), false),
-            (json!({ "move_y": true }), (0.0, 0.05), false),
-        ];
-        for (locks, delta, joins) in cases {
-            let what = format!("{form:?}: {locks} moved by {delta:?}");
-            let mut f = fx(form);
-            let held = written_inside(&mut f, &locks);
-            let free = dropped(&mut f.s, "uml-class.member", 9.0, 2.0);
-            let (was, was_free) = (at(&f.s, held), at(&f.s, free));
-            let steps = undo_steps(&f.s);
-            assert_eq!(bar_for(&f.s, held, &[held, free], delta, false), joins, "{what}: the bar");
-            run(&mut f.s, "shape.move", json!({ "ids": [held, free], "dx": delta.0, "dy": delta.1 }));
-            assert_ne!(at(&f.s, free), was_free, "{what}: the free shape moved");
-            assert_eq!(items(&mut f.s, 1).contains(&held), joins, "{what}: membership");
-            if !joins {
-                assert_eq!(at(&f.s, held), was, "{what}: it stays where it was");
-            }
-            assert_eq!(undo_steps(&f.s), steps + 1, "{what}: one step");
-        }
-    }
-}
-
-/// A held shape only does not arrive. It is still one of the shapes the move names, so a Class both move locks hold that is dragged with a Member takes it no more
-/// than before, and the bar, which leaves the named shapes out, says the same.
-#[test]
-fn a_held_class_named_in_a_move_takes_no_new_item_and_the_bar_says_the_same() {
-    for form in FORMS {
-        let mut f = fx(form);
-        run(&mut f.s, "shape.protect", json!({ "ids": [1], "locks": { "move_x": true, "move_y": true } }));
-        let free = free_member(&mut f);
-        let delta = to_point(&f.s, free, inside());
-        let moved = assert_agrees(&format!("{form:?}: a held Class dragged with a Member"), &mut f, free, &[free, 1], delta, false);
-        assert!(moved, "{form:?}: the move was made, only the held Class stayed");
-    }
-}
-
-/// A second Class on the page, for the items of the first to be moved into. → its id.
-fn second_class(f: &mut Fx) -> u32 {
-    dropped(&mut f.s, "uml-class.class", 7.0, 5.0)
-}
-
-#[test]
-fn an_item_of_a_locked_list_has_no_bar_and_the_move_that_takes_it_out_gives_none() {
-    for form in FORMS {
-        let mut f = fx(form);
-        let other = second_class(&mut f);
-        let free = free_member(&mut f);
-        run(&mut f.s, "container.lock", json!({ "ids": [1], "locked": true }));
-        let delta = to_point(&f.s, 6, (7.0, 4.8));
-        assert!(!bar_for(&f.s, 6, &[6], delta, false), "{form:?}: an item of a locked list goes nowhere");
-        let moved = f.s.execute("shape.move", &json!({ "ids": [6], "dx": delta.0, "dy": delta.1 }));
-        assert!(moved.unwrap_err().to_string().contains("moved out of it"), "{form:?}");
-        // Moved with it, the free Member that would have joined joins nothing: the move is refused.
-        let delta = to_point(&f.s, free, (7.0, 4.8));
-        assert!(bar_for(&f.s, free, &[free], delta, false), "{form:?}: alone it has a bar over Class {other}");
-        assert!(!bar_for(&f.s, free, &[free, 6], delta, false), "{form:?}: with the locked item it has none");
-        // A move that keeps the item inside its list is not refused.
-        let drag = list_drag(doc(&f.s), 1, &[6], false).unwrap();
-        assert!(!drag.refused_at((0.0, 0.01)) && drag.refused_at(delta), "{form:?}");
-        // A copy of the item is no item of a list: it joins the other Class.
-        let delta = to_point(&f.s, 6, (7.0, 4.8));
-        assert!(bar_for(&f.s, 6, &[6], delta, true), "{form:?}: a copy-drag");
-        run(&mut f.s, "shape.duplicate", json!({ "ids": [6], "dx": delta.0, "dy": delta.1 }));
-        assert_eq!(items(&mut f.s, other).len(), 4, "{form:?}: the copy joined");
-    }
-}
-
-#[test]
-fn an_item_on_a_locked_layer_list_and_one_whose_class_moves_have_no_bar() {
-    for form in FORMS {
-        let mut f = fx(form);
-        second_class(&mut f);
-        let delta = to_point(&f.s, 6, (7.0, 4.8));
-        assert!(!bar_for(&f.s, 6, &[1, 6], delta, false), "{form:?}: moved with its Class it stays an item of it");
-        lock_layer_of(&mut f.s, 1);
-        assert!(!bar_for(&f.s, 6, &[6], delta, false), "{form:?}: its list is on a locked layer, so it stays");
-    }
-}
-
-#[test]
-fn a_member_of_a_locked_container_moved_out_of_it_has_no_bar() {
-    for form in FORMS {
-        let mut f = fx(form);
-        let free = free_member(&mut f);
-        let c = u32::try_from(run(&mut f.s, "container.add", json!({ "ids": [free] }))["id"].as_u64().unwrap()).unwrap();
-        run(&mut f.s, "container.lock", json!({ "ids": [c], "locked": true }));
-        let delta = to_point(&f.s, free, inside());
-        assert_agrees(&format!("{form:?}: moved out of a locked container"), &mut f, free, &[free], delta, false);
     }
 }

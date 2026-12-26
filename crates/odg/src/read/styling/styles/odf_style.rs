@@ -7,6 +7,7 @@ use crate::read::styling::styles::File;
 use crate::read::styling::styles::Kind;
 use crate::read::styling::styles::P;
 use crate::read::styling::styles::Spelled;
+use crate::read::styling::styles::walks::Walks;
 use crate::read::{Tab, kept};
 use std::rc::Rc;
 
@@ -38,6 +39,10 @@ pub(crate) struct OdfStyle {
     pub mirror: Option<(bool, bool)>,
     /// Its `style:graphic-properties` `draw:secondary-fill-color`, the colour of an extrusion's sides (`shape-effects.md`), as written.
     pub secondary: Option<Box<str>>,
+    /// What its graphic properties and its `fo:text-align` say of the words of a shape.
+    pub words: crate::read::styling::words::WordsSaid,
+    /// What walks from it up its parents found.
+    pub(super) walks: Walks,
     /// Whether a reference found the style (a shape, a paragraph or a run of the drawing named it, or a style whose parent it is): an automatic style that none found is **unused** and
     /// is held whole once the part is read ([`StyleSet::hold_unused`]).
     pub named: std::cell::Cell<bool>,

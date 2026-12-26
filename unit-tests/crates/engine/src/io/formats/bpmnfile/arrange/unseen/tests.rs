@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 
-use super::super::super::{Drawing, blank, build, name_pages};
+use super::super::super::{Drawing, blank, build, name_pages, settings, simulation};
 use super::super::{Arranged, Built, join, place, work_out};
 use super::*;
 use crate::graphpage::Meter;
@@ -77,11 +77,13 @@ fn pools() -> String {
 
 /// The pages of the model `text` with all their shapes on them, before anything is arranged.
 fn built(text: &str) -> (Document, Vec<Built>) {
-    let Drawing { pages, mut notes } = diacraft_bpmn::read(text.as_bytes(), 1 << 30).unwrap();
-    let mut meter = Meter { left: 1 << 30 };
+    let Drawing { mut pages, mut notes, simulation: said, .. } = diacraft_bpmn::read(text.as_bytes(), 1 << 30).unwrap();
+    let mut incoming = simulation::Incoming::of(said, &[]);
+    let (mut meter, mut found) = (Meter { left: 1 << 30 }, settings::Found::default());
     let mut doc = blank(false).unwrap();
     let ids = name_pages(&mut doc, &pages);
-    let built = ids.iter().zip(&pages).map(|(id, page)| build(&mut doc, *id, page, &mut meter, &mut notes).unwrap()).collect();
+    let one = |(id, page): (&u32, &mut _)| build(&mut doc, *id, page, &mut meter, (&mut notes, &mut found, &mut incoming)).unwrap();
+    let built = ids.iter().zip(&mut pages).map(one).collect();
     (doc, built)
 }
 

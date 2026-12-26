@@ -19,6 +19,9 @@ pub struct SheetTally {
     pub(super) names: HashSet<String>,
     /// The names of the cells directly under the sheet, in the order of the file: the order the sheet is written back in ([`SheetReader::note_sheet`](super::SheetReader::note_sheet)).
     pub(super) order: Vec<CellName>,
+    /// What each section of the sheet is known by, in their order: by it, and not by its cells, a sheet is found among those that hold the same sections
+    /// ([`SheetReader::share_sheet`](super::SheetReader::share_sheet)).
+    pub(super) sections: Vec<usize>,
 }
 
 impl SheetTally {

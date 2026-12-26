@@ -266,13 +266,13 @@ fn compose(doc: &Document, page: u32, lang: usize) -> Content {
     let mut notes = Vec::new();
     if found.more > 0 {
         let all = entries.len().saturating_add(found.more);
-        notes.push(format!("The Planting Key lists the first {} of {all} varieties.", entries.len()));
+        notes.push(format!(crate::said!("The Planting Key lists the first {shown} of {all} varieties."), shown = entries.len(), all = all));
     }
     if found.cut {
-        notes.push("The Planting Key read only part of the page's shapes.".to_owned());
+        notes.push(crate::said!("The Planting Key read only part of the page's shapes.").to_owned());
     }
     if pictures_left_out {
-        notes.push("Some pictures of the Planting Key are too large for it, and their entries show a letter.".to_owned());
+        notes.push(crate::said!("Some pictures of the Planting Key are too large for it, and their entries show a letter.").to_owned());
     }
     Content { entries, more: found.more, notes }
 }
@@ -530,7 +530,7 @@ fn rebuild(doc: &mut Document, page: u32, asked: &Due, floor: u32) -> Result<Fol
         return Ok(Followed { notes, ..Followed::default() });
     }
     if count.saturating_add(members.len()).saturating_sub(key.children.len()) > MAX_SHAPES_PER_PAGE {
-        let left = "The Planting Key was left as it was: the page holds too many shapes.".to_owned();
+        let left = crate::said!("The Planting Key was left as it was: the page holds too many shapes.").to_owned();
         return Ok(Followed { notes: vec![left], ..Followed::default() });
     }
     let id = key.id;
@@ -565,7 +565,10 @@ pub(crate) fn follow(after: &mut Document, before: &Document, floor: &dyn Fn(u32
         let mut keys = due(after, before, page);
         if keys.len() > MAX_KEYS_PER_PAGE {
             keys.truncate(MAX_KEYS_PER_PAGE);
-            out.notes.push(format!("Only the first {MAX_KEYS_PER_PAGE} Planting Keys of a page are kept up to date."));
+            out.notes.push(format!(
+                crate::said!("Only the first {MAX_KEYS_PER_PAGE} Planting Keys of a page are kept up to date."),
+                MAX_KEYS_PER_PAGE = MAX_KEYS_PER_PAGE
+            ));
         }
         for asked in keys {
             // A key built before this one on the page may have given `ID`s above the session's floor.

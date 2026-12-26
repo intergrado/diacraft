@@ -1,16 +1,21 @@
 //! At the writer's level: a one-dimensional shape of a geometry of its own that the model adds to a page is written as the polyline it draws (a path when a row is a
 //! curve), with its frame and its glue in DiaCraft's data, and the file reads back as the same segment; a polyline whose carried data is hostile is read as the polyline it is.
 
+use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellName, Connect, Connects, Document, Row, Section, Shape, Value};
 use diacraft_odg::{Limits, read};
+use diacraft_testkit_base::parts::Part;
 
 use crate::support::drawing::Drawing;
 use crate::write::plan::write_core::{Open, open_bytes, part, real};
 
 /// The attribute DiaCraft's data carries glue in.
 const GLUE: &str = "diacraft:connects";
+
+/// The cells of a row by name, each as its text.
+type Cells<'a> = &'a [(&'a str, &'a str)];
 
 /// A page with one rectangle, which the tests read.
 fn opened() -> Open {
@@ -45,6 +50,9 @@ fn segment(id: u32, (x1, y1): (f64, f64), (x2, y2): (f64, f64), curved: bool) ->
         if curved && i == 1 {
             let text = format!("NURBS(1,3,1,1,{},0.2,0,1,{},0.2,0,1)", length / 3.0, length * 2.0 / 3.0);
             row.cells.insert(CellName::new("E"), Cell::constant(Value::from_text(&text)));
+            for (name, v) in [("A", 0.0), ("B", 1.0), ("C", 0.0), ("D", 1.0)] {
+                row.cells.insert(CellName::new(name), Cell::constant(Value::from_number(v).unwrap()));
+            }
         }
         geometry.rows.push(Arc::new(row));
     }
@@ -289,6 +297,8 @@ fn a_line_whose_carried_glue_is_hostile_is_read_as_what_it_can_be() {
     let first = Arc::clone(open.doc.pages.get(0).unwrap().shapes.get(0).unwrap());
     let mut copy = (*first).clone();
     copy.id = 5;
+    // A cell that no attribute of the file says: the file then holds the number of the copy, which the tokens name.
+    Arc::make_mut(&mut copy.sheet).cells.insert(CellName::new("LockDelete"), Cell::constant(Value::from_number(1.0).unwrap()));
     add(&mut open, copy);
     let mut line = segment(7, (1.0, 2.0), (3.0, 2.0), false);
     flatten(&mut line);
@@ -527,12 +537,11 @@ fn a_glued_segment_in_a_part_of_odf_1_1_is_a_connector_with_no_route_and_reads_b
 
 /// The sweep of the fuzz target's segments again, in a part of ODF 1.0 and in one of 1.1: no save gains an `xml:id`, an `svg:d` or an `svg:viewBox` on a connector (the target's class F1:
 /// the schemas of those versions have neither attribute on `draw:connector`, and a `draw:path` has both), each of the last two counted apart, reads back, and saved again through the index
-/// of the save is no edit.
-#[test]
-fn a_sweep_of_the_fuzz_targets_segments_in_a_part_of_odf_1_0_or_1_1_gains_no_xml_id_and_no_svg_d_or_svg_view_box_on_a_connector() {
+/// of the save is no edit. Half the `which` values are in each part, so that the two run beside each other; a part holds half of each count that the whole sweep must reach.
+fn a_sweep_of_the_fuzz_targets_segments_in_a_part_of_odf_1_0_or_1_1_gains_no_xml_id_and_no_svg_d_or_svg_view_box_on_a_connector(share: Part) {
     let (mut written, mut paths, mut connectors) = (0usize, 0usize, 0usize);
     for version in ["1.0", "1.1"] {
-        for which in (0..=255u8).step_by(9) {
+        for which in share.of((0..=255u8).step_by(9)) {
             for amount in (0..=255u8).step_by(4) {
                 let mut open = opened_in(version);
                 let was = part(&open.bytes, "content.xml");
@@ -568,9 +577,10 @@ fn a_sweep_of_the_fuzz_targets_segments_in_a_part_of_odf_1_0_or_1_1_gains_no_xml
             }
         }
     }
-    assert!(written > 1_200, "{written} saves were made");
-    assert!(paths > 200 && connectors > 200, "the sweep reaches paths ({paths}) and connectors ({connectors})");
+    assert!(written > 600, "{written} saves were made");
+    assert!(paths > 100 && connectors > 100, "the sweep reaches paths ({paths}) and connectors ({connectors})");
 }
+diacraft_testkit_base::in_parts!(a_sweep_of_the_fuzz_targets_segments_in_a_part_of_odf_1_0_or_1_1_gains_no_xml_id_and_no_svg_d_or_svg_view_box_on_a_connector: part_1, part_2);
 
 /// The files of `bytes` with `content.xml` replaced by `content`: what a package of the same parts with another body is made of.
 fn rebuilt_files(bytes: &[u8], content: &str) -> Vec<(String, Vec<u8>)> {
@@ -658,6 +668,10 @@ fn segment_new(doc: &mut Document, (_, which, amount): (u8, u8, u8), next_id: u3
             let (a, b) = (length / 3.0, length * 2.0 / 3.0);
             let text = format!("NURBS(1,3,1,1,{a},{y},0,1,{b},{y},0,1)");
             row.cells.insert(CellName::new("E"), Cell::constant(Value::from_text(&text)));
+            // Some lines have a curve that leaves its weights out: the renderer draws nothing of it.
+            for (name, v) in [("A", 0.0), ("B", 1.0), ("C", 0.0), ("D", 1.0)].into_iter().filter(|_| which & 0x40 == 0) {
+                row.cells.insert(CellName::new(name), Cell::constant(number(v)));
+            }
         }
         geometry.rows.push(Arc::new(row));
     }
@@ -677,4 +691,115 @@ fn segment_new(doc: &mut Document, (_, which, amount): (u8, u8, u8), next_id: u3
         });
         page.connects = Connects::from_vec(rows);
     }
+}
+
+fn set(doc: &mut Document, id: u32, name: &str, cell: Cell) {
+    let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
+    let at = page.shapes.iter().position(|s| s.id == id).unwrap();
+    Arc::make_mut(&mut Arc::make_mut(page.shapes.get_mut(at).unwrap()).sheet).cells.insert(CellName::new(name), cell);
+}
+
+/// **A line that begins with a curve of no weights, turned over and glued to another line, is saved.** The renderer draws nothing of such a curve, so the path of the file is the rest of the line, and the
+/// line keeps the frame it has.
+#[test]
+fn a_line_whose_curve_has_no_weights_is_saved_in_its_own_frame() {
+    let mut open = open_bytes(Drawing::a4().page("").bytes());
+    segment_new(&mut open.doc, (51, 108, 47), 1);
+    segment_new(&mut open.doc, (51, 108, 177), 1);
+    set(&mut open.doc, 2, "FlipY", Cell::constant(Value::from_number(1.0).unwrap()));
+    let saved = real(&open.doc, &open.bytes, &open.index).unwrap_or_else(|e| panic!("the save: {e}"));
+    let kind = attr(&part(&saved.bytes, "content.xml"), "<draw:connector ", "draw:type");
+    assert_eq!(kind.as_deref(), Some("line"), "a figure that is glued is routed by no other program");
+    let back = read(&saved.bytes, &Limits::default()).unwrap().0;
+    let of = |doc: &Document, name: &str| {
+        let page = doc.pages.get(0).unwrap();
+        let line = page.shapes.iter().find(|s| s.id == 2).unwrap();
+        line.sheet.cells.get(name).and_then(|cell| cell.value.as_ref()?.number())
+    };
+    for name in ["Angle", "FlipY", "Width", "PinX", "PinY", "LocPinX"] {
+        assert_eq!(of(&back, name), of(&open.doc, name), "{name}");
+    }
+}
+
+/// A connector from (3, 3.5) to (4, 5.5) in an upright frame as wide and as high as its run, whose rows after the first move are `rows`.
+fn upright(id: u32, rows: &[(&str, Cells<'_>)]) -> Shape {
+    let mut shape = Shape::new(id);
+    let sheet = Arc::make_mut(&mut shape.sheet);
+    for (name, v) in [
+        ("BeginX", 3.0),
+        ("BeginY", 3.5),
+        ("EndX", 4.0),
+        ("EndY", 5.5),
+        ("PinX", 3.5),
+        ("PinY", 4.5),
+        ("Width", 1.0),
+        ("Height", 2.0),
+        ("LocPinX", 0.5),
+        ("LocPinY", 1.0),
+    ] {
+        sheet.cells.insert(CellName::new(name), number(v));
+    }
+    for (name, v) in [("Angle", 0.0), ("ObjType", 2.0), ("ShapeRouteStyle", 1.0), ("ConLineRouteExt", 1.0)] {
+        sheet.cells.insert(CellName::new(name), Cell::constant(Value::from_number(v).unwrap()));
+    }
+    let mut geometry = Section::new("Geometry", Some(0));
+    geometry.cells.insert(CellName::new("NoFill"), Cell::constant(Value::from_number(1.0).unwrap()));
+    let start: (&str, Cells<'_>) = ("MoveTo", &[("X", "0"), ("Y", "0")]);
+    for (i, (kind, cells)) in std::iter::once(&start).chain(rows).enumerate() {
+        let mut row = Row { row_type: Some(Arc::from(*kind)), ix: Some(i as u32 + 1), ..Row::default() };
+        for (name, text) in *cells {
+            row.cells.insert(CellName::new(name), Cell::constant(Value::from_text(text)));
+        }
+        geometry.rows.push(Arc::new(row));
+    }
+    sheet.sections.push(Arc::new(geometry));
+    shape
+}
+
+/// **A connector of a VSDX file, in its upright frame, is saved whatever its rows say**, and keeps the frame and the rows: a curve of any knots and weights (a file may leave the weights out), and a
+/// route that begins with a gap. Its path is the line the renderer draws: no curve where that draws none, as many as a curve of other weights takes, and two for one that is cut where it turns.
+#[test]
+fn an_upright_connector_of_any_curve_is_saved_with_its_frame_and_the_line_it_draws() {
+    let plain = "NURBS(1,3,1,1,0.5,0,0,1,0.5,2,0,1)";
+    let ends = |a, b, c, d| [("A", a), ("B", b), ("C", c), ("D", d)];
+    let all = ends("0", "1", "0", "1");
+    let curves: [(&str, Cells<'_>, &str, RangeInclusive<usize>); 8] = [
+        ("the reader's own", &all, plain, 1..=1),
+        ("no weights", &[], plain, 0..=0),
+        ("a weight of 0 in the constructor", &all, "NURBS(1,3,1,1,0.5,0,0,0,0.5,2,0,1)", 0..=0),
+        ("knots that fall", &all, "NURBS(1,3,1,1,0.5,0,0.5,1,0.5,2,0.7,1)", 0..=0),
+        ("lighter control points", &all, "NURBS(1,3,1,1,0.5,0,0,0.3,0.5,2,0,0.3)", 2..=200),
+        ("a heavy end", &ends("0", "9", "0", "1"), plain, 2..=200),
+        ("a last knot but one of its own", &ends("0.5", "1", "0", "1"), plain, 1..=1),
+        ("a first knot of its own", &ends("0", "1", "-1", "1"), plain, 1..=2),
+    ];
+    let save = |what: &str, rows: &[(&str, Cells<'_>)]| {
+        let mut open = opened();
+        add(&mut open, upright(7, rows));
+        let saved = real(&open.doc, &open.bytes, &open.index).unwrap_or_else(|e| panic!("{what}: the save: {e}"));
+        let back = read(&saved.bytes, &Limits::default()).unwrap().0;
+        let (line, made) = (the_segment(&back), the_segment(&open.doc));
+        let number = |shape: &Shape, name: &str| shape.sheet.cells.get(name).and_then(|cell| cell.value.as_ref()?.number());
+        for name in ["Angle", "Width", "Height", "PinX", "PinY", "LocPinX", "LocPinY"] {
+            assert_eq!(number(line, name), number(made, name), "{what}: {name}");
+        }
+        let kinds = |shape: &Shape| shape.sheet.sections.iter().flat_map(|s| s.rows.iter().map(|r| r.row_type.clone())).collect::<Vec<_>>();
+        assert_eq!(kinds(line), kinds(made), "{what}");
+        attr(&part(&saved.bytes, "content.xml"), "<draw:connector", "svg:d")
+    };
+    for (what, cells, constructor, drawn) in curves {
+        for tail in [false, true] {
+            let to: Cells<'_> = if tail { &[("X", "0.5"), ("Y", "1")] } else { &[("X", "1"), ("Y", "2")] };
+            let spline: Vec<(&str, &str)> = to.iter().chain(cells).copied().chain([("E", constructor)]).collect();
+            let mut rows: Vec<(&str, Cells<'_>)> = vec![("NURBSTo", &spline)];
+            if tail {
+                rows.push(("LineTo", &[("X", "1"), ("Y", "2")]));
+            }
+            let path = save(&format!("{what}, a line after it: {tail}"), &rows);
+            let count = path.as_deref().map_or(0, |d| d.matches('c').count());
+            assert!(drawn.contains(&count), "{what}, a line after it: {tail}: {path:?}");
+        }
+    }
+    let gap = save("a gap at the begin", &[("MoveTo", &[("X", "0.25"), ("Y", "0.5")]), ("LineTo", &[("X", "1"), ("Y", "2")])]);
+    assert!(gap.is_some_and(|d| d.starts_with("M 7620 ")), "the path begins where the connector does");
 }

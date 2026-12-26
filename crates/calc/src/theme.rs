@@ -6,4 +6,7 @@ pub(crate) mod eval;
 pub(crate) mod look;
 pub(crate) mod look_answers;
 pub(crate) mod names;
+pub(crate) mod page_words;
+pub(crate) mod readable;
+pub(crate) mod root_answers;
 pub(crate) mod tables;

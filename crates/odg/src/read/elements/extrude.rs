@@ -13,7 +13,7 @@ use crate::error::OdgError;
 use crate::ext::fingerprint::{Fp, Key};
 use crate::ext::names::{Gone, INHERITED_EXTRUSION};
 use crate::ext::payload::Tier2;
-use crate::ext::tier3::Natives;
+use crate::ext::tier3::{MarkupCell, Natives};
 use crate::extrusion::{self, Name, PARTS, Part, Record, Said};
 use crate::read::styling::styles::StyleSet;
 use crate::read::values::names::{Names, Ns};
@@ -158,7 +158,7 @@ fn judge(r: &mut Reader, markup: &Markup, t: Option<&mut Tier2>) -> Result<Back,
     };
     if changed > 0 {
         r.warn_counted("diacraft_stale", changed, || {
-            "DiaCraft's data on a shape is left out where what it was written for changed in another program (its path, text, name, shadow or a line end); the file's own markup is read".to_owned()
+            "DiaCraft's data on a shape is left out where what it was written for changed in another program (its path, text, name, shadow or a line end); the file's own version is read".to_owned()
         });
     }
     crate::ext::tier3::drop_stale(t, &back.stale);
@@ -178,7 +178,7 @@ pub(in crate::read) fn judge_data<'t>(
     stale.extend(back.stale.iter().cloned());
     if !back.natives.is_empty() {
         let natives = natives.get_or_insert_with(Default::default);
-        natives.cells.extend(back.natives.iter().map(|(cell, fp)| ((*cell).to_owned(), *fp)));
+        natives.cells.extend(back.natives.iter().map(|(cell, fp)| ((*cell).to_owned(), MarkupCell::alone(*fp))));
     }
     Ok((markup, back))
 }
@@ -217,11 +217,9 @@ fn put_cells(r: &mut Reader, sheet: &mut Sheet, markup: &Markup, back: &Back) ->
     if back.parts.is_empty() {
         return Ok(());
     }
-    let number = |name: &str| sheet.cell(name).and_then(|c| c.value.as_ref()?.number()).filter(|n| n.is_finite()).unwrap_or(0.0).abs();
-    let side = number("Width").max(number("Height"));
     let fill = sheet.cell("FillForegnd").and_then(|c| c.value.as_ref()).map(|v| v.text().to_owned());
     let value = |name: Name| markup.value(name);
-    let said = Said { value: &value, fill: fill.as_deref(), side, heights: back.heights };
+    let said = Said { value: &value, fill: fill.as_deref(), heights: back.heights };
     let cells: Vec<(&'static str, Cell)> = back.parts.iter().flat_map(|part| extrusion::cells_of(*part, &said)).collect();
     for (name, cell) in cells {
         super::shapes::put(r, sheet, name, cell)?;

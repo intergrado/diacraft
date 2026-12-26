@@ -3,13 +3,24 @@
 
 use diacraft_doc::{Document, SectionKey, Shape};
 use diacraft_engine::Session;
+use diacraft_odg::Say;
 use serde_json::json;
 
 use crate::run;
-use crate::support::odg_build::{Dir, Drawing, content_of, id_of, open_bytes_in, rect};
+use crate::support::odg_build::{Dir, Drawing, content_of, id_of, open_bytes_in, part_bytes, rect};
 
 /// A circle written as one empty element, as another program writes a circle with no words.
 const EMPTY_CIRCLE: &str = r#"<draw:circle draw:style-name="gr1" draw:name="c" svg:x="2cm" svg:y="2cm" svg:width="4cm" svg:height="4cm"/>"#;
+
+/// The elements whose outline is a list of points or a path, each a triangle named `g`: the markup of the points or the path it has, and of the same attribute with every point on one corner.
+const OUTLINES: [(&str, &str, &str); 3] = [
+    ("polygon", r#"draw:points="0,0 1000,0 500,1000""#, r#"draw:points="0,0 0,0""#),
+    ("polyline", r#"draw:points="0,0 1000,0 500,1000""#, r#"draw:points="0,0 0,0""#),
+    ("path", r#"svg:d="M 0 0 L 1000 0 L 500 1000 Z""#, r#"svg:d="M 0 0 Z""#),
+];
+
+/// The two ways the ShapeSheet takes every point away: the rows from the last to the first, and the whole section.
+const TAKEN: [&str; 2] = ["rows", "section"];
 
 /// A page of `shapes` opened from the file `a.odg` of `dir`.
 fn opened(dir: &Dir, shapes: &str) -> Session {
@@ -35,13 +46,13 @@ fn again(dir: &Dir, name: &str) -> Session {
     open_bytes_in(dir, "again.odg", &dir.read(name))
 }
 
-/// `file.save` of an edit: true when the file was written, false when the save was refused in the words of an edit it does not write.
+/// `file.save` of an edit: true when the file was written, false when the save was refused in words of the writer's kinds.
 fn saved_or_refused(s: &mut Session) -> bool {
     match s.execute("file.save", &json!({})) {
         Ok(_) => true,
         Err(e) => {
             let words = e.to_string();
-            assert!(words.contains("saving does not yet write this change"), "{words}");
+            assert!(Say::ALL.iter().any(|say| words.contains(say.words())), "{words}");
             false
         }
     }
@@ -378,4 +389,117 @@ fn a_shape_written_empty_is_given_a_title_and_a_connection_point_in_one_save() {
     let content = content_of(&dir.read("a.odg"));
     let (title, desc, point) = (content.find("<svg:title>Pump<"), content.find("<svg:desc>Feeds the tank<"), content.find("<draw:glue-point "));
     assert!(title.is_some() && title < desc && desc < point, "the title, the description and the point, in the schema's order: {content}");
+}
+
+/// A drawing of the outline `element` beside a rectangle that no edit touches.
+fn drawn(element: &str, outline: &str) -> Drawing {
+    Drawing::new().page(&format!(
+        r#"<draw:{element} draw:style-name="gr1" draw:name="g" svg:x="1cm" svg:y="1cm" svg:width="4cm" svg:height="4cm" svg:viewBox="0 0 1000 1000" {outline}/>{}"#,
+        rect("other", (8.0, 1.0, 4.0, 2.0), "o")
+    ))
+}
+
+/// The rows of the shape's `Geometry` sections that it shows: none for a shape with no points.
+fn rows_of(shape: &Shape) -> usize {
+    shape.sheet.sections.iter().filter(|s| s.name.as_str() == "Geometry" && !s.del).map(|s| s.rows.iter().filter(|r| !r.del).count()).sum()
+}
+
+/// The `X` and `Y` of each row of the first `Geometry` section.
+fn points_of(shape: &Shape) -> Vec<(Option<f64>, Option<f64>)> {
+    let section = shape.sheet.section(&SectionKey::new("Geometry", Some(0))).unwrap();
+    let number = |row: &diacraft_doc::Row, name: &str| row.cells.get(name).and_then(|c| c.value.as_ref()?.number());
+    section.rows.iter().map(|row| (number(row, "X"), number(row, "Y"))).collect()
+}
+
+/// Takes every point of the shape `g` away as `how` says, and gives the number of undo steps that did it.
+fn take_every_point(s: &mut Session, how: &str) -> usize {
+    let id = id_of(s.document().unwrap(), 0, "g");
+    if how == "section" {
+        run(s, "sheet.delete_section", json!({ "id": id, "section": "Geometry1" }));
+        return 1;
+    }
+    let count = rows_of(shape(s.document().unwrap(), "g"));
+    for row in (1..=count).rev() {
+        run(s, "sheet.delete_row", json!({ "id": id, "section": "Geometry1", "row": row.to_string() }));
+    }
+    count
+}
+
+/// The body of the drawing in `text` without the element of the shape `g`.
+fn body_without_g(text: &str, element: &str) -> String {
+    let body = &text[text.find("<office:body>").unwrap()..text.find("</office:body>").unwrap()];
+    let start = body.find(&format!("<draw:{element} ")).unwrap();
+    let tag_end = start + body[start..].find('>').unwrap() + 1;
+    let end = if body[..tag_end].ends_with("/>") {
+        tag_end
+    } else {
+        let close = format!("</draw:{element}>");
+        tag_end + body[tag_end..].find(&close).unwrap() + close.len()
+    };
+    format!("{}{}", &body[..start], &body[end..])
+}
+
+/// A polygon, a polyline or a path whose every point is deleted is saved in place with no point, in a package and in a flat file; the other shapes stay byte for byte as they were; and an undo and
+/// a second save give the points back.
+#[test]
+fn an_outline_with_every_point_deleted_is_saved_and_undo_gives_the_points_back() {
+    for (element, outline, corner) in OUTLINES {
+        for how in TAKEN {
+            for name in ["a.odg", "a.fodg"] {
+                let what = format!("{element} by {how} in {name}");
+                let dir = Dir::new();
+                let drawing = drawn(element, outline);
+                let flat = name.ends_with(".fodg");
+                let before = if flat { drawing.flat_bytes() } else { drawing.bytes() };
+                let mut s = open_bytes_in(&dir, name, &before);
+                let read_text = |bytes: &[u8]| if flat { String::from_utf8(bytes.to_vec()).unwrap() } else { content_of(bytes) };
+                let points = points_of(shape(s.document().unwrap(), "g"));
+                let steps = take_every_point(&mut s, how);
+                assert_eq!(rows_of(shape(s.document().unwrap(), "g")), 0, "{what}: the session has no point left");
+
+                run(&mut s, "file.save", json!({}));
+                let saved = dir.read(name);
+                assert!(read_text(&saved).contains(corner), "{what}: every point is on one corner: {}", read_text(&saved));
+                let again = if flat { "again.fodg" } else { "again.odg" };
+                let mut back = open_bytes_in(&dir, again, &saved);
+                assert_eq!(rows_of(shape(back.document().unwrap(), "g")), 0, "{what}: the file read again has no point: {}", read_text(&saved));
+                assert_eq!(body_without_g(&read_text(&saved), element), body_without_g(&read_text(&before), element), "{what}: the other shapes");
+                if !flat {
+                    assert_eq!(part_bytes(&saved, "styles.xml"), part_bytes(&before, "styles.xml"), "{what}: the styles part");
+                }
+
+                // A second save of the file that has no point changes nothing of it.
+                run(&mut back, "file.save", json!({}));
+                assert_eq!(dir.read(again), saved, "{what}: a save of the file read again");
+
+                for _ in 0..steps {
+                    run(&mut s, "edit.undo", json!({}));
+                }
+                assert_eq!(points_of(shape(s.document().unwrap(), "g")), points, "{what}: undone, the session has its points");
+                run(&mut s, "file.save", json!({}));
+                let restored = dir.read(name);
+                let read = open_bytes_in(&dir, if flat { "restored.fodg" } else { "restored.odg" }, &restored);
+                assert_eq!(points_of(shape(read.document().unwrap(), "g")), points, "{what}: the points read again: {}", read_text(&restored));
+                assert!(read_text(&restored).contains(outline), "{what}: the element says its points again: {}", read_text(&restored));
+            }
+        }
+    }
+}
+
+/// A custom shape of the file whose every point is deleted is read again with none, and not with the rows of the frame it is written as.
+#[test]
+fn a_custom_shape_with_every_point_deleted_is_read_again_with_none() {
+    for how in TAKEN {
+        let dir = Dir::new();
+        let mut s = opened(
+            &dir,
+            r#"<draw:custom-shape draw:style-name="gr1" draw:name="g" svg:x="1cm" svg:y="1cm" svg:width="4cm" svg:height="4cm"><draw:enhanced-geometry svg:viewBox="0 0 1000 1000" draw:type="non-primitive" draw:enhanced-path="M 0 0 L 1000 0 500 1000 Z N"/></draw:custom-shape>"#,
+        );
+        take_every_point(&mut s, how);
+        assert_eq!(rows_of(shape(s.document().unwrap(), "g")), 0, "{how}: the session has no point left");
+        run(&mut s, "file.save", json!({}));
+        let back = again(&dir, "a.odg");
+        let read = shape(back.document().unwrap(), "g");
+        assert_eq!(rows_of(read), 0, "{how}: the file read again has no point: {}", content_of(&dir.read("a.odg")));
+    }
 }

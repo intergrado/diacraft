@@ -4,17 +4,19 @@
 //! drawn by DiaCraft from their words (M18), and by the family's rules.
 //! [`FAMILY`] registers the family; [`facts`], [`extra`] and [`masters`]
 //! are written by a generator from the specs, and [`build`] is the finisher. The drawings are [`annotations`], [`banners`], [`patterns`], [`dims`]
-//! (dimensions that measure themselves), [`tools`] (constructions by their ends), [`icons`], [`symbols`] and [`titles`] (title blocks whose fields
+//! (dimensions that measure themselves, their figures in [`dim_figures`]), [`tools`] (constructions by their ends), [`icons`], [`symbols`] and [`titles`] (title blocks whose fields
 //! fill themselves). A stencil's Quick Shapes are those the reference shows above its divider, in its order (S-R1), else DiaCraft's
 //! default. A one-dimensional master is one shape that draws its whole figure, which an `.odg` holds with its two ends.
 
 mod annotations;
 mod banners;
 mod build;
+mod dim_figures;
 mod dims;
 mod extra;
 mod facts;
 mod icons;
+mod line_types;
 mod looks;
 mod masters;
 mod patterns;

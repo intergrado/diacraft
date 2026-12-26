@@ -9,7 +9,7 @@ use diacraft_engine::draw::connector_path;
 use serde_json::json;
 
 use crate::draw::shapes::edit::{doc, drop_shape, id_of, num};
-use crate::io::disk::vsdx_string_units::{entry, rewritten};
+use crate::io::disk::vsdx_words::vsdx_string_units::{entry, rewritten};
 use crate::support::odg_build::Dir;
 use crate::{blank_session, check_session, run, snapshot};
 

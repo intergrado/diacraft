@@ -1,5 +1,6 @@
 //! The integration tests of `draw::layers`.
 
+pub(crate) mod layer_apply;
 pub(crate) mod layers;
 pub(crate) mod layers_files;
 pub(crate) mod layers_locked_edits;

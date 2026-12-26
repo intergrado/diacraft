@@ -9,8 +9,10 @@
 //! absent and empty differ, a count is one field of 8 little-endian bytes, and a flag one byte, `0` or `1`. Each function's doc gives its fields, and
 //! none makes a pass over a sheet for each name (`work::stamp_items` counts the looks).
 
+mod characters;
 mod digest;
 
+pub use characters::stamp_characters;
 pub use digest::Digest;
 
 use crate::held::odf::TextGroup;
@@ -283,9 +285,12 @@ fn feed_text_sig(digest: &mut Digest, cell: Option<&Cell>) {
     }
     optional_text(digest, cell.value.as_ref().map(crate::Value::text));
     optional_text(digest, cell.unit.as_deref());
+    // An automatic colour is another value than the black it holds, and every other cell stamps as it did.
+    digest.raw(cell.sign().as_bytes());
 }
 
 /// The number a run's `Style` cell holds when it is a whole number of 0 to 63, as the splice writer reads it.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a whole number in 0 to 63 after the range check")]
 fn style_bits(cell: &Cell) -> Option<u32> {
     let n = cell.value.as_ref()?.number()?;
     (n.fract() == 0.0 && (0.0..=63.0).contains(&n)).then_some(n as u32)
@@ -412,7 +417,7 @@ pub fn stamp_sections(sheet: &Sheet, names: &[&str]) -> Stamp {
 }
 
 /// The stamp of a paragraph's or a run's row **as the splice writer keys it** (`write/runs.rs`: `Props::key`, which `View::same` compares):
-/// `name=text|unit;` for each cell in order, the value's text and the unit verbatim, and `name=?;` for a cell it cannot read as a value (a formula,
+/// `name=text|unit;` for each cell in order, the value's text and the unit verbatim, with [`Cell::sign`] after the unit, and `name=?;` for a cell it cannot read as a value (a formula,
 /// no value; `row_keys`). It is the domain `text-row` and then the hash of that key's bytes, written out one piece at a time with no length before a
 /// piece and no text made of them, so two rows stamp alike exactly when their keys are alike, and a row with no cell, which is no row, stamps alike
 /// with every other. The row's `IX`, `N`, type, flag and other attributes are no part of it. **This is not `cell_same`'s rule**: `0.2` and `0.20`,
@@ -424,7 +429,13 @@ pub fn stamp_text_row(row: &Row) -> Stamp {
         digest.raw(name.as_str().as_bytes());
         match (&cell.formula, &cell.value) {
             (FormulaSlot::Absent | FormulaSlot::NoFormula, Some(value)) => {
-                digest.raw(b"=").raw(value.text().as_bytes()).raw(b"|").raw(cell.unit.as_deref().unwrap_or("").as_bytes()).raw(b";");
+                digest
+                    .raw(b"=")
+                    .raw(value.text().as_bytes())
+                    .raw(b"|")
+                    .raw(cell.unit.as_deref().unwrap_or("").as_bytes())
+                    .raw(cell.sign().as_bytes())
+                    .raw(b";");
             }
             _ => {
                 digest.raw(b"=?;");

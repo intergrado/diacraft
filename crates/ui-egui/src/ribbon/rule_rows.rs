@@ -1,12 +1,14 @@
 //! The rows of Process, Diagram Validation, **Rules to Check** and **Import Rules From**.
 //!
 //! **Rules to Check** lists the drawing's rule sets that are not hidden (`process.rule_sets`), each with a tick while it is checked; a row turns the set on or off (`process.rule_set_enable`, one undo
-//! step). A set with a rule DiaCraft cannot run says so after its name: it is kept and listed, and the check leaves its issues as they are. **Import Rules From** lists the two sets DiaCraft ships;
-//! a row imports one (`process.import_rules {from}`), which replaces the set the drawing holds under the same universal name. DiaCraft keeps one drawing open in a window, so the other open drawings
-//! the reference lists have no rows here: `process.import_rules {from: <path>}` imports the sets of a file.
+//! step). A set with a rule DiaCraft cannot run says so after its name: it is kept and listed, and the check leaves its issues as they are. While the drawing holds rules that DiaCraft cannot
+//! read, the last line says so. **Import Rules From** lists the sets DiaCraft ships, one row for each other open drawing that holds rule sets (with the name its tab shows), then **From a
+//! Drawing...** (`window.importRules`, `features/import_rules.rs`). A row imports the sets (`process.import_rules {from}`), each of which replaces the set the drawing holds under the same universal name.
 
 use std::sync::Arc;
 
+use diacraft_engine::doc::Document;
+use diacraft_engine::validate::rule_sets;
 use diacraft_i18n::{n_, tc};
 use egui::{Align2, Sense, Stroke, Ui, pos2, vec2};
 use serde_json::{Value, json};
@@ -14,9 +16,11 @@ use serde_json::{Value, json};
 use super::controls::{self, Cx};
 use crate::answer::id_of;
 use crate::app::DiacraftApp;
+use crate::features::import_rules::imported_words;
+use crate::window::drawing_views::cut_name;
 use crate::window::i18n::ribbon_label;
 use crate::window::theme::{self, size};
-use crate::window::widgets::{self, label_colour, paint_button_bg};
+use crate::window::widgets::{self, label_colour, paint_button_bg, text_width};
 
 /// The width of both sub-menus: room for "DiaCraft Rule Set" and "(some rules are not run)".
 pub(crate) const WIDTH: f32 = 260.0;
@@ -24,8 +28,20 @@ pub(crate) const WIDTH: f32 = 260.0;
 /// The most rows a list of rule sets draws: a file holds at most 1,000 sets.
 const MAX_ROWS: usize = 200;
 
-/// The two sets DiaCraft ships: the caption of a row and the `from` it imports.
-pub(crate) const SOURCES: [(&str, &str); 2] = [(n_!("Flowchart Rule Set"), "flowchart"), (n_!("DiaCraft Rule Set"), "diacraft")];
+/// Where a row's words begin, from its left edge: after the room of a tick.
+const TEXT_LEFT: f32 = 30.0;
+
+/// The room after a row's words.
+const TEXT_RIGHT: f32 = 8.0;
+
+/// Where a row of Import Rules From takes its rule sets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Source {
+    /// A set DiaCraft ships, by the `from` that `process.import_rules` takes.
+    Shipped(&'static str),
+    /// Every rule set of a drawing that the person chooses (`window.importRules`).
+    Drawing,
+}
 
 /// A rule set the menu lists.
 #[derive(Clone, Debug, PartialEq)]
@@ -81,45 +97,103 @@ pub(crate) fn rows_of(list: &[Value]) -> Vec<SetRow> {
         .collect()
 }
 
-/// One row of a list, with a tick before its label where `ticked` says so: whether it was clicked.
-fn row(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, label: &str, ticked: Option<bool>, name: &str) -> bool {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width().max(WIDTH - 12.0), 24.0), Sense::click());
-    widgets::name_button(&resp, true, label);
+/// One row of a list, with a tick before its label where `ticked` says so: whether it was clicked. `label` is what it draws and `spoken` what a screen reader is told of it.
+fn row(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, (label, spoken): (&str, &str), ticked: Option<bool>, name: &str) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(vec2(row_width(ui), 24.0), Sense::click());
+    widgets::name_button(&resp, true, spoken);
     paint_button_bg(ui, rect, &resp, true, false, &cx.t, 3);
     if ticked == Some(true) {
         widgets::paint_tick(ui.painter(), pos2(rect.left() + 14.0, rect.center().y), 1.0, Stroke::new(1.6, cx.t.text));
     }
-    ui.painter().text(pos2(rect.left() + 30.0, rect.center().y), Align2::LEFT_CENTER, label, theme::font(size::LABEL), label_colour(&cx.t, true));
+    ui.painter().text(
+        pos2(rect.left() + TEXT_LEFT, rect.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        theme::font(size::LABEL),
+        label_colour(&cx.t, true),
+    );
     app.note(name.to_owned(), rect, true);
     resp.clicked()
+}
+
+/// The width of a row: the list's, but never narrower than the sub-menu's.
+fn row_width(ui: &Ui) -> f32 {
+    ui.available_width().max(WIDTH - 12.0)
 }
 
 /// The rows of Rules to Check: each rule set, ticked while it is checked.
 pub(crate) fn sets(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
     let rows = kept(app);
-    if rows.is_empty() {
-        ui.add_space(2.0);
-        ui.label(egui::RichText::new(tc!("ribbon", "The drawing holds no rule set.")).font(theme::font(size::LABEL)).color(cx.t.text_dim));
-        ui.add_space(2.0);
+    let unread = app.session.document().is_some_and(Document::holds_unread_rules);
+    if rows.is_empty() && !unread {
+        note_line(ui, cx, tc!("ribbon", "The drawing holds no rule set."));
         return;
     }
     for set in rows.iter() {
         let label = if set.partial { tc!("ribbon", "{name} (some rules are not run)").replace("{name}", &set.name) } else { set.name.clone() };
-        if row(app, ui, cx, &label, Some(set.enabled), &format!("menu.RulesToCheck.{}", set.id)) {
+        if row(app, ui, cx, (&label, &label), Some(set.enabled), &format!("menu.RulesToCheck.{}", set.id)) {
             if let Err(e) = app.execute("process.rule_set_enable", &json!({"rule_set": set.id, "enabled": !set.enabled})) {
-                app.set_notice(&e.to_string());
+                app.say_failure(&e);
+            }
+            controls::chosen(app, ui);
+        }
+    }
+    if unread {
+        note_line(ui, cx, tc!("ribbon", "This drawing has rules that DiaCraft cannot read. They stay in the file, and this check did not use them."));
+    }
+}
+
+/// A line of a list that is no row: dim words that wrap.
+fn note_line(ui: &mut Ui, cx: Cx, words: &str) {
+    ui.add_space(2.0);
+    ui.add(egui::Label::new(egui::RichText::new(words).font(theme::font(size::LABEL)).color(cx.t.text_dim)).wrap());
+    ui.add_space(2.0);
+}
+
+/// What Import Rules From offers: the English caption of each row and where its sets come from. A line divides the shipped sets from the drawing.
+fn offered() -> impl Iterator<Item = (&'static str, Source)> {
+    let shipped = rule_sets::shipped().iter().map(|set| (set.shown, Source::Shipped(set.word)));
+    shipped.chain([(n_!("From a Drawing..."), Source::Drawing)])
+}
+
+/// The rows of Import Rules From.
+pub(crate) fn sources(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
+    for (label, source) in offered() {
+        let (key, command, params) = match source {
+            Source::Shipped(from) => (from, "process.import_rules", json!({"from": from})),
+            Source::Drawing => {
+                ui.separator();
+                open_drawing_rows(app, ui, cx);
+                ("drawing", "window.importRules", json!({}))
+            }
+        };
+        let label = ribbon_label(label);
+        if row(app, ui, cx, (label, label), None, &format!("menu.RulesImportFrom.{key}")) {
+            if let Err(e) = app.execute(command, &params) {
+                app.say_failure(&e);
             }
             controls::chosen(app, ui);
         }
     }
 }
 
-/// The rows of Import Rules From.
-pub(crate) fn sources(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
-    for (label, from) in SOURCES {
-        if row(app, ui, cx, ribbon_label(label), None, &format!("menu.RulesImportFrom.{from}")) {
-            if let Err(e) = app.execute("process.import_rules", &json!({"from": from})) {
-                app.set_notice(&e.to_string());
+/// One row for each other open drawing that holds rule sets, with the name its tab shows: a press takes its sets as it stands now.
+fn open_drawing_rows(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
+    let offered = app.offered_drawings();
+    if offered.is_empty() {
+        return;
+    }
+    let font = theme::font(size::LABEL);
+    for (id, name, folder) in app.drawing_labels() {
+        if !offered.contains(&id) {
+            continue;
+        }
+        let shown = cut_name(&name, &folder, row_width(ui) - TEXT_LEFT - TEXT_RIGHT, |words| text_width(ui, words, &font));
+        let whole = format!("{name}{folder}");
+        if row(app, ui, cx, (&shown, &whole), None, &format!("menu.RulesImportFrom.drawing.{}", id.0)) {
+            match app.execute("process.import_rules", &json!({"from": format!("drawing:{}", id.0)})) {
+                Ok(answer) => app.set_notice(&imported_words(&answer, &whole)),
+                Err(e) => app.say_failure(&e),
             }
             controls::chosen(app, ui);
         }

@@ -11,12 +11,14 @@ mod budget;
 mod data_graphics_state;
 mod listing;
 mod made;
+mod samples;
 mod selected;
 
 pub(crate) use data_graphics_state::DataGraphicsState;
 
 use listing::Listing;
 use made::Made;
+use samples::{probe_graphic, with_worked_samples, worked_text};
 use selected::Selected;
 
 use std::collections::HashSet;
@@ -28,7 +30,7 @@ use diacraft_engine::draw::data_graphic::data_fields::PageField;
 use diacraft_engine::draw::data_graphic::definition::{self, ItemType};
 use diacraft_engine::draw::data_graphic::{self, Design};
 use diacraft_engine::{EngineError, Session};
-use diacraft_i18n::{nc_, tc};
+use diacraft_i18n::{nc_, tc, tl, tn};
 use diacraft_render::{Renderer, View, page_paper_size};
 use egui::{ColorImage, Context, CornerRadius, Rect, RichText, Sense, Stroke, StrokeKind, TextureHandle, Ui, pos2, vec2};
 use serde_json::{Value, json};
@@ -118,6 +120,9 @@ struct GraphicTile {
     name: String,
     hidden: bool,
     json: Value,
+    /// `json` with each expression worked out, as the tile's picture draws it, and the texts of those samples.
+    sampled: Value,
+    samples: Vec<String>,
 }
 
 /// What a tile gives when it is pressed.
@@ -190,14 +195,8 @@ impl DiacraftApp {
             return listing.clone();
         }
         let answer = self.session.execute("data_graphic.list", &json!({"page": page})).unwrap_or(Value::Null);
-        let graphics = answer["definitions"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|d| {
-                Some(GraphicTile { name: d["name"].as_str()?.to_owned(), hidden: d["hidden"].as_bool().unwrap_or(false), json: d.clone() })
-            })
-            .collect();
+        let first = answer["shapes"][0]["shape"].as_u64();
+        let graphics = answer["definitions"].as_array().into_iter().flatten().filter_map(|d| self.data_graphic_tile_of(d, page, first)).collect();
         let hosts = answer["shapes"]
             .as_array()
             .into_iter()
@@ -207,6 +206,24 @@ impl DiacraftApp {
         let listing = Arc::new(Listing { graphics, hosts });
         *self.ui.data_graphics.listed.borrow_mut() = Some((key, listing.clone()));
         listing
+    }
+
+    /// The data graphic `d` as `data_graphic.list` answers it, its expressions worked out on the shape `first` of page `page`.
+    fn data_graphic_tile_of(&mut self, d: &Value, page: u32, first: Option<u64>) -> Option<GraphicTile> {
+        let (sampled, samples) = with_worked_samples(d, |formula| {
+            let answer = self.session.execute("sheet.evaluate", &json!({"id": first?, "page": page, "formula": formula})).ok()?;
+            worked_text(&answer)
+        });
+        Some(GraphicTile { name: d["name"].as_str()?.to_owned(), hidden: d["hidden"].as_bool().unwrap_or(false), json: d.clone(), sampled, samples })
+    }
+
+    /// What each data graphic of the drawing's tile shows for its expressions, for the window state: `null` until the gallery has read them.
+    pub(crate) fn data_graphic_samples_state(&self) -> Value {
+        let listed = self.ui.data_graphics.listed.borrow();
+        listed.as_ref().map_or(Value::Null, |(_, listing)| {
+            let with = listing.graphics.iter().filter(|g| !g.samples.is_empty());
+            Value::Object(with.map(|g| (g.name.clone(), json!(g.samples))).collect())
+        })
     }
 
     /// The `(type, style)` of each item of the field `label` that the data graphic `graphic` has.
@@ -231,13 +248,13 @@ impl DiacraftApp {
 
     /// The tile of the data graphic `tile` at `pixels`, made when it is not kept.
     fn data_graphic_graphic_made(&mut self, ctx: &Context, tile: &GraphicTile, pixels: u32) -> Made {
-        let key = (tile.name.clone(), tile.json.to_string());
+        let key = (tile.name.clone(), tile.sampled.to_string());
         let DataGraphicsState { budget, graphics, .. } = &mut self.ui.data_graphics;
         if graphics.len() >= MAX_GRAPHIC_PICTURES && graphics.get(pixels, &key).is_none() {
             *graphics = TilePictures::default();
         }
         let name = || format!("data-graphic-graphic-{}-{pixels}", slug(&tile.name));
-        budget.tile(graphics, (pixels, key), ctx, name, || probe_graphic(&tile.json, pixels))
+        budget.tile(graphics, (pixels, key), ctx, name, || probe_graphic(&tile.sampled, pixels))
     }
 
     /// The pictures of the eleven designs' tiles at `pixels`, drawing those not kept.
@@ -282,17 +299,17 @@ impl DiacraftApp {
     /// The question before a data graphic that shapes use is deleted.
     pub(crate) fn data_graphic_delete_card(&mut self, ctx: &Context, t: Tokens) {
         let Some((name, used)) = self.ui.data_graphics.asking_delete.clone() else { return };
-        let heading = format!("Delete the data graphic \"{}\"?", diacraft_engine::shown(&name, 40));
-        let detail = if used == 1 {
-            "1 shape has it. It is taken off that shape; the shape and its data stay.".to_owned()
-        } else {
-            format!("{used} shapes have it. It is taken off those shapes; the shapes and their data stay.")
-        };
+        let heading = tl!("Delete the data graphic \"{name}\"?").replace("{name}", &diacraft_engine::shown(&name, 40));
+        let detail = tn!(
+            u64::try_from(used).unwrap_or(u64::MAX),
+            "{n} shape has it. It is taken off that shape; the shape and its data stay.",
+            "{n} shapes have it. It is taken off those shapes; the shapes and their data stay."
+        );
         let card = Card {
             id: "card_delete_data_graphic",
             heading: &heading,
             detail: &detail,
-            buttons: &[("Yes", "dgdelete.yes", true), ("No", "dgdelete.no", true)],
+            buttons: &[(tl!("Yes"), "dgdelete.yes", true), (tl!("No"), "dgdelete.no", true)],
             cancel: 1,
         };
         let Some(answer) = self.show_card(ctx, t, &card) else { return };
@@ -300,7 +317,7 @@ impl DiacraftApp {
         if answer == 0
             && let Err(e) = self.execute("data_graphic.delete", &json!({"name": name}))
         {
-            self.set_notice(&crate::dialogs::shape_data::words(&e));
+            self.say_failure(&e);
         }
         ctx.request_repaint();
     }
@@ -459,36 +476,6 @@ fn probe_style(kind: ItemType, style: &str, pixels: u32) -> Probe {
     image_of(&mut session, page, pixels).map_or(Probe::NoPicture, Probe::Image)
 }
 
-/// The fields a data graphic reads: the labels in braces of its items, and whether each is read as a number.
-fn fields_read(graphic: &Value) -> Vec<(String, bool)> {
-    let mut out: Vec<(String, bool)> = Vec::new();
-    for item in graphic["items"].as_array().into_iter().flatten() {
-        let Some(label) = item["field"].as_str().and_then(|f| f.strip_prefix('{')).and_then(|f| f.strip_suffix('}')) else { continue };
-        let number = item["type"] != "text";
-        match out.iter_mut().find(|(known, _)| known == label) {
-            Some(found) => found.1 |= number,
-            None => out.push((label.to_owned(), number)),
-        }
-    }
-    out
-}
-
-/// What a data graphic of the drawing draws: the picture, found by giving a scratch rectangle that holds its fields the data graphic.
-fn probe_graphic(graphic: &Value, pixels: u32) -> Probe {
-    let Some(name) = graphic["name"].as_str() else { return Probe::Nothing };
-    let Some((mut session, page, id)) = scratch(&fields_read(graphic), false) else { return Probe::Nothing };
-    if session.execute("data_graphic.define", graphic).is_err() {
-        return Probe::Nothing;
-    }
-    match session.execute("data_graphic.apply", &json!({"graphic": name, "ids": [id], "page": page})) {
-        Ok(_) => {}
-        Err(EngineError::NotLoaded { stencil, .. }) => return Probe::NotLoaded(stencil),
-        Err(EngineError::StencilUnavailable { .. }) => return Probe::NoPicture,
-        Err(_) => return Probe::Nothing,
-    }
-    image_of(&mut session, page, pixels).map_or(Probe::NoPicture, Probe::Image)
-}
-
 /// The picture of a design that fits a tile of `pixels` across and down, or `None` when it could not be drawn.
 fn draw_picture(ctx: &Context, renderer: &mut Renderer, design: &Design, pixels: (u32, u32)) -> Option<TextureHandle> {
     let doc = data_graphic::sample(design.id).ok()?;
@@ -530,7 +517,7 @@ fn give(app: &mut DiacraftApp, ctx: &Context, selected: &Selected, field: Option
 fn tile(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, selected: &Selected, field: Option<&PageField>, spec: &Tile) {
     let enabled = spec.quiet.is_none();
     let (rect, resp) = ui.allocate_exact_size(TILE, if enabled { Sense::click() } else { Sense::hover() });
-    widgets::name_toggle(&resp, enabled, spec.current, &spec.name);
+    widgets::name_toggle(&resp, enabled, spec.current, super::graphic_captions::item_word(&spec.name));
     let t = &cx.t;
     let painter = ui.painter();
     painter.rect_filled(rect, CornerRadius::same(3), t.input_fill);
@@ -544,7 +531,7 @@ fn tile(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, selected: &Selected, field: 
         painter.image(picture.id(), at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), t.picture_tint);
     } else {
         // No picture: the name stands in the tile, on as many lines as it needs.
-        let shown: String = spec.name.chars().take(40).collect();
+        let shown: String = super::graphic_captions::item_word(&spec.name).chars().take(40).collect();
         let colour = if enabled { t.text } else { t.text_disabled };
         let words = painter.layout(shown, theme::font(size::LABEL), colour, rect.width() - 8.0);
         painter.galley(rect.center() - words.size() * 0.5, words, colour);
@@ -562,8 +549,8 @@ fn tile(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, selected: &Selected, field: 
         painter.rect_stroke(rect.shrink(3.0), CornerRadius::same(2), Stroke::new(1.5, t.accent), StrokeKind::Inside);
     }
     let words = match spec.quiet {
-        None => spec.name.clone(),
-        Some(why) => format!("{} ({why})", spec.name),
+        None => super::graphic_captions::item_word(&spec.name).to_owned(),
+        Some(why) => format!("{} ({why})", super::graphic_captions::item_word(&spec.name)),
     };
     resp.clone().menu_tip(words);
     app.note(format!("menu.datagraphic.{}", spec.element), rect, enabled);
@@ -751,7 +738,7 @@ fn design_tiles(app: &mut DiacraftApp, ctx: &Context, frame: &Frame) -> Vec<Tile
 }
 
 /// What a right click on a data graphic's tile offers, under the tiles, in the reference's order. The reference's Add Gallery to Quick Access
-/// Toolbar is not there: DiaCraft's Quick Access Toolbar is a fixed list and takes no gallery.
+/// Toolbar is not there: DiaCraft's Quick Access Toolbar takes single commands and no gallery.
 fn graphic_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, frame: &Frame, name: &str) {
     heading(ui, cx, &format!("{name}:"));
     let known = |id: &str| crate::commands::known(id) && app.command_enabled(id).is_ok();

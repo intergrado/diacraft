@@ -6,6 +6,12 @@
   <title>Set DiaCraft's options · DiaCraft</title>
   <meta name="description" content="The Options dialog of DiaCraft: choose the display language, what ScreenTips show, how often recovery copies are saved, and set selecting and the start." />
   <link rel="canonical" href="https://diacraft.dev/help/options" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/options" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/options" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/options" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/options" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/options" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/options" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Set DiaCraft's options · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Set DiaCraft's options · DiaCraft" />
   <meta name="twitter:description" content="The Options dialog of DiaCraft: choose the display language, what ScreenTips show, how often recovery copies are saved, and set selecting and the start." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -74,8 +85,7 @@
         <section id="open">
           <h2>Open the dialog</h2>
           <p>Choose <strong>File</strong>, then <strong>Options</strong> at the foot of the File view's rail. The File view closes behind the dialog. You can also right-click the ribbon and choose Customize the Ribbon..., which opens the dialog on Customize Ribbon.</p>
-          <p>The list at the left names ten pages: General, Proofing, Save, Language, Accessibility, Advanced, Customize Ribbon, Quick Access Toolbar, Add-ins and Trust Center. General, Proofing, Save, Language, Customize Ribbon and Advanced work; the others are greyed. The browser version has no Save page, so there the list has one more greyed page.</p>
-          <p>In a translated window, the dialog's title, the names of the pages, OK and Cancel are in the display language. This topic gives the English names.</p>
+          <p>The list at the left names ten pages: General, Proofing, Save, Language, Accessibility, Advanced, Customize Ribbon, Quick Access Toolbar, Add-ins and Trust Center. General, Proofing, Save, Language, Advanced, Customize Ribbon and Quick Access Toolbar work; the others are grayed.</p>
         </section>
         <section id="general">
           <h2>General</h2>
@@ -84,12 +94,28 @@
             <li><strong>ScreenTip style</strong> chooses what the tips of the ribbon, the Quick Access Toolbar, menus and the File view show. See ScreenTips.
               <ul>
                 <li><strong>Show feature descriptions in ScreenTips</strong> is the start: the name, the key, what the control does and <strong>Learn more</strong>.</li>
-                <li><strong>Don't show feature descriptions in ScreenTips</strong> shows the name, the key and why a greyed control cannot be used.</li>
+                <li><strong>Don't show feature descriptions in ScreenTips</strong> shows the name, the key and why a grayed control cannot be used.</li>
                 <li><strong>Don't show ScreenTips</strong> shows no tips.</li>
               </ul>
             </li>
             <li><strong>Collapse the Search box by default</strong>: on, the title bar shows a magnifier in place of the search box.</li>
+            <li><strong>Color theme</strong> chooses the colors of the window: the ribbon, the panes and the area around the page. The page of the drawing keeps its own.
+              <ul>
+                <li><strong>Use system setting</strong> is the start: the window follows your computer's light or dark look, and changes with it at once. Where the platform does not report one, as Linux does not yet, the window is light.</li>
+                <li><strong>Light</strong> and <strong>Dark</strong> stay as they are whatever your computer shows.</li>
+              </ul>
+            </li>
           </ul>
+          <p>Under <strong>Personalize your copy of DiaCraft</strong>:</p>
+          <ul>
+            <li><strong>Name</strong> and <strong>Initials</strong>: empty at first. The comments you add carry them: see <a href="/help/comments.html#author">Your name</a>. With no name, they are by <strong>Author</strong>, with the initial <strong>A</strong>.
+              <ul>
+                <li>Empty initials are made from the first letters of the name's words, three at most, and the empty box shows them in gray.</li>
+                <li>A name has at most 255 characters and initials at most 8. OK refuses more in words, and the dialog stays open on this page.</li>
+              </ul>
+            </li>
+          </ul>
+          <p>Your name stays on this computer. It goes into a drawing only with a comment you add.</p>
         </section>
         <section id="proofing">
           <h2>Proofing</h2>
@@ -105,17 +131,21 @@
           <ul>
             <li><strong>Check spelling as you type</strong>: on at first, a red wavy line marks a wrong word while you edit a text.</li>
             <li><strong>Hide spelling errors</strong>: off at first. It works only while the check as you type is on.</li>
-            <li><strong>Check grammar (DiaCraft)</strong> and <strong>AutoCorrect Options...</strong> are greyed.</li>
+            <li><strong>Check grammar (DiaCraft)</strong> is grayed: DiaCraft has no grammar check yet.</li>
           </ul>
+          <p><strong>AutoCorrect Options...</strong> opens the window of the rules, the replacement list and the exceptions. See Correct text as you type.</p>
         </section>
         <section id="save">
           <h2>Save</h2>
-          <p>The desktop app writes <strong>recovery copies</strong> of a drawing that has unsaved changes, so that work is not lost when the program ends without saving. Under <strong>Recovery copies</strong>:</p>
+          <p>DiaCraft writes <strong>recovery copies</strong> of a drawing that has unsaved changes, and in the desktop app of a stencil you are editing. They keep your work when the program or the browser tab ends without saving. Under <strong>Recovery copies</strong>:</p>
           <ul>
-            <li><strong>Save AutoRecover information every n minutes</strong>: ticked at first, with ten minutes. Type a whole number from 1 to 120 in the box, or clear the check box to write no copies. The box is greyed while the check box is clear.</li>
+            <li><strong>Save AutoRecover information every n minutes</strong>: ticked at first, with ten minutes in the desktop app and two in the browser. Type a whole number from 1 to 120 in the box, or clear the check box to write no copies. The box is grayed while the check box is clear.</li>
+            <li><strong>Keep the last version of a drawing I close without saving</strong>, in the desktop app: ticked at first. DiaCraft then keeps such a drawing for seven days: see Recover work. The box above does not affect it. If you clear it while versions are kept, OK asks: <strong>Remove</strong> deletes them, <strong>Keep</strong> leaves them until they are seven days old.</li>
           </ul>
-          <p>A number outside 1 to 120 is refused in words, and the dialog stays open on this page. OK sends AutoRecover Interval, and the choice is kept with your settings.</p>
-          <p>A copy is a file of its own in a folder of the program's, never your drawing's file, and a drawing you have not changed gets none. After an unexpected close the next start lists the copies, and File, Recover Drawings lists them again: see Reopen drawings. The browser version writes no copies.</p>
+          <p>A number outside 1 to 120 is refused in words, and the dialog stays open on this page. OK sends AutoRecover Interval and Keep the Last Version of a Drawing Closed Without Saving for what you changed, and both choices are kept with your settings.</p>
+          <p>Under <strong>Exported pictures</strong>, in the desktop app, <strong>Open a picture after exporting it</strong> is ticked at first. While it is, a picture you export opens with your system's program for its type: see <a href="/help/export-a-drawing.html#export">Export a drawing</a>. OK sends Open a Picture After Exporting It when you change it, and the choice is kept with your settings.</p>
+          <p>A copy is a file of its own in a folder of the program's, or a record in your browser's own storage. It is never your drawing's file, and a drawing you have not changed gets none.</p>
+          <p>After an unexpected close the next start lists the copies, and File, Recover Drawings lists them again: see Recover work after an unexpected close. The browser version keeps no versions of drawings you close without saving.</p>
         </section>
         <section id="language">
           <h2>Language</h2>
@@ -125,23 +155,27 @@
           <p>Under <strong>Display language</strong>, choose the language of the window:</p>
           <ul>
             <li><strong>Use the system's language (now: ...)</strong> follows your system, or your browser, and shows English when none of its languages is offered. It is the start.</li>
-            <li><strong>English</strong>, or a language by its own name: Dansk, Deutsch, Español, Français, Italiano, Português (Brasil) or Svenska.</li>
+            <li><strong>English</strong>, or another language by its own name: Dansk, Deutsch, Español, Français, Italiano, 日本語, Português (Brasil), Svenska or 简体中文. The whole window is translated. The names of stencils and shapes stay in English.</li>
           </ul>
-          <p>Under the list, a translated language says that an AI translated it, with a link to how to send a correction. It also says which parts of the window are translated.</p>
-          <p>OK sends Display Language, and the window changes at once. The browser version fetches a translation the first time that language is shown, and shows English until it has come. The choice is kept with your settings.</p>
+          <p>Under the list, a translated language says that an AI translated it, with a link to how to send a correction.</p>
+          <p>OK sends Display Language, and the window changes at once. The browser version fetches a translation the first time that language is shown, and shows English until it has come. For Japanese or Simplified Chinese it fetches a typeface too, and shows English until both have come. The choice is kept with your settings.</p>
           <p>Under <strong>Regional format</strong>, choose how the dates of print headers and footers are written: <strong>As the system</strong> (the start) or <strong>As the display language</strong>. OK sends Regional Format.</p>
         </section>
         <section id="customize-ribbon">
           <h2>Customize Ribbon</h2>
           <p>The <strong>Main Tabs</strong> list shows the ribbon's tabs in the order they stand. Tick <strong>Developer</strong> to show the Developer tab, where the ShapeSheet, Drawing Explorer, Protection and the shape operations are.</p>
-          <p>The Developer box is for this window only: it is not saved, so the next window starts with the tab off. The other tabs are ticked and greyed, because they always show.</p>
+          <p>The Developer box is for this window only: it is not saved, so the next window starts with the tab off. The other tabs are ticked and grayed, because they always show.</p>
         </section>
         <section id="advanced">
           <h2>Advanced</h2>
+          <p>A short note under a box says what it does, where its name does not say all. What you set here is kept with your settings, unless a note or this topic says otherwise.</p>
           <p>Under <strong>Editing options</strong>:</p>
           <ul>
-            <li><strong>Select shapes partially within area</strong>: on, Area Select and Lasso Select also select the shapes they touch, not only the shapes wholly inside the area. This box is for this window only and is not saved.</li>
-            <li><strong>Minimum distance between doubled connection points</strong>: when you double a shape's connection points, no new point comes closer than this to another. An edge with no room is left as it is. Type a length with its unit, or a number in millimetres. It is 3 mm at first, and it takes 0.254 mm to 50.8 mm.</li>
+            <li><strong>Select shapes partially within area</strong>: off at first. On, Area Select, Lasso Select and a net dragged with the Pointer Tool also select the shapes they only touch. This box is for this window only and is not saved.</li>
+            <li><strong>Pressing ENTER commits shape text</strong>: off at first, so Enter (↩ on a Mac) starts a new line in a text you type on the page and Ctrl+Enter (⌘↩ on a Mac) ends it. On, Enter ends the text too, and Shift+Enter (⇧↩ on a Mac) starts a new line. See Type and edit text on a shape.</li>
+            <li><strong>Minimum distance between doubled connection points</strong>: when you double a shape's connection points (Ctrl+Alt+K (⌥⌘K on a Mac)), no new point comes closer than this to another. An edge with no room is left as it is. Type a length with its unit, or a number in millimeters. It is 3 mm at first, and it takes 0.254 mm to 50.8 mm.</li>
+            <li><strong>Enable AutoConnect</strong>: on at first. Off, no drawing shows the AutoConnect arrows, and the <strong>AutoConnect</strong> box of the View tab is grayed. See <a href="/help/visual-aids.html#autoconnect">AutoConnect</a>.</li>
+            <li><strong>Freeform smoothing</strong>: how much the Freeform tool smooths a stroke before its curve is fitted, from 0 (<strong>Tight</strong>) to 10 (<strong>Loose</strong>). It is 5 at first.</li>
           </ul>
           <p>Under <strong>Display</strong>:</p>
           <ul>
@@ -150,17 +184,37 @@
             <li><strong>Show shortcut keys in ScreenTips</strong>: on (the start), a tip's title says the key of its command.</li>
             <li><strong>Show this number of Recent Documents</strong>: how many recent drawings the File view shows, from 0 to 50; Home shows ten at most. Type a number, or use <strong>Less</strong> and <strong>More</strong>. With 0 the File view shows none, but the list keeps them, so a larger number brings them back. See Open a recent drawing.</li>
             <li><strong>Show New screen on launch</strong>: on, DiaCraft starts on the File view's Home page, and <strong>Back</strong> shows the new drawing; off, it starts on the drawing. It takes effect the next time you start DiaCraft.</li>
-            <li><strong>Show KeyTips with</strong>, in the desktop app on a Mac only: what shows the letters over the ribbon, <strong>Off</strong>, <strong>Option</strong> or <strong>Shift+Option</strong>. See The ribbon and its tabs.</li>
+            <li><strong>Show KeyTips with</strong>, in the desktop app on a Mac only: what shows the letters over the ribbon, <strong>Off</strong>, <strong>Option</strong> or <strong>Shift+Option</strong>. Esc or the same tap hides them. See The ribbon and its tabs.</li>
           </ul>
           <p>Under <strong>General</strong>:</p>
           <ul>
-            <li><strong>Run in developer mode</strong>: off at first, and kept with your settings. It is not the Developer tab: the box that shows that tab is in Customize Ribbon. With it on, the Define Shape Data dialog shows the Name and Sort key boxes and Move Up and Move Down: see <a href="/help/define-shape-data.html#developer-mode">Define a shape's data fields</a>.</li>
+            <li><strong>Run in developer mode</strong>: off at first. It changes nothing in a drawing. It is not the Developer tab, whose box is in Customize Ribbon. With it on, the right-click menus of a shape and the page start with <strong>Show ShapeSheet</strong>. Define Shape Data then shows Name, Sort key, Move Up and Move Down: see <a href="/help/define-shape-data.html#developer-mode">Define a shape's data fields</a>.</li>
           </ul>
-          <p>Two settings have no box on the page, and only a program can change them. Enable AutoConnect is on at first. Freeform Smoothing sets how much the Freeform tool smooths a stroke.</p>
+        </section>
+        <section id="quick-access-toolbar">
+          <h2>Quick Access Toolbar</h2>
+          <p>This page chooses the buttons of the Quick Access Toolbar and their order. The toolbar is yours and not a drawing's: it is the same for every drawing. You can also open the page with Customize Quick Access Toolbar... in the ribbon's menu or in the toolbar's own.</p>
+          <p>At the left are the commands you can add. <strong>Choose commands from</strong> offers:</p>
+          <ul>
+            <li><strong>Popular Commands</strong>: the ones often added.</li>
+            <li><strong>All Commands</strong>: every command that can be a button.</li>
+            <li>Each tab of the ribbon by its name, with the commands on that tab.</li>
+          </ul>
+          <p>Type in the box over the list to see only the commands whose names hold your words. In a translated window you can type the name in the window's language or in English. Point at a command to see where it stands on the ribbon and what it does.</p>
+          <p>At the right is the toolbar, in order.</p>
+          <ul>
+            <li><strong>Add</strong> puts the chosen command after the chosen button, or at the end. It is grayed for a command that is on the toolbar already, and on a toolbar of 64 buttons.</li>
+            <li><strong>Remove</strong> takes the chosen button off.</li>
+            <li><strong>Move Up</strong> and <strong>Move Down</strong> move the chosen button one place.</li>
+            <li><strong>Reset</strong> gives Save, Undo and Redo again, shown and above the ribbon.</li>
+            <li><strong>Show Quick Access Toolbar below the Ribbon</strong> moves the toolbar from the title bar to under the ribbon.</li>
+          </ul>
+          <p>A double click adds a command at the left or removes a button at the right. By keyboard, Tab (⇥ on a Mac) to a list, then use Up (↑ on a Mac), Down (↓ on a Mac), Home (↖ on a Mac), End (↘ on a Mac), Page Up (⇞ on a Mac) and Page Down (⇟ on a Mac), or type the first letter of a name. Enter (↩ on a Mac) adds or removes.</p>
+          <p>Nothing on the toolbar changes until you choose <strong>OK</strong>.</p>
         </section>
         <section id="ok">
           <h2>OK and Cancel</h2>
-          <p>Nothing changes until you choose <strong>OK</strong>, which applies each setting you changed and leaves the others. <strong>Cancel</strong> or Esc (⎋ on a Mac) closes the dialog and changes nothing. A distance outside the range is refused in words, and the dialog stays open so you can correct it.</p>
+          <p>Nothing changes until you choose <strong>OK</strong>, which applies each setting you changed and leaves the others. <strong>Cancel</strong> or Esc (⎋ on a Mac) closes the dialog and changes nothing. A distance outside the range, or a name or initials that are too long, are refused in words, and the dialog stays open so you can correct them.</p>
           <p>The settings are kept in the same way in the desktop app and in the browser version. None of them is part of a drawing, so changing them never marks a drawing as changed.</p>
         </section>
       </article>
@@ -175,6 +229,7 @@
             <li><a href="#language"><span>Language</span></a></li>
             <li><a href="#customize-ribbon"><span>Customize Ribbon</span></a></li>
             <li><a href="#advanced"><span>Advanced</span></a></li>
+            <li><a href="#quick-access-toolbar"><span>Quick Access Toolbar</span></a></li>
             <li><a href="#ok"><span>OK and Cancel</span></a></li>
           </ol>
         </nav>
@@ -196,7 +251,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -204,6 +259,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/options.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/options.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/options.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/options.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/options.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

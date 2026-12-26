@@ -7,6 +7,8 @@
 //!   look says it moves (M18), and nothing else.
 //! * **Hidden rows** (M10): a row the spec marks hidden holds `Invisible` 1.
 //! * **Line ends** (M5): a line whose drop is no line to the right holds its ends as the spec measured them.
+//! * **The divided event** (`audit.divided-event`): its rule runs between the slanted sides of its hexagon, wherever its handle stands, and not past them to the sides of
+//!   its box.
 
 use std::sync::Arc;
 
@@ -19,6 +21,12 @@ use crate::stencil::{MasterSpec, Units, flagged_section, number_text, put, row};
 
 /// The factor of the drop scale on the shape itself.
 pub(super) const FACTOR: &str = "IF(DropOnPageScale>0,DropOnPageScale,1)";
+
+/// The master whose head its drawing shows large: a line end of class 6, half an inch long, so that the direction of the line is seen.
+const BIG_HEADED: &str = "tqm.effect";
+
+/// The master whose level rule ends on the slanted sides of its hexagon, whose points stand 0.15 of the width in from the box at its middle.
+const BETWEEN_SLANTS: &str = "audit.divided-event";
 
 fn constant(text: &str) -> Cell {
     Cell::constant(Value::from_text(text))
@@ -66,9 +74,26 @@ pub(super) fn finish(spec: &MasterSpec, extra: &Extra, units: Units, shape: &mut
     }
     block_cells(extra, size, shape);
     middle_words(spec, shape);
-    rules(extra, shape);
+    rules(spec, extra, shape);
+    shown_value(shape);
     hide_data(extra.hidden_data, shape);
     own_ends(extra, shape);
+    big_head(spec, shape);
+}
+
+fn big_head(spec: &MasterSpec, shape: &mut Shape) {
+    if spec.id == BIG_HEADED {
+        put(&mut Arc::make_mut(&mut shape.sheet).cells, "EndArrowSize", constant("6"));
+    }
+}
+
+/// The number a master holds hidden and offers with Show value (M6, M10): `HideText` follows `Prop.ShowText`, so the tick shows what a person typed and a drop hides it.
+fn shown_value(shape: &mut Shape) {
+    let asks = shape.sheet.sections.iter().any(|s| s.name.as_str() == "Property" && s.rows.iter().any(|r| r.name.as_deref() == Some("ShowText")));
+    if asks && shape.sheet.cell("HideText").is_some() {
+        let formula = Cell::with_formula("NOT(Prop.ShowText)", None).with_unit("BOOL");
+        put(&mut Arc::make_mut(&mut shape.sheet).cells, "HideText", formula);
+    }
 }
 
 /// Margins and alignment (M6).
@@ -177,11 +202,15 @@ pub(super) fn controls_section(handles: &[Handle], (w, h): (f64, f64)) -> Sectio
 }
 
 /// The rule or the bars a handle moves (M18: "which its handle moves"), a stroke over the outline.
-fn rules(extra: &Extra, shape: &mut Shape) {
+fn rules(spec: &MasterSpec, extra: &Extra, shape: &mut Shape) {
     let Some(handle) = extra.handles.first() else { return };
     let x = format!("Controls.{}", handle.row);
     let y = format!("Controls.{}.Y", handle.row);
     let lines: Vec<[(String, String); 2]> = match extra.draw {
+        Draw::Rule { level: true } if spec.id == BETWEEN_SLANTS => {
+            let side = format!("Width*0.3*ABS({y}/Height-0.5)");
+            vec![[(side.clone(), y.clone()), (format!("Width-{side}"), y)]]
+        }
         Draw::Rule { level: true } => vec![[("0".into(), y.clone()), ("Width".into(), y)]],
         Draw::Rule { level: false } => vec![[(x.clone(), "0".into()), (x, "Height".into())]],
         Draw::Bars => vec![

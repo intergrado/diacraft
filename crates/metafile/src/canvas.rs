@@ -48,6 +48,14 @@ impl<'b> Canvas<'b> {
         Some(index)
     }
 
+    /// The clip that `index` names.
+    pub fn named_clip(&self, index: u32) -> Option<Clip> {
+        if index == 0 {
+            return Some(crate::clip::unbounded());
+        }
+        self.named.values().find(|(_, named)| *named == index).map(|(clip, _)| clip.clone())
+    }
+
     /// Adds an item cut by `clip`, charging the item and the `points` it holds. False when a cap refused it, or when the clip lets
     /// nothing through (the item would not show).
     pub fn emit(&mut self, clip: &Clip, drawn: Drawn, points: u64) -> bool {

@@ -11,7 +11,7 @@ Compare Drawings lists what is different between the drawing you are looking at 
 
 1. Open one of the two drawings. It is the drawing on view.
 2. On the Review tab, choose [Compare Drawings](ctl:CompareDrawings).
-3. In **Drawing to compare it with**, type the path of the other file, or choose **Browse** and pick it. Any drawing DiaCraft opens will do, even one of another type.
+3. In **Drawing to compare it with**, type the path of the other file, or choose **Browse...** and pick it. Any drawing DiaCraft opens will do, even one of another type.
 4. Under **Compare type**, say which of the two is the newer one. The first choice, *This drawing is newer*, shows the changes made to the drawing on view. *This drawing is older* shows the changes made to the other one.
 5. Choose **OK**.
 
@@ -23,7 +23,7 @@ The top of the pane names both drawings, says which is the newer and counts the 
 
 - A legend explains the outlines on the page.
 - A row of filters holds Added, Removed, Moved or resized, Text, Format, Data, Connections and Other, each with its count. A filter that is off hides its lines, and its outlines.
-- The list gives one line for each change, under the page it is on, such as *Rectangle 3 · Cost: was 5, now 7*. *Was* is the older drawing's value and *now* the newer one's.
+- The list gives one line for each change, under the page it is on, such as *Rectangle 3 · Cost: was 5, now 7*. The first value is the older drawing's, and the second the newer one's.
 
 Choose a line to go to its page and select its shape. For a shape that only the other drawing has, the page is shown and nothing is selected, because the shape is not in the drawing on view.
 
@@ -35,9 +35,9 @@ Choose a line to go to its page and select its shape. For a shape that only the 
 
 While the pane is open, the page shows an outline round each shape that changed.
 
-- A solid outline in the colour of *Added* is a shape only the newer drawing has.
-- A solid outline in the colour of *Removed* is a shape only the older drawing has.
-- An outline in the colour of *Changed* is a shape that is in both and differs.
+- A solid outline in the color of *Added* is a shape only the newer drawing has.
+- A solid outline in the color of *Removed* is a shape only the older drawing has.
+- An outline in the color of *Changed* is a shape that is in both and differs.
 - A dashed outline shows where a shape stood that is only in the other drawing.
 
 The outlines are only on the screen. They are never printed, exported or saved, and they go when you close the pane.
@@ -46,13 +46,13 @@ The outlines are only on the screen. They are never printed, exported or saved, 
 
 - Shapes are paired by their number on the page, then by the identifier a file gives each shape. A shape that matches neither is shown as removed in one drawing and added in the other. DiaCraft never guesses that two shapes are one.
 - Pages are paired by number, then by name, then by place.
-- Values are compared as values: one inch is the same as 25.4 millimetres, and a colour is the same colour in any spelling. A formula that gives the same value is not a change.
+- Values are compared as values: one inch is the same as 25.4 millimeters, and a color is the same color in any spelling. A formula that gives the same value is not a change.
 - A cell that follows from another cell is not listed on its own: when a shape is resized, its width is listed, not every point that moves with it.
 - A group that moved is one change, and its members are not listed.
 - The layers of a shape are compared by their names. A renamed layer gives one line, and the shapes on it are not listed for it.
 - What the drawing holds beside its pages is compared too: the printed header and footer, the shape data sets and the rule sets of Check Diagram. So are the imported data sets and the themes. So are Protect Document, the Snap & Glue options, the Dynamic Grid and the default styles. Each of these that changed gives one line.
 - A cell of the document's own sheet that changed is listed under its own name.
-- The date a file was saved, the selection, the zoom and Show Markup only change how the drawing is looked at or kept, and are not listed.
+- The date a file was saved, the time a data set was last refreshed, the selection, the zoom and Show Markup are not listed. They only change how the drawing is looked at or kept.
 
 A comparison is held to the same limits as saving a drawing, and the list holds at most 10,000 lines. When it stops at a limit, the pane says so and the counts are still exact for what was walked.
 

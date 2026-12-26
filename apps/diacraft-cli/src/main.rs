@@ -15,6 +15,7 @@ mod args;
 mod cli;
 mod completions;
 mod convert;
+mod document;
 mod export;
 mod help;
 mod logger;
@@ -24,6 +25,8 @@ mod oracle;
 mod prefs;
 mod report;
 mod roundtrip;
+mod simulate;
+mod stencil_sheet;
 mod steps;
 mod term;
 mod warning_class;
@@ -63,8 +66,8 @@ fn say(mut out: impl Write, text: &str) {
 
 /// The help page for a person at `stream`: wrapped to the terminal's width and painted where that is on, and as it is written for anything else.
 fn help_page(when: When, stream: Stream) -> (String, bool) {
-    let look = help::Look { width: term::page_width(stream), colour: term::colours_for(when, stream) };
-    (help::render(help::PAGE, look), look.colour)
+    let colour = term::colours_for(when, stream);
+    (help::page(term::page_width(stream), colour), colour)
 }
 
 /// Says a failure to the person on standard error: `diacraft-cli: TEXT`, with the program's name in the error colour where colour is on for standard error.
@@ -130,6 +133,13 @@ fn parsed_action() -> Result<(Action, FontChoice, RootRequest, When), ExitCode> 
     // What `--color` asks, read first and loosely: the help and the messages are coloured as asked even when the line is a mistake.
     let when = args::scan_color(&args);
     let parsed = args::parse(&args);
+    // The page of `--help`, and the one after the sentence of a line with no command, follow the language: it is chosen before any word of them is written.
+    if match &parsed {
+        Ok(parsed) => matches!(parsed.action, Action::Help),
+        Err(e) => e.starts_with("no command given"),
+    } {
+        help::language::speak(args::scan_lang(&args).as_deref());
+    }
     // `--version` and `--help` win over every mistake, this one too.
     if let Some(word) = not_unicode
         && !matches!(&parsed, Ok(parsed) if matches!(parsed.action, Action::Version | Action::Help))
@@ -190,12 +200,21 @@ fn guarded_run(action: Action, fonts: FontChoice, roots: Option<Arc<AutomationRo
             Action::Run(sources) => run(sources, person),
             Action::Oracle(args) => oracle::run(args),
             Action::Export(args) => export::run(args),
+            Action::StencilSheet(args) => stencil_sheet::run(args),
             Action::Report(args) => report::run(args),
+            Action::Simulate(args) => simulate::run(args),
+            Action::Document(args) => document::run(args),
             Action::Convert(args) => convert::run(args),
             Action::Roundtrip(args) => roundtrip::run(args),
             Action::Compare(args) => roundtrip::compare(&args),
-            Action::Completions(args) => completions::script(&args).map_err(Failure::Message).and_then(|script| write_text(&script)),
-            Action::Man(args) => man::output(&args).map_err(Failure::Message).and_then(|page| write_text(&page)),
+            Action::Completions(args) => {
+                help::language::speak_for_files();
+                completions::script(&args).map_err(Failure::Message).and_then(|script| write_text(&script))
+            }
+            Action::Man(args) => {
+                help::language::speak_for_files();
+                man::output(&args).map_err(Failure::Message).and_then(|page| write_text(&page))
+            }
             Action::Version | Action::Help => Ok(()),
         }
     })
@@ -238,7 +257,7 @@ fn open_roots(action: &Action, flags: RootRequest) -> Result<Option<Arc<Automati
 fn start_fonts(action: &Action, fonts: FontChoice) {
     // A convert to a drawing type draws nothing and sets no text: it opens and saves, and reads no faces.
     let draws = matches!(action, Action::Convert(convert) if matches!(convert.to, ConvertTo::Picture(_)));
-    if draws || matches!(action, Action::Run(_) | Action::Export(_) | Action::Roundtrip(_)) {
+    if draws || matches!(action, Action::Run(_) | Action::Export(_) | Action::StencilSheet(_) | Action::Document(_) | Action::Roundtrip(_)) {
         read_faces(fonts);
     }
 }
@@ -354,8 +373,11 @@ fn run(sources: Vec<Source>, person: &mut Person) -> Result<(), Failure> {
 
 fn run_steps(session: &mut Session, steps: &[steps::Step]) -> Result<(), Failure> {
     for (n, step) in steps.iter().enumerate() {
-        let result =
-            session.execute(&step.command, &step.params).map_err(|e| Failure::Message(format!("step {n} ({}): {e}", shown(&step.command, 64))))?;
+        let result = session.execute(&step.command, &step.params).map_err(|e| {
+            // What the error says to a program beside its words is a line of its own.
+            let fields = e.fields().map(|fields| format!("\n{}", Value::Object(fields))).unwrap_or_default();
+            Failure::Message(format!("step {n} ({}): {e}{fields}", shown(&step.command, 64)))
+        })?;
         let line = json_line(&json!({"step": n, "command": step.command, "result": result}))
             .map_err(|e| Failure::Message(format!("step {n}: cannot encode the result: {e}")))?;
         write_line(&line)?;

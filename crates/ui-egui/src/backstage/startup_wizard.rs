@@ -15,6 +15,7 @@ use setup::Reading;
 pub(crate) use setup::Setup;
 
 use std::any::Any;
+use std::borrow::Cow;
 use std::sync::{
     Arc,
     mpsc::{self, TryRecvError},
@@ -22,12 +23,15 @@ use std::sync::{
 
 use diacraft_engine::{
     EngineError, FileWork, FilesRead,
+    report::is_values_cut_note,
     startup_wizard::{Prepared, Progress, StartupWizard},
     template,
 };
+use diacraft_i18n::{filled, n_, reason, text, tl};
 use egui::{Context, Id};
 use serde_json::{Value, json};
 
+use crate::commands::refusal::refusal_words;
 use crate::{app::DiacraftApp, files::chooser::Chooser, files::save::Then, state::BackstagePage, window::theme::Tokens};
 
 /// Each feature keeps its own Rust controls and draft. Advancing returns no completion while
@@ -45,7 +49,7 @@ pub(crate) trait Body: Send + Any {
         false
     }
     fn forward_label(&self) -> &'static str {
-        "Finish"
+        n_!("Finish")
     }
     fn back(&mut self) -> bool {
         false
@@ -70,18 +74,12 @@ struct WizardPresses {
 impl DiacraftApp {
     pub(crate) fn close_wizard(&mut self) {
         self.ui.new_page.wizard = None;
-        if matches!(self.saving.asking, Some(Then::FinishWizard(_))) {
-            self.saving.asking = None;
-        }
-        if matches!(self.saving.after, Some(Then::FinishWizard(_))) {
-            self.saving.after = None;
-        }
         self.cancel_background("diacraft-wizard");
         self.forget_setup_wait();
     }
 
     pub(crate) fn wizard_dialog(&mut self, ctx: &Context, t: Tokens) {
-        // The save flow has its own modal controls (including Escape) and asynchronous pickers; so has the card of a wait for stencils' files.
+        // A question about a close has its own modal controls (including Escape), and so has the card of a wait for stencils' files.
         if self.prompt_open() || self.saving.after.is_some() || self.name_card_open() || self.opening_now().is_some() || self.is_gathering_stencils()
         {
             return;
@@ -110,9 +108,9 @@ impl DiacraftApp {
     /// The wizard's modal: its progress, its body, its error and its buttons. → what the buttons chose.
     fn wizard_body(&mut self, ctx: &Context, t: &Tokens, setup: &mut Setup, working: bool) -> WizardPresses {
         let mut pressed = WizardPresses { back: false, cancel: false, next: false };
-        egui::Modal::new(Id::unique("template_setup")).backdrop_color(t.scrim).frame(Self::card_frame(t)).show(ctx, |ui| {
-            ui.set_width((ctx.content_rect().width() - 60.0).clamp(180.0, 400.0));
-            ui.heading(setup.spec.name);
+        crate::modal(ctx, Id::unique("template_setup")).backdrop_color(t.scrim).frame(Self::card_frame(t)).show(ctx, |ui| {
+            ui.set_width((crate::dialog_room(ctx).width() - 60.0).clamp(180.0, 400.0));
+            ui.heading(diacraft_engine::template::shown_name(diacraft_i18n::current(), setup.spec.id, setup.spec.name));
             ui.add_space(6.0);
             if let Some(job) = &setup.job {
                 let (message, can_stop) = job.progress.status();
@@ -120,14 +118,14 @@ impl DiacraftApp {
                     ui.spinner();
                     let stopping = job.progress.stop_requested();
                     ui.label(if stopping {
-                        "Stopping…"
+                        tl!("Stopping…")
                     } else if message.is_empty() {
-                        "Creating the drawing…"
+                        tl!("Creating the drawing…")
                     } else {
                         &message
                     });
                     if can_stop {
-                        let button = ui.add_enabled(!stopping, egui::Button::new("Stop"));
+                        let button = ui.add_enabled(!stopping, egui::Button::new(tl!("Stop")));
                         self.note("wizard.stop", button.rect, !stopping);
                         if button.clicked() {
                             job.progress.request_stop();
@@ -137,24 +135,24 @@ impl DiacraftApp {
             } else if setup.reading.is_some() {
                 ui.horizontal_wrapped(|ui| {
                     ui.spinner();
-                    ui.label("Reading the file…");
+                    ui.label(tl!("Reading the file…"));
                 });
             } else {
                 setup.body.show(ui);
             }
             if let Some(error) = &setup.error {
-                ui.label(error);
+                ui.label(reason(error));
             }
             ui.add_space(12.0);
             ui.horizontal_wrapped(|ui| {
                 crate::window::widgets::dialog_help(ui, "template_setup", None);
                 for (key, label, target) in [
-                    ("wizard.back", "Back", &mut pressed.back),
-                    ("wizard.cancel", "Cancel", &mut pressed.cancel),
+                    ("wizard.back", n_!("Back"), &mut pressed.back),
+                    ("wizard.cancel", n_!("Cancel"), &mut pressed.cancel),
                     ("wizard.finish", setup.body.forward_label(), &mut pressed.next),
                 ] {
                     let enabled = !working || key == "wizard.cancel";
-                    let button = ui.add_enabled(enabled, egui::Button::new(label));
+                    let button = ui.add_enabled(enabled, egui::Button::new(text(label)));
                     self.note(key, button.rect, enabled);
                     *target = button.clicked();
                 }
@@ -180,19 +178,26 @@ impl DiacraftApp {
         self.close_wizard();
         self.ui.backstage = None;
         // A first-screen cancellation with no previous drawing leaves the selected empty page.
-        // The start's drawing with nothing done to it counts as none: the revision it was made at, no file, no change, no stencil file, and exactly the built-in stencils a
-        // blank drawing opens, as the catalogue's entry for it says (so a change of that list is no change here). A person who opened or closed a stencil has begun to work in it.
-        let untouched_start = self.ui.new_page.initial_blank == Some(self.session.revision())
-            && self.session.drawing_path().is_none()
-            && !self.drawing_has_unsaved_work()
-            && self.session.stencils().open_builtins() == template::BLANK.default_start().stencils
-            && self.session.stencils().iter().next().is_none();
         if setup.existing.is_none()
-            && (self.session.document().is_none() || untouched_start)
+            && self.gives_way()
             && let Err(error) = self.execute("file.new", &json!({"template":setup.spec.id,"units": setup.units.word()}))
         {
-            self.set_notice(&error.to_string());
+            self.say_failure(&error);
         }
+    }
+
+    /// Whether the drawing in front gives way to one that is opened, as there is none or nobody touched it.
+    ///
+    /// The start's drawing with nothing done to it counts as none: the revision it was made at, no file, no change, no stencil file, and exactly the built-in stencils a
+    /// blank drawing opens, as the catalogue's entry for it says (so a change of that list is no change here). A person who opened or closed a stencil has begun to work in it.
+    pub(crate) fn gives_way(&self) -> bool {
+        self.session.document().is_none()
+            || (!self.is_saving_this_drawing()
+                && self.ui.initial_blank == Some(self.session.revision())
+                && self.session.drawing_path().is_none()
+                && !self.drawing_has_unsaved_work()
+                && self.session.stencils().open_builtins() == template::BLANK.default_start().stencils
+                && self.session.stencils().iter().next().is_none())
     }
 
     /// Finish: has the file of the page read, advances the body, finishes an employee import, or asks to make the drawing.
@@ -235,17 +240,41 @@ impl DiacraftApp {
         let done = match (setup.reading.take(), setup.existing) {
             (Some(Reading::Import(params, _)), Some((_, revision))) => {
                 let scope = setup.scope.clone();
-                let imported =
-                    read.map_err(|e| e.to_string()).and_then(|read| scope.run_beneath(|| self.imported_employees(revision, &params, read)));
+                let imported = match read {
+                    // In the browser the cards' stencils come first (`stencil_wait.rs`): a drawing that changed meanwhile has no import to wait for.
+                    Ok(read) if self.session.revision() == revision => match self.wait_for_import(&params, read) {
+                        Some(read) => scope.run_beneath(|| self.imported_employees(revision, &params, read)),
+                        None => return Some(setup),
+                    },
+                    Ok(read) => scope.run_beneath(|| self.imported_employees(revision, &params, read)),
+                    Err(e) => Err(refusal_words(&e)),
+                };
                 if imported.is_ok() {
                     return None;
                 }
                 imported
             }
-            _ => read.map_err(|e| e.to_string()).and_then(|read| setup.body.takes(read)),
+            _ => read.map_err(|e| refusal_words(&e)).and_then(|read| setup.body.takes(read)),
         };
         setup.error = done.err();
         Some(setup)
+    }
+
+    /// The import's stencils are here, or one could not be had (`failed`): the chart comes into the drawing and the setup closes, or the setup, as it was, says why not.
+    pub(crate) fn run_import(&mut self, params: &Value, read: FilesRead, failed: Vec<(String, String)>) {
+        let Some(mut setup) = self.ui.new_page.wizard.take() else { return };
+        let done = match (setup.existing, failed.into_iter().next()) {
+            (Some((_, revision)), None) => {
+                let scope = setup.scope.clone();
+                scope.run_beneath(|| self.imported_employees(revision, params, read))
+            }
+            (_, Some((_, words))) => Err(words),
+            (None, None) => Err("Employee input is missing.".to_owned()),
+        };
+        if let Err(error) = done {
+            setup.error = Some(error);
+            self.ui.new_page.wizard = Some(setup);
+        }
     }
 
     /// Whether an import into the drawing on view waits for its file.
@@ -260,30 +289,41 @@ impl DiacraftApp {
             return;
         };
         let outcome = match job.done.try_recv() {
-            Ok(_) if self.session.revision() != job.revision => Err("The current drawing changed. Choose Finish to try again.".to_owned()),
             // The drawing needs a stencil's file that has not come.
             Ok(Err(EngineError::NotLoaded { stencil, .. })) if self.has_stencil_host() => {
                 let (params, waits) = (Arc::clone(&job.params), job.waits);
                 self.wait_in_setup(ctx, setup, params, &stencil, waits);
                 return;
             }
-            Ok(done) => done
-                .and_then(|ready| self.close_the_drawings_windows().and_then(|()| self.session.accept_wizard(ready)))
-                .map_err(|error| error.to_string()),
+            Ok(done) => done.and_then(|ready| self.show_prepared(ready)).map(|made| self.say_import(&made)).map_err(|e| refusal_words(&e)),
             Err(TryRecvError::Disconnected) => Err("Drawing creation stopped. Choose Finish to try again.".to_owned()),
             Err(TryRecvError::Empty) => {
                 self.ui.new_page.wizard = Some(setup);
                 return;
             }
         };
-        match outcome {
-            Ok(result) => self.began_new_drawing(&result),
-            Err(error) => {
-                setup.job = None;
-                setup.error = Some(error);
-                self.ui.new_page.wizard = Some(setup);
-                ctx.request_repaint();
-            }
+        if let Err(error) = outcome {
+            setup.job = None;
+            setup.error = Some(error);
+            self.ui.new_page.wizard = Some(setup);
+            ctx.request_repaint();
+        }
+    }
+
+    /// Says how many of the employees the chart of a drawing just made holds, when Stop ended their import, and how many of their values were cut: `made` is the answer of `file.new`.
+    fn say_import(&mut self, made: &Value) {
+        let import = &made["wizard"];
+        let mut said: Vec<Cow<'_, str>> = Vec::new();
+        if import["stopped"] == true
+            && let (Some(placed), Some(left_out)) = (import["positions"].as_u64(), import["left_out"].as_u64())
+        {
+            // i18n: {placed}: how many employees were placed. {total}: how many there are.
+            let stopped = tl!("The import was stopped: {placed} of {total} employees were placed.");
+            said.push(filled(stopped, &[("placed", &placed.to_string()), ("total", &placed.saturating_add(left_out).to_string())]).into());
+        }
+        said.extend(import["notes"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|note| is_values_cut_note(note)).map(reason));
+        if !said.is_empty() {
+            self.set_drawing_notice(&said.join(" "));
         }
     }
 
@@ -293,7 +333,8 @@ impl DiacraftApp {
         let said = setup.failed.iter().find(|(id, _)| id == stencil).map(|(_, words)| words.clone());
         let give_up = said.is_some() || waits >= crate::host::stencil_host::MOST_RERUNS;
         if give_up {
-            setup.error = Some(said.unwrap_or_else(|| format!("{} is not loaded yet.", diacraft_engine::stencil::store::title_of(stencil))));
+            let not_loaded = || filled(tl!("{name} is not loaded yet."), &[("name", &diacraft_engine::stencil::store::title_of(stencil))]);
+            setup.error = Some(said.unwrap_or_else(not_loaded));
         }
         self.ui.new_page.wizard = Some(setup);
         if !give_up {
@@ -317,7 +358,7 @@ impl DiacraftApp {
     pub(crate) fn run_setup(&mut self, ctx: &Context, params: Arc<Value>, failed: Vec<(String, String)>, waits: u8) {
         let Some(setup) = &mut self.ui.new_page.wizard else { return };
         if self.ui.new_page.wizard_worker.upgrade().is_some() {
-            setup.error = Some("An earlier setup is still stopping. Choose Finish to try again.".to_owned());
+            setup.error = Some(tl!("An earlier setup is still stopping. Choose Finish to try again.").to_owned());
             return;
         }
         // Cancel drops the receiver. At most one worker may outlive a cancelled setup.
@@ -328,13 +369,19 @@ impl DiacraftApp {
         setup.error = None;
         setup.failed = failed;
         let progress = Arc::new(Progress::default());
-        setup.job = Some(Job { progress: Arc::clone(&progress), revision: self.session.revision(), done, params: Arc::clone(&params), waits });
+        setup.job = Some(Job { progress: Arc::clone(&progress), done, params: Arc::clone(&params), waits });
         ctx.request_repaint();
         let scope = setup.scope.clone();
+        let builder = setup.builder.clone();
+        let follow = self.session.apply_theme_to_new_shapes();
         if let Err(error) = self.run_in_background("diacraft-wizard", move || {
-            let result = scope.run_beneath(|| Prepared::create(Arc::unwrap_or_clone(params), progress));
+            let params = Arc::unwrap_or_clone(params);
+            let result = scope.run_beneath(|| match builder {
+                Some(build) => build(params, progress, follow),
+                None => Prepared::create(params, progress, follow),
+            });
             drop(worker);
-            // The person may already have cancelled or switched drawings.
+            // The person may already have cancelled.
             let _ = send.send(result);
             wake.request_repaint();
         }) && let Some(setup) = &mut self.ui.new_page.wizard
@@ -349,10 +396,10 @@ impl DiacraftApp {
 impl Body for StartupWizard {
     fn show(&mut self, ui: &mut egui::Ui) {
         ui.label(match self {
-            StartupWizard::OrganizationChart => "Import employee data.",
-            StartupWizard::DrillDown => "Data selection is unavailable in this build. Finish to start an empty drill-down diagram.",
-            StartupWizard::SpacePlan => "Room setup is unavailable in this build. Finish to start an empty space plan.",
-            StartupWizard::SiteMap => "Site discovery is unavailable in this build. Finish to start an empty site map.",
+            StartupWizard::OrganizationChart => tl!("Import employee data."),
+            StartupWizard::DrillDown => tl!("Data selection is unavailable in this build. Finish to start an empty drill-down diagram."),
+            StartupWizard::SpacePlan => tl!("Room setup is unavailable in this build. Finish to start an empty space plan."),
+            StartupWizard::SiteMap => tl!("Site discovery is unavailable in this build. Finish to start an empty site map."),
         });
     }
 

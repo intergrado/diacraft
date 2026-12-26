@@ -1,19 +1,19 @@
-//! What was selected when a step was made, kept beside the name of the step for the steps whose Undo selects it again (a Delete or a Cut): the page, and the `ID`s the command was given, each once, in their order.
+//! What was selected at one end of a step of the history, just before it or just after it, for its Undo or its Redo to select again.
 
 use std::collections::HashSet;
 use std::sync::Arc;
 
-/// What was selected when a step was made, kept beside the name of the step for the steps whose Undo selects it again (a Delete or a Cut): the page, and the `ID`s the
-/// command was given, each once, in their order. The list is no longer than a command takes (`MAX_IDS`).
-#[derive(Clone, Debug)]
-pub(crate) struct Selected {
+/// What was selected on the page on view just before a step or just after it, kept with the step for its Undo or its Redo to select again: the page, and the `ID`s, each
+/// once, in their order. No `ID` says that nothing was selected.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Selected {
     pub(crate) page: u32,
     pub(crate) ids: Arc<[u32]>,
 }
 
 impl Selected {
-    /// What a command that was given `ids` on `page` keeps.
-    pub(crate) fn of(page: u32, ids: &[u32]) -> Self {
+    /// `ids` selected on `page`: each `ID` is kept once, where it is first.
+    pub fn of(page: u32, ids: &[u32]) -> Self {
         let mut seen = HashSet::with_capacity(ids.len());
         Selected { page, ids: ids.iter().copied().filter(|id| seen.insert(*id)).collect() }
     }

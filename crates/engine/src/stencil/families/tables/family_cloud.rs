@@ -182,6 +182,9 @@ static STENCILS: [StencilSpec; 17] = [
     stencil("cloud-storage", &masters::STORAGE),
 ];
 
+/// The outline of a glyph that is a drawing of DiaCraft's own (`assets/stencil-art/`): none of the set's, and the set's stroke for the line of the master.
+pub(in crate::stencil) static NO_OUTLINE: IconDef = IconDef { id: "", name: "", guid: "", width: 1.0, height: 1.0, stroke: 2.0 / 24.0, paths: &[] };
+
 /// The registration of the family: its stencils follow the earlier ones in More Shapes, in the Network category. Cloud General's former title, Cloud
 /// Services, still names it in a command.
 pub(in crate::stencil) static FAMILY: Family = Family {

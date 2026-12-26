@@ -14,14 +14,16 @@ While a ShapeSheet has the keyboard, the ShapeSheet Design tab shows at the righ
 - [Formulas](ctl:ShapeSheetShowFormulas) and [Values](ctl:ShapeSheetShowValues) choose what each cell shows: its formula, the value it works out to, or both. Both are on at first, and one always stays on.
 - [Sections](ctl:ShapeSheetShowSections) opens a card of boxes, one for each section of the sheet on top. Untick a section to hide it.
 
-**Style Explorer** is greyed.
+**Style Explorer** is grayed.
 
 ## Sections {#sections}
 
-- [Insert](ctl:ShapeSheetInsertSection) opens a card of the sections the sheet can take. Tick the ones to add and choose OK: they are added as one step. A section the sheet cannot take is greyed, and its tip says why.
+- [Insert](ctl:ShapeSheetInsertSection) opens a card of the sections the sheet can take. Tick the ones to add and choose OK: they are added as one step. A section the sheet cannot take is grayed, and its tip says why.
 - [Delete](ctl:ShapeSheetDeleteSection) deletes the section of the cell selected. The section that holds the shape's size and place cannot be deleted.
 
 ## Rows {#rows}
+
+Click a row's number to select the row, or click a cell in it. Then:
 
 - [Insert](ctl:ShapeSheetInsertRow) adds a row after the row selected.
 - [Delete](ctl:ShapeSheetDeleteRow) deletes the row selected.
@@ -30,11 +32,11 @@ The sheet's right-click menu has **Insert Row**, which adds a row before the one
 
 ## Editing {#editing}
 
-- [Edit Formula](ctl:ShapeSheetEditFormula), or [Ctrl+E](key:Cmd+E), opens a card with a box of several lines, for a long formula. OK puts it in the cell, as [Enter](key:Enter) does.
-- [Shape Data](ctl:ShapeData) adds a row to the sheet's Shape Data section, [Link](ctl:SheetHyperlinkAdd) a row to its Hyperlinks section, and [Shape Action](ctl:ShapeSheetShapeAction) a row to the Actions section selected.
+- [Edit Formula](ctl:ShapeSheetEditFormula), or [Ctrl+E](key:Cmd+E), opens a card with a box of several lines, for a long formula. [Enter](key:Enter) starts a new line there, and **OK** or [Ctrl+Enter](key:Cmd+Enter) puts the formula in the cell.
+- [Shape Data](ctl:ShapeData) adds a row to the sheet's Shape Data section, [Link](ctl:SheetHyperlinkAdd) a row to its Hyperlinks section, and [Shape Action](ctl:ShapeSheetShapeAction) a row to its Actions section. Shape Action is grayed until you select a cell or a row of that section. When the sheet has no Actions section, add one with [Insert](ctl:ShapeSheetInsertSection) of the Sections group first.
 
 Every change is one step, so [Ctrl+Z](key:Cmd+Z) takes it back. The status line at the foot of the sheet says what was done, or why it was refused.
 
 ## Limits {#not-yet}
 
-The **Formula Tracing** group, **Show Window**, **Trace Precedents**, **Trace Dependents**, **Back** and **Forward**, is greyed. DiaCraft does not insert a function from a list.
+The **Formula Tracing** group, **Show Window**, **Trace Precedents**, **Trace Dependents**, **Back** and **Forward**, is grayed. DiaCraft does not insert a function from a list.

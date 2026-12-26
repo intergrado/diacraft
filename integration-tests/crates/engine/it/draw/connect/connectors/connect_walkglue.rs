@@ -10,7 +10,7 @@
 use diacraft_doc::Document;
 use diacraft_engine::Session;
 use diacraft_testkit::package::{PageSpec, VsdxBuilder, shape};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::draw::connect::connectors::connect_whole::{box_of, end_at, id_of, num_on, on_outline, opened, reopened};
 use crate::draw::shapes::edit::doc;
@@ -100,10 +100,10 @@ fn assert_whole_glue_on(xml: &str, d: &Document, page: u32, c: u32, begin_shape:
     }
 }
 
-/// Opens the drawing, glues a connector from shape `from` to shape `to` with `connector.add`, and saves it as a VSDX file. → the session, the connector, the path.
-fn made(dir: &Dir, from: u32, to: u32) -> (Session, u32, String) {
+/// Opens the drawing, glues a connector from the whole of shape `from` to `to`, an end as `connector.add` takes it, and saves it as a VSDX file. → the session, the connector, the path.
+fn made(dir: &Dir, from: u32, to: &Value) -> (Session, u32, String) {
     let mut s = opened(dir);
-    let c = id_of(&run(&mut s, "connector.add", json!({"page": 1, "from": {"id": from}, "to": {"id": to}})));
+    let c = id_of(&run(&mut s, "connector.add", json!({"page": 1, "from": {"id": from}, "to": to})));
     let path = dir.path("out.vsdx");
     run(&mut s, "file.save_as", json!({ "path": path }));
     (s, c, path)
@@ -113,7 +113,7 @@ fn made(dir: &Dir, from: u32, to: u32) -> (Session, u32, String) {
 fn the_connector_of_issue_16_is_saved_with_walkglue_in_its_end_cells_and_xftrigger_in_its_triggers() {
     // The report's edit: `connector.add` from a shape with no connection point to another, then a save.
     let dir = Dir::new();
-    let (s, c, path) = made(&dir, 1, 2);
+    let (s, c, path) = made(&dir, 1, &json!({"id": 2}));
     let xml = page_xml(&path);
     assert_eq!(
         connect_row(&xml, c, "BeginX").as_deref(),
@@ -166,7 +166,7 @@ fn the_session_holds_the_formulas_so_a_save_into_the_opened_file_and_a_save_as_d
 fn reopened_the_connector_follows_a_shape_that_moves_and_the_formulas_stay_in_the_file() {
     // The application's own check moved the shape by (1.0, 0.5) and the end went with it. Here the whole-shape rule places the end, from a file that holds the formulas.
     let dir = Dir::new();
-    let (_, c, path) = made(&dir, 1, 2);
+    let (_, c, path) = made(&dir, 1, &json!({"id": 2}));
     let mut back = reopened(&path);
     let before = end_at(doc(&back), c, true);
     run(&mut back, "shape.move", json!({"page": 1, "ids": [1], "dx": 1.0, "dy": 0.5}));
@@ -194,7 +194,7 @@ fn reopened_the_connector_follows_a_shape_that_moves_and_the_formulas_stay_in_th
 fn an_end_glued_to_a_connection_point_is_written_as_before_and_only_the_whole_shape_end_holds_the_glue_formulas() {
     // From shape 1 (no point) to shape 3 (four points): the begin is whole-shape glue and the end is point glue.
     let dir = Dir::new();
-    let (s, c, path) = made(&dir, 1, 3);
+    let (s, c, path) = made(&dir, 1, &json!({"id": 3, "point": 3}));
     let xml = page_xml(&path);
     assert_whole_glue(&xml, doc(&s), c, Some(1), None);
     let (f, _, _) = written(&xml, c, "EndX");
@@ -217,7 +217,7 @@ fn a_group_with_no_points_is_glued_to_as_a_whole_with_a_trigger_that_names_the_g
     let dir = Dir::new();
     let mut s = opened(&dir);
     let group = id_of(&run(&mut s, "shape.group", json!({"ids": [1, 2]})));
-    let c = id_of(&run(&mut s, "connector.add", json!({"page": 1, "from": {"id": group}, "to": {"id": 3}})));
+    let c = id_of(&run(&mut s, "connector.add", json!({"page": 1, "from": {"id": group}, "to": {"id": 3, "point": 3}})));
     let path = dir.path("out.vsdx");
     run(&mut s, "file.save_as", json!({ "path": path }));
     let xml = page_xml(&path);

@@ -1,0 +1,20 @@
+<svg data-goes="family" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 603.74 475.59">
+<path class="colour" d="M 18.112 313.889 L 48.299 313.889 L 48.299 332.913 L 18.112 332.913 Z" fill="#3982bc" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="colour" d="M 72.449 313.889 L 102.636 313.889 L 102.636 332.913 L 72.449 332.913 Z" fill="#3982bc" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="colour" d="M 6.037 332.913 L 114.711 332.913 L 114.711 466.078 L 6.037 466.078 Z" fill="#3982bc" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="colour" d="M 120.748 361.448 L 392.431 361.448 L 392.431 442.299 L 120.748 442.299 Z" fill="#b4d0e7" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="60.374" y="409.007" font-family="sans-serif" text-anchor="middle" font-size="18" fill="black">1</text>
+<text x="256.589" y="409.007" font-family="sans-serif" text-anchor="middle" font-size="13" fill="black">Describe this step</text>
+<path class="colour" d="M 120.748 152.189 L 150.935 152.189 L 150.935 171.212 L 120.748 171.212 Z" fill="#3982bc" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="colour" d="M 175.085 152.189 L 205.272 152.189 L 205.272 171.212 L 175.085 171.212 Z" fill="#3982bc" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="colour" d="M 108.673 171.212 L 217.346 171.212 L 217.346 304.378 L 108.673 304.378 Z" fill="#3982bc" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="colour" d="M 223.384 199.748 L 495.067 199.748 L 495.067 280.598 L 223.384 280.598 Z" fill="#b4d0e7" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="163.01" y="247.307" font-family="sans-serif" text-anchor="middle" font-size="18" fill="black">2</text>
+<text x="359.225" y="247.307" font-family="sans-serif" text-anchor="middle" font-size="13" fill="black">Describe this step</text>
+<path class="colour" d="M 223.384 -9.512 L 253.571 -9.512 L 253.571 9.512 L 223.384 9.512 Z" fill="#3982bc" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="colour" d="M 277.72 -9.512 L 307.907 -9.512 L 307.907 9.512 L 277.72 9.512 Z" fill="#3982bc" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="colour" d="M 211.309 9.512 L 319.982 9.512 L 319.982 142.677 L 211.309 142.677 Z" fill="#3982bc" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="colour" d="M 326.02 38.047 L 597.703 38.047 L 597.703 118.897 L 326.02 118.897 Z" fill="#b4d0e7" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="265.646" y="85.606" font-family="sans-serif" text-anchor="middle" font-size="18" fill="black">3</text>
+<text x="461.861" y="85.606" font-family="sans-serif" text-anchor="middle" font-size="13" fill="black">Describe this step</text>
+</svg>

@@ -20,6 +20,11 @@ impl DiacraftApp {
         Some(view.to_screen(area, p))
     }
 
+    /// The middle of the drawing area on the screen, as the last frame drew it.
+    pub fn canvas_middle(&self) -> Option<egui::Pos2> {
+        self.ui.canvas_rect.map(|area| area.center())
+    }
+
     /// What the drawing area drew in the last frame.
     pub fn canvas_report(&self) -> CanvasReport {
         self.ui.report

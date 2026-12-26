@@ -40,6 +40,8 @@ fn seeds() -> Vec<Vec<u8>> {
         "<script>a</script><style>b</style><template>c</template><noscript>d</noscript><!--e--><?f?><!DOCTYPE g>",
         "<b onclick=\"alert(1)\" class=\"x\">t</b>",
         "x $$a+b$$ y `c`",
+        // Long names of the HTML standard, two of them, a name that stands for two characters, and one that no list has.
+        "&CounterClockwiseContourIntegral; &ClockwiseContourIntegral; &NotEqualTilde;&nosuchname;",
         // Hostile.
         "<script",
         "<b a=\"",

@@ -11,8 +11,8 @@ use diacraft_doc::{Cell, CellName, Row, Section, TextPart, Value};
 use diacraft_odg::WriteError;
 
 use crate::support::drawing::Drawing;
-use crate::write::plan::write_core::{open, open_bytes, part, real, shape_mut};
-use crate::write::text::write_runs::{chars, id_of, row_cell, set_parts, set_row, shape, the_shape};
+use crate::write::plan::write_core::{Open, open, open_bytes, part, real, shape_mut};
+use crate::write::text::write_runs::{chars, id_of, row_cell, set_parts, set_row, shape, show, the_shape};
 
 const STYLES: &str = r#"<style:style style:name="T1" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style><text:list-style style:name="L1"><text:list-level-style-bullet text:level="1" text:bullet-char="&#8226;"/></text:list-style>"#;
 
@@ -27,28 +27,32 @@ fn drawing(styles: &str, inner: &str) -> Drawing {
     Drawing::a4().auto(styles).page(&shape("x", "1cm", inner))
 }
 
-/// The words of the refusal, when the save is one.
-fn refusal<T>(result: Result<T, WriteError>) -> String {
-    match result {
-        Err(WriteError::Unsupported(words)) => words.to_owned(),
-        Err(other) => panic!("another error: {other}"),
-        Ok(_) => panic!("the save was not refused"),
-    }
+/// The file of `o` saved, which is an edit, and read again. A save of what was read is no edit.
+#[track_caller]
+fn saved_and_read(o: &Open) -> Open {
+    let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{e}"));
+    assert!(saved.edited);
+    let back = open_bytes(saved.bytes);
+    let again = real(&back.doc, &back.bytes, &back.index).unwrap_or_else(|e| panic!("{e}"));
+    assert!(!again.edited && again.bytes == back.bytes, "saved again it is no edit");
+    back
 }
 
-/// The paragraphs of a list item that holds more than one, or of a list header, are not taken out; the list item that holds one only goes with its paragraph.
+/// The paragraph taken out of a list item that holds more than one, or of a list header, takes the item only when nothing is left in it.
 #[test]
-fn a_paragraph_taken_out_of_a_list_item_that_holds_more_or_out_of_a_header_is_refused() {
+fn a_paragraph_taken_out_takes_its_list_item_or_header_only_when_nothing_is_left_in_it() {
     let two = r#"<text:list text:style-name="L1"><text:list-item><text:p>one</text:p><text:p>two</text:p></text:list-item></text:list>"#;
     let mut o = open(&drawing(STYLES, two));
     set_parts(&mut o, vec![TextPart::Pp(0), chars("one")]);
-    let words = refusal(real(&o.doc, &o.bytes, &o.index));
-    assert!(words.contains("list item that holds more than one paragraph"), "{words}");
+    let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{e}"));
+    let after = part(&saved.bytes, "content.xml");
+    assert!(after.contains(r#"<text:list text:style-name="L1"><text:list-item><text:p>one</text:p></text:list-item></text:list>"#), "{after}");
     let header = r#"<text:list text:style-name="L1"><text:list-header><text:p>head</text:p></text:list-header><text:list-item><text:p>one</text:p></text:list-item></text:list>"#;
     let mut o = open(&drawing(STYLES, header));
     set_parts(&mut o, vec![TextPart::Pp(1), chars("one")]);
-    let words = refusal(real(&o.doc, &o.bytes, &o.index));
-    assert!(words.contains("list header"), "{words}");
+    let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{e}"));
+    let after = part(&saved.bytes, "content.xml");
+    assert!(after.contains(r#"<text:list text:style-name="L1"><text:list-item><text:p>one</text:p></text:list-item></text:list>"#), "{after}");
     // An item that holds the paragraph alone goes with it.
     let alone = r#"<text:list text:style-name="L1"><text:list-item><text:p>one</text:p></text:list-item><text:list-item><text:p>two</text:p></text:list-item></text:list>"#;
     let mut o = open(&drawing(STYLES, alone));
@@ -59,19 +63,22 @@ fn a_paragraph_taken_out_of_a_list_item_that_holds_more_or_out_of_a_header_is_re
     assert!(after.contains("<text:list-item><text:p>one</text:p></text:list-item></text:list>") && !after.contains("two"), "{after}");
 }
 
-/// A paragraph put beside one of a list item that holds more than it, or of a header, is refused: a new item of that list would split the item.
+/// A paragraph put beside one of a list item that holds more than it is an item of its own, and one put beside a header's paragraph with its row, which has no bullet, stands in the header.
 #[test]
-fn a_paragraph_put_beside_a_list_item_that_holds_more_or_beside_a_header_is_refused() {
+fn a_paragraph_put_beside_a_list_item_that_holds_more_or_beside_a_header_is_saved() {
     let two = r#"<text:list text:style-name="L1"><text:list-item><text:p>one</text:p><text:p>two</text:p></text:list-item></text:list>"#;
     let mut o = open(&drawing(STYLES, two));
     set_parts(&mut o, vec![TextPart::Pp(0), chars("one\ntwo\nthree")]);
-    let words = refusal(real(&o.doc, &o.bytes, &o.index));
-    assert!(words.contains("list item that holds more than one paragraph"), "{words}");
+    let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{e}"));
+    let after = part(&saved.bytes, "content.xml");
+    let items = "<text:list-item><text:p>one</text:p><text:p>two</text:p></text:list-item><text:list-item><text:p>three</text:p></text:list-item></text:list>";
+    assert!(after.contains(items), "{after}");
     let header = r#"<text:list text:style-name="L1"><text:list-header><text:p>head</text:p></text:list-header><text:list-item><text:p>one</text:p></text:list-item></text:list>"#;
     let mut o = open(&drawing(STYLES, header));
     set_parts(&mut o, vec![chars("head\nnew\n"), TextPart::Pp(1), chars("one")]);
-    let words = refusal(real(&o.doc, &o.bytes, &o.index));
-    assert!(words.contains("list header"), "{words}");
+    let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{e}"));
+    let after = part(&saved.bytes, "content.xml");
+    assert!(after.contains("<text:list-header><text:p>head</text:p><text:p>new</text:p></text:list-header><text:list-item>"), "{after}");
 }
 
 /// A text style of the look of the bold row, called `name`.
@@ -321,22 +328,20 @@ fn a_run_is_not_given_a_common_style_a_span_beside_it_names() {
     assert!(after.contains("<style:style style:name=\"T1\" style:family=\"text\">"), "{after}");
 }
 
-/// A format set where no character is (an empty shape: the row has no run to be written on) comes back from DiaCraft's data, and is in the markup of the words that are typed there later: no program shows it before.
-/// The rows of a text that are only numbered anew are no change.
+/// A format set where no character is (an empty shape: the row has no run to be written on) is saved, and the shape has it when the file is read again. The rows of a text that are only numbered anew
+/// are no change. It is in the markup of the words that are typed there later: no program shows it before.
 #[test]
-fn a_format_on_a_shape_with_no_character_comes_back_and_rows_numbered_anew_are_no_edit() {
+fn a_format_on_a_shape_with_no_character_is_saved_and_rows_numbered_anew_are_no_edit() {
     for (section, cells, says) in [
         ("Character", &[("Style", 1.0), ("Size", 0.25)][..], ["fo:font-weight=\"bold\"", "fo:font-size=\"18pt\""]),
         ("Paragraph", &[("HorzAlign", 2.0)][..], ["fo:text-align=\"right\"", ">typed<"]),
     ] {
         let mut o = open(&drawing(STYLES, "<text:p/>"));
         set_row(&mut o, section, 0, cells);
-        let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{section}: {e}"));
-        let mut back = open_bytes(saved.bytes);
+        let mut back = saved_and_read(&o);
         for (cell, value) in cells {
             assert_eq!(row_cell(the_shape(&back.doc), section, 0, cell), Some(*value), "{section} {cell} comes back");
         }
-        assert!(!real(&back.doc, &back.bytes, &back.index).unwrap().edited, "{section}: a second save");
         let marker = if section == "Character" { TextPart::Cp(0) } else { TextPart::Pp(0) };
         set_parts(&mut back, vec![marker, chars("typed")]);
         let typed = real(&back.doc, &back.bytes, &back.index).unwrap_or_else(|e| panic!("{section}: {e}"));
@@ -418,29 +423,28 @@ fn a_span_is_kept_for_a_run_with_its_text_in_the_tail_and_its_row_and_for_no_oth
     assert!(!after.contains("xml:id"), "{after}");
 }
 
-/// A format on a paragraph with no character is lost whatever else the edit is (probe EMPTY_PARA_BOLD): a bold
-/// row held by an empty paragraph the edit adds, or left at an empty last paragraph when the characters that used it are deleted. It is refused in words, as the
-/// same row is when nothing else changes. A row that no marker holds in force, or that holds only a stretch of no character amid characters (the engine leaves
-/// one when a formatted run is deleted), is no format a person sees and is saved; a row that a character of the text uses is saved.
+/// A format on an empty paragraph beside another edit of the text: a new row held by an empty paragraph the edit adds, or left at an empty last paragraph when the characters that used it are deleted. It is
+/// saved, as the same row is when nothing else changes, and the empty line has it when the file is read again. So is a row that no marker holds in force, or that holds only a stretch of no character
+/// amid characters (the engine leaves one when a formatted run is deleted), which is no format a person sees, and a row that a character of the text uses.
 #[test]
-fn a_format_on_an_empty_paragraph_is_refused_beside_another_edit_of_the_text() {
-    let bold = |o: &mut crate::write::plan::write_core::Open| set_row(o, "Character", 5, &[("Style", 1.0), ("Size", 0.25)]);
-    // The row held by an empty paragraph that the edit adds (a marker and no character).
-    let mut o = open(&drawing(STYLES, "<text:p>abc</text:p>"));
-    bold(&mut o);
-    set_parts(&mut o, vec![chars("abc\n"), TextPart::Cp(5)]);
-    let words = refusal(real(&o.doc, &o.bytes, &o.index));
-    assert!(words.contains("no character"), "{words}");
-    // The same with a character typed in the paragraph before it: a retype and an empty paragraph.
-    let mut o = open(&drawing(STYLES, "<text:p>abc</text:p>"));
-    bold(&mut o);
-    set_parts(&mut o, vec![chars("abcd\n"), TextPart::Cp(5)]);
-    assert!(refusal(real(&o.doc, &o.bytes, &o.index)).contains("no character"));
-    // The row held by an empty paragraph in the middle of the text, carried on from the one before (a marker holds until the next marker, across paragraphs).
-    let mut o = open(&drawing(STYLES, "<text:p>abc</text:p>"));
-    bold(&mut o);
-    set_parts(&mut o, vec![chars("abc\n"), TextPart::Cp(5), chars("\n"), TextPart::Cp(0), chars("def")]);
-    assert!(refusal(real(&o.doc, &o.bytes, &o.index)).contains("no character"));
+fn a_format_on_an_empty_paragraph_is_saved_beside_another_edit_of_the_text() {
+    let bold = |o: &mut Open| set_row(o, "Character", 5, &[("Style", 1.0), ("Size", 0.25)]);
+    for (what, parts) in [
+        ("the row held by an empty paragraph that the edit adds (a marker and no character)", vec![chars("abc\n"), TextPart::Cp(5)]),
+        ("the same with a character typed in the paragraph before it: a retype and an empty paragraph", vec![chars("abcd\n"), TextPart::Cp(5)]),
+        (
+            "an empty paragraph in the middle of the text, carried on from the one before (a marker holds until the next marker, across paragraphs)",
+            vec![chars("abc\n"), TextPart::Cp(5), chars("\n"), TextPart::Cp(0), chars("def")],
+        ),
+    ] {
+        let mut o = open(&drawing(STYLES, "<text:p>abc</text:p>"));
+        bold(&mut o);
+        set_parts(&mut o, parts);
+        let back = saved_and_read(&o);
+        let (made, read) = (the_shape(&o.doc), the_shape(&back.doc));
+        assert_eq!(show(read), show(made), "{what}");
+        assert_eq!(["Style", "Size"].map(|cell| row_cell(read, "Character", 5, cell)), [Some(1.0), Some(0.25)], "{what}");
+    }
     // A row the text has and no marker holds, beside a typed character, and a paragraph row that no paragraph uses: no format is seen, and the save is made.
     let mut o = open(&drawing(STYLES, "<text:p>abc</text:p>"));
     bold(&mut o);
@@ -496,7 +500,8 @@ fn a_bullet_size_beside_no_bullet_is_not_left_out_in_silence() {
     }
 }
 
-/// Text typed where the file's style says a look the model's row does not hold: an empty paragraph whose paragraph style is italic, and a run in the place of one whose text style has an italic parent.
+/// Text typed where the file's style says a look the model's row does not hold: an empty paragraph whose paragraph style is italic, once the slant is taken out of the row it gave the shape, and a run
+/// in the place of one whose text style has an italic parent.
 /// The text is upright in the model, and the file read again shows it upright.
 #[test]
 fn a_run_whose_row_says_nothing_of_the_slant_does_not_take_the_one_of_the_style_under_it() {
@@ -515,6 +520,10 @@ fn a_run_whose_row_says_nothing_of_the_slant_does_not_take_the_one_of_the_style_
         ),
     ] {
         let mut o = open(&Drawing::a4().auto(&auto).common(&common).page(&shape("x", "1cm", inner)));
+        if what == "an empty paragraph" {
+            assert_eq!(row_cell(the_shape(&o.doc), "Character", 0, "Style"), Some(2.0), "the look of words typed there");
+            set_row(&mut o, "Character", 0, &[]);
+        }
         set_parts(&mut o, parts);
         let slants = |doc: &diacraft_doc::Document| -> Vec<(String, bool)> {
             let shape = the_shape(doc);

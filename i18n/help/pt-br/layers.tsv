@@ -1,0 +1,57 @@
+# The Help topic in Brazilian Portuguese: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the Brazilian Portuguese style note of docs/translating.md and by glossary.tsv.
+# No other program's translation was read.
+title	Put shapes on layers	Colocar formas em camadas
+summary	Use a page's layers to show, hide, lock, print or color groups of shapes together, and put shapes on them with Assign to Layer.	Use as camadas de uma página para mostrar, ocultar, bloquear, imprimir ou colorir grupos de formas de uma vez, e ponha formas nelas com Atribuir à camada.
+keywords	layers, layer, assign to layer, layer properties, new layer, rename layer, remove layer, unreferenced, hide, show, visible, lock, print, active, snap, glue, colour, color, transparency, group member layers, overlay	camadas, camada, atribuir à camada, propriedades da camada, nova camada, renomear camada, remover camada, sem uso, ocultar, mostrar, visível, bloquear, imprimir, ativa, encaixar, prender, cor, transparência, camadas dos membros do grupo, sobreposição
+description	Put shapes on a page's layers in DiaCraft, then show or hide, lock, print or color all the shapes of a layer at once from Home, Editing, Layers.	Ponha formas nas camadas de uma página no DiaCraft e mostre, oculte, bloqueie, imprima ou dê cor a todas de uma vez, em Início, Edição, Camadas.
+para	A layer is a named set of shapes on a page, such as walls, furniture and wiring on a floor plan. The shapes of a layer can be hidden, locked or left off the printout together, while the rest of the page stays as it is.	Uma camada é um conjunto de formas de uma página com um nome, como as paredes, os móveis e a fiação em uma planta baixa. As formas de uma camada podem ser ocultadas, bloqueadas ou deixadas fora da impressão todas juntas, enquanto o resto da página fica como está.
+para	Each page has layers of its own, and a shape can be on several layers or on none.	Cada página tem as próprias camadas, e uma forma pode estar em várias camadas ou em nenhuma.
+para	Some stencils put the shapes you drop on layers of their own: the page gets those layers the first time. A shape you paste, move or copy to another page brings its layers with it, with their settings. Both dialogs below are on the Home tab, in the Editing group, under [Layers](ctl:LayersMenu).	Alguns estênceis põem em camadas próprias as formas que você solta: a página recebe essas camadas na primeira vez. Uma forma que você cola, move ou copia para outra página leva as camadas dela, com as configurações delas. As duas caixas de diálogo abaixo ficam na aba Início, no grupo Edição, em [Camadas](ctl:LayersMenu).
+heading	Put shapes on a layer	Pôr formas em uma camada
+item	Select the shapes.	Selecione as formas.
+item	Choose [Assign to Layer](ctl:LayerDialog). The dialog is titled **Layer**, and the list **On layer(s):** has a box for each layer of the page.	Escolha [Atribuir à camada](ctl:LayerDialog). A caixa de diálogo tem o título **Camada**, e a lista **Nas camadas:** tem uma caixa para cada camada da página.
+item	Tick the layers the shapes should be on, and clear the others.	Marque as camadas em que as formas devem estar e desmarque as outras.
+item	Choose **OK**.	Escolha **OK**.
+item	A tick means every shape selected is on the layer, an empty box none, and a dash only some. A box with a dash that you leave alone changes nothing.	Uma marca significa que todas as formas selecionadas estão na camada, uma caixa vazia, que nenhuma está, e um traço, que só algumas estão. Uma caixa com um traço em que você não mexe não altera nada.
+item	**All** and **None** tick or clear every box. They are grayed while the list is empty.	**Todas** e **Nenhuma** marcam ou desmarcam todas as caixas. Os dois ficam esmaecidos enquanto a lista está vazia.
+item	**New...** opens [New Layer](#new), and the layer it names is ticked. On a page with no layer, New Layer opens at once.	**Nova...** abre [Nova camada](#new), e a camada criada ali fica marcada. Em uma página sem camadas, Nova camada abre na hora.
+item	A locked layer's box is grayed, since a locked layer takes no new shapes.	A caixa de uma camada bloqueada fica esmaecida, porque uma camada bloqueada não aceita novas formas.
+item	**Preserve group member layers**, ticked, changes only a group's own layers. Clear it to put the shapes inside the group on its layers too.	**Preservar camadas dos membros do grupo**, quando está marcada, altera só as camadas do próprio grupo. Desmarque-a para pôr também as formas de dentro do grupo nas camadas dele.
+para	**OK** makes all the changes in one step of Undo, and **Cancel** or [Esc](key:Escape) makes none.	**OK** faz todas as alterações em uma etapa de desfazer, e **Cancelar** ou [Esc](key:Escape) não faz nenhuma.
+heading	Set what a layer does	Definir o que uma camada faz
+para	[Layer Properties](ctl:LayerPropertiesDialog) lists the layers of the page on view, one row each:	[Propriedades da camada](ctl:LayerPropertiesDialog) lista as camadas da página exibida, uma por linha:
+cell	Column	Coluna
+cell	When it is ticked	Quando está marcada
+cell	**Name** and **#**	**Nome** e **#**
+cell	The layer's name, and how many shapes are on it.	O nome da camada e quantas formas estão nela.
+cell	**Visible**	**Visível**
+cell	The layer's shapes are drawn. A shape is hidden only when every layer it is on is hidden.	As formas da camada são desenhadas. Uma forma só fica oculta quando todas as camadas dela estão ocultas.
+cell	**Print**	**Imprimir**
+cell	The layer's shapes print.	As formas da camada são impressas.
+cell	**Active**	**Ativa**
+cell	New shapes you make go on this layer. A connector made with the Connector tool or an AutoConnect arrow goes on the layer **Connector** instead.	As novas formas que você cria vão para esta camada. Já um conector criado com a ferramenta Conector ou com uma seta de Conexão automática vai para a camada **Connector**.
+cell	**Lock**	**Bloquear**
+cell	The layer's shapes cannot be selected, moved or changed, and no new shape joins the layer.	As formas da camada não podem ser selecionadas, movidas nem alteradas, e nenhuma nova forma entra na camada.
+cell	**Snap**, **Glue**	**Encaixar**, **Prender**
+cell	Other shapes snap to the layer's shapes, and connectors glue to them.	Outras formas se encaixam nas formas da camada, e os conectores se prendem a elas.
+cell	**Color**	**Cor**
+cell	The layer's shapes are drawn in the layer's color, at its transparency.	As formas da camada são desenhadas na cor da camada, com a transparência dela.
+para	A locked layer cannot be active: ticking **Lock** clears **Active**, and the Active box of a locked row is grayed.	Uma camada bloqueada não pode ser ativa: marcar **Bloquear** desmarca **Ativa**, e a caixa Ativa de uma linha bloqueada fica esmaecida.
+para	Under the list:	Abaixo da lista:
+item	**New...** opens [New Layer](#new). **Rename...** lets you type over the selected row's name, until you press [Enter](key:Enter).	**Nova...** abre [Nova camada](#new). **Renomear...** permite digitar sobre o nome da linha selecionada, até você pressionar [Enter](key:Enter).
+item	**Remove** takes the selected layer away. When shapes are on it, DiaCraft asks first: **Delete the layer and its shapes**, **Delete the layer, keep the shapes** or **Cancel**.	**Remover** retira a camada selecionada. Quando há formas nela, o DiaCraft pergunta antes: **Excluir a camada e as formas dela**, **Excluir a camada, manter as formas** ou **Cancelar**.
+item	**Layer color** is a row of sixteen swatches and **None**, for the selected layer. Ticking **Color** gives the layer the swatch last chosen. **Transparency** sets how much of the color shows, from 0 to 100 percent.	**Cor da camada** é uma fileira com dezesseis amostras e **Nenhuma**, para a camada selecionada. Marcar **Cor** dá à camada a última amostra escolhida. **Transparência** define quanto da cor aparece, de 0 a 100 por cento.
+item	**Remove unreferenced layers** takes away, on **OK**, every layer of the page that no shape is on.	**Remover camadas sem uso** retira, com **OK**, todas as camadas da página em que não há nenhuma forma.
+para	Nothing changes until **Apply** or **OK**, which make all your changes as one step that [Undo](cmd:edit.undo) takes back. **Apply** is grayed until you change something, and keeps the dialog open. **Cancel** or [Esc](key:Escape) changes nothing.	Nada muda antes de **Aplicar** ou **OK**, que fazem todas as suas alterações em uma etapa, que [Desfazer](cmd:edit.undo) reverte. **Aplicar** fica esmaecido até você alterar algo e mantém a caixa de diálogo aberta. **Cancelar** ou [Esc](key:Escape) não altera nada.
+heading	New Layer	Nova camada
+para	**New...** in either dialog opens **New Layer**. Type a name in **Layer name** and choose **OK**, or press [Enter](key:Enter). The layer joins the list of the dialog under it, and that dialog makes it with its own **OK** or **Apply**.	**Nova...**, em qualquer das duas caixas de diálogo, abre **Nova camada**. Digite um nome em **Nome da camada** e escolha **OK**, ou pressione [Enter](key:Enter). A camada entra na lista da caixa de diálogo que está por baixo, e essa caixa de diálogo a cria com o próprio **OK** ou **Aplicar**.
+para	A name that is empty, the name of another layer of the page, or a name DiaCraft keeps for its own use is refused in words. The dialog stays open. **Cancel** or [Esc](key:Escape) adds nothing. Rename refuses the same names.	Um nome vazio, o nome de outra camada da página ou um nome que o DiaCraft reserva para uso próprio é recusado com uma mensagem. A caixa de diálogo continua aberta. **Cancelar** ou [Esc](key:Escape) não adiciona nada. Renomear recusa os mesmos nomes.
+heading	What a locked or hidden layer does	O que uma camada bloqueada ou oculta faz
+item	A click, a box dragged round shapes and Select All pass over a shape on a locked layer, and over one that is only on hidden layers.	Um clique, uma caixa arrastada em volta de formas e Selecionar tudo ignoram uma forma em uma camada bloqueada e uma que só está em camadas ocultas.
+item	A command refuses to change a shape on a locked layer, and says which layer to unlock. See [Lock and protect shapes](topic:locked-shapes).	Um comando se recusa a alterar uma forma em uma camada bloqueada e diz qual camada desbloquear. Veja [Bloquear e proteger formas](topic:locked-shapes).
+item	A group with a shape on a locked layer inside it is not deleted or ungrouped.	Um grupo que tem dentro dele uma forma em uma camada bloqueada não é excluído nem desagrupado.
+item	A connector on a locked layer keeps its route when the shapes it joins move.	Um conector em uma camada bloqueada mantém a rota quando as formas que ele liga se movem.
+para	**Select by Type** can select the shapes of chosen layers: see [Select shapes by type, role or layer](topic:select-by-type).	**Selecionar por tipo** pode selecionar as formas das camadas escolhidas: veja [Selecionar formas por tipo, papel ou camada](topic:select-by-type).
+para	A drawing keeps its layers when you save it as a .diacraft, .vsdx or .odg file.	Um desenho mantém as camadas quando você o salva como arquivo .diacraft, .vsdx ou .odg.
+para	A shape's right-click menu has no Assign to Layer, and a layer's color has no other color box than the swatches.	O menu de contexto de uma forma não tem Atribuir à camada, e a cor de uma camada não tem outra caixa de cores além das amostras.

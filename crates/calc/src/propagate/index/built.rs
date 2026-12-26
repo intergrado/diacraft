@@ -8,7 +8,7 @@ use diacraft_doc::{
 };
 
 use crate::eval::Evaluator;
-use crate::propagate::affected::{Found, MasterCross, Reader, classify_sheet, pose_keys};
+use crate::propagate::affected::{Found, MasterCross, Reader, pose_keys};
 use crate::propagate::changes::{SectionFormulas, each_own_cell, each_section_cell, end_cells};
 use crate::recalc::walk_page;
 use crate::rules::READING_BYTES;
@@ -58,9 +58,7 @@ impl Built {
         let mut memo = MasterCross::default();
         let mut formulas = SectionFormulas::default();
         walk_page(doc, page.id, &mut |sheet, data| {
-            let mut found = Found::default();
-            classify_sheet(ev, sheet, data, &mut memo, &mut formulas, &mut found);
-            built.graph.install(sheet, found);
+            built.graph.take_in(ev, sheet, data, &mut memo, &mut formulas);
         });
         built.graph.install_connects(connect_entries(ev, page));
         (!ev.ctx.stats.budget_exhausted).then_some(built)
@@ -91,10 +89,10 @@ impl Built {
                     stack.push((below, &**member));
                 }
             }
-            let sheet = SheetRef::Shape(ShapeRef { owner, path });
-            let mut found = Found::default();
-            classify_sheet(ev, &sheet, &shape.sheet, memo, formulas, &mut found);
-            self.graph.install(&sheet, found);
+            // A deleted-member marker is no shape, and a walk of the page passes over it.
+            if !shape.del {
+                self.graph.take_in(ev, &SheetRef::Shape(ShapeRef { owner, path }), &shape.sheet, memo, formulas);
+            }
         }
         true
     }
@@ -195,9 +193,7 @@ impl Built {
             let released = self.graph.remove(sheet);
             ev.ctx.release_bytes(released);
             let Some(data) = ev.res.sheet(sheet) else { continue };
-            let mut found = Found::default();
-            classify_sheet(ev, sheet, data, &mut memo, &mut formulas, &mut found);
-            self.graph.install(sheet, found);
+            self.graph.take_in(ev, sheet, data, &mut memo, &mut formulas);
         }
     }
 
@@ -312,7 +308,8 @@ fn chunks_replaced(
                 }
                 let Ok(place) = u32::try_from(base.saturating_add(k)) else { return false };
                 path.push(place);
-                if !Arc::ptr_eq(&a.sheet, &b.sheet) {
+                // The sheet of a deleted-member marker is no shape's: nothing reads it, and it reads nothing.
+                if !a.del && !Arc::ptr_eq(&a.sheet, &b.sheet) {
                     out.push(Replaced {
                         sheet: SheetRef::Shape(ShapeRef { owner, path: path.clone() }),
                         was: Arc::clone(&a.sheet),

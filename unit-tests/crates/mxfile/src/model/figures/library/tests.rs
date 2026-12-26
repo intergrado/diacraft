@@ -100,8 +100,10 @@ pub(super) fn drawn(name: &str, set: &[(&str, &str)]) -> Option<&'static str> {
 #[test]
 fn dlib_r23_an_events_outline_chooses_its_master() {
     for name in ["bpmn.event", "bpmn.shape"] {
-        assert_eq!(drawn(name, &[("outline", "standard")]), Some("bpmn.start-event"), "{name}");
-        for outline in ["eventInt", "eventNonint", "catching", "boundInt", "boundNonint", "throwing"] {
+        for outline in ["standard", "eventInt", "eventNonint"] {
+            assert_eq!(drawn(name, &[("outline", outline)]), Some("bpmn.start-event"), "{name} {outline}");
+        }
+        for outline in ["catching", "boundInt", "boundNonint", "throwing"] {
             assert_eq!(drawn(name, &[("outline", outline)]), Some("bpmn.intermediate-event"), "{name} {outline}");
         }
         assert_eq!(drawn(name, &[("outline", "end"), ("symbol", "terminate2")]), Some("bpmn.end-event"), "{name}");
@@ -130,13 +132,16 @@ fn dlib_r23_a_gateway_is_gateway2_or_the_older_form_whose_symbol_ends_in_gw() {
     assert_eq!(drawn("bpmn.gateway2", &[("direction", "north")]), None, "turned");
 }
 
-/// A task is a Task with no `bpmnShapeType`, a Sub-Process with `subprocess`, and nothing else with another; the data objects; the names with no row.
+/// A task is a Task with no `bpmnShapeType`, a Sub-Process with `subprocess` or with `transaction` and `isLoopSub=1`, and nothing else with another; the data objects;
+/// the names with no row.
 #[test]
 fn dlib_r23_a_tasks_shape_type_chooses_its_master_and_the_data_objects_have_rows() {
     for name in ["bpmn.task", "bpmn.task2"] {
         assert_eq!(drawn(name, &[]), Some("bpmn.task"), "{name}");
         assert_eq!(drawn(name, &[("taskMarker", "user"), ("outline", "end")]), Some("bpmn.task"), "{name}");
         assert_eq!(drawn(name, &[("bpmnShapeType", "subprocess")]), Some("bpmn.sub-process"), "{name}");
+        assert_eq!(drawn(name, &[("bpmnShapeType", "transaction"), ("isLoopSub", "1")]), Some("bpmn.sub-process"), "{name}");
+        assert_eq!(drawn(name, &[("bpmnShapeType", "transaction"), ("isLoopSub", "0")]), None, "{name}");
         for other in ["transaction", "Subprocess", "sub"] {
             assert_eq!(drawn(name, &[("bpmnShapeType", other)]), None, "{name} {other}");
         }
@@ -164,4 +169,75 @@ fn the_library_of_a_name_is_its_second_part() {
     for none in ["mxgraph.aws4", "mxgraph.", "mxgraph..x", "mxgraph.a.", "ellipse", "", "Mxgraph.a.b", "stencil(abc)"] {
         assert_eq!(library_of(none), None, "{none:?}");
     }
+}
+
+/// A shape draw.io draws itself, with no library in its name, has a row of its own when DiaCraft has a master for it, chosen as a library shape's is.
+#[test]
+fn a_built_in_shape_of_draw_io_has_a_row_of_its_own() {
+    let turned = |way: &'static str| move |key: &str| (key == "direction").then_some(way);
+    assert_eq!(choose("umlActor", None, |_| None).map(|r| (r.target, r.kind)), Some(("uml-usecase.actor", Kind::Master)));
+    assert_eq!(choose("umlActor", None, turned("south")), None, "a turned actor stays a box");
+    assert_eq!(find("UmlActor", None), None, "case as written");
+    assert_eq!(library_of("umlActor"), None, "no library");
+}
+
+/// An outline draw.io draws itself has a `figure` row of its own name, which every `direction` meets: it turns the outline in its box.
+#[test]
+fn an_outline_draw_io_draws_itself_has_a_figure_row_of_its_own_name() {
+    let turned = |way: &'static str| move |key: &str| (key == "direction").then_some(way);
+    for name in ["cloud", "singleArrow", "doubleArrow", "curlyBracket", "module", "folder", "cube", "umlFrame", "callout", "umlLifeline"] {
+        assert_eq!(choose(name, None, |_| None).map(|r| (r.target, r.kind)), Some((name, Kind::Figure)), "{name}");
+        assert_eq!(choose(name, None, turned("south")).map(|r| (r.target, r.kind)), Some((name, Kind::Figure)), "{name}: turned inside its box");
+    }
+}
+
+/// An outline draw.io draws itself keeps its parameters by its whole name, and only numbers for them.
+#[test]
+fn an_outline_draw_io_draws_itself_keeps_its_numbers_by_its_whole_name() {
+    let style = |key: &str| match key {
+        "arrowWidth" => Some("0.4"),
+        "arrowSize" => Some("1e999"),
+        "size" => Some("-0.25"),
+        "direction" => Some("south"),
+        _ => None,
+    };
+    assert_eq!(box_values("singleArrow", style).as_deref(), Some("arrowWidth=0.4"), "a number that is not finite is not kept");
+    assert_eq!(box_values("doubleArrow", style).as_deref(), Some("arrowWidth=0.4"));
+    assert_eq!(box_values("curlyBracket", style).as_deref(), Some("size=-0.25"), "kept as written: the open holds it to the box");
+    assert_eq!(box_values("cloud", style), None, "a cloud has no parameter but its perimeter");
+    assert_eq!(box_values("singleArrowhead", style), None, "a whole name, not the beginning of one");
+    let kept = |shape: &str, text: &'static str| values_of(shape, text).collect::<Vec<_>>();
+    assert_eq!(kept("singleArrow", "arrowWidth=0.4;arrowSize=abc;size=0.3"), [("arrowWidth", "0.4")]);
+    assert_eq!(kept("curlyBracket", "size=0.3e1"), [("size", "0.3e1")]);
+    for bad in ["size=", "size=0x10", "size=NaN", "size=1 ", "size=Infinity"] {
+        assert_eq!(kept("curlyBracket", bad), [], "{bad:?}");
+    }
+    assert_eq!(kept("module", "jettyWidth=8;jettyHeight=4px"), [("jettyWidth", "8")]);
+    assert_eq!(kept("folder", "tabWidth=40;tabPosition=left;rounded=1;tabHeight=x"), [("tabWidth", "40"), ("tabPosition", "left"), ("rounded", "1")]);
+    assert_eq!(kept("cube", "size=10;boundedLbl=1;darkOpacity=0.05;darkOpacity2=a"), [("size", "10"), ("boundedLbl", "1"), ("darkOpacity", "0.05")]);
+    assert_eq!(kept("umlFrame", "width=70;height=a;pointerEvents=0;size=3"), [("width", "70"), ("pointerEvents", "0")]);
+    assert_eq!(
+        kept("callout", "size=3;position=0.2;position2=b;perimeter=calloutPerimeter"),
+        [("size", "3"), ("position", "0.2"), ("perimeter", "calloutPerimeter")]
+    );
+    assert_eq!(
+        kept("umlLifeline", "size=30;participant=umlActor;lifelineMirror=1;lifelineColor=#FF0000;perimeter=a b"),
+        [("size", "30"), ("participant", "umlActor"), ("lifelineMirror", "1"), ("lifelineColor", "#FF0000")]
+    );
+    assert_eq!(kept("umlLifeline", "lifelineColor=red"), [("lifelineColor", "red")]);
+    for bad in [
+        "#",
+        "#12345",
+        "#GGGGGG",
+        "##FF000",
+        "light-dark(#000000)",
+        "light-dark(#000000,#FFFFFF",
+        "light-dark(url(x),red)",
+        "rgb(1,2,3",
+        "rgb(a,b,c)",
+    ] {
+        assert_eq!(values_of("umlLifeline", &format!("lifelineColor={bad}")).count(), 0, "{bad}");
+    }
+    // A BPMN shape still keeps its words.
+    assert_eq!(kept("mxgraph.bpmn.event", "outline=throwing;symbol=message"), [("outline", "throwing"), ("symbol", "message")]);
 }

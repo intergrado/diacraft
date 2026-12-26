@@ -22,7 +22,7 @@ pub(super) fn split(format: Format, diff: ContentDiff, written: &[u8]) -> (Conte
     let fields = written_fields(format, written);
     let (expected, shown): (Vec<_>, Vec<_>) = diff.shown.into_iter().partition(|d| is_the_time(format, d, fields.as_deref()));
     let count = diff.count.saturating_sub(expected.len() as u64);
-    (ContentDiff { shown, count }, expected)
+    (ContentDiff { shown, count, keyed_orders: diff.keyed_orders }, expected)
 }
 
 /// The expected differences as a line tells them: by name, and by part, path and kind as every difference is told.

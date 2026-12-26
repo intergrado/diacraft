@@ -1,7 +1,8 @@
 //! The composed vectors: each is a small scene whose answer is worked out by hand, and each names the wrong result it catches.
 
 use diacraft_route::{
-    Clearance, Dir, MAX_COORD, MAX_QUERY_VISITS, Obstacle, Obstacles, Outcome, Overlap, Point, Rect, Settings, Wire, Wires, Work, enters_any, route,
+    Clearance, DIRS, Dir, MAX_COORD, MAX_QUERY_VISITS, Obstacle, Obstacles, Outcome, Overlap, Point, Rect, Settings, Wire, Wires, Work, enters_any,
+    route,
 };
 
 use crate::support::{bends, end, free, go, length, obstacle, p, points, request, settings};
@@ -75,14 +76,18 @@ fn an_end_walled_in_has_no_way() {
 
 #[test]
 fn a_stub_blocked_by_a_near_box_is_shortened() {
-    // The begin's stub would be 1 long (the clearance) but the box ahead is grown to within 0.6 of it. Catches: a stub that ignores other boxes (a route that starts inside
+    // The begin's stub would be 2 long but the box ahead, grown by the clearance of 0.5, is 1.1 from it. Catches: a stub that ignores other boxes (a route that starts inside
     // the clearance), and a stub of the full length that makes the whole request fail.
     let near = obstacle(1, 1.6, -0.5, 3.0, 1.0);
     let req = request(end(0.0, 0.0, Dir::Right, None), end(6.0, 0.0, Dir::Left, None));
-    let got = go(vec![near], &req, &settings(1.0));
+    let round = [p(0.0, 0.0), p(1.1, 0.0), p(1.1, -1.0), p(5.5, -1.0), p(5.5, 0.0), p(6.0, 0.0)];
+    let got = go(vec![near], &req, &Settings { stub: (2.0, 2.0), ..settings(0.5) });
     assert!(matches!(got, Outcome::Routed { clearance: Clearance::Full, .. }), "{got:?}");
-    // The leg that goes back up lies half way between the box's grown edge (4) and the end's stub (5).
-    same(&points(&got), &[p(0.0, 0.0), p(0.6, 0.0), p(0.6, -1.5), p(4.5, -1.5), p(4.5, 0.0), p(6.0, 0.0)]);
+    same(&points(&got), &round);
+    // A clearance of 1 leaves 0.6 before the grown box, less than itself: the whole route is made at half of it.
+    let got = go(vec![near], &req, &settings(1.0));
+    assert!(matches!(got, Outcome::Routed { clearance: Clearance::Half, .. }), "{got:?}");
+    same(&points(&got), &round);
 }
 
 #[test]
@@ -346,6 +351,35 @@ fn work_that_runs_out_is_said() {
     let got = route(&Obstacles::new(the_wall()), &Wires::new(Vec::new()), &req, &settings(0.5), &mut small);
     assert_eq!(got, Outcome::OutOfWork);
     assert_eq!(small.spent(), 25);
+}
+
+#[test]
+fn a_leg_is_against_the_flow_only_the_opposite_way_and_to_an_end_along_it() {
+    let begin = p(1.0, 1.0);
+    // For each flow, an end along it and across it, one level with the begin and one behind it.
+    let flows = [(Dir::Right, p(3.0, 5.0), p(1.0, 5.0), p(-1.0, 5.0)), (Dir::Up, p(5.0, 3.0), p(5.0, 1.0), p(5.0, -1.0))];
+    for (flow, along, level, behind) in flows {
+        for way in DIRS {
+            assert_eq!(way.is_against(flow, begin, along), way == flow.opposite(), "{way:?} on a flow {flow:?}");
+            assert_eq!(way.is_against(flow.opposite(), begin, behind), way == flow, "{way:?} on a flow {:?}", flow.opposite());
+            assert!(!way.is_against(flow, begin, level) && !way.is_against(flow, begin, behind), "{way:?}: the end does not lie along {flow:?}");
+        }
+    }
+}
+
+#[test]
+fn a_way_against_the_flow_is_taken_where_it_is_shorter_by_more_than_the_lean() {
+    // Free ends 1 apart up and down, the end the lower one, and a wall between them that is `more` farther to pass below than above. Catches: a lean that is not counted, and a way
+    // below that is taken however long it is.
+    let req = request(free(0.0, 1.0), free(8.0, 0.0));
+    let mut s = settings(0.25);
+    s.lean = Some((Dir::Down, 0.5));
+    for (more, below) in [(0.0, true), (0.4, true), (0.6, false)] {
+        let wall = vec![obstacle(1, 3.0, -2.0 - more / 2.0, 5.0, 3.0)];
+        let way = points(&go(wall, &req, &s));
+        let lowest = way.iter().map(|q| q.y).fold(f64::INFINITY, f64::min);
+        assert_eq!(lowest < -2.0, below, "{more} farther below: {way:?}");
+    }
 }
 
 #[test]

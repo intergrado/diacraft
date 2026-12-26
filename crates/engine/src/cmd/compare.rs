@@ -3,7 +3,7 @@
 //!
 //! **A query: it changes nothing.** The other file is read by `file.open` in a session of its own that the person never sees (on the same memory budget, under the same folder roots), and
 //! the session is dropped when the answer is made. No undo step is recorded and nothing is marked unsaved. **The one file it may write is the results file** (`results`): the listed items
-//! as CSV through the writer of `diacraft_data`, judged before the comparison (`.csv` only, no link, the folder roots in force) and written whole or not at all. A `results` file is
+//! as CSV through the writer of `diacraft_data`, judged before the comparison (`.csv` only, no link, neither drawing's own file, the folder roots in force) and written whole or not at all. A `results` file is
 //! refused inside a batch or other undo group, which could not take it back when a later step fails.
 
 use std::path::{Path, PathBuf};
@@ -11,12 +11,13 @@ use std::path::{Path, PathBuf};
 use diacraft_data::{Separator, write_table};
 use serde_json::{Value, json};
 
+use super::file::is_the_open_drawing;
 use super::params::optional_bool;
 use super::{CommandSpec, has_document, optional_text, required_text};
 use crate::Session;
 use crate::diff::{self, Item, Kind, MOST_ITEMS, Request};
 use crate::error::{Result, bad, failed, shown};
-use crate::file::{FileFormat, save_target, write_target};
+use crate::file::{FileFormat, readable, save_target, write_target};
 
 /// The header of the results file.
 const RESULTS_HEADER: [&str; 8] = ["Page", "Shape ID", "Shape name", "Shape text", "Kind", "Item", "Was", "Now"];
@@ -124,16 +125,21 @@ fn request(p: &Value) -> Result<Request> {
     Ok(Request { this_is_newer, pages: page_ids(p)?, kinds: kind_ids(p)?, formulas, limit, org })
 }
 
-/// The file `results` names, judged before anything is compared: its name ends in `.csv`, no link stands at it, and the folder roots in force let it be written. `None` when the
-/// call has no `results`.
-fn results_target(p: &Value) -> Result<Option<PathBuf>> {
+/// The file `results` names, judged before anything is compared: its name ends in `.csv`, no link stands at it, the folder roots in force let it be written, and it is not one of
+/// `drawings`, the files of the two drawings. `None` when the call has no `results`.
+fn results_target(p: &Value, drawings: &[Option<&Path>]) -> Result<Option<PathBuf>> {
     const ID: &str = "drawing.compare";
     let Some(path) = optional_text(p, "results", ID)? else { return Ok(None) };
     if !path.to_ascii_lowercase().ends_with(".csv") {
         return Err(bad(ID, "`results` must name a file that ends in .csv"));
     }
-    // No drawing file ends in `.csv`, so the results file is never this drawing's own file or the other one; a link there is refused, whatever it leads to.
-    save_target(Path::new(path), None).map(Some).map_err(|e| failed(ID, format!("the results could not be saved: {e}")))
+    // A link there is refused, whatever it leads to.
+    let target = save_target(Path::new(path), None).map_err(|e| failed(ID, format!("the results could not be saved: {e}")))?;
+    // A drawing is read by its contents, so the name of its file may end in `.csv` too.
+    if is_the_open_drawing(&target, drawings) {
+        return Err(failed(ID, "the results could not be saved: that is one of the two drawings compared, which a comparison never writes"));
+    }
+    Ok(Some(target))
 }
 
 /// One record of the results file: the item as the list shows it, `Was` the older drawing's value and `Now` the newer one's.
@@ -165,22 +171,27 @@ fn write_results(target: &Path, items: &[Item]) -> Result<Vec<String>> {
     })?;
     write_target(target, &made.bytes).map_err(|e| failed(ID, format!("the results could not be saved: {e}")))?;
     let name = target.file_name().map_or_else(|| "the results".to_owned(), |n| n.to_string_lossy().into_owned());
-    let mut notes = vec![format!("Saved {} as {name}.", plural(items.len(), "change"))];
-    if made.guarded > 0 {
-        notes.push(format!(
-            "{} began with a character a spreadsheet would run as a formula, so the file has a quote before it.",
-            plural(made.guarded, "value")
-        ));
-    }
-    if made.cut > 0 {
-        notes.push(format!("{} had to be cut at 32,767 characters, the most a spreadsheet cell holds.", plural(made.cut, "value")));
-    }
-    Ok(notes)
+    Ok(written_notes(items.len(), made.guarded, made.cut, &name))
 }
 
-/// `n` and the noun, in the plural when it is not one.
-fn plural(n: usize, noun: &str) -> String {
-    if n == 1 { format!("1 {noun}") } else { format!("{n} {noun}s") }
+/// What the answer says of the results file: the changes written under `name`, the values that got a quote and the values that were cut.
+fn written_notes(changes: usize, guarded: usize, cut: usize, name: &str) -> Vec<String> {
+    let mut notes = vec![crate::counted!(changes, "Saved {n} change as {name}.", "Saved {n} changes as {name}.", name = &name)];
+    if guarded > 0 {
+        notes.push(crate::counted!(
+            guarded,
+            "{n} value began with a character a spreadsheet would run as a formula, so the file has a quote before it.",
+            "{n} values began with a character a spreadsheet would run as a formula, so the file has a quote before it."
+        ));
+    }
+    if cut > 0 {
+        notes.push(crate::counted!(
+            cut,
+            "{n} value had to be cut at 32,767 characters, the most a spreadsheet cell holds.",
+            "{n} values had to be cut at 32,767 characters, the most a spreadsheet cell holds."
+        ));
+    }
+    notes
 }
 
 fn run(s: &mut Session, p: &Value) -> Result<Value> {
@@ -190,13 +201,15 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let other_path = required_text(p, "other", ID)?;
     let request = request(p)?;
+    // The other drawing's path is judged before anything looks at it: a program may ask for a network share or for a place outside its folder roots.
+    let other_file = readable(Path::new(other_path)).map_err(|refused| failed(ID, format!("the other drawing did not open: {refused}")))?;
     // The results file is judged before the other drawing is read, so that a path that cannot be written is told at once.
-    let results = results_target(p)?;
+    let results = results_target(p, &[s.path(), s.drawing_path(), Some(other_file.as_path())])?;
     // The other drawing is read first, so that a file that does not open says so before anything is compared.
     let mut other = Session::with_budget(s.budget().clone());
     other
         .execute("file.open", &json!({ "path": other_path, "edit_template": true }))
-        .map_err(|e| failed(ID, format!("the other drawing did not open: {e}")))?;
+        .map_err(|refused| failed(ID, format!("the other drawing did not open: {reason}", reason = refused.reason())))?;
     let (Some(this_doc), Some(other_doc)) = (s.document(), other.document()) else {
         return Err(failed(ID, "no drawing to compare"));
     };
@@ -212,10 +225,14 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
     // A drawing read from an `.odg` numbers its shapes by their place, so shapes of two such files are paired by place in effect.
     let formats = (s.source().and_then(|f| f.format()), other.source().and_then(|f| f.format()));
     if formats.0 == Some(FileFormat::Odg) || formats.1 == Some(FileFormat::Odg) {
-        let note = "A shape of an OpenDocument drawing is numbered by its place in the file, so shapes are paired by place with it.";
+        let note = crate::said!("A shape of an OpenDocument drawing is numbered by its place in the file, so shapes are paired by place with it.");
         if let Some(notes) = out.get_mut("notes").and_then(Value::as_array_mut) {
             notes.push(json!(note));
         }
     }
     Ok(out)
 }
+
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/engine/src/cmd/compare/tests.rs"]
+mod tests;

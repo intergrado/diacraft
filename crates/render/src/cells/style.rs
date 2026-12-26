@@ -8,7 +8,7 @@ mod line_look;
 pub(crate) use line_look::LineLook;
 
 use diacraft_color::Rgba;
-use diacraft_doc::{CellAddr, RowKey, SectionKey, SheetRef};
+use diacraft_doc::{CellAddr, Owner, RowKey, SectionKey, SheetRef};
 
 use crate::cells::design_sketch::is_plain_ground;
 use crate::cells::layers::LayerColour;
@@ -244,7 +244,9 @@ impl Looks {
             end_arrow,
             begin_size: byte(cx.num_or(at, "BeginArrowSize", 2.0), 2),
             end_size: byte(cx.num_or(at, "EndArrowSize", 2.0), 2),
+            jump_gaps: (begin_arrow != 0 || end_arrow != 0) && jumps_by_gaps(cx, at),
             pattern_use: if pattern == 254 { crate::painting::line::custom_end::used_name(cx, at, "LinePattern") } else { None },
+            pattern_factor: Some(cx.num(at, "DropOnPageScale")).filter(|n| n.is_finite() && *n > 0.0).unwrap_or(1.0),
             begin_use: if begin_arrow == 254 { crate::painting::line::custom_end::used_name(cx, at, "BeginArrow") } else { None },
             end_use: if end_arrow == 254 { crate::painting::line::custom_end::used_name(cx, at, "EndArrow") } else { None },
             compound: byte(cx.num(at, "CompoundType"), 0).clamp(0, 4) as u8,
@@ -371,6 +373,23 @@ fn named_dash(cx: &Cx<'_, '_>, at: &SheetRef, pattern: i64) -> Option<&'static D
     }
     let id = cx.text_at(at, &CellAddr::in_row("User", None, RowKey::name(DASH_ROW), "Value"))?;
     dash_style(&id).filter(|style| i64::from(style.stand_in) == pattern)
+}
+
+/// Whether the line jumps of `at` are gaps: it is a line (it has a `BeginX`, so that it can be a connector) whose own `ConLineJumpStyle` is 2, or is 0 while its page's `LineJumpStyle` is 2.
+/// A shape that is no line takes no jump, and its pieces are each a line of their own.
+fn jumps_by_gaps(cx: &Cx<'_, '_>, at: &SheetRef) -> bool {
+    if !cx.num_or(at, "BeginX", f64::NAN).is_finite() {
+        return false;
+    }
+    let gap = |style: f64| (style.round() - 2.0).abs() < 0.5;
+    let own = cx.num(at, "ConLineJumpStyle");
+    match at {
+        SheetRef::Shape(shape) if own.round().abs() < 0.5 => match shape.owner {
+            Owner::Page(page) => gap(cx.num(&SheetRef::Page(page), "LineJumpStyle")),
+            Owner::Master(_) => false,
+        },
+        _ => gap(own),
+    }
 }
 
 /// The stops of a `FillGradient` or `LineGradient` section, merged along the chain, at most ten, in position order.

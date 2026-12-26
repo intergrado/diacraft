@@ -6,11 +6,11 @@
 //! `cache.rs` (the names carry the hash of the file) and `headers.rs` (the rule for `/stencils/*`).
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use xtask::generators::stencils::IndexFile;
 
-use super::{app, parts};
+use super::{app, parts, sheets};
 
 /// The folder of the app's site that holds the stencil files: what the page fetches them from (`apps/diacraft-web/src/stencils.rs`, `STENCIL_DIR`).
 pub(super) const DIR: &str = "stencils";
@@ -53,6 +53,18 @@ impl Summary {
             app::size(app::FILE_BUDGET)
         )
     }
+}
+
+/// The generator's folder: the one `given`, else a folder of the target into which the generator writes the stencil files and draws the pictures of
+/// the stencils' shapes.
+pub(super) fn source(given: Option<&Path>) -> Result<PathBuf, String> {
+    if let Some(dir) = given {
+        return Ok(dir.to_path_buf());
+    }
+    let dir = xtask::generators::stencils::target_folder()?.join("stencils-site");
+    xtask::generators::stencils::generate(&dir)?;
+    xtask::generators::stencils::generate_sheets(&dir.join(sheets::DRAWN))?;
+    Ok(dir)
 }
 
 /// Copies into `app/stencils/` each file of `wanted` (the files the index names) from the folder `from`, which the generator wrote. A file the index names and `from` does not hold is an error,

@@ -196,6 +196,29 @@ fn attr_f(el: &El, name: &str) -> f64 {
 }
 
 #[test]
+fn a_see_through_rectangular_gradient_writes_rings_to_its_bands() {
+    let mut sb = rect(1, 1.0, 1.0, 2.0, 2.0).cell("LinePattern", "0").cell("FillGradientEnabled", "1").cell("FillGradientDir", "10");
+    for (i, (color, pos)) in [("#FF0000", 0.0), ("#0000FF", 1.0)].iter().enumerate() {
+        let row = RowKey::Ix(i as u32);
+        sb = sb
+            .row_cell("FillGradient", None, row.clone(), "GradientStopColor", color)
+            .row_cell("FillGradient", None, row.clone(), "GradientStopColorTrans", "0.5")
+            .row_cell("FillGradient", None, row, "GradientStopPosition", &pos.to_string());
+    }
+    let (_, root) = export(&one_page(vec![sb]), &defaults());
+    let bands: Vec<_> = named(&root, "path").into_iter().filter(|p| p.attr("fill-opacity").is_some()).collect();
+    let count = diacraft_render::limits::RECT_GRADIENT_BANDS;
+    assert_eq!(bands.len(), count, "one path for each band");
+    for band in bands.iter().copied() {
+        let opacity: f64 = attr(band, "fill-opacity").parse().expect("a number");
+        assert!((opacity - 0.5).abs() < 0.01, "each band says its 50 % opacity: {opacity}");
+    }
+    let rings: Vec<_> = bands.iter().copied().filter(|p| attr(p, "d").matches('M').count() == 2).collect();
+    assert_eq!(rings.len(), count - 1, "each band but the innermost leaves the next one out");
+    assert!(rings.iter().copied().all(|p| p.attr("fill-rule") == Some("evenodd")), "a ring is filled by the odd-crossings rule");
+}
+
+#[test]
 fn a_radial_gradient_is_centred_on_the_shape() {
     let sb = stops(
         rect(1, 1.0, 1.0, 2.0, 2.0).cell("LinePattern", "0").cell("FillGradientEnabled", "1").cell("FillGradientDir", "3"),
@@ -243,7 +266,8 @@ fn letters_are_a_text_element_with_the_characters_a_size_a_colour_and_an_x_for_e
     let m = matrix_of(attr(t, "transform"));
     assert!(m[0] > 0.0 && m[3] > 0.0 && m[1].abs() < 1e-6 && m[2].abs() < 1e-6, "upright: {m:?}");
     let ys = numbers(attr(t, "y"));
-    assert_eq!(ys.len(), 1, "one baseline for the run");
+    assert_eq!(ys.len(), 5, "one y for each letter: {ys:?}");
+    assert!(ys.iter().all(|y| (y - ys[0]).abs() < f64::EPSILON), "one baseline for the run: {ys:?}");
     let first = apply(m, xs[0], ys[0]);
     let last = apply(m, xs[4], ys[0]);
     assert!(first.0 >= 48.0 && last.0 <= 336.0 && first.1 > 48.0 && first.1 < 144.0, "{first:?} {last:?}");
@@ -395,12 +419,15 @@ fn small_capitals_write_capitals_at_the_small_capital_size() {
 }
 
 #[test]
-fn a_capital_that_is_two_letters_is_outlines() {
-    // The drawn letters are not one for one with the stored ones ("ß" draws "SS"), so the run is outlines, as unpaired letters already are.
+fn a_capital_that_is_two_letters_is_text_as_drawn() {
+    // "ß" draws "SS", two glyphs that stand for one stored letter. Each is a letter of the element with an x of its own.
     let sb = label("straße", 0.3).row_cell("Character", None, RowKey::Ix(0), "Case", "1");
     let (out, root) = export(&one_page(vec![sb]), &defaults());
-    assert!(named(&root, "text").is_empty());
-    assert_eq!(out.count(SkipKind::TextAsOutlines), 1, "{:?}", out.skipped);
+    let texts = named(&root, "text");
+    assert_eq!(texts.iter().map(|t| t.text()).collect::<Vec<_>>(), ["STRASSE"], "{:?}", out.skipped);
+    let xs = numbers(attr(texts[0], "x"));
+    assert!(xs.len() == 7 && xs.windows(2).all(|w| w[1] > w[0]), "{xs:?}");
+    assert_eq!(out.count(SkipKind::TextAsOutlines), 0, "{:?}", out.skipped);
 }
 
 /// A renderer with, beside the bundled faces, `Plain Sans` in a regular face only and `Duo Sans` in a regular and a bold face.
@@ -414,7 +441,7 @@ fn renderer_with_families() -> Renderer {
 }
 
 /// A label 0.3 inch high in green, in `font` with `Char.Style` `style` (1 bold, 2 italic, 3 both), its block paper x 0.5 to 3.5 and y `y` to `y + 1`.
-fn styled(id: u32, y: f64, text: &str, font: &str, style: u32) -> ShapeBuilder {
+pub(crate) fn styled(id: u32, y: f64, text: &str, font: &str, style: u32) -> ShapeBuilder {
     rect(id, 0.5, y, 3.0, 1.0)
         .cell("FillPattern", "0")
         .cell("LinePattern", "0")
@@ -713,8 +740,9 @@ fn a_metafile_is_drawn_as_paths_and_the_page_says_nothing_of_it() {
 }
 
 /// V29 of the metafile spec: an EMF+ picture of 80 by 40 device pixels whose rectangle (20, 10) to (60, 30) is filled by a
-/// path-gradient brush of that boundary, light in the centre and dark around, with the centre field on the rectangle's corner.
-fn path_gradient_emf() -> Vec<u8> {
+/// path-gradient brush of the boundary `points`, each with its type, light in the centre and dark around, with the centre field on the
+/// rectangle's corner.
+fn path_gradient_emf(points: &[([f32; 2], u8)]) -> Vec<u8> {
     let u32s = |v: &[u32]| -> Vec<u8> { v.iter().flat_map(|x| x.to_le_bytes()).collect() };
     let f32s = |v: &[f32]| -> Vec<u8> { v.iter().flat_map(|x| x.to_le_bytes()).collect() };
     let ints = |v: &[i32]| -> Vec<u8> { v.iter().flat_map(|x| x.to_le_bytes()).collect() };
@@ -730,9 +758,10 @@ fn path_gradient_emf() -> Vec<u8> {
         r.extend(data);
         record(70, [u32s(&[4 + r.len() as u32, 0x2B46_4D45]), r].concat())
     };
-    let mut path = u32s(&[0xDBC0_1002, 4, 0]);
-    path.extend(f32s(&[20.0, 10.0, 60.0, 10.0, 60.0, 30.0, 20.0, 30.0]));
-    path.extend([0u8, 1, 1, 0x81]);
+    let mut path = u32s(&[0xDBC0_1002, points.len() as u32, 0]);
+    path.extend(points.iter().flat_map(|(at, _)| f32s(at)));
+    path.extend(points.iter().map(|(_, kind)| *kind));
+    path.resize(path.len().next_multiple_of(4), 0);
     let mut brush = u32s(&[0xDBC0_1002, 3, 1, 0, 0xFF30_C030]);
     brush.extend(f32s(&[20.0, 10.0]));
     brush.extend(u32s(&[1, 0xFF08_1F0E, path.len() as u32]));
@@ -756,11 +785,26 @@ fn path_gradient_emf() -> Vec<u8> {
     out
 }
 
+/// The boundary of [`path_gradient_emf`] that is the ellipse in its rectangle: four curves.
+fn round_boundary() -> Vec<([f32; 2], u8)> {
+    const K: f32 = 0.552_284_8;
+    // Of each quarter: where it starts, and its two control points.
+    let quarter = |[x, y]: [f32; 2]| [[x, y], [x - K * y, y + K * x], [K * x - y, K * y + x]];
+    let on = [[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0], [0.0, -1.0]].into_iter().flat_map(quarter).chain([[1.0, 0.0]]);
+    let kind = |number: usize| match number {
+        0 => 0,
+        12 => 0x83,
+        _ => 3,
+    };
+    on.enumerate().map(|(number, [x, y])| ([40.0 + 20.0 * x, 20.0 + 10.0 * y], kind(number))).collect()
+}
+
 #[test]
 fn a_path_gradient_of_a_metafile_is_a_radial_gradient_in_the_middle_of_its_rectangle() {
     // The frame is stretched on the 2 by 2 inch box, paper [1, 3] x [1, 3], so the rectangle (20, 10) to (60, 30) of its pixels is the
     // square of paper [1.5, 2.5], CSS pixels [144, 240] both ways: centre (192, 192), and a radius of 48 across and down.
-    let doc = one_page(vec![picture(foreign("image/x-emf", path_gradient_emf()))]);
+    // The boundary is the ellipse in that rectangle: one of another form is no radial gradient.
+    let doc = one_page(vec![picture(foreign("image/x-emf", path_gradient_emf(&round_boundary())))]);
     let (out, root) = export(&doc, &defaults());
     assert!(out.skipped.is_empty(), "{:?}", out.skipped);
     let radials = named(&root, "radialGradient");
@@ -776,6 +820,44 @@ fn a_path_gradient_of_a_metafile_is_a_radial_gradient_in_the_middle_of_its_recta
     assert!(close((down.1 - 192.0).abs(), 48.0) && close(down.0, 192.0), "the bottom edge {down:?}");
     let colours: Vec<&str> = g.elements().filter(|e| e.is("stop")).map(|e| attr(e, "stop-color")).collect();
     assert_eq!(colours, ["#30c030", "#081f0e"], "light in the centre, dark at the boundary");
+}
+
+/// The colours of a gradient whose boundary is a rectangle run to its sides and corners, which no gradient of an SVG says. They are a picture, cut to the path that is filled.
+#[test]
+fn a_path_gradient_with_a_rectangle_for_its_boundary_is_a_picture_cut_to_the_path() {
+    let corners = [([20.0, 10.0], 0), ([60.0, 10.0], 1), ([60.0, 30.0], 1), ([20.0, 30.0], 0x81)];
+    let doc = one_page(vec![picture(foreign("image/x-emf", path_gradient_emf(&corners)))]);
+    let (out, root) = export(&doc, &defaults());
+    assert!(out.skipped.is_empty(), "{:?}", out.skipped);
+    assert!(named(&root, "radialGradient").is_empty(), "an ellipse would leave the corners flat");
+    let images = named(&root, "image");
+    assert_eq!(images.len(), 1);
+    let href = images[0].attr("xlink:href").or_else(|| images[0].attr_local("href")).expect("a reference to the picture");
+    let data = href.strip_prefix("data:image/png;base64,").expect("a PNG in a data URI");
+    let mut reader = png::Decoder::new(std::io::Cursor::new(unbase64(data))).read_info().expect("the PNG decodes");
+    let mut pixels = vec![0u8; reader.output_buffer_size().expect("a size")];
+    let info = reader.next_frame(&mut pixels).expect("pixels");
+    let channels = pixels.len() / (info.width * info.height) as usize;
+    // The colour of the picture at a place of the page in CSS pixels.
+    let m = matrix_of(attr(images[0], "transform"));
+    let (from, to) = (apply(m, 0.0, 0.0), apply(m, f64::from(info.width), f64::from(info.height)));
+    let at = |x: f64, y: f64| {
+        let share = |v: f64, from: f64, to: f64, size: u32| ((v - from) / (to - from) * f64::from(size)) as usize;
+        let start = (share(y, from.1, to.1, info.height) * info.width as usize + share(x, from.0, to.0, info.width)) * channels;
+        [pixels[start], pixels[start + 1], pixels[start + 2]]
+    };
+    let near = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 8);
+    let (light, dark, between) = ([0x30, 0xC0, 0x30], [0x08, 0x1F, 0x0E], [0x1C, 0x70, 0x1F]);
+    // The square [144, 240] both ways, as above: half way out is half way between the colours, along a side and towards a corner alike.
+    for (x, y, wanted) in
+        [(192.0, 192.0, light), (145.0, 192.0, dark), (192.0, 239.0, dark), (145.0, 145.0, dark), (168.0, 192.0, between), (216.0, 216.0, between)]
+    {
+        assert!(near(at(x, y), wanted), "{:?} at ({x}, {y}), not {wanted:?}", at(x, y));
+    }
+    // The picture reaches past the path, and is cut to it.
+    let clips: Vec<_> = named(&root, "clipPath").iter().map(|clip| bbox(attr(clip.child("path").expect("a path"), "d"))).collect();
+    let cut = |b: &(f64, f64, f64, f64)| close(b.0, 144.0) && close(b.1, 144.0) && close(b.2, 240.0) && close(b.3, 240.0);
+    assert!(clips.iter().any(cut), "{clips:?}");
 }
 
 /// A horizontal line 3 inches long at paper height 2, green, of weight 0.02 inch, with the text of the pattern's cell as given.
@@ -803,4 +885,95 @@ fn a_line_pattern_outside_the_table_is_written_solid_and_the_file_says_so() {
     let line = named(&root, "path").into_iter().find(|p| p.attr("stroke") == Some("#008000")).expect("the line");
     assert!(line.attr("stroke-dasharray").is_some());
     assert!(out.skipped.iter().all(|s| s.kind != SkipKind::PatternOutsideTable), "{:?}", out.skipped);
+}
+
+/// A line of no length: a `MoveTo` and a `LineTo` to the same point, 10 points wide, with a round cap (`LineCap` 0).
+fn point_of(sb: ShapeBuilder) -> ShapeBuilder {
+    sb.cell("FillPattern", "0").cell("LineWeight", &(10.0_f64 / 72.0).to_string()).cell("LineColor", "#008000")
+}
+
+/// A line from (0.5, 2) to (3.5, 2), then the pieces of no length, each at its own place above it.
+fn line_and(pieces: Vec<(&'static str, Vec<(&'static str, f64)>)>) -> ShapeBuilder {
+    let mut rows = vec![("MoveTo", vec![("X", 0.5), ("Y", 2.0)]), ("LineTo", vec![("X", 3.5), ("Y", 2.0)])];
+    rows.extend(pieces);
+    point_of(geometry_of(shape_at(1, 0.0, 0.0, 4.0, 4.0), rows))
+}
+
+/// Pieces of no length: a `LineTo` onto its own start, two such in a row, and a curve whose points are all one (`RelCubBezTo` in shares of
+/// the 4 by 4 inch box, so 0.875 is 3.5 inches).
+fn pieces_of_no_length() -> Vec<(&'static str, Vec<(&'static str, f64)>)> {
+    vec![
+        ("MoveTo", vec![("X", 1.0), ("Y", 3.5)]),
+        ("LineTo", vec![("X", 1.0), ("Y", 3.5)]),
+        ("MoveTo", vec![("X", 2.0), ("Y", 3.5)]),
+        ("LineTo", vec![("X", 2.0), ("Y", 3.5)]),
+        ("LineTo", vec![("X", 2.0), ("Y", 3.5)]),
+        ("MoveTo", vec![("X", 3.5), ("Y", 3.5)]),
+        ("RelCubBezTo", vec![("X", 0.875), ("Y", 0.875), ("A", 0.875), ("B", 0.875), ("C", 0.875), ("D", 0.875)]),
+    ]
+}
+
+fn stroked(root: &El) -> Vec<&El> {
+    named(root, "path").into_iter().filter(|p| p.attr("stroke").is_some()).collect()
+}
+
+fn a_point() -> ShapeBuilder {
+    point_of(geometry_of(shape_at(1, 0.0, 0.0, 4.0, 4.0), vec![("MoveTo", vec![("X", 1.0), ("Y", 1.0)]), ("LineTo", vec![("X", 1.0), ("Y", 1.0)])]))
+}
+
+#[test]
+fn a_line_of_no_length_leaves_no_dot() {
+    let (_, root) = export(&one_page(vec![a_point()]), &defaults());
+    assert!(stroked(&root).is_empty(), "a round cap on a line of no length is a dot the window does not paint");
+}
+
+#[test]
+fn a_line_of_no_length_with_an_arrow_head_leaves_nothing_as_the_window_draws_nothing() {
+    let (_, root) = export(&one_page(vec![a_point().cell("EndArrow", "5")]), &defaults());
+    let (_, empty) = export(&one_page(vec![]), &defaults());
+    assert_eq!(named(&root, "path").len(), named(&empty, "path").len(), "only the paper is painted");
+}
+
+#[test]
+fn pieces_of_no_length_beside_a_line_change_no_byte() {
+    let (with, _) = export(&one_page(vec![line_and(pieces_of_no_length())]), &defaults());
+    let (without, _) = export(&one_page(vec![line_and(vec![])]), &defaults());
+    assert_eq!(String::from_utf8_lossy(&with.bytes), String::from_utf8_lossy(&without.bytes));
+}
+
+#[test]
+fn pieces_of_no_length_grow_no_blur_box() {
+    let shadowed = |pieces| {
+        line_and(pieces)
+            .cell("ShdwPattern", "1")
+            .cell("ShapeShdwType", "1")
+            .cell("ShapeShdwBlur", "0.2")
+            .cell("ShapeShdwOffsetX", "0.1")
+            .cell("ShdwForegnd", "#808080")
+    };
+    let (with, _) = export(&one_page(vec![shadowed(pieces_of_no_length())]), &defaults());
+    let (without, root) = export(&one_page(vec![shadowed(vec![])]), &defaults());
+    assert!(!named(&root, "filter").is_empty(), "the shadow is a blur, so the test looks at the box of its filter");
+    assert_eq!(String::from_utf8_lossy(&with.bytes), String::from_utf8_lossy(&without.bytes));
+}
+
+#[test]
+fn a_right_angle_connector_whose_middle_leg_has_no_length_is_written_as_it_was() {
+    let legs = point_of(geometry_of(
+        shape_at(1, 0.0, 0.0, 4.0, 4.0),
+        vec![
+            ("MoveTo", vec![("X", 0.5), ("Y", 0.5)]),
+            ("LineTo", vec![("X", 1.5), ("Y", 0.5)]),
+            ("LineTo", vec![("X", 1.5), ("Y", 2.0)]),
+            ("LineTo", vec![("X", 1.5), ("Y", 2.0)]),
+            ("LineTo", vec![("X", 3.0), ("Y", 2.0)]),
+            ("LineTo", vec![("X", 3.0), ("Y", 3.0)]),
+        ],
+    ));
+    let (_, root) = export(&one_page(vec![legs]), &defaults());
+    let lines = stroked(&root);
+    assert_eq!(lines.len(), 1);
+    // Paper (x, y) is pixel (96 x, 384 - 96 y). The doubled corner of the leg of no length stays: it is a part of a line that has length.
+    let expected = [(48.0, 336.0), (144.0, 336.0), (144.0, 192.0), (144.0, 192.0), (288.0, 192.0), (288.0, 96.0)];
+    assert_eq!(points(attr(lines[0], "d")), expected);
 }

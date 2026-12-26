@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use diacraft_engine::Session;
 use diacraft_engine::doc::{CellAddr, CellEdit, Owner, SheetRef, Value, WriteOrigin};
+use diacraft_engine::draw::shape_corners;
 use diacraft_ui_egui::DiacraftApp;
 use diacraft_ui_egui::render_worker::bundled_drawer;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, TouchDeviceId, TouchId, TouchPhase, vec2};
@@ -28,6 +29,13 @@ impl Hand {
     }
 
     pub(crate) fn event(&mut self, w: &mut Window, id: u64, phase: TouchPhase, pos: Pos2) {
+        let events = self.events(id, phase, pos);
+        w.input_mut().events.extend(events);
+        w.step();
+    }
+
+    /// What the system gives for one finger's phase, with no frame drawn: a test can put two of them in one frame.
+    fn events(&mut self, id: u64, phase: TouchPhase, pos: Pos2) -> Vec<Event> {
         let mut events = vec![Event::Touch { device_id: TouchDeviceId(1), id: TouchId(id), phase, pos, force: None }];
         if phase == TouchPhase::Start {
             if self.down.is_empty() {
@@ -50,8 +58,7 @@ impl Hand {
                 self.pointer = None;
             }
         }
-        w.input_mut().events.extend(events);
-        w.step();
+        events
     }
 
     pub(crate) fn down(&mut self, w: &mut Window, id: u64, pos: Pos2) {
@@ -610,6 +617,197 @@ fn a_tapped_shape_shows_its_arrows_and_a_held_arrow_its_strip() {
     tap(&mut w, right);
     assert!(shape_ids(&w).len() > before, "a tap on the arrow copies the shape");
     assert_ne!(w.state().selection(), [id]);
+}
+
+/// The middle of a shape on the page, a member of a group too.
+fn page_centre(w: &Window, id: u32) -> (f64, f64) {
+    let page = w.state().session().document().unwrap().pages.get(0).unwrap().id;
+    let corners = shape_corners(w.state().session().document().unwrap(), page, id).unwrap();
+    let sum = corners.iter().fold((0.0, 0.0), |sum, c| (sum.0 + c.0, sum.1 + c.1));
+    (sum.0 / 4.0, sum.1 / 4.0)
+}
+
+/// A rectangle filled by default, and a line drawn over it, across the whole of it at the height of its middle. Nothing is selected.
+fn a_line_over_a_rectangle() -> (Window, u32, u32) {
+    let (mut w, rect) = one_rectangle();
+    let page = w.state().session().document().unwrap().pages.get(0).unwrap().id;
+    let params = json!({"page": page, "tool": "line", "points": [[3.5, 4.0], [6.5, 4.0]]});
+    let line = w.state_mut().execute("shape.draw", &params).unwrap()["id"].as_u64().unwrap();
+    w.rest();
+    (w, rect, u32::try_from(line).unwrap())
+}
+
+/// The same, with the line in a group whose other member lies above the rectangle, so that the group's box holds the places above the line and none below it.
+fn a_grouped_line_over_a_rectangle() -> (Window, u32, u32, u32) {
+    let (mut w, rect, line) = a_line_over_a_rectangle();
+    let other = legacy_drop(&mut w, "rectangle", 6.0, 5.5);
+    w.state_mut().execute("shape.group", &json!({"ids": [line, other]})).unwrap();
+    w.rest();
+    (w, rect, line, other)
+}
+
+/// Where a finger is `down` points below the line, off the middle of it (where the line's rotation handle is).
+fn beside_the_line(w: &Window, down: f32) -> Pos2 {
+    at(w, 4.7, 4.0) + vec2(0.0, down)
+}
+
+/// A drag of an inch down from beside the selected line moves the line and leaves the rest, in one undo step.
+fn drag_the_line(w: &mut Window, from: Pos2, line: u32, still: &[u32]) {
+    let (before, steps) = (page_centre(w, line), undo_len(w));
+    let others: Vec<_> = still.iter().map(|id| page_centre(w, *id)).collect();
+    drag_finger(w, from, from + vec2(0.0, 96.0));
+    let now = page_centre(w, line);
+    for (id, was) in still.iter().zip(others) {
+        assert_eq!(page_centre(w, *id), was, "shape {id} did not move");
+    }
+    assert!((before.1 - now.1 - 1.0).abs() < 0.1, "the line went an inch down: {before:?} to {now:?}");
+    assert_eq!(undo_len(w), steps + 1, "one step");
+}
+
+/// A finger held at `from` and lifted.
+fn hold_at(w: &mut Window, from: Pos2) {
+    let mut hand = Hand::new();
+    hand.down(w, 1, from);
+    later(w, Duration::from_secs(1));
+    hand.up(w, 1, from);
+    settle(w);
+}
+
+/// A finger beside a selected line takes the line, not the filled shape the mouse would meet there.
+#[test]
+fn a_finger_beside_a_line_over_a_filled_shape_drags_the_line() {
+    let (mut w, rect, line) = a_line_over_a_rectangle();
+    w.state_mut().select(&[line]);
+    w.rest();
+    let from = beside_the_line(&w, 8.0);
+    drag_the_line(&mut w, from, line, &[rect]);
+}
+
+/// A finger held beside a line that runs over a filled shape opens the line's menu, selected or not.
+#[test]
+fn a_finger_held_beside_a_line_over_a_filled_shape_opens_the_lines_menu() {
+    for selected in [true, false] {
+        let (mut w, _, line) = a_line_over_a_rectangle();
+        if selected {
+            w.state_mut().select(&[line]);
+            w.rest();
+        }
+        let from = beside_the_line(&w, 8.0);
+        hold_at(&mut w, from);
+        assert_eq!(w.state().selection(), [line], "the menu is the line's (selected: {selected})");
+        assert!(egui::Popup::is_any_open(&w.ctx), "the menu");
+    }
+}
+
+/// The same for a line that is a member of a group, the finger outside the group's box.
+#[test]
+fn a_finger_beside_a_line_in_a_group_drags_the_line() {
+    let (mut w, rect, line, other) = a_grouped_line_over_a_rectangle();
+    w.state_mut().select(&[line]);
+    w.rest();
+    assert_eq!(w.state().selection(), [line], "the member");
+    let from = beside_the_line(&w, 8.0);
+    drag_the_line(&mut w, from, line, &[rect, other]);
+}
+
+/// And with the finger in the group's box, where the mouse meets the group and not the line: the line goes, the group does not.
+#[test]
+fn a_finger_in_the_groups_box_beside_its_line_drags_the_line() {
+    let (mut w, rect, line, other) = a_grouped_line_over_a_rectangle();
+    w.state_mut().select(&[line]);
+    w.rest();
+    let from = beside_the_line(&w, -8.0);
+    drag_the_line(&mut w, from, line, &[rect, other]);
+}
+
+/// A hold beside a member line opens the line's menu, outside the group's box and in it.
+#[test]
+fn a_finger_held_beside_a_line_in_a_group_opens_the_lines_menu() {
+    for down in [8.0, -8.0] {
+        let (mut w, _, line, _) = a_grouped_line_over_a_rectangle();
+        w.state_mut().select(&[line]);
+        w.rest();
+        let from = beside_the_line(&w, down);
+        hold_at(&mut w, from);
+        assert_eq!(w.state().selection(), [line], "the menu is the line's ({down})");
+        assert!(egui::Popup::is_any_open(&w.ctx), "the menu");
+    }
+}
+
+/// The middle of the Bold button, with a shape selected so that it is on, and the finger that will press it.
+fn a_finger_on_bold() -> (Window, Hand, Pos2) {
+    let (mut w, id) = one_rectangle();
+    w.state_mut().select(&[id]);
+    w.rest();
+    let bold = w.state().element("ribbon.Home.Bold").expect("the button").rect.center();
+    let mut hand = Hand::new();
+    hand.down(&mut w, 1, bold);
+    (w, hand, bold)
+}
+
+/// The finger 2 that came down on the page at `from` moves it on; nothing is left pressed.
+fn the_new_finger_works(w: &mut Window, hand: &mut Hand, from: Pos2) {
+    assert!(!w.ctx.input(|i| i.pointer.any_down()), "no button is left down");
+    let before = mark(w);
+    hand.to(w, 2, from + vec2(60.0, 40.0));
+    hand.up(w, 2, from + vec2(60.0, 40.0));
+    settle(w);
+    assert!((mark(w) - before - vec2(60.0, 40.0)).length() < 0.5, "the page moved with it: {:?}", mark(w) - before);
+}
+
+/// A finger lifted from a button in the frame in which another comes down on the page: the button is clicked, and the new finger is the window's.
+#[test]
+fn a_lift_from_a_button_is_not_lost_when_another_finger_lands_on_the_drawing() {
+    let (mut w, mut hand, bold) = a_finger_on_bold();
+    let steps = undo_len(&w);
+    let page = canvas_corner(&w) + vec2(300.0, 300.0);
+    let mut frame = hand.events(1, TouchPhase::End, bold);
+    frame.extend(hand.events(2, TouchPhase::Start, page));
+    w.input_mut().events.extend(frame);
+    w.step();
+    settle(&mut w);
+    assert_eq!(undo_len(&w), steps + 1, "Bold was clicked, once");
+    the_new_finger_works(&mut w, &mut hand, page);
+}
+
+/// The browser gives a finger's pointer events before its touch events: the same in that order.
+#[test]
+fn a_lift_from_a_button_is_not_lost_in_the_browsers_order() {
+    let (mut w, mut hand, bold) = a_finger_on_bold();
+    let steps = undo_len(&w);
+    let page = canvas_corner(&w) + vec2(300.0, 300.0);
+    let mut lift = hand.events(1, TouchPhase::End, bold);
+    lift.rotate_left(1);
+    let mut land = hand.events(2, TouchPhase::Start, page);
+    land.rotate_left(1);
+    // Release, gone, touch end; then the press and the touch start.
+    let frame: Vec<Event> = lift.into_iter().chain(land).filter(|e| !matches!(e, Event::PointerMoved(_))).collect();
+    w.input_mut().events.extend(frame);
+    w.step();
+    settle(&mut w);
+    assert_eq!(undo_len(&w), steps + 1, "Bold was clicked, once");
+    the_new_finger_works(&mut w, &mut hand, page);
+}
+
+/// The other way about: a finger leaves the page in the frame in which another comes down on a button, and the button is clicked when it lifts.
+#[test]
+fn a_press_on_a_button_is_not_lost_when_a_finger_leaves_the_drawing_in_the_same_frame() {
+    let (mut w, id) = one_rectangle();
+    w.state_mut().select(&[id]);
+    w.rest();
+    let bold = w.state().element("ribbon.Home.Bold").expect("the button").rect.center();
+    let page = canvas_corner(&w) + vec2(300.0, 300.0);
+    let steps = undo_len(&w);
+    let mut hand = Hand::new();
+    hand.down(&mut w, 1, page);
+    let mut frame = hand.events(1, TouchPhase::End, page);
+    frame.extend(hand.events(2, TouchPhase::Start, bold));
+    w.input_mut().events.extend(frame);
+    w.step();
+    hand.up(&mut w, 2, bold);
+    settle(&mut w);
+    assert_eq!(undo_len(&w), steps + 1, "Bold was clicked, once");
+    assert!(!w.ctx.input(|i| i.pointer.any_down()), "no button is left down");
 }
 
 /// Escape and the keys are untouched: a drawing tool draws with a finger as with a mouse, and two fingers still move the page.

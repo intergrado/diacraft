@@ -9,13 +9,13 @@ The View tab changes how you see the drawing, not the drawing itself: what the d
 
 ## Export {#export}
 
-[Picture](ctl:ExportPicture) saves the page on view as a PNG, SVG or PDF file, as Export in the File view does. The button beside it is greyed, and its tip says "Not available yet": DiaCraft does not make the pages into a slide presentation.
+[Picture](ctl:ExportPicture) saves the page on view, or the shapes selected, as a picture or another file, as Export in the File view does. Export also makes the pages into slides: choose the type Presentation (.pptx). See [Export a drawing](topic:export-a-drawing#types). The button beside Picture is grayed, and its tip says "Not available yet".
 
 ## Views {#views}
 
 [Presentation Mode](ctl:ViewFullScreenView) shows the drawing's pages one at a time, filling the screen. See [Present a drawing full screen](topic:present-a-drawing).
 
-[Full Screen](ctl:BrowserFullScreen) is for the browser version: it fills the screen with DiaCraft and keeps the keys that the browser would otherwise take, such as [Ctrl+N](key:Cmd+N). The box is ticked while the page is full screen. Hold [Esc](key:Escape) to leave it. In the desktop app the box is greyed: use the full screen of the window itself.
+[Full Screen](ctl:BrowserFullScreen) is for the browser version: it fills the screen with DiaCraft and keeps the keys that the browser would otherwise take, such as [Ctrl+N](key:Cmd+N). The box is ticked while the page is full screen. Hold [Esc](key:Escape) to leave it. In the desktop app the box is grayed: use the full screen of the window itself.
 
 ## Show {#show}
 
@@ -31,8 +31,8 @@ The View tab changes how you see the drawing, not the drawing itself: what the d
 
 ## Window {#window}
 
-[New Window](ctl:WindowNew) opens another window of the drawing, and [Switch Windows](ctl:WindowSwitchWindowsMenuWord) lists the windows and shows the one you choose. See [Open a drawing in several windows](topic:windows-of-a-drawing). **Arrange All** and **Cascade** are greyed, and their tip says "Not available yet": the windows show one at a time, as tabs.
+[New Window](ctl:WindowNew) opens another window of the drawing, and [Switch Windows](ctl:WindowSwitchWindowsMenuWord) lists the windows and shows the one you choose. See [Open a drawing in several windows](topic:windows-of-a-drawing). **Arrange All** and **Cascade** are grayed, and their tip says "Not available yet": the windows show one at a time, as tabs.
 
 ## Macros {#not-yet}
 
-**Macros** is greyed, and its tip says "Not available yet": DiaCraft does not run the macros or add-ons a drawing holds. [Add-Ons](ctl:AddOnsMenu) opens [Extras](ctl:AddOnsExtras), with [Array Shapes...](ctl:ArrayShapes) and [Move Shapes...](ctl:MoveShapes): see [Array shapes and move them by distance](topic:array-and-move-shapes).
+**Macros** is grayed, and its tip says "Not available yet": DiaCraft does not run the macros or add-ons a drawing holds. [Add-Ons](ctl:AddOnsMenu) opens [Extras](ctl:AddOnsExtras), with [Array Shapes...](ctl:ArrayShapes) and [Move Shapes...](ctl:MoveShapes): see [Array shapes and move them by distance](topic:array-and-move-shapes).

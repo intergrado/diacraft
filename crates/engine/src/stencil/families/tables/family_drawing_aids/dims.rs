@@ -1,12 +1,12 @@
 //! The dimensions that measure themselves: Dimensioning - Engineering's 26 masters and Dimensioning - Architectural's own two.
 //!
-//! [`draw`] gives each its extension and dimension lines and the `User` rows whose field is its text, worked out from the shape's own cells in
+//! [`draw`] gives each its figure ([`dim_figures`]) and the `User` rows whose field is its text, worked out from the shape's own cells in
 //! drawing units, so a move of an end or a resize works the text out again in the same edit and the label follows the drawing scale. The Units,
 //! Precision and Units Display rows and each stencil's page defaults (`DimEng*` or `DimArch*` page rows) say how the text is written
 //! (S-R7).
 
 use super::build::Figure;
-use super::looks;
+use super::dim_figures;
 use super::spec::Extra;
 use crate::stencil::dress::FieldText;
 use crate::stencil::family_general::figure::{E, Facts, Path, Z, f, h, mm, w};
@@ -142,8 +142,8 @@ fn user_rows(spec: &MasterSpec, fig: &mut Figure) {
     }
 }
 
-/// Draws a dimension (M18 of each master): its extension lines, its dimension line with arrowheads, and its text; and gives it the rows that measure it.
-pub(super) fn draw(spec: &MasterSpec, facts: &'static Facts, _extra: &'static Extra, units: Units, fig: &mut Figure) {
+/// Draws a dimension (M18 of each master): the figure of its kind ([`dim_figures`]) and its text; and gives it the rows that measure it.
+pub(super) fn draw(spec: &MasterSpec, _facts: &'static Facts, _extra: &'static Extra, units: Units, fig: &mut Figure) {
     user_rows(spec, fig);
     // The US engineering Room measure shows feet and inches (its Precision & Units card reads feet-inch units and Show Units).
     if spec.id == "dimensioning-engineering.room-measure" && units == Units::Us {
@@ -163,9 +163,7 @@ pub(super) fn draw(spec: &MasterSpec, facts: &'static Facts, _extra: &'static Ex
             fig.pen.path(Path::from(w(0.0), f("Controls.Row_1.Y")).line(w(0.0), f("Controls.Row_2.Y")).open());
         }
         Measure::None => {}
-        _ if link_frame::drawn(spec.id) => looks::run_dimension_line(fig),
-        _ if facts.one_d() => looks::dimension_line(fig),
-        _ => {}
+        _ => dim_figures::draw(short, fig),
     }
     let _ = (Z, E::N(0.0));
 }

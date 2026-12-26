@@ -122,8 +122,13 @@ fn is_automation() -> bool {
     SCOPE.with(|s| match &*s.borrow() {
         Some(Scope::Automation(_)) => true,
         Some(Scope::Unconfined) => false,
-        None => PROCESS.get().is_some(),
+        None => is_marked_process(),
     })
+}
+
+/// Whether the whole process is marked as automation ([`confine_process`]).
+fn is_marked_process() -> bool {
+    PROCESS.get().is_some()
 }
 
 /// The path to use for `access` to `path`: the real path, inside a root, when roots are in force; `path` as it is when none are, unless

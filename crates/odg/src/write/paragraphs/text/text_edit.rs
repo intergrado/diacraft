@@ -1,11 +1,9 @@
 //! What a text edit changes: the paragraphs the file holds as the baseline model has them (`old`), the paragraphs of the model (`new`), and the plan that makes the one the other.
 
-use std::collections::HashSet;
-
 use diacraft_doc::{Shape, Text, TextPart};
 
-use super::super::runs::{self, Step, View};
-use super::WORDS_UNUSED_ROW;
+use super::super::runs::{self, SaidSheets, Step, View};
+use super::followed_links::FollowedLinks;
 
 /// What a text edit changes: the paragraphs the file holds as the baseline model has them (`old`), the paragraphs of the model (`new`), and the plan that
 /// makes the one the other. The characters of a paragraph that is kept are let go.
@@ -14,10 +12,21 @@ pub(crate) struct TextEdit {
     pub old: Vec<View>,
     pub new: Vec<View>,
     pub steps: Vec<Step>,
+    /// Where the links of the text stood and stand, when it has any and the drawing says so.
+    pub links: Option<FollowedLinks>,
     /// The shape of the model the text is of: where its rows leave a cell unsaid, what it shows is asked of it. `None` until the shape is known (`changes::compare`).
     pub at: Option<diacraft_doc::ShapeRef>,
     /// The new text ends in a line break that has no paragraph among `new`: DiaCraft's data says it ([`crate::ext::last_break`]).
     pub in_data: bool,
+}
+
+/// What a change of a shape's text asks of the save.
+#[derive(Clone, Debug)]
+pub(crate) struct TextChange {
+    /// The paragraphs to write: `None` when every one is kept.
+    pub edit: Option<TextEdit>,
+    /// A row of the text changed that no character is on (a format set on a shape with no words, or on an empty line): no paragraph written says it, so the rows ride in DiaCraft's data.
+    pub rows_alone: bool,
 }
 
 impl TextEdit {
@@ -51,7 +60,7 @@ pub(crate) fn text_edit_in_markup(
     (steps, room): (&mut u64, &mut u64),
     was_in_data: bool,
 ) -> Result<Option<TextEdit>, &'static str> {
-    let (mut a, mut b, _) = super::views_and_plan(old, new, palette, (&mut *steps, &mut *room))?;
+    let (mut a, mut b, ..) = super::views_and_plan(old, new, palette, (&mut *steps, &mut *room))?;
     let ends =
         |views: &[View]| views.len() > 1 && views.last().is_some_and(|last| last.chars.is_empty()) && views.iter().any(|v| !v.chars.is_empty());
     let own_look = |shape: &Shape| shape.text.as_deref().is_some_and(last_line_has_own_look);
@@ -62,15 +71,13 @@ pub(crate) fn text_edit_in_markup(
     if in_data {
         b.pop();
     }
-    let plan = runs::plan(&a, &b, steps);
-    let (all_kept, mut now) = unused_rows(old, new, &plan, steps);
-    let ride = crate::write::elements::own::rows_ride_over(old, new, palette, steps);
-    check_unused_rows(ride, all_kept, &b, &mut now, steps)?;
-    if all_kept && in_data == was_in_data {
+    let mut plan = runs::plan(&a, &b, steps);
+    let links = FollowedLinks::of((old, new), &mut plan, steps);
+    if all_kept(&plan) && in_data == was_in_data {
         return Ok(None);
     }
     clear_kept_chars(&mut a, &mut b, &plan);
-    Ok(Some(TextEdit { old: a, new: b, steps: plan, at: None, in_data }))
+    Ok(Some(TextEdit { old: a, new: b, steps: plan, links, at: None, in_data }))
 }
 
 /// Whether the rows in force after the last character of the text (its last line break) are others than those the character is on: the line after it has a look, which no character shows.
@@ -80,58 +87,50 @@ fn last_line_has_own_look(text: &Text) -> bool {
         match part {
             TextPart::Cp(ix) => now.0 = *ix,
             TextPart::Pp(ix) => now.1 = *ix,
-            TextPart::Chars(chars) | TextPart::Fld { text: chars, .. } if !chars.is_empty() => last = now,
+            TextPart::Chars(chars) | TextPart::Hidden(chars) | TextPart::Fld { text: chars, .. } if !chars.is_empty() => last = now,
             _ => {}
         }
     }
     now != last
 }
 
-/// The rows a text uses and their keys, and whether every paragraph is kept.
-pub(super) fn unused_rows(old: &Shape, new: &Shape, plan: &[Step], steps: &mut u64) -> (bool, HashSet<(bool, String)>) {
-    // The rows of a text that no character of it uses are not written, and the file would read as having none. With nothing else changed, a row the new
-    // sheet has and the old had no like of is a format with no character to carry it (a renumbering of the rows is no such
-    // row). **Beside another edit** such a row is lost the same way, and it is refused when it is a format a person sees: the `Character` row in force at a
-    // paragraph with no character (a format on an empty paragraph, which sets the height of its line). A row that no marker of the text holds in force anywhere, or that only a stretch of no character inside a paragraph that has some does,
-    // is no format a person sees (the engine leaves one after the characters of a formatted run are deleted), and is not refused.
-    let all_kept = plan.iter().all(|s| matches!(s, Step::Keep { .. }));
-    let was = runs::row_keys(&old.sheet, steps);
-    let mut now = runs::row_keys(&new.sheet, steps);
-    now.retain(|k| !was.contains(k));
-    (all_kept, now)
+/// Whether the plan keeps every paragraph of the file.
+pub(super) fn all_kept(plan: &[Step]) -> bool {
+    plan.iter().all(|s| matches!(s, Step::Keep { .. }))
 }
 
-/// Refuses the rows no character of the new text uses, unless they ride whole in DiaCraft's data.
-pub(super) fn check_unused_rows(
-    rows_ride: bool,
-    all_kept: bool,
-    new: &[View],
-    now: &mut HashSet<(bool, String)>,
-    steps: &mut u64,
-) -> Result<(), &'static str> {
-    // Rows that ride whole in DiaCraft's data (`rows_ride`): a row no character uses is kept there, and is no loss.
-    if !now.is_empty() && !rows_ride {
-        if all_kept {
-            return Err(WORDS_UNUSED_ROW);
+/// Whether a row of the text `new` changed that no character of it is on, `views` being its paragraphs, and `was` and `is` its sheet in the file and in the drawing with the cells that a style says.
+///
+/// The rows of a text that no character uses are in no style that is written. With nothing else changed, a row the new sheet has and the old had no like of is a format with no character to carry it
+/// (a renumbering of the rows is no such row), and so is any change of the rows of a shape with no words. **Beside another edit** it is one when a person sees it: the `Character` row in force at a
+/// paragraph with no character (a format on an empty line, which sets its height). A row that no marker of the text holds in force anywhere, or that only a stretch of no character inside a paragraph
+/// that has some does, is no format a person sees: the engine leaves one after the characters of a formatted run are deleted.
+pub(super) fn rows_alone((was, is): &SaidSheets<'_>, new: Option<&Text>, views: &[View], plan: &[Step], steps: &mut u64) -> bool {
+    let was = runs::row_keys(was, steps);
+    let mut now = runs::row_keys(is, steps);
+    let words = new.iter().flat_map(|text| text.parts.iter()).filter_map(runs::shown_by).any(|shown| !shown.is_empty());
+    if !words {
+        // (An empty paragraph written from the model says no row, so rows that went with the words are no loss.)
+        return was != now && (all_kept(plan) || !now.is_empty());
+    }
+    now.retain(|k| !was.contains(k));
+    if all_kept(plan) {
+        return !now.is_empty();
+    }
+    // A row a character of the new text has is used; what is left holds no character.
+    for v in views {
+        // One for the paragraph, and one for each of its runs.
+        *steps = steps.saturating_add(1).saturating_add(v.runs.len() as u64);
+        if let Some(p) = &v.pp {
+            now.remove(&(true, p.key.clone()));
         }
-        // A row a character of the new text has is used; what is left holds no character.
-        for v in new {
-            // One for the paragraph, and one for each of its runs.
-            *steps = steps.saturating_add(1).saturating_add(v.runs.len() as u64);
-            if let Some(p) = &v.pp {
-                now.remove(&(true, p.key.clone()));
+        for r in &v.runs {
+            if let Some(p) = &r.props {
+                now.remove(&(false, p.key.clone()));
             }
-            for r in &v.runs {
-                if let Some(p) = &r.props {
-                    now.remove(&(false, p.key.clone()));
-                }
-            }
-        }
-        if new.iter().any(|v| v.empty.as_ref().is_some_and(|p| now.contains(&(false, p.key.clone())))) {
-            return Err(WORDS_UNUSED_ROW);
         }
     }
-    Ok(())
+    views.iter().any(|v| v.empty.as_ref().is_some_and(|p| now.contains(&(false, p.key.clone()))))
 }
 
 /// What is kept is not written, and its characters are not needed again.

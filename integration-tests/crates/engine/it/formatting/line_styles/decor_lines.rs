@@ -4,6 +4,9 @@
 //! geometry or the dash array of its recipe) and `shape.format` (`begin_marker`, `end_marker`, `dash_style`). The expected names, dimensions and arrays below are written from the
 //! recipe table of the owner-approved connector boards, not from the code under test.
 
+use std::sync::Arc;
+
+use diacraft_doc::{Cell, CellName, Value as CellValue};
 use diacraft_engine::Session;
 use serde_json::{Value, json};
 
@@ -302,4 +305,24 @@ fn two_line_end_masters_differ_in_the_first_three_groups_of_their_unique_ids() {
     let count = old.document().unwrap().masters.len();
     run(&mut old, "shape.format", json!({"ids": [id], "begin_marker": "silt-delta", "end_marker": "reed-spear"}));
     assert_eq!(old.document().unwrap().masters.len(), count, "the drawing's master is found by its BaseID");
+}
+
+#[test]
+fn an_end_named_in_other_letters_is_still_the_design_it_is() {
+    let mut s = blank_session();
+    let id = connector(&mut s);
+    let design = rows("ends", 30)[0].get("key").to_owned();
+    run(&mut s, "shape.format", json!({"ids": [id], "end_marker": design}));
+    // What another program writes: the same name in other letters.
+    s.edit("Test setup", |d| {
+        let page = Arc::make_mut(d.pages.get_mut(0).unwrap());
+        let at = page.shapes.iter().position(|s| s.id == id).unwrap();
+        let shape = Arc::make_mut(page.shapes.get_mut(at).unwrap());
+        let sheet = Arc::make_mut(&mut shape.sheet);
+        let written = sheet.cell("EndArrow").and_then(|c| c.formula.text().map(str::to_uppercase)).unwrap();
+        sheet.cells.insert(CellName::new("EndArrow"), Cell::with_formula(&written, Some(CellValue::from_text("254"))));
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(look(&mut s, id)["end_marker"], design.as_str());
 }

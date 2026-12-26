@@ -179,3 +179,256 @@ general (a page of Options)	allgemein	What fits no other page.
 save (a page of Options)	Speichern	The infinitive names the page, as it names a group.
 advanced (a page of Options)	erweitert	The settings few people change: the everyday word in a list of settings.
 Trust Center	Vertrauenszentrum	Word for word: the place (Zentrum) where a person says what is trusted (Vertrauen).
+process	Prozess	The everyday word in office and technical German; BPMN texts in German use it too.
+task	Aufgabe	The everyday word for a piece of work in a process or a plan.
+activity (BPMN)	Aktivität	A task or a sub-process together: the plain German form of the same word.
+event (BPMN)	Ereignis	Something that happens in a process. The same word as for the events of a program.
+boundary event	angeheftetes Ereignis	Says what is seen: the event is fastened to the outline of an activity.
+gateway	Gateway	German speakers who draw processes use the English word. Its gender is neuter: das Gateway.
+sequence flow	Sequenzfluss	A compound of two known words: the order in which the steps follow.
+message flow	Nachrichtenfluss	A compound of two everyday words.
+pool	Pool	German speakers use the English word for the frame of one participant.
+phase	Phase	A stretch of a flowchart across all its lanes.
+token (of a simulation)	Marke	The piece that wanders through the process, as a playing piece does. Token alone is known only to specialists.
+simulation	Simulation	The everyday word.
+simulation run	Durchlauf	One passage through the process from start to end.
+scenario	Szenario	The everyday word. Plural Szenarien.
+resource	Ressource	The everyday word in planning.
+hand-drawn (look)	handgezeichnet	A plain description of the look.
+sketch (look of a shape)	Skizze	What a hand-drawn picture is called.
+template	Vorlage	The everyday word for a drawing that is started from.
+safety copy	Sicherungskopie	The everyday word for a copy kept in case something goes wrong.
+recovery	Wiederherstellung	The everyday word for getting unsaved work back.
+unsaved	nicht gespeichert	Said plainly, with no made-up adjective.
+background (of a page)	Hintergrund	The everyday word.
+foreground page	Vordergrundseite	The counterpart of Hintergrundseite.
+drawing scale	Zeichnungsmaßstab	Maßstab is the drafting word for how large a thing is drawn.
+sheet (of paper)	Blatt	The everyday word. Plural Blätter. The page of the drawing is Seite.
+sheet (of a workbook)	Tabellenblatt	The everyday word.
+print preview	Druckvorschau	The everyday word.
+printer	Drucker	The everyday word.
+header	Kopfzeile	The everyday word from text programs.
+footer	Fußzeile	The everyday word from text programs.
+cell	Zelle	The everyday word for a field of a sheet that holds a value or a formula.
+field (of data)	Feld	One value of a row of data.
+row of data	Datenzeile	A row of a table that is linked to shapes.
+source (of data)	Datenquelle	Where the data comes from.
+workbook	Arbeitsmappe	The everyday word for a file of sheets.
+database	Datenbank	The everyday word.
+table	Tabelle	The everyday word.
+column	Spalte	The everyday word.
+key (of a table)	Schlüssel	The everyday word for the column that tells rows apart.
+report	Bericht	The everyday word.
+status bar	Statusleiste	The bar at the foot of the window.
+page tab	Seitenregister	The tabs of the pages below the drawing. Registerkarte is a page of the ribbon or a dialog.
+button	Schaltfläche	The everyday word for a control that is pressed.
+check box	Kontrollkästchen	The everyday word. Kästchen is the short form.
+list	Liste	The everyday word.
+box (that takes a text or a number)	Feld	The everyday word for a place to type in.
+slider	Schieberegler	The everyday word.
+dialog	Dialog	Short and everyday.
+card (of the window)	Meldung	What the card holds: a message to the person.
+tip	Tooltip	The note that shows over a control.
+pointer	Mauszeiger	The everyday word for what the mouse moves.
+cursor (of a text)	Schreibmarke	The place where the next letter goes, kept apart from the mouse pointer.
+selection	Auswahl	What is selected.
+handle	Ziehpunkt	A point that is dragged to change a shape.
+control handle	Steuerpunkt	The yellow point that changes one feature of a shape.
+vertex	Eckpunkt	The point where two segments of an outline meet.
+segment	Segment	A piece of an outline or a connector.
+outline	Umriss	The line around a shape.
+bend (of a connector)	Knick	The place where a line changes its direction.
+primary shape	primäre Form	The shape selected first, which the others follow.
+resize	Größe ändern	Said plainly.
+crop	Zuschneiden	The everyday word for pictures.
+lock	sperren	The everyday verb. The thing is a Sperre.
+protection	Schutz	The everyday word.
+fixed (cannot change)	fest	The plain word.
+inherited	geerbt	A value that comes from the master or the style.
+themed	vom Design bestimmt	A value that the theme gives.
+instance	Exemplar	One copy of a master on a page. Instanz is an office or a court.
+document stencil	Dokumentschablone	The stencil that every drawing carries.
+quick shapes	Schnellformen	The first shapes of each stencil, near at hand. As Schnellstile.
+wall	Wand	The everyday word. Plural Wände.
+room	Raum	The everyday word.
+duct	Luftkanal	The word of the building trade.
+pipe	Rohr	The everyday word.
+valve	Ventil	The everyday word.
+timeline	Zeitachse	The everyday word for a line of dates.
+Gantt chart	Gantt-Diagramm	The established name.
+milestone	Meilenstein	The everyday word in planning.
+bar (of a Gantt chart)	Balken	The everyday word.
+predecessor (of a task)	Vorgänger	The task that comes before.
+duration	Dauer	The everyday word.
+calendar	Kalender	The everyday word.
+mind map	Mindmap	German speakers use the English word, written as one.
+topic (of a mind map)	Thema	The everyday word.
+network	Netzwerk	The everyday word in computing.
+floor plan	Grundriss	The word of the building trade.
+wireframe	Wireframe	German speakers who design programs use the English word.
+use case	Anwendungsfall	The established German word in software design.
+package	Paket	The everyday word.
+file name extension	Dateiendung	The everyday word.
+folder	Ordner	The everyday word.
+path	Pfad	The everyday word.
+version	Version	The everyday word.
+licence	Lizenz	The everyday word.
+screenshot	Bildschirmfoto	A plain German word that everyone reads at once.
+undo	Rückgängig machen	The everyday words. The button is Rückgängig.
+redo	Wiederholen	The everyday word.
+refuse (a command)	ablehnen	DiaCraft does not carry out what was asked, and says why.
+skip	überspringen	The everyday word.
+discard	verwerfen	The everyday word for giving up changes.
+overwrite	überschreiben	The everyday word.
+rounding (of corners)	Eckenradius	Says what the number is.
+line end	Linienende	The arrow or mark at either end of a line.
+angle	Winkel	The everyday word.
+unit	Einheit	The everyday word.
+measurement units	Maßeinheiten	The everyday word.
+decimal places	Dezimalstellen	The everyday word.
+blur	Weichzeichnen	The word from picture programs: the edge loses its sharpness.
+brightness	Helligkeit	The everyday word.
+contrast	Kontrast	The everyday word.
+contour	Kontur	A line drawn around a raised shape. Umriss is the outline itself.
+depth	Tiefe	The everyday word.
+lighting	Beleuchtung	The everyday word.
+material (of a surface)	Material	The everyday word.
+fit (text or a picture to a room)	anpassen	The everyday verb.
+break (a text over lines)	umbrechen	The word from text programs.
+tab stop	Tabstopp	The word from text programs.
+case (of letters)	Groß-/Kleinschreibung	The everyday word.
+superscript	Hochgestellt	The everyday word from text programs.
+subscript	Tiefgestellt	The everyday word from text programs.
+accessibility issue	Problem der Barrierefreiheit	Problem is what every check of DiaCraft finds.
+alternative text	Alternativtext	The text that stands for a picture. The established word.
+screen reader	Screenreader	German speakers who use one use the English word.
+handwriting	Handschrift	The everyday word.
+stroke	Strich	What one movement of a pen draws.
+eraser	Radierer	The everyday word.
+loop	Schleife	The everyday word.
+argument (of a function)	Argument	The word of mathematics.
+macro code	Makrocode	A compound of two known words.
+command line	Befehlszeile	The everyday word.
+standard output	Standardausgabe	The everyday word in computing.
+kind	Art	The plain word for what sort of thing something is. Typ is kept for the type of a value and a file.
+entry	Eintrag	The everyday word.
+plan (a drawing at a scale)	Plan	The everyday word.
+to-do list	Aufgabenliste	A list of tasks, said in German.
+supervisor (org chart)	Vorgesetzte	Neutral in the plural. In the singular: vorgesetzte Position.
+assistant (org chart)	Assistenz	Neutral in gender: the job, not the person.
+vacancy	Offene Stelle	The everyday words.
+manager (org chart, process)	Leitung	Neutral in gender: the role, not the person.
+employee	Beschäftigte	Neutral in gender in the plural. A role in a process is named Team or by its department.
+data set (external data)	Datenbestand	The rows brought in from one source. Datensatz would read as a single record.
+shape data set	Formdatensatz	A named set of data fields that is given to shapes as one.
+pin (of a shape)	Drehpunkt	The point a shape is placed by and turns about.
+KeyTips	Zugriffstasten	The everyday word in computing for the letters that reach a command from the keyboard.
+File view	Dateiansicht	A plain description: the view that opens under Datei.
+My Shapes	Meine Formen	Word for word: the person's own shapes.
+gallery	Katalog	A set of pictures to choose from.
+classifier (UML)	Classifier	German books on UML use the English word.
+finding (of a check)	Fund	What a check has found.
+recover	wiederherstellen	The verb of Wiederherstellung.
+subset (of the characters of a font)	Zeichengruppe	The list holds groups of characters and Unicode blocks. „Teilsatz“ means a clause to a German reader.
+grayed (a command that cannot be used)	ausgegraut	How German speakers describe a command shown pale. The tips of the window say „Ausgegraut, bis ...“.
+tick (a check box)	ankreuzen	What a hand does with a box on paper. Help and the website say „aktivieren“ and „deaktivieren“, as the style note has it.
+check mark	Häkchen	The sign in the box or beside a row of a menu.
+step of undo	Schritt zum Rückgängigmachen	A sentence says „das lässt sich in einem Schritt rückgängig machen“.
+undo history	Verlauf	The steps that can be undone and redone. The sentence says which history is meant.
+browser version	Browserversion	DiaCraft that runs in a browser. Kept apart from an app on the computer.
+desktop version, desktop app	Desktopversion	DiaCraft that is installed on the computer. One word for both English ones, beside Browserversion.
+toolbar	Symbolleiste	The everyday word for a row of buttons. The one of the window is the Schnellzugriffsleiste.
+title bar	Titelleiste	The strip at the top of a window.
+scroll bar	Bildlaufleiste	The established German word.
+submenu	Untermenü	A menu that opens from a row of another menu.
+tile (of a master, a style)	Kachel	The small picture with a name that a person clicks or drags.
+preview	Vorschau	What a thing would look like, before it is done.
+placeholder	Platzhalter	A box that stands for something that cannot be shown.
+thumbnail	Miniatur	A small picture of a page or a drawing.
+lasso	Lasso	The loop drawn round shapes. The command is Lassoauswahl.
+keyboard shortcut	Tastenkürzel	The everyday word for keys that run a command.
+nudge	anstoßen	To move a shape a little with the arrow keys.
+control channel	Steuerkanal	The way by which a program drives DiaCraft.
+settings file	Einstellungsdatei	The file that holds what a person set in the options.
+log	Protokoll	What DiaCraft writes down while it runs.
+release notes	Versionshinweise	What is new in a version.
+getting started	Erste Schritte	The title of the topics for the first hour.
+known issue	bekanntes Problem	A fault that is written down and not mended yet.
+troubleshooting	Probleme lösen	What the topic does, in plain words.
+tutorial	Anleitung	A text that leads through a task. The same word serves for a guide of the website.
+limit	Grenze	The most that DiaCraft takes of a thing.
+start page (of Help)	Startseite	The first page of the Help pane.
+working copy (a .diacraft file beside an export)	Arbeitskopie	The file a person goes on working in, while others get another format.
+drill-down diagram	Aufschlüsselungsdiagramm	It breaks a sum down into its parts. The name of the template says the same.
+notice (at the top or bottom of the window)	Meldung	What the program says without being asked.
+data callout	Datenhinweis	A Hinweis that shows the data of its shape.
+off-page reference	Verweis auf andere Seite	The name of the window's dialog.
+call activity	Aufrufaktivität	A plain compound.
+collapsed (sub-process)	zugeklappt	The opposite of aufgeklappt.
+association (BPMN)	Assoziation	The word of German books on BPMN.
+catching, throwing (event)	empfangend, auslösend	Says what the event does.
+trigger (of an event)	Auslöser	The everyday word.
+breaker (of a panel)	Sicherungsautomat	The trade's word. A short message says Sicherung.
+filler (of a panel)	Blindabdeckung	The cover of a free place.
+circuit symbol	Schaltzeichen	The word for a symbol of a circuit diagram.
+enclosure, space (of a panel)	Gehäuse, Platz	Plain words for the box and its numbered places.
+planting key	Pflanzlegende	A legend of plants. The shape keeps its English name.
+variety, spacing, germination days	Sorte, Abstand, Keimdauer	Words of a seed packet.
+rack, rack unit	Gestellschrank, Höheneinheit	As in the name of the template.
+title block, dimension	Schriftfeld, Bemaßung	Words of technical drawing.
+rotation handle	Drehgriff	The round handle above a shape.
+gradient stop	Farbverlaufspunkt	A place of the gradient with a color of its own.
+cap (of a line)	Linienabschluss	How the end of a line is cut.
+seed (of a sketch, of a simulation)	Startwert	The number that chance starts from.
+obstacle (of a route)	Hindernis	A shape that a line goes round.
+hatching	Schraffur	The drafting word.
+color set	Farbsatz	The colors of a theme that are chosen together.
+exit status	Beendigungsstatus	What a command hands back when it ends.
+standard error	Standardfehlerausgabe	The counterpart of Standardausgabe.
+notice of a file	Hinweis zur Datei	What a file could not hold. The callout is a Hinweis too; the two do not meet in one place.
+slide (of a presentation)	Folie	The everyday word.
+publish	veröffentlichen	To write a file for others to read.
+Set to Default Size	Auf Standardgröße setzen	A row in the menu of some shapes.
+folder of More Shapes	die Namen der Vorlagenkategorien	The window shows Karten und Grundrisse, Gebäudeplan, Schaubilder und Kurven and so on. The names of the stencils in them stay English. In a sentence: Schablonen unter „Gebäudeplan“.
+tab (of a drawing, a page, a pane)	Register	The small tabs that change what is seen in one place. A page of the ribbon or a dialog is a Registerkarte, and a Tab is the browser's.
+position (of an org chart)	Stelle	A job. „Position“ is a place on the page. The shape named Position keeps its name.
+card (with choices to make)	Karte	Kept apart from Meldung, a card that only tells something. The one that asks for Shape Data on a drop is a Dialog.
+launcher (of a ribbon group)	der kleine Pfeil in der Ecke der Gruppe	Says what is seen. The window has no word for it.
+guide point	Hilfspunkt	The counterpart of Hilfslinie: a cross that shapes click to in both directions.
+rail (of the File view)	Leiste	The strip of entries at the left. The sentence says which: die Leiste der Dateiansicht.
+split button	geteilte Schaltfläche	A button with an arrow of its own beside it.
+magnifier	Lupe	The everyday word.
+notes mark	Hinweiszeichen	The sign in the status bar that opens the notes on how a drawing is shown.
+issue (on the public repository)	Meldung	What a person writes to the project. Problem is what it is about, and what a check of the diagram finds. „Issues“ stays where it is the name of a page of GitHub.
+security problem	Sicherheitslücke	The everyday word.
+control port	Steuerport	The port by which a program reaches DiaCraft. The way itself is the Steuerkanal.
+on the command line	auf der Befehlszeile	One preposition everywhere: Zeichnungen auf der Befehlszeile umwandeln.
+keyboard focus	Tastaturfokus	Which part of the window takes the keys. Short: Fokus.
+splash (at the start)	Startbild	The picture shown while DiaCraft starts.
+release (the state of the source)	Stand	Beside the Version: the Git-Stand a program is built from.
+refused in words	mit einer Begründung abgelehnt	Says what the person gets.
+undo step (its name)	namens „...“	The step has the name the window gives it: ein Schritt namens „Formen anordnen“.
+reporting line (org chart)	Berichtslinie	The line from a position to the one it reports to.
+report (a person or position under another)	Unterstellte, unterstellte Stelle	Neutral in gender. A Bericht is a list that DiaCraft writes.
+badge (at a shape)	Schild	A small sign with a number, as in the view of a simulation.
+marker (of a comment)	Marke	The sign on the page. The token of a simulation is a Marke too; the two do not meet in one place.
+evidence marker	Spurenmarkierung	What it marks at a crime scene.
+entity (of a database)	Entität	The established word for data models. The entity beside a role is an Einheit.
+lifeline, operand (UML)	Lebenslinie, Operand	The established words of German books on UML.
+crow's foot	Krähenfuß	The established name of the line end.
+subgraph	Teilgraph	The established word.
+participant (of a sequence diagram)	Teilnehmer	The established word in UML.
+sticky note	Notizzettel	The everyday word.
+pipe, bend, tee, wye, reducer, coupling, cleanout, trap	Rohr, Bogen, T-Stück, Y-Stück, Reduzierstück, Muffe, Reinigungsöffnung, Geruchsverschluss	The words of the plumbing trade. A 1/4 bend is a 90°-Bogen.
+archive format	Archivformat	Said of PDF/A.
+structure tags (of a PDF)	Strukturtags	The marks that tell a screen reader what a text is.
+contents list (of a PDF)	Inhaltsverzeichnis	The everyday word.
+feature comparison	Funktionsvergleich	The page of the website.
+full, partial, not yet (of a feature)	Vollständig, Teilweise, Noch nicht	The three marks of the comparison.
+parity checklist	Funktionscheckliste	After the first mention: Checkliste.
+view (of an architecture)	Sicht	Kept apart from Ansicht, a view of the window.
+layer (of a model)	Schicht	Kept apart from Ebene, a layer of the drawing.
+waypoint	Wegpunkt	The everyday word.
+network share	Netzwerkfreigabe	The everyday word in offices.
+leg (of a connector)	Teilstück	The straight piece between two bends.
+structure (of a cross-functional flowchart)	Aufbau	The frame with its lanes and phases.

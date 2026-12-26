@@ -19,7 +19,7 @@ mod file_reads;
 
 pub(crate) use budgets::Budgets;
 pub(crate) use coverage::Coverage;
-pub(crate) use entry::{Cov, Entry};
+pub(crate) use entry::{Cov, Entry, Round};
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use file_cell::FileCell;
 #[cfg(not(target_arch = "wasm32"))]

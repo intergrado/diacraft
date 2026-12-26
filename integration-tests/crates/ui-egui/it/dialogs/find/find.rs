@@ -98,7 +98,9 @@ fn the_find_menu_opens_the_find_dialog_and_the_replace_dialog() {
         "find.in.name",
         "find.in.user",
         "find.match_case",
+        "find.match_width",
         "find.whole_words",
+        "find.match_kana",
         "find.found_in",
     ] {
         assert!(w.state().element(name).is_some(), "{name} is not drawn in the Find dialog");
@@ -125,7 +127,9 @@ fn the_find_menu_opens_the_find_dialog_and_the_replace_dialog() {
         "find.close",
         "find.scope.page",
         "find.match_case",
+        "find.match_width",
         "find.whole_words",
+        "find.match_kana",
     ] {
         assert!(w.state().element(name).is_some(), "{name} is not drawn in the Replace dialog");
     }
@@ -145,6 +149,14 @@ fn ctrl_f_opens_the_find_dialog_and_ctrl_h_is_still_flip_horizontal() {
     assert_eq!(find_state(&w)["what"], "beta", "the keyboard was in the box");
     key(&mut w, Key::Escape, Modifiers::NONE);
     assert!(find_state(&w).is_null(), "Escape closes it");
+    // With shapes selected too, and they stay selected: the key is the box's.
+    run_command(&mut w, "edit.select", json!({"ids": ids}));
+    let selected = selection(&w);
+    assert!(selected.len() > 1, "shapes are selected: {selected:?}");
+    key(&mut w, Key::F, Modifiers::COMMAND);
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert!(find_state(&w).is_null(), "Escape closes it with shapes selected");
+    assert_eq!(selection(&w), selected, "Escape in the box leaves the selection");
     // Ctrl+H is the specification's Flip Horizontal: with a shape selected it flips it, and opens no dialog.
     run_command(&mut w, "edit.select", json!({"ids": [ids[0]]}));
     key(&mut w, Key::H, Modifiers::COMMAND);
@@ -244,6 +256,36 @@ fn the_options_and_the_special_list_change_what_is_found() {
     press(&mut w, "find.special.^?");
     w.rest();
     assert_eq!(find_state(&w)["what"], "alp^?");
+}
+
+/// Match character width and Match Kana type stand in both dialogs, clear at first, and a tick reaches the search and forgets the match the dialog is at.
+#[test]
+fn the_width_and_kana_boxes_are_clear_at_first_and_a_tick_reaches_the_search() {
+    let (mut w, ids, _) = drawing();
+    let page = state(&w)["page"].as_u64().unwrap();
+    run_command(&mut w, "shape.set_text", json!({"id": ids[1], "page": page, "text": "カタカナ"}));
+    for mode in ["replace", "find"] {
+        open(&mut w, mode);
+        assert_eq!((find_state(&w)["matchWidth"].clone(), find_state(&w)["matchKana"].clone()), (json!(false), json!(false)), "{mode}");
+    }
+    for (what, tick, key) in [("かたかな", "find.match_kana", "matchKana"), ("ｶﾀｶﾅ", "find.match_width", "matchWidth")] {
+        run_command(&mut w, "window.find", json!({ "what": what }));
+        press(&mut w, "find.next");
+        w.rest();
+        assert_eq!(selection(&w), [ids[1]], "{what} is カタカナ with the boxes clear");
+        assert!(!find_state(&w)["current"].is_null());
+        press(&mut w, tick);
+        w.rest();
+        assert_eq!(find_state(&w)[key], true, "{tick}");
+        assert!(find_state(&w)["current"].is_null(), "{tick} forgets the match");
+        press(&mut w, "find.next");
+        w.rest();
+        assert!(line(&w).starts_with("Can’t find"), "{tick}: {}", line(&w));
+        press(&mut w, tick);
+        w.rest();
+    }
+    run_command(&mut w, "window.find", json!({"match_width": true, "match_kana": true}));
+    assert_eq!((find_state(&w)["matchWidth"].clone(), find_state(&w)["matchKana"].clone()), (json!(true), json!(true)));
 }
 
 /// What to search: the Find dialog lists four kinds of place and Shape text is the one ticked.
@@ -386,6 +428,8 @@ fn window_find_runs_the_buttons_for_a_program() {
         (json!({"action": "explode"}), "`action` must be next, replace or replace_all"),
         (json!({"what": 3}), "`what` must be text"),
         (json!({"match_case": "yes"}), "`match_case` must be true or false"),
+        (json!({"match_width": 1}), "`match_width` must be true or false"),
+        (json!({"match_kana": "no"}), "`match_kana` must be true or false"),
     ] {
         let message = w.state_mut().execute("window.find", &params).unwrap_err().to_string();
         assert!(message.contains(words), "{params}: {message}");
@@ -428,7 +472,9 @@ fn the_dialog_fits_every_window_size_in_both_themes_and_its_parts_stand_apart() 
                                 | "find.close"
                                 | "find.found_in"
                                 | "find.match_case"
+                                | "find.match_width"
                                 | "find.whole_words"
+                                | "find.match_kana"
                         )
                     })
                     .collect();
@@ -522,6 +568,42 @@ fn replace_all_says_the_matches_it_left_on_locked_layers() {
     w.rest();
     assert_eq!(line(&w), "Replaced 1 match. 1 match on locked layers left.");
     assert_eq!((text_of(&w, 0, ids[0]), text_of(&w, 0, ids[2])), ("alpha one".to_owned(), "omega two".to_owned()));
+}
+
+/// Replace All passes over a text that is locked, and the dialog's line says how many matches it left in locked texts apart from the others.
+#[test]
+fn replace_all_says_the_matches_it_left_in_locked_texts() {
+    let (mut w, ids, _) = drawing();
+    run_command(&mut w, "shape.protect", json!({"ids": [ids[0]], "locks": {"text_edit": true}}));
+    open(&mut w, "replace");
+    type_into(&mut w, "find.what", "alpha");
+    type_into(&mut w, "find.with", "omega");
+    press(&mut w, "find.replace_all");
+    w.rest();
+    assert_eq!(line(&w), "Replaced 1 match. 1 match in locked text left.");
+    assert_eq!((text_of(&w, 0, ids[0]), text_of(&w, 0, ids[2])), ("alpha one".to_owned(), "omega two".to_owned()));
+}
+
+/// Replace on a match in a locked text says why and stays at the match, so that Find Next goes on to the next one and not back to it.
+#[test]
+fn replace_on_a_locked_text_says_why_and_find_next_goes_on() {
+    let (mut w, ids, _) = drawing();
+    run_command(&mut w, "shape.protect", json!({"ids": [ids[0]], "locks": {"text_edit": true}}));
+    open(&mut w, "replace");
+    type_into(&mut w, "find.what", "alpha");
+    type_into(&mut w, "find.with", "omega");
+    press(&mut w, "find.replace");
+    w.rest();
+    assert_eq!(selection(&w), [ids[0]], "Find shows a match of a locked text as any other");
+    let steps = undo_steps(&w);
+    press(&mut w, "find.replace");
+    w.rest();
+    assert!(line(&w).contains("is locked (its LockTextEdit cell is on)"), "{}", line(&w));
+    assert_eq!(text_of(&w, 0, ids[0]), "alpha one");
+    assert_eq!(undo_steps(&w), steps);
+    press(&mut w, "find.next");
+    w.rest();
+    assert_eq!(selection(&w), [ids[2]], "Find Next goes on from the locked match: {}", line(&w));
 }
 
 /// The match the dialog is at is a match of the words it was found by. With other words typed there is none, so Replace finds the first of them, as it does with no match to be at.

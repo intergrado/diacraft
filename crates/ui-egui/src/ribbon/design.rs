@@ -8,15 +8,20 @@
 //! The Connectors rows are static controls: a press adds the page on view and the connectors selected (`design_params`), and
 //! with none selected the style is the page's default for new connectors.
 
+mod body_width;
+mod variant_tile;
+
 use std::sync::Arc;
 
 use diacraft_engine::draw::{StyleChoice, line_jump_settings, page_style, placements};
 use diacraft_engine::formatting::Rgb;
-use diacraft_engine::theme::PreviewRequest;
+use diacraft_engine::theme::{PreviewRequest, by_scheme, selection_of};
 use diacraft_i18n::tc;
 use egui::{Align2, CornerRadius, Painter, Rect, Response, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
+pub(super) use self::body_width::body_width;
+use self::variant_tile::{own_set_words, variant_name, variant_tile};
 use super::controls::{Cx, chosen};
 use super::spec::{Body, Ctl, Mark};
 use crate::app::DiacraftApp;
@@ -93,6 +98,8 @@ pub(crate) struct DesignState {
     /// (`theme.list` `page.color_set`), whose variants the page shows.
     page_theme: String,
     page_color_set: Option<String>,
+    /// The theme `ThemeIndex` names, whose colours a greyed variant shows on a page with a set of the drawing's own.
+    selected_theme: Option<String>,
     /// The places (0 to 3) of the colour variant and the style variant the page has.
     colours: u32,
     styles: u32,
@@ -128,6 +135,8 @@ struct Tile<'a> {
     /// Whether it stands for what the page has now.
     current: bool,
     enabled: bool,
+    /// Whether it is quiet but keeps its colours, under a grey veil.
+    veiled: bool,
     /// Why it is quiet, for its tooltip.
     why_quiet: &'static str,
     /// What the page shows while the tile is under the pointer (`theme_preview.rs`).
@@ -167,6 +176,7 @@ impl DiacraftApp {
             state.connectors =
                 if looked_at.is_empty() { 0 } else { placements(doc, page, looked_at).map_or(0, |found| found.iter().filter(|s| s.one_d).count()) };
             state.default_style = Some(style_word(page_style(doc, page)));
+            state.selected_theme = selection_of(doc, page).and_then(|s| by_scheme(s.theme)).map(|t| t.id.to_owned());
         }
         if let Ok(list) = self.session.execute("theme.list", &json!({"page": page})) {
             state.themes =
@@ -384,7 +394,8 @@ fn theme_preview_of(app: &DiacraftApp, id: &str) -> Option<PreviewRequest> {
 /// hover and quiet colours are tokens.
 fn draw_tile(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, rect: Rect, tile: &Tile<'_>) -> Response {
     let id = ui.scope_id().with(("design.tile", &tile.element));
-    let resp = ui.interact(rect, id, if tile.enabled { Sense::click() } else { Sense::hover() });
+    // A quiet tile takes the press and does nothing with it, so that the gallery behind it does not open.
+    let resp = ui.interact(rect, id, if tile.enabled { Sense::click() } else { Sense::CLICK });
     widgets::name_toggle(&resp, tile.enabled, tile.current, tile.label);
     paint_tile(ui.painter(), rect, tile, &cx.t, &resp);
     if tile.enabled
@@ -394,12 +405,16 @@ fn draw_tile(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, rect: Rect, tile: &Tile
         app.ask_theme_preview(request.clone());
     }
     app.note(&tile.element, rect, tile.enabled);
-    resp.clone().menu_tip(if tile.enabled { tile.label.to_owned() } else { format!("{} ({})", tile.label, tile.why_quiet) });
+    resp.clone().menu_tip(match (tile.enabled, tile.veiled) {
+        (true, _) => tile.label.to_owned(),
+        (false, true) => format!("{}\n{}", tile.label, tile.why_quiet),
+        (false, false) => format!("{} ({})", tile.label, tile.why_quiet),
+    });
     resp
 }
 
 fn paint_tile(painter: &Painter, rect: Rect, tile: &Tile<'_>, t: &Tokens, resp: &Response) {
-    let on = tile.enabled;
+    let on = tile.enabled || tile.veiled;
     let (ground, ink) = if on {
         (
             theme::document_colour(tile.look.ground.0, tile.look.ground.1, tile.look.ground.2),
@@ -425,9 +440,12 @@ fn paint_tile(painter: &Painter, rect: Rect, tile: &Tile<'_>, t: &Tokens, resp: 
     for n in 0..6 {
         painter.circle_filled(at(0.14 + 0.72 * (n as f32 + 0.5) / 6.0, 0.9), radius, accent(n));
     }
+    if tile.veiled {
+        painter.rect_filled(rect, CornerRadius::same(3), t.quiet_veil());
+    }
     if tile.current {
         painter.rect_stroke(rect, CornerRadius::same(3), Stroke::new(2.0, t.accent), StrokeKind::Inside);
-    } else if on && resp.hovered() {
+    } else if tile.enabled && resp.hovered() {
         painter.rect_stroke(rect, CornerRadius::same(3), Stroke::new(1.5, t.accent_hover), StrokeKind::Inside);
     }
 }
@@ -461,11 +479,12 @@ fn apply_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, id: &str) {
 // ---- the strip -------------------------------------------------------------------------------------------------------------------------------
 
 /// The tiles in the strip of the Themes or the Variants gallery, inside `area`. A press on a theme applies it to the page, and a press on a variant
-/// picks it; the arrow at the strip's end (drawn by the caller) opens the whole gallery.
-pub(super) fn strip(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, area: Rect, compact: bool) {
+/// picks it; the arrow at the strip's end (drawn by the caller) opens the whole gallery. → whether the pointer is on a tile, whose tip is then the one to show.
+pub(super) fn strip(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, area: Rect, compact: bool) -> bool {
     let n = strip_tiles(ctl.body, compact);
     let size = vec2(STRIP_TILE_W, area.height() - 8.0);
     let rect = |i: usize| Rect::from_min_size(pos2(area.left() + 4.0 + i as f32 * STRIP_STEP, area.top() + 4.0), size);
+    let mut on_tile = false;
     match ctl.body {
         Body::Themes => {
             let (themes, enabled) = (app.ui.design.themes.clone(), app.command_enabled("theme.apply").is_ok());
@@ -477,10 +496,12 @@ pub(super) fn strip(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, area:
                     look: t.look,
                     current,
                     enabled,
+                    veiled: false,
                     why_quiet: tc!("ribbon", "no document open"),
                     preview: theme_preview_of(app, &t.id),
                 };
                 let resp = draw_tile(app, ui, cx, rect(i), &spec);
+                on_tile |= resp.contains_pointer();
                 theme_press(app, ui, cx, &resp, &t.id, false);
             }
         }
@@ -489,6 +510,7 @@ pub(super) fn strip(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, area:
             for i in 0..n {
                 let Some(spec) = variant_tile(app, &themes, &names, i, format!("ribbon.{}.variant.{i}", cx.tab)) else { continue };
                 let resp = draw_tile(app, ui, cx, rect(i), &spec);
+                on_tile |= resp.contains_pointer();
                 if resp.clicked() && spec.enabled {
                     app.apply_variant(ui.ctx(), i, false);
                 }
@@ -514,15 +536,17 @@ pub(super) fn strip(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, area:
         | Body::RuleSets
         | Body::RuleSources
         | Body::LinkedRows
+        | Body::SubprocessPages
         | Body::Windows
         | Body::DataGraphics => {}
     }
+    on_tile
 }
 
 /// What a press and a right click on a theme's tile do. A right click on a tile of the strip opens a context menu; in the Themes menu it picks the tile,
 /// and its rows show under the tiles (`DesignState::picked`).
 fn theme_press(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, resp: &Response, id: &str, in_menu: bool) {
-    if resp.clicked() {
+    if resp.clicked() && app.command_enabled("theme.apply").is_ok() {
         app.apply_theme(ui.ctx(), id, false);
         if in_menu {
             chosen(app, ui);
@@ -535,30 +559,6 @@ fn theme_press(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, resp: &Response, id: 
     } else {
         resp.context_menu(|ui| apply_menu(app, ui, cx, id));
     }
-}
-
-/// The tile of variant `place` of the theme the page has, or of the colour set it has (the page's own colours in the Variants strip), or `None` when the
-/// list does not hold it. Quiet when the page has no theme.
-fn variant_tile<'a>(app: &DiacraftApp, themes: &'a [ThemeTile], names: &'a [String], place: usize, element: String) -> Option<Tile<'a>> {
-    let held = app.ui.design.variant_source();
-    let enabled = held.is_some() && app.command_enabled("theme.variant").is_ok();
-    // With no theme there is nothing to vary: the first theme's look stands in, drawn quiet.
-    let base = held.or_else(|| themes.first())?;
-    let colours = *base.variants.get(place)?;
-    let current = enabled && app.ui.design.colours as usize == place;
-    Some(Tile {
-        element,
-        label: names.get(place).map_or(tc!("ribbon", "Variant"), String::as_str),
-        look: Look { accents: colours, ..base.look },
-        current,
-        enabled,
-        why_quiet: tc!("ribbon", "apply a theme first"),
-        // A press on the tile that is the page's variant already changes nothing, and nothing is previewed.
-        preview: u8::try_from(place)
-            .ok()
-            .filter(|_| !(app.ui.design.colours as usize == place && app.ui.design.styles as usize == place))
-            .map(|n| PreviewRequest::Variants { colours: Some(n), styles: Some(n) }),
-    })
 }
 
 // ---- the menus -------------------------------------------------------------------------------------------------------------------------------
@@ -596,6 +596,7 @@ pub(super) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl
                             look: t.look,
                             current,
                             enabled,
+                            veiled: false,
                             why_quiet: tc!("ribbon", "no document open"),
                             preview: theme_preview_of(app, &t.id),
                         };
@@ -644,6 +645,7 @@ pub(super) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl
         | Body::RuleSets
         | Body::RuleSources
         | Body::LinkedRows
+        | Body::SubprocessPages
         | Body::Windows
         | Body::DataGraphics => {}
     }
@@ -657,7 +659,7 @@ pub(super) fn colour_rows(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
     let enabled = held.is_some() && app.command_enabled("theme.variant").is_ok();
     for place in 0..4 {
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), if enabled { Sense::click() } else { Sense::hover() });
-        let label = names.get(place).map_or(tc!("ribbon", "Variant"), String::as_str);
+        let label = variant_name(&names, place);
         let current = enabled && app.ui.design.colours as usize == place;
         widgets::name_toggle(&resp, enabled, current, label);
         paint_button_bg(ui, rect, &resp, enabled, current, &cx.t, 3);
@@ -682,40 +684,13 @@ pub(super) fn colour_rows(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
             app.ask_theme_preview(PreviewRequest::Variants { colours: Some(n), styles: None });
         }
         if !enabled {
-            resp.clone().menu_tip(tc!("ribbon", "the page has no theme: apply one first"));
+            let words = if app.ui.design.page_custom.is_some() { own_set_words() } else { tc!("ribbon", "the page has no theme: apply one first") };
+            resp.clone().menu_tip(words);
         }
         if resp.clicked() && enabled {
             app.apply_variant(ui.ctx(), place, true);
             chosen(app, ui);
         }
-    }
-}
-
-/// The width the menu of a control with this body is at least (the Size menu's is the pickers').
-pub(super) fn body_width(body: Body) -> f32 {
-    match body {
-        Body::Themes => THEMES_WIDTH,
-        Body::Variants => VARIANTS_WIDTH,
-        Body::ThemeEffects | Body::ThemeConnectors => super::scheme_tiles::WIDTH,
-        Body::Callouts => super::callouts::WIDTH,
-        Body::Layouts => crate::features::relayout::WIDTH,
-        Body::Masters => super::change_shape::GALLERY_WIDTH,
-        Body::QuickStyles => super::quick_styles::WIDTH,
-        Body::None
-        | Body::PageSizes
-        | Body::VariantColours
-        | Body::SheetSections
-        | Body::ContainerMargins
-        | Body::RuleSets
-        | Body::RuleSources
-        | Body::LinkedRows => 0.0,
-        Body::Windows => super::window_rows::WIDTH,
-        Body::PageBackgrounds | Body::PageBorders => crate::features::page_design::WIDTH,
-        Body::OrgStyles => crate::features::org::style::WIDTH,
-        Body::OrgFamilies => crate::features::org::family::WIDTH,
-        Body::DataGraphics => crate::features::data::graphic::WIDTH,
-        Body::ContainerStyles => crate::features::container::menu_width(),
-        Body::SwimlaneStyles => crate::features::swimlane::STYLE_MENU_WIDTH,
     }
 }
 

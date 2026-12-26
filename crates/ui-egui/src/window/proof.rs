@@ -8,6 +8,7 @@
 //! Spelling in the open text editor: the words marked while it is edited (`marks`), the wavy line under them (`squiggle`) and the rows of the editor's menu for a
 //! marked word (`menu`). What is wrong is the engine's to say ([`diacraft_engine::Session::check_editor_text`]).
 
+mod auto_correct;
 mod dictionaries_dialog;
 mod dictionary_file;
 mod editing_languages;
@@ -24,6 +25,7 @@ use diacraft_engine::proof::DictionaryLoad;
 
 use crate::app::DiacraftApp;
 
+pub(crate) use auto_correct::AutoCorrectDialog;
 pub(crate) use dictionaries_dialog::DictionariesDialog;
 pub(crate) use dictionary_file::DictionaryChooser;
 pub(crate) use editing_languages::{EditingDraft, editing_languages_group};
@@ -49,8 +51,19 @@ pub(crate) struct ProofUi {
     pub spelling: Option<SpellingDialog>,
     /// The Custom Dictionaries window, while it is open.
     pub dictionaries: Option<DictionariesDialog>,
+    /// The AutoCorrect window, while it is open.
+    pub auto_correct: Option<AutoCorrectDialog>,
     /// The dictionaries of the open text editor are read in the frame that needs them, not on a thread of their own.
     pub inline_dictionaries: bool,
+}
+
+impl ProofUi {
+    /// Gives the state of the drawing that comes to the front, `to`, what is the window's: the chooser of a dictionary, and how the dictionaries are had.
+    pub(crate) fn hand_over(&mut self, to: &mut ProofUi) {
+        std::mem::swap(&mut to.dictionary, &mut self.dictionary);
+        std::mem::swap(&mut to.fetched, &mut self.fetched);
+        to.inline_dictionaries = self.inline_dictionaries;
+    }
 }
 
 impl DiacraftApp {

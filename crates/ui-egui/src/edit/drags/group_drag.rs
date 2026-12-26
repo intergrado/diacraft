@@ -4,6 +4,7 @@
 //! The rules are the engine's (`crates/engine/src/draw/group/group_drop.rs` for the group, the cell `DontMoveChildren` read into the scene): this file asks them and shows the answer.
 
 use diacraft_engine::draw::group_drop::target_at;
+use diacraft_i18n::n_;
 use egui::{Painter, Pos2, Shape, Stroke};
 
 use super::gesture::{Gesture, Mode};
@@ -13,7 +14,9 @@ use crate::edit::{Cx, HIT_REACH};
 use crate::window::theme::Tokens;
 
 /// What the status bar says when a drag that starts on a member of a group that holds its members is let go: once for the press.
-pub(in crate::edit) const HELD_WORDS: &str = "The members of this group are held where they are, so a drag does not move them. Drag the group, or move the member with the arrow keys or Size & Position.";
+const HELD_WORDS: &str = n_!(
+    "The members of this group are held where they are, so a drag does not move them. Drag the group, or move the member with the arrow keys or Size & Position."
+);
 
 impl DiacraftApp {
     /// Whether the shape `id` is a member of a group that holds its members (`DontMoveChildren`): the nearest group decides, so a group inside it is a member of it, and its own
@@ -23,11 +26,31 @@ impl DiacraftApp {
         scene.get(id).and_then(|item| item.parent).and_then(|parent| scene.get(parent)).is_some_and(|group| group.holds_members)
     }
 
-    /// Whether the move that a press at `p` starts is held: it starts on one of the shapes selected, and that shape is a member of a group that holds its members.
+    /// The member selected alone, when `p` meets it: what the Text tool's press and a double click there open in place of its group.
+    pub(in crate::edit) fn selected_member_at(&self, cx: &Cx, p: P) -> Option<u32> {
+        let item = self.single().filter(|item| item.parent.is_some())?;
+        self.ui.edit.scene.as_ref()?.meets(item, p, cx.reach(HIT_REACH)).then_some(item.id)
+    }
+
+    /// Whether the move that a press at `p` starts is held: it starts on one of the shapes selected, and that shape is a member of a group that holds its members. In the simulation view every
+    /// press is held but one that selects.
     pub(in crate::edit) fn press_is_held(&self, cx: &Cx, mode: &Mode, p: P) -> bool {
+        if self.is_drawing_locked() {
+            return !matches!(mode, Mode::Marquee { .. } | Mode::Lasso { .. });
+        }
         let (Mode::Move { ids, .. }, Some(scene)) = (mode, self.ui.edit.scene.as_ref()) else { return false };
         let reach = cx.reach(HIT_REACH);
-        ids.iter().find(|id| scene.get(**id).is_some_and(|item| item.meets(p, reach))).is_some_and(|id| self.is_held_member(*id))
+        ids.iter().find(|id| scene.get(**id).is_some_and(|item| scene.meets(item, p, reach))).is_some_and(|id| self.is_held_member(*id))
+    }
+
+    /// Says why the drag that has begun moves nothing. → whether the drag is over with that: in the simulation view nothing follows the pointer.
+    pub(in crate::edit) fn held_drag_is_over(&mut self) -> bool {
+        if self.says_the_drawing_is_locked() {
+            self.ui.edit.gesture = None;
+            return true;
+        }
+        self.set_notice(diacraft_i18n::text(HELD_WORDS));
+        false
     }
 
     /// The group the shapes `ids` of the move `gesture` would join if the button came up now: the engine's answer for the pointer's place (`draw::group_drop::target_at`).

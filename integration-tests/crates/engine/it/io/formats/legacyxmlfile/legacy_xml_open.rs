@@ -18,7 +18,7 @@ const SHAPE: &str = r#"<Shape ID="17" Name="Legacy triangle" Type="Shape">
 
 const MASTERS: &str = "<Masters><Master ID='2' NameU='Box' Name='Box' Prompt='p'><Shapes><Shape ID='5' Type='Shape'/></Shapes></Master></Masters>";
 
-fn document(contents: &str) -> String {
+pub(crate) fn document(contents: &str) -> String {
     format!(r#"<?xml version="1.0"?><VisioDocument xmlns="{NAMESPACE}">{contents}</VisioDocument>"#)
 }
 
@@ -66,6 +66,53 @@ fn a_drawing_and_a_template_open_as_new_drawings() {
         assert_eq!(dir.read(name), xml.as_bytes());
         run(&mut s, "file.open", json!({"path": copy}));
         assert_eq!(crate::draw::shapes::edit::num(s.document().unwrap(), 17, "PinX"), 7.0);
+    }
+}
+
+/// A page whose sheet gives no size has one at the open, so it can be drawn out and saved as an OpenDocument drawing.
+#[test]
+fn a_page_without_a_size_is_exported_and_saved() {
+    let dir = Dir::new();
+    let unsized_page = format!(
+        "<Pages><Page ID='1' NameU='P' Name='P'><PageSheet><PageProps><PageScale>1</PageScale></PageProps></PageSheet>\
+         <Shapes>{SHAPE}</Shapes></Page></Pages>"
+    );
+    let path = dir.write("a.vdx", document(&unsized_page).as_bytes());
+    let mut s = Session::isolated();
+    run(&mut s, "file.open", json!({"path": path}));
+    run(&mut s, "file.export", json!({"path": dir.path("a.svg")}));
+    assert!(String::from_utf8(dir.read("a.svg")).unwrap().contains("<svg"));
+    let saved = dir.path("a.odg");
+    run(&mut s, "file.save_as", json!({"path": saved}));
+    run(&mut s, "file.open", json!({"path": saved}));
+    let (width, height) = page_sides(&s);
+    assert!((width - 11.0).abs() < 1.0e-3 && (height - 8.5).abs() < 1.0e-3, "{width} by {height}");
+}
+
+/// The width and the height of the first page's sheet, as its numbers; a side with no number is NaN, which is near no length.
+fn page_sides(s: &Session) -> (f64, f64) {
+    let sheet = &s.document().unwrap().page(1).unwrap().sheet;
+    let side = |name: &str| sheet.cell(name).and_then(|cell| cell.value.as_ref()).and_then(diacraft_doc::Value::number).unwrap_or(f64::NAN);
+    (side("PageWidth"), side("PageHeight"))
+}
+
+/// The sides of a page drawn 1 to 48 are as large as its paper needs, and stay so through a save in each format.
+#[test]
+fn a_scaled_page_without_a_size_keeps_it_through_every_save() {
+    let dir = Dir::new();
+    let scaled_page = format!(
+        "<Pages><Page ID='1' NameU='P' Name='P'><PageSheet><PageProps><PageWidth/><PageHeight/><PageScale>1</PageScale>\
+         <DrawingScale>48</DrawingScale></PageProps></PageSheet><Shapes>{SHAPE}</Shapes></Page></Pages>"
+    );
+    let path = dir.write("a.vdx", document(&scaled_page).as_bytes());
+    for extension in ["diacraft", "vsdx", "odg"] {
+        let mut s = Session::isolated();
+        run(&mut s, "file.open", json!({"path": path}));
+        let saved = dir.path(&format!("a.{extension}"));
+        run(&mut s, "file.save_as", json!({"path": saved}));
+        run(&mut s, "file.open", json!({"path": saved}));
+        let (width, height) = page_sides(&s);
+        assert!((width - 528.0).abs() < 1.0e-2 && (height - 408.0).abs() < 1.0e-2, "{extension}: {width} by {height}");
     }
 }
 

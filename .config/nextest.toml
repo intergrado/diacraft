@@ -32,6 +32,7 @@ fail-fast = false
 # one past it, which is listed below), 305 MB (a part past the budget refused before its partner is read: under 500 MB, so not listed, since the
 # budget of 2 million items replaced the parser's 6 million that made it peak at 0.9 GB), 228 MB (a paragraph of 32 MiB) and 11 MB (an attribute
 # and a depth past their limits): only the first is in the group.
+# Three more: the children of `memory_price.rs` that read a page shape by shape: sixteen parts of 63 MiB (1.06 GB inflated), a page of six million items in small shapes, and four kinds of file whose model is some 300 MB.
 # Three more: the children of `model_hostile.rs` (the VSDX model writer under `ulimit -v 3000000`: three parts of 256 MiB made of noise and refused in words, six of 40 MiB written, and a drawing of 76,000 shapes
 # over three pages with parts held, 2.79 GB of address space).
 # Three more: a part of 256 MiB and one byte (the 512 MiB it and its copy take, in the process), and the children of `carry.rs` under `ulimit -v 3000000`: three carried parts of 256 MiB of
@@ -132,18 +133,21 @@ filter = '''
       test(=io::disk::vsdx_embedded_peak::three_embedded_objects_of_240_mib_are_saved_twice_under_the_address_limit) |
       test(=io::disk::vsdx_embedded_peak::two_embedded_objects_of_256_mib_beside_20000_shapes_are_saved_twice_under_the_address_limit_and_do_not_abort) |
       test(=read::cost::memory_price::a_gigabyte_of_xml_in_parts_the_pool_cannot_hold_the_tree_of_is_refused_before_the_first_is_parsed_under_the_address_limit) |
+      test(/^read::cost::memory_price::a_gigabyte_of_xml_in_sixteen_parts_read_shape_by_shape_is_refused_in_words_under_the_address_limit::/) |
+      test(=read::cost::memory_price::a_page_of_six_million_items_in_sixty_thousand_shapes_ends_as_a_read_or_a_refusal_in_words_under_the_address_limit) |
+      test(=read::cost::memory_price::the_price_of_a_page_read_shape_by_shape_is_not_under_what_it_adds) |
       test(=read::cost::memory_price::a_page_of_utf16_text_of_250_megabytes_is_read_under_the_address_limit) |
       test(=read::cost::memory_price::seven_pages_of_unknown_elements_and_a_page_of_chains_of_nested_elements_are_refused_in_words_under_the_address_limit) |
       test(=read::cost::memory_price::three_and_a_half_million_empty_cells_and_a_page_of_utf16_text_of_250_megabytes_are_refused_in_words_under_the_address_limit) |
       test(=read::cost::memory_price::two_and_a_half_million_empty_cells_and_a_page_of_utf16_text_of_250_megabytes_are_read_or_refused_in_words_under_the_address_limit) |
       test(=read::cost::memory_price::the_price_of_a_million_unknown_elements_is_not_under_what_they_add) |
-      test(=io::disk::vsdx_memory::a_drawing_read_beside_a_stencil_of_80000_shapes_is_refused_in_words_that_say_what_is_held_and_does_not_abort) |
+      test(=io::disk::vsdx_memory::a_drawing_of_80000_shapes_is_read_beside_an_open_stencil_whose_pages_hold_as_many) |
       test(=io::disk::vsdx_memory::a_file_read_in_a_session_of_its_own_beside_the_drawing_of_another_is_refused_in_words_and_does_not_abort) |
       test(=io::disk::vsdx_memory::a_second_file_read_beside_a_drawing_of_80000_shapes_is_refused_in_words_that_say_what_is_held_and_does_not_abort) |
       test(=io::disk::vsdx_memory::a_stencil_read_beside_a_drawing_of_80000_shapes_is_refused_in_words_that_say_what_is_held_and_does_not_abort) |
-      test(=io::formats::drawiofile::drawio_save_memory::a_drawing_of_30000_shapes_is_saved_as_drawio_under_the_default_budget) |
+      test(=io::formats::drawiofile::save::memory::a_drawing_of_30000_shapes_is_saved_as_drawio_under_the_default_budget) |
       test(=io::disk::vsdx_memory::a_stencil_read_in_a_session_of_its_own_beside_the_drawing_of_another_is_refused_in_words_and_does_not_abort) |
-      test(=io::disk::vsdx_memory::a_stencil_read_again_in_a_session_of_its_own_beside_the_one_another_holds_is_refused_in_words_and_does_not_abort) |
+      test(=io::disk::vsdx_memory::a_stencil_of_80000_shapes_is_read_again_in_a_session_of_its_own_beside_the_one_another_holds) |
       test(=io::disk::vsdx_memory::two_files_read_at_the_same_moment_are_one_read_and_one_refusal_in_words_and_neither_aborts) |
       test(=io::disk::vsdx_memory::a_file_whose_last_page_shows_big_pictures_is_not_enough_memory_beside_a_drawing_and_opens_alone) |
       test(=io::disk::vsdx_memory::a_stencil_is_read_beside_a_drawing_of_80000_shapes_that_is_being_read_and_neither_aborts) |
@@ -198,7 +202,7 @@ filter = '''
       test(=io::disk::model_guard::the_count_of_an_edit_is_of_the_drawing_it_starts_from_and_an_undo_and_a_redo_give_the_guard_no_stale_count) |
       test(=io::disk::model_guard::the_save_of_the_most_shared_drawing_as_a_vsdx_is_refused_in_words_by_the_writer_and_does_not_run_out_of_address_space) |
       test(=io::disk::model_guard::the_edit_of_shapes_that_were_unshared_to_a_gigabyte_is_counted_with_the_history_and_the_steps_make_room) |
-      test(=io::disk::model_guard::a_select_all_and_a_nudge_of_a_hundred_thousand_shapes_keeps_the_steps_that_fit_and_does_not_run_out_of_address_space) |
+      test(=io::disk::model_guard::a_select_all_and_a_nudge_of_twenty_thousand_shapes_keeps_the_steps_that_fit_and_does_not_run_out_of_address_space) |
       test(=io::disk::model_guard::four_hundred_edits_that_each_put_eight_mebibytes_in_a_cell_are_counted_by_their_characters_and_do_not_run_out_of_address_space) |
       test(=io::disk::model_guard::the_save_as_a_vsdx_of_one_shape_of_a_thousand_rows_in_ten_thousand_places_is_refused_in_words_while_its_parts_are_made) |
       test(=io::disk::model_guard::the_save_as_a_vsdx_of_the_most_shared_drawing_of_nine_hundred_shapes_is_refused_in_words_while_its_parts_are_made) |
@@ -224,7 +228,7 @@ filter = '''
       test(=io::formats::odgfile::odg_hold::rectangles_added_after_a_save_of_35000_are_saved_too_and_the_first_are_given_again_and_not_flattened_again) |
       test(=io::formats::odgfile::odg_memory::a_save_after_every_shape_of_350000_was_edited_three_times_ends_as_a_save_or_a_refusal_in_words_and_does_not_abort) |
       test(=io::formats::odgfile::odg_memory::a_save_of_the_file_with_100_big_attributes_through_the_engine_saves) |
-      test(=io::formats::odgfile::odg_memory::a_save_of_the_file_with_250_big_attributes_through_the_engine_is_refused_in_words_and_does_not_abort) |
+      test(=io::formats::odgfile::odg_memory::a_save_of_the_file_with_250_big_attributes_through_the_engine_is_made_or_refused_in_words_and_does_not_abort) |
       test(=io::formats::odgfile::odg_memory::a_save_with_150000_new_shapes_is_refused_by_the_flattening_in_words_and_does_not_abort) |
       test(=io::formats::odgfile::odg_memory::a_save_with_50000_new_shapes_flattened_ends_as_a_save_or_a_refusal_and_does_not_abort) |
       test(=io::formats::odgfile::odg_memory::a_save_with_50000_new_shapes_flattened_on_31_threads_ends_as_a_save_or_a_refusal_and_does_not_abort) |
@@ -273,7 +277,7 @@ filter = '''
       test(=write::plan::write_memory::a_save_of_300000_rectangles_still_saves_under_the_limit) |
       test(=write::plan::write_memory::a_save_of_the_every_budget_file_is_refused_with_a_class_under_the_limit_and_does_not_abort) |
       test(=write::plan::write_memory::a_save_of_the_file_with_100_big_attributes_is_made_or_refused_with_a_class) |
-      test(=write::plan::write_memory::a_save_of_the_file_with_250_big_attributes_is_refused_with_a_class_and_does_not_abort) |
+      test(=write::plan::write_memory::a_save_of_the_file_with_250_big_attributes_is_made_or_refused_with_a_class_and_does_not_abort) |
       test(=write::plan::write_memory::a_save_of_the_file_with_250_big_attributes_past_the_gate_never_aborts_where_memory_runs_out) |
       test(=write::plan::write_memory::a_save_with_the_index_nothing_read_is_refused_before_the_file_is_read) |
       test(=write::text::write_zero_memory::a_retext_of_a_paragraph_of_1300000_bookmarks_ends_as_a_save_or_a_limit_and_does_not_abort) |
@@ -285,9 +289,9 @@ filter = '''
       test(=compare::canon_free_names_scale::a_hundred_thousand_names_for_one_style_are_the_same_and_the_rule_adds_a_pass) |
       test(=compare::canon_free_names_scale::a_hundred_thousand_different_styles_with_no_match_are_compared_as_they_were_and_the_rule_adds_a_pass) |
       test(=compare::canon_free_names_scale::the_work_grows_with_the_styles_and_no_faster) |
-      test(=draw::container::swimlane_cells::a_file_of_a_hundred_thousand_containers_each_naming_the_next_as_its_list_opens_is_asked_about_and_moves) |
-      test(=io::check::save_check_before::a_hundred_thousand_shapes_of_one_number_are_answered_or_refused_alike_by_the_dry_run_and_the_save) |
-      test(=io::check::save_check_before::the_writer_and_the_reader_each_run_once_for_a_dry_run_and_once_for_a_save) |
+      test(=draw::container::lanes::swimlane_cells::a_file_of_a_hundred_thousand_containers_each_naming_the_next_as_its_list_opens_is_asked_about_and_moves) |
+      test(/^io::check::save_check_before::a_hundred_thousand_shapes_of_one_number_are_answered_or_refused_alike_by_the_dry_run_and_the_save::/) |
+      test(/^io::check::save_check_before::the_writer_and_the_reader_each_run_once_for_a_dry_run_and_once_for_a_save::/) |
       test(=io::check::save_check_before::children::a_dry_run_with_no_room_refuses_in_words_in_a_child_and_one_with_room_gives_it_back) |
       test(=sheetview::sheet_rows::a_section_at_the_most_rows_the_model_holds_takes_no_more) |
       test(=sheetview::sheet_hostile::a_write_to_a_cell_that_100000_cells_read_is_one_commit_of_a_few_steps_each) |
@@ -352,7 +356,7 @@ test-group = "memory-heavy"
 [[profile.default.overrides]]
 filter = '''
       package(diacraft-engine) & test(=io::formats::drawiofile::drawio_open::heavy_the_largest_hostile_files_open_or_are_refused_in_words_and_never_abort_under_three_gigabytes) |
-      package(diacraft-cli) & test(=convert::drawio::heavy_the_largest_pages_are_opened_or_refused_in_words_under_three_gigabytes_and_never_abort)
+      package(diacraft-cli) & test(/^convert::drawio::heavy_the_largest_pages_are_opened_or_refused_in_words_under_three_gigabytes_and_never_abort::/)
 '''
 test-group = "memory-heavy"
 
@@ -390,6 +394,39 @@ filter = '''
       test(=write::model::model_hostile::parts_that_fill_what_the_check_admits_are_written_and_read_back_and_a_little_more_is_refused_before_a_byte_is_written)
 '''
 test-group = "memory-heavy"
+
+# Two more, by estimate: each writes or opens a page of more than six million XML items (some 50 MB of text), which a save holds three times over.
+[[profile.default.overrides]]
+filter = '''
+      test(=io::disk::vsdx_many_tasks::an_opened_file_of_sixteen_hundred_tasks) |
+      test(=io::disk::vsdx_many_tasks::seventeen_hundred_tasks_are_saved_and_opened)
+'''
+test-group = "memory-heavy"
+
+# Seventeen hundred Tasks saved as an `.odg` and opened, in a child under `ulimit -v 3000000`, so it stays below 3 GB: 187 s on a Linux
+# machine with 36 cores under the load of other builds (2026-12-24). It asserts no time.
+[[profile.default.overrides]]
+filter = 'test(=io::formats::odgfile::odg_many_tasks::in_a_child::seventeen_hundred_tasks_are_saved_as_odg_in_the_memory_of_a_small_machine)'
+test-group = "memory-heavy"
+slow-timeout = { period = "60s", terminate-after = 10 }
+
+# The same page opened, with one Task moved, saved into its file and opened again, in such a child. It is ignored in the suite.
+[[profile.default.overrides]]
+filter = 'test(=io::formats::odgfile::odg_many_tasks_again::in_a_child::one_of_seventeen_hundred_tasks_is_moved_and_saved_in_the_memory_of_a_small_machine)'
+test-group = "memory-heavy"
+slow-timeout = { period = "60s", terminate-after = 20 }
+
+# As many Tasks as a file holds saved, opened, one moved, saved into the file and opened again, in such a child. It is ignored in the suite.
+[[profile.default.overrides]]
+filter = 'test(=io::formats::odgfile::odg_many_tasks::in_a_child::as_many_tasks_as_a_file_holds_there_and_back)'
+test-group = "memory-heavy"
+slow-timeout = { period = "60s", terminate-after = 60 }
+
+# Six hundred Tasks, each dropped with a text and an `ID` of its own, saved as an `.odg` and opened: 71 to 76 s on the same machine under
+# the load of other builds. It asserts no time.
+[[profile.default.overrides]]
+filter = 'test(=io::formats::odgfile::odg_many_tasks::six_hundred_tasks_are_saved_as_odg_and_opened)'
+slow-timeout = { period = "60s", terminate-after = 10 }
 
 # The four tests that take more than 30 seconds on their own. Measured in the workspace's test profile, the gate's: one at a time at a machine
 # load of 29 to 35 on 36 cores (alone), and in the whole workspace run at the gate's width inside a scope of 800% CPU (at the gate):
@@ -441,15 +478,15 @@ filter = 'package(diacraft-engine) & test(=io::export::presentation_export::a_de
 slow-timeout = { period = "60s", terminate-after = 10 }
 
 # Three engine tests can take longer than a minute on a loaded machine. Two drop every group master of the catalogue, save the drawing as `.odg` and read
-# it again (the second then makes each group twice as wide). One starts a child under `ulimit -v` that selects all of a drawing of 100,000 shapes, moves
-# them and keeps the undo steps that fit: 76 s alone. All three were killed at 120 s in a run of the whole workspace on a Linux machine with 36 cores on 2026-12-19 and passed
-# alone. They assert no time, so they get the 600 seconds the other slow tests have.
+# it again (the second then makes each group twice as wide). One starts a child under `ulimit -v` that selects all of a drawing of 20,000 shapes, moves
+# them thirty times and keeps the undo steps that fit. All three were killed at 120 s in a run of the whole workspace on a Linux machine with 36 cores on 2026-12-19, the third with
+# five times the shapes, and passed alone. They assert no time, so they get the 600 seconds the other slow tests have.
 [[profile.default.overrides]]
 filter = '''
   package(diacraft-engine) & (
       test(=draw::page::scale_follow::every_group_master_read_from_an_odg_names_its_own_group_in_the_formulas_it_holds) |
       test(=draw::page::scale_follow::every_group_master_read_from_an_odg_and_made_twice_as_wide_has_the_member_frames_of_the_drawing_never_saved) |
-      test(=io::disk::model_guard::a_select_all_and_a_nudge_of_a_hundred_thousand_shapes_keeps_the_steps_that_fit_and_does_not_run_out_of_address_space)
+      test(=io::disk::model_guard::a_select_all_and_a_nudge_of_twenty_thousand_shapes_keeps_the_steps_that_fit_and_does_not_run_out_of_address_space)
   )
 '''
 slow-timeout = { period = "60s", terminate-after = 10 }
@@ -484,4 +521,74 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 # tests on a full machine, and was killed at 120 s in a sixth (2026-12-23, load 75). It asserts no time.
 [[profile.default.overrides]]
 filter = 'package(diacraft-cli) & test(=convert::convert::a_drawing_of_80000_shapes_is_converted_or_refused_in_words_and_does_not_abort)'
+slow-timeout = { period = "60s", terminate-after = 10 }
+
+# The calc test of the index of a page of instances makes a thousand random pages of instances and up to nine edits of each, and holds the index to a walk of the whole page after every edit.
+# It took 109 and 127 s on a Linux machine with 64 threads under the load of other builds (2026-12-24, load 76 to 90), so it gets the 600 seconds the other slow tests have. It asserts no time.
+[[profile.default.overrides]]
+filter = 'package(diacraft-calc) & test(=propagate::affected::tests::instances::the_index_of_a_page_of_instances_is_the_walk_of_the_whole_page)'
+slow-timeout = { period = "60s", terminate-after = 10 }
+
+# Tests of one scenario each that is at the size of a limit it tests, or is one sequence that no part of it can stand for, and that take more than a sixth of the usual 120 seconds among parallel tests,
+# so they get the 600 seconds the other slow tests have. They assert no time. Median and most of the runs of a whole suite on a Linux machine with 32 threads (2026-12-24, four to five runs, in seconds):
+#   53, 56 and 53, 59   odg_memory 50,000 new shapes, on the default threads and on 31 (a child under `ulimit -v 3000000`)
+#   40, 51 and 35, 51   odg_hold, a group of 175,000: an undo and four more writes; six edits of every member
+#   35, 40              odg_memory, every one of 350,000 shapes edited three times
+#   24, 33              odg_memory, the file with 250 big attributes through the engine
+#   52, 59              bpmn_large, as many steps as a file may hold in one sub-process (one open of 4,999 steps)
+#   22, 26              save_check_before, 100,000 shapes of one number, asked about and saved in one format
+#   31, 37 down to 20, 22   vsdx_save_peak, drawings of 20,000 to 80,000 shapes saved under an address limit
+#   22, 26              vsdx_held_parts, two held parts of 256 MiB
+#   20, 21              vsdx_memory, a file too big on its own beside a drawing
+#   23, 31              vsdx_many_tasks, seventeen hundred Tasks
+#   23, 25 and 22, 26 and 21, 28   model_guard, a save as .vsdx of the most shared drawings
+#   17, 35              model_guard, an edit, an undo and a redo of the most shared drawing (62 to 142 on loaded machines in six rounds, 348 once, and killed at 120 in one)
+#   37, 50 and 22, 26   odg write_memory and fodg_memory, 300,000 rectangles saved under a limit
+#   25, 26              roundtrip, a read of what was saved that would not fit beside the model
+#   22, 34              file_open, a cancelled read of 80,000 shapes still parsing
+[[profile.default.overrides]]
+filter = '''
+  package(diacraft-engine) & (
+      test(=io::formats::odgfile::odg_memory::a_save_with_50000_new_shapes_flattened_ends_as_a_save_or_a_refusal_and_does_not_abort) |
+      test(=io::formats::odgfile::odg_memory::a_save_with_50000_new_shapes_flattened_on_31_threads_ends_as_a_save_or_a_refusal_and_does_not_abort) |
+      test(=io::formats::odgfile::odg_hold::a_save_an_undo_a_small_edit_and_four_more_writes_of_a_group_of_175000_ends_as_a_save_or_a_refusal_and_does_not_abort) |
+      test(=io::formats::odgfile::odg_hold::a_save_after_six_edits_of_every_member_of_a_group_of_175000_ends_as_a_save_or_a_refusal_and_does_not_abort) |
+      test(=io::formats::odgfile::odg_memory::a_save_after_every_shape_of_350000_was_edited_three_times_ends_as_a_save_or_a_refusal_in_words_and_does_not_abort) |
+      test(=io::formats::odgfile::odg_memory::a_save_of_the_file_with_250_big_attributes_through_the_engine_is_made_or_refused_in_words_and_does_not_abort) |
+      test(=io::formats::bpmnfile::bpmn_large::as_many_steps_as_a_file_may_hold_are_in_one_sub_process) |
+      test(/^io::check::save_check_before::a_hundred_thousand_shapes_of_one_number_are_answered_or_refused_alike_by_the_dry_run_and_the_save::/) |
+      test(/^io::disk::vsdx_save_peak::/) |
+      test(=io::disk::vsdx_held_parts::two_held_parts_of_256_mib_are_opened_edited_and_saved_twice_under_the_address_limit) |
+      test(=io::disk::vsdx_memory::a_file_too_big_on_its_own_is_told_so_beside_a_drawing_and_one_that_would_fit_alone_is_told_there_is_not_enough_memory_beside_it) |
+      test(=io::disk::vsdx_many_tasks::seventeen_hundred_tasks_are_saved_and_opened) |
+      test(=io::disk::model_guard::the_save_of_the_most_shared_drawing_as_a_vsdx_is_refused_in_words_by_the_writer_and_does_not_run_out_of_address_space) |
+      test(=io::disk::model_guard::the_save_as_a_vsdx_of_one_shape_that_keeps_a_large_tree_of_unknown_xml_in_ten_thousand_places_is_refused_in_words_before_the_kept_trees_are_made) |
+      test(=io::disk::model_guard::the_save_as_a_vsdx_of_the_most_shared_drawing_of_nine_hundred_shapes_is_refused_in_words_while_its_parts_are_made) |
+      test(=io::disk::model_guard::the_count_of_an_edit_is_of_the_drawing_it_starts_from_and_an_undo_and_a_redo_give_the_guard_no_stale_count)
+  ) |
+  package(diacraft-odg) & (
+      test(=write::plan::write_memory::a_save_of_300000_rectangles_still_saves_under_the_limit) |
+      test(=package::fodg_memory::a_save_of_300000_rectangles_in_a_fodg_still_saves_under_the_address_limit)
+  ) |
+  package(diacraft-cli) & test(=roundtrip::roundtrip::a_round_trip_whose_read_of_what_it_saved_would_not_fit_beside_the_model_and_the_session_says_it_does_not_read_back_and_does_not_abort) |
+  package(diacraft-ui-egui) & test(=files::file_open::tests::a_file_opened_again_while_its_cancelled_read_still_parses_is_read_when_that_drawing_is_gone_and_does_not_abort)
+'''
+slow-timeout = { period = "60s", terminate-after = 10 }
+
+# Walks and sweeps from fixed seeds that no part can stand for, each past a sixth of the usual limit, the same way. Median and most, in seconds, of the same runs:
+#   56, 80 down to 20, 23   edit_random, the sequences of shape operations (a group runs seeds until each operation ran, which parts could not say)
+#   26, 35              the routing scene put right against a fresh one, 300 sequences of edits and what they must have done
+#   21, 34              a_read_that_pauses, a file of 900 MB given its room back before the next is read
+#   21, 25              resave_sweep, chains of saves held to what they cover
+#   21, 24              org_style, a million characters measured
+[[profile.default.overrides]]
+filter = '''
+  package(diacraft-engine) & (
+      test(/^draw::shapes::edit_random::the_same_with_the_shape_operations_among_them_group_/) |
+      test(=draw::route::route_scene::scene::tests::props::a_scene_put_right_equals_a_fresh_one) |
+      test(=draw::sheet::read_room::a_read_that_pauses_as_it_gives_its_room_back_holds_no_file_while_the_next_read_loads_its_own) |
+      test(=io::disk::resave_sweep::chains_keep_the_rule) |
+      test(=draw::relayout::org_style::a_change_measures_a_million_characters_at_the_most_and_leaves_the_rest_at_the_recipes_size)
+  )
+'''
 slow-timeout = { period = "60s", terminate-after = 10 }

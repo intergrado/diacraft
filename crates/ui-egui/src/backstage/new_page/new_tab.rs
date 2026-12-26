@@ -1,5 +1,7 @@
 //! The headings of the New page, in order.
 
+use diacraft_i18n::n_;
+
 /// The headings of the New page, in order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum NewTab {
@@ -16,10 +18,10 @@ impl NewTab {
     /// The heading's words.
     pub const fn heading(self) -> &'static str {
         match self {
-            NewTab::Personal => "Personal",
-            NewTab::Templates => "Templates",
-            NewTab::Featured => "Featured",
-            NewTab::Samples => "Sample Diagrams",
+            NewTab::Personal => n_!("Personal"),
+            NewTab::Templates => n_!("Templates"),
+            NewTab::Featured => n_!("Featured"),
+            NewTab::Samples => n_!("Sample Diagrams"),
         }
     }
 

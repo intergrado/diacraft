@@ -2,10 +2,13 @@
 //!
 //! A formula or a link that read the shape by its name reads it by `Sheet.<ID>` instead, so no value changes. A formula that reads the shape's name (`NAME()`) is worked out again.
 //! [`Renames`] does this for the renames of one edit: it looks at the drawing before a name is written, follows each rename once it is written, and makes what they share at the end.
+//! It walks the drawing once, however many the renames: it keeps the names of each level and the sheets that read each name.
 
 #[cfg(not(test))]
 #[path = "rename/uncounted.rs"]
 mod counts;
+mod level_names;
+mod name_readers;
 mod named_links;
 mod renames;
 
@@ -17,6 +20,7 @@ use diacraft_formula::Qualifier;
 use crate::draw::change_ids::{self, Move};
 use crate::draw::remap::cells;
 use crate::error::shown;
+pub(in crate::draw) use named_links::follow_changed;
 pub(crate) use renames::Renames;
 
 /// The style sheets every drawing has of its own, which keep their names.
@@ -56,7 +60,7 @@ pub(crate) fn same_name(held: Option<&str>, name: &str) -> bool {
 pub(crate) fn reads_as_another(name: &str, id: u32) -> Option<String> {
     let (word, number) = name.split_once('.')?;
     let other = word.eq_ignore_ascii_case("Sheet") && number.parse::<u64>().is_ok_and(|n| n != u64::from(id));
-    other.then(|| format!("{} reads as the shape of that number: give the shape another name.", shown(name)))
+    other.then(|| format!(crate::said!("{name} reads as the shape of that number: give the shape another name."), name = shown(name)))
 }
 
 /// Whether another shape of the level holds `name`, as its `Name` or its `NameU`, in any case.
@@ -89,28 +93,19 @@ pub(crate) fn level_of<'d>(doc: &'d Document, at: &ShapeRef) -> Option<&'d Shape
     }
 }
 
-/// The whole name `name` and the `ID` of the shape of its level that a formula reads by it now, as a name and an `ID` or as a master's stem and an `ID`, when the shape
-/// at `at` is about to take that whole name.
-fn captured(doc: &Document, at: &ShapeRef, name: &str) -> Option<(Arc<str>, u32)> {
-    let (head, id) = diacraft_calc::name_and_id(name)?;
-    let renamed = usize::try_from(*at.path.last()?).ok()?;
-    let reads = |(place, shape): (usize, &Arc<diacraft_doc::Shape>)| {
-        place != renamed
-            && !shape.del
-            && shape.id == id
-            && match shape.name_u.as_deref().or(shape.name.as_deref()) {
-                Some(held) => held == head,
-                None => change_ids::stem_of(doc, shape).is_some_and(|stem| &*stem == head),
-            }
-    };
-    level_of(doc, at)?.iter().enumerate().any(reads).then(|| (Arc::from(name), id))
-}
-
 /// The sheet a walk of page `page` is at.
 fn holder_of(page: u32, path: Option<&[u32]>) -> SheetRef {
     match path {
         None => SheetRef::Page(page),
         Some(path) => SheetRef::Shape(ShapeRef { owner: diacraft_doc::Owner::Page(page), path: path.to_vec() }),
+    }
+}
+
+/// The page that `sheet` is of, for a page's own sheet and a shape's.
+fn page_of(sheet: &SheetRef) -> Option<u32> {
+    match sheet {
+        SheetRef::Page(page) | SheetRef::Shape(ShapeRef { owner: diacraft_doc::Owner::Page(page), .. }) => Some(*page),
+        _ => None,
     }
 }
 

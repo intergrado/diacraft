@@ -11,14 +11,14 @@ The drawing tools draw shapes of your own: a rectangle, an ellipse, a line, an a
 
 The six tools are on the Home tab, in the Tools group, under [Drawing Tools](ctl:DrawingToolsMenu). With the Developer tab on, the same button is in its Shape Design group.
 
-- [Rectangle](ctl:RectangleTool) ([Cmd+8](key:Cmd+8))
-- [Ellipse](ctl:EllipseTool) ([Cmd+9](key:Cmd+9))
-- [Line](ctl:LineTool) ([Cmd+6](key:Cmd+6))
-- [Freeform](ctl:FreeformTool) ([Cmd+5](key:Cmd+5))
-- [Arc](ctl:ArcTool) ([Cmd+7](key:Cmd+7))
-- [Pencil](ctl:PencilTool) ([Cmd+4](key:Cmd+4))
+- [Rectangle](ctl:RectangleTool) ([Ctrl+8](key:Cmd+8))
+- [Ellipse](ctl:EllipseTool) ([Ctrl+9](key:Cmd+9))
+- [Line](ctl:LineTool) ([Ctrl+6](key:Cmd+6))
+- [Freeform](ctl:FreeformTool) ([Ctrl+5](key:Cmd+5))
+- [Arc](ctl:ArcTool) ([Ctrl+7](key:Cmd+7))
+- [Pencil](ctl:PencilTool) ([Ctrl+4](key:Cmd+4))
 
-A tool stays on after you draw, so you can draw several shapes in a row. Choose the [Pointer Tool](ctl:PointerTool) ([Cmd+1](key:Cmd+1)) or press [Esc](key:Escape) to go back to selecting shapes.
+A tool stays on after you draw, so you can draw several shapes in a row. Choose the [Pointer Tool](ctl:PointerTool) ([Ctrl+1](key:Cmd+1)) or press [Esc](key:Escape) to go back to selecting shapes.
 
 ## The Drawing Tools button keeps your last tool {#button}
 
@@ -37,7 +37,10 @@ The tool the button keeps belongs to the window, not to the drawing. Choosing a 
 2. Press on the page where the shape begins, drag, and let go where it ends.
 
 - The Rectangle, Ellipse, Line and Arc tools draw between the place you pressed and the place you let go. Hold Shift for a square, a circle, or a line or arc at a step of 45 degrees.
+- An arc is a quarter of an ellipse from where you pressed to where you let go, so a level or upright drag draws it straight.
+- An arc keeps its shape when you resize it: a shape made twice as wide holds a curve twice as wide.
 - The Freeform tool turns the whole stroke into one smooth curve, and the Pencil turns it into lines and arcs.
+- A rectangle or an ellipse you draw has no connection points, so a connector joined to it is glued to the whole shape: see [Connect shapes](topic:connect-shapes).
 
 While you drag, the outline shows what will be drawn. Press Esc during the drag to drop it. A click that does not move draws nothing.
 
@@ -57,22 +60,27 @@ A line, an arc, a freeform curve and a pencil stroke of one segment have a start
 
 With Line, Arc, Freeform or Pencil on and one open path selected, press on its end point to draw the next segment as part of the same shape. A line, arc or curve that gets a second segment then has a box, and loses any joins at its ends.
 
+With the Pencil, a click on the end point selects it instead, and the next drag moves it.
+
 Let go over the path's first point to close it, and the closed shape takes the fill. The two ends of the path are marked while one of these tools is on.
 
 With the Pencil, you can also press on the first point of a line. The new segment then comes before the line, and a stroke let go over the line's end closes the shape.
 
 ## Edit the points of a shape {#edit-points}
 
-The [Pencil](ctl:PencilTool) also reshapes a shape by its points. Choose it and select one shape. The shape shows a square at each vertex and a round mark in the middle of each segment. Each change below is one step that Undo takes back.
+The [Pencil](ctl:PencilTool) also reshapes a shape by its points. Choose it and select one shape. The shape shows a square at each vertex and a round mark in the middle of each segment. While the marks show, the shape has a box but no handles. Each change below is one step that Undo takes back.
 
-- **Move a vertex.** Press a square and drag it. The outline shows where the shape will be, and the vertex snaps as a shape does. Hold Alt to turn the snap off, or press Esc during the drag to leave the vertex where it was.
-- On a line of one segment, a drag from either end draws on instead. Move such an end with the [Pointer Tool](ctl:PointerTool).
+- **Move a vertex.** Press a square and drag it. The outline shows where the shape will be, and its box follows the outline. The vertex snaps as a shape does. Hold Alt to turn the snap off, or press Esc during the drag to leave the vertex where it was.
+- A drag from the end of an open path, or from either end of a line, draws on instead. Click that point first, so that it is selected, and the next drag moves it.
 - **Add a vertex.** Hold Ctrl and click the outline where the new vertex goes. A straight segment becomes two; an arc becomes two arcs on the same curve.
-- **Delete a vertex.** Click a square to select it, then press [Delete](key:Delete). The next segment then starts from the vertex before it. A path keeps at least two vertices.
-- **Bend a segment.** Drag the round mark. A straight segment becomes an arc. Drag the mark of an arc back onto the straight line between its ends and the segment is straight again.
+- **Delete a vertex.** Click a square to select it, then press [Delete](key:Delete). The next segment then starts from the vertex before it. On a closed shape, deleting the first vertex makes the last corner the first one. A path keeps at least two vertices.
+- **Bend a segment.** Drag the round mark. A straight segment becomes an arc, and it stretches with the shape when you resize it. An arc stays an arc wherever you let go: on the straight line between its ends it lies flat and keeps its mark.
+- **Make an arc straight again.** Delete the vertex at the end of the arc, then add it back with Ctrl+click and drag it to its place. Or draw the side again.
 - **Change an arc.** Hold Ctrl and press the round mark of an elliptical arc to show two yellow handles. Drag one to turn the arc's axis or to change how flat the arc is.
 
-Press [Esc](key:Escape) once to clear the selected vertex and a second time to leave the Pencil. A press on the end of an open path still goes on drawing from it, and so does a press on the first point of a line.
+A shape inside a group has points too. Click the group, then click the shape again, so that it alone is selected. The group grows to fit a point that you drag past its edge. With the group itself selected, there are no points.
+
+Press [Esc](key:Escape) once to clear the selected vertex and a second time to leave the Pencil.
 
 A line, arc or curve keeps its two ends while it has one segment, so moving a vertex or bending it keeps its ends. Adding a vertex gives it a box. A line joined to a shape at an end counts as a connector and has no points to edit.
 
@@ -81,4 +89,6 @@ A line, arc or curve keeps its two ends while it has one segment, so moving a ve
 - The arrow keys move the selected vertex by the same step as a shape, and Shift with an arrow moves it by one screen point.
 - [Insert](key:Insert) adds a vertex at the middle of the next segment. At the last vertex of an open path there is no next segment, and the status bar says so.
 
-A vertex is grey, and does nothing, when its vertices are locked, a cell of the point is protected, or it is bound to a control handle. Point at the vertex to read why. A group, a connector, a picture and a shape on a locked layer have no points to edit.
+A vertex is gray, and does nothing, when a cell of the point is protected or it is bound to a control handle. Point at the vertex to read why. A shape whose vertices are locked shows squares only, and a drag from one of them draws a new line.
+
+A group, a connector, a picture and a shape on a locked layer have no points to edit. A shape in a group whose members are locked has none either.

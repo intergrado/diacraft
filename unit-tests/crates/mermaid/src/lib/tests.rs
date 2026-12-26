@@ -74,7 +74,7 @@ fn the_header_is_found_after_what_is_taken_away_and_is_the_only_test_of_a_text()
 fn a_text_that_is_no_flowchart_is_refused_by_what_it_is() {
     assert_eq!(refused("sequenceDiagram\nA->>B: Hi").kind, ErrorKind::OtherDiagram("sequenceDiagram".to_owned()));
     for text in ["", "\n\n%% only a comment\n", "# A title"] {
-        assert_eq!(refused(text).kind, ErrorKind::NotAFlowchart, "{text}");
+        assert_eq!(refused(text).kind, ErrorKind::NotADiagram, "{text}");
     }
     let broken = refused("\nflowchart sideways\nA");
     assert_eq!((broken.kind, broken.line), (ErrorKind::Syntax, Some(2)));
@@ -135,6 +135,9 @@ fn a_statement_outside_the_syntax_is_refused_on_its_line_with_what_was_expected(
         ("flowchart LR\nA -->", 2, "after the link"),
         ("flowchart LR\nA --> B\n\nA B", 4, "a link such as -->"),
         ("flowchart LR\nA &  --> B", 2, "after &"),
+        ("flowchart LR\nA & & B --> C", 2, "after &"),
+        ("flowchart LR\n& --> B", 2, "a node or another statement"),
+        ("flowchart LR\nA --> &", 2, "after the link"),
         ("flowchart LR\nA: b", 2, "a colon or a comma"),
         ("flowchart LR\nA,B", 2, "a colon or a comma"),
         ("flowchart LR\nA[|f:v|x]", 2, "fields"),

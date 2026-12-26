@@ -6,6 +6,7 @@
 //! `PAGENUMBER` is the master's place in the master list and `PAGENAME` the master's name. `FILENAME` and `DIRECTORY` are the
 //! machine's, so they come from the options ([`crate::FileInfo`]).
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -14,6 +15,7 @@ use diacraft_units::Unit;
 
 use crate::eval::calls::convert::bad_argument;
 use crate::eval::calls::registry::{FnDef, Slots, eager};
+use crate::eval::reading::spelling::with_points;
 use crate::eval::values::value::{CellError, Value};
 use crate::eval::{Evaluator, Site};
 
@@ -386,6 +388,11 @@ fn hascategory(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: Slots<'_>) ->
     if !ev.steps(items) {
         return Value::Error(crate::rules::LOOP_ERROR);
     }
+    // A fraction joined to either list may have the point in the one and the decimal mark of the drawing's language in the other.
+    let (held, wanted) = match ev.decimal_comma() {
+        Some(mark) => (with_points(&held, mark), with_points(&wanted, mark)),
+        None => (Cow::Borrowed(&*held), Cow::Borrowed(&*wanted)),
+    };
     let have: HashSet<&str> = held.split(';').filter(|c| !c.is_empty()).collect();
     Value::Bool(wanted.split(';').filter(|c| !c.is_empty()).any(|c| have.contains(c)))
 }

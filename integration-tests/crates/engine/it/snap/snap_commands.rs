@@ -730,8 +730,8 @@ fn guides_are_added_listed_moved_and_deleted_each_in_one_undo_step() {
     assert_eq!((a["orientation"].clone(), a["at"].clone()), (json!("vertical"), json!(3.0)));
     let (ia, ib) = (a["id"].as_u64().unwrap(), b["id"].as_u64().unwrap());
     assert_ne!(ia, ib);
-    let list = run(&mut s, "guide.list", json!({}));
-    assert_eq!(list["guides"], json!([{"id": ia, "orientation": "vertical", "at": 3.0}, {"id": ib, "orientation": "horizontal", "at": 2.5}]));
+    let entry = |id, orientation, at, x, y| json!({"id": id, "orientation": orientation, "at": at, "pin": {"x": x, "y": y}});
+    assert_eq!(run(&mut s, "guide.list", json!({}))["guides"], json!([entry(ia, "vertical", 3.0, 3.0, 0.0), entry(ib, "horizontal", 2.5, 0.0, 2.5)]));
     // A guide is a Guide shape, which the picture leaves out and the page's shapes include.
     let doc = s.document().unwrap();
     assert!(doc.page(1).unwrap().shapes.iter().all(|sh| sh.kind == diacraft_doc::ShapeType::Guide));
@@ -926,8 +926,8 @@ fn only_connection_points(s: &mut Session) {
 }
 
 #[test]
-fn a_moved_shapes_own_connection_point_lands_on_another_shapes_though_its_box_does_not() {
-    // A shape that moves is pulled by its connection points as well as by its box. A's point is the middle of its right side; B's is
+fn a_moved_shape_passes_the_connection_points_of_another_with_its_box_and_with_its_own_point() {
+    // A shape that moves is pulled to no connection point of another, by its box or by its own. A's point is the middle of its right side; B's is
     // a quarter of the way in and a tenth of the way up, 0.4 from every corner of B and every point of its box.
     let page = PageBuilder::new()
         .cell("PageWidth", "11")
@@ -936,26 +936,22 @@ fn a_moved_shapes_own_connection_point_lands_on_another_shapes_though_its_box_do
         .shape(shape_with_a_point(2, (7.0, 3.0), (0.25, 0.1)));
     let mut s = session_with(DocBuilder::new().page(1, page).build());
     only_connection_points(&mut s);
-    // B's point is at (pin.x - 0.25, pin.y - 0.4): it is 0.05 right of and 0.04 above A's (3.5, 3) when B's pin is at (3.8, 3.44).
+    // B's point is at (pin.x - 0.25, pin.y - 0.4): it is 0.05 right of and 0.04 above A's (3.5, 3) when B's pin is at (3.8, 3.44), where B is let go and stays.
     let moved = run(&mut s, "shape.move", json!({"ids": [2], "dx": 3.8 - 7.0, "dy": 0.44, "snap": true}));
-    assert!(near(&json!(pin(&s, 2).0), 3.75) && near(&json!(pin(&s, 2).1), 3.4), "{moved}");
-    assert_eq!(moved["snap"]["hits"][0]["target"], json!("connection_point"));
-    assert_eq!(moved["snap"]["hits"][0]["shape"], json!(1));
-    // `snap.at` says the same for the box given, with the shape named: B's point would be at (3.55, 3.04).
-    let at = run(&mut s, "snap.at", json!({"page": 1, "ids": [2], "left": 3.3, "bottom": 2.94, "right": 4.3, "top": 3.94}));
-    assert!(near(&at["dx"], -0.05) && near(&at["dy"], -0.04), "{at}");
-    assert_eq!(at["hits"][0]["target"], json!("connection_point"));
-    // Without the shape named, the box alone is asked, and nothing is near it.
-    let alone = run(&mut s, "snap.at", json!({"page": 1, "left": 3.3, "bottom": 2.94, "right": 4.3, "top": 3.94}));
-    assert_eq!(alone["hits"], json!([]), "{alone}");
-    // Without the parameter, the shape goes where it is told.
-    let before = pin(&s, 2);
-    run(&mut s, "shape.move", json!({"ids": [2], "dx": 0.04, "dy": 0.03}));
-    assert_eq!(pin(&s, 2), (before.0 + 0.04, before.1 + 0.03));
+    assert!(near(&json!(pin(&s, 2).0), 3.8) && near(&json!(pin(&s, 2).1), 3.44), "{moved}");
+    assert_eq!(moved["snap"]["hits"], json!([]));
+    // `snap.at` says the same for the box given, with the shape named and without; a line's end at B's point goes to A's.
+    for ids in [json!([2]), json!(null)] {
+        let at = run(&mut s, "snap.at", json!({"page": 1, "ids": ids, "left": 3.3, "bottom": 2.94, "right": 4.3, "top": 3.94}));
+        assert_eq!((&at["dx"], &at["hits"]), (&json!(0.0), &json!([])), "{at}");
+    }
+    let end = run(&mut s, "snap.at", json!({"page": 1, "ids": [2], "x": 3.55, "y": 3.04}));
+    assert!(near(&end["dx"], -0.05) && near(&end["dy"], -0.04), "{end}");
+    assert_eq!((&end["hits"][0]["target"], &end["hits"][0]["shape"]), (&json!("connection_point"), &json!(1)));
 }
 
 #[test]
-fn a_dropped_shape_lands_with_its_connection_point_on_another_shapes() {
+fn a_dropped_shape_passes_the_connection_points_of_another() {
     let mut s = blank_session();
     only_connection_points(&mut s);
     let a = run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 3.0, "y": 3.0}));
@@ -964,8 +960,8 @@ fn a_dropped_shape_lands_with_its_connection_point_on_another_shapes() {
     let b = run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 3.0 + w + 0.05, "y": 3.04, "snap": true}));
     let id = u32::try_from(b["id"].as_u64().unwrap()).unwrap();
     let (x, y) = pin(&s, id);
-    assert!(near(&json!(x), 3.0 + w) && near(&json!(y), 3.0), "{b} {x} {y}");
-    assert_eq!(b["snap"]["hits"][0]["target"], json!("connection_point"));
+    assert!(near(&json!(x), 3.05 + w) && near(&json!(y), 3.04), "{b} {x} {y}");
+    assert_eq!(b["snap"]["hits"], json!([]));
 }
 
 #[test]

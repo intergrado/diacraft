@@ -21,6 +21,26 @@ fn ranges_text() -> String {
 }
 
 #[test]
+fn a_colour_channel_is_one_to_three_plain_digits() {
+    assert_eq!(three("0,10,255"), Some((0, 10, 255)));
+    assert_eq!(three(" 0 , 10 , 255 "), Some((0, 10, 255)));
+    for bad in ["+1,2,3", "001,2,3", "256,2,3", "1,,3", "1,2", "1,2,3,4", "-1,2,3", "00,2,3", "1000,2,3"] {
+        assert!(three(bad).is_none(), "{bad:?}");
+    }
+}
+
+#[test]
+fn a_text_reads_an_rgb_colour_only_from_plain_decimal_channels() {
+    let text = |channels: &str| format!("1'{{Progress}}'0D0('21','RGB({channels})',u)R0");
+    for good in ["0,10,255", " 0 , 10 , 255 "] {
+        assert!(parse(&text(good)).is_some(), "{good:?}");
+    }
+    for bad in ["+1,2,3", "001,2,3", "256,2,3", "1,,3", "1,2", "1,2,3,4"] {
+        assert!(parse(&text(bad)).is_none(), "{bad:?}");
+    }
+}
+
+#[test]
 fn the_text_of_unique_values_is_read_part_by_part_and_written_back_the_same() {
     let read = parse(&colours()).expect("read whole");
     assert_eq!((read.number, read.field.as_str(), read.character, read.method), (2, "{Status}", TEXT_FIELD, ColoringMethod::Unique));
@@ -65,8 +85,23 @@ fn a_picked_colour_is_written_as_the_rgb_colour_of_its_value_and_a_word_of_the_c
     item.assignments[0].text_color = Some("#00b050".to_owned());
     item.assignments[1].text_color = Some("default".to_owned());
     assert_eq!(write(&item, TEXT_FIELD), Some(format!("1'{{Status}}'AD0('On','RGB(10,20,30)','RGB(0,176,80)')('Off','{ON}',u)('Away',u,u)R0")));
-    item.assignments[1].fill = "theme:accent1".to_owned();
-    assert_eq!(write(&item, TEXT_FIELD), None, "a colour of the theme follows the theme: DiaCraft's own rows hold it");
+    item.assignments[1].fill = "theme:accent1:40".to_owned();
+    assert_eq!(write(&item, TEXT_FIELD), None, "a shade of a colour of the theme has no such text: DiaCraft's own rows hold it");
+}
+
+#[test]
+fn a_theme_colour_that_themeval_names_is_read_as_its_word_and_written_by_its_name() {
+    let text = "1'{Status}'AD0('On','THEMEVAL(\"AccentColor2\")','THEMEVAL(\"Light\")')R0";
+    let read = parse(text).expect("read whole");
+    assert_eq!((read.rows[0].fill.as_str(), read.rows[0].text_color.as_deref()), ("theme:accent2", Some("theme:light")));
+    let mut item = Item::new(ItemType::ColorByValue, "{Status}");
+    item.number = 1;
+    item.assignments = read.rows;
+    assert_eq!(write(&item, TEXT_FIELD).as_deref(), Some(text));
+    for word in ["theme:background", "theme:variant1", "theme:accent2:-25"] {
+        item.assignments[0].fill = word.to_owned();
+        assert_eq!(write(&item, TEXT_FIELD), None, "{word}: THEMEVAL names no such colour in the text");
+    }
 }
 
 #[test]

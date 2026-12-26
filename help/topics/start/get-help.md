@@ -23,7 +23,7 @@ If nobody has reported it, open a new issue. Three places start one in your brow
 - **Feedback** in the File view;
 - **Report a problem or suggest a feature** at the top of the help home.
 
-The new issue page already holds DiaCraft's version and build, your system and the language, and a heading to write under. DiaCraft sends nothing: you read the page, change what you like, and file the issue or not. You need an account on the site that keeps the repository. You can also [open a new issue](https://github.com/intergrado/diacraft/issues/new) there yourself.
+The new issue page already holds DiaCraft's version and release, your system and the language, and a heading to write under. DiaCraft sends nothing: you read the page, change what you like, and file the issue or not. You need an account on the site that keeps the repository. You can also [open a new issue](https://github.com/intergrado/diacraft/issues/new) there yourself.
 
 Write one problem or one request in each issue, and say:
 

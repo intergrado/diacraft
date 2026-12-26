@@ -330,18 +330,20 @@ fn a_cell_no_attribute_gives_back_is_kept() {
 }
 
 /// A paragraph on a later row that says no alignment is drawn in the middle, and a paragraph of the file that says none is at the left: the rows ride, so that it stays in the middle, and one that
-/// says the left is there with no data beside it.
+/// says the left and its line spacing is there with no data beside it.
 #[test]
 fn a_paragraph_of_a_later_row_keeps_the_alignment_its_row_leaves_out() {
-    for (cells, rides) in [(&[("IndLeft", 0.5)][..], true), (&[][..], true), (&[("HorzAlign", 0.0), ("IndLeft", 0.5)][..], false)] {
+    let said = &[("HorzAlign", 0.0), ("IndLeft", 0.5), ("SpLine", -1.2)][..];
+    for (cells, rides) in [(&[("IndLeft", 0.5)][..], true), (&[][..], true), (&[("HorzAlign", 0.0), ("IndLeft", 0.5)][..], true), (said, false)] {
         let mut o = drawing("<text:p>ab</text:p>");
         set_row(&mut o, "Paragraph", 0, &[("HorzAlign", 2.0)]);
         set_row(&mut o, "Paragraph", 1, cells);
         set_parts(&mut o, vec![TextPart::Pp(0), chars("ab\n"), TextPart::Pp(1), chars("cd")]);
         let whole = open_bytes(write_with(&o.doc, None, &WriteOptions::default()).unwrap_or_else(|e| panic!("{e}")).bytes);
+        let held = cells.iter().find(|(name, _)| *name == "HorzAlign").map(|(_, value)| *value);
         for (what, back) in [("saved", saved(&o)), ("written whole", whole)] {
             let align = |ix: u32| row_cell(the_shape(&back.doc), "Paragraph", ix, "HorzAlign");
-            assert_eq!((align(0), align(1)), (Some(2.0), if rides { None } else { Some(0.0) }), "{what}: {cells:?}: {}", content(&back));
+            assert_eq!((align(0), align(1)), (Some(2.0), held), "{what}: {cells:?}: {}", content(&back));
         }
         assert_eq!(carried(&content(&saved(&o))).is_some(), rides, "{cells:?}");
     }
@@ -360,12 +362,12 @@ fn a_shape_with_rows_and_no_character_is_written_as_one_with_no_text() {
     }
 }
 
-/// **What no markup says of a text comes back though the file had none of it**: a tab stop marker, a transparency of a color, a style that is none, and a formula that has no value. Another program shows the words
-/// plain, for the markup says nothing of it; DiaCraft reads the marker and the very cell from its data.
+/// **What no markup says of a text comes back though the file had none of it**: a tab stop marker, a transparency of a color that is no share of one, a style that is none, and a formula that has no value. Another
+/// program shows the words plain, for the markup says nothing of it; DiaCraft reads the marker and the very cell from its data.
 #[test]
 fn what_no_markup_says_of_a_text_is_carried() {
     let base = drawing("<text:p>old</text:p>");
-    let cells = [None, Some(("ColorTrans", number(0.5))), Some(("Style", number(128.0))), Some(("Color", Cell::with_formula("THEMEVAL()", None)))];
+    let cells = [None, Some(("ColorTrans", number(1.5))), Some(("Style", number(128.0))), Some(("Color", Cell::with_formula("THEMEVAL()", None)))];
     for cell in cells {
         let what = format!("{cell:?}");
         let mut doc = base.doc.clone();

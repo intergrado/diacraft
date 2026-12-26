@@ -6,6 +6,7 @@ use super::TextPart;
 use diacraft_doc::Text;
 
 use super::super::text::MOST_EDITED_TEXT;
+use crate::ext::hidden_runs::{self, HIDDEN_ROW};
 use crate::ext::last_break;
 use crate::lang::Letters;
 
@@ -62,6 +63,7 @@ impl<'a, 'c, 'p> State<'a, 'c, 'p> {
         *self.steps = self.steps.saturating_add(self.closed.len() as u64 + 1);
         let mut view = std::mem::take(&mut self.current);
         view.pp = self.rows_p.props(self.pp)?;
+        view.pp_row = self.pp;
         if view.chars.is_empty() {
             view.empty = self.rows_c.props(self.run_row)?;
         }
@@ -85,6 +87,30 @@ impl<'a, 'c, 'p> State<'a, 'c, 'p> {
         Ok(())
     }
 
+    /// Ends the run in force and begins one on the row `row`.
+    fn switch_to(&mut self, row: u32) -> Result<(), &'static str> {
+        self.close(false)?;
+        self.run_start = self.at;
+        self.run_row = row;
+        self.letters = Letters::default();
+        Ok(())
+    }
+
+    /// Characters on the run in force, each line break ending a paragraph.
+    fn characters(&mut self, chars: &str, own_letters: bool) -> Result<(), &'static str> {
+        for (i, piece) in chars.split('\n').enumerate() {
+            if i > 0 {
+                self.close(true)?;
+            }
+            self.current.chars.push_str(piece);
+            self.at += piece.chars().count();
+            if own_letters {
+                self.letters.add(piece);
+            }
+        }
+        Ok(())
+    }
+
     /// One part of the text: its field, characters, break markers and paragraph markers.
     fn part(&mut self, part: &TextPart) -> Result<(), &'static str> {
         // A field that lies wholly in one paragraph is listed with it: where its characters are.
@@ -98,25 +124,16 @@ impl<'a, 'c, 'p> State<'a, 'c, 'p> {
             self.current.fields.push(super::super::zero::FieldAt { at: self.at, len, bytes: (from, from.saturating_add(shown.len())) });
         }
         match part {
-            TextPart::Chars(chars) | TextPart::Fld { text: chars, .. } => {
-                let own_letters = matches!(part, TextPart::Chars(_));
-                for (i, piece) in chars.split('\n').enumerate() {
-                    if i > 0 {
-                        self.close(true)?;
-                    }
-                    self.current.chars.push_str(piece);
-                    self.at += piece.chars().count();
-                    if own_letters {
-                        self.letters.add(piece);
-                    }
-                }
+            TextPart::Chars(chars) => self.characters(chars, true)?,
+            TextPart::Fld { text, .. } => self.characters(text, false)?,
+            TextPart::Hidden(words) => {
+                // The words another program hid are a run of their own, on the row in force, which says that they are hidden.
+                let row = hidden_runs::row_of(self.run_row);
+                self.switch_to(row | HIDDEN_ROW)?;
+                self.characters(words, true)?;
+                self.switch_to(row)?;
             }
-            TextPart::Cp(ix) => {
-                self.close(false)?;
-                self.run_start = self.at;
-                self.run_row = *ix;
-                self.letters = Letters::default();
-            }
+            TextPart::Cp(ix) => self.switch_to(hidden_runs::row_of(*ix))?,
             TextPart::Pp(ix) => self.pp = *ix,
             _ => {}
         }
@@ -129,7 +146,7 @@ fn text_size(text: &Text) -> Result<(), &'static str> {
     let bytes: usize = text
         .parts
         .iter()
-        .map(|p| if let TextPart::Chars(c) | TextPart::Fld { text: c, .. } = p { c.len() } else { 0 })
+        .map(|p| if let TextPart::Chars(c) | TextPart::Hidden(c) | TextPart::Fld { text: c, .. } = p { c.len() } else { 0 })
         .fold(0usize, usize::saturating_add);
     if bytes > MOST_EDITED_TEXT {
         return Err("a text of more than 16 MiB (a retext of it is not written)");
@@ -148,7 +165,9 @@ fn writable_parts(text: &Text, steps: &mut u64) -> Result<(), &'static str> {
         *steps = steps.saturating_add(1);
         match part {
             // A field's shown text is among the paragraph's characters, and its element stays where the file has it, as any field's.
-            TextPart::Chars(c) | TextPart::Fld { text: c, .. } if splice::has_bad_char(c) => return Err(splice::WORDS_XML_CHAR),
+            TextPart::Chars(c) | TextPart::Hidden(c) | TextPart::Fld { text: c, .. } if splice::has_bad_char(c) => {
+                return Err(splice::WORDS_XML_CHAR);
+            }
             // A node the reader kept whole (a bookmark) is zero-width and no part of the paragraph's characters. So is a part that no markup says ([`has_unsaid_parts`]).
             _ => {}
         }

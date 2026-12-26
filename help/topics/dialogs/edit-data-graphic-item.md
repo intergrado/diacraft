@@ -12,10 +12,10 @@ The [Edit Item](cmd:window.dataGraphicItem) command opens it too, on an item of 
 
 ## Choose the field and the type {#display}
 
-1. For a new item, choose **Data field**. The list holds the Shape Data fields of the shapes on the page, and ends with [More Fields...](#more-fields) for anything else. The list is greyed when you edit an item that exists.
+1. For a new item, choose **Data field**. The list holds the columns of the drawing's data sets, then the Shape Data fields of the shapes on the page, each name once in any letter case. It ends with [More Fields...](#more-fields) for anything else. The list is grayed when you edit an item that exists.
 2. Choose **Displayed as**: **Text**, **Data Bar**, **Icon Set** or **Color by Value**.
 3. Set what the type asks for, as below.
-4. Choose **OK**. One undo step takes the change back. **Cancel** and [Esc](key:Escape) change nothing.
+4. Choose **OK**. A setting that cannot be used, such as a Maximum Value below the Minimum Value, is said in words under the settings, and the dialog stays open. One undo step takes the change back. **Cancel** and [Esc](key:Escape) change nothing.
 
 Each type keeps its own settings while you try the others.
 
@@ -26,6 +26,8 @@ An item can read more than the data of the shapes: a size, a date, the page's na
 1. In **Category**, choose Shape Data, Date/Time, Document Info, Page Info, Geometry, User-defined Cells or Custom Formula.
 2. In **Field name**, choose the field. For Custom Formula, type a ShapeSheet formula in the **Custom formula** box instead, such as Width + Height.
 3. Choose **OK**. **Data field** shows your choice, and **Displayed as** stays as it was. **Cancel** and [Esc](key:Escape) keep the field you had.
+
+A rule's **Value** list ends with **More Fields...** too. There **OK** gives the rule your choice: a Shape Data field as that field, anything else as a formula. **Cancel** keeps the value you had.
 
 Shape Data lists the fields of the selected shape. With no shape selected, it lists nothing, and you choose another category. User-defined Cells lists the cells of the selected shape. If a formula cannot be read, the item's dialog says so when you choose **OK**.
 
@@ -60,7 +62,7 @@ A bar is empty at **Minimum Value** and full at **Maximum Value**. A value past 
 
 Choose one of eighteen icon sets in **Style**. **Rules for showing each icon** has a rule for each icon the set uses. **Lights** has four rules, **Icon set 1** three, **Icon set 2** and **Icon set 4** two, and the other sets five.
 
-For each rule, choose an **Operator** and a **Value**. **between** and **not between** take two values, and **\[Not Used\]** turns the rule off. A rule with no value shows nothing, and is saved as **\[Not Used\]**. **OK** needs at least one rule with a value, and says so if there is none.
+For each rule, choose how to compare and a **Value**. **between** and **not between** take two values, and **\[Not Used\]** turns the rule off. A rule with no value shows nothing, and is saved as **\[Not Used\]**. **OK** needs at least one rule with a value, and says so if there is none.
 
 A new icon set item starts at its own place, at the right and at the top. Its rules start as **equals**, with no value. A traffic signal lights its red lamp for the first rule, its yellow lamp for the second, its green lamp for the third and all three for the fourth.
 
@@ -69,13 +71,23 @@ A value can be:
 - typed, with **Enter a value**;
 - a date from a calendar, with **Enter a date...**;
 - a ShapeSheet formula, with **Enter an expression**;
-- another field, with **More Fields...**.
+- another field, with [More Fields...](#more-fields).
+
+How DiaCraft reads a typed value depends on the field:
+
+- On a number field you can write a percentage, such as 50%. On a field shown as a percentage, 50% and 50 are the same. On another number field, 50% is 0.5.
+- On a date field you can type a date, such as 2026-12-15, which is that day at any time of it. The operator **between** counts whole days when either of its two values is a date.
+- On a text field a value is compared as the words you typed.
 
 ## Color by value {#color-by-value}
 
 **Coloring method** gives each value its own color or, for a number field, each range of values. **Color assignments** lists them with a **Fill Color** and a **Text Color** each. **Use Default** keeps the shape's own text color.
 
-A new item starts with a color for each value, in order: numbers by value, other values alphabetically. The colors go round the color wheel, from red through orange, yellow-green, green, cyan, blue and violet to pink. Then they take the colors between them. A color you pick in the palette is kept as that color, whichever swatch you pressed.
+A value in a row can also be typed as a percentage, such as 50%, or, on a date field, as a date, such as 2026-12-15. It is read as a value of a rule is (see [Icon sets](#icon-set)).
+
+A new item starts with a color for each value, in order: numbers by value, other values alphabetically. The values of a column that no shape holds yet are those of the rows of its data set. On a field shown as a percentage a value is the percent: 50 for 50%.
+
+The colors go round the color wheel, from red through orange, yellow-green, green, cyan, blue and violet to pink. Then they take the colors between them. A color you pick in the palette is kept as that color, whichever swatch you pressed.
 
 Choosing ranges splits the span of the field into four equal parts, the highest first. The span runs from 0 to the largest value of the field. Where a value is below 0, it starts at the smallest value instead. Where every value is below 0, the top of the span is 0.
 
@@ -94,4 +106,4 @@ On a number field the item holds both from the start: the color for each value, 
 
 ## Position {#position}
 
-**Use default position** places the item where the data graphic says, and greys **Horizontal** and **Vertical**. Clear it to give the item its own place. Color by value colors the shape itself, so it has no position.
+**Use default position** places the item where the data graphic says, and grays **Horizontal** and **Vertical**. Clear it to give the item its own place. Color by value colors the shape itself, so it has no position.

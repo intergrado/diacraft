@@ -756,7 +756,7 @@ fn finish_write(
     let lists = lists.ok_or(NativeError::Unwritable("the codec handed over no document part"))?;
     let made = Made { document_stamp, lists: &lists, named: (page_blobs, master_blobs), natives: &natives, preview: preview != Preview::None };
     let decoded = remember(&bytes, working, &sink.0.borrow(), made, limits)?;
-    Ok(Written { bytes, decoded, copied, room })
+    Ok(Written { bytes, decoded, copied, room: natives.iter().fold(room, |left, n| left.saturating_sub(big(n.bytes.len()))) })
 }
 
 /// The previous package's directory, when there is one that is whole: a package that cannot be read is no package to copy from, and the write goes on without it.

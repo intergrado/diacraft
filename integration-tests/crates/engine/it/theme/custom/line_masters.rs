@@ -81,7 +81,7 @@ fn the_double_length_dot_line_master_is_drawn_as_a_pattern() {
 }
 
 #[test]
-fn a_dropped_dot_line_master_shows_eight_dots_filled_in_black() {
+fn a_dropped_dot_line_master_shows_two_dots_filled_in_black() {
     for master in ["line-patterns.dot", "line-patterns.dot2", "line-patterns.dotx2"] {
         let mut s = blank_session();
         run(&mut s, "shape.drop", json!({ "master": master, "page": 1, "x": 3.0, "y": 3.0 }));
@@ -90,6 +90,6 @@ fn a_dropped_dot_line_master_shows_eight_dots_filled_in_black() {
         let svg = std::fs::read_to_string(dir.path("dots.svg")).unwrap();
         let dots: Vec<&str> = svg.lines().flat_map(|line| line.split("<path ")).filter(|p| p.contains("fill=\"#000000\"")).collect();
         let runs: usize = dots.iter().map(|p| p.matches('M').count()).sum();
-        assert_eq!(runs, 8, "{master}: {svg}");
+        assert_eq!(runs, 2, "{master}: {svg}");
     }
 }

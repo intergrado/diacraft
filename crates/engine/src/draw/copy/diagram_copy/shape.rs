@@ -13,7 +13,8 @@ mod table;
 mod table_row;
 
 pub(super) use mapper::{
-    Drawn, Mapper, Place, gradient_stops, is_boxed_line, keeps_library_name, paint, paint_at, parts_are_the_library_shapes, user_text,
+    Drawn, Mapper, Place, Stems, gradient_stops, gradient_stops_of, is_boxed_line, keeps_library_name, paint, paint_at, parts_are_the_library_shapes,
+    said_by_style, user_text,
 };
 pub(super) use table::{is_table, titled};
 
@@ -37,21 +38,34 @@ pub(super) struct Node {
     as_box: bool,
     /// The quarter turns clockwise that the `direction` written for the shape turns its frame by, 1 to 3: a library annotation that a save writes by its name. 0 for every other shape.
     quarters: u8,
+    /// Whether a two-dimensional shape's label is half a turn or three quarters against its box, so that its pose is said the other way round ([`Node::about_face`]).
+    about: bool,
 }
 
 impl Node {
     pub(super) fn of(at: ShapeRef) -> Node {
-        Node { base: at, left_out: Vec::new(), as_box: false, quarters: 0 }
+        Node { base: at, left_out: Vec::new(), as_box: false, quarters: 0, about: false }
     }
 
     /// This node, of a line that is written as a box ([`is_boxed_line`]): its turn and its flips are said as a box's.
     fn boxed(&self) -> Node {
-        Node { base: self.base.clone(), left_out: self.left_out.clone(), as_box: true, quarters: 0 }
+        Node { base: self.base.clone(), left_out: self.left_out.clone(), as_box: true, quarters: 0, about: false }
     }
 
     /// This node, of an annotation that is written with a `direction` that turns its frame by `quarters` quarter turns clockwise: its box, turn and flips are said against it.
     fn turned(&self, quarters: u8) -> Node {
         Node { quarters, ..self.clone() }
+    }
+
+    /// This node, of a two-dimensional shape whose label is half a turn or three quarters against its box: its flips are both changed and its turn is half a turn more, which draws the same,
+    /// and its label then stands the less by as much.
+    fn about_face(&self) -> Node {
+        Node { about: true, ..self.clone() }
+    }
+
+    /// Whether the label of a shape is half a turn or three quarters against the box as written: `TxtAngle`, counted the other way round under one flip.
+    fn label_against_its_back(&self, reader: &Reader<'_>) -> bool {
+        (std::f64::consts::PI - 1e-4..std::f64::consts::TAU - 1e-4).contains(&self.label_against_the_line(reader))
     }
 
     /// The `direction` the shape is written with, if its frame is turned by one.
@@ -85,7 +99,7 @@ impl Node {
         }
         let mut left_out = self.left_out.clone();
         left_out.push(at);
-        Node { base: self.base.clone(), left_out, as_box: false, quarters: 0 }
+        Node { base: self.base.clone(), left_out, as_box: false, quarters: 0, about: false }
     }
 
     /// The shape itself.
@@ -156,7 +170,7 @@ impl Node {
 
     /// The turn of the shape's label as the file says it: `TxtAngle`, and for a box the label's turn against the box as the box is written.
     pub(super) fn label_turn(&self, reader: &Reader<'_>, sheet: &SheetRef) -> f64 {
-        if !self.as_box && self.quarters == 0 {
+        if !self.as_box && self.quarters == 0 && !self.about {
             return within_a_turn(reader.number(sheet, "TxtAngle"));
         }
         let said = if self.said_across(reader) { std::f64::consts::PI } else { 0.0 };
@@ -167,7 +181,7 @@ impl Node {
     /// Under one flip `TxtAngle` counts the other way round.
     fn label_against_the_line(&self, reader: &Reader<'_>) -> f64 {
         let (x, y) = self.own_flips(reader);
-        let turn = reader.number(&SheetRef::Shape(self.base.clone()), "TxtAngle");
+        let turn = reader.number(&self.sheet(), "TxtAngle");
         let counted = if x == y { turn } else { -turn };
         within_a_turn(counted - self.direction_turn())
     }
@@ -175,10 +189,10 @@ impl Node {
     /// Whether a box's pose is said the other way round. A box flipped across was opened as a line that runs the other way, with its label turned back by half a turn against it so
     /// that it reads as it did (`drawiofile/library.rs`). A box whose label is half a turn or three quarters against its line is written with both its flips changed and half a turn
     /// less, which draws the same, and the label's turn less by as much.
-    /// A shape written with a `direction` is the same: its label stands half a turn or three quarters against the box as written (item 5), which a flip made in DiaCraft does.
+    /// A shape written with a `direction` is the same: its label stands half a turn or three quarters against the box as written (item 5), which a flip made in DiaCraft does,
+    /// and so is any other two-dimensional shape that [`Node::about_face`] marks.
     fn said_across(&self, reader: &Reader<'_>) -> bool {
-        (self.as_box || self.quarters != 0)
-            && (std::f64::consts::PI - 1e-4..std::f64::consts::TAU - 1e-4).contains(&self.label_against_the_line(reader))
+        self.about || (self.as_box || self.quarters != 0) && self.label_against_its_back(reader)
     }
 }
 

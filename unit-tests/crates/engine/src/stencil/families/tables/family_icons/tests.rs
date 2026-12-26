@@ -10,8 +10,13 @@ use crate::iconset::{IconDef, IconSeg};
 use crate::stencil::icon_data::tabler;
 use crate::stencil::{MAX_ROWS, MAX_SECTIONS, MasterSpec, Units, ensure_master_in, find_master};
 
-/// Every master of the family with its art, in DiaCraft's order.
+/// Every master of the family whose picture is a glyph, with its art, in DiaCraft's order.
 fn every() -> Vec<(&'static MasterSpec, &'static Art)> {
+    all().into_iter().filter(|(_, art)| !matches!(art, Art::Drawing)).collect()
+}
+
+/// Every master of the family with its art, in DiaCraft's order.
+fn all() -> Vec<(&'static MasterSpec, &'static Art)> {
     STENCILS.iter().flat_map(|s| s.masters().iter()).map(|m| (m, art_of(m).unwrap_or_else(|| panic!("{}: no art", m.id)))).collect()
 }
 
@@ -24,21 +29,21 @@ fn definitions_of(id: &str) -> Vec<&'static IconDef> {
 }
 
 #[test]
-fn the_family_holds_160_masters_97_drawn_from_tabler_and_63_of_its_own() {
-    let all = every();
+fn the_family_holds_160_masters_86_drawn_from_tabler_and_74_of_its_own() {
+    let all = all();
     assert_eq!(all.len(), 160);
-    let own = all.iter().filter(|(_, art)| matches!(art, Art::Own(_))).count();
-    assert_eq!((all.len() - own, own), (97, 63));
+    let (own, drawn) = (|art: &Art| matches!(art, Art::Own(_)), |art: &Art| matches!(art, Art::Drawing));
+    let count = |is: fn(&Art) -> bool| all.iter().filter(|(_, art)| is(art)).count();
+    let (own, drawn) = (count(own), count(drawn));
+    assert_eq!((all.len() - own - drawn, own, drawn), (86, 60, 14));
     let files: std::collections::BTreeSet<&str> = all.iter().flat_map(|(_, art)| art.definitions()).map(|d| d.id).collect();
-    assert_eq!(files.len(), 95, "the published definitions the family draws");
+    assert_eq!(files.len(), 85, "the published definitions the family draws");
 }
 
 #[test]
 fn two_masters_that_show_one_icon_refer_to_its_one_definition_with_their_own_ids_names_and_guids() {
     for (a, b, def) in [
         ("icons-bugs.bug", "icons-bugs.bug-under-magnifying-glass", &tabler::BUG),
-        ("icons-holidays.skull", "icons-holidays.dia-de-muertos", &tabler::SKULL),
-        ("icons-process.arrow-circle", "icons-process.cycle-with-people", &tabler::REFRESH),
         ("icons-process.lightbulb-and-gear", "icons-process.lightbulb-and-pencil", &tabler::BULB),
         ("icons-holidays.grain", "icons-landscape.crops", &tabler::WHEAT),
         ("icons-holidays.moon-viewing-ceremony", "icons-landscape.evening-moon", &tabler::MOON_STARS),
@@ -104,7 +109,6 @@ fn a_mapped_master_draws_its_icons_runs_and_a_pair_draws_both() {
         }
     }
     assert_eq!(definitions_of("icons-bugs.bug-under-magnifying-glass").iter().map(|d| d.id).collect::<Vec<_>>(), ["tabler.bug", "tabler.search"]);
-    assert_eq!(definitions_of("icons-process.cycle-with-people").iter().map(|d| d.id).collect::<Vec<_>>(), ["tabler.refresh", "tabler.users"]);
 }
 
 #[test]
@@ -135,7 +139,7 @@ fn the_sections_keep_to_the_caps_put_strokes_together_and_fill_only_closed_shape
         if made.len() > most.0 {
             most = (made.len(), m.id);
         }
-        // The window's tile draws the first eight shown sections (`ui-egui`'s scene): every master's picture is in them.
+        // A picture of a few sections: the outline form and the glyph stay easy to edit.
         assert!(made.len() <= 8, "{}: {} sections", m.id, made.len());
         let drawn: usize = made.iter().map(|s| s.rows.iter().filter(|r| r.row_type.as_deref() == Some("RelMoveTo")).count()).sum();
         assert_eq!(drawn, glyph.runs.len(), "{}: every run is drawn", m.id);
@@ -172,7 +176,7 @@ fn paints(section: &diacraft_doc::Section) -> bool {
 
 #[test]
 fn every_masters_group_holds_the_caption_and_no_member_a_text_block() {
-    for (m, _) in every() {
+    for (m, _) in all() {
         let mut doc = diacraft_doc::Document::new_blank();
         let id = ensure_master_in(&mut doc, m, Units::Metric).unwrap();
         let shape = doc.master(id).unwrap().shapes.get(0).unwrap();
@@ -225,9 +229,40 @@ fn every_master_is_a_group_of_the_outline_form_and_the_glyph_that_together_draw_
                 .map(|s| s.rows.iter().filter(|r| r.row_type.as_deref() == Some("RelMoveTo")).count())
                 .sum();
             assert_eq!(moves, glyph.runs.len(), "{}: every run drawn once", m.id);
-            assert!(outline.len() <= 8 && strokes.len() == 1, "{}: the window's tile draws them all", m.id);
+            assert!(outline.len() <= 8 && strokes.len() == 1, "{}: a picture of a few sections", m.id);
         }
     }
+}
+
+/// A picture with areas over one another is a group of its layers, whose areas in the shape's fill follow the drawing mode and whose solid parts do not.
+#[test]
+fn a_drawn_icon_is_a_group_whose_fills_follow_the_drawing_mode() {
+    let mut solid = 0;
+    for (m, _) in all().into_iter().filter(|(_, art)| matches!(art, Art::Drawing)) {
+        let mut doc = diacraft_doc::Document::new_blank();
+        let id = ensure_master_in(&mut doc, m, Units::Metric).unwrap();
+        let master = doc.master(id).unwrap();
+        let shape = master.shapes.get(0).unwrap();
+        assert!(geometry_of(&shape.sheet).is_empty(), "{}: the group draws through its members", m.id);
+        assert!(!shape.children.is_empty(), "{}: a group of one member at least (M4)", m.id);
+        let mut open = 0;
+        for member in &shape.children {
+            let of_the_shape = member.sheet.cell("FillForegnd").and_then(|c| c.formula.text()) == Some("Sheet.5!FillForegnd");
+            for section in geometry_of(&member.sheet) {
+                let fill = section.cells.get(&diacraft_doc::CellName::new("NoFill")).unwrap();
+                match fill.formula.text() {
+                    Some(formula) => {
+                        assert!(of_the_shape && formula == "IF(Sheet.5!User.Monoline,1,0)", "{}: {formula}", m.id);
+                        open += 1;
+                    }
+                    None if fill.value.as_ref().and_then(diacraft_doc::Value::number) == Some(0.0) => solid += 1,
+                    None => {}
+                }
+            }
+        }
+        assert!(open > 0, "{}: Monoline opens its areas", m.id);
+    }
+    assert!(solid > 0, "the eyes of a skull stay solid");
 }
 
 /// The fan's inner arc is a run of its own: it must not join the last rib with a diagonal from the rib's outer end.

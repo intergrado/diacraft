@@ -7,14 +7,13 @@ use diacraft_doc::Document;
 use crate::draw::Problem;
 use crate::draw::connectors::{End, TO_PART_BASE, Which};
 
-/// What the refusal says to do instead.
-const INSTEAD: &str = "name two different points, or none";
-
 /// Whether a new connector from `begin` to `end` names one connection point of one shape at both ends. → the refusal in words.
 pub(crate) fn new_connector(begin: &End, end: &End) -> Result<(), Problem> {
     match (begin, end) {
         (End::Shape { id, point: Some(first) }, End::Shape { id: other, point: Some(second) }) if id == other && first == second => {
-            Err(Problem::bad(format!("both ends name connection point {first} of shape {id}, so the connector would have no length: {INSTEAD}")))
+            Err(Problem::bad(format!(
+                "both ends name connection point {first} of shape {id}, so the connector would have no length: name two different points, or none"
+            )))
         }
         _ => Ok(()),
     }
@@ -36,7 +35,7 @@ pub(crate) fn moved_end(doc: &Document, page: u32, connector: u32, which: Which,
     });
     if at_it {
         return Err(Problem::bad(format!(
-            "the other end of connector {connector} is at connection point {point} of shape {id}, so the connector would have no length: {INSTEAD}"
+            "the other end of connector {connector} is at connection point {point} of shape {id}, so the connector would have no length: name two different points, or none"
         )));
     }
     Ok(())

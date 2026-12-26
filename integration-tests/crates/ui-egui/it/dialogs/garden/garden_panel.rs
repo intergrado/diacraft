@@ -331,7 +331,7 @@ fn hit(w: &mut Window, name: &str) {
 }
 
 /// File > New, the tile of the template `id`, Create, with US units: as a person reaches it.
-fn window_from_template(id: &str) -> Window {
+pub(crate) fn window_from_template(id: &str) -> Window {
     window_from_template_in(id, "us")
 }
 
@@ -347,7 +347,7 @@ fn window_from_template_in(id: &str, units: &str) -> Window {
 }
 
 /// The rows the card of the drop asks for, or `null` when no card is open.
-fn asked(w: &Window) -> Json {
+pub(crate) fn asked(w: &Window) -> Json {
     state(w)["shapeData"]["ask"].clone()
 }
 
@@ -390,7 +390,7 @@ fn asked_fields(w: &Window) -> Vec<(String, String)> {
     asked(w)["fields"].as_array().map(|fields| fields.iter().map(|f| (text(f, "row"), text(f, "value"))).collect()).unwrap_or_default()
 }
 
-fn asked_rows(w: &Window) -> Vec<String> {
+pub(crate) fn asked_rows(w: &Window) -> Vec<String> {
     asked_fields(w).into_iter().map(|(row, _)| row).collect()
 }
 
@@ -402,7 +402,7 @@ fn close_card(w: &mut Window) {
 }
 
 /// Drags the tile named `tile` to the point of the page and closes its card. → the `ID` of the shape made.
-fn drop_tile(w: &mut Window, tile: &str, x: f64, y: f64) -> u32 {
+pub(crate) fn drop_tile(w: &mut Window, tile: &str, x: f64, y: f64) -> u32 {
     let before = shape_ids(w);
     drag_tile_to(w, tile, x, y);
     close_card(w);
@@ -838,7 +838,7 @@ fn a_look_at_the_metric_plant_and_the_bed() {
 
 /// The point of the page, in inches, at the middle of space `n` of a 12-space enclosure dropped at (3, 4.25): 3.4 by 4.32 inches, odd spaces on the left, one row of two every
 /// 0.52 inch, the first 1.06 below the top.
-fn space_of_twelve(n: u32) -> (f64, f64) {
+pub(crate) fn space_of_twelve(n: u32) -> (f64, f64) {
     let (column, row) = (f64::from((n - 1) % 2), f64::from((n - 1) / 2));
     (3.0 - 1.7 + 1.06 + 1.28 * column, 4.25 + 2.16 - 1.06 - 0.52 * row)
 }

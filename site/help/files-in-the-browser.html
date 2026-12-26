@@ -6,6 +6,12 @@
   <title>Files in the browser version · DiaCraft</title>
   <meta name="description" content="In DiaCraft's browser version, open files with your browser's chooser or a drop, save and export to your downloads or a file you choose, and keep your work." />
   <link rel="canonical" href="https://diacraft.dev/help/files-in-the-browser" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/files-in-the-browser" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/files-in-the-browser" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/files-in-the-browser" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/files-in-the-browser" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/files-in-the-browser" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/files-in-the-browser" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Files in the browser version · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Files in the browser version · DiaCraft" />
   <meta name="twitter:description" content="In DiaCraft's browser version, open files with your browser's chooser or a drop, save and export to your downloads or a file you choose, and keep your work." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -71,12 +82,18 @@
     </header>
     <div class="wrap doc">
       <article class="prose">
+        <div class="intro">
+          <p>When you first open the New page, the pictures of the templates arrive a moment later. Until then, and if they cannot be fetched, a tile shows a simple drawing.</p>
+        </div>
         <section id="open">
           <h2>Open a file</h2>
           <p>Press Ctrl+O (⌘O on a Mac), or choose <strong>Open</strong> in the File view. Your browser's file chooser opens; choose a drawing, a template or a stencil file, and DiaCraft opens it as the desktop app does. The File view closes when you have chosen.</p>
           <p>You can also drop files from your file manager onto the page. A drawing opens. A picture is placed where you let it go, on the page on view. One drop takes at most eight files.</p>
+          <p>If you open a file just after the page has started, a card may say <strong>Loading the list of shapes for</strong> and the file's name. The file opens when the list has come, so that its shapes are known as shapes of their stencils. <strong>Cancel</strong> opens nothing.</p>
+          <p>If the list cannot be loaded, DiaCraft says so and opens nothing. Check the connection and open the file again.</p>
           <p>The browser version has no Open page and keeps no list of recent drawings. Open Stencil in the Shapes window also shows the browser's file chooser.</p>
-          <p>If the browser has too little memory for a file, DiaCraft says so and keeps your drawing. Close other tabs, or open a smaller file.</p>
+          <p>If the browser has too little memory for a file, DiaCraft says so and keeps your open drawings. With several drawings open, close one, or close other browser tabs, or open a smaller file. Closing a drawing makes room for the next one; it does not give memory back to the browser.</p>
+          <p>Each drawing you open has a tab of its own, and you can drop several files at once. See Work with several drawings at once.</p>
         </section>
         <section id="save">
           <h2>Save a drawing</h2>
@@ -84,11 +101,12 @@
           <ul>
             <li><strong>Where your browser lets DiaCraft ask for a file,</strong> its own Save dialog opens: choose the place, the name and the type there. Then the file is written where you chose.</li>
             <li><strong>Otherwise the browser downloads the file.</strong> A card asks for the name and, where there is a choice, the type. Choosing a type changes the name's ending. Your browser saves the file to its downloads folder, under the name you give.</li>
+            <li><strong>A name that changes.</strong> A very long name is shortened, and keeps its type. A character that a file name cannot hold, such as <code>/</code>, becomes <code>_</code>. The card shows the name the file will have, and why, before you save. If a drawing you opened has such a name, DiaCraft says the new name when your browser downloads the file.</li>
           </ul>
           <p>After the save, DiaCraft says what happened: the browser downloaded the file, or it was written to the file you chose. If the file could not be written where you chose, the browser downloads it instead, and DiaCraft says so.</p>
           <p>The drawing counts as saved only when the browser has written the file or started the download. Until then it stays open with its changes.</p>
-          <p>While the browser is saving, DiaCraft starts no other Save, Save As, Open or New, and opens no dropped file. If you ask for one, it tells you to wait and ask again.</p>
-          <p>DiaCraft asks about unsaved changes before it opens another drawing, starts a new one or closes the window. If you choose <strong>Save</strong> there, that step follows when the save has finished.</p>
+          <p>While the browser is saving, DiaCraft starts no other Save, Save As, Open or New, opens no dropped file, and switches or closes no tab. If you ask for one, it tells you which drawing it is still saving. Wait and ask again.</p>
+          <p>DiaCraft asks about unsaved changes before it closes a drawing or the window. If you choose <strong>Save</strong> there, the close follows when the save has finished. Open and New ask nothing: each drawing gets a tab of its own.</p>
           <p>If the save fails, or the browser gives no answer in 30 seconds, DiaCraft says so. Your drawing stays open with its changes, and you can save it again.</p>
           <p>A save that DiaCraft has given up on writes nothing. Your browser may ask about the file, for example <em>Save changes to ...?</em>. If you answer only after DiaCraft has said the save did not finish, the file stays as it was. A download that your browser has already started cannot be called back.</p>
           <p>When you save a <code>.drawio</code> diagram you opened under the name of its own file, DiaCraft asks first: <em>Use the name ... again?</em> The browser may keep both files under that name, or replace the one you opened, and DiaCraft cannot tell which. Choose <strong>Use this name</strong> or <strong>Cancel</strong>.</p>
@@ -99,22 +117,31 @@
         </section>
         <section id="my-shapes">
           <h2>My Shapes</h2>
-          <p>The window's My Shapes rows are greyed: commands reach My Shapes, as My Shapes says. The stencils you keep in My Shapes are saved in the browser's own storage for this site, as text, up to 2 MiB.</p>
+          <p>The window's My Shapes rows are grayed: commands reach My Shapes, as My Shapes says. The stencils you keep in My Shapes are saved in the browser's own storage for this site, as text, up to 2 MiB.</p>
           <p>Your settings have 1 MiB of their own beside them. A stencil that would take My Shapes past 2 MiB is not saved, and DiaCraft says so. Nothing is sent anywhere.</p>
           <p>Clearing this site's data in your browser removes your stencils. To keep a copy, choose Save Stencil As with a file name, and your browser downloads the file. See My Shapes.</p>
         </section>
         <section id="unsaved">
           <h2>Keep your work</h2>
-          <p>A drawing in the page is lost when you close or reload the tab without saving it. The browser asks first when there are unsaved changes. Save often, and keep your files somewhere you can find them again.</p>
+          <p>Save a drawing before you close or reload the tab. The browser asks first when any open drawing has unsaved changes.</p>
+          <p>DiaCraft also copies each drawing with unsaved changes into your browser's own storage, every two minutes at first. If the tab closes or the browser stops, open DiaCraft again in the same browser: a list offers the drawings. See Recover work after an unexpected close. A drawing that is open in another tab is not in the list.</p>
+          <ul>
+            <li><strong>How often</strong>: set the minutes, or turn the copies off, in <a href="/help/options.html#save">File, Options, Save</a>.</li>
+            <li><strong>How long they stay</strong>: a copy goes when you save or discard the drawing, after 30 days, or when you clear this site's data in your browser. A private window drops its copies when you close it.</li>
+            <li><strong>No room</strong>: when your browser has no room for a copy, or keeps no data for the page, DiaCraft says so once.</li>
+          </ul>
+          <p>A copy is no save. The changes after the last copy are lost with the page, and your browser may clear its storage. Save often, and keep your files somewhere you can find them again.</p>
         </section>
         <section id="close">
-          <h2>Close the window</h2>
-          <p>Close Window asks about unsaved changes, as New and Open do, and then closes the window. It works in the File view and while you type a label too. A tab that the browser did not open for DiaCraft may stay open: then the status bar says to close it with the browser's own button or key.</p>
+          <h2>Close a tab or the window</h2>
+          <p>Where the page gets it, Ctrl+W (⌘W on a Mac) (Command+W on a Mac) closes the tab in front, after the question about its changes. A browser keeps Ctrl+W in its own tabs: choose the cross on the drawing's tab there.</p>
+          <p>With one tab, the key is Close Window. It asks about the unsaved changes of every open drawing, and then closes the window. It works in the File view and while you type a label too.</p>
+          <p>A tab that the browser did not open for DiaCraft may stay open: then the status bar says to close it with the browser's own button or key.</p>
         </section>
         <section id="own-window">
           <h2>A window of its own</h2>
           <p>In a browser tab, the browser keeps some keys for itself. Some browsers can give DiaCraft a window of its own, where DiaCraft gets those keys.</p>
-          <p>On the File view's Home page, under <strong>In a window of its own</strong>, choose Open in Its Own Window. Where your browser does not offer it, the button is greyed, and its tip says how to do it in your browser.</p>
+          <p>On the File view's Home page, under <strong>In a window of its own</strong>, choose Open in Its Own Window. Where your browser does not offer it, the button is grayed, and its tip says how to do it in your browser.</p>
           <p>Your settings and your My Shapes stencils are kept in the browser's own storage for this site. See also Troubleshooting.</p>
         </section>
       </article>
@@ -127,7 +154,7 @@
             <li><a href="#export"><span>Export and print</span></a></li>
             <li><a href="#my-shapes"><span>My Shapes</span></a></li>
             <li><a href="#unsaved"><span>Keep your work</span></a></li>
-            <li><a href="#close"><span>Close the window</span></a></li>
+            <li><a href="#close"><span>Close a tab or the window</span></a></li>
             <li><a href="#own-window"><span>A window of its own</span></a></li>
           </ol>
         </nav>
@@ -149,7 +176,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -157,6 +184,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/files-in-the-browser.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/files-in-the-browser.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/files-in-the-browser.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/files-in-the-browser.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/files-in-the-browser.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

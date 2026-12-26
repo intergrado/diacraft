@@ -247,15 +247,69 @@ fn far_left_moves_only_the_items_of_the_field_named() {
     assert_eq!((items[1]["horizontal"].as_u64(), items[1]["vertical"].as_u64()), (Some(0), Some(3)));
     assert_eq!(items[0]["use_default_position"], true);
 
-    // Moving it back to the default ticks Use default position again.
+    // Moving it back to the default place leaves it at its own position.
     run(&mut s, "data_graphic.position", json!({"field": "Value", "horizontal": "far_right", "ids": [shape]}));
-    assert_eq!(definition(&mut s, &graphic)["items"][1]["use_default_position"], true);
+    assert_eq!(definition(&mut s, &graphic)["items"][1]["use_default_position"], false);
 
     // Where it is already is no step.
     let steps = undo_steps(&s);
     let still = run(&mut s, "data_graphic.position", json!({"field": "Value", "horizontal": "far_right", "vertical": "middle"}));
     assert_eq!(still["changed"], false);
     assert_eq!(undo_steps(&s), steps);
+}
+
+/// A Position choice that brings an item's own pair to the definition's default leaves it at its own position, also after a later change of
+/// the data graphic.
+#[test]
+fn a_choice_at_the_default_position_leaves_use_default_position_clear() {
+    let mut s = blank_session();
+    let shape = with_fields(&mut s, 2.0, &[("Progress", "number", "40"), ("Name", "string", "Pump")]);
+    run(&mut s, "data_graphic.field", json!({"field": "Progress", "on": true, "ids": [shape]}));
+    let graphic = graphic_of(&mut s, shape).unwrap().0;
+    run(&mut s, "data_graphic.edit", json!({"name": graphic, "default_position": {"horizontal": "right", "vertical": "top"}}));
+    let position = |s: &mut Session, params: Json| run(s, "data_graphic.position", params);
+    position(&mut s, json!({"field": "Progress", "horizontal": "left", "vertical": "bottom", "ids": [shape]}));
+    let steps = undo_steps(&s);
+    position(&mut s, json!({"field": "Progress", "horizontal": "right", "ids": [shape]}));
+    position(&mut s, json!({"field": "Progress", "vertical": "top", "ids": [shape]}));
+    let own = |s: &mut Session| {
+        let item = definition(s, &graphic)["items"][0].clone();
+        (item["horizontal"].as_u64(), item["vertical"].as_u64(), item["use_default_position"].as_bool())
+    };
+    assert_eq!(own(&mut s), (Some(4), Some(4), Some(false)), "at Right and Top, the default, and still its own");
+    assert_eq!(undo_steps(&s), steps + 2);
+
+    // Another field on the shape, and a setting of the data graphic, keep the switch as it is.
+    run(&mut s, "data_graphic.field", json!({"field": "Name", "on": true, "ids": [shape]}));
+    run(&mut s, "data_graphic.edit", json!({"name": graphic, "show_border": true}));
+    assert_eq!(own(&mut s), (Some(4), Some(4), Some(false)));
+}
+
+/// An item that uses the default position and is sent to that very place changes nothing and is no step.
+#[test]
+fn a_choice_of_the_place_an_item_of_the_default_stands_at_is_no_step() {
+    let mut s = blank_session();
+    let shape = with_fields(&mut s, 2.0, &[("Progress", "number", "40")]);
+    run(&mut s, "data_graphic.field", json!({"field": "Progress", "on": true, "ids": [shape]}));
+    let graphic = graphic_of(&mut s, shape).unwrap().0;
+    let steps = undo_steps(&s);
+    let still = run(&mut s, "data_graphic.position", json!({"field": "Progress", "horizontal": "far_right", "vertical": "middle", "ids": [shape]}));
+    assert_eq!(still["changed"], false);
+    assert_eq!(undo_steps(&s), steps);
+    assert_eq!(definition(&mut s, &graphic)["items"][0]["use_default_position"], true);
+}
+
+/// Edit Item keeps the documented switch: an item it sets to the default position takes the default.
+#[test]
+fn edit_item_switches_an_item_set_to_the_default_position_back_to_the_default() {
+    let mut s = blank_session();
+    let shape = with_fields(&mut s, 2.0, &[("Progress", "number", "40")]);
+    run(&mut s, "data_graphic.field", json!({"field": "Progress", "on": true, "ids": [shape]}));
+    let graphic = graphic_of(&mut s, shape).unwrap().0;
+    run(&mut s, "data_graphic.position", json!({"field": "Progress", "horizontal": "left", "ids": [shape]}));
+    let item = json!({"type": "data_bar", "field": "{Progress}", "horizontal": "far_right", "vertical": "middle", "use_default_position": false});
+    run(&mut s, "data_graphic.item", json!({"name": graphic, "index": 1, "item": item}));
+    assert_eq!(definition(&mut s, &graphic)["items"][0]["use_default_position"], true);
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! The drawing of two embedded documents that the vectors of the spec on what a save keeps call **the file D**, made in code.
+//! The drawing of two embedded documents that the preservation vectors call **the file D**, made in code.
 //!
 //! One page part with three shapes: `ID` 5 and `ID` 6 of `Type` `Foreign` that show an object each, and the rectangle `ID` 7. Shape 5 names `rId1`, which leads to `document1.docx`, and shape 6
 //! names `rId2`, which leads to `document2.docx`. Each document has one row of its own, to the picture that stands for it. The bytes of a document hold a text of its own, so that a test looks for

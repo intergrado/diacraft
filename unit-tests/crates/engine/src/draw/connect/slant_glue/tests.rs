@@ -110,6 +110,77 @@ fn boxes_apart_on_both_axes_or_overlapping_or_touching_are_no_shared_pair() {
     assert_eq!(shared_pair(a, ((f64::NAN, 0.0), (1.0, 1.0))), None);
 }
 
+/// The sides picked for `a` and `b`, a shape with points each way round: from `a` to `b`, and from `b` to `a` with the two sides swapped back.
+fn picked(a: Box2, b: Box2) -> Sides {
+    let sides = share_sides(a, b, [true, true]).unwrap();
+    for points in [[true, false], [false, true]] {
+        assert_eq!(share_sides(a, b, points), Some(sides), "one shape with points is enough");
+    }
+    assert_eq!(share_sides(b, a, [true, true]), Some(Sides { begin: sides.end, end: sides.begin, joint: sides.joint }), "{a:?} {b:?} the other way");
+    sides
+}
+
+/// `b` with x and y changed over.
+fn turned((lo, hi): Box2) -> Box2 {
+    ((lo.1, lo.0), (hi.1, hi.0))
+}
+
+/// `way` with x and y changed over.
+fn turned_way(way: Dir) -> Dir {
+    match way {
+        Dir::Right => Dir::Up,
+        Dir::Up => Dir::Right,
+        Dir::Left => Dir::Down,
+        Dir::Down => Dir::Left,
+    }
+}
+
+#[test]
+fn boxes_with_points_that_share_a_stretch_are_joined_by_the_sides_the_middles_pick() {
+    // The box above or below, its middle past the lower box's right side, past its left side, over it, and over it with its own box not under the other's middle.
+    let low = boxed(3.9, 3.0, 2.25, 1.5);
+    let wide = boxed(2.0, 6.0, 3.0, 1.0);
+    for (a, b, begin, end, joint) in [
+        (low, boxed(5.85, 6.5, 2.25, 1.5), Dir::Right, Dir::Down, Joint::Bend),
+        (low, boxed(5.85, -0.5, 2.25, 1.5), Dir::Right, Dir::Up, Joint::Bend),
+        (low, boxed(1.95, 6.5, 2.25, 1.5), Dir::Up, Dir::Right, Joint::Bend),
+        (low, boxed(4.5, 6.5, 2.25, 1.5), Dir::Up, Dir::Down, Joint::Z),
+        (low, boxed(3.9, 6.5, 1.0, 1.0), Dir::Up, Dir::Down, Joint::InLine),
+        (wide, boxed(3.2, 3.0, 1.0, 1.0), Dir::Down, Dir::Left, Joint::Bend),
+        (wide, boxed(0.8, 3.0, 1.0, 1.0), Dir::Down, Dir::Right, Joint::Bend),
+        (wide, boxed(3.75, 3.0, 1.0, 1.0), Dir::Right, Dir::Up, Joint::Bend),
+    ] {
+        assert_eq!(picked(a, b), Sides { begin, end, joint }, "{a:?} {b:?}");
+        // Side by side, up for right: the higher box plays the right one.
+        let want = Sides { begin: turned_way(begin), end: turned_way(end), joint };
+        assert_eq!(picked(turned(a), turned(b)), want, "{a:?} {b:?} with x and y changed over");
+    }
+}
+
+#[test]
+fn a_middle_on_a_side_of_the_other_box_is_over_it_and_middles_a_rounding_apart_line_up() {
+    // Each middle level with a side of the other box; then a hair past it.
+    let (a, b) = (boxed(2.0, 6.0, 2.0, 1.0), boxed(3.0, 3.0, 2.0, 1.0));
+    assert_eq!(picked(a, b).joint, Joint::Z);
+    assert_eq!(picked(a, boxed(3.0 + 1.0e-9, 3.0, 2.0, 1.0)).joint, Joint::Z);
+    assert_eq!(picked(a, boxed(3.0 + 1.0e-4, 3.0, 2.0, 1.0)).joint, Joint::Bend);
+    assert_eq!(picked(a, boxed(2.0 + 1.0e-12, 3.0, 2.0, 1.0)).joint, Joint::InLine);
+    assert_eq!(picked(a, boxed(2.0 + 1.0e-4, 3.0, 2.0, 1.0)).joint, Joint::Z);
+}
+
+#[test]
+fn two_shapes_with_no_point_keep_the_straight_leg_and_other_boxes_are_not_the_rules() {
+    let a = boxed(2.0, 6.0, 2.0, 1.0);
+    let sides = |b, points| share_sides(a, b, points);
+    assert_eq!(sides(boxed(3.5, 3.0, 2.0, 1.0), [false, false]), Some(Sides { begin: Dir::Down, end: Dir::Up, joint: Joint::Stretch }));
+    assert_eq!(sides(boxed(5.5, 5.5, 2.0, 1.0), [false, false]), Some(Sides { begin: Dir::Right, end: Dir::Left, joint: Joint::Stretch }));
+    // On a slant, touching at a side, overlapping, and no number.
+    let no_number = ((1.0, f64::NAN), (3.0, 1.0));
+    for b in [boxed(6.0, 3.0, 2.0, 1.0), boxed(4.0, 6.0, 2.0, 1.0), boxed(2.5, 6.2, 2.0, 1.0), no_number] {
+        assert_eq!(sides(b, [true, true]), None, "{b:?}");
+    }
+}
+
 #[test]
 fn a_box_square_to_the_page_is_its_corners_box_and_a_slanted_one_or_a_line_is_none() {
     assert_eq!(square_box([(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)]), Some(((0.0, 0.0), (2.0, 1.0))));

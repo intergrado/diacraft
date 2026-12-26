@@ -1,7 +1,8 @@
 //! The File view (the backstage): a narrow rail with Home, New and Open at the top and Account and Options at the bottom, each with its
 //! label under its icon, a Back button above them, and the open page to the right.
 //!
-//! Print stands after Save As and opens the Print page (`print_view.rs`). About stands under Account and runs `app.about`: the spec puts
+//! Print stands after Save As and opens the Print page (`print_view.rs`). Close stands after Export and closes the drawing on view with
+//! all its windows. About stands under Account and runs `app.about`: the spec puts
 //! the About box on the Account page, which this window does not have yet. Feedback is below it, before
 //! Options, and runs `app.feedback` as the Help tab's button does. New's gallery of templates is `new_page.rs`, with
 //! the headings R24 names apart from Office's and the organization's; Open shows the Open page (`open_page.rs`) with the recent drawings
@@ -23,9 +24,11 @@ pub(crate) mod recent;
 pub(crate) mod startup_wizard;
 
 use diacraft_help::tables::Place;
+use diacraft_i18n::{filled, n_, nc_, reason, tc, text, tl};
 use egui::{Align2, CornerRadius, Frame, Key, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use crate::app::DiacraftApp;
+use crate::commands::label::command_label;
 use crate::help::ScreenTips as _;
 use crate::ribbon::keytips::Target;
 use crate::state::BackstagePage;
@@ -38,32 +41,33 @@ const RAIL_W: f32 = 92.0;
 
 /// One entry of the rail's height, and the least it is made when the rail is short.
 const ENTRY_H: f32 = 70.0;
-const MIN_ENTRY_H: f32 = 52.0;
+const MIN_ENTRY_H: f32 = 48.0;
 
 /// The name of the tile that makes an empty drawing.
-pub(crate) const BLANK_TILE: &str = "Blank drawing";
+pub(crate) const BLANK_TILE: &str = n_!("Blank drawing");
 
 const TOP: &[Entry] = &[
-    Entry { label: "Home", key: "H", icon: Icon::of(Base::Page), press: Press::Page(BackstagePage::Home) },
-    Entry { label: "New", key: "N", icon: Icon::of(Base::Page).with(Badge::Plus), press: Press::Page(BackstagePage::New) },
-    Entry { label: "Open", key: "O", icon: Icon::of(Base::FolderOpen), press: Press::Page(BackstagePage::Open) },
+    Entry { label: nc_!("command", "Home"), key: "H", icon: Icon::of(Base::Page), press: Press::Page(BackstagePage::Home) },
+    Entry { label: nc_!("command", "New"), key: "N", icon: Icon::of(Base::Page).with(Badge::Plus), press: Press::Page(BackstagePage::New) },
+    Entry { label: nc_!("command", "Open"), key: "O", icon: Icon::of(Base::FolderOpen), press: Press::Page(BackstagePage::Open) },
     // The drawing's properties, after Open and before Save, with the reference's key I.
-    Entry { label: "Info", key: "I", icon: Icon::of(Base::Table), press: Press::Page(BackstagePage::Info) },
-    Entry { label: "Save", key: "S", icon: Icon::of(Base::Save), press: Press::Act(Act::Save) },
-    Entry { label: "Save As", key: "A", icon: Icon::of(Base::Save).with(Badge::Plus), press: Press::Act(Act::SaveAs) },
-    Entry { label: "Print", key: "P", icon: Icon::of(Base::Printer), press: Press::Page(BackstagePage::Print) },
-    Entry { label: "Export", key: "E", icon: Icon::of(Base::Picture).with(Badge::Arrow), press: Press::Act(Act::Export) },
+    Entry { label: nc_!("command", "Info"), key: "I", icon: Icon::of(Base::Table), press: Press::Page(BackstagePage::Info) },
+    Entry { label: nc_!("command", "Save"), key: "S", icon: Icon::of(Base::Save), press: Press::Act(Act::Save) },
+    Entry { label: nc_!("command", "Save As"), key: "A", icon: Icon::of(Base::Save).with(Badge::Plus), press: Press::Act(Act::SaveAs) },
+    Entry { label: nc_!("command", "Print"), key: "P", icon: Icon::of(Base::Printer), press: Press::Page(BackstagePage::Print) },
+    Entry { label: nc_!("command", "Export"), key: "E", icon: Icon::of(Base::Picture).with(Badge::Arrow), press: Press::Act(Act::Export) },
+    // The drawing on view closes with all its windows, with the reference's key C.
+    Entry { label: nc_!("command", "Close"), key: "C", icon: Icon::of(Base::Page).with(Badge::Cross), press: Press::Act(Act::Close) },
     // No KeyTip: the entry is DiaCraft's own, and no spec row gives it a letter.
-    #[cfg(not(target_arch = "wasm32"))]
-    Entry { label: "Recover", key: "", icon: Icon::of(Base::Page), press: Press::Act(Act::Recover) },
+    Entry { label: nc_!("command", "Recover"), key: "", icon: Icon::of(Base::Page), press: Press::Act(Act::Recover) },
 ];
 
 const BOTTOM: [Entry; 4] = [
-    Entry { label: "Account", key: "D", icon: Icon::of(Base::Person), press: Press::Act(Act::Nothing) },
-    Entry { label: "About", key: "B", icon: Icon::of(Base::Help), press: Press::Act(Act::About) },
+    Entry { label: nc_!("command", "Account"), key: "D", icon: Icon::of(Base::Person), press: Press::Act(Act::Nothing) },
+    Entry { label: nc_!("command", "About"), key: "B", icon: Icon::of(Base::Help), press: Press::Act(Act::About) },
     // No KeyTip: the reference's File view has such an entry and the letter it takes there is not known.
-    Entry { label: "Feedback", key: "", icon: Icon::of(Base::Bubble), press: Press::Act(Act::Feedback) },
-    Entry { label: "Options", key: "T", icon: Icon::of(Base::Gear), press: Press::Act(Act::Options) },
+    Entry { label: nc_!("command", "Feedback"), key: "", icon: Icon::of(Base::Bubble), press: Press::Act(Act::Feedback) },
+    Entry { label: nc_!("command", "Options"), key: "T", icon: Icon::of(Base::Gear), press: Press::Act(Act::Options) },
 ];
 
 /// What a press on an entry of the rail does.
@@ -85,7 +89,8 @@ enum Act {
     SaveAs,
     /// The Export dialog and `file.export`: the page on view as a PNG, an SVG or a PDF, or the drawing as a diagram.
     Export,
-    #[cfg(not(target_arch = "wasm32"))]
+    /// The drawing closes, after the question about what is not saved (`state/drawings/close.rs`).
+    Close,
     Recover,
     /// The Options dialog (`window.options`), where the Developer tab is turned on: the File view closes behind it.
     Options,
@@ -157,7 +162,7 @@ impl DiacraftApp {
         // The Back button.
         let back = Rect::from_center_size(pos2(rail.center().x, rail.top() + 34.0), vec2(36.0, 36.0));
         let resp = ui.interact(back, ui.scope_id().with("backstage_back"), Sense::click());
-        widgets::name_button(&resp, true, "Back");
+        widgets::name_button(&resp, true, tl!("Back"));
         if resp.hovered() {
             ui.painter().circle_filled(back.center(), 18.0, t.rail_hover);
         }
@@ -167,7 +172,7 @@ impl DiacraftApp {
         ui.painter().line_segment([c + vec2(-7.0, 0.0), c + vec2(-1.5, -5.5)], ink);
         ui.painter().line_segment([c + vec2(-7.0, 0.0), c + vec2(-1.5, 5.5)], ink);
         self.note("backstage.back", back, true);
-        if resp.menu_tip("Back").clicked() {
+        if resp.menu_tip(tl!("Back")).clicked() {
             self.commit_info_edits();
             self.ui.backstage = None;
         }
@@ -217,7 +222,7 @@ impl DiacraftApp {
             Press::Act(Act::Save) => self.can_save(),
             Press::Act(Act::SaveAs) => self.can_save_as(),
             Press::Act(Act::Export) => self.can_export(),
-            #[cfg(not(target_arch = "wasm32"))]
+            Press::Act(Act::Close) => self.close_drawing_verdict().is_ok(),
             Press::Act(Act::Recover) => self.recovery_available(),
             // The Options dialog works on a window setting and needs no drawing; the About panel and a report in the browser need nothing.
             Press::Act(Act::Options | Act::About | Act::Feedback) => true,
@@ -228,8 +233,10 @@ impl DiacraftApp {
     fn rail_entry(&mut self, ui: &mut Ui, t: &Tokens, r: Rect, entry: Entry, open: BackstagePage) {
         let enabled = self.entry_enabled(entry);
         let active = entry.press == Press::Page(open);
+        // The words a person reads; the entry's label stays the id of its row, its KeyTip and its help.
+        let shown = command_label(entry.label);
         let resp = ui.interact(r, ui.scope_id().with(("rail", entry.label)), if enabled { Sense::click() } else { Sense::hover() });
-        widgets::name_button(&resp, enabled, entry.label);
+        widgets::name_button(&resp, enabled, shown);
         let painter = ui.painter();
         if active {
             painter.rect_filled(r.shrink2(vec2(6.0, 3.0)), CornerRadius::same(6), t.rail_active);
@@ -246,10 +253,10 @@ impl DiacraftApp {
             icon_fill_disabled: t.rail_fill,
             ..*t
         };
-        let (icon_y, label_y) = if r.height() < ENTRY_H - 8.0 { (r.top() + 19.0, r.top() + 41.0) } else { (r.top() + 24.0, r.top() + 50.0) };
+        let (icon_y, label_y) = if r.height() < ENTRY_H - 8.0 { (r.center().y - 7.0, r.center().y + 15.0) } else { (r.top() + 24.0, r.top() + 50.0) };
         icons::paint(painter, Rect::from_center_size(pos2(r.center().x, icon_y), vec2(26.0, 26.0)), entry.icon, &ink, enabled);
         let colour = if enabled { t.rail_text } else { t.rail_text_disabled };
-        painter.text(pos2(r.center().x, label_y), Align2::CENTER_CENTER, entry.label, theme::font(size::LABEL + 0.5), colour);
+        painter.text(pos2(r.center().x, label_y), Align2::CENTER_CENTER, shown, theme::font(size::LABEL + 0.5), colour);
         self.note(format!("backstage.{}", entry.label), r, enabled);
         // The entry's KeyTip does what a click does.
         let keyed = self.keytips_take(Target::Rail(entry.label)) && enabled;
@@ -260,7 +267,7 @@ impl DiacraftApp {
         if clicked {
             self.commit_info_edits();
         }
-        self.command_tip(&resp, entry.label, command_of(entry), &places, enabled);
+        self.command_tip(&resp, shown, command_of(entry), &places, enabled);
         if !clicked {
             return;
         }
@@ -273,21 +280,21 @@ impl DiacraftApp {
             Press::Act(Act::Save) => self.save(ui.ctx()),
             Press::Act(Act::SaveAs) => self.save_as(ui.ctx()),
             Press::Act(Act::Export) => self.export_dialog(ui.ctx()),
-            #[cfg(not(target_arch = "wasm32"))]
+            Press::Act(Act::Close) => self.close_front_drawing(ui.ctx()),
             Press::Act(Act::Recover) => {
                 if let Err(error) = self.execute("window.recover", &serde_json::json!({})) {
-                    self.set_notice(&error.to_string());
+                    self.say_failure(&error);
                 }
             }
             Press::Act(Act::Options) => self.open_options_dialog(crate::backstage::options_dialog::OptionsTab::CustomizeRibbon),
             Press::Act(Act::About) => {
                 if let Err(e) = self.execute("app.about", &serde_json::json!({})) {
-                    self.set_notice(&e.to_string());
+                    self.say_failure(&e);
                 }
             }
             Press::Act(Act::Feedback) => {
                 if let Err(e) = self.execute("app.feedback", &serde_json::json!({})) {
-                    self.set_notice(&e.to_string());
+                    self.say_failure(&e);
                 }
             }
             Press::Act(Act::Nothing) => {}
@@ -297,7 +304,7 @@ impl DiacraftApp {
     fn home_page(&mut self, ui: &mut Ui, t: &Tokens, body: Rect) {
         ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
             egui::ScrollArea::vertical().id_salt("home_scroll").auto_shrink([false, false]).show(ui, |ui| {
-                ui.label(egui::RichText::new("Home").font(theme::font(26.0)).color(t.text));
+                ui.label(egui::RichText::new(tc!("command", "Home")).font(theme::font(26.0)).color(t.text));
                 ui.add_space(12.0);
                 // Keep the full cover visible at its original aspect ratio, reserving room for the actions
                 // on short windows. Remaining content scrolls instead of overlapping or disappearing.
@@ -307,7 +314,7 @@ impl DiacraftApp {
                 self.paint_cover(ui, cover, t);
                 self.note("backstage.cover", cover, false);
                 ui.add_space(16.0);
-                ui.label(egui::RichText::new("Start a drawing").font(theme::font(size::TAB + 1.0)).color(t.text_dim));
+                ui.label(egui::RichText::new(tl!("Start a drawing")).font(theme::font(size::TAB + 1.0)).color(t.text_dim));
                 ui.add_space(8.0);
                 let (tile, _) = ui.allocate_exact_size(vec2(ui.available_width().clamp(0.0, 150.0), 128.0), Sense::hover());
                 self.blank_tile(ui, t, tile);
@@ -322,8 +329,9 @@ impl DiacraftApp {
     /// The tile that makes an empty drawing: it runs `file.new` and leaves the File view.
     pub(crate) fn blank_tile(&mut self, ui: &mut Ui, t: &Tokens, r: Rect) {
         let enabled = self.command_enabled("file.new").is_ok();
+        let tile = text(BLANK_TILE);
         let resp = ui.interact(r, ui.scope_id().with("blank_tile"), if enabled { Sense::click() } else { Sense::hover() });
-        widgets::name_button(&resp, enabled, BLANK_TILE);
+        widgets::name_button(&resp, enabled, tile);
         if resp.gained_focus() {
             resp.scroll_to_me(None);
         }
@@ -333,10 +341,10 @@ impl DiacraftApp {
         // A page, as a drawing starts: a white sheet on the tile.
         let page = Rect::from_center_size(pos2(r.center().x, r.top() + 52.0), vec2(72.0, 54.0));
         painter.rect(page, CornerRadius::ZERO, t.page_fill, Stroke::new(1.0, t.page_border), StrokeKind::Inside);
-        painter.text(pos2(r.center().x, r.bottom() - 22.0), Align2::CENTER_CENTER, BLANK_TILE, theme::font(size::LABEL + 1.0), t.text);
+        painter.text(pos2(r.center().x, r.bottom() - 22.0), Align2::CENTER_CENTER, tile, theme::font(size::LABEL + 1.0), t.text);
         self.note("backstage.tile.blank", r, enabled);
         // In a browser the tooltip names the key the tile's command has (Ctrl+N), or says the browser keeps it in a tab.
-        let tooltip = self.tip_with_key(ui.ctx(), BLANK_TILE, enabled, "file.new");
+        let tooltip = self.tip_with_key(ui.ctx(), tile, enabled, "file.new");
         let clicked = resp.menu_tip(tooltip).clicked() && enabled;
         if clicked {
             // Asks first if the drawing has changes that are not saved.
@@ -354,18 +362,18 @@ impl DiacraftApp {
             return;
         }
         ui.add_space(20.0);
-        ui.label(egui::RichText::new("In a window of its own").font(theme::font(size::TAB + 1.0)).color(t.text_dim));
+        ui.label(egui::RichText::new(tl!("In a window of its own")).font(theme::font(size::TAB + 1.0)).color(t.text_dim));
         ui.add_space(8.0);
         let os = ui.ctx().os();
-        let key = |id: &str| crate::commands::shortcuts::shortcut_of(os, id, true).map_or_else(String::new, |s| ui.ctx().format_shortcut(&s));
-        let words = format!(
-            "A browser tab keeps keys such as {} and {} for itself. In a window of its own, DiaCraft takes them: {} starts a new drawing, and {} closes the window after it asks about changes that are not saved. \
-             Full Screen, on the View tab, gives it the keys as well: hold Esc to leave it.",
-            key("file.new"),
-            key("app.closeWindow"),
-            key("file.new"),
-            key("app.closeWindow")
+        let key = |id: &str| {
+            crate::commands::shortcuts::shortcut_of(os, id, true).map_or_else(String::new, |s| crate::commands::shortcuts::shown_key(ui.ctx(), &s))
+        };
+        let (new, close) = (key("file.new"), key("app.closeWindow"));
+        let sentence = tl!(
+            // i18n: {new} and {close}: the keys of New and of Close, Ctrl+N and Ctrl+W.
+            "A browser tab keeps keys such as {new} and {close} for itself. In a window of its own, DiaCraft takes them: {new} starts a new drawing, and {close} closes the tab in front, or with one tab the window, after it asks about changes that are not saved. Full Screen, on the View tab, gives it the keys as well: hold Esc to leave it."
         );
+        let words = filled(sentence, &[("new", &new), ("close", &close)]);
         let width = ui.available_width().clamp(0.0, 520.0);
         ui.scope(|ui| {
             ui.set_max_width(width);
@@ -373,7 +381,7 @@ impl DiacraftApp {
             ui.add_space(8.0);
             match offer {
                 crate::host::page_host::Offer::Prompt => {
-                    let label = "Open in its own window";
+                    let label = tl!("Open in its own window");
                     let button = egui::Button::new(egui::RichText::new(label).font(theme::font(size::LABEL + 1.0)))
                         .fill(t.accent_soft)
                         .stroke(Stroke::new(1.5, t.accent));
@@ -383,11 +391,11 @@ impl DiacraftApp {
                     if resp.menu_tip(label).clicked()
                         && let Err(e) = self.execute("app.ownWindow", &serde_json::json!({}))
                     {
-                        self.set_notice(&e.to_string());
+                        self.say_failure(&e);
                     }
                 }
                 crate::host::page_host::Offer::Steps(steps) => {
-                    let label = egui::Label::new(egui::RichText::new(steps).font(theme::font(size::LABEL + 1.0)).color(t.text_dim)).wrap();
+                    let label = egui::Label::new(egui::RichText::new(reason(steps)).font(theme::font(size::LABEL + 1.0)).color(t.text_dim)).wrap();
                     let resp = ui.add(label);
                     self.note("backstage.ownWindowSteps", resp.rect, false);
                 }
@@ -407,9 +415,9 @@ fn command_of(entry: Entry) -> Option<&'static str> {
         Press::Act(Act::Save) => Some("file.save"),
         Press::Act(Act::SaveAs) => Some("file.save_as"),
         Press::Act(Act::Export) => Some("file.export"),
+        Press::Act(Act::Close) => Some("window.closeDrawing"),
         Press::Act(Act::About) => Some("app.about"),
         Press::Act(Act::Options) => Some("window.options"),
-        #[cfg(not(target_arch = "wasm32"))]
         Press::Act(Act::Recover) => Some("window.recover"),
         _ => None,
     }

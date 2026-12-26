@@ -16,6 +16,8 @@ More Shapes > Software and Database holds the stencils for software and data mod
 2. Choose **Software and Database**, then **Software** or **Database**.
 3. Choose the stencil. It opens in the Shapes window, and its first shapes are its Quick Shapes.
 
+To see each shape first, read [Software stencils](topic:stencils-software-2) or [Database stencils](topic:stencils-database).
+
 Some shapes are also found by an older name:
 
 | Search for | Finds |
@@ -59,6 +61,17 @@ A class in an older drawing keeps the form it was saved with. Drop a new Class t
 
 An entity in an older drawing keeps the form it was saved with. Drop a new Entity to get the list form.
 
+## Draw a sequence lifeline {#lifeline}
+
+**Object lifeline** and **Actor lifeline** in UML Sequence are a head with a dashed stem below it. They are one shape with **Actor** off or on.
+
+1. Drag **Object lifeline** from UML Sequence onto the page and type the participant's name.
+2. Drag the handle at the lower end of the stem to make the lifeline longer or shorter. The handle's tip is **Make the lifeline longer or shorter**. A connection point stands every 0.25 inch (6.35 mm) down the stem as far as it reaches, so you can glue a message at any height.
+3. Right-click the lifeline. **Actor** swaps the box for a stick figure and back. **Show Destruction** puts a cross at the lower end of the stem, or takes it away.
+4. Drag **Activation** onto a stem. Drag an end of the bar to make it longer. Its connection points run down both sides of the whole bar, every 0.25 inch.
+
+A lifeline in an older drawing keeps the form it was saved with, and its **Actor** and **Show Destruction** items cannot be chosen. Drop a new lifeline to use them.
+
 ## Show a choice in a sequence diagram {#alternative}
 
 **Alternative fragment** in UML Sequence is a list too. Dropping one makes a frame with **alt** in its tag and two operands under it, one for each choice. A dashed line marks the top of each operand.
@@ -81,21 +94,27 @@ Right-click a line to change what it says:
 - On a crow's foot relationship, **Set Begin Symbol** and **Set End Symbol** choose zero or more, one or more, exactly one, or zero or one at that end.
 - On a UML database relationship, **Set Begin Symbol** and **Set End Symbol** choose the UML end at that end.
 
-Each change is one step that [Cmd+Z](key:Cmd+Z) takes back. The item in use is ticked.
+Each change is one step that [Ctrl+Z](key:Cmd+Z) takes back. The item in use is ticked.
 
 ## Switch a shape's figure {#figure}
 
 - A Chen entity becomes weak or associative with **Set Weak Entity** and **Set Associative**, and a relationship identifying with **Set Identifying**.
 - A Chen attribute becomes multivalued (a double oval), derived (a dotted oval) or a primary key (its name underlined) from its menu.
 - Show Stereotype, Show Template Parameter, Show Multiplicity, Show Attribute Types and Show Destruction turn their setting on or off, and their item shows a tick while it is on.
-- **Show Stereotype** shows or hides the line above the name, such as **«artifact»** or **«component»**. It works on a **Node**, **Artifact**, **Deployment Spec** or **Component** in UML Deployment, their instances, and the **Component** in UML Component.
-- Apart from these shapes and the class, interface and enumeration, the shapes do not draw the part each item names.
+- **Show Stereotype** shows or hides the line above the name, such as **«artifact»** or **«component»**. It works on a **Node**, **Artifact**, **Deployment Spec** or **Component** in UML Deployment, their instances, and the **Component** in UML Component. On a **Manifest** or **Deploy** line it shows or hides **«manifest»** or **«deploy»**, and words you typed on the line stay.
+- Apart from these shapes, the lifelines and the class, interface and enumeration, the shapes do not draw the part each item names.
 
-## Name a node, an artifact or a component {#deployment-names}
+## Name a node, an artifact, a component or an interface {#deployment-names}
 
 A **Node**, **Artifact**, **Deployment Spec** or **Component** drops with a name made of its kind and a number, such as **Node1**. The number is the shape's **Label** value. Select the shape and type to give it a name of your own.
 
-An instance shape (**Node Instance**, **Artifact Instance**, **Deployment Spec Instance** or **Component Instance**) drops with an underlined name such as **name : Node**. Select it and type the instance's name before the colon, and its type after it.
+Each page counts each kind on its own, and the **Component** shapes of UML Component and UML Deployment share one count. A shape you drop, paste or duplicate takes the page's next number.
+
+Deleting a shape does not free its number, and [Ctrl+Z](key:Cmd+Z) takes the count back. Moving a shape to another page keeps its name, and copying it there takes that page's next number.
+
+An instance shape (**Node Instance**, **Artifact Instance**, **Deployment Spec Instance** or **Component Instance**) drops with an underlined name such as **name : Node**. Select it and type the instance's name before the colon, and its type after it. Instances take no number.
+
+A **Provided Interface** or **Required Interface** drops with the name **PI1** or **RI1** standing upright beside its stem. The name is the shape's **Label** value. Select the shape and type to give it another name, and drag the handle on the name to move it.
 
 ## What the stencils leave out {#not-yet}
 
@@ -103,4 +122,4 @@ An instance shape (**Node Instance**, **Artifact Instance**, **Deployment Spec I
 - A Crow's Foot attribute shows its name alone: the key mark and the type column are not drawn.
 - A UML Activity swimlane is dropped as one shape, not as a cross-functional structure.
 - A note does not tie itself to a shape. Use a Note Link line to point at a shape.
-- The multiplicity labels at a line's ends, and the curved centre-to-centre lines of data flow diagrams, are not drawn.
+- The multiplicity labels at a line's ends are not drawn.

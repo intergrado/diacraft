@@ -223,8 +223,12 @@ fn wanted_layers(layers: &[Layer], picks: &[LayerPick]) -> Result<HashSet<u32>, 
             (None, LayerPick::Ix(ix)) => return Err(Problem::bad(format!("the page has no layer {ix}"))),
             (None, LayerPick::Name(name)) => {
                 let named: Vec<String> = layers.iter().take(8).map(|l| format!("`{}`", crate::error::shown(&l.name))).collect();
-                let tail = if named.is_empty() { "it has no layers".to_owned() } else { format!("its layers include {}", named.join(", ")) };
-                return Err(Problem::bad(format!("the page has no layer `{}`; {tail}", crate::error::shown(name))));
+                let name = crate::error::shown(name);
+                return Err(Problem::bad(if named.is_empty() {
+                    format!("the page has no layer `{name}`; it has no layers")
+                } else {
+                    format!("the page has no layer `{name}`; its layers include {}", named.join(", "))
+                }));
             }
         }
     }

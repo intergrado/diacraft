@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56.30 93.03">
+  <path class="outline" d="M 0.563 0.93 H 55.737 V 92.1 H 0.563 Z" fill="white" stroke="black" stroke-width="0.72" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 4.504 4.652 H 51.796 V 88.379 H 4.504 Z" fill="white" stroke="black" stroke-width="0.72" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="solid" d="M 1.858 4.652 A 2.646 2.646 0 1 1 7.15 4.652 A 2.646 2.646 0 1 1 1.858 4.652 Z" fill="black" stroke="none" stroke-width="0.72"/>
+  <path class="solid" d="M 1.858 46.515 A 2.646 2.646 0 1 1 7.15 46.515 A 2.646 2.646 0 1 1 1.858 46.515 Z" fill="black" stroke="none" stroke-width="0.72"/>
+  <path class="solid" d="M 1.858 88.379 A 2.646 2.646 0 1 1 7.15 88.379 A 2.646 2.646 0 1 1 1.858 88.379 Z" fill="black" stroke="none" stroke-width="0.72"/>
+  <path class="solid" d="M 49.15 4.652 A 2.646 2.646 0 1 1 54.442 4.652 A 2.646 2.646 0 1 1 49.15 4.652 Z" fill="black" stroke="none" stroke-width="0.72"/>
+  <path class="solid" d="M 49.15 46.515 A 2.646 2.646 0 1 1 54.442 46.515 A 2.646 2.646 0 1 1 49.15 46.515 Z" fill="black" stroke="none" stroke-width="0.72"/>
+  <path class="solid" d="M 49.15 88.379 A 2.646 2.646 0 1 1 54.442 88.379 A 2.646 2.646 0 1 1 49.15 88.379 Z" fill="black" stroke="none" stroke-width="0.72"/>
+</svg>

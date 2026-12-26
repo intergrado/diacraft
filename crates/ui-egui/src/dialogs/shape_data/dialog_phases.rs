@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use diacraft_engine::draw::shapedata::MAX_FIELDS;
+use diacraft_i18n::{filled, tl};
 use egui::{Context, Key, Modifiers, RichText, TextEdit, Ui, vec2};
 
 use super::{
@@ -51,8 +52,11 @@ impl DiacraftApp {
 
 /// The title, cut to the dialog's width, and the space under it.
 pub(super) fn define_title(ui: &mut Ui, t: &Tokens, d: &DefineDialog) {
-    let title =
-        if d.name.is_empty() { "Define Shape Data".to_owned() } else { format!("Define Shape Data - {}", diacraft_engine::shown(&d.name, 40)) };
+    let title = if d.name.is_empty() {
+        tl!("Define Shape Data").to_owned()
+    } else {
+        filled(tl!("Define Shape Data - {name}"), &[("name", &diacraft_engine::shown(&d.name, 40))])
+    };
     ui.label(RichText::new(title).font(theme::font(size::TAB + 1.0)).color(t.text));
     ui.add_space(8.0);
 }
@@ -67,7 +71,7 @@ pub(super) fn define_fields_list(
     boxes_h: f32,
     seen: &mut Vec<(String, egui::Rect, bool)>,
 ) {
-    heading(ui, t, "Fields");
+    heading(ui, t, tl!("Fields"));
     if developer {
         column_header(ui, t, list_w - 8.0, seen);
     }
@@ -106,7 +110,8 @@ pub(super) fn define_fields_buttons(
 ) {
     // Rows of two buttons, as wide as half the list. Move Up and Move Down are developer mode's.
     let each = ((list_w - 8.0) / 2.0).max(60.0);
-    let rows = [[("New", "data.new", 0), ("Delete", "data.delete", 1)], [("Move Up", "data.up", 2), ("Move Down", "data.down", 3)]];
+    let rows =
+        [[(tl!("New"), "data.new", 0), (tl!("Delete"), "data.delete", 1)], [(tl!("Move Up"), "data.up", 2), (tl!("Move Down"), "data.down", 3)]];
     for row in rows.iter().take(if developer { 2 } else { 1 }) {
         ui.horizontal(|ui| {
             for &(label, key, press) in row {
@@ -136,10 +141,10 @@ pub(super) fn define_boxes(ui: &mut Ui, t: &Tokens, d: &mut DefineDialog, develo
     let boxes = Boxes { offered: Arc::clone(&d.offered), languages: Arc::clone(&d.languages), developer };
     let selected = d.selected;
     let none = match &d.of {
-        Defines::Shape(_) => "This shape has no shape data. New adds a field.",
-        Defines::Set(_) => "This set has no fields. New adds a field.",
+        Defines::Shape(_) => tl!("This shape has no shape data. New adds a field."),
+        Defines::Set(_) => tl!("This set has no fields. New adds a field."),
     };
-    egui::ScrollArea::vertical().id_salt("define_data_boxes").max_height(boxes_h).auto_shrink([false, true]).show(ui, |ui| {
+    crate::card_scroll(boxes_h).id_salt("define_data_boxes").auto_shrink([false, true]).show(ui, |ui| {
         ui.set_width(ui.available_width());
         match d.drafts.get_mut(selected) {
             Some(draft) => field_boxes(ui, t, draft, &boxes, &mut d.language_filter, seen),
@@ -164,7 +169,7 @@ pub(super) fn define_buttons(ui: &mut Ui, pressed: &mut Pressed, seen: &mut Vec<
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         crate::window::widgets::dialog_help(ui, "define_shape_data", None);
-        for (label, key, ok) in [("OK", "data.ok", true), ("Cancel", "data.cancel", false)] {
+        for (label, key, ok) in [(tl!("OK"), "data.ok", true), (tl!("Cancel"), "data.cancel", false)] {
             let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
             seen.push((key.to_owned(), b.rect, true));
             if b.clicked() {
@@ -221,7 +226,7 @@ pub(super) fn define_apply_pressed(d: &mut DefineDialog, pressed: &Pressed) {
 
 /// The rows of the Shape Data card, each with the editor of its type.
 pub(super) fn ask_rows(ui: &mut Ui, t: &Tokens, d: &mut AskDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    egui::ScrollArea::vertical().id_salt("ask_data_rows").max_height(280.0).auto_shrink([false, true]).show(ui, |ui| {
+    crate::card_scroll(280.0).id_salt("ask_data_rows").auto_shrink([false, true]).show(ui, |ui| {
         ui.set_width(ui.available_width());
         for row in d.rows.iter_mut() {
             heading(ui, t, &row.label);
@@ -276,7 +281,7 @@ pub(super) fn ask_error_and_buttons(ui: &mut Ui, t: &Tokens, d: &AskDialog, pres
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         crate::window::widgets::dialog_help(ui, "ask_shape_data", None);
-        for (label, key, is_ok) in [("OK", "ask.ok", true), ("Cancel", "ask.cancel", false)] {
+        for (label, key, is_ok) in [(tl!("OK"), "ask.ok", true), (tl!("Cancel"), "ask.cancel", false)] {
             let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
             seen.push((key.to_owned(), b.rect, true));
             if b.clicked() {
@@ -291,7 +296,7 @@ pub(super) fn ask_keys(ctx: &Context, typing: bool, list_open: bool, pressed: &m
     if !list_open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
         pressed.cancel = true;
     }
-    if !typing && !list_open && crate::window::widgets::take_default_enter(ctx) {
+    if !typing && crate::window::widgets::take_default_enter(ctx, list_open) {
         pressed.ok = true;
     }
 }

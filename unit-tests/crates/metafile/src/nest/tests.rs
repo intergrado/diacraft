@@ -5,7 +5,8 @@ use crate::canvas::Canvas;
 use crate::clip;
 use crate::limits::Budget;
 use crate::model::{
-    BitmapItem, Detail, Drawn, Font, HAlign, Image, Item, Kind, LinearPaint, Paint, Picture, Placement, RadialPaint, Report, TextItem, VAlign,
+    BitmapItem, Boundary, BoundaryPaint, Detail, Drawn, Font, HAlign, Image, Item, Kind, LinearPaint, Paint, Picture, Placement, RadialPaint, Report,
+    TextItem, VAlign,
 };
 use crate::xf::Xf;
 
@@ -47,6 +48,7 @@ fn a_moved_text_with_a_basis_that_is_not_finite_is_dropped_and_reported() {
         placement: Placement::Flow { origin: [0.0, 0.0], h_align: HAlign::Left },
         v_align: VAlign::Baseline,
         background: None,
+        underline_color: None,
     };
     let inner = picture(Drawn::Text(Box::new(text)));
     let bound = clip::unbounded();
@@ -73,4 +75,25 @@ fn a_gradient_through_a_turn_and_a_scale_keeps_its_stripes_and_its_radii() {
     near([moved.basis[0], moved.basis[1]], [0.0, 2.0]);
     near([moved.basis[2], moved.basis[3]], [-3.0, 0.0]);
     assert_eq!(paint(&xf, &Paint::Solid([1, 2, 3, 4])), Paint::Solid([1, 2, 3, 4]));
+}
+
+/// A gradient by a boundary goes with a transform; one that a transform flattens has no way back to its brush, and is the radial one nearest to it.
+#[test]
+fn a_gradient_by_a_boundary_goes_with_a_transform_that_can_be_turned_round() {
+    let (red, blue) = ([255, 0, 0, 255], [0, 0, 255, 255]);
+    let boundary = Boundary {
+        points: vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]],
+        colors: vec![blue; 4],
+        nearest: RadialPaint { center: [5.0, 5.0], basis: [5.0, 0.0, 0.0, 5.0], stops: Arc::from([(0.0, red), (1.0, blue)]) },
+        center_color: red,
+        focus: [0.0, 0.0],
+        blend: Some(Arc::from([(0.0, 0.0), (1.0, 1.0)])),
+    };
+    let gradient = Paint::Boundary(Arc::new(BoundaryPaint { boundary: Arc::new(boundary), basis: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] }));
+    // Turned a quarter, made twice as wide and moved: (10, 0) goes to (3, 24).
+    let xf = Xf::rotate_degrees(90.0).then(Xf::scale(1.0, 2.0)).then(Xf::translate(3.0, 4.0));
+    let Paint::Boundary(moved) = paint(&xf, &gradient) else { panic!("a gradient by a boundary stays one") };
+    assert_eq!((moved.colour_at([3.0, 24.0]), moved.colour_at([-2.0, 14.0])), (blue, red));
+    let Paint::Radial(flat) = paint(&Xf::scale(1.0, 0.0), &gradient) else { panic!("a flat one is a radial gradient") };
+    assert_eq!((flat.center, flat.basis), ([5.0, 0.0], [5.0, 0.0, 0.0, 0.0]));
 }

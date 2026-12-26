@@ -36,5 +36,5 @@ pub fn export_area(
     let (width, height) = target.pixels();
     let skipped = draw_page_within(renderer, doc, page, options.paper, &mut target, limits)?;
     let bytes = target.finish()?;
-    Ok(Exported { bytes, width, height, skipped })
+    Ok(Exported { bytes, width, height, skipped, hidden_shapes: 0 })
 }

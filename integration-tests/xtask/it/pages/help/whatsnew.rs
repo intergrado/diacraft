@@ -22,7 +22,7 @@ fn page(sections: &[String]) -> String {
 }
 
 /// The newest first, four releases.
-fn changelog() -> String {
+pub(super) fn changelog() -> String {
     page(&[
         section(
             "0.3.1",

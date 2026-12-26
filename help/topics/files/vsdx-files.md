@@ -21,13 +21,15 @@ DiaCraft tells the kind of a file by what is in it, not by its name, so a drawin
 
 Open a VSDX file with [Open](cmd:file.open), and save it with [Save](cmd:file.save). Save writes your changes into the file and keeps every part that your changes did not touch. What DiaCraft does not show stays in the file as it was.
 
-When you delete an embedded document, such as a table or a letter, it leaves the file at the next save, unless another shape still shows it. Files you saved before still hold it.
+When you delete an embedded document, such as a table or a letter, it leaves the file at the next save, unless another shape still shows it. Files you saved before still hold it. A program or a script can ask with [file.check_compatibility](cmd:file.check_compatibility).
 
 Undo brings it back, and the next save writes it again with its own document and picture. This holds for a page that Undo brings back too, and for a copy of that page. If a shape's embedded document is missing from the file, the shape is saved without it, and a message says so after the save.
 
 After the save, DiaCraft reads the file back and compares it with the drawing.
 
 To keep the file as it was, use [Save As](cmd:file.save_as) and give a new name. Save As offers all six VSDX types for a drawing, beside DiaCraft's own and the OpenDocument types, and the two stencil types for a stencil.
+
+Some programs write lines that only look joined to their shapes. Such a line may stay where it is when you move a shape. Drag each end of the line onto the shape to join them.
 
 ## Macros {#macros}
 

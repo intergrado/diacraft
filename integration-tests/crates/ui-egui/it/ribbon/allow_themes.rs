@@ -10,7 +10,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
 
 use crate::edit::text::editing::edit_window;
-use crate::support::{Rest, Window, click, run_command};
+use crate::support::{Rest, Window, click, elements_named, run_command};
 
 const LOCKS: [&str; 6] = ["LockThemeColors", "LockThemeEffects", "LockThemeConnectors", "LockThemeFonts", "LockThemeIndex", "LockVariation"];
 const REMOVED: [&str; 8] = [
@@ -23,6 +23,9 @@ const REMOVED: [&str; 8] = [
     "VariationColorIndex",
     "VariationStyleIndex",
 ];
+/// The seven cells that select a theme.
+const SELECTORS: [&str; 7] =
+    ["ColorSchemeIndex", "ConnectorSchemeIndex", "EffectSchemeIndex", "FontSchemeIndex", "ThemeIndex", "VariationColorIndex", "VariationStyleIndex"];
 const BOXES: [&str; 5] = ["theme_colors", "theme_effects", "theme_connectors", "theme_fonts", "theme_index"];
 const GALLERY: &str = "ribbon.Home.ShapeStylesGallery";
 
@@ -163,6 +166,95 @@ fn a_second_click_ticks_it_again_and_the_shape_follows_the_page() {
     open_menu(&mut w);
     assert_eq!(toggled(&w, "Allow Themes"), Some(Toggled::True));
     assert!(is_enabled(&w, "menu.RemoveTheme"), "the shape follows the theme again, so it can be removed");
+}
+
+/// Two shapes, one of them cleared. The item shows the state of the shape selected first, and a click gives every shape selected the other state, in one step
+/// "Allow Themes".
+#[test]
+fn the_item_reads_the_shape_selected_first_and_a_click_gives_every_shape_the_other_state() {
+    let (mut w, p1, p2) = themed_window();
+    let page = page_id(&w);
+    let clear_p2 = |w: &mut Window| run_command(w, "shape.allow_themes", json!({"ids": [p2], "allow": false, "page": page}));
+    clear_p2(&mut w);
+
+    // The cleared shape first: the item shows clear, and a click leaves both following the theme.
+    w.state_mut().select(&[p2, p1]);
+    w.rest();
+    open_menu(&mut w);
+    assert_eq!(toggled(&w, "Allow Themes"), Some(Toggled::False), "the first shape selected is cleared");
+    let steps = undo_len(&w);
+    click_on(&mut w, "menu.AllowThemes");
+    assert_eq!((undo_len(&w), next_undo(&w).as_deref()), (steps + 1, Some("Allow Themes")));
+    for (id, lock) in [p1, p2].into_iter().flat_map(|id| LOCKS.map(|lock| (id, lock))) {
+        assert!(!holds(&w, id, lock), "{id}: {lock} is taken away");
+    }
+
+    // The shape that follows the theme first: the item shows ticked, and a click leaves both cleared.
+    clear_p2(&mut w);
+    w.state_mut().select(&[p1, p2]);
+    w.rest();
+    open_menu(&mut w);
+    assert_eq!(toggled(&w, "Allow Themes"), Some(Toggled::True), "the first shape selected follows the theme");
+    let steps = undo_len(&w);
+    click_on(&mut w, "menu.AllowThemes");
+    assert_eq!((undo_len(&w), next_undo(&w).as_deref()), (steps + 1, Some("Allow Themes")));
+    for (id, lock) in [p1, p2].into_iter().flat_map(|id| LOCKS.map(|lock| (id, lock))) {
+        assert_eq!(cell(&w, id, lock), 1.0, "{id}: {lock}");
+    }
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// A themed drawing whose second page has no theme, with a rectangle on that page selected and the second page on view.
+fn unthemed_page_window() -> (Window, u32, u32) {
+    let (mut w, _, _) = themed_window();
+    let added = w.state_mut().execute("page.add", &json!({})).unwrap();
+    let page = u32::try_from(added["id"].as_u64().unwrap()).unwrap();
+    run_command(&mut w, "theme.apply", json!({"theme": "none", "page": page}));
+    run_command(&mut w, "page.select", json!({"id": page}));
+    let made = w.state_mut().execute("shape.drop", &json!({"master": "rectangle", "page": page, "x": 3.0, "y": 4.0})).unwrap();
+    let id = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
+    w.state_mut().select(&[id]);
+    w.rest();
+    (w, page, id)
+}
+
+/// A page with no theme offers no styles, and the menu opens with Allow Themes live, Remove Theme greyed and a line that says where to choose a theme.
+#[test]
+fn a_page_with_no_theme_opens_the_menu_with_allow_themes_and_no_tiles() {
+    let (mut w, page, id) = unthemed_page_window();
+    assert!(is_enabled(&w, GALLERY), "a shape is selected, so the control opens");
+    open_menu(&mut w);
+    assert!(elements_named(&w, "menu.quickstyle.").is_empty(), "a page with no theme has no styles");
+    assert!(w.query_by_label("This page has no theme. Choose one on the Design tab.").is_some(), "the menu says why there are none");
+    assert!(is_enabled(&w, "menu.AllowThemes"));
+    assert_eq!(toggled(&w, "Allow Themes"), Some(Toggled::True));
+    assert!(!is_enabled(&w, "menu.RemoveTheme"), "there is no theme to remove");
+    let why = w.state().command_enabled("format.removeTheme").unwrap_err();
+    assert!(why.contains("no theme to remove"), "{why}");
+
+    let steps = undo_len(&w);
+    click_on(&mut w, "menu.AllowThemes");
+    assert_eq!((undo_len(&w), next_undo(&w).as_deref()), (steps + 1, Some("Allow Themes")));
+    let sheet = SheetRef::Shape(w.state().session().document().unwrap().find_shape(Owner::Page(page), id).unwrap());
+    let number = |w: &Window, name: &str| {
+        let d = w.state().session().document().unwrap();
+        Resolver::new(d).resolve(&sheet, &CellAddr::direct(name)).and_then(|f| f.value.cell?.value.as_ref()?.number())
+    };
+    for lock in LOCKS {
+        assert_eq!(number(&w, lock), Some(1.0), "{lock}");
+    }
+    for name in SELECTORS {
+        assert_eq!(number(&w, name), Some(0.0), "{name}");
+    }
+
+    // A program's Quick Style is refused in words, and the control is greyed with nothing selected.
+    let refused = w.state_mut().execute("format.quickStyle", &json!({"row": 1, "column": 1})).unwrap_err().to_string();
+    assert!(refused.contains("the page has no theme"), "{refused}");
+    run_command(&mut w, "edit.select", json!({"ids": []}));
+    assert!(!is_enabled(&w, GALLERY), "nothing is selected");
+    let why = w.state().command_enabled("format.quickStyle").unwrap_err();
+    assert!(why.contains("no theme"), "{why}");
+    assert_eq!(w.state().ui_panics(), 0);
 }
 
 /// The window command takes `allow` or, without it, the other state; with nothing selected it is refused in words and the item is greyed.

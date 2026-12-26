@@ -365,7 +365,7 @@ pub fn write(doc: &mut Document, at: &ShapeRef, marker: &Marker) -> Result<(), P
     let shape = shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed("the shape went away"))?;
     let mut counted = shape.counted_sheet();
     match text {
-        None => remove_row(&mut counted),
+        None => remove_user_row(&mut counted, MARKER_ROW),
         Some(text) => {
             let mut cell = match counted.sheet.lookup(&marker_cell()) {
                 Lookup::Found(old) => old.clone(),
@@ -381,19 +381,19 @@ pub fn write(doc: &mut Document, at: &ShapeRef, marker: &Marker) -> Result<(), P
     Ok(())
 }
 
-/// Takes the marker's row out of the shape's own `User` section, and the section when nothing else is in it (the nodes that stood among the rows and the sections move with them).
-fn remove_row(counted: &mut Counted<'_>) {
+/// Takes the row `name` out of the shape's own `User` section, and the section when nothing else is in it (the nodes that stood among the rows and the sections move with them).
+pub(crate) fn remove_user_row(counted: &mut Counted<'_>, name: &str) {
     let Some(at) = counted
         .sheet
         .sections
         .iter()
-        .position(|s| s.name.as_str() == "User" && s.ix.is_none() && s.rows.iter().any(|r| r.name.as_deref() == Some(MARKER_ROW)))
+        .position(|s| s.name.as_str() == "User" && s.ix.is_none() && s.rows.iter().any(|r| r.name.as_deref() == Some(name)))
     else {
         return;
     };
     let Some(slot) = counted.sheet.sections.get_mut(at) else { return };
     let section = Arc::make_mut(slot);
-    section.retain_rows(|r| r.name.as_deref() != Some(MARKER_ROW));
+    section.retain_rows(|r| r.name.as_deref() != Some(name));
     let bare = section.rows.is_empty()
         && section.cells.is_empty()
         && !section.del

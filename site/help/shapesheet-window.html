@@ -6,6 +6,12 @@
   <title>The ShapeSheet window · DiaCraft</title>
   <meta name="description" content="Use DiaCraft's ShapeSheet window to read and edit the cells of a shape, page, style, master or drawing, by section, with formulas and values side by side." />
   <link rel="canonical" href="https://diacraft.dev/help/shapesheet-window" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/shapesheet-window" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/shapesheet-window" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/shapesheet-window" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/shapesheet-window" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/shapesheet-window" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/shapesheet-window" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="The ShapeSheet window · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="The ShapeSheet window · DiaCraft" />
   <meta name="twitter:description" content="Use DiaCraft's ShapeSheet window to read and edit the cells of a shape, page, style, master or drawing, by section, with formulas and values side by side." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -65,7 +76,7 @@
         <div class="page-title">
           <p class="label label-wire crumb"><a href="/help/">Help</a><i aria-hidden="true">/</i><span>View and windows</span></p>
           <h1>The ShapeSheet window</h1>
-          <p class="lead">Every shape, page and style, and the drawing itself, is described by cells: its width, its colours, its data and much more. Each cell holds a formula and the value it works out to. The ShapeSheet window shows those cells and lets you edit them directly.</p>
+          <p class="lead">Every shape, page and style, and the drawing itself, is described by cells: its width, its colors, its data and much more. Each cell holds a formula and the value it works out to. The ShapeSheet window shows those cells and lets you edit them directly.</p>
         </div>
       </div>
     </header>
@@ -74,7 +85,7 @@
         <section id="open">
           <h2>Open a sheet</h2>
           <ul>
-            <li>Select a shape, then choose Show ShapeSheet on the Developer tab, or <strong>Show ShapeSheet</strong> in the shape's right-click menu. With nothing selected, the page's sheet opens.</li>
+            <li>Select a shape, then choose Show ShapeSheet on the Developer tab, or <strong>Show ShapeSheet</strong> in the shape's right-click menu. With nothing selected, the page's sheet opens. The menu has the row while the Developer tab is on, or with <a href="/help/options.html#advanced">Run in developer mode</a>.</li>
             <li>The arrow of Show ShapeSheet offers Shape, Page and Document.</li>
             <li>In Drawing Explorer, right-click the drawing, a style or a master: see <a href="/help/drawing-explorer.html#shapesheet">See what a drawing holds in Drawing Explorer</a>.</li>
           </ul>
@@ -94,12 +105,12 @@
           <h2>Read the cells</h2>
           <p>The cells stand in sections, each under a header you can fold or open with a click. A group of cells, such as Shape Transform, shows as names and boxes in columns. A section of rows, such as Geometry or Shape Data, shows as a table with a line per row.</p>
           <p>Drag the right edge of a column to widen it.</p>
-          <p>A box shows the formula at the left and its value at the right. The colour says where the cell comes from:</p>
+          <p>A box shows the formula at the left and its value at the right. The color says where the cell comes from:</p>
           <ul>
             <li>A cell the sheet holds itself has a small dot at its left.</li>
-            <li>A cell it takes from its master or style is in the ordinary text colour.</li>
+            <li>A cell it takes from its master or style is in the ordinary text color.</li>
             <li>A cell found nowhere shows the default.</li>
-            <li>An error is in the error colour, and the row's name turns red.</li>
+            <li>An error is in the error color, and the row's name turns red.</li>
           </ul>
           <p>A text too long for its box is cut at the edge: rest the pointer on it to read it whole.</p>
           <p>The ShapeSheet Design tab's Formulas and Values choose what the boxes show, and Sections hides the sections you do not need.</p>
@@ -108,6 +119,8 @@
           <h2>Edit a cell</h2>
           <p>Select a cell, then type, or press F2 to edit its formula as it is.</p>
           <p>The formula bar under the ribbon shows the cell's reference, a cancel and an accept button, the formula, and the value it works out to as you type. Press Enter (↩ on a Mac) or the accept button to keep the formula, or Esc (⎋ on a Mac) or the cancel button to drop it.</p>
+          <p>A formula reads a cell of another page through the name of the page: <code>Pages[Plan]!ThePage!PageWidth</code> for the page's own sheet, <code>Pages[Plan]!Sheet.5!Width</code> for a shape on it. You can leave <code>ThePage!</code> out when you type, and DiaCraft puts it in. The page's name needs no quotes, whatever stands in it: <code>Pages[Bob's plan]!ThePage!PageWidth</code>.</p>
+          <p>Type the name that the page's tab shows. When you rename the page, the formula shows the new name and keeps reading the same page.</p>
           <p>Edit Formula opens a larger box for a long formula, where Enter adds a line and Ctrl+Enter (⌘↩ on a Mac) keeps it.</p>
           <p>Each change is one step that Undo (Ctrl+Z, or ⌘Z on a Mac) takes back. A formula that does not work is refused: the footer under the sheet says why, and the fault is marked. While nothing goes wrong, the footer counts the sheet's sections and lines.</p>
         </section>
@@ -117,9 +130,9 @@
           <ul>
             <li>Insert adds a row after the selected one, and Delete deletes it. The right-click menu's <strong>Insert Row</strong> adds it before.</li>
             <li>Insert of the Sections group opens a card of the sections the sheet can take; Delete deletes the selected cell's section.</li>
-            <li>Shape Data, Link and Shape Action add a data field, a hyperlink or an action row, making the section first when the sheet has none.</li>
+            <li>Shape Data and Link add a data field or a hyperlink, making the section first when the sheet has none. Shape Action adds an action row; select a cell of the Actions section first.</li>
           </ul>
-          <p>A control that cannot be used is greyed, and its tip says why.</p>
+          <p>A control that cannot be used is grayed, and its tip says why.</p>
         </section>
         <section id="keys">
           <h2>The keyboard</h2>
@@ -156,7 +169,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -164,6 +177,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/shapesheet-window.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/shapesheet-window.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/shapesheet-window.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/shapesheet-window.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/shapesheet-window.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

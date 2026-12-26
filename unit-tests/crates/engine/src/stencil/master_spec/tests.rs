@@ -3,24 +3,28 @@ use diacraft_doc::Master;
 /// Masters of every group of series and the identity each has: Basic Shapes and the Basic Flowchart, every other library of the first batches, the two-digit series of the second batch,
 /// the Embellishments at series 40 and the hidden line end. A master that was renewed or rebuilt holds the one it writes now, which still spells its series.
 const IDENTITIES: [(&str, &str); 17] = [
-    ("rectangle", "{D1AC0001-0000-4000-8000-000000000039}"),
+    ("rectangle", "{D1AC0001-0000-4000-8000-00000000007B}"),
     ("trapezoid", "{D1AC0001-0000-4000-8000-000000000047}"),
-    ("process", "{D1AC0002-0000-4000-8000-000000000001}"),
+    ("process", "{D1AC0002-0000-4000-8000-000000000028}"),
     ("decorative.star-5", "{D1AC0004-0000-4000-8000-000000000020}"),
-    ("arrows.right", "{D1AC0005-0000-4000-8000-000000000025}"),
+    ("arrows.right", "{D1AC0005-0000-4000-8000-00000000002C}"),
     ("gane-sarson.data-flow", "{D1AC0006-0000-4000-8000-000000000009}"),
     ("xfunc.separator", "{D1AC0007-0000-4000-8000-000000000009}"),
-    ("orgchart.vacancy", "{D1AC0008-0000-4000-8000-000000000018}"),
-    ("uml-usecase.actor", "{D1AC000A-0000-4000-8000-000000000019}"),
-    ("uml-sequence.lifeline", "{D1AC000B-0000-4000-8000-000000000014}"),
-    ("bpmn.task", "{D1AC000F-0000-4000-8000-00000000002E}"),
+    ("orgchart.vacancy", "{D1AC0008-0000-4000-8000-00000000001F}"),
+    ("uml-usecase.actor", "{D1AC000A-0000-4000-8000-00000000001D}"),
+    ("uml-sequence.lifeline", "{D1AC000B-0000-4000-8000-000000000033}"),
+    ("bpmn.task", "{D1AC000F-0000-4000-8000-00000000003C}"),
     ("network.router", "{D1AC0011-0000-4000-8000-000000000001}"),
-    ("computers.storage", "{D1AC0012-0000-4000-8000-000000000029}"),
+    ("computers.storage", "{D1AC0012-0000-4000-8000-00000000002C}"),
     ("chen.entity", "{D1AC0015-0000-4000-8000-00000000000C}"),
     ("embellishments.tide-spandrel", "{D1AC0028-0000-4000-8000-000000000001}"),
     ("embellishments.silt-chain", "{D1AC0028-0000-4000-8000-000000000012}"),
     ("line-end.filled-diamond", "{D1AC0016-0000-4000-8000-000000000001}"),
 ];
+
+/// The masters whose US drop was measured apart from the metric one, so that they have two sizes.
+const TWO_SIZES: [&str; 9] =
+    ["terminator", "data", "document", "predefined_process", "on_page_reference", "off_page_reference", "database", "arrows.bent", "xfunc.swimlane"];
 
 #[test]
 fn a_master_is_copied_in_once_and_found_again() {
@@ -56,17 +60,17 @@ fn the_identities_of_a_sample_of_masters_are_the_text_they_are() {
         assert_eq!(master.guid(), want, "{id}");
     }
     let decision = find_master("decision").unwrap();
-    assert_eq!(decision.guid(), "{D1AC0002-0000-4000-8000-000000000002}", "the identity its two sizes are made from");
-    assert_eq!(decision.guid_for(Units::Us), "{D1AC0002-0001-4000-8000-000000000002}");
-    assert_eq!(decision.guid_for(Units::Metric), "{D1AC0002-0002-4000-8000-000000000002}");
+    assert_eq!(decision.guid(), "{D1AC0002-0000-4000-8000-000000000029}", "the identity its two sizes are made from");
+    assert_eq!(decision.guid_for(Units::Us), "{D1AC0002-0001-4000-8000-000000000029}");
+    assert_eq!(decision.guid_for(Units::Metric), "{D1AC0002-0002-4000-8000-000000000029}");
     // A rebuilt master writes its new identity (UML Class's three classifiers, lists).
     let class = find_master("uml-class.class").unwrap();
-    assert_eq!(class.guid(), "{D1AC0009-0000-4000-8000-00000000002A}");
+    assert_eq!(class.guid(), "{D1AC0009-0000-4000-8000-000000000030}");
     // Gave Process a size for each unit system, each with an identity made from the master's.
     let process = find_master("process").unwrap();
-    assert_eq!(process.guid(), "{D1AC0002-0000-4000-8000-000000000001}");
-    assert_eq!(process.guid_for(Units::Us), "{D1AC0002-0001-4000-8000-000000000001}");
-    assert_eq!(process.guid_for(Units::Metric), "{D1AC0002-0002-4000-8000-000000000001}");
+    assert_eq!(process.guid(), "{D1AC0002-0000-4000-8000-000000000028}");
+    assert_eq!(process.guid_for(Units::Us), "{D1AC0002-0001-4000-8000-000000000028}");
+    assert_eq!(process.guid_for(Units::Metric), "{D1AC0002-0002-4000-8000-000000000028}");
 }
 
 #[test]
@@ -241,14 +245,16 @@ fn the_data_flow_master_is_what_it_was_and_takes_the_end_its_spec_records() {
 
 #[test]
 fn a_drop_into_a_drawing_that_holds_the_master_of_0_2_5_adds_the_new_master_beside_it() {
-    use super::super::catalogue_tests::renewed::{CAT_R16, base_id, count, written_now};
+    use super::super::Units;
+    use super::super::catalogue_tests::renewed::{CAT_R16, base_id, count, in_units, written_now};
     use diacraft_doc::Document;
     let mut wrong = Vec::new();
     for (_, id, series, was, given) in CAT_R16 {
         let spec = crate::stencil::find_any(id).unwrap_or_else(|| panic!("no master {id}"));
-        let (old, now) = (base_id(series, was), written_now(id, series, given));
-        let new = now.as_str();
         let mut doc = Document::new_blank();
+        let (old, now) = (base_id(series, was), written_now(id, series, given));
+        let now = in_units(spec, Units::of_drawing(Some(&doc)), &now);
+        let new = now.as_str();
         doc.add_master(held_master(&old)).unwrap();
         let added = crate::stencil::ensure_master(&mut doc, spec).unwrap();
         let base = doc.master(added).unwrap().raw.get("BaseID").map(str::to_owned);
@@ -259,7 +265,7 @@ fn a_drop_into_a_drawing_that_holds_the_master_of_0_2_5_adds_the_new_master_besi
     assert!(wrong.is_empty(), "{} of 105 masters:\n{}", wrong.len(), wrong.join("\n"));
 }
 
-/// Basic Shapes' Rectangle holds no `ObjType` (item 1) and so writes a new identity (`meta/renewed.rs`): a drop into a drawing that
+/// Basic Shapes' Rectangle holds no `ObjType` (item 1) and points that face into it, and so writes a new identity (`meta/renewed.rs`): a drop into a drawing that
 /// holds the Rectangle that held `ObjType` 1, on a page of either units, adds the new master beside it and leaves the old one the drawing's own.
 #[test]
 fn a_drop_of_the_rectangle_into_a_drawing_that_holds_the_one_with_objtype_1_adds_the_new_master_beside_it() {
@@ -270,7 +276,7 @@ fn a_drop_of_the_rectangle_into_a_drawing_that_holds_the_one_with_objtype_1_adds
     use serde_json::json;
     for (units, variant, page_units) in [("us", 1_u16, Units::Us), ("metric", 2, Units::Metric)] {
         let old = format!("{{D1AC0001-{variant:04X}-4000-8000-000000000001}}");
-        let new = format!("{{D1AC0001-{variant:04X}-4000-8000-000000000039}}");
+        let new = format!("{{D1AC0001-{variant:04X}-4000-8000-00000000007B}}");
         assert_eq!(crate::stencil::find_master("rectangle").unwrap().guid_for(page_units), new, "{units}: the identity Rectangle writes");
         let mut s = Session::new();
         s.execute("file.new", &json!({"units": units})).unwrap();
@@ -294,20 +300,25 @@ fn a_drop_of_the_rectangle_into_a_drawing_that_holds_the_one_with_objtype_1_adds
 
 #[test]
 fn every_master_of_cat_r16_writes_its_new_identity_and_keeps_none_of_the_old() {
-    use super::super::catalogue_tests::renewed::{CAT_R16, base_id, written_now};
+    use super::super::Units;
+    use super::super::catalogue_tests::renewed::{CAT_R16, base_id, in_units, written_now};
     let mut wrong = Vec::new();
     for (stencil, id, series, was, given) in CAT_R16 {
         let spec = crate::stencil::find_any(id).unwrap_or_else(|| panic!("no master {id}"));
         let (old, now) = (base_id(series, was), written_now(id, series, given));
         let new = now.as_str();
-        if spec.guid() != new || spec.identities() != [new.to_owned()] {
-            wrong.push(format!("{id}: writes {} with {:?}, wanted {new} alone", spec.guid(), spec.identities()));
+        let mut written = vec![in_units(spec, Units::Us, new), in_units(spec, Units::Metric, new)];
+        written.dedup();
+        if spec.guid() != new || spec.identities() != written {
+            wrong.push(format!("{id}: writes {} with {:?}, wanted {new} with {written:?}", spec.guid(), spec.identities()));
             continue;
         }
-        assert!(!spec.has_unit_sizes(), "{id}: a renewed master has one size");
-        assert_eq!(crate::stencil::stencil_of_guid(new), Some(stencil), "{id}: the stencil of the new identity");
+        assert_eq!(spec.has_unit_sizes(), TWO_SIZES.contains(&id), "{id}: two sizes");
+        for guid in &written {
+            assert_eq!(crate::stencil::stencil_of_guid(guid), Some(stencil), "{id}: the stencil of the new identity");
+            assert_eq!(crate::stencil::builtin_of_master(&held_master(guid)).map(|m| m.id), Some(id), "{id}: a drawing's master of the new identity");
+        }
         assert_eq!(crate::stencil::stencil_of_guid(&old), None, "{id}: the identity of 0.2.5 is no built-in master's");
-        assert_eq!(crate::stencil::builtin_of_master(&held_master(new)).map(|m| m.id), Some(id), "{id}: a drawing's master of the new identity");
         assert!(crate::stencil::builtin_of_master(&held_master(&old)).is_none(), "{id}: the master of 0.2.5 is the drawing's own");
     }
     assert!(wrong.is_empty(), "{} of 105 masters:\n{}", wrong.len(), wrong.join("\n"));

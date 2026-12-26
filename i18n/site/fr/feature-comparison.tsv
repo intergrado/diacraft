@@ -1,0 +1,1261 @@
+# Translations of the website into French: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's website, help or translation was read.
+	Visio vs draw.io vs LibreOffice® Draw: feature comparison	Visio, draw.io et LibreOffice® Draw : fonctions comparées
+	Compare Visio, draw.io, LibreOffice® Draw and DiaCraft feature by feature. Each row is marked Full, Partial or Not yet, with its public sources and dates.	Comparez Visio, draw.io, LibreOffice® Draw et DiaCraft fonction par fonction. Chaque ligne indique Complet, Partiel ou Pas encore, sources et dates à l’appui.
+	Visio alternative {em1}feature comparison.{/em1}	Alternative à Visio : {em1}comparaison des fonctions.{/em1}
+	How does DiaCraft, a free and open-source Visio alternative, compare with Visio, draw.io and {strong1}LibreOffice®{/strong1} Draw? Each row is a group of features, from drawing and connectors to file formats, automation and platforms, and each cell says Full, Partial or Not yet, with the public sources behind it. DiaCraft’s own column is computed from its parity checklist at every release, so it shows what is built and what is not.	Comment DiaCraft, une alternative gratuite et libre à Visio, se situe-t-il par rapport à Visio, à draw.io et à {strong1}LibreOffice®{/strong1} Draw ? Chaque ligne est un groupe de fonctions, du dessin et des connecteurs aux formats de fichier, à l’automatisation et aux plateformes. Chaque cellule indique Complet, Partiel ou Pas encore, avec les sources publiques à l’appui. La colonne de DiaCraft est calculée à chaque version d’après sa liste de contrôle de parité : elle montre donc ce qui est construit et ce qui ne l’est pas.
+	Rows	Lignes
+	Areas	Domaines
+	Sources read	Sources consultées
+	31 Oct 2026 · 26 Nov 2026	31 oct. 2026 · 26 nov. 2026
+	Release {b1}0.3.1{/b1}	Version {b1}0.3.1{/b1}
+	How to read this page	Comment lire cette page
+	ShapeSheet and formulas	ShapeSheet et formules
+	Layers, containers and themes	Calques, conteneurs et thèmes
+	Pages	Pages
+	Diagram types	Types de diagrammes
+	Data	Données
+	Export and print	Exportation et impression
+	Collaboration and review	Collaboration et révision
+	Automation and developer	Automatisation et développement
+	Only in DiaCraft	Uniquement dans DiaCraft
+	Notices and sources	Mentions et sources
+	Each area has its own table, and each row of it is a group of related features, such as selecting shapes or routing connectors. A cell says how much of the group a tool has, as far as its public documentation shows. Open a cell’s note or sources to see what was found, the pages it rests on and the day they were read. Open DiaCraft’s cell of a row to see the row’s id, which a correction can name.	Chaque domaine a son tableau, et chaque ligne du tableau est un groupe de fonctions proches, comme la sélection des formes ou le routage des connecteurs. Une cellule indique quelle part du groupe un outil possède, d’après ce que montre sa documentation publique. Ouvrez la note ou les sources d’une cellule pour voir ce qui a été trouvé, les pages sur lesquelles elle s’appuie et le jour de leur consultation. Dans une ligne, ouvrez la cellule de DiaCraft pour voir l’identifiant de la ligne, à citer dans une correction.
+	{i1}Full	{i1}Complet
+	All of the group is there.	Tout le groupe est présent.
+	{i1}Partial	{i1}Partiel
+	Part of it is there. The note names the parts found and the parts not found.	Une partie du groupe est présente. La note nomme les éléments trouvés et ceux qui ne l’ont pas été.
+	{i1}Not yet	{i1}Pas encore
+	None of it is there.	Aucun élément du groupe n’est présent.
+	not found in docs	non trouvé dans la documentation
+	The documentation read does not mention the group. That says it was not found, not that the tool lacks it.	La documentation consultée ne mentionne pas le groupe. Cela veut dire qu’il n’a pas été trouvé, et non que l’outil ne l’a pas.
+	Unknown	Inconnu
+	Unknown: no public source settles it.	Inconnu : aucune source publique ne permet de trancher.
+	{strong1}As of 31 October 2026 and 26 November 2026.{/strong1} Every cell comes from public documentation or, for some of LibreOffice Draw's, from a copy of it run as a black box: the pages of Visio were read on 31 October 2026, and those of draw.io and LibreOffice Draw on 26 November 2026. The DiaCraft column is computed from its parity checklist, whose scores were last reviewed on 24 December 2026, for release 0.3.1. {a1}Report a correction{/a1} on GitHub with the row, the cell and a public source.	{strong1}État au 31 octobre 2026 et au 26 novembre 2026.{/strong1} Chaque cellule vient de la documentation publique ou, pour certaines de LibreOffice Draw, d’une copie du programme exécutée en boîte noire : les pages de Visio ont été consultées le 31 octobre 2026, celles de draw.io et de LibreOffice Draw le 26 novembre 2026. La colonne de DiaCraft est calculée d’après sa liste de contrôle de parité, dont les évaluations ont été revues pour la dernière fois le 24 décembre 2026, pour la version 0.3.1. {a1}Signalez une correction{/a1} sur GitHub avec la ligne, la cellule et une source publique.
+	Where each column comes from	D’où vient chaque colonne
+	{strong1}Visio.{/strong1} The rows are the features of its desktop edition, taken from the vendor’s public support pages, so this column is Full unless those pages or the vendor’s comparison of its plans say otherwise. A caption names the plans when only some have a feature. No cell of this column is a measurement of Visio. In its notes, “the vendor” is the company that sells it.	{strong1}Visio.{/strong1} Les lignes sont les fonctions de son édition de bureau, tirées des pages d’assistance publiques de l’éditeur. Cette colonne indique donc Complet, sauf si ces pages ou le comparatif des forfaits de l’éditeur disent autre chose. Une mention nomme les forfaits quand seuls certains ont une fonction. Aucune cellule de cette colonne n’est une mesure faite sur Visio. Dans ses notes, « l’éditeur » est la société qui vend Visio.
+	{strong1}Plans 1 and 2:{/strong1} the vendor's plan comparison puts the feature in Plan 1 and in Plan 2.	{strong1}Plans 1 et 2 :{/strong1} le comparatif des forfaits de l’éditeur place la fonction dans le Plan 1 et dans le Plan 2.
+	{strong1}Desktop plan:{/strong1} the comparison puts the feature in the plan that includes the desktop app, and not in the two web plans.	{strong1}Forfait de bureau :{/strong1} le comparatif place la fonction dans le forfait qui comprend l’application de bureau, et non dans les deux forfaits web.
+	{strong1}Varies by plan:{/strong1} parts of the feature are in different plans, and the note says which.	{strong1}Selon le forfait :{/strong1} des parties de la fonction se trouvent dans des forfaits différents, et la note dit lesquels.
+	{strong1}Web app:{/strong1} the feature is the web app's, or an online service's.	{strong1}Application web :{/strong1} la fonction est celle de l’application web, ou d’un service en ligne.
+	{strong1}draw.io and LibreOffice Draw.{/strong1} Read from each tool’s own public documentation. A cell is Full only if the pages show every part of the row, and Partial if they show some of it; the note says which parts were found and which were not. LibreOffice’s file filters, Gallery themes and shape handles were also read from a copy of it run as a black box.	{strong1}draw.io et LibreOffice Draw.{/strong1} Ces colonnes sont établies d’après la documentation publique de chaque outil. Une cellule indique Complet seulement si les pages montrent tous les éléments de la ligne, et Partiel si elles en montrent une partie ; la note dit lesquels ont été trouvés et lesquels ne l’ont pas été. Les filtres de fichiers, les thèmes de la Galerie et les poignées des formes de LibreOffice ont aussi été lus dans une copie du programme exécutée en boîte noire.
+	{strong1}DiaCraft.{/strong1} Computed from the project’s parity checklist at every release: Full if every checklist row of the group is done, Not yet if every one is missing, and Partial otherwise. Scores err low. The few rows that name no checklist row, the file formats and the platforms, are read from the file format and platform documents.	{strong1}DiaCraft.{/strong1} Cette colonne est calculée à chaque version d’après la liste de contrôle de parité du projet : Complet si toutes les lignes de la liste qui forment le groupe sont réalisées, Pas encore si elles manquent toutes, et Partiel dans les autres cas. En cas de doute, l’évaluation est basse. Les quelques lignes qui ne citent aucune ligne de la liste, celles des formats de fichier et des plateformes, sont établies d’après les documents sur les formats de fichier et les plateformes.
+	20 rows	20 lignes
+	Drawing and editing: the comparison	Dessin et modification : la comparaison
+	Drawing and editing: each feature in Visio, draw.io, LibreOffice Draw and DiaCraft	Dessin et modification : chaque fonction dans Visio, draw.io, LibreOffice Draw et DiaCraft
+	Feature	Fonction
+	Visio	Visio
+	draw.io	draw.io
+	{b1}LibreOffice®{/b1} Draw	{b1}LibreOffice®{/b1} Draw
+	Select shapes by click, area, lasso or type	Sélectionner des formes par clic, zone, lasso ou type
+	Sources	Sources
+	Click, Shift+click, Select All, Select Vertices and Select Edges (by type), and an intersecting rubber band as a configuration option; no lasso or primary shape documented	Clic, Maj+clic, sélection de tout, de tous les sommets ou de toutes les arêtes (par type), et cadre de sélection par intersection en option de configuration ; ni lasso ni forme principale dans la documentation
+	drawio.com/…/basic-flowchart	drawio.com/…/basic-flowchart
+	drawio.com/…/export-to-svg	drawio.com/…/export-to-svg
+	drawio.com/…/configure-diagram-editor	drawio.com/…/configure-diagram-editor
+	Read 26 Nov 2026	Consulté le 26 novembre 2026
+	Click, Shift+click, a selection frame, Select All and Tab from object to object; The Document Foundation's comparison lists no lasso; no select-by-type or partly-enclosed option documented	Clic, Maj+clic, cadre de sélection, sélection de tout et touche Tab pour passer d’un objet à l’autre ; le comparatif de The Document Foundation ne cite aucun lasso ; ni sélection par type ni option pour les objets en partie encadrés dans la documentation
+	help.libreoffice.org/…/18010000.html	help.libreoffice.org/…/18010000.html
+	help.libreoffice.org/…/keyboard.html	help.libreoffice.org/…/keyboard.html
+	help.libreoffice.org/…/select_object.html	help.libreoffice.org/…/select_object.html
+	wiki.documentfoundation.org/index.php?oldid=886199	wiki.documentfoundation.org/index.php?oldid=886199
+	10 of 10 done	10 sur 10 réalisées
+	10 done, 0 in part and 0 not yet, of the 10 checklist rows this row covers.	Sur les 10 lignes de la liste de contrôle que couvre cette ligne : 10 réalisées, 0 en partie et 0 pas encore.
+	The full checklist	La liste de contrôle complète
+	Row id drawing-select	Identifiant de la ligne : drawing-select
+	Move and resize shapes by dragging, nudging or typed values	Déplacer et redimensionner des formes en les faisant glisser, par petits pas ou avec des valeurs saisies
+	Note	Note
+	Move Shapes by distance is an add-on the vendor's page names up to the 2019 release	Le déplacement de formes d’une distance donnée est un module complémentaire que la page de l’éditeur cite jusqu’à la version 2019
+	The checklist rows: features of Visio's desktop edition, each from the vendor's public support pages, read 2026-10-31	Les lignes de la liste de contrôle : des fonctions de l’édition de bureau de Visio, tirées chacune des pages d’assistance publiques de l’éditeur, consultées le 31/10/2026
+	Drag, Shift+arrow by grid steps, exact Left, Top, Width and Height in the Arrange tab; no pin point or move by distance and angle	Glisser, Maj+flèche par pas de la grille, valeurs exactes de la position à gauche et en haut, de la largeur et de la hauteur dans l’onglet Arrange ; ni pivot ni déplacement par distance et angle
+	drawio.com/…/arrange-tab	drawio.com/…/arrange-tab
+	drawio.com/…/alignment-tools	drawio.com/…/alignment-tools
+	Drag, arrow keys by one grid unit, the Position and Size dialog (position, size, base point); no move by distance and angle	Glisser, touches fléchées d’une unité de la grille, boîte de dialogue de position et de taille (position, taille, point de base) ; pas de déplacement par distance et angle
+	help.libreoffice.org/…/05230000.html	help.libreoffice.org/…/05230000.html
+	8 of 8 done	8 sur 8 réalisées
+	8 done, 0 in part and 0 not yet, of the 8 checklist rows this row covers.	Sur les 8 lignes de la liste de contrôle que couvre cette ligne : 8 réalisées, 0 en partie et 0 pas encore.
+	Row id drawing-move	Identifiant de la ligne : drawing-move
+	Rotate and flip	Faire pivoter et retourner
+	Rotate handle, typed angle, rotate by 90 degrees, flip; no command that turns a whole diagram as one	Poignée de rotation, angle saisi, rotation de 90 degrés, retournement ; pas de commande qui fait pivoter tout un diagramme d’un bloc
+	Rotate by handle and by typed angle, flip both ways; no command that turns a whole diagram as one	Rotation par poignée et par angle saisi, retournement dans les deux sens ; pas de commande qui fait pivoter tout un diagramme d’un bloc
+	help.libreoffice.org/…/rotate_object.html	help.libreoffice.org/…/rotate_object.html
+	help.libreoffice.org/…/05240000.html	help.libreoffice.org/…/05240000.html
+	help.libreoffice.org/…/submenu_rotateflip.html	help.libreoffice.org/…/submenu_rotateflip.html
+	4 of 4 done	4 sur 4 réalisées
+	4 done, 0 in part and 0 not yet, of the 4 checklist rows this row covers.	Sur les 4 lignes de la liste de contrôle que couvre cette ligne : 4 réalisées, 0 en partie et 0 pas encore.
+	Row id drawing-rotate	Identifiant de la ligne : drawing-rotate
+	Cut, copy, paste, Paste Special, duplicate and delete	Couper, copier, coller, collage spécial, dupliquer et supprimer
+	Cut, copy, paste, Duplicate (Ctrl+D), Ctrl+drag to clone and delete; no Paste Special with a choice of formats	Couper, copier, coller, dupliquer (Ctrl+D), glisser avec Ctrl pour cloner, et supprimer ; pas de collage spécial avec un choix de formats
+	drawio.com/…/shape-duplicate	drawio.com/…/shape-duplicate
+	Cut, copy, paste, Paste Special, the Duplicate dialog and Ctrl while dragging to copy; no paste as hyperlink	Couper, copier, coller, collage spécial, boîte de dialogue de duplication, et glisser avec Ctrl pour copier ; pas de collage comme lien hypertexte
+	help.libreoffice.org/…/02070000.html	help.libreoffice.org/…/02070000.html
+	help.libreoffice.org/…/duplicate_object.html	help.libreoffice.org/…/duplicate_object.html
+	help.libreoffice.org/…/01020000.html	help.libreoffice.org/…/01020000.html
+	5 of 6 done	5 sur 6 réalisées
+	5 done, 1 in part and 0 not yet, of the 6 checklist rows this row covers.	Sur les 6 lignes de la liste de contrôle que couvre cette ligne : 5 réalisées, 1 en partie et 0 pas encore.
+	Row id drawing-clipboard	Identifiant de la ligne : drawing-clipboard
+	Multi-level undo and redo	Annuler et rétablir sur plusieurs niveaux
+	Undo and redo of changes	Annuler et rétablir les modifications
+	drawio.com/…/toolbars	drawio.com/…/toolbars
+	Undo and redo with a list of steps	Annuler et rétablir, avec une liste des étapes
+	help.libreoffice.org/…/02010000.html	help.libreoffice.org/…/02010000.html
+	help.libreoffice.org/…/02020000.html	help.libreoffice.org/…/02020000.html
+	1 of 1 done	1 sur 1 réalisée
+	1 done, 0 in part and 0 not yet, of the 1 checklist row this row covers.	Pour la ligne de la liste de contrôle que couvre cette ligne : 1 réalisée, 0 en partie et 0 pas encore.
+	Row id drawing-undo	Identifiant de la ligne : drawing-undo
+	Align, distribute and space shapes	Aligner, répartir et espacer des formes
+	Align and distribute in the Arrange tab, spacing guides while dragging; no auto align and space or array command	Aligner et répartir dans l’onglet Arrange, repères d’espacement pendant le déplacement ; pas de commande pour aligner et espacer automatiquement, ni de matrice
+	Align to each other or the page, Distribute Selection, and the Duplicate dialog for repeated copies; no auto align and space	Alignement des objets entre eux ou sur la page, répartition de la sélection, et boîte de dialogue de duplication pour des copies répétées ; pas de commande pour aligner et espacer automatiquement
+	help.libreoffice.org/…/align_arrange.html	help.libreoffice.org/…/align_arrange.html
+	help.libreoffice.org/…/05070000.html	help.libreoffice.org/…/05070000.html
+	help.libreoffice.org/…/05360000.html	help.libreoffice.org/…/05360000.html
+	7 of 7 done	7 sur 7 réalisées
+	7 done, 0 in part and 0 not yet, of the 7 checklist rows this row covers.	Sur les 7 lignes de la liste de contrôle que couvre cette ligne : 7 réalisées, 0 en partie et 0 pas encore.
+	Row id drawing-align	Identifiant de la ligne : drawing-align
+	Bring to front and send to back	Mettre au premier plan et à l’arrière-plan
+	To Front, To Back, Bring Forward and Send Backward	Mettre au premier plan ou à l’arrière-plan, avancer et reculer
+	drawio.com/…/move-shapes-forwards-backwards	drawio.com/…/move-shapes-forwards-backwards
+	github.com/…/dia.txt#bringForward	github.com/…/dia.txt#bringForward
+	Bring to front, forward, backward and send to back	Mettre au premier plan, avancer, reculer et mettre à l’arrière-plan
+	help.libreoffice.org/…/05250000.html	help.libreoffice.org/…/05250000.html
+	2 of 2 done	2 sur 2 réalisées
+	2 done, 0 in part and 0 not yet, of the 2 checklist rows this row covers.	Sur les 2 lignes de la liste de contrôle que couvre cette ligne : 2 réalisées, 0 en partie et 0 pas encore.
+	Row id drawing-order	Identifiant de la ligne : drawing-order
+	Group, ungroup and nested groups	Grouper, dégrouper et groupes imbriqués
+	Group, ungroup, nested groups and selecting a shape inside a group; no group behavior settings documented	Grouper, dégrouper, groupes imbriqués et sélection d’une forme dans un groupe ; pas de paramètres du comportement des groupes dans la documentation
+	drawio.com/…/group-shapes-connectors	drawio.com/…/group-shapes-connectors
+	Group, ungroup, groups within groups, Enter Group to edit a member and add or delete members; no group behavior settings	Grouper, dégrouper, groupes dans des groupes, entrée dans un groupe pour modifier un membre, et ajout ou suppression de membres ; pas de paramètres du comportement des groupes
+	help.libreoffice.org/…/groups.html	help.libreoffice.org/…/groups.html
+	help.libreoffice.org/…/05290000.html	help.libreoffice.org/…/05290000.html
+	6 of 6 done	6 sur 6 réalisées
+	6 done, 0 in part and 0 not yet, of the 6 checklist rows this row covers.	Sur les 6 lignes de la liste de contrôle que couvre cette ligne : 6 réalisées, 0 en partie et 0 pas encore.
+	Row id drawing-group	Identifiant de la ligne : drawing-group
+	Rectangle, ellipse, line, arc and freeform tools	Outils Rectangle, Ellipse, Ligne, Arc et Forme libre
+	Shapes come from the libraries; a freehand tool and a polygon drawn on a grid; no line, arc or pencil drawing tools as such	Les formes viennent des bibliothèques ; un outil de tracé libre et un polygone dessiné sur une grille ; pas d’outils Ligne, Arc ou Crayon en tant que tels
+	drawio.com/…/freehand-drawing	drawio.com/…/freehand-drawing
+	drawio.com/…/insert-polygon	drawio.com/…/insert-polygon
+	drawio.com/…/insert-shapes	drawio.com/…/insert-shapes
+	Rectangles, ellipses, lines, arcs and sectors, polygons, curves and freeform lines, filled or not	Rectangles, ellipses, lignes, arcs et secteurs, polygones, courbes et lignes libres, remplis ou non
+	help.libreoffice.org/…/10060000.html	help.libreoffice.org/…/10060000.html
+	help.libreoffice.org/…/10070000.html	help.libreoffice.org/…/10070000.html
+	help.libreoffice.org/…/10080000.html	help.libreoffice.org/…/10080000.html
+	help.libreoffice.org/…/10120000.html	help.libreoffice.org/…/10120000.html
+	help.libreoffice.org/…/draw_sector.html	help.libreoffice.org/…/draw_sector.html
+	Row id drawing-tools	Identifiant de la ligne : drawing-tools
+	Edit points and curves	Modifier les points et les courbes
+	Rounded corners and connector waypoints; a shape outline is edited as stencil XML, not by dragging its vertices	Coins arrondis et points de passage des connecteurs ; le contour d’une forme se modifie dans le XML du gabarit, et non en faisant glisser ses sommets
+	drawio.com/…/shape-complex-create-edit	drawio.com/…/shape-complex-create-edit
+	drawio.com/…/waypoints-connectors	drawio.com/…/waypoints-connectors
+	Edit points (move, add, delete, smooth, close), eliminate points and round corners; no update of an alignment box	Modification des points (déplacer, ajouter, supprimer, lisser, fermer), élimination de points et coins arrondis ; pas de mise à jour d’une zone d’alignement
+	help.libreoffice.org/…/05270000.html	help.libreoffice.org/…/05270000.html
+	help.libreoffice.org/…/main0227.html	help.libreoffice.org/…/main0227.html
+	help.libreoffice.org/…/eliminate_points.html	help.libreoffice.org/…/eliminate_points.html
+	help.libreoffice.org/…/round_corner.html	help.libreoffice.org/…/round_corner.html
+	Row id drawing-points	Identifiant de la ligne : drawing-points
+	Union, combine, fragment, intersect and subtract	Union, combinaison, fragmentation, intersection et soustraction
+	No union, intersect or subtract command in the documentation or the editor's strings	Pas de commande d’union, d’intersection ou de soustraction dans la documentation ni dans les textes de l’interface
+	github.com/…/dia.txt	github.com/…/dia.txt
+	drawio.com/…/shapes	drawio.com/…/shapes
+	Merge (union), Subtract, Intersect and Combine; no Fragment	Fusion (union), soustraction, intersection et combinaison ; pas de fragmentation
+	help.libreoffice.org/…/combine_etc.html	help.libreoffice.org/…/combine_etc.html
+	help.libreoffice.org/…/13140000.html	help.libreoffice.org/…/13140000.html
+	help.libreoffice.org/…/13180100.html	help.libreoffice.org/…/13180100.html
+	help.libreoffice.org/…/13180200.html	help.libreoffice.org/…/13180200.html
+	help.libreoffice.org/…/13180300.html	help.libreoffice.org/…/13180300.html
+	5 of 5 done	5 sur 5 réalisées
+	5 done, 0 in part and 0 not yet, of the 5 checklist rows this row covers.	Sur les 5 lignes de la liste de contrôle que couvre cette ligne : 5 réalisées, 0 en partie et 0 pas encore.
+	Row id drawing-shape-ops	Identifiant de la ligne : drawing-shape-ops
+	Join, trim and offset	Joindre, découper et décaler
+	No join, trim or offset command found	Aucune commande pour joindre, découper ou décaler n’a été trouvée
+	Connect joins lines into one and Break splits them; no trim or offset	Une commande réunit des lignes en une seule et une autre les sépare ; ni découpe ni décalage
+	help.libreoffice.org/…/13160000.html	help.libreoffice.org/…/13160000.html
+	help.libreoffice.org/…/13170000.html	help.libreoffice.org/…/13170000.html
+	3 of 3 done	3 sur 3 réalisées
+	3 done, 0 in part and 0 not yet, of the 3 checklist rows this row covers.	Sur les 3 lignes de la liste de contrôle que couvre cette ligne : 3 réalisées, 0 en partie et 0 pas encore.
+	Row id drawing-shape-ops-more	Identifiant de la ligne : drawing-shape-ops-more
+	Measure and dimension shapes	Formes de mesure et de cote
+	A dimension shape in the libraries; the docs do not say that it measures by itself	Une forme de cote dans les bibliothèques ; la documentation ne dit pas qu’elle mesure d’elle-même
+	drawio.com/…/timing-diagrams	drawio.com/…/timing-diagrams
+	Dimension lines that calculate and show linear lengths; no angular or radial dimensions documented	Lignes de cote qui calculent et affichent des longueurs linéaires ; ni cotes d’angle ni cotes de rayon dans la documentation
+	help.libreoffice.org/…/main0503.html	help.libreoffice.org/…/main0503.html
+	Row id drawing-dimensions	Identifiant de la ligne : drawing-dimensions
+	Grid and rulers	Grille et règles
+	Varies by plan	Selon le forfait
+	Gridlines are marked for Plan 1 and Plan 2, the ruler for Plan 2 only	La grille est indiquée pour le Plan 1 et le Plan 2, la règle pour le Plan 2 seulement
+	The vendor's public page comparing its versions and plans, read 2026-10-31	La page publique de l’éditeur qui compare ses versions et ses forfaits, consultée le 31/10/2026
+	Grid shown or hidden, size and color, rulers from the View menu; no setting of the ruler's origin or its divisions documented	Grille affichée ou masquée, taille et couleur, règles depuis le menu d’affichage ; pas de réglage de l’origine ni des divisions des règles dans la documentation
+	drawio.com/…/editor-grid-change	drawio.com/…/editor-grid-change
+	Grid shown or hidden with a resolution and subdivisions, rulers shown or hidden; the grid does not change density with the zoom	Grille affichée ou masquée, avec une résolution et des subdivisions, règles affichées ou masquées ; la densité de la grille ne change pas avec le zoom
+	help.libreoffice.org/…/grid_and_helplines.html	help.libreoffice.org/…/grid_and_helplines.html
+	help.libreoffice.org/…/01171200.html	help.libreoffice.org/…/01171200.html
+	help.libreoffice.org/…/01070300.html	help.libreoffice.org/…/01070300.html
+	Row id drawing-grid	Identifiant de la ligne : drawing-grid
+	Guides that shapes stick to	Repères auxquels les formes se collent
+	draw.io's Guides are alignment lines shown while dragging (counted under snapping); no guides placed from the rulers	Les repères de draw.io sont des lignes d’alignement affichées pendant le déplacement (comptées dans le magnétisme) ; pas de repères placés depuis les règles
+	drawio.com/…/guides-hide-display	drawio.com/…/guides-hide-display
+	Snap lines and snap points inserted or dragged from the rulers, shown or hidden, that objects snap to; shapes do not stay glued to a moved line	Lignes et points magnétiques insérés ou tirés depuis les règles, affichés ou masqués, auxquels les objets s’aimantent ; les formes ne restent pas collées à une ligne déplacée
+	help.libreoffice.org/…/guides.html	help.libreoffice.org/…/guides.html
+	help.libreoffice.org/…/04030000.html	help.libreoffice.org/…/04030000.html
+	help.libreoffice.org/…/13050000.html	help.libreoffice.org/…/13050000.html
+	Row id drawing-guides	Identifiant de la ligne : drawing-guides
+	Snapping, dynamic grid and extension lines	Magnétisme, grille dynamique et lignes de prolongement
+	Plans 1 and 2	Plans 1 et 2
+	Gridlines and snap to grid are marked for Plan 1 and Plan 2	La grille et la grille magnétique sont indiquées pour le Plan 1 et le Plan 2
+	Snap to the grid and the page center, Alt to drag without snapping, alignment and spacing guides; no choice of snap targets or extension lines	Magnétisme de la grille et du centre de la page, Alt pour faire glisser sans magnétisme, repères d’alignement et d’espacement ; ni choix des cibles du magnétisme ni lignes de prolongement
+	drawio.com/…/snap-to-point	drawio.com/…/snap-to-point
+	Snap to the grid, snap lines, page margins, object borders and object points, with a snap range; no dynamic grid or extension lines	Magnétisme de la grille, des lignes magnétiques, des marges de la page, des bords et des points des objets, avec une portée ; ni grille dynamique ni lignes de prolongement
+	help.libreoffice.org/…/01171300.html	help.libreoffice.org/…/01171300.html
+	help.libreoffice.org/…/13150000.html	help.libreoffice.org/…/13150000.html
+	Row id drawing-snap	Identifiant de la ligne : drawing-snap
+	Zoom and pan	Zoom et panoramique
+	Zoom tools and keys, Ctrl with the wheel, pinch, pan, and an Outline window of the whole diagram	Outils et touches de zoom, Ctrl avec la molette, pincement, panoramique, et fenêtre d’ensemble de tout le diagramme
+	drawio.com/…/zoom	drawio.com/…/zoom
+	drawio.com/…/pan-scroll	drawio.com/…/pan-scroll
+	github.com/…/dia.txt#outline	github.com/…/dia.txt#outline
+	Zoom dialog, zoom menu and tools, Ctrl with the wheel; no pan and zoom overview window	Boîte de dialogue, menu et outils de zoom, Ctrl avec la molette ; pas de fenêtre d’ensemble pour le panoramique et le zoom
+	help.libreoffice.org/…/03010000.html	help.libreoffice.org/…/03010000.html
+	help.libreoffice.org/…/ZoomMenu.html	help.libreoffice.org/…/ZoomMenu.html
+	help.libreoffice.org/…/20030000.html	help.libreoffice.org/…/20030000.html
+	Row id drawing-zoom	Identifiant de la ligne : drawing-zoom
+	Task panes, Drawing Explorer and several windows	Volets, Explorateur de dessin et plusieurs fenêtres
+	Desktop plan	Forfait de bureau
+	The compare page marks the Drawing Explorer for Plan 2 only	La page de comparaison indique l’Explorateur de dessin pour le Plan 2 seulement
+	Shape and format panels shown or hidden; no second window on the same diagram or explorer tree documented	Volets des formes et de la mise en forme affichés ou masqués ; ni deuxième fenêtre sur le même diagramme ni arborescence d’exploration dans la documentation
+	drawio.com/…/panels	drawio.com/…/panels
+	drawio.com/…/format-panel	drawio.com/…/format-panel
+	Docking and floating windows, New Window on the same document, and the Navigator listing pages and named shapes	Fenêtres ancrées et flottantes, nouvelle fenêtre sur le même document, et fenêtre Navigator qui liste les pages et les formes nommées
+	help.libreoffice.org/…/autohide.html	help.libreoffice.org/…/autohide.html
+	help.libreoffice.org/…/07010000.html	help.libreoffice.org/…/07010000.html
+	help.libreoffice.org/…/navigator.html	help.libreoffice.org/…/navigator.html
+	3 of 4 done	3 sur 4 réalisées
+	3 done, 1 in part and 0 not yet, of the 4 checklist rows this row covers.	Sur les 4 lignes de la liste de contrôle que couvre cette ligne : 3 réalisées, 1 en partie et 0 pas encore.
+	Row id drawing-panes	Identifiant de la ligne : drawing-panes
+	Shortcut menus, mini toolbar and live preview	Menus contextuels, mini barre d’outils et aperçu en direct
+	Context menus and a floating toolbar on the selection; no live preview from galleries	Menus contextuels et barre d’outils flottante sur la sélection ; pas d’aperçu en direct depuis les galeries
+	drawio.com/…/menus	drawio.com/…/menus
+	drawio.com/…/connector-styles	drawio.com/…/connector-styles
+	Context menus; no mini toolbar or live preview from galleries	Menus contextuels ; ni mini barre d’outils ni aperçu en direct depuis les galeries
+	help.libreoffice.org/…/contextmenu.html	help.libreoffice.org/…/contextmenu.html
+	Row id drawing-context	Identifiant de la ligne : drawing-context
+	Touch input	Saisie tactile
+	Pinch to zoom and touch-and-hold for the context menu are documented; the touch tutorial was not read in full	Le pincement pour zoomer et l’appui prolongé pour le menu contextuel sont documentés ; le tutoriel sur l’écran tactile n’a pas été lu en entier
+	drawio.com/docs/getting-started	drawio.com/docs/getting-started
+	drawio.com/…/aws-diagrams	drawio.com/…/aws-diagrams
+	The desktop help does not describe touch input; a test on a touch screen would settle it	L’aide de l’application de bureau ne décrit pas la saisie tactile ; un essai sur un écran tactile permettrait de trancher
+	Row id drawing-touch	Identifiant de la ligne : drawing-touch
+	11 rows	11 lignes
+	Shapes and stencils: the comparison	Formes et gabarits : la comparaison
+	Shapes and stencils: each feature in Visio, draw.io, LibreOffice Draw and DiaCraft	Formes et gabarits : chaque fonction dans Visio, draw.io, LibreOffice Draw et DiaCraft
+	Shapes window with stencils, Quick Shapes and favorites	Fenêtre Formes avec gabarits, formes rapides et favoris
+	A shapes panel of libraries that open, close and reorder, a scratchpad of favorites and quick-add of shapes; no stamp tool	Un volet de bibliothèques de formes qui s’ouvrent, se ferment et se réordonnent, un bloc-notes de favoris et l’ajout rapide de formes ; pas d’outil Tampon
+	drawio.com/…/shapes-panel	drawio.com/…/shapes-panel
+	drawio.com/…/scratchpad	drawio.com/…/scratchpad
+	drawio.com/…/quick-add-shapes	drawio.com/…/quick-add-shapes
+	The Gallery holds themes of objects (BPMN, flow chart, network, diagrams, shapes, icons and more) to drag into a drawing; no Quick Shapes or keyboard insert	La Galerie contient des thèmes d’objets (BPMN, logigramme, réseau, diagrammes, formes, icônes et autres) à faire glisser dans un dessin ; ni formes rapides ni insertion au clavier
+	help.libreoffice.org/…/gallery.html	help.libreoffice.org/…/gallery.html
+	help.libreoffice.org/…/gallery_insert.html	help.libreoffice.org/…/gallery_insert.html
+	LibreOffice 26.8.2.2 run as a black box, its Gallery themes read over UNO	LibreOffice 26.8.2.2 exécuté en boîte noire, thèmes de sa Galerie lus par UNO
+	7 of 10 done	7 sur 10 réalisées
+	7 done, 1 in part and 2 not yet, of the 10 checklist rows this row covers.	Sur les 10 lignes de la liste de contrôle que couvre cette ligne : 7 réalisées, 1 en partie et 2 pas encore.
+	Row id shapes-window	Identifiant de la ligne : shapes-window
+	Search for shapes, here and online	Rechercher des formes, sur place et en ligne
+	Online shapes (over 250,000) are marked for Plan 2 only	Les formes en ligne (plus de 250 000) sont indiquées pour le Plan 2 seulement
+	Search across the shape libraries from the shapes panel; no download of stencils from an online store	Recherche dans les bibliothèques de formes depuis le volet des formes ; pas de téléchargement de gabarits depuis un magasin en ligne
+	drawio.com/…/shape-search	drawio.com/…/shape-search
+	drawio.com/…/search-omnibox	drawio.com/…/search-omnibox
+	The Gallery page read does not mention a search; the current release would settle it	La page consultée sur la Galerie ne mentionne pas de recherche ; la version actuelle permettrait de trancher
+	1 of 5 done	1 sur 5 réalisée
+	1 done, 1 in part and 3 not yet, of the 5 checklist rows this row covers.	Sur les 5 lignes de la liste de contrôle que couvre cette ligne : 1 réalisée, 1 en partie et 3 pas encore.
+	Row id shapes-search	Identifiant de la ligne : shapes-search
+	Make and edit your own stencils	Créer et modifier vos propres gabarits
+	Custom libraries made, edited, filled by dragging shapes in, entries renamed or removed, and shared as files; no separate icon editing	Bibliothèques personnalisées créées, modifiées, remplies en y faisant glisser des formes, éléments renommés ou retirés, et partage sous forme de fichiers ; pas de modification séparée des icônes
+	drawio.com/…/custom-shape-libraries	drawio.com/…/custom-shape-libraries
+	drawio.com/…/format-custom-shape-library	drawio.com/…/format-custom-shape-library
+	New Gallery themes, objects added by drag and drop, renamed and deleted; not master shapes	Nouveaux thèmes de la Galerie, objets ajoutés par glisser-déposer, renommés et supprimés ; ce ne sont pas des formes mères
+	help.libreoffice.org/…/dragdrop_gallery.html	help.libreoffice.org/…/dragdrop_gallery.html
+	0 of 6 done	0 sur 6 réalisée
+	0 done, 4 in part and 2 not yet, of the 6 checklist rows this row covers.	Sur les 6 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 4 en partie et 2 pas encore.
+	Row id shapes-custom-stencils	Identifiant de la ligne : shapes-custom-stencils
+	Masters that their copies inherit from	Formes mères dont les copies héritent
+	The compare page marks the Document Stencil for Plan 2 only	La page de comparaison indique le gabarit du document pour le Plan 2 seulement
+	Library shapes are inserted as copies; no master that its copies inherit from is documented	Les formes des bibliothèques sont insérées comme copies ; pas de forme mère dont les copies héritent dans la documentation
+	Objects from the Gallery are copies; no master that its copies inherit from is documented	Les objets de la Galerie sont des copies ; pas de forme mère dont les copies héritent dans la documentation
+	2 of 5 done	2 sur 5 réalisées
+	2 done, 2 in part and 1 not yet, of the 5 checklist rows this row covers.	Sur les 5 lignes de la liste de contrôle que couvre cette ligne : 2 réalisées, 2 en partie et 1 pas encore.
+	Row id shapes-masters	Identifiant de la ligne : shapes-masters
+	Replace a shape and keep its connections	Remplacer une forme et garder ses connexions
+	Replace one or many shapes by dropping a library shape on them; the page does not say what is kept	Remplacement d’une ou de plusieurs formes en déposant sur elles une forme d’une bibliothèque ; la page ne dit pas ce qui est gardé
+	drawio.com/…/replace-shapes	drawio.com/…/replace-shapes
+	No command that replaces a shape and keeps its connections in the Shape menu	Pas de commande qui remplace une forme et garde ses connexions dans le menu des formes
+	help.libreoffice.org/…/main_shape.html	help.libreoffice.org/…/main_shape.html
+	Row id shapes-change	Identifiant de la ligne : shapes-change
+	Smart shapes with control handles	Formes intelligentes avec poignées de contrôle
+	Shapes have orange diamond handles that change their geometry	Les formes ont des poignées en losange orange qui modifient leur géométrie
+	drawio.com/…/circular-flowcharts	drawio.com/…/circular-flowcharts
+	drawio.com/…/sankey-diagrams	drawio.com/…/sankey-diagrams
+	Preset shapes such as the smiley, block arc and rounded rectangle carry adjustment handles (read over UNO)	Des formes prédéfinies, comme le visage souriant, l’arc plein et le rectangle arrondi, portent des poignées d’ajustement (lues par UNO)
+	LibreOffice 26.8.2.2 run as a black box, the handles of preset custom shapes read over UNO	LibreOffice 26.8.2.2 exécuté en boîte noire, poignées des formes personnalisées prédéfinies lues par UNO
+	help.libreoffice.org/…/basicshapes.html	help.libreoffice.org/…/basicshapes.html
+	Row id shapes-smart	Identifiant de la ligne : shapes-smart
+	Protect shapes and the document	Protéger des formes et le document
+	Locked elements and a read-only mode; not each protection one by one	Éléments verrouillés et mode en lecture seule ; mais pas chaque protection une par une
+	drawio.com/…/lock-elements	drawio.com/…/lock-elements
+	drawio.com/…/read-only-diagram	drawio.com/…/read-only-diagram
+	Position and size protected per object, documents opened read-only or with a password; no per-shape lock set like a protection dialog	Position et taille protégées pour chaque objet, documents ouverts en lecture seule ou avec un mot de passe ; pas de jeu de verrous propre à chaque forme, comme dans une boîte de dialogue de protection
+	help.libreoffice.org/…/protection.html	help.libreoffice.org/…/protection.html
+	1 of 3 done	1 sur 3 réalisée
+	1 done, 1 in part and 1 not yet, of the 3 checklist rows this row covers.	Sur les 3 lignes de la liste de contrôle que couvre cette ligne : 1 réalisée, 1 en partie et 1 pas encore.
+	Row id shapes-protection	Identifiant de la ligne : shapes-protection
+	Shape names, tooltips, double-click actions and hyperlinks	Noms des formes, infobulles, actions au double-clic et liens hypertexte
+	Links on shapes, tooltips and custom links that run actions when clicked; no back and forward after a link documented	Liens sur les formes, infobulles et liens personnalisés qui exécutent des actions au clic ; pas de commandes pour revenir en arrière ou en avant après un lien dans la documentation
+	drawio.com/…/custom-links	drawio.com/…/custom-links
+	drawio.com/…/tooltips	drawio.com/…/tooltips
+	drawio.com/…/shape-metadata	drawio.com/…/shape-metadata
+	Objects take a name and an interaction on click, text takes hyperlinks; no tooltip on a shape	Les objets prennent un nom et une interaction au clic, le texte prend des liens hypertexte ; pas d’infobulle sur une forme
+	help.libreoffice.org/…/05190000.html	help.libreoffice.org/…/05190000.html
+	help.libreoffice.org/…/09070000.html	help.libreoffice.org/…/09070000.html
+	help.libreoffice.org/…/06070000.html	help.libreoffice.org/…/06070000.html
+	4 of 6 done	4 sur 6 réalisées
+	4 done, 0 in part and 2 not yet, of the 6 checklist rows this row covers.	Sur les 6 lignes de la liste de contrôle que couvre cette ligne : 4 réalisées, 0 en partie et 2 pas encore.
+	Row id shapes-hyperlinks	Identifiant de la ligne : shapes-hyperlinks
+	Insert pictures	Insérer des images
+	Insert JPEG, PNG and SVG images and format them	Insertion et mise en forme d’images JPEG, PNG et SVG
+	drawio.com/…/add-images	drawio.com/…/add-images
+	Insert, move, resize and format pictures	Insertion, déplacement, redimensionnement et mise en forme d’images
+	help.libreoffice.org/…/graphic_insert.html	help.libreoffice.org/…/graphic_insert.html
+	help.libreoffice.org/…/insert_graphic_drawit.html	help.libreoffice.org/…/insert_graphic_drawit.html
+	1 of 2 done	1 sur 2 réalisée
+	1 done, 1 in part and 0 not yet, of the 2 checklist rows this row covers.	Sur les 2 lignes de la liste de contrôle que couvre cette ligne : 1 réalisée, 1 en partie et 0 pas encore.
+	Row id shapes-pictures	Identifiant de la ligne : shapes-pictures
+	Crop and adjust pictures	Rogner et ajuster des images
+	Crop; no brightness, contrast or compression controls documented	Rognage ; pas de réglages de luminosité, de contraste ou de compression dans la documentation
+	drawio.com/…/image-crop	drawio.com/…/image-crop
+	Crop, brightness, contrast, color and image filters; no auto balance	Rognage, luminosité, contraste, couleur et filtres d’image ; pas d’équilibrage automatique
+	help.libreoffice.org/…/05030800.html	help.libreoffice.org/…/05030800.html
+	help.libreoffice.org/…/colortoolbar.html	help.libreoffice.org/…/colortoolbar.html
+	help.libreoffice.org/…/24010000.html	help.libreoffice.org/…/24010000.html
+	0 of 5 done	0 sur 5 réalisée
+	0 done, 0 in part and 5 not yet, of the 5 checklist rows this row covers.	Sur les 5 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 0 en partie et 5 pas encore.
+	Row id shapes-picture-edit	Identifiant de la ligne : shapes-picture-edit
+	Charts, tables and objects from other programs	Graphiques, tableaux et objets d’autres programmes
+	Tables; charts are drawn by hand from shapes, not from data, and no embedded objects	Tableaux ; les graphiques se dessinent à la main avec des formes, et non à partir de données, et il n’y a pas d’objets incorporés
+	drawio.com/…/tables	drawio.com/…/tables
+	drawio.com/…/charts-in-drawio	drawio.com/…/charts-in-drawio
+	Charts, tables and OLE objects from other programs	Graphiques, tableaux et objets OLE d’autres programmes
+	help.libreoffice.org/…/insert_chart.html	help.libreoffice.org/…/insert_chart.html
+	help.libreoffice.org/…/insert_table.html	help.libreoffice.org/…/insert_table.html
+	help.libreoffice.org/…/04150000.html	help.libreoffice.org/…/04150000.html
+	0 of 3 done	0 sur 3 réalisée
+	0 done, 0 in part and 3 not yet, of the 3 checklist rows this row covers.	Sur les 3 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 0 en partie et 3 pas encore.
+	Row id shapes-charts-tables	Identifiant de la ligne : shapes-charts-tables
+	Connectors: the comparison	Connecteurs : la comparaison
+	Connectors: each feature in Visio, draw.io, LibreOffice Draw and DiaCraft	Connecteurs : chaque fonction dans Visio, draw.io, LibreOffice Draw et DiaCraft
+	Connector tool	Outil Connecteur
+	Connectors drawn from a shape's arrows or points, clone-and-connect keys, connection types (line, link, arrow, pipe) and a default style; no Connect Shapes command	Connecteurs tracés depuis les flèches ou les points d’une forme, touches pour cloner et relier, types de connexion (ligne, lien, flèche, tuyau) et un style par défaut ; pas de commande pour relier des formes
+	drawio.com/…/connect-shapes	drawio.com/…/connect-shapes
+	A Connectors toolbar with standard, line, straight and curved connectors and end styles; no Connect Shapes command or saved custom connector	Une barre d’outils des connecteurs, avec des connecteurs standard, en ligne, droits et courbes et des styles d’extrémité ; ni commande pour relier des formes ni connecteur personnalisé enregistré
+	help.libreoffice.org/…/10100000.html	help.libreoffice.org/…/10100000.html
+	2 of 6 done	2 sur 6 réalisées
+	2 done, 1 in part and 3 not yet, of the 6 checklist rows this row covers.	Sur les 6 lignes de la liste de contrôle que couvre cette ligne : 2 réalisées, 1 en partie et 3 pas encore.
+	Row id connectors-tool	Identifiant de la ligne : connectors-tool
+	AutoConnect arrows that add and join shapes	Flèches de connexion automatique qui ajoutent et relient des formes
+	Hover arrows that offer a set of common shapes and add them connected, drag from an arrow to a shape, drop a library shape on an arrow, and one switch that hides the arrows	Flèches au survol qui proposent un jeu de formes courantes et les ajoutent reliées, tracé d’une flèche à une forme, dépôt d’une forme de bibliothèque sur une flèche, et un seul paramètre pour masquer les flèches
+	drawio.com/…/connection-arrows-hide	drawio.com/…/connection-arrows-hide
+	drawio.com/…/connector-fixed-vs-floating	drawio.com/…/connector-fixed-vs-floating
+	Connectors are drawn from glue points; no arrows that add and join shapes	Les connecteurs se tracent depuis des points de collage ; pas de flèches qui ajoutent et relient des formes
+	4 of 5 done	4 sur 5 réalisées
+	4 done, 1 in part and 0 not yet, of the 5 checklist rows this row covers.	Sur les 5 lignes de la liste de contrôle que couvre cette ligne : 4 réalisées, 1 en partie et 0 pas encore.
+	Row id connectors-autoconnect	Identifiant de la ligne : connectors-autoconnect
+	Glue connectors to points or to whole shapes	Coller des connecteurs à des points ou à des formes entières
+	Floating (whole shape) and fixed (point) ends, mixed on one connector, shown by different end markers; connectors joined through a waypoint shape; no arrow key to unglue	Extrémités flottantes (forme entière) et fixes (point), mélangées sur un même connecteur et signalées par des marques différentes ; connecteurs réunis par une forme de passage ; pas de touche fléchée pour décoller
+	drawio.com/…/connectors-join	drawio.com/…/connectors-join
+	drawio.com/…/shape-perimeter-change	drawio.com/…/shape-perimeter-change
+	Ends attach to glue points and stay attached when shapes move; dragging an end detaches it; no glue to a connector or to the whole outline documented	Les extrémités s’attachent à des points de collage et y restent quand les formes se déplacent ; faire glisser une extrémité la détache ; ni collage à un connecteur ni collage à tout le contour dans la documentation
+	help.libreoffice.org/…/gluepoints.html	help.libreoffice.org/…/gluepoints.html
+	5 of 10 done	5 sur 10 réalisées
+	5 done, 2 in part and 3 not yet, of the 10 checklist rows this row covers.	Sur les 10 lignes de la liste de contrôle que couvre cette ligne : 5 réalisées, 2 en partie et 3 pas encore.
+	Row id connectors-glue	Identifiant de la ligne : connectors-glue
+	Connection points	Points de connexion
+	Connection points shown, hidden and edited in a dialog; no inward and outward point types	Points de connexion affichés, masqués et modifiés dans une boîte de dialogue ; pas de types de points vers l’intérieur et vers l’extérieur
+	drawio.com/…/shape-connection-points-customise	drawio.com/…/shape-connection-points-customise
+	drawio.com/…/connection-points-hide	drawio.com/…/connection-points-hide
+	Glue points shown, inserted, dragged and given exit directions; no inward and outward point types	Points de collage affichés, insérés, déplacés et dotés de directions de sortie ; pas de types de points vers l’intérieur et vers l’extérieur
+	help.libreoffice.org/…/10030200.html	help.libreoffice.org/…/10030200.html
+	0 done, 1 in part and 2 not yet, of the 3 checklist rows this row covers.	Sur les 3 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 1 en partie et 2 pas encore.
+	Row id connectors-points	Identifiant de la ligne : connectors-points
+	Right-angle, straight and curved connectors	Connecteurs à angle droit, droits et courbes
+	Straight, orthogonal and curved waypoint styles per connector and a default style; no per-page setting	Styles droit, orthogonal et courbe pour chaque connecteur, et un style par défaut ; pas de paramètre par page
+	drawio.com/…/straight-connectors	drawio.com/…/straight-connectors
+	Standard (right angle), line, straight and curved connectors per connector; no default connector type per page	Connecteurs standard (à angle droit), en ligne, droits et courbes, choisis un par un ; pas de type de connecteur par défaut pour chaque page
+	help.libreoffice.org/…/05170000.html	help.libreoffice.org/…/05170000.html
+	2 done, 3 in part and 0 not yet, of the 5 checklist rows this row covers.	Sur les 5 lignes de la liste de contrôle que couvre cette ligne : 2 réalisées, 3 en partie et 0 pas encore.
+	Row id connectors-styles	Identifiant de la ligne : connectors-styles
+	Connectors that route around shapes and reroute when shapes move	Connecteurs qui contournent les formes et changent de parcours quand elles se déplacent
+	Auto-routed connectors go around shapes and find new paths when shapes move, with a spacing setting; shapes are not moved away on a drop	Les connecteurs à routage automatique contournent les formes et trouvent un nouveau parcours quand elles se déplacent, avec un paramètre d’espacement ; les formes ne s’écartent pas lors d’un dépôt
+	drawio.com/…/connectors-auto-route	drawio.com/…/connectors-auto-route
+	Connectors stay attached and redraw when shapes move, with spacing at their ends; they do not route around other shapes	Les connecteurs restent attachés et se redessinent quand les formes se déplacent, avec un espacement à leurs extrémités ; ils ne contournent pas les autres formes
+	0 of 4 done	0 sur 4 réalisée
+	0 done, 3 in part and 1 not yet, of the 4 checklist rows this row covers.	Sur les 4 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 3 en partie et 1 pas encore.
+	Row id connectors-routing	Identifiant de la ligne : connectors-routing
+	Edit a connector's path, reset it and reverse its ends	Modifier le parcours d’un connecteur, le réinitialiser et inverser ses extrémités
+	Waypoints dragged by hand, reset of waypoints, reverse of the ends	Points de passage déplacés à la main, réinitialisation des points de passage, inversion des extrémités
+	drawio.com/…/connector-reverse	drawio.com/…/connector-reverse
+	Line skew adjusts a connector's path and Reset line skew resets it; no reverse ends	Le décalage des segments ajuste le parcours d’un connecteur, et une commande le réinitialise ; pas d’inversion des extrémités
+	Row id connectors-edit-path	Identifiant de la ligne : connectors-edit-path
+	Connectors that split for a dropped shape and heal on delete	Connecteurs coupés par une forme déposée et refermés à la suppression
+	A waypoint shape dropped on a connector joins into it, and Shift with Delete removes a shape with its connectors; no healing documented	Une forme de passage déposée sur un connecteur s’y insère, et Maj avec Suppr supprime une forme et ses connecteurs ; pas de connecteur refermé dans la documentation
+	drawio.com/…/shapes-delete-connections	drawio.com/…/shapes-delete-connections
+	No splitting of a connector by a dropped shape or healing on delete documented	Ni connecteur coupé par une forme déposée ni connecteur refermé à la suppression dans la documentation
+	0 done, 2 in part and 1 not yet, of the 3 checklist rows this row covers.	Sur les 3 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 2 en partie et 1 pas encore.
+	Row id connectors-split-heal	Identifiant de la ligne : connectors-split-heal
+	Line jumps where connectors cross	Sauts aux croisements des connecteurs
+	Line jumps drawn as an arc, a gap or a sharp bend, with a jump size; which connector jumps and its direction are not settable	Sauts dessinés comme un arc, un vide ou un angle vif, avec une taille de saut ; ni le connecteur qui saute ni le sens du saut ne se règlent
+	drawio.com/…/style-reference	drawio.com/…/style-reference
+	The connector properties have no line jumps	Les propriétés des connecteurs n’ont pas de sauts aux croisements
+	1 done, 4 in part and 0 not yet, of the 5 checklist rows this row covers.	Sur les 5 lignes de la liste de contrôle que couvre cette ligne : 1 réalisée, 4 en partie et 0 pas encore.
+	Row id connectors-jumps	Identifiant de la ligne : connectors-jumps
+	Text on connectors	Texte sur les connecteurs
+	Several labels per connector, dragged along it by a handle	Plusieurs étiquettes par connecteur, à faire glisser le long du connecteur par une poignée
+	drawio.com/…/connector-labels	drawio.com/…/connector-labels
+	Text typed on a line by double-clicking it; moving the text along the line is not documented	Texte saisi sur une ligne par un double-clic ; le déplacement du texte le long de la ligne n’est pas documenté
+	help.libreoffice.org/…/01140000.html	help.libreoffice.org/…/01140000.html
+	Row id connectors-text	Identifiant de la ligne : connectors-text
+	Automatic layout of a page	Disposition automatique d’une page
+	Many layouts from Arrange > Layout on the page or a selection, and selected cells can be excluded; no avoid-page-breaks option	Nombreuses dispositions depuis Arrange > Layout, pour la page ou une sélection, avec la possibilité d’exclure les cellules sélectionnées ; pas d’option pour éviter les sauts de page
+	drawio.com/…/arrange-layout-menu	drawio.com/…/arrange-layout-menu
+	github.com/…/dia.txt#excludeSelection	github.com/…/dia.txt#excludeSelection
+	No automatic layout command in Draw	Pas de commande de disposition automatique dans Draw
+	Row id connectors-layout	Identifiant de la ligne : connectors-layout
+	Text: the comparison	Texte : la comparaison
+	Text: each feature in Visio, draw.io, LibreOffice Draw and DiaCraft	Texte : chaque fonction dans Visio, draw.io, LibreOffice Draw et DiaCraft
+	Type text on shapes	Saisir du texte sur des formes
+	Select a shape and type, double-click to edit; no zoom while editing small text	Sélectionner une forme et taper, double-cliquer pour modifier ; pas de zoom pendant la modification d’un petit texte
+	drawio.com/…/style-text	drawio.com/…/style-text
+	drawio.com/…/labels-add	drawio.com/…/labels-add
+	Double-click or quick editing to type on a shape, Enter for a new paragraph; no zoom while editing small text	Double-clic ou modification rapide pour taper sur une forme, Entrée pour un nouveau paragraphe ; pas de zoom pendant la modification d’un petit texte
+	help.libreoffice.org/…/text_enter.html	help.libreoffice.org/…/text_enter.html
+	help.libreoffice.org/…/13180000.html	help.libreoffice.org/…/13180000.html
+	help.libreoffice.org/…/main0213.html	help.libreoffice.org/…/main0213.html
+	3 done, 0 in part and 1 not yet, of the 4 checklist rows this row covers.	Sur les 4 lignes de la liste de contrôle que couvre cette ligne : 3 réalisées, 0 en partie et 1 pas encore.
+	Row id text-on-shapes	Identifiant de la ligne : text-on-shapes
+	Text boxes and the text block tool	Zones de texte et outil Bloc de texte
+	Text shapes, vertical writing direction, labels moved and rotated by their handles	Formes de texte, sens d’écriture vertical, étiquettes déplacées et pivotées par leurs poignées
+	drawio.com/…/writing-direction	drawio.com/…/writing-direction
+	drawio.com/…/position-labels	drawio.com/…/position-labels
+	Text boxes, vertical text for Asian languages, rotated text boxes; no separate tool to move a shape's text block	Zones de texte, texte vertical pour les langues asiatiques, zones de texte pivotées ; pas d’outil séparé pour déplacer le bloc de texte d’une forme
+	Row id text-boxes	Identifiant de la ligne : text-boxes
+	Font, size, color, bold, italic and underline	Police, taille, couleur, gras, italique et souligné
+	Font, size, color, bold, italic, underline and strikethrough; no case change command	Police, taille, couleur, gras, italique, souligné et barré ; pas de commande pour modifier la casse
+	drawio.com/…/text-styles	drawio.com/…/text-styles
+	Font, size, color, bold, italic, underline, strikethrough and case	Police, taille, couleur, gras, italique, souligné, barré et casse
+	help.libreoffice.org/…/05020000.html	help.libreoffice.org/…/05020000.html
+	help.libreoffice.org/…/05020200.html	help.libreoffice.org/…/05020200.html
+	Row id text-font	Identifiant de la ligne : text-font
+	Subscript, superscript, double underline and other character effects	Indice, exposant, double soulignement et autres effets de caractères
+	Subscript and superscript; no double underline, overline or width scale documented	Indice et exposant ; ni double soulignement, ni ligne au-dessus du texte, ni échelle de largeur dans la documentation
+	drawio.com/…/superscript-subscript	drawio.com/…/superscript-subscript
+	Double underline and overline, subscript and superscript, and a character width scale	Double soulignement et ligne au-dessus du texte, indice et exposant, et une échelle de largeur des caractères
+	help.libreoffice.org/…/05110300.html	help.libreoffice.org/…/05110300.html
+	help.libreoffice.org/…/05020500.html	help.libreoffice.org/…/05020500.html
+	Row id text-font-more	Identifiant de la ligne : text-font-more
+	Paragraph alignment, indents, spacing, margins and tab stops	Alignement, retraits, espacement, marges et taquets de tabulation des paragraphes
+	Horizontal and vertical alignment and spacing around the label; no indents, text ruler or tab stops	Alignement horizontal et vertical et espacement autour de l’étiquette ; ni retraits, ni règle de texte, ni taquets de tabulation
+	drawio.com/…/text-alignment	drawio.com/…/text-alignment
+	Alignment in a drawing shape, indents, spacing and tab stops on the ruler; text block margins and a text background are not described in the pages read	Alignement dans une forme de dessin, retraits, espacement et taquets de tabulation sur la règle ; les marges du bloc de texte et l’arrière-plan du texte ne sont pas décrits dans les pages consultées
+	help.libreoffice.org/…/05030000.html	help.libreoffice.org/…/05030000.html
+	help.libreoffice.org/…/tabs.html	help.libreoffice.org/…/tabs.html
+	help.libreoffice.org/…/05080000.html	help.libreoffice.org/…/05080000.html
+	2 done, 3 in part and 1 not yet, of the 6 checklist rows this row covers.	Sur les 6 lignes de la liste de contrôle que couvre cette ligne : 2 réalisées, 3 en partie et 1 pas encore.
+	Row id text-paragraph	Identifiant de la ligne : text-paragraph
+	Bulleted lists	Listes à puces
+	Bulleted and numbered lists in labels and text boxes	Listes à puces et numérotées dans les étiquettes et les zones de texte
+	Bullets and numbering	Puces et numérotation
+	help.libreoffice.org/…/06050000.html	help.libreoffice.org/…/06050000.html
+	Row id text-lists	Identifiant de la ligne : text-lists
+	Fields, symbols and equations in text	Champs, symboles et équations dans le texte
+	Placeholders for the page, date and shape data, and mathematical typesetting; no insert-symbol dialog	Champs de substitution pour la page, la date et les données de forme, et composition de formules mathématiques ; pas de boîte de dialogue pour insérer un symbole
+	drawio.com/…/predefined-placeholders	drawio.com/…/predefined-placeholders
+	drawio.com/…/math-typesetting	drawio.com/…/math-typesetting
+	Fields (date, time, page, file name and more), special characters, and formulas as embedded objects; no fields of shape data or geometry	Champs (date, heure, page, nom de fichier et autres), caractères spéciaux, et formules comme objets incorporés ; pas de champs de données de forme ou de géométrie
+	help.libreoffice.org/…/04990000.html	help.libreoffice.org/…/04990000.html
+	help.libreoffice.org/…/04100000.html	help.libreoffice.org/…/04100000.html
+	Row id text-fields	Identifiant de la ligne : text-fields
+	Find and replace text	Rechercher et remplacer du texte
+	Find with Replace and Replace All	Rechercher, avec Remplacer et Remplacer tout
+	github.com/…/dia.txt#replaceAll	github.com/…/dia.txt#replaceAll
+	Find & Replace	Rechercher et remplacer
+	help.libreoffice.org/…/02100000.html	help.libreoffice.org/…/02100000.html
+	Row id text-find	Identifiant de la ligne : text-find
+	Right-to-left and East Asian text	Texte de droite à gauche et d’Asie de l’Est
+	Right-to-left and vertical writing directions for labels	Sens d’écriture de droite à gauche et vertical pour les étiquettes
+	Right-to-left and complex text layout, Asian phonetic guides and vertical text; no reconversion of East Asian text in Draw documented	Écriture de droite à gauche et mise en page de textes complexes, guides phonétiques asiatiques et texte vertical ; la documentation ne parle pas de reconversion des textes d’Asie de l’Est dans Draw
+	help.libreoffice.org/…/ctl.html	help.libreoffice.org/…/ctl.html
+	help.libreoffice.org/…/05060000.html	help.libreoffice.org/…/05060000.html
+	1 of 4 done	1 sur 4 réalisée
+	1 done, 0 in part and 3 not yet, of the 4 checklist rows this row covers.	Sur les 4 lignes de la liste de contrôle que couvre cette ligne : 1 réalisée, 0 en partie et 3 pas encore.
+	Row id text-rtl-asian	Identifiant de la ligne : text-rtl-asian
+	Spelling check	Vérification de l’orthographe
+	Only the browser's own spell check while a label is edited; no check across a diagram	Seulement la vérification du navigateur pendant la modification d’une étiquette ; pas de vérification sur tout un diagramme
+	drawio.com/…/spell-check-diagram	drawio.com/…/spell-check-diagram
+	A spelling dialog over the document, its actions and options, and spelling as you type	Une boîte de dialogue d’orthographe pour tout le document, ses actions et ses options, et la vérification pendant la saisie
+	help.libreoffice.org/…/06010000.html	help.libreoffice.org/…/06010000.html
+	help.libreoffice.org/…/SpellOnline.html	help.libreoffice.org/…/SpellOnline.html
+	Row id text-spelling	Identifiant de la ligne : text-spelling
+	AutoCorrect, thesaurus, translation and language settings	Correction automatique, synonymes, traduction et paramètres de langue
+	The editor's own language can be chosen; no AutoCorrect, thesaurus or translation	La langue de l’application peut être choisie ; ni correction automatique, ni synonymes, ni traduction
+	drawio.com/…/editor-language-change	drawio.com/…/editor-language-change
+	AutoCorrect, thesaurus and the language of text and of the document; no research or insights pane	Correction automatique, synonymes, langue du texte et du document ; pas de volet de recherche ou d’informations
+	help.libreoffice.org/…/06040000.html	help.libreoffice.org/…/06040000.html
+	help.libreoffice.org/…/06020000.html	help.libreoffice.org/…/06020000.html
+	help.libreoffice.org/…/06010500.html	help.libreoffice.org/…/06010500.html
+	help.libreoffice.org/…/language_select.html	help.libreoffice.org/…/language_select.html
+	1 of 8 done	1 sur 8 réalisée
+	1 done, 3 in part and 4 not yet, of the 8 checklist rows this row covers.	Sur les 8 lignes de la liste de contrôle que couvre cette ligne : 1 réalisée, 3 en partie et 4 pas encore.
+	Row id text-proofing	Identifiant de la ligne : text-proofing
+	6 rows	6 lignes
+	ShapeSheet and formulas: the comparison	ShapeSheet et formules : la comparaison
+	ShapeSheet and formulas: each feature in Visio, draw.io, LibreOffice Draw and DiaCraft	ShapeSheet et formules : chaque fonction dans Visio, draw.io, LibreOffice Draw et DiaCraft
+	Open the ShapeSheet of a shape, page or document	Ouvrir la ShapeSheet d’une forme, d’une page ou d’un document
+	A shape's style is a list of properties and its data are text values; there are no formula cells	Le style d’une forme est une liste de propriétés et ses données sont des valeurs de texte ; il n’y a pas de cellules de formule
+	drawio.com/…/diagram-source-edit	drawio.com/…/diagram-source-edit
+	Draw has no sheet of formula cells for a shape, page or document	Draw n’a pas de feuille de cellules de formule pour une forme, une page ou un document
+	help.libreoffice.org/…/main0100.html	help.libreoffice.org/…/main0100.html
+	help.libreoffice.org/…/styles.html	help.libreoffice.org/…/styles.html
+	Row id shapesheet-open	Identifiant de la ligne : shapesheet-open
+	Read sections, cells, formulas and values	Lire les sections, les cellules, les formules et les valeurs
+	6 of 9 done	6 sur 9 réalisées
+	6 done, 2 in part and 1 not yet, of the 9 checklist rows this row covers.	Sur les 9 lignes de la liste de contrôle que couvre cette ligne : 6 réalisées, 2 en partie et 1 pas encore.
+	Row id shapesheet-read	Identifiant de la ligne : shapesheet-read
+	Edit formulas, with AutoComplete and function lists	Modifier des formules, avec saisie semi-automatique et listes de fonctions
+	5 of 9 done	5 sur 9 réalisées
+	5 done, 0 in part and 4 not yet, of the 9 checklist rows this row covers.	Sur les 9 lignes de la liste de contrôle que couvre cette ligne : 5 réalisées, 0 en partie et 4 pas encore.
+	Row id shapesheet-edit	Identifiant de la ligne : shapesheet-edit
+	Add and delete sections and rows	Ajouter et supprimer des sections et des lignes
+	5 of 7 done	5 sur 7 réalisées
+	5 done, 0 in part and 2 not yet, of the 7 checklist rows this row covers.	Sur les 7 lignes de la liste de contrôle que couvre cette ligne : 5 réalisées, 0 en partie et 2 pas encore.
+	Row id shapesheet-sections	Identifiant de la ligne : shapesheet-sections
+	Trace formula precedents and dependents	Suivre les antécédents et les dépendants d’une formule
+	Row id shapesheet-trace	Identifiant de la ligne : shapesheet-trace
+	Style Explorer, action tags and shape IDs	Explorateur de styles, balises d’action et identifiants de forme
+	0 done, 0 in part and 6 not yet, of the 6 checklist rows this row covers.	Sur les 6 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 0 en partie et 6 pas encore.
+	Row id shapesheet-style-explorer	Identifiant de la ligne : shapesheet-style-explorer
+	13 rows	13 lignes
+	Layers, containers and themes: the comparison	Calques, conteneurs et thèmes : la comparaison
+	Layers, containers and themes: each feature in Visio, draw.io, LibreOffice Draw and DiaCraft	Calques, conteneurs et thèmes : chaque fonction dans Visio, draw.io, LibreOffice Draw et DiaCraft
+	Create layers and assign shapes to them	Créer des calques et y placer des formes
+	The compare page marks layers for Plan 2 only	La page de comparaison indique les calques pour le Plan 2 seulement
+	Layers added, renamed, deleted and reordered, shapes moved between them; shapes bring no layers with them	Calques ajoutés, renommés, supprimés et réordonnés, formes déplacées de l’un à l’autre ; les formes n’apportent pas de calques avec elles
+	drawio.com/…/how-layers-work	drawio.com/…/how-layers-work
+	drawio.com/…/layers-add	drawio.com/…/layers-add
+	drawio.com/…/layer-move-shapes	drawio.com/…/layer-move-shapes
+	drawio.com/…/layers-rename	drawio.com/…/layers-rename
+	Layers made, renamed and deleted, objects moved to a layer, drawing on the layer whose tab is chosen; shapes bring no layers with them	Calques créés, renommés et supprimés, objets déplacés vers un calque, dessin sur le calque dont l’onglet est choisi ; les formes n’apportent pas de calques avec elles
+	help.libreoffice.org/…/layers.html	help.libreoffice.org/…/layers.html
+	help.libreoffice.org/…/layer_tipps.html	help.libreoffice.org/…/layer_tipps.html
+	help.libreoffice.org/…/layer_move.html	help.libreoffice.org/…/layer_move.html
+	help.libreoffice.org/…/insert_layer.html	help.libreoffice.org/…/insert_layer.html
+	Row id layers-assign	Identifiant de la ligne : layers-assign
+	Show, print, lock, snap and color by layer	Afficher, imprimer, verrouiller, aimanter et colorer par calque
+	Hidden and locked per layer; no printing, color, snap or glue setting per layer documented	Calques masqués et verrouillés un par un ; pas de réglage d’impression, de couleur, de magnétisme ou de collage par calque dans la documentation
+	drawio.com/…/hide-display-layers	drawio.com/…/hide-display-layers
+	drawio.com/…/layers-lock	drawio.com/…/layers-lock
+	Visible, printable and locked per layer; no layer color, snap and glue setting or clean-up	Calques visibles, imprimables et verrouillés un par un ; ni couleur de calque, ni réglage du magnétisme et du collage, ni nettoyage
+	Row id layers-properties	Identifiant de la ligne : layers-properties
+	Containers that hold their members, with style, heading and fit	Conteneurs qui gardent leurs membres, avec style, titre et ajustement
+	Containers that take shapes dropped in and carry them, collapse and expand, autosize to their contents, and list shapes; no attach to an edge or disband command documented	Conteneurs qui prennent les formes déposées et les emportent, se replient et se déplient, prennent la taille de leur contenu, et formes de liste ; pas de commande pour attacher à un bord ou dissoudre dans la documentation
+	drawio.com/…/container-shapes	drawio.com/…/container-shapes
+	drawio.com/…/list-shapes	drawio.com/…/list-shapes
+	No container shapes; groups are the nearest thing	Pas de formes de conteneur ; les groupes sont ce qui s’en approche le plus
+	8 of 12 done	8 sur 12 réalisées
+	8 done, 4 in part and 0 not yet, of the 12 checklist rows this row covers.	Sur les 12 lignes de la liste de contrôle que couvre cette ligne : 8 réalisées, 4 en partie et 0 pas encore.
+	Row id containers-members	Identifiant de la ligne : containers-members
+	Callouts that follow their shape	Annotations qui suivent leur forme
+	Callout shapes in the libraries; they do not follow a shape	Formes d’annotation dans les bibliothèques ; elles ne suivent pas une forme
+	Callout shapes with a pointer; they do not follow a shape	Formes d’annotation avec un pointeur ; elles ne suivent pas une forme
+	help.libreoffice.org/…/callouts.html	help.libreoffice.org/…/callouts.html
+	Row id callouts	Identifiant de la ligne : callouts
+	Apply and remove themes	Appliquer et retirer des thèmes
+	Global style schemes restyle every shape, connector and the background in one click and can be reset; not per page	Des jeux de styles globaux changent en un clic toutes les formes, tous les connecteurs et l’arrière-plan, et peuvent être réinitialisés ; pas page par page
+	drawio.com/…/global-style	drawio.com/…/global-style
+	A shared help page describes document themes (theme colors for elements that refer to them) without saying whether Draw offers it; the Draw menus would settle it	Une page d’aide commune décrit des thèmes de document (couleurs de thème pour les éléments qui s’y réfèrent) sans dire si Draw les propose ; les menus de Draw permettraient de trancher
+	help.libreoffice.org/…/themesdialog.html	help.libreoffice.org/…/themesdialog.html
+	Row id themes-apply	Identifiant de la ligne : themes-apply
+	Theme variants, swaps and custom theme colors	Variantes de thème, échanges et couleurs de thème personnalisées
+	No variants or swapped parts of a scheme documented	Ni variantes ni éléments échangés d’un jeu de styles dans la documentation
+	See the row Apply and remove themes	Voir la ligne Appliquer et retirer des thèmes
+	4 of 8 done	4 sur 8 réalisées
+	4 done, 2 in part and 2 not yet, of the 8 checklist rows this row covers.	Sur les 8 lignes de la liste de contrôle que couvre cette ligne : 4 réalisées, 2 en partie et 2 pas encore.
+	Row id themes-variants	Identifiant de la ligne : themes-variants
+	Quick Styles, named styles and Format Painter	Styles rapides, styles nommés et copie de la mise en forme
+	Style presets in the format panel, copy and paste of styles, a default style; no named styles	Préréglages de style dans le volet de mise en forme, copie et collage de styles, un style par défaut ; pas de styles nommés
+	drawio.com/…/styles-copy-paste	drawio.com/…/styles-copy-paste
+	drawio.com/…/shape-styles	drawio.com/…/shape-styles
+	drawio.com/…/default-styles	drawio.com/…/default-styles
+	Drawing styles applied and defined, Clone Formatting; no gallery of quick styles	Styles de dessin appliqués et définis, copie de la mise en forme ; pas de galerie de styles rapides
+	help.libreoffice.org/…/paintbrush.html	help.libreoffice.org/…/paintbrush.html
+	3 of 5 done	3 sur 5 réalisées
+	3 done, 0 in part and 2 not yet, of the 5 checklist rows this row covers.	Sur les 5 lignes de la liste de contrôle que couvre cette ligne : 3 réalisées, 0 en partie et 2 pas encore.
+	Row id styles-quick-painter	Identifiant de la ligne : styles-quick-painter
+	Fill color and transparency	Couleur et transparence du remplissage
+	Fill color from a palette or hex code and opacity; no palette editor documented	Couleur de remplissage choisie dans une palette ou par code hexadécimal, et opacité ; pas d’éditeur de palettes dans la documentation
+	Fill color, custom colors by RGB or hex, transparency and palettes	Couleur de remplissage, couleurs personnalisées en RVB ou en hexadécimal, transparence et palettes
+	help.libreoffice.org/…/05210100.html	help.libreoffice.org/…/05210100.html
+	help.libreoffice.org/…/color_define.html	help.libreoffice.org/…/color_define.html
+	help.libreoffice.org/…/24090000.html	help.libreoffice.org/…/24090000.html
+	Row id fill-colour	Identifiant de la ligne : fill-colour
+	Gradient and pattern fills	Remplissages en dégradé et à motif
+	Gradient fills and sketch fill styles; no custom patterns	Remplissages en dégradé et styles de remplissage de croquis ; pas de motifs personnalisés
+	drawio.com/…/rough-style	drawio.com/…/rough-style
+	Gradients, hatching and patterns, custom line styles and arrow styles; that a gradient turns with the shape is not stated	Dégradés, hachures et motifs, styles de ligne et de flèche personnalisés ; il n’est pas dit qu’un dégradé pivote avec la forme
+	help.libreoffice.org/…/gradient.html	help.libreoffice.org/…/gradient.html
+	help.libreoffice.org/…/lineend_define.html	help.libreoffice.org/…/lineend_define.html
+	help.libreoffice.org/…/linestyle_define.html	help.libreoffice.org/…/linestyle_define.html
+	Row id fill-gradient-pattern	Identifiant de la ligne : fill-gradient-pattern
+	Line color, weight, dashes and arrowheads	Couleur, épaisseur, tirets et pointes de flèche des lignes
+	Color, thickness, dash pattern, arrows and opacity	Couleur, épaisseur, motif de tirets, flèches et opacité
+	drawio.com/…/change-connector-arrows	drawio.com/…/change-connector-arrows
+	Line color, width, style, arrow styles and transparency	Couleur, largeur, style, styles de flèche et transparence des lignes
+	help.libreoffice.org/…/05200100.html	help.libreoffice.org/…/05200100.html
+	help.libreoffice.org/…/linestyles.html	help.libreoffice.org/…/linestyles.html
+	Row id line-format	Identifiant de la ligne : line-format
+	Line caps, compound and gradient lines	Bouts de ligne, lignes composées et en dégradé
+	Double-line link connections; caps and gradient lines not documented	Connexions de type lien à ligne double ; ni bouts de ligne ni lignes en dégradé dans la documentation
+	Line caps and corner styles; no compound or gradient lines	Bouts de ligne et styles de coin ; ni lignes composées ni lignes en dégradé
+	Row id line-more	Identifiant de la ligne : line-more
+	Format Shape pane and drop shadows	Volet Format de la forme et ombres portées
+	Shadows with color, offset, opacity and blur from the format panel	Ombres avec couleur, décalage, opacité et flou depuis le volet de mise en forme
+	drawio.com/…/custom-shadows	drawio.com/…/custom-shadows
+	Shadows with a position, distance, color and transparency; no page shadow setting or live-preview pane	Ombres avec position, distance, couleur et transparence ; ni réglage de l’ombre pour la page ni volet avec aperçu en direct
+	help.libreoffice.org/…/05210600.html	help.libreoffice.org/…/05210600.html
+	2 of 3 done	2 sur 3 réalisées
+	2 done, 0 in part and 1 not yet, of the 3 checklist rows this row covers.	Sur les 3 lignes de la liste de contrôle que couvre cette ligne : 2 réalisées, 0 en partie et 1 pas encore.
+	Row id effects-shadow	Identifiant de la ligne : effects-shadow
+	Reflection, glow, soft edges, bevel, 3-D rotation and sketch effects	Reflet, lueur, bords adoucis, biseau, rotation 3D et effets de croquis
+	Sketch and comic styles; reflection, soft edges and bevels not documented	Styles croquis et bande dessinée ; ni reflet, ni bords adoucis, ni biseaux dans la documentation
+	3-D objects and effects with rotation and lighting; The Document Foundation's own comparison lists no sketched outline style	Objets et effets 3D avec rotation et éclairage ; le comparatif de The Document Foundation ne cite aucun style de contour dessiné à main levée
+	help.libreoffice.org/…/05350000.html	help.libreoffice.org/…/05350000.html
+	help.libreoffice.org/…/10090000.html	help.libreoffice.org/…/10090000.html
+	0 done, 6 in part and 0 not yet, of the 6 checklist rows this row covers.	Sur les 6 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 6 en partie et 0 pas encore.
+	Row id effects-more	Identifiant de la ligne : effects-more
+	7 rows	7 lignes
+	Pages: the comparison	Pages : la comparaison
+	Pages: each feature in Visio, draw.io, LibreOffice Draw and DiaCraft	Pages : chaque fonction dans Visio, draw.io, LibreOffice Draw et DiaCraft
+	Add, delete, rename, reorder and duplicate pages	Ajouter, supprimer, renommer, réordonner et dupliquer des pages
+	Pages added, deleted, renamed, duplicated and reordered, and moving from page to page	Pages ajoutées, supprimées, renommées, dupliquées et réordonnées, et passage de l’une à l’autre
+	drawio.com/…/pages	drawio.com/…/pages
+	New, delete, rename, duplicate, move and navigate pages	Créer, supprimer, renommer, dupliquer, déplacer et parcourir des pages
+	help.libreoffice.org/…/main_page.html	help.libreoffice.org/…/main_page.html
+	help.libreoffice.org/…/new_page.html	help.libreoffice.org/…/new_page.html
+	help.libreoffice.org/…/delete_page.html	help.libreoffice.org/…/delete_page.html
+	help.libreoffice.org/…/rename_page.html	help.libreoffice.org/…/rename_page.html
+	help.libreoffice.org/…/04120000.html	help.libreoffice.org/…/04120000.html
+	help.libreoffice.org/…/navigate_page.html	help.libreoffice.org/…/navigate_page.html
+	Row id pages-manage	Identifiant de la ligne : pages-manage
+	Move and copy shapes between pages	Déplacer et copier des formes d’une page à l’autre
+	Dropping shapes on the tab of a page is an addition of DiaCraft, and this row does not count it	Le dépôt de formes sur l’onglet d’une page est un ajout de DiaCraft, et cette ligne ne le compte pas
+	Copy and paste between pages; no drag to a page tab documented	Copier et coller d’une page à l’autre ; pas de glissement vers l’onglet d’une page dans la documentation
+	Copy and paste between pages and documents; no drag to a page tab documented	Copier et coller d’une page ou d’un document à l’autre ; pas de glissement vers l’onglet d’une page dans la documentation
+	0 of 2 done	0 sur 2 réalisée
+	0 done, 1 in part and 1 not yet, of the 2 checklist rows this row covers.	Sur les 2 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 1 en partie et 1 pas encore.
+	Row id pages-move-shapes	Identifiant de la ligne : pages-move-shapes
+	Background pages	Pages d’arrière-plan
+	Any page can be the background of other pages	Toute page peut être l’arrière-plan d’autres pages
+	drawio.com/…/background-pages-diagrams	drawio.com/…/background-pages-diagrams
+	Master pages hold background objects that pages show and cannot edit, and a page takes a chosen master; a page cannot become a master	Les pages maîtresses contiennent des objets d’arrière-plan que les pages affichent sans pouvoir les modifier, et une page prend la page maîtresse choisie ; une page ne peut pas devenir une page maîtresse
+	help.libreoffice.org/…/masterpage.html	help.libreoffice.org/…/masterpage.html
+	help.libreoffice.org/…/05120000.html	help.libreoffice.org/…/05120000.html
+	4 done, 1 in part and 1 not yet, of the 6 checklist rows this row covers.	Sur les 6 lignes de la liste de contrôle que couvre cette ligne : 4 réalisées, 1 en partie et 1 pas encore.
+	Row id pages-background	Identifiant de la ligne : pages-background
+	Backgrounds, borders, titles and watermarks	Arrière-plans, bordures, titres et filigranes
+	Background colors and images, and watermarks on locked layers or a background page; no gallery of borders and titles	Couleurs et images d’arrière-plan, et filigranes sur des calques verrouillés ou une page d’arrière-plan ; pas de galerie de bordures et de titres
+	drawio.com/…/background	drawio.com/…/background
+	drawio.com/…/watermark-diagrams	drawio.com/…/watermark-diagrams
+	No gallery of backgrounds, borders and titles, and no watermark command in Draw	Ni galerie d’arrière-plans, de bordures et de titres ni commande de filigrane dans Draw
+	2 of 4 done	2 sur 4 réalisées
+	2 done, 0 in part and 2 not yet, of the 4 checklist rows this row covers.	Sur les 4 lignes de la liste de contrôle que couvre cette ligne : 2 réalisées, 0 en partie et 2 pas encore.
+	Row id pages-borders	Identifiant de la ligne : pages-borders
+	Page size, orientation and rotation	Taille, orientation et rotation de la page
+	Paper size, custom size and orientation per page; no rotation of a page	Taille du papier, taille personnalisée et orientation pour chaque page ; pas de rotation de la page
+	drawio.com/…/page-size-scale-orientation	drawio.com/…/page-size-scale-orientation
+	drawio.com/…/page-setup	drawio.com/…/page-setup
+	Paper format, custom size and orientation; no rotation of a page	Format du papier, taille personnalisée et orientation ; pas de rotation de la page
+	help.libreoffice.org/…/05040200.html	help.libreoffice.org/…/05040200.html
+	Row id pages-size	Identifiant de la ligne : pages-size
+	Page that grows or fits to the drawing	Page qui s’agrandit ou s’ajuste au dessin
+	A diagram can spread over several pages shown by dashed borders, or page view can be turned off; no command that fits the page to the drawing	Un diagramme peut s’étendre sur plusieurs pages, montrées par des bordures en tirets, et l’affichage des pages peut être désactivé ; pas de commande qui ajuste la page au dessin
+	drawio.com/…/editor-page-view	drawio.com/…/editor-page-view
+	drawio.com/…/increase-drawing-canvas	drawio.com/…/increase-drawing-canvas
+	Fit object to paper format scales the drawing to the page; the page does not grow by itself	L’ajustement de l’objet au format du papier met le dessin à l’échelle de la page ; la page ne s’agrandit pas d’elle-même
+	Row id pages-fit	Identifiant de la ligne : pages-fit
+	Drawing scale and measurement units	Échelle du dessin et unités de mesure
+	A page scale and the editor's units (points, inches, millimeters, meters); not per page	Une échelle de page et les unités de l’application (points, pouces, millimètres, mètres) ; pas page par page
+	github.com/…/dia.txt#units	github.com/…/dia.txt#units
+	A drawing scale and a unit of measurement for Draw; not per page	Une échelle du dessin et une unité de mesure pour Draw ; pas page par page
+	help.libreoffice.org/…/measurement_units.html	help.libreoffice.org/…/measurement_units.html
+	help.libreoffice.org/…/01070500.html	help.libreoffice.org/…/01070500.html
+	Row id pages-scale	Identifiant de la ligne : pages-scale
+	29 rows	29 lignes
+	Diagram types: the comparison	Types de diagrammes : la comparaison
+	Diagram types: each feature in Visio, draw.io, LibreOffice Draw and DiaCraft	Types de diagrammes : chaque fonction dans Visio, draw.io, LibreOffice Draw et DiaCraft
+	Start a drawing from a template, or from your own	Commencer un dessin à partir d’un modèle, ou du vôtre
+	New diagrams from the template library and custom template libraries; no unit choice or tab of their own	Nouveaux diagrammes à partir de la bibliothèque de modèles et de bibliothèques de modèles personnalisées ; ni choix d’unité ni onglet qui leur soit propre
+	drawio.com/…/insert-template	drawio.com/…/insert-template
+	drawio.com/…/custom-template-libraries	drawio.com/…/custom-template-libraries
+	New drawings from templates and your own templates saved and set as default; templates carry page settings; no stencils, unit choice or tab of their own	Nouveaux dessins à partir de modèles et de vos propres modèles, enregistrés et définis par défaut ; les modèles portent des paramètres de page ; ni gabarits, ni choix d’unité, ni onglet qui leur soit propre
+	help.libreoffice.org/…/01110000.html	help.libreoffice.org/…/01110000.html
+	help.libreoffice.org/…/standard_template.html	help.libreoffice.org/…/standard_template.html
+	4 of 7 done	4 sur 7 réalisées
+	4 done, 3 in part and 0 not yet, of the 7 checklist rows this row covers.	Sur les 7 lignes de la liste de contrôle que couvre cette ligne : 4 réalisées, 3 en partie et 0 pas encore.
+	Row id templates-start	Identifiant de la ligne : templates-start
+	Template gallery, starter and sample diagrams	Galerie de modèles, diagrammes de départ et exemples de diagrammes
+	Partner-created diagrams are marked for Plan 2 only	Les diagrammes créés par des partenaires sont indiqués pour le Plan 2 seulement
+	Templates by category and subcategory with search and preview, and example diagrams; no partner gallery	Modèles par catégorie et sous-catégorie, avec recherche et aperçu, et exemples de diagrammes ; pas de galerie de partenaires
+	drawio.com/…/template-diagrams-on-github	drawio.com/…/template-diagrams-on-github
+	The Templates dialog organizes and edits templates and saves a document as one; no starter or sample diagrams for diagram kinds	La boîte de dialogue des modèles range et modifie des modèles et enregistre un document comme modèle ; ni diagrammes de départ ni exemples pour les types de diagrammes
+	2 done, 1 in part and 2 not yet, of the 5 checklist rows this row covers.	Sur les 5 lignes de la liste de contrôle que couvre cette ligne : 2 réalisées, 1 en partie et 2 pas encore.
+	Row id templates-gallery	Identifiant de la ligne : templates-gallery
+	Flowchart library, numbered shapes and links to other pages; no off-page reference shape that keeps two pages paired	Bibliothèque de logigrammes, formes numérotées et liens vers d’autres pages ; pas de forme de renvoi hors page qui garde deux pages associées
+	drawio.com/…/number-shapes	drawio.com/…/number-shapes
+	Flowchart shapes, a Flow chart theme in the Gallery and connectors; no off-page references or numbering of shapes	Formes de logigramme, un thème de logigramme dans la Galerie et des connecteurs ; ni renvois hors page ni numérotation des formes
+	help.libreoffice.org/…/flowcharts.html	help.libreoffice.org/…/flowcharts.html
+	3 done, 1 in part and 1 not yet, of the 5 checklist rows this row covers.	Sur les 5 lignes de la liste de contrôle que couvre cette ligne : 3 réalisées, 1 en partie et 1 pas encore.
+	Row id diagrams-flowchart	Identifiant de la ligne : diagrams-flowchart
+	Cross-functional flowcharts with swimlanes	Logigrammes interfonctionnels avec couloirs
+	Pools and lanes as containers or table rows and columns, horizontal or vertical, added, moved and resized, holding their shapes; phase separators are table columns	Pools et couloirs sous forme de conteneurs ou de lignes et de colonnes de tableau, horizontaux ou verticaux, ajoutés, déplacés et redimensionnés, qui gardent leurs formes ; les séparateurs de phase sont des colonnes de tableau
+	drawio.com/…/cross-functional-flowcharts	drawio.com/…/cross-functional-flowcharts
+	drawio.com/…/swimlane-diagrams	drawio.com/…/swimlane-diagrams
+	No swimlane or cross-functional shapes in the Draw help	Ni formes de couloir ni formes interfonctionnelles dans l’aide de Draw
+	help.libreoffice.org/…/main.html	help.libreoffice.org/…/main.html
+	Row id diagrams-swimlanes	Identifiant de la ligne : diagrams-swimlanes
+	BPMN process diagrams	Diagrammes de processus BPMN
+	A BPMN 2.0 shape library and templates; no checks against the standard	Une bibliothèque de formes BPMN 2.0 et des modèles ; pas de vérification par rapport à la norme
+	drawio.com/…/bpmn-2-0	drawio.com/…/bpmn-2-0
+	A BPMN theme of 100 objects in the Gallery; no templates or checks against the standard	Un thème BPMN de 100 objets dans la Galerie ; ni modèles ni vérification par rapport à la norme
+	3 done, 2 in part and 0 not yet, of the 5 checklist rows this row covers.	Sur les 5 lignes de la liste de contrôle que couvre cette ligne : 3 réalisées, 2 en partie et 0 pas encore.
+	Row id diagrams-bpmn	Identifiant de la ligne : diagrams-bpmn
+	Process methods: SDL, IDEF0, EPC, cause and effect, fault tree, ITIL, Six Sigma, TQM, value stream	Méthodes de processus : SDL, IDEF0, EPC, causes et effets, arbre de défaillances, ITIL, Six Sigma, TQM, chaîne de valeur
+	The vendor says the process method templates are in the Professional edition and Plan 2	L’éditeur indique que les modèles de méthodes de processus sont dans l’édition Professional et le Plan 2
+	Cause and effect diagrams, an event-driven process chain template and a lean mapping (value stream) library; no SDL, IDEF0, fault tree, ITIL, Six Sigma or TQM content documented	Diagrammes de causes et effets, un modèle de chaîne de processus événementielle et une bibliothèque de cartographie lean (chaîne de valeur) ; ni SDL, ni IDEF0, ni arbre de défaillances, ni ITIL, ni Six Sigma, ni TQM dans la documentation
+	drawio.com/…/ishikawa-diagrams	drawio.com/…/ishikawa-diagrams
+	drawio.com/docs/diagram-types	drawio.com/docs/diagram-types
+	drawio.com/…/supported-url-parameters	drawio.com/…/supported-url-parameters
+	No template, stencil or command for it in the Draw help	Ni modèle, ni gabarit, ni commande pour cela dans l’aide de Draw
+	7 of 14 done	7 sur 14 réalisées
+	7 done, 4 in part and 3 not yet, of the 14 checklist rows this row covers.	Sur les 14 lignes de la liste de contrôle que couvre cette ligne : 7 réalisées, 4 en partie et 3 pas encore.
+	Row id diagrams-methods	Identifiant de la ligne : diagrams-methods
+	Check a diagram against rules	Vérifier un diagramme selon des règles
+	No checking of a diagram against rules in the docs or the editor's strings	Pas de vérification d’un diagramme selon des règles dans la documentation ni dans les textes de l’interface
+	No rule checking of a diagram in the Draw help	Pas de vérification d’un diagramme selon des règles dans l’aide de Draw
+	11 of 13 done	11 sur 13 réalisées
+	11 done, 2 in part and 0 not yet, of the 13 checklist rows this row covers.	Sur les 13 lignes de la liste de contrôle que couvre cette ligne : 11 réalisées, 2 en partie et 0 pas encore.
+	Row id diagrams-validation	Identifiant de la ligne : diagrams-validation
+	Subprocess pages linked to a shape	Pages de sous-processus liées à une forme
+	A shape can link to another page of the diagram; no command makes a subprocess page from shapes	Une forme peut mener à une autre page du diagramme ; pas de commande qui crée une page de sous-processus à partir de formes
+	No subprocess pages; links to other pages are not documented for shapes in Draw	Pas de pages de sous-processus ; les liens vers d’autres pages ne sont pas documentés pour les formes dans Draw
+	2 done, 2 in part and 0 not yet, of the 4 checklist rows this row covers.	Sur les 4 lignes de la liste de contrôle que couvre cette ligne : 2 réalisées, 2 en partie et 0 pas encore.
+	Row id diagrams-subprocess	Identifiant de la ligne : diagrams-subprocess
+	Workflow diagrams exchanged with workflow services	Diagrammes de flux de travail échangés avec des services de flux de travail
+	Workflow export to the vendor's automation service and SharePoint workflows are marked for Plan 2 only	L’exportation de flux de travail vers le service d’automatisation de l’éditeur et les flux de travail SharePoint sont indiqués pour le Plan 2 seulement
+	No export or import of workflows to a workflow service documented	Ni exportation ni importation de flux de travail avec un service de flux de travail dans la documentation
+	drawio.com/docs/integrations	drawio.com/docs/integrations
+	No export or import of workflows	Ni exportation ni importation de flux de travail
+	0 of 7 done	0 sur 7 réalisée
+	0 done, 0 in part and 7 not yet, of the 7 checklist rows this row covers.	Sur les 7 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 0 en partie et 7 pas encore.
+	Row id diagrams-workflow-services	Identifiant de la ligne : diagrams-workflow-services
+	Calendars generated with dates	Calendriers créés avec leurs dates
+	No calendar template or generated calendars documented	Ni modèle de calendrier ni calendriers créés avec leurs dates dans la documentation
+	7 of 8 done	7 sur 8 réalisées
+	7 done, 1 in part and 0 not yet, of the 8 checklist rows this row covers.	Sur les 8 lignes de la liste de contrôle que couvre cette ligne : 7 réalisées, 1 en partie et 0 pas encore.
+	Row id diagrams-calendar	Identifiant de la ligne : diagrams-calendar
+	Timelines, Gantt charts and PERT charts	Chronologies, diagrammes de Gantt et diagrammes PERT
+	Timeline, Gantt and PERT diagrams drawn from shapes, templates and tables; dates are not calculated	Chronologies, diagrammes de Gantt et diagrammes PERT dessinés avec des formes, des modèles et des tableaux ; les dates ne sont pas calculées
+	drawio.com/…/timeline-diagrams	drawio.com/…/timeline-diagrams
+	drawio.com/…/gantt-charts	drawio.com/…/gantt-charts
+	drawio.com/…/dependency-graphs	drawio.com/…/dependency-graphs
+	7 of 27 done	7 sur 27 réalisées
+	7 done, 16 in part and 4 not yet, of the 27 checklist rows this row covers.	Sur les 27 lignes de la liste de contrôle que couvre cette ligne : 7 réalisées, 16 en partie et 4 pas encore.
+	Row id diagrams-timeline	Identifiant de la ligne : diagrams-timeline
+	Organization charts	Organigrammes
+	Org chart shapes, templates and org chart and tree layouts; no team frames, synchronized copies or chart across pages	Formes et modèles d’organigramme, dispositions en organigramme et en arbre ; ni cadres d’équipe, ni copies synchronisées, ni organigramme sur plusieurs pages
+	drawio.com/…/org-charts	drawio.com/…/org-charts
+	drawio.com/…/org-chart-layout	drawio.com/…/org-chart-layout
+	No org chart shapes or layout in the Draw help	Ni formes ni disposition d’organigramme dans l’aide de Draw
+	7 of 20 done	7 sur 20 réalisées
+	7 done, 4 in part and 9 not yet, of the 20 checklist rows this row covers.	Sur les 20 lignes de la liste de contrôle que couvre cette ligne : 7 réalisées, 4 en partie et 9 pas encore.
+	Row id diagrams-orgchart	Identifiant de la ligne : diagrams-orgchart
+	Organization charts built from data	Organigrammes construits à partir de données
+	An org chart built from CSV data through the CSV import; no refresh, comparison or export of the chart's data	Un organigramme construit à partir de données CSV par l’importation CSV ; ni actualisation, ni comparaison, ni exportation des données de l’organigramme
+	drawio.com/…/insert-from-csv	drawio.com/…/insert-from-csv
+	0 done, 4 in part and 3 not yet, of the 7 checklist rows this row covers.	Sur les 7 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 4 en partie et 3 pas encore.
+	Row id diagrams-orgchart-data	Identifiant de la ligne : diagrams-orgchart-data
+	Brainstorming and mind maps	Brainstorming et cartes mentales
+	Mind map layout and templates, topics added in a text outline, connectors between topics; no move of a topic to a new page	Disposition et modèles de carte mentale, sujets ajoutés dans un plan sous forme de texte, connecteurs entre les sujets ; pas de déplacement d’un sujet vers une nouvelle page
+	drawio.com/…/mindmap-layout	drawio.com/…/mindmap-layout
+	drawio.com/…/concept-maps	drawio.com/…/concept-maps
+	github.com/…/dia.txt#outlineHint	github.com/…/dia.txt#outlineHint
+	1 of 9 done	1 sur 9 réalisée
+	1 done, 2 in part and 6 not yet, of the 9 checklist rows this row covers.	Sur les 9 lignes de la liste de contrôle que couvre cette ligne : 1 réalisée, 2 en partie et 6 pas encore.
+	Row id diagrams-mindmap	Identifiant de la ligne : diagrams-mindmap
+	Charts, graphs and marketing diagrams	Graphiques, courbes et diagrammes de marketing
+	Charts drawn by hand from shapes (not from data) and marketing analysis templates	Graphiques dessinés à la main avec des formes (et non à partir de données) et modèles d’analyse marketing
+	drawio.com/…/marketing-analysis-diagrams	drawio.com/…/marketing-analysis-diagrams
+	Bar, line and pie charts from data; no marketing diagram shapes	Graphiques en barres, en courbes et en secteurs à partir de données ; pas de formes de diagramme de marketing
+	help.libreoffice.org/…/chart_insert.html	help.libreoffice.org/…/chart_insert.html
+	8 of 13 done	8 sur 13 réalisées
+	8 done, 5 in part and 0 not yet, of the 13 checklist rows this row covers.	Sur les 13 lignes de la liste de contrôle que couvre cette ligne : 8 réalisées, 5 en partie et 0 pas encore.
+	Row id diagrams-charts	Identifiant de la ligne : diagrams-charts
+	Block, matrix, cycle, pyramid and Venn diagrams	Schémas fonctionnels, matrices, cycles, pyramides et diagrammes de Venn
+	Venn and cycle diagrams, basic, infographic and 3-D shape libraries; no perspective blocks	Diagrammes de Venn et de cycle, bibliothèques de formes simples, d’infographie et 3D ; pas de blocs en perspective
+	drawio.com/…/venn-diagrams	drawio.com/…/venn-diagrams
+	Basic shapes, block arrows and a Diagrams theme in the Gallery; no block, pyramid, cycle or Venn templates	Formes simples, flèches pleines et un thème de diagrammes dans la Galerie ; pas de modèles de schéma fonctionnel, de pyramide, de cycle ou de diagramme de Venn
+	help.libreoffice.org/…/blockarrows.html	help.libreoffice.org/…/blockarrows.html
+	3 of 15 done	3 sur 15 réalisées
+	3 done, 4 in part and 8 not yet, of the 15 checklist rows this row covers.	Sur les 15 lignes de la liste de contrôle que couvre cette ligne : 3 réalisées, 4 en partie et 8 pas encore.
+	Row id diagrams-block	Identifiant de la ligne : diagrams-block
+	PivotDiagrams	PivotDiagrams
+	No PivotDiagram-like breakdown of data	Pas de décomposition des données comme dans un PivotDiagram
+	0 of 9 done	0 sur 9 réalisée
+	0 done, 1 in part and 8 not yet, of the 9 checklist rows this row covers.	Sur les 9 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 1 en partie et 8 pas encore.
+	Row id diagrams-pivot	Identifiant de la ligne : diagrams-pivot
+	Education templates	Modèles pour l’enseignement
+	Diagrams for teachers and chemical structural formulas; not the range of math, science and sports templates	Diagrammes pour les enseignants et formules développées de chimie ; pas toute la gamme de modèles de mathématiques, de sciences et de sport
+	drawio.com/…/diagrams-for-teachers	drawio.com/…/diagrams-for-teachers
+	drawio.com/…/structural-formulas	drawio.com/…/structural-formulas
+	No education templates in the Draw help	Pas de modèles pour l’enseignement dans l’aide de Draw
+	0 of 14 done	0 sur 14 réalisée
+	0 done, 0 in part and 14 not yet, of the 14 checklist rows this row covers.	Sur les 14 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 0 en partie et 14 pas encore.
+	Row id diagrams-education	Identifiant de la ligne : diagrams-education
+	Network, rack, cloud architecture and directory diagrams	Diagrammes de réseau, de baie, d’architecture cloud et d’annuaire
+	Network and cloud shapes are marked for Plan 1 and Plan 2, LDAP and rack diagrams for Plan 2 only	Les formes de réseau et de cloud sont indiquées pour le Plan 1 et le Plan 2, les diagrammes LDAP et de baie pour le Plan 2 seulement
+	Network, rack, AWS, Azure, Google Cloud and Kubernetes shapes and templates; no network backbone shape with built-in connectors, and no LDAP or directory templates documented	Formes et modèles de réseau, de baie, AWS, Azure, Google Cloud et Kubernetes ; ni forme de dorsale réseau avec connecteurs intégrés, ni modèles LDAP ou d’annuaire dans la documentation
+	drawio.com/…/network-diagrams	drawio.com/…/network-diagrams
+	drawio.com/…/rack-diagrams	drawio.com/…/rack-diagrams
+	drawio.com/…/azure-diagrams	drawio.com/…/azure-diagrams
+	A Network theme of 57 objects in the Gallery; no rack, cloud or directory shapes	Un thème de réseau de 57 objets dans la Galerie ; pas de formes de baie, de cloud ou d’annuaire
+	4 of 13 done	4 sur 13 réalisées
+	4 done, 7 in part and 2 not yet, of the 13 checklist rows this row covers.	Sur les 13 lignes de la liste de contrôle que couvre cette ligne : 4 réalisées, 7 en partie et 2 pas encore.
+	Row id diagrams-network	Identifiant de la ligne : diagrams-network
+	Floor plans and office layouts	Plans d’étage et aménagements de bureau
+	A floorplan library of walls, doors, windows and furniture; walls do not join and clean up by themselves	Une bibliothèque de plans d’étage avec murs, portes, fenêtres et meubles ; les murs ne se joignent pas et ne se nettoient pas d’eux-mêmes
+	drawio.com/…/floorplans	drawio.com/…/floorplans
+	3 of 10 done	3 sur 10 réalisées
+	3 done, 6 in part and 1 not yet, of the 10 checklist rows this row covers.	Sur les 10 lignes de la liste de contrôle que couvre cette ligne : 3 réalisées, 6 en partie et 1 pas encore.
+	Row id diagrams-floorplan	Identifiant de la ligne : diagrams-floorplan
+	Space plans, site plans, building services plans and maps	Plans des espaces, plans de terrain, plans des installations du bâtiment et cartes
+	No space plan, site plan, building services or directional map content documented	Ni plans des espaces, ni plans de terrain, ni installations du bâtiment, ni plans d’accès dans la documentation
+	8 of 21 done	8 sur 21 réalisées
+	8 done, 9 in part and 4 not yet, of the 21 checklist rows this row covers.	Sur les 21 lignes de la liste de contrôle que couvre cette ligne : 8 réalisées, 9 en partie et 4 pas encore.
+	Row id diagrams-space-site	Identifiant de la ligne : diagrams-space-site
+	Electrical, logic, control and mechanical drawings	Schémas électriques, logiques et de commande, et dessins mécaniques
+	An electrical library; no mechanical drawing content	Une bibliothèque d’électricité ; rien pour le dessin mécanique
+	drawio.com/…/engineering-process-flow-diagrams	drawio.com/…/engineering-process-flow-diagrams
+	2 of 9 done	2 sur 9 réalisées
+	2 done, 7 in part and 0 not yet, of the 9 checklist rows this row covers.	Sur les 9 lignes de la liste de contrôle que couvre cette ligne : 2 réalisées, 7 en partie et 0 pas encore.
+	Row id diagrams-electrical	Identifiant de la ligne : diagrams-electrical
+	Piping and instrumentation and process flow diagrams	Schémas de tuyauterie et d’instrumentation et schémas de procédé
+	P&ID and process flow libraries; no tag numbering of components	Bibliothèques de tuyauterie et d’instrumentation et de schémas de procédé ; pas d’étiquettes numérotées pour les composants
+	0 done, 5 in part and 1 not yet, of the 6 checklist rows this row covers.	Sur les 6 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 5 en partie et 1 pas encore.
+	Row id diagrams-pid	Identifiant de la ligne : diagrams-pid
+	UML class, component and deployment diagrams	Diagrammes UML de classes, de composants et de déploiement
+	Class, component and deployment shapes with member rows; no UML database notation	Formes de classe, de composant et de déploiement avec des lignes de membres ; pas de notation de base de données UML
+	drawio.com/…/class-diagrams	drawio.com/…/class-diagrams
+	drawio.com/…/component-diagrams	drawio.com/…/component-diagrams
+	drawio.com/…/uml	drawio.com/…/uml
+	0 of 8 done	0 sur 8 réalisée
+	0 done, 7 in part and 1 not yet, of the 8 checklist rows this row covers.	Sur les 8 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 7 en partie et 1 pas encore.
+	Row id diagrams-uml-structure	Identifiant de la ligne : diagrams-uml-structure
+	UML sequence, use case, activity, state and communication diagrams	Diagrammes UML de séquence, de cas d’utilisation, d’activité, d’états et de communication
+	Sequence, use case, activity, state and communication diagrams, each with its own page	Diagrammes de séquence, de cas d’utilisation, d’activité, d’états et de communication, chacun avec sa propre page
+	drawio.com/…/sequence-diagrams	drawio.com/…/sequence-diagrams
+	drawio.com/…/use-case-diagrams	drawio.com/…/use-case-diagrams
+	drawio.com/…/activity-diagrams	drawio.com/…/activity-diagrams
+	drawio.com/…/state-diagrams	drawio.com/…/state-diagrams
+	drawio.com/…/communication-diagrams	drawio.com/…/communication-diagrams
+	1 done, 8 in part and 0 not yet, of the 9 checklist rows this row covers.	Sur les 9 lignes de la liste de contrôle que couvre cette ligne : 1 réalisée, 8 en partie et 0 pas encore.
+	Row id diagrams-uml-behaviour	Identifiant de la ligne : diagrams-uml-behaviour
+	Entity relationship diagrams (crow's foot, Chen, IDEF1X)	Diagrammes entité-association (pattes de corbeau, Chen, IDEF1X)
+	Entity tables with rows and crow's foot relationship ends; Chen and IDEF1X notations not documented	Tables d’entités avec des lignes et extrémités de relation en pattes de corbeau ; les notations Chen et IDEF1X ne sont pas documentées
+	drawio.com/…/entity-relationship-tables	drawio.com/…/entity-relationship-tables
+	drawio.com/…/crows-foot-notation	drawio.com/…/crows-foot-notation
+	Crow's foot arrow endings, per The Document Foundation's comparison; no entity shapes or ER templates	Extrémités de flèche en pattes de corbeau, selon le comparatif de The Document Foundation ; ni formes d’entité ni modèles entité-association
+	1 of 6 done	1 sur 6 réalisée
+	1 done, 4 in part and 1 not yet, of the 6 checklist rows this row covers.	Sur les 6 lignes de la liste de contrôle que couvre cette ligne : 1 réalisée, 4 en partie et 1 pas encore.
+	Row id diagrams-er	Identifiant de la ligne : diagrams-er
+	Database models with tables and keys, and reverse engineering	Modèles de base de données avec tables et clés, et rétro-ingénierie
+	Entity tables generated from SQL; no keys, types or integrity rules as a model	Tables d’entités créées à partir de SQL ; ni clés, ni types, ni règles d’intégrité formant un modèle
+	drawio.com/…/insert-sql	drawio.com/…/insert-sql
+	Draw has no database model diagrams (Base is a separate program)	Draw n’a pas de diagrammes de modèle de base de données (Base est un programme séparé)
+	0 of 16 done	0 sur 16 réalisée
+	0 done, 1 in part and 15 not yet, of the 16 checklist rows this row covers.	Sur les 16 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 1 en partie et 15 pas encore.
+	Row id diagrams-database-model	Identifiant de la ligne : diagrams-database-model
+	Data flow and software diagrams	Diagrammes de flux de données et de logiciel
+	Data flow diagram shapes; no software structure templates documented	Formes de diagramme de flux de données ; pas de modèles de structure de logiciel dans la documentation
+	drawio.com/…/data-flow-diagrams	drawio.com/…/data-flow-diagrams
+	Row id diagrams-dataflow-software	Identifiant de la ligne : diagrams-dataflow-software
+	Website maps and wireframes	Plans de site web et maquettes filaires
+	Mockup libraries for web, iOS and Android and a sitemap library; no site map generated from a web site	Bibliothèques de maquettes pour le web, iOS et Android et une bibliothèque de plan de site ; pas de plan de site créé à partir d’un site web
+	2 of 10 done	2 sur 10 réalisées
+	2 done, 4 in part and 4 not yet, of the 10 checklist rows this row covers.	Sur les 10 lignes de la liste de contrôle que couvre cette ligne : 2 réalisées, 4 en partie et 4 pas encore.
+	Row id diagrams-web-wireframe	Identifiant de la ligne : diagrams-web-wireframe
+	Data: the comparison	Données : la comparaison
+	Data: each feature in Visio, draw.io, LibreOffice Draw and DiaCraft	Données : chaque fonction dans Visio, draw.io, LibreOffice Draw et DiaCraft
+	Shape data fields	Champs de données de forme
+	Properties added and edited on each shape, copied between shapes and shown with placeholders; no field types, lists or prompts	Propriétés ajoutées et modifiées sur chaque forme, copiées d’une forme à l’autre et affichées par des champs de substitution ; ni types de champ, ni listes, ni invites
+	drawio.com/…/shape-data	drawio.com/…/shape-data
+	drawio.com/…/placeholders	drawio.com/…/placeholders
+	Draw objects take a name, a title and a description, not data fields linked to a source	Les objets de Draw prennent un nom, un titre et une description, et non des champs de données liés à une source
+	help.libreoffice.org/…/05190100.html	help.libreoffice.org/…/05190100.html
+	10 of 13 done	10 sur 13 réalisées
+	10 done, 3 in part and 0 not yet, of the 13 checklist rows this row covers.	Sur les 13 lignes de la liste de contrôle que couvre cette ligne : 10 réalisées, 3 en partie et 0 pas encore.
+	Row id data-shape-data	Identifiant de la ligne : data-shape-data
+	Import data from spreadsheets, databases and text files	Importer des données de feuilles de calcul, de bases de données et de fichiers texte
+	Data sources from a Google Sheet or a CSV file with a key column; no database or spreadsheet file import	Sources de données depuis une feuille Google Sheets ou un fichier CSV avec une colonne de clé ; ni importation de base de données ni importation de fichier de feuille de calcul
+	drawio.com/…/data-sources	drawio.com/…/data-sources
+	10 of 17 done	10 sur 17 réalisées
+	10 done, 1 in part and 6 not yet, of the 17 checklist rows this row covers.	Sur les 17 lignes de la liste de contrôle que couvre cette ligne : 10 réalisées, 1 en partie et 6 pas encore.
+	Row id data-import	Identifiant de la ligne : data-import
+	Link data rows to shapes	Lier des lignes de données aux formes
+	A data source fills the data of shapes on a page by key, or makes a shape for each row	Une source de données remplit les données des formes d’une page d’après une clé, ou crée une forme pour chaque ligne
+	Row id data-link	Identifiant de la ligne : data-link
+	Refresh linked data	Actualiser les données liées
+	Refresh a data source to update the shapes; no schedule or conflict resolution documented	Actualisation d’une source de données pour mettre à jour les formes ; ni planification ni résolution des conflits dans la documentation
+	Row id data-refresh	Identifiant de la ligne : data-refresh
+	Data graphics: bars, icons, callouts and color by value	Graphiques de données : barres, icônes, annotations et couleur par valeur
+	Style rules color shapes by their data, placeholders show values; no data bars, icon sets or legends	Des règles de style colorent les formes selon leurs données, des champs de substitution montrent les valeurs ; ni barres de données, ni jeux d’icônes, ni légendes
+	drawio.com/…/style-rules	drawio.com/…/style-rules
+	10 of 15 done	10 sur 15 réalisées
+	10 done, 3 in part and 2 not yet, of the 15 checklist rows this row covers.	Sur les 15 lignes de la liste de contrôle que couvre cette ligne : 10 réalisées, 3 en partie et 2 pas encore.
+	Row id data-graphics	Identifiant de la ligne : data-graphics
+	Diagrams generated from a table of data	Diagrammes créés à partir d’un tableau de données
+	Diagrams generated from CSV with a layout; not written back to the table	Diagrammes créés à partir d’un fichier CSV avec une disposition ; rien n’est réécrit dans le tableau
+	0 of 15 done	0 sur 15 réalisée
+	0 done, 0 in part and 15 not yet, of the 15 checklist rows this row covers.	Sur les 15 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 0 en partie et 15 pas encore.
+	Row id data-visualizer	Identifiant de la ligne : data-visualizer
+	Reports on shape data and export to a database	Rapports sur les données de forme et exportation vers une base de données
+	No reports on shape data or export to a database	Ni rapports sur les données de forme ni exportation vers une base de données
+	0 done, 3 in part and 12 not yet, of the 15 checklist rows this row covers.	Sur les 15 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 3 en partie et 12 pas encore.
+	Row id data-reports	Identifiant de la ligne : data-reports
+	10 rows	10 lignes
+	Files and formats: the comparison	Fichiers et formats : la comparaison
+	Files and formats: each feature in Visio, draw.io, LibreOffice Draw and DiaCraft	Fichiers et formats : chaque fonction dans Visio, draw.io, LibreOffice Draw et DiaCraft
+	Open, save, save as and close drawings	Ouvrir, enregistrer, enregistrer sous et fermer des dessins
+	Open, save and save as to a chosen storage place and format; no working folder settings	Ouvrir, enregistrer et enregistrer sous, avec le choix du lieu de stockage et du format ; pas de paramètres de dossier de travail
+	drawio.com/…/save-file-formats	drawio.com/…/save-file-formats
+	drawio.com/…/save-diagram-files	drawio.com/…/save-diagram-files
+	drawio.com/…/open-diagram-file	drawio.com/…/open-diagram-file
+	Open, save, save as, save a copy, close and exit, a default file format, working folders and view settings kept with the document	Ouvrir, enregistrer, enregistrer sous, enregistrer une copie, fermer et quitter, format de fichier par défaut, dossiers de travail et paramètres d’affichage gardés avec le document
+	help.libreoffice.org/…/01060000.html	help.libreoffice.org/…/01060000.html
+	help.libreoffice.org/…/01070000.html	help.libreoffice.org/…/01070000.html
+	help.libreoffice.org/…/01060002.html	help.libreoffice.org/…/01060002.html
+	help.libreoffice.org/…/01010200.html	help.libreoffice.org/…/01010200.html
+	help.libreoffice.org/…/workfolder.html	help.libreoffice.org/…/workfolder.html
+	Row id files-open-save	Identifiant de la ligne : files-open-save
+	Start screen and recent drawings	Écran de démarrage et dessins récents
+	A start dialog for a new or an existing diagram, and Open Recent	Une boîte de dialogue de démarrage pour un diagramme nouveau ou existant, et une commande pour ouvrir un fichier récent
+	drawio.com/…/new-diagram	drawio.com/…/new-diagram
+	github.com/…/dia.txt#openRecent	github.com/…/dia.txt#openRecent
+	A Start Center and a Recent Documents list	Un centre de démarrage et une liste de documents récents
+	help.libreoffice.org/…/01050000.html	help.libreoffice.org/…/01050000.html
+	help.libreoffice.org/…/01990000.html	help.libreoffice.org/…/01990000.html
+	Row id files-start-recent	Identifiant de la ligne : files-start-recent
+	AutoRecover after a crash	Récupération automatique après un plantage
+	Autosave to the storage place and drafts to continue editing	Enregistrement automatique dans le lieu de stockage et brouillons pour continuer la modification
+	github.com/…/dia.txt#selectDraft	github.com/…/dia.txt#selectDraft
+	AutoRecovery information at an interval, a backup copy, and recovery after a crash	Informations de récupération automatique à intervalle régulier, copie de sauvegarde et récupération après un plantage
+	help.libreoffice.org/…/doc_autosave.html	help.libreoffice.org/…/doc_autosave.html
+	1 done, 2 in part and 0 not yet, of the 3 checklist rows this row covers.	Sur les 3 lignes de la liste de contrôle que couvre cette ligne : 1 réalisée, 2 en partie et 0 pas encore.
+	Row id files-recovery	Identifiant de la ligne : files-recovery
+	File properties, clean-up and warnings for untrusted files	Propriétés du fichier, nettoyage et avertissements pour les fichiers non fiables
+	File > Properties locks the file and holds file-wide data, and files can be saved compressed; no preview picture or clean-up of personal data documented	File > Properties verrouille le fichier et contient des données communes à tout le fichier, et les fichiers peuvent être enregistrés compressés ; ni image d’aperçu ni nettoyage des données personnelles dans la documentation
+	drawio.com/…/global-custom-properties	drawio.com/…/global-custom-properties
+	Document properties and a preview image saved in the file; no reduce-file-size command for a drawing	Propriétés du document et image d’aperçu enregistrées dans le fichier ; pas de commande pour réduire la taille du fichier d’un dessin
+	help.libreoffice.org/…/01100000.html	help.libreoffice.org/…/01100000.html
+	help.libreoffice.org/…/viewing_file_properties.html	help.libreoffice.org/…/viewing_file_properties.html
+	0 done, 1 in part and 7 not yet, of the 8 checklist rows this row covers.	Sur les 8 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 1 en partie et 7 pas encore.
+	Row id files-properties	Identifiant de la ligne : files-properties
+	VSDX drawings, stencils and templates (.vsdx, .vssx, .vstx and their macro-enabled types)	Dessins, gabarits et modèles VSDX (.vsdx, .vssx, .vstx et leurs types avec macros)
+	Its own formats, which the Open and Save rows of the checklist cover	Ses propres formats, que couvrent les lignes d’ouverture et d’enregistrement de la liste de contrôle
+	Imports .vsdx drawings and .vssx stencils into its own format with listed differences; an Export as VSDX (beta) is in the source	Importe les dessins .vsdx et les gabarits .vssx dans son propre format, avec des différences énumérées ; une exportation en VSDX (bêta) se trouve dans le code source
+	drawio.com/…/import-formats	drawio.com/…/import-formats
+	drawio.com/…/vsd-import-differences	drawio.com/…/vsd-import-differences
+	github.com/…/Menus.js#exportVsdx	github.com/…/Menus.js#exportVsdx
+	Opens VSDX drawings and templates (its filter reads vsdx, vsdm and vstx) and cannot save them	Ouvre les dessins et les modèles VSDX (son filtre lit vsdx, vsdm et vstx) et ne peut pas les enregistrer
+	LibreOffice 26.8.2.2 run as a black box, its filter list read over UNO	LibreOffice 26.8.2.2 exécuté en boîte noire, liste de ses filtres lue par UNO
+	Source	Source
+	The VSDX row: the six VSDX types are read and written	La ligne VSDX : les six types VSDX sont lus et écrits
+	Where it is read from	Le document consulté
+	Row id format-vsdx	Identifiant de la ligne : format-vsdx
+	Older binary and XML drawings of the VSDX application (.vsd, .vdx)	Anciens dessins binaires et XML de l’application VSDX (.vsd, .vdx)
+	Viewing .vsd files is in every plan, editing them in Plan 2 only	L’affichage des fichiers .vsd est dans tous les forfaits, leur modification dans le Plan 2 seulement
+	Converts .vsd and .vst files on import; cannot import .vdx files; no save	Convertit les fichiers .vsd et .vst à l’importation ; ne peut pas importer les fichiers .vdx ; pas d’enregistrement
+	drawio.com/…/vsd-import-desktop	drawio.com/…/vsd-import-desktop
+	Opens .vsd and .vdx files and cannot save them	Ouvre les fichiers .vsd et .vdx et ne peut pas les enregistrer
+	0 done, 2 in part and 3 not yet, of the 5 checklist rows this row covers.	Sur les 5 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 2 en partie et 3 pas encore.
+	Row id format-legacy	Identifiant de la ligne : format-legacy
+	OpenDocument drawings (.odg, .otg, .fodg)	Dessins OpenDocument (.odg, .otg, .fodg)
+	No vendor page read lists OpenDocument drawings among the formats that the program opens or saves	Aucune page consultée de l’éditeur ne cite les dessins OpenDocument parmi les formats qu’il ouvre ou enregistre
+	Not found in the documentation read	Non trouvé dans la documentation consultée
+	The import page says .odg, .otg and .fodg are not supported	La page sur l’importation indique que .odg, .otg et .fodg ne sont pas pris en charge
+	Its own format: opens and saves .odg, .otg and .fodg	Son propre format : ouvre et enregistre .odg, .otg et .fodg
+	The OpenDocument Graphics row: read and written in their own format, with dashes, glue and connection points written for other programs, and DiaCraft says what the file does not hold	La ligne OpenDocument Graphics : fichiers lus et écrits dans leur propre format, avec les tirets, le collage et les points de connexion écrits pour les autres programmes ; ce qui n’est pas conservé est nommé
+	Row id format-odg	Identifiant de la ligne : format-odg
+	draw.io diagrams (.drawio)	Diagrammes draw.io (.drawio)
+	No vendor page read lists draw.io files among the formats that the program opens or saves	Aucune page consultée de l’éditeur ne cite les fichiers draw.io parmi les formats qu’il ouvre ou enregistre
+	Its own format	Son propre format
+	drawio.com/…/file-format	drawio.com/…/file-format
+	No filter opens or saves draw.io files	Aucun filtre n’ouvre ni n’enregistre les fichiers draw.io
+	The draw.io row: .drawio and .dio files, plain or compressed, open as new drawings with their pages, layers, shapes, connectors, text and data, and DiaCraft says what it drew plainly or left out; it routes the connectors that have no waypoints itself, the shapes of draw.io's flowchart, basic, block arrow, BPMN, C4, cloud and Kubernetes libraries open as DiaCraft's own, ten more shapes such as the cloud and the UML lifeline keep their outline, and other library shapes become rectangles; pictures and page colors open, inline stencils open as outlines with their connection points, and a diagram inside a .drawio.svg or .drawio.png image opens and is saved back; every page is saved or exported as a .drawio file, plain or compressed, and DiaCraft says what the file could not keep	La ligne draw.io : les fichiers .drawio et .dio, bruts ou compressés, s’ouvrent comme de nouveaux dessins avec leurs pages, leurs calques, leurs formes, leurs connecteurs, leurs textes et leurs données, et DiaCraft dit ce qu’il a dessiné de façon simplifiée ou laissé de côté ; il choisit lui-même le parcours des connecteurs sans points de passage ; les formes des bibliothèques de draw.io pour les logigrammes, les formes simples, les flèches pleines, BPMN, C4, le cloud et Kubernetes s’ouvrent comme des formes de DiaCraft, dix autres formes, comme le nuage et la ligne de vie UML, gardent leur contour, et les autres formes de bibliothèque deviennent des rectangles ; les images et les couleurs de page s’ouvrent, les gabarits intégrés au fichier s’ouvrent sous forme de contours avec leurs points de connexion, et un diagramme contenu dans une image .drawio.svg ou .drawio.png s’ouvre et y est enregistré à nouveau ; toutes les pages sont enregistrées ou exportées dans un fichier .drawio, brut ou compressé, et DiaCraft dit ce que le fichier n’a pas pu garder
+	Row id format-drawio	Identifiant de la ligne : format-drawio
+	CAD drawings (DWG and DXF)	Dessins de CAO (DWG et DXF)
+	DXF and DWG are not among the import formats	DXF et DWG ne font pas partie des formats d’importation
+	Opens DXF files as drawings; no DWG and no CAD export	Ouvre les fichiers DXF comme des dessins ; ni DWG ni exportation de CAO
+	0 of 11 done	0 sur 11 réalisée
+	0 done, 0 in part and 11 not yet, of the 11 checklist rows this row covers.	Sur les 11 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 0 en partie et 11 pas encore.
+	Row id format-cad	Identifiant de la ligne : format-cad
+	Open a picture or vector file as a drawing	Ouvrir une image ou un fichier vectoriel comme dessin
+	Imports PNG, JPEG and SVG images	Importe les images PNG, JPEG et SVG
+	Opens SVG, PDF and bitmap files as drawings	Ouvre les fichiers SVG et PDF et les images matricielles comme des dessins
+	0 of 1 done	0 sur 1 réalisée
+	0 done, 1 in part and 0 not yet, of the 1 checklist row this row covers.	Pour la ligne de la liste de contrôle que couvre cette ligne : 0 réalisée, 1 en partie et 0 pas encore.
+	Row id format-picture-open	Identifiant de la ligne : format-picture-open
+	9 rows	9 lignes
+	Export and print: the comparison	Exportation et impression : la comparaison
+	Export and print: each feature in Visio, draw.io, LibreOffice Draw and DiaCraft	Exportation et impression : chaque fonction dans Visio, draw.io, LibreOffice Draw et DiaCraft
+	Print a drawing, with a preview	Imprimer un dessin, avec un aperçu
+	Print with a page range and a preview	Impression avec une étendue de pages et un aperçu
+	drawio.com/…/print-diagram	drawio.com/…/print-diagram
+	Print with a page range and a preview; no fit of the current view to one sheet	Impression avec une étendue de pages et un aperçu ; pas d’ajustement de la vue actuelle à une feuille
+	help.libreoffice.org/…/01130000.html	help.libreoffice.org/…/01130000.html
+	help.libreoffice.org/…/print_preview.html	help.libreoffice.org/…/print_preview.html
+	Row id print-basic	Identifiant de la ligne : print-basic
+	Print scaling, tiling, paper and margins	Échelle d’impression, répartition sur plusieurs feuilles, papier et marges
+	Print scale, fit to a number of sheets and paper size	Échelle d’impression, ajustement à un nombre de feuilles et taille du papier
+	Tile or distribute a page over several sheets, fit to the printable page, paper size, orientation and margins	Page en mosaïque ou répartie sur plusieurs feuilles, ajustement à la page imprimable, taille du papier, orientation et marges
+	Row id print-scale-tile	Identifiant de la ligne : print-scale-tile
+	Headers, footers, gridlines and non-printing shapes	En-têtes, pieds de page, grille et formes non imprimées
+	Page breaks shown in page view and the grid in exports; no headers and footers documented	Sauts de page visibles dans l’affichage des pages et grille dans les exportations ; ni en-têtes ni pieds de page dans la documentation
+	drawio.com/…/export-with-grid	drawio.com/…/export-with-grid
+	Page name, date and time on the print, and layers that do not print; no gridlines	Nom de la page, date et heure sur l’impression, et calques non imprimés ; pas de grille
+	3 of 6 done	3 sur 6 réalisées
+	3 done, 1 in part and 2 not yet, of the 6 checklist rows this row covers.	Sur les 6 lignes de la liste de contrôle que couvre cette ligne : 3 réalisées, 1 en partie et 2 pas encore.
+	Row id print-extras	Identifiant de la ligne : print-extras
+	Export to PDF	Exporter en PDF
+	PDF of all pages, the current page or the selection, cropped or not, with a copy of the diagram; no XPS	PDF de toutes les pages, de la page actuelle ou de la sélection, rogné ou non, avec une copie du diagramme ; pas de XPS
+	drawio.com/…/export-to-pdf	drawio.com/…/export-to-pdf
+	drawio.com/…/pdf-export-crop	drawio.com/…/pdf-export-crop
+	PDF with a page range and options; no XPS	PDF avec une étendue de pages et des options ; pas de XPS
+	help.libreoffice.org/…/ref_pdf_export.html	help.libreoffice.org/…/ref_pdf_export.html
+	Row id export-pdf	Identifiant de la ligne : export-pdf
+	Export to PNG, JPG and other pictures	Exporter en PNG, en JPG et dans d’autres formats d’image
+	PNG and JPEG with zoom, border and transparency, animated GIF; no TIFF or BMP	PNG et JPEG avec zoom, bordure et transparence, GIF animé ; ni TIFF ni BMP
+	drawio.com/…/export-to-png	drawio.com/…/export-to-png
+	drawio.com/…/export-to-jpeg	drawio.com/…/export-to-jpeg
+	drawio.com/…/export-higher-resolution	drawio.com/…/export-higher-resolution
+	drawio.com/…/export-to-animated-gif	drawio.com/…/export-to-animated-gif
+	PNG, JPEG, GIF, BMP, TIFF and WebP of a page or a selection; size, resolution and rotation options are not described in the pages read	PNG, JPEG, GIF, BMP, TIFF et WebP d’une page ou d’une sélection ; les options de taille, de résolution et de rotation ne sont pas décrites dans les pages consultées
+	help.libreoffice.org/…/01070001.html	help.libreoffice.org/…/01070001.html
+	9 of 9 done	9 sur 9 réalisées
+	9 done, 0 in part and 0 not yet, of the 9 checklist rows this row covers.	Sur les 9 lignes de la liste de contrôle que couvre cette ligne : 9 réalisées, 0 en partie et 0 pas encore.
+	Row id export-raster	Identifiant de la ligne : export-raster
+	Export to SVG, EMF and WMF	Exporter en SVG, EMF et WMF
+	SVG export with or without the drawing's data is marked for Plan 2 only	L’exportation en SVG, avec ou sans les données du dessin, est indiquée pour le Plan 2 seulement
+	SVG with or without a copy of the diagram inside; no EMF or WMF	SVG avec ou sans une copie du diagramme à l’intérieur ; ni EMF ni WMF
+	SVG, EMF and WMF of a page or selection; no option to include the drawing's data in SVG	SVG, EMF et WMF d’une page ou d’une sélection ; pas d’option pour inclure les données du dessin dans le SVG
+	Row id export-vector	Identifiant de la ligne : export-vector
+	Save as a web page	Enregistrer comme page web
+	HTML with an interactive viewer of the pages and layers	HTML avec une visionneuse interactive des pages et des calques
+	drawio.com/…/export-to-html	drawio.com/…/export-to-html
+	drawio.com/…/embed-html	drawio.com/…/embed-html
+	An HTML export of a drawing; its navigation and options are not described in the pages read	Exportation d’un dessin en HTML ; sa navigation et ses options ne sont pas décrites dans les pages consultées
+	0 done, 3 in part and 0 not yet, of the 3 checklist rows this row covers.	Sur les 3 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 3 en partie et 0 pas encore.
+	Row id export-web	Identifiant de la ligne : export-web
+	Export to word processor documents and slide decks	Exporter vers des documents de traitement de texte et des présentations
+	An Office app puts diagrams into word processor documents, slides and spreadsheets; no generated process documents	Une application Office place des diagrammes dans des documents de traitement de texte, des diapositives et des feuilles de calcul ; pas de documents de processus créés automatiquement
+	No export of a process to a word processor document or of snippets to slides; drawings are copied into other documents	Ni exportation d’un processus vers un document de traitement de texte ni exportation d’extraits vers des diapositives ; les dessins se copient dans d’autres documents
+	help.libreoffice.org/…/copy_drawfunctions.html	help.libreoffice.org/…/copy_drawfunctions.html
+	1 of 7 done	1 sur 7 réalisée
+	1 done, 1 in part and 5 not yet, of the 7 checklist rows this row covers.	Sur les 7 lignes de la liste de contrôle que couvre cette ligne : 1 réalisée, 1 en partie et 5 pas encore.
+	Row id export-office	Identifiant de la ligne : export-office
+	Paste or link a drawing into another document	Coller ou lier un dessin dans un autre document
+	Diagrams embedded in other documents and web pages through integrations	Diagrammes incorporés dans d’autres documents et dans des pages web par des intégrations
+	drawio.com/…/embed-diagram	drawio.com/…/embed-diagram
+	Drawings pasted into other documents or linked as objects, with an Edit Links dialog	Dessins collés dans d’autres documents ou liés comme objets, avec une boîte de dialogue pour modifier les liens
+	help.libreoffice.org/…/02180000.html	help.libreoffice.org/…/02180000.html
+	Row id export-embed-link	Identifiant de la ligne : export-embed-link
+	Collaboration and review: the comparison	Collaboration et révision : la comparaison
+	Collaboration and review: each feature in Visio, draw.io, LibreOffice Draw and DiaCraft	Collaboration et révision : chaque fonction dans Visio, draw.io, LibreOffice Draw et DiaCraft
+	Comments and replies	Commentaires et réponses
+	Comments with replies for diagrams stored in some cloud places only	Commentaires avec réponses, seulement pour les diagrammes stockés dans certains espaces cloud
+	drawio.com/…/google-drive-comments	drawio.com/…/google-drive-comments
+	github.com/…/dia.txt#commentsNotAvailableHint	github.com/…/dia.txt#commentsNotAvailableHint
+	Comments on a page with replies, shown or hidden and stepped through; not attached to a shape	Commentaires sur une page avec réponses, affichés ou masqués et parcourus un par un ; non attachés à une forme
+	help.libreoffice.org/…/04050000.html	help.libreoffice.org/…/04050000.html
+	help.libreoffice.org/…/view_comments.html	help.libreoffice.org/…/view_comments.html
+	Row id review-comments	Identifiant de la ligne : review-comments
+	Track markup by reviewer	Suivi des marques de chaque relecteur
+	No markup overlay per reviewer; revision history is a storage feature	Pas de marques superposées pour chaque relecteur ; l’historique des révisions est une fonction du stockage
+	The help says recording of changes is for text documents and spreadsheets	L’aide indique que l’enregistrement des modifications concerne les documents texte et les feuilles de calcul
+	help.libreoffice.org/…/redlining.html	help.libreoffice.org/…/redlining.html
+	Row id review-markup	Identifiant de la ligne : review-markup
+	Draw with a pen or finger (ink)	Dessiner au stylo ou au doigt (encre)
+	Freehand drawing with a mouse, finger or pen; no conversion of ink to shapes or text	Tracé libre à la souris, au doigt ou au stylo ; pas de conversion de l’encre en formes ou en texte
+	drawio.com/…/online-whiteboard	drawio.com/…/online-whiteboard
+	The Document Foundation's comparison says ink drawing is not supported	Le comparatif de The Document Foundation indique que le dessin à l’encre n’est pas pris en charge
+	Row id review-ink	Identifiant de la ligne : review-ink
+	Present a drawing full screen	Présenter un dessin en plein écran
+	A full-screen presentation mode page by page	Un mode de présentation en plein écran, page par page
+	drawio.com/…/publish-presentation-mode	drawio.com/…/publish-presentation-mode
+	drawio.com/…/present-to-everyone	drawio.com/…/present-to-everyone
+	Draw has no presentation mode (slide shows are Impress)	Draw n’a pas de mode de présentation (les diaporamas sont dans Impress)
+	Row id review-present	Identifiant de la ligne : review-present
+	Alt text and accessibility checker	Texte alternatif et vérification de l’accessibilité
+	Alt text for pages; shapes and a checker not documented	Texte alternatif pour les pages ; rien sur les formes ni sur une vérification dans la documentation
+	drawio.com/…/page-alt-text	drawio.com/…/page-alt-text
+	A description on objects; no accessibility checker for Draw or tagged PDF documented in the pages read	Une description sur les objets ; ni vérification de l’accessibilité pour Draw ni PDF balisé dans les pages consultées
+	Row id review-alt-text	Identifiant de la ligne : review-alt-text
+	Screen reader, keyboard navigation and high contrast	Lecteur d’écran, navigation au clavier et contraste élevé
+	Keyboard navigation and an Explore view of a shape and its neighbors	Navigation au clavier et une vue Explore d’une forme et de ses voisines
+	drawio.com/…/keyboard-navigation	drawio.com/…/keyboard-navigation
+	drawio.com/…/explore	drawio.com/…/explore
+	Support of assistive tools, every function from the keyboard (objects selected with Shift+F4 and Tab) and readable screen settings; no navigation pane of shapes	Prise en charge des outils d’assistance, toutes les fonctions au clavier (objets sélectionnés avec Maj+F4 et Tab) et paramètres pour un écran lisible ; pas de volet de navigation dans les formes
+	help.libreoffice.org/…/accessibility.html	help.libreoffice.org/…/accessibility.html
+	0 done, 1 in part and 3 not yet, of the 4 checklist rows this row covers.	Sur les 4 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 1 en partie et 3 pas encore.
+	Row id review-screen-reader	Identifiant de la ligne : review-screen-reader
+	Cloud storage and version history	Stockage cloud et historique des versions
+	Web app	Application web
+	The vendor's cloud storage	Le stockage cloud de l’éditeur
+	Google Drive, OneDrive and other storage, with the storage's revision history	Google Drive, OneDrive et d’autres espaces de stockage, avec leur historique des révisions
+	drawio.com/…/file-storage-locations-compare	drawio.com/…/file-storage-locations-compare
+	drawio.com/…/google-drive-revision-history	drawio.com/…/google-drive-revision-history
+	Files on remote servers with check-out and check-in, and versions kept in a document	Fichiers sur des serveurs distants, avec extraction et archivage, et versions gardées dans un document
+	help.libreoffice.org/…/cmis-remote-files.html	help.libreoffice.org/…/cmis-remote-files.html
+	help.libreoffice.org/…/01190000.html	help.libreoffice.org/…/01190000.html
+	0 done, 0 in part and 8 not yet, of the 8 checklist rows this row covers.	Sur les 8 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 0 en partie et 8 pas encore.
+	Row id review-cloud-files	Identifiant de la ligne : review-cloud-files
+	Co-authoring, sharing and access rights	Coédition, partage et droits d’accès
+	Co-authoring needs files in the vendor's cloud storage	La coédition demande des fichiers placés dans le stockage cloud de l’éditeur
+	Real-time editing with shared cursors, sharing and synchronized changes, for diagrams in some cloud places	Modification en temps réel avec curseurs partagés, partage et modifications synchronisées, pour les diagrammes de certains espaces cloud
+	drawio.com/…/concurrent-editing	drawio.com/…/concurrent-editing
+	drawio.com/…/share-diagrams	drawio.com/…/share-diagrams
+	drawio.com/…/synchronize	drawio.com/…/synchronize
+	The help says only one user at a time can open a Draw document for writing	L’aide indique qu’une seule personne à la fois peut ouvrir un document Draw en écriture
+	help.libreoffice.org/…/collab.html	help.libreoffice.org/…/collab.html
+	Row id review-coauthor	Identifiant de la ligne : review-coauthor
+	Diagrams in other online services and web viewers	Diagrammes dans d’autres services en ligne et visionneuses web
+	Web app and online-service features (Teams, Power BI, embedding, a JavaScript API); the vendor says its separate viewer has been retired	Fonctions de l’application web et de services en ligne (Teams, Power BI, incorporation, une API JavaScript) ; l’éditeur indique que sa visionneuse séparée a été retirée
+	Embedded diagrams in web pages and many integrations, and an embed mode for other programs	Diagrammes incorporés dans des pages web et nombreuses intégrations, et un mode d’incorporation pour d’autres programmes
+	drawio.com/…/embed-mode	drawio.com/…/embed-mode
+	No embedding service, viewer or script API for diagrams on web pages	Ni service d’incorporation, ni visionneuse, ni API de script pour des diagrammes sur des pages web
+	Row id review-services	Identifiant de la ligne : review-services
+	5 rows	5 lignes
+	Automation and developer: the comparison	Automatisation et développement : la comparaison
+	Automation and developer: each feature in Visio, draw.io, LibreOffice Draw and DiaCraft	Automatisation et développement : chaque fonction dans Visio, draw.io, LibreOffice Draw et DiaCraft
+	Record and run macros	Enregistrer et exécuter des macros
+	No macros; plugins are JavaScript files loaded by the editor	Pas de macros ; les plugins sont des fichiers JavaScript chargés par l’application
+	drawio.com/…/plugins	drawio.com/…/plugins
+	Macros in Basic and other languages organized, run and edited; the recording guide names only Writer and Calc	Macros en Basic et dans d’autres langages, organisées, exécutées et modifiées ; le guide sur leur enregistrement ne cite que Writer et Calc
+	help.libreoffice.org/…/macro_recording.html	help.libreoffice.org/…/macro_recording.html
+	help.libreoffice.org/…/06130001.html	help.libreoffice.org/…/06130001.html
+	help.libreoffice.org/…/scripting.html	help.libreoffice.org/…/scripting.html
+	Row id automation-macros	Identifiant de la ligne : automation-macros
+	Keep or remove a drawing's macro project	Garder ou retirer le projet de macros d’un dessin
+	Diagrams hold no macro project	Les diagrammes ne contiennent pas de projet de macros
+	Macros are organized in the document that holds them	Les macros sont organisées dans le document qui les contient
+	Row id automation-keep-macros	Identifiant de la ligne : automation-keep-macros
+	Add-ins, custom ribbons and their security settings	Compléments, rubans personnalisés et leurs paramètres de sécurité
+	Plugins that can be turned off; no custom ribbon	Plugins qui peuvent être désactivés ; pas de ruban personnalisé
+	drawio.com/…/add-plugin	drawio.com/…/add-plugin
+	github.com/…/dia.txt#pluginsDisabled	github.com/…/dia.txt#pluginsDisabled
+	Extensions installed with the Extension Manager and macro security levels; no custom ribbon from a document	Extensions installées avec le gestionnaire d’extensions et niveaux de sécurité des macros ; pas de ruban personnalisé venant d’un document
+	help.libreoffice.org/…/packagemanager.html	help.libreoffice.org/…/packagemanager.html
+	Row id automation-addins	Identifiant de la ligne : automation-addins
+	Program the app from outside: documents, shapes, commands and events	Programmer l’application de l’extérieur : documents, formes, commandes et événements
+	An embed mode drives the editor from another program, URL parameters and plugins	Un mode d’incorporation pilote l’application depuis un autre programme, paramètres d’URL et plugins
+	The UNO API gives programs documents, pages and shapes, commands and events	L’API UNO donne aux programmes les documents, les pages et les formes, les commandes et les événements
+	help.libreoffice.org/…/integratinguno.html	help.libreoffice.org/…/integratinguno.html
+	2 of 7 done	2 sur 7 réalisées
+	2 done, 0 in part and 5 not yet, of the 7 checklist rows this row covers.	Sur les 7 lignes de la liste de contrôle que couvre cette ligne : 2 réalisées, 0 en partie et 5 pas encore.
+	Row id automation-object-model	Identifiant de la ligne : automation-object-model
+	Developer tab and tools	Onglet Développement et outils
+	The diagram's XML edited directly and plugins	Le XML du diagramme modifié directement, et des plugins
+	Development Tools to inspect objects, form controls and design mode	Outils de développement pour inspecter les objets, contrôles de formulaire et mode de création
+	help.libreoffice.org/…/dev_tools.html	help.libreoffice.org/…/dev_tools.html
+	help.libreoffice.org/…/formfields.html	help.libreoffice.org/…/formfields.html
+	0 of 10 done	0 sur 10 réalisée
+	0 done, 1 in part and 9 not yet, of the 10 checklist rows this row covers.	Sur les 10 lignes de la liste de contrôle que couvre cette ligne : 0 réalisée, 1 en partie et 9 pas encore.
+	Row id automation-developer-tools	Identifiant de la ligne : automation-developer-tools
+	Platforms: the comparison	Plateformes : la comparaison
+	Platforms: each feature in Visio, draw.io, LibreOffice Draw and DiaCraft	Plateformes : chaque fonction dans Visio, draw.io, LibreOffice Draw et DiaCraft
+	Desktop app for Windows	Application de bureau pour Windows
+	The desktop app is for Windows PCs, in Plan 2 and the perpetual editions	L’application de bureau est pour les PC Windows, dans le Plan 2 et les éditions perpétuelles
+	draw.io Desktop for Windows	draw.io Desktop pour Windows
+	drawio.com/…/offline	drawio.com/…/offline
+	Released for Windows	Publié pour Windows
+	An installer and a portable package for x64 and ARM64, tried on one Windows 11 PC (x64)	Un programme d’installation et un paquet portable pour x64 et ARM64, essayés sur un seul PC Windows 11 (x64)
+	Row id platform-windows	Identifiant de la ligne : platform-windows
+	Desktop app for macOS	Application de bureau pour macOS
+	The desktop app is for Windows PCs only; the web app runs in a browser on a Mac	L’application de bureau est pour les PC Windows seulement ; l’application web fonctionne dans un navigateur sur un Mac
+	draw.io Desktop for macOS	draw.io Desktop pour macOS
+	Released for macOS	Publié pour macOS
+	Downloads for Apple silicon and Intel; ran on both	Téléchargements pour les puces Apple et Intel ; a fonctionné sur les deux
+	Row id platform-macos	Identifiant de la ligne : platform-macos
+	Desktop app for Linux	Application de bureau pour Linux
+	The desktop app is for Windows PCs only; the web app runs in a browser on Linux	L’application de bureau est pour les PC Windows seulement ; l’application web fonctionne dans un navigateur sous Linux
+	draw.io Desktop for Linux	draw.io Desktop pour Linux
+	Released for Linux	Publié pour Linux
+	An AppImage, a .deb, an .rpm and a .tar.gz for x86_64 and ARM64	Une AppImage, un .deb, un .rpm et un .tar.gz pour x86_64 et ARM64
+	Row id platform-linux	Identifiant de la ligne : platform-linux
+	Runs in a web browser	Fonctionne dans un navigateur web
+	The web app in every plan, with fewer features than the desktop app	L’application web dans tous les forfaits, avec moins de fonctions que l’application de bureau
+	The online editor in the browser, which also works offline	L’application en ligne dans le navigateur, qui fonctionne aussi hors connexion
+	drawio.com/docs/features	drawio.com/docs/features
+	For the browser The Document Foundation's comparison points to a LibreOffice-based online suite from another vendor; no browser edition of LibreOffice Draw itself was found	Pour le navigateur, le comparatif de The Document Foundation renvoie à une suite en ligne fondée sur LibreOffice et proposée par une autre société ; aucune édition pour navigateur de LibreOffice Draw même n’a été trouvée
+	The web app runs in the browser; it cannot print on a printer, and it has a few built-in typefaces	L’application web fonctionne dans le navigateur ; elle ne peut pas imprimer sur une imprimante et n’a que quelques polices intégrées
+	Row id platform-web	Identifiant de la ligne : platform-web
+	Ribbon, Quick Access Toolbar and command search	Ruban, barre d’outils d’accès rapide et recherche de commandes
+	Command search (Tell Me) is marked for Plan 2 only	La recherche de commandes (Tell Me) est indiquée pour le Plan 2 seulement
+	Menus and toolbars, and a search box that finds commands; no ribbon	Menus et barres d’outils, et une zone de recherche qui trouve les commandes ; pas de ruban
+	A tabbed Notebookbar interface beside menus and toolbars, and customizable toolbars	Une interface à onglets (Notebookbar) à côté des menus et des barres d’outils, et barres d’outils personnalisables
+	help.libreoffice.org/…/edit_symbolbar.html	help.libreoffice.org/…/edit_symbolbar.html
+	Row id platform-ribbon	Identifiant de la ligne : platform-ribbon
+	Status bar, high DPI displays, settings and the app's look	Barre d’état, écrans haute résolution, paramètres et apparence de l’application
+	Editor themes and dark mode	Thèmes de l’application et mode sombre
+	drawio.com/…/appearance	drawio.com/…/appearance
+	drawio.com/…/dark-mode	drawio.com/…/dark-mode
+	Status bar, options and light, dark and high contrast application colors	Barre d’état, options et couleurs claires, sombres et à contraste élevé pour l’application
+	help.libreoffice.org/…/main0206.html	help.libreoffice.org/…/main0206.html
+	help.libreoffice.org/…/configure_overview.html	help.libreoffice.org/…/configure_overview.html
+	3 of 11 done	3 sur 11 réalisées
+	3 done, 2 in part and 6 not yet, of the 11 checklist rows this row covers.	Sur les 11 lignes de la liste de contrôle que couvre cette ligne : 3 réalisées, 2 en partie et 6 pas encore.
+	Row id platform-settings	Identifiant de la ligne : platform-settings
+	Help, updates and account	Aide, mises à jour et compte
+	Help and support from the Help menu	Aide et assistance depuis le menu d’aide
+	drawio.com/…/get-help	drawio.com/…/get-help
+	Help, about and support	Aide, à propos et assistance
+	help.libreoffice.org/…/main0108.html	help.libreoffice.org/…/main0108.html
+	help.libreoffice.org/…/new_help.html	help.libreoffice.org/…/new_help.html
+	3 of 7 done	3 sur 7 réalisées
+	3 done, 1 in part and 3 not yet, of the 7 checklist rows this row covers.	Sur les 7 lignes de la liste de contrôle que couvre cette ligne : 3 réalisées, 1 en partie et 3 pas encore.
+	Row id platform-help	Identifiant de la ligne : platform-help
+	These are features that DiaCraft has and that, in the documentation read, none of the other three tools has. A feature is listed only when every tool in the table lacks it, so the list is short on purpose. Each one shows what the others’ documentation says.	Voici des fonctions que DiaCraft possède et que, d’après la documentation consultée, aucun des trois autres outils n’a. Une fonction n’est citée que si tous les autres outils du tableau en sont dépourvus : la liste est donc courte à dessein. Pour chacune, la page montre ce que dit la documentation des autres outils.
+	Opens and saves both VSDX drawings (.vsdx) and OpenDocument drawings (.odg) in their own formats, and Save As converts between them, saying what the target cannot hold	Ouvre et enregistre les dessins VSDX (.vsdx) et les dessins OpenDocument (.odg) dans leurs propres formats, et Enregistrer sous convertit de l’un à l’autre en disant ce que le format visé ne peut pas contenir
+	No vendor page read lists OpenDocument drawings among its formats.	Aucune page consultée de l’éditeur ne cite les dessins OpenDocument parmi ses formats.
+	Its import page says OpenDocument drawings are not supported.	Sa page sur l’importation indique que les dessins OpenDocument ne sont pas pris en charge.
+	LibreOffice Draw	LibreOffice Draw
+	Opens VSDX drawings but has no filter that saves them.	Ouvre les dessins VSDX mais n’a aucun filtre pour les enregistrer.
+	In DiaCraft: {a1}file-format-parity.md{/a1} · {a2}cli.md{/a2} · {a3}diacraft-format.md{/a3}	Dans DiaCraft : {a1}file-format-parity.md{/a1} · {a2}cli.md{/a2} · {a3}diacraft-format.md{/a3}
+	Its own .diacraft format, which has a public specification and keeps the details of a VSDX file or an OpenDocument drawing it was made from, with no copy of the original file	Son propre format .diacraft, qui a une spécification publique et garde les détails du fichier VSDX ou du dessin OpenDocument dont il provient, sans copie du fichier d’origine
+	No page read says that it opens OpenDocument drawings (see the row above).	Aucune page consultée ne dit qu’il ouvre les dessins OpenDocument (voir la ligne ci-dessus).
+	Its own format is documented; VSDX import lists differences and OpenDocument is not supported.	Son propre format est documenté ; l’importation VSDX énumère des différences et OpenDocument n’est pas pris en charge.
+	Its own format is OpenDocument; it cannot save VSDX.	Son propre format est OpenDocument ; il ne peut pas enregistrer en VSDX.
+	In DiaCraft: {a1}diacraft-format.md{/a1}	Dans DiaCraft : {a1}diacraft-format.md{/a1}
+	A browser version that works with no connection once it has loaded (it asks for a few files of its own the first time they are shown), PDF and picture export included, and keeps files on the device	Une version pour navigateur qui fonctionne sans connexion une fois chargée (elle demande quelques fichiers qui lui sont propres la première fois qu’ils sont affichés), exportation en PDF et en image comprise, et qui garde les fichiers sur l’appareil
+	The vendor's plan comparison lists offline work among the desktop plan's capabilities, not the web plans'.	Le comparatif des forfaits de l’éditeur cite le travail hors connexion parmi les possibilités du forfait de bureau, et non parmi celles des forfaits web.
+	The offline web app cannot convert diagrams to PDF or image files without a connection.	L’application web hors connexion ne peut pas convertir des diagrammes en fichiers PDF ou en images sans connexion.
+	No browser edition of LibreOffice Draw itself was found.	Aucune édition pour navigateur de LibreOffice Draw même n’a été trouvée.
+	In DiaCraft: {a1}hardware-parity.md{/a1} · {a2}web-app.md{/a2}	Dans DiaCraft : {a1}hardware-parity.md{/a1} · {a2}web-app.md{/a2}
+	Every cell rests on public documentation or, for some of LibreOffice Draw’s, on a copy of it run as a black box. The cells of draw.io and LibreOffice Draw link the pages they rest on, the Visio column rests on the vendor’s public support pages and its comparison of plans, which the cells that have a note name, and DiaCraft’s own column rests on its checklist. The comparison is a snapshot: documentation can be incomplete or out of date, and a tool may do more than its pages say. If a cell is wrong, report it with a public source and it will be read again.	Chaque cellule s’appuie sur une documentation publique ou, pour certaines de LibreOffice Draw, sur un exemplaire de ce programme exécuté en boîte noire. Les cellules de draw.io et de LibreOffice Draw renvoient aux pages sur lesquelles elles s’appuient. La colonne de Visio s’appuie sur les pages d’assistance publiques de l’éditeur et sur son comparatif des forfaits, que nomment les cellules qui ont une note, et la colonne de DiaCraft s’appuie sur sa liste de contrôle. La comparaison montre l’état d’un moment : une documentation peut être incomplète ou dépassée, et un outil peut faire plus que ce que disent ses pages. Si une cellule est fausse, signalez-la avec une source publique et elle sera revue.
+	The other tools’ names are used here only to say which tool each column describes, and no logo of any of them is used. This page claims no link with their makers.	Les noms des autres outils ne servent ici qu’à dire quel outil décrit chaque colonne, et aucun de leurs logos n’est utilisé. Cette page ne revendique aucun lien avec leurs créateurs.
+	Everything DiaCraft does	Tout ce que fait DiaCraft
+	What DiaCraft {span1}does {span2}{/span1}	Ce que fait {span1}DiaCraft {span2}{/span1}

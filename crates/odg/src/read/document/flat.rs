@@ -13,14 +13,21 @@ use diacraft_doc::Document;
 use diacraft_sheetxml::passthrough::raw_element;
 
 use crate::error::{LimitKind, OdgError};
+use crate::ext::body::Sc;
+use crate::ext::flat_document;
 use crate::index::ShapeIndex;
 use crate::package::flat::{Child, Claim};
 use crate::read::values::names::{Names, Ns};
 use crate::read::{Reader, document::pages, document::settings_scale, elements::shapes, kept, styling::sheets, styling::styles};
+use crate::write::splice::package::flat::flat_fingerprint;
 
-/// The first of each of the eight children of `office:document`, and so which ones the reader uses.
+/// The first of each of the eight children of `office:document` and of DiaCraft's two, and so which ones the reader uses.
 pub(crate) struct Taken<'t> {
     first: [Option<&'t El>; 8],
+    /// DiaCraft's own data: the first child in its namespace that is not called `document`.
+    extension: Option<&'t El>,
+    /// What a package keeps in DiaCraft's document file: the first child in its namespace that is.
+    document: Option<&'t El>,
 }
 
 struct FlatParts {
@@ -41,6 +48,14 @@ impl<'t> Taken<'t> {
         self.first.get(child.rank()).copied().flatten()
     }
 
+    /// Takes `el`, a child in DiaCraft's namespace, unless an earlier one has its place. → whether one has.
+    fn repeats(&mut self, local: &str, el: &'t El) -> bool {
+        let slot = if local == flat_document::NAME { &mut self.document } else { &mut self.extension };
+        let taken = slot.is_some();
+        slot.get_or_insert(el);
+        taken
+    }
+
     /// Whether the styles part's reader passes over `el`: it is not one of the four styles children, or it is a second of its name.
     pub(crate) fn skips(&self, names: &Names<'t>, el: &El) -> bool {
         let (ns, local) = names.element(el);
@@ -58,8 +73,9 @@ impl Reader<'_> {
     ///    document is `not_a_drawing`, and a media type of no kind this crate knows (or none) is read as a drawing with the warning
     ///    `mimetype_irregular`;
     /// 2. the children, each by its name wherever it stands: **the first of each is used** and the rest are kept as bytes, with one warning
-    ///    `flat_order_irregular` for a child out of the order or repeated; the first child in DiaCraft's namespace is DiaCraft's extension,
-    ///    a second one is one warning `extension_repeated`, and any other foreign child is kept and counted;
+    ///    `flat_order_irregular` for a child out of the order or repeated; the first child in DiaCraft's namespace is DiaCraft's extension
+    ///    and the first called `document` what a package keeps in its document file; a second of either is one warning `extension_repeated`, and any
+    ///    other foreign child is kept and counted;
     /// 3. the generator and the scale from `office:meta` and `office:settings`, the styles from the four styles children (**one container** of
     ///    automatic styles, searched before `office:styles`, with `style_name_repeated` for a name the container holds twice), then the master
     ///    pages' shapes and the pages, as for a package.
@@ -73,7 +89,7 @@ impl Reader<'_> {
         let mut names = Names::default();
         let mark = names.enter(&tree);
         let (legacy, root) = self.flat_root(&tree, &mut names)?;
-        let (taken, extension) = self.flat_children(&tree, &mut names);
+        let taken = self.flat_children(&tree, &mut names);
         let scale = self.flat_meta_settings(&mut names, &taken);
         let mut parts = FlatParts {
             set: styles::StyleSet::default(),
@@ -83,8 +99,8 @@ impl Reader<'_> {
             pages: Vec::new(),
         };
         self.flat_styles(&tree, &mut names, &taken, legacy, scale, &mut parts)?;
-        let (mut doc, index) = self.flat_assemble(&mut names, mark, extension, parts)?;
-        self.flat_document(&tree, &taken, root, &mut doc, index)?;
+        let (mut doc, index) = self.flat_assemble(&mut names, mark, taken.extension, parts)?;
+        self.flat_document(&tree, &taken, root, &mut doc, index.with_fingerprint(flat_fingerprint(bytes)))?;
         Ok(doc)
     }
 
@@ -100,10 +116,11 @@ impl Reader<'_> {
             return Err(OdgError::Limit { kind: LimitKind::XmlBytes, max: limits.max_xml_bytes });
         }
         let mut xml_limits = limits.container.xml.clone();
-        xml_limits.max_nodes = xml_limits.max_nodes.min(limits.max_read_xml_nodes);
+        xml_limits.max_nodes = xml_limits.max_nodes.min(self.next_part_nodes());
         let mut work = Work::default();
-        let parsed = xml::parse_counted(bytes, &xml_limits, &mut work);
+        let mut parsed = xml::parse_counted(bytes, &xml_limits, &mut work);
         self.report.work.package.xml_events = self.report.work.package.xml_events.saturating_add(work.xml_events);
+        parsed.iter_mut().for_each(|tree| self.takes_part("office:document", tree));
         parsed.map_err(|error| OdgError::Xml { part: "office:document".to_owned(), error })
     }
 
@@ -120,9 +137,11 @@ impl Reader<'_> {
         let legacy = crate::write::is_legacy(root_attrs.peek(Ns::Office, "version"));
         match &claim {
             Claim::Other(media_type) => return Err(OdgError::NotADrawing { media_type: media_type.chars().take(64).collect() }),
-            Claim::Absent => self.warn("mimetype_irregular", || "the document's office:mimetype is absent (read as a drawing)".to_owned()),
+            Claim::Absent => self.warn("mimetype_irregular", || "the file does not say what kind of document it is (read as a drawing)".to_owned()),
             Claim::Unrecognised => {
-                self.warn("mimetype_irregular", || "the document's office:mimetype is unrecognised (read as a drawing)".to_owned());
+                self.warn("mimetype_irregular", || {
+                    "the file says it is a kind of document that DiaCraft does not know (read as a drawing)".to_owned()
+                });
             }
             Claim::Drawing | Claim::Template => {}
         }
@@ -132,16 +151,16 @@ impl Reader<'_> {
         Ok((legacy, root))
     }
 
-    fn flat_children<'t>(&mut self, tree: &'t El, names: &mut Names<'t>) -> (Taken<'t>, Option<&'t El>) {
+    fn flat_children<'t>(&mut self, tree: &'t El, names: &mut Names<'t>) -> Taken<'t> {
         // The children, each by its name wherever it stands.
-        let mut first: [Option<&El>; 8] = [None; 8];
-        let (mut irregular, mut last, mut extension, mut repeated) = (false, 0usize, None::<&El>, false);
+        let mut taken = Taken { first: [None; 8], extension: None, document: None };
+        let (mut irregular, mut last, mut repeated) = (false, 0usize, false);
         for child in tree.elements() {
             let m = names.enter(child);
             let (ns, local) = names.element(child);
             match ns {
                 Ns::Office => match Child::of(local) {
-                    Some(c) => match first.get_mut(c.rank()) {
+                    Some(c) => match taken.first.get_mut(c.rank()) {
                         Some(slot @ None) => {
                             *slot = Some(child);
                             irregular |= c.rank() < last;
@@ -158,13 +177,7 @@ impl Reader<'_> {
                         self.not_kept("container_markup", 1);
                     }
                 },
-                Ns::Diacraft => {
-                    if extension.is_none() {
-                        extension = Some(child);
-                    } else {
-                        repeated = true;
-                    }
-                }
+                Ns::Diacraft => repeated |= taken.repeats(local, child),
                 _ => {
                     self.keep("foreign_child");
                     self.not_kept("container_markup", 1);
@@ -180,14 +193,13 @@ impl Reader<'_> {
         if repeated {
             self.warn("extension_repeated", || "the document holds DiaCraft's extension more than once: the first is read".to_owned());
         }
-        let taken = Taken { first };
         // A flat drawing's `office:scripts` is read for its macros alone: the drawing does not hold it.
         if taken.one(Child::Scripts).is_some() {
             self.not_kept("container_markup", 1);
         }
         // Macros: the whole tree, to its end.
         self.report.macros = crate::package::holds_macro(tree);
-        (taken, extension)
+        taken
     }
 
     fn flat_meta_settings<'t>(&mut self, names: &mut Names<'t>, taken: &Taken<'t>) -> Option<(f64, f64)> {
@@ -313,11 +325,17 @@ impl Reader<'_> {
             held.settings = Some(kept::keep::flat_settings(self, tree, settings)?);
         }
         kept::keep::apply(self, doc, held, None, &std::collections::HashSet::new())?;
+        // Where each object stands, by which a save tells one that an undo brought back from a copy.
+        kept::named_leads::note(self, doc)?;
         self.report.stats.styles = doc.styles.len();
         self.report.index = index;
         // What the markup says of each page's layers: a flat drawing has no document file over the markup, so they are the pages' own sheets as read. A save predicts the
         // layer of a shape it adds from them. (No page is added to a flat drawing, so the rows such a page would read are not made.)
         self.report.native = crate::ext::docfile::apply(self, doc, None)?;
+        // What a package keeps in DiaCraft's document file, once the title and the properties are read, which the stamp of the document's item is of.
+        if let Some(element) = taken.document {
+            flat_document::read(self, doc, element, &Sc::empty().enter(tree))?;
+        }
         // One warning for the document, that counts the linked pictures it holds.
         let linked = self.report.linked_pictures;
         if linked > 0 {

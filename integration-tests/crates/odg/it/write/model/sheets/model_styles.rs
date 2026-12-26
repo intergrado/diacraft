@@ -123,9 +123,8 @@ fn the_text_cells_a_new_drawings_root_states_change_no_part_of_the_odg_written_o
         assert!(pw.part(name) == po.part(name), "{name} is the same bytes with the cells and without them");
     }
     // `styles.xml` differs by the default graphic style the root's paragraph defaults make, and by nothing else.
-    const ROOT_DEFAULTS: &str = r#"<style:default-style style:family="graphic"><style:paragraph-properties fo:text-align="center" fo:line-height="120%"/></style:default-style>"#;
-    const NO_ALIGNMENT: &str =
-        r#"<style:default-style style:family="graphic"><style:paragraph-properties fo:text-align="center"/></style:default-style>"#;
+    const ROOT_DEFAULTS: &str = r##"<style:default-style style:family="graphic"><style:paragraph-properties fo:text-align="center" fo:line-height="120%"/><style:text-properties fo:color="#000000"/></style:default-style>"##;
+    const NO_ALIGNMENT: &str = r##"<style:default-style style:family="graphic"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:color="#000000"/></style:default-style>"##;
     let styles = |p: &Package| String::from_utf8_lossy(p.part("styles.xml").unwrap()).into_owned();
     assert!(styles(&pw).contains(ROOT_DEFAULTS), "the root's alignment and line spacing are said on the default graphic style: {}", styles(&pw));
     assert!(styles(&po).contains(NO_ALIGNMENT), "the words of a root that states no alignment are drawn in the middle: {}", styles(&po));

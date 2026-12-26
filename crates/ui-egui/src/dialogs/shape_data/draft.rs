@@ -1,5 +1,6 @@
 //! A field of the draft: a row of the shape as it was (`row`), or one made in the dialog.
 
+use diacraft_i18n::tl;
 use serde_json::{Value, json};
 
 use super::Live;
@@ -111,9 +112,10 @@ impl Draft {
 
     /// What the list says of the field.
     pub(super) fn caption(&self) -> String {
-        let mut text = if self.label.trim().is_empty() { "(new field)".to_owned() } else { self.label.trim().to_owned() };
+        let mut text = if self.label.trim().is_empty() { tl!("(new field)").to_owned() } else { self.label.trim().to_owned() };
         if self.invisible {
-            text.push_str("  (hidden)");
+            text.push_str("  ");
+            text.push_str(tl!("(hidden)"));
         }
         text
     }

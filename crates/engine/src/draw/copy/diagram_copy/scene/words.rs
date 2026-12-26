@@ -1,9 +1,10 @@
 //! The text of a shape as DiaCraft lays it out, for a scene's text element.
 
-use diacraft_doc::{CellAddr, RowKey, Source, TextPart};
+use diacraft_doc::{CellAddr, RowKey, ShapeRef, Source, TextPart, first_rows};
+use diacraft_render::{design_mark, is_handwritten, is_sketch_paper};
 use std::sync::Arc;
 
-use diacraft_scenejson::write::{Align, Ink, VerticalAlign, Words, family_name, has_family};
+use diacraft_scenejson::write::{Align, HANDWRITING_FACE, Ink, VerticalAlign, Words, family_name, has_family};
 use diacraft_text::{BlockFormat, CharFormat, Line, ParaFormat, Run, ShownText, lay_out};
 
 use super::{Item, Mapper, PX};
@@ -36,7 +37,7 @@ impl<'d> Mapper<'_, 'd> {
     /// Whether the shape shows any text, as far as its characters say.
     pub(super) fn shows_text(&self, node: &Node) -> bool {
         !self.flag(node, "HideText")
-            && shown_parts_with(self.reader.resolver(), node.at()).iter().any(|part| match part {
+            && shown_parts_with(self.reader.worked(), node.at()).iter().any(|part| match part {
                 TextPart::Chars(chars) => !chars.trim().is_empty(),
                 TextPart::Fld { .. } => true,
                 _ => false,
@@ -75,7 +76,13 @@ impl<'d> Mapper<'_, 'd> {
         let scale = self.sheets.get(item.sheet).map_or(1.0, |of| of.scale);
         let (across, up) = ((left + right) / 2.0 * scale, (top + bottom) / 2.0 * scale);
         let on_page = |n: usize| o[n] + across * (x[n] - o[n]) + up * (y[n] - o[n]);
-        let face = if run.char.font.trim().is_empty() { DEFAULT_FACE.to_owned() } else { run.char.font.clone() };
+        let face = if self.writes_by_hand(page, node) {
+            HANDWRITING_FACE.to_owned()
+        } else if run.char.font.trim().is_empty() {
+            DEFAULT_FACE.to_owned()
+        } else {
+            run.char.font.clone()
+        };
         let text = laid_out(&shown, lines);
         // A text in a face that the file names another is as wide as it is in that one too, or the file opens with its lines broken again.
         let other = widest_in(&text, &run.char, family_name(&face)) * PX;
@@ -97,6 +104,23 @@ impl<'d> Mapper<'_, 'd> {
         };
         let lost = words_lost || self.flag(node, "TextDirection") || made.laid.background.is_some();
         Some(Laid { words, centre: [on_page(0), on_page(1)], angle: (x[1] - o[1]).atan2(x[0] - o[0]), lost, fields: self.fields(node) })
+    }
+
+    /// Whether the words of the shape of `node` on the page `page` are drawn in the handwriting face: the page is handwritten, and the shape is no
+    /// part of a page design's ground nor of the Sketch Paper, which keep their face.
+    fn writes_by_hand(&self, page: u32, node: &Node) -> bool {
+        is_handwritten(self.reader.doc(), page) && !self.keeps_its_face(node)
+    }
+
+    /// Whether the shape of `node`, or a group it is in, is a ground or a piece of the Sketch Paper.
+    fn keeps_its_face(&self, node: &Node) -> bool {
+        let at = node.at();
+        let kept = |depth: usize| {
+            let Some(path) = at.path.get(..depth) else { return false };
+            let shape = self.reader.resolver().shape(&ShapeRef { owner: at.owner, path: path.to_vec() });
+            shape.and_then(|shape| design_mark(&shape.sheet)).is_some_and(|mark| mark.starts_with("ground:") || is_sketch_paper(mark))
+        };
+        (1..=at.path.len()).any(kept)
     }
 
     /// Counts what the text `laid` of the shape of `item` loses.
@@ -155,17 +179,14 @@ impl<'d> Mapper<'_, 'd> {
     }
 
     fn says_a_spacing(&self, node: &Node) -> bool {
-        let first = shown_parts_with(self.reader.resolver(), node.at()).iter().find_map(|part| match part {
-            TextPart::Pp(ix) => Some(*ix),
-            _ => None,
-        });
-        let addr = CellAddr::in_row("Paragraph", None, RowKey::Ix(first.unwrap_or(0)), "SpLine");
+        let (_, first) = first_rows(&shown_parts_with(self.reader.worked(), node.at()));
+        let addr = CellAddr::in_row("Paragraph", None, RowKey::Ix(first), "SpLine");
         let found = self.reader.resolver().resolve(&node.sheet(), &addr);
         found.is_some_and(|found| found.value.cell.is_some() && matches!(found.value.source, Source::Local | Source::Master(_)))
     }
 
     fn fields(&self, node: &Node) -> usize {
-        shown_parts_with(self.reader.resolver(), node.at()).iter().filter(|part| matches!(part, TextPart::Fld { .. })).count()
+        shown_parts_with(self.reader.worked(), node.at()).iter().filter(|part| matches!(part, TextPart::Fld { .. })).count()
     }
 }
 
@@ -193,7 +214,7 @@ pub(super) fn is_level(turn: f64) -> bool {
     turn < LEVEL || std::f64::consts::TAU - turn < LEVEL
 }
 
-/// The lines between line feeds. A line that was broken to fit its block ends at its last letter.
+/// The lines between line feeds. A line that was broken to fit its block ends at its last letter, or at the hyphen drawn where it was cut at a soft hyphen.
 fn laid_out(shown: &ShownText, lines: &[Line]) -> String {
     let mut out = String::new();
     for (at, line) in lines.iter().enumerate() {
@@ -204,6 +225,9 @@ fn laid_out(shown: &ShownText, lines: &[Line]) -> String {
         };
         let broken_to_fit = !shown.of(line.chars.end..next.chars.start).contains('\n');
         out.push_str(if broken_to_fit { text.trim_end() } else { text });
+        if line.hyphenated {
+            out.push('-');
+        }
         out.push('\n');
     }
     out

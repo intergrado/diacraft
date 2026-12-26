@@ -26,6 +26,8 @@ fn a_selection_stands_on_a_copy_only_when_it_names_exactly_the_shapes_the_copy_w
             taken: None,
             links: vec![],
             objects: Default::default(),
+            holds: Vec::new(),
+            in_master_window: false,
         };
         Clipboard { contents: Arc::new(contents), pastes: 0, last: None, source: None }
     };

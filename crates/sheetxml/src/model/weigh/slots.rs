@@ -14,6 +14,8 @@ use crate::model::gauge::Gauge;
 const SLOT_BYTES: u64 = 512;
 /// What the words of a held value's group and stamp are as written, at the most: eight letters and sixteen digits.
 const WORDS_XML: u64 = 24;
+/// The attributes of the place of a link in a text.
+const PLACE_ATTRS: u64 = 5;
 
 /// A held value's attributes and kept nodes, and the same of the value in its place before.
 type Held<'a> = (&'a RawAttrs, &'a Passthrough);
@@ -164,7 +166,7 @@ impl Weigh {
         self.bag(&odf.units, was.map(|o| &o.units));
     }
 
-    /// A text's slot: its kept markup, and for each paragraph its style, its elements, its list levels and its runs.
+    /// A text's slot: its kept markup, for each paragraph its style, its elements, its list levels and its runs, and where its links stand.
     fn odf_text(&mut self, odf: &OdfText) {
         self.said(|g| g.element(0));
         self.kept_pair(&odf.kept, None);
@@ -185,6 +187,13 @@ impl Weigh {
                 self.text_style(&run.style);
                 self.element_in(run.element.as_ref());
             }
+        }
+        if let Some(links) = &odf.links {
+            self.said(|g| {
+                g.element(2);
+                g.xml = g.xml.saturating_add(WORDS_XML);
+                g.elements(u64::try_from(links.places.len()).unwrap_or(u64::MAX), PLACE_ATTRS);
+            });
         }
     }
 

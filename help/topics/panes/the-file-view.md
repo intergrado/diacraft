@@ -1,8 +1,8 @@
 ---
 id: the-file-view
 title: The File view
-summary: The File view's rail and pages: Home, New, Open, Info, Save, Save As, Print, Export, Account, About, Feedback and Options, and how to go back to the drawing.
-keywords: file view, file, file menu, backstage, home, new, open, info, properties, save, save as, print, export, account, about, feedback, options, back, rail, recent, blank drawing, templates
+summary: The File view's rail and pages, from Home, New and Open to Export, Close and Options, and how to go back to the drawing.
+keywords: file view, file, file menu, backstage, home, new, open, info, properties, save, save as, print, export, close, account, about, feedback, options, back, rail, recent, blank drawing, templates
 description: The File view of DiaCraft: start, open, save, print and export drawings from its rail and pages, see About, Feedback and Options, and go back to your drawing.
 ---
 **File**, at the left end of the ribbon's tab row, opens the File view. It takes the whole window, with a rail of entries at the left and the page of the entry you chose at the right. It is where you start, open, save, print and export drawings.
@@ -24,12 +24,13 @@ From the top:
 | Save | Saves the drawing to its file, or asks for a name and a type when it has none |
 | Save As | Saves the drawing under a new name, or in another format |
 | Print | Opens the Print page: what to print, the printer and the copies. See [Print a drawing](topic:print-a-drawing) |
-| Export | Saves a copy of a page as a PNG, SVG or PDF file, or of the whole drawing as a diagram file |
+| Export | Saves a copy as a picture, a PDF, a web page, slides or a diagram file. See [Export a drawing](topic:export-a-drawing) |
+| Close | Closes the drawing with all its windows, and asks first about changes that are not saved. DiaCraft stays open. See [Close a drawing](topic:save-a-drawing#close) |
 
 At the foot of the rail:
 
-- **Account**, which is greyed.
-- **About**, which shows DiaCraft's version: see [About DiaCraft and its licences](topic:about-diacraft).
+- **Account**, which is grayed.
+- **About**, which shows DiaCraft's version: see [About DiaCraft and its licenses](topic:about-diacraft).
 - **Feedback**, which opens a new issue of DiaCraft's public repository in your browser, with the version, your system and the language written in: see [Get help](topic:get-help#report).
 - **Options**, which opens the Options dialog and closes the File view: see [Set DiaCraft's options](topic:options).
 
@@ -54,4 +55,4 @@ Its Home page also has **In a window of its own**. A browser tab keeps some keys
 
 ## From a program {#program}
 
-A program opens the File view on a page with [File View](cmd:window.backstage), shows the About panel with [About DiaCraft](cmd:app.about), and saves with [Save](cmd:file.save).
+A program opens the File view on a page with [File View](cmd:window.backstage), shows the About panel with [About DiaCraft](cmd:app.about), saves with [Save](cmd:file.save), and closes a drawing with [Close](cmd:window.closeDrawing).

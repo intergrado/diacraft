@@ -1,12 +1,15 @@
 //! A session that is only for drawing the tiles of one stencil: it has the stencil open and a drawing of its own that each master is dropped on.
 
 use diacraft_engine::Session;
+use egui::ColorImage;
 use serde_json::json;
 
+use super::picture_tile::picture_in;
 use super::{Figure, MasterInfo, figure_in};
 
 /// A session that is only for drawing the tiles of one stencil: it has the stencil open and a drawing of its own that each master is dropped on. **A stencil is taken as the window's session
-/// holds it** (a stencil file or a bundled one), and a file is read once, when it is opened. The person's drawing is never used for this.
+/// holds it** (a stencil file or a bundled one), and a file is read once, when it is opened. A bundled stencil the window's session does not hold is read into such a session beside the window's
+/// thread (`tile_reads.rs`), and the window's session then keeps the model aside. The person's drawing is never used for this.
 pub struct Scratch {
     session: Session,
     /// What the scratch session calls the stencil.
@@ -36,9 +39,19 @@ impl Scratch {
         Some(Scratch { session, stencil: row.id.to_owned() })
     }
 
+    /// The session, which holds the stencil's model: what the window keeps aside of a stencil that was read for its tiles.
+    pub(super) fn holds(&self) -> &Session {
+        &self.session
+    }
+
     /// The figure of `master` of the stencil.
     pub fn figure(&mut self, master: &MasterInfo) -> Option<Figure> {
         figure_in(&mut self.session, Some(&self.stencil), master)
+    }
+
+    /// The picture of `master` of the stencil, which is a file's, as a page draws it.
+    pub(super) fn picture(&mut self, master: &MasterInfo) -> Option<ColorImage> {
+        picture_in(&mut self.session, &self.stencil, master)
     }
 }
 

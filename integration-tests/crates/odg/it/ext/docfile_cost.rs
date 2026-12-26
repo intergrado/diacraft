@@ -7,6 +7,8 @@
 //!
 //! The file is built by hand, as a hostile file is: the package of a saved drawing with the document file put by another of `crafted`.
 
+pub(crate) mod entries;
+
 use diacraft_odg::{Limits, ReadReport, read};
 
 use crate::support::drawing::Drawing;

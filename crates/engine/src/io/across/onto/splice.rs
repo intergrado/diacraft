@@ -28,9 +28,4 @@ impl Splice {
     pub(super) fn glues(self) -> bool {
         matches!(self, Splice::SaveAs | Splice::SaveChanged)
     }
-
-    /// Whether the save gives each connector that lacks them the cells that make the VSDX application route it.
-    pub(super) fn routes(self) -> bool {
-        matches!(self, Splice::SaveAs)
-    }
 }

@@ -5,13 +5,16 @@ mod vectors;
 
 use std::collections::BTreeMap;
 
+use diacraft_calc::Budget;
 use diacraft_doc::{CellAddr, CellName, Owner, Resolver, RowKey, SheetRef};
 use serde_json::{Value, json};
 use vectors::VECTORS;
 
 use crate::Session;
+use crate::measure::use_bundled_fonts;
 
 const MM_PER_INCH: f64 = 25.4;
+const PICTURE_PPI: f64 = 200.0;
 /// Where a test drops a shape: its centre, in page inches.
 const AT: (f64, f64) = (4.0, 5.0);
 
@@ -659,6 +662,214 @@ fn circular_arrows_are_spaced_round_the_circle_at_every_count() {
             assert!((next - start - step).abs() < 0.5, "{count} arrows start {step} degrees apart: {starts:?}");
         }
     }
+}
+
+/// The ids of the first `count` arrows of the group, the ones that show.
+fn arrows_in_use(s: &Session, group: u32, count: u32) -> Vec<u32> {
+    members(s, group).into_iter().filter(|(name, _)| name.starts_with("Circle ")).take(count as usize).map(|(_, id)| id).collect()
+}
+
+/// Where the arrow `id` starts: the angle of the first point of the figure it shows, round the middle of the box, anticlockwise from the x axis (the angle on the ellipse of a box that is no square).
+fn arrow_start(s: &Session, id: u32) -> f64 {
+    let (width, height) = (cell(s, id, "Width"), cell(s, id, "Height"));
+    let doc = s.document().unwrap();
+    let at = doc.find_shape(Owner::Page(1), id).unwrap();
+    let sections = Resolver::new(doc).effective_sections(&SheetRef::Shape(at), "Geometry").unwrap_or_default();
+    let shown = sections
+        .into_iter()
+        .find(|key| held(s, id, &CellAddr { section: Some(key.clone()), row: None, cell: CellName::new("NoShow") }).is_none_or(|v| v == 0.0))
+        .expect("an arrow in use shows a figure");
+    let point = |name: &str| held(s, id, &CellAddr { section: Some(shown.clone()), row: Some(RowKey::Ix(1)), cell: CellName::new(name) }).unwrap();
+    (point("Y") / height - 0.5).atan2(point("X") / width - 0.5)
+}
+
+/// The corners of the text block of the arrow `id`, in the group's box.
+fn block_corners(s: &Session, id: u32) -> [(f64, f64); 4] {
+    let [pin_x, pin_y, width, height, at_x, at_y, angle] =
+        ["TxtPinX", "TxtPinY", "TxtWidth", "TxtHeight", "TxtLocPinX", "TxtLocPinY", "TxtAngle"].map(|name| cell(s, id, name));
+    let (sin, cos) = angle.sin_cos();
+    [(0.0, 0.0), (width, 0.0), (width, height), (0.0, height)].map(|(x, y)| {
+        let (x, y) = (x - at_x, y - at_y);
+        (pin_x + cos * x - sin * y, pin_y + sin * x + cos * y)
+    })
+}
+
+/// Whether two boxes of four corners share any room: no side of either has all the corners of the other beyond it.
+fn overlap(a: &[(f64, f64); 4], b: &[(f64, f64); 4]) -> bool {
+    [a, b].into_iter().all(|of| {
+        (0..4).all(|k| {
+            let (from, to) = (of[k], of[(k + 1) % 4]);
+            let across = (from.1 - to.1, to.0 - from.0);
+            let span = |corners: &[(f64, f64); 4]| {
+                corners.iter().map(|c| c.0 * across.0 + c.1 * across.1).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)))
+            };
+            let (one, two) = (span(a), span(b));
+            one.1 > two.0 + 1e-9 && two.1 > one.0 + 1e-9
+        })
+    })
+}
+
+/// The angle, in radians above -pi / 2 and up to pi / 2, of the line along the tangent of the ellipse of the box at the angle `at` on it.
+fn along_the_ellipse(width: f64, height: f64, at: f64) -> f64 {
+    let angle = (height * at.cos()).atan2(-width * at.sin());
+    let half_turn = std::f64::consts::PI;
+    if angle > half_turn / 2.0 {
+        angle - half_turn
+    } else if angle <= -half_turn / 2.0 {
+        angle + half_turn
+    } else {
+        angle
+    }
+}
+
+/// The angle of the middle of the band of an arrow that starts at `start`, of `count` arrows: the band runs 0.8 of its step, clockwise.
+fn band_middle(start: f64, count: u32) -> f64 {
+    start - 0.4 * std::f64::consts::TAU / f64::from(count)
+}
+
+/// Words on an arrow of Circular arrows run along it at every count of the row, on a square box and on one that is not: each block is turned to the tangent of the ellipse at the middle of
+/// its arrow's band, and never past a quarter turn, so that no word stands on its head.
+#[test]
+fn the_words_of_each_arrow_run_along_it_and_none_stands_on_its_head() {
+    for (count, wide) in [(3_u32, 1.0), (4, 1.0), (5, 1.0), (3, 2.0), (5, 0.5)] {
+        let mut s = drawing("metric");
+        let group = drop_at(&mut s, "marketing.circular-arrows", AT);
+        run(&mut s, "shapedata.set", json!({"id": group, "row": "subtype", "value": count.to_string()}));
+        let side = cell(&s, group, "Width");
+        run(&mut s, "shape.resize", json!({"id": group, "x": AT.0, "y": AT.1, "width": side * wide, "height": side}));
+        for (k, id) in arrows_in_use(&s, group, count).into_iter().enumerate() {
+            let want = along_the_ellipse(cell(&s, id, "Width"), cell(&s, id, "Height"), band_middle(arrow_start(&s, id), count));
+            let turned = cell(&s, id, "TxtAngle");
+            let what = format!(
+                "arrow {} of {count}, {wide} times as wide as high: {} deg, and its band runs at {} deg",
+                k + 1,
+                turned.to_degrees(),
+                want.to_degrees()
+            );
+            assert!((turned - want).abs() < 1.0_f64.to_radians(), "{what}");
+            assert!(turned > -std::f64::consts::FRAC_PI_2 && turned <= std::f64::consts::FRAC_PI_2, "{what}");
+        }
+    }
+}
+
+/// Each block stays on the ring's band with all four corners, is no wider than its arrow, and no two overlap, at every count of the row.
+#[test]
+fn the_word_blocks_of_the_arrows_stay_on_the_band_and_clear_of_each_other() {
+    for count in 3_u32..=5 {
+        let mut s = drawing("metric");
+        let group = drop_at(&mut s, "marketing.circular-arrows", AT);
+        run(&mut s, "shapedata.set", json!({"id": group, "row": "subtype", "value": count.to_string()}));
+        let (width, height) = (cell(&s, group, "Width"), cell(&s, group, "Height"));
+        let blocks: Vec<[(f64, f64); 4]> = arrows_in_use(&s, group, count).into_iter().map(|id| block_corners(&s, id)).collect();
+        assert_eq!(blocks.len(), count as usize, "{count} arrows show");
+        for (k, id) in arrows_in_use(&s, group, count).into_iter().enumerate() {
+            for (x, y) in blocks[k] {
+                let out = (x / width - 0.5).hypot(y / height - 0.5);
+                assert!(
+                    (0.275 - 1e-6..=0.45 + 1e-6).contains(&out),
+                    "arrow {} of {count}: a corner stands {out} of the box from the middle, off the band",
+                    k + 1
+                );
+            }
+            // The arrow from its start to the tip of its head, on the middle of its band: the tip is 10 degrees past the band's 0.8 of a step.
+            let start = arrow_start(&s, id);
+            let tip = start - 0.8 * std::f64::consts::TAU / f64::from(count) - 10.0_f64.to_radians();
+            let on_middle = |at: f64| (width * (0.5 + 0.3625 * at.cos()), height * (0.5 + 0.3625 * at.sin()));
+            let (from, to) = (on_middle(start), on_middle(tip));
+            let long = (from.0 - to.0).hypot(from.1 - to.1);
+            assert!(cell(&s, id, "TxtWidth") <= long + 1e-6, "arrow {} of {count}: its block is wider than the arrow", k + 1);
+            for other in &blocks[k + 1..] {
+                assert!(!overlap(&blocks[k], other), "arrow {} of {count}: its block overlaps another", k + 1);
+            }
+        }
+    }
+}
+
+/// A five-letter word, the widest of those typed in the tests of the ring, stays on one line on each of the three arrows of a drop.
+#[test]
+fn a_five_letter_word_holds_on_one_line_on_each_arrow_of_a_drop() {
+    use_bundled_fonts();
+    let mut s = drawing("metric");
+    let group = drop_at(&mut s, "marketing.circular-arrows", AT);
+    for id in arrows_in_use(&s, group, 3) {
+        run(&mut s, "shape.set_text", json!({"id": id, "page": 1, "text": "GAMMA"}));
+        let doc = s.document().unwrap();
+        let at = doc.find_shape(Owner::Page(1), id).unwrap();
+        let done = diacraft_calc::evaluate_text_with(
+            doc,
+            &SheetRef::Shape(at),
+            None,
+            "TEXTWIDTH(TheText)",
+            &crate::measure::eval_options(),
+            &Budget::default(),
+        );
+        let diacraft_calc::EvalResult::Value(diacraft_calc::Value::Number(word)) = done.result else {
+            panic!("TEXTWIDTH on arrow {id}: {:?}", done.result)
+        };
+        let word = word.stored;
+        let block = cell(&s, id, "TxtWidth");
+        assert!(word <= block, "GAMMA is {word} in wide, and its block {block} in");
+    }
+}
+
+/// The page drawn at [`PICTURE_PPI`] pixels to the inch, without its paper.
+fn picture(s: &Session) -> diacraft_render::Rendered {
+    let doc = s.document().unwrap();
+    let view = diacraft_render::View::fit_page(doc, 1, PICTURE_PPI).unwrap();
+    let mut renderer = diacraft_render::Renderer::new();
+    renderer.set_paper(None);
+    renderer.render(doc, 1, &view)
+}
+
+/// The word typed on the second of five arrows is drawn there and along the arrow: the pixels it changes lie about the block's pin, on a line that runs as the tangent does.
+#[test]
+fn a_word_typed_on_the_second_of_five_arrows_is_drawn_along_it() {
+    use_bundled_fonts();
+    let mut s = drawing("metric");
+    let group = drop_at(&mut s, "marketing.circular-arrows", AT);
+    run(&mut s, "shapedata.set", json!({"id": group, "row": "subtype", "value": "5"}));
+    let arrow = arrows_in_use(&s, group, 5)[1];
+    let want = along_the_ellipse(cell(&s, arrow, "Width"), cell(&s, arrow, "Height"), band_middle(arrow_start(&s, arrow), 5));
+    let pin = (
+        cell(&s, group, "PinX") - cell(&s, group, "LocPinX") + cell(&s, arrow, "TxtPinX"),
+        cell(&s, group, "PinY") - cell(&s, group, "LocPinY") + cell(&s, arrow, "TxtPinY"),
+    );
+    let before = picture(&s);
+    run(&mut s, "shape.set_text", json!({"id": arrow, "page": 1, "text": "BETA"}));
+    let after = picture(&s);
+    assert_eq!((before.width, before.height), (after.width, after.height));
+    let (width, height) = (after.width as usize, f64::from(after.height));
+    // The places, in page inches, of the pixels the word changed.
+    let drawn: Vec<(f64, f64)> = before
+        .rgba_premul
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(after.rgba_premul.as_chunks::<4>().0.iter())
+        .enumerate()
+        .filter(|(_, (b, a))| b.iter().zip(*a).any(|(b, a)| b.abs_diff(*a) > 60))
+        .map(|(n, _)| {
+            #[expect(clippy::cast_precision_loss, reason = "a pixel of a page")]
+            let (col, row) = ((n % width) as f64, (n / width) as f64);
+            ((col + 0.5) / PICTURE_PPI, (height - row - 0.5) / PICTURE_PPI)
+        })
+        .collect();
+    assert!(drawn.len() > 100, "the word is drawn: {} pixels", drawn.len());
+    #[expect(clippy::cast_precision_loss, reason = "a few thousand pixels")]
+    let count = drawn.len() as f64;
+    let middle = drawn.iter().fold((0.0, 0.0), |sum, p| (sum.0 + p.0 / count, sum.1 + p.1 / count));
+    assert!((middle.0 - pin.0).hypot(middle.1 - pin.1) < 0.06, "the word stands at {middle:?}, and its block is pinned at {pin:?}");
+    let (mut across, mut up, mut both) = (0.0, 0.0, 0.0);
+    for p in &drawn {
+        let (x, y) = (p.0 - middle.0, p.1 - middle.1);
+        across += x * x;
+        up += y * y;
+        both += x * y;
+    }
+    let runs = 0.5 * (2.0 * both).atan2(across - up);
+    let apart = (runs - want).abs();
+    let apart = apart.min(std::f64::consts::PI - apart);
+    assert!(apart < 8.0_f64.to_radians(), "the word runs at {} deg, and its arrow at {} deg", runs.to_degrees(), want.to_degrees());
 }
 
 /// Add Subtopic leaves the same room under the topic on paper at every drawing scale of the page. Catches the gap and the topic's size taken in paper inches on a page whose shapes are

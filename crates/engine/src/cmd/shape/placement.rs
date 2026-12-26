@@ -1,6 +1,7 @@
 //! Size & Position: the commands the window's fields send beyond `shape.move`, `shape.rotate` and `connector.reconnect`: the pin
 //! position of shapes, one size for several shapes, a line's ends and length, and a query for what the fields show. The rules are in
-//! `draw/place/placement.rs`, `draw/place/line_ends.rs` and `docs/commands/shapes.md`, and
+//! `draw/place/pin.rs`, `draw/place/placement.rs`, `draw/place/line_ends.rs` and `docs/commands/shapes.md`,
+//! and
 //! `shape.place` (`draw/place.rs`): the X and Y fields, an absolute place for the pins of many shapes at once.
 //!
 //! Lengths are paper inches on the page, as the other editing commands have them, and angles are degrees counterclockwise; the cells hold the page's
@@ -9,11 +10,13 @@
 use serde_json::{Map, Value, json};
 
 use crate::Session;
-use crate::cmd::params::{known_keys, optional_number, page_scale, required_ids, required_number, required_number_of, target_page, units_per_inch};
-use crate::cmd::shape::{add_snap, hold};
+use crate::cmd::params::{
+    known_keys, optional_bool, optional_number, page_scale, required_ids, required_number, required_number_of, target_page, units_per_inch,
+};
+use crate::cmd::shape::{add_snap, bands, hold};
 use crate::cmd::snap_params::{self, Ask};
 use crate::cmd::{CommandSpec, has_document, required_text, required_u32};
-use crate::draw::{self, LineEnd, PinAt, Place, ShapePlacement, Which};
+use crate::draw::{self, LineEnd, PinAt, Place, ShapePlacement, Stays, Which};
 use crate::error::{Result, bad, shown};
 use crate::snap::{MAX_OWN_POINTS, OwnFrame, Rect, Snapped, Subject, Use};
 use crate::undo_label;
@@ -42,8 +45,11 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "ids: array of whole numbers, the shapes whose pin moves; at: text or object, where the pin goes in the shape's own frame, before \
              its turn and flips. It is one of top-left, top-center, top-right, middle-left, center, middle-right, bottom-left, bottom-center \
              or bottom-right (held as a formula of the size, so the pin keeps its place on the box when the shape is resized). Or it is {x, \
-             y} in inches from the corner at (0, 0) of the shape's own frame (held as a value). The shape stays where it is on the page while \
-             its pin position follows; page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
+             y} in inches from the corner at (0, 0) of the shape's own frame (held as a value). With a place PinX and PinY stay and the \
+             shape moves, and with a point the shape stays where it is and PinX and PinY follow. A shape whose move locks hold the way is left \
+             as it is, and a call that moves nothing for the locks fails in their words; shape_stays: true or false, optional, keeps the shape \
+             where it is for a place too, as a point does; page: whole number, optional, the id of the page (default: the first page holding \
+             all the shapes)",
             has_document,
             pin
         ),
@@ -54,7 +60,8 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             None,
             "ids: array of whole numbers, the shapes that are given the size, each keeping its pin; width: number, optional, more than \
              0. Inches along each shape's own x axis; height: number, optional, more than 0, inches along each shape's own y axis \
-             (give width, height or both). A shape with LockWidth or LockHeight keeps that length, and one with LockAspect alone takes \
+             (give width, height or both). A line and a connector are refused, but a wide arrow and a pair of lines take a height, without \
+             a width, as how wide they are. A shape with LockWidth or LockHeight keeps that length, and one with LockAspect alone takes \
              the factor of the length given on both axes. A shape the locks leave nothing to change is passed over, and the answer \
              lists under locked the shapes a lock held, with says, the words of why. A call that sizes nothing for the locks fails in \
              those words; page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
@@ -152,6 +159,7 @@ fn place(s: &mut Session, p: &Value) -> Result<Value> {
     let (x, y) = snapped.as_ref().map_or((x, y), |sn| (x.map(|v| v + sn.dx), y.map(|v| v + sn.dy)));
     let label = s.document().map_or(undo_label::SET_POSITION, |doc| place_label(doc, page, &ids));
     let (mut out, held) = s.edit_if(label, |doc| {
+        let before = doc.clone();
         // A shape is not placed on an axis its move locks hold, and is listed with words that say why.
         let placed = draw::place_shapes(doc, page, &ids, x.map(|v| v * k), y.map(|v| v * k)).map_err(|problem| problem.into_engine(ID))?;
         if placed.moved > 0 {
@@ -161,6 +169,8 @@ fn place(s: &mut Session, p: &Value) -> Result<Value> {
         // shape's edge is on the guide already. A shape its locks left where it was is not held to one.
         let free = crate::cmd::shape::moving_ids(&ids, &placed.locked);
         let mut held = snapped.map(|sn| hold(doc, page, &free, sn)).transpose().map_err(|problem| problem.into_engine(ID))?;
+        // A place given as a number stands in the cells of the shapes named, and a member that went along with one goes on following its group.
+        draw::tie_again_but(doc, &before, page, &ids, &["PinX", "PinY"]).map_err(|problem| problem.into_engine(ID))?;
         let changed = placed.moved > 0 || held.as_ref().is_some_and(crate::cmd::shape::Held::wrote);
         crate::cmd::protect::held_whole(ID, changed, &placed.locked)?;
         if let Some(h) = held.as_mut() {
@@ -217,18 +227,43 @@ fn snap_place(
     Some(snapped)
 }
 
-/// Puts the pin of shapes at a place → `{page, pinned}`: how many shapes changed. A pin that is at the place already is not counted, and when none is
-/// the call is no undo step.
+/// Puts the pin of shapes at a place or a point → `{page, pinned, locked?, says?}`: how many shapes changed. A pin that is at the
+/// place already is not counted, and when none is the call is no undo step. A named place keeps `PinX` and `PinY` and moves the shape, with what
+/// follows a move, as `shape.move` has it; a point, or `shape_stays`, keeps the shape where it is.
 fn pin(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.pin";
     let ids = required_ids(p, "ids", ID)?;
     let page = target_page(s, p, &ids, ID)?;
     let at = pin_at(p, ID, page_scale(s, page))?;
-    // The shapes draw where they did, so the page is not asked to grow (Auto Size is for a shape put or moved past the edge).
-    s.edit_if("Set pin position", |doc| {
-        let pinned = draw::pin_shapes(doc, page, &ids, at).map_err(|problem| problem.into_engine(ID))?;
-        Ok((json!({ "page": page, "pinned": pinned }), pinned > 0))
-    })
+    let shape_stays = optional_bool(p, "shape_stays", ID)?.unwrap_or(false);
+    let stays = if shape_stays || matches!(at, PinAt::Local(_)) { Stays::Shape } else { Stays::Pin };
+    let label = if stays == Stays::Pin { undo_label::SIZE_POSITION_TWO_D } else { crate::step!("Set pin position") };
+    s.edit_if(label, |doc| pin_in_doc(doc, page, &ids, at, stays))
+}
+
+/// The edit of `shape.pin`: the pins, and for the shapes that moved what a move brings with it (page growth, container membership).
+fn pin_in_doc(doc: &mut diacraft_doc::Document, page: u32, ids: &[u32], at: PinAt, stays: Stays) -> Result<(Value, bool)> {
+    const ID: &str = "shape.pin";
+    let before = doc.clone();
+    let done = draw::pin_shapes(doc, page, ids, at, stays).map_err(|problem| problem.into_engine(ID))?;
+    let mut passed = Vec::new();
+    if !done.moved.is_empty() {
+        // A page with Auto Size on grows to take in a shape that went past its edge, and a shape that went into or out of a container joins or
+        // leaves it, in this same undo step. A shape that did not go anywhere joins and leaves nothing.
+        draw::fit_page(doc, page, ids).map_err(|problem| problem.into_engine(ID))?;
+        let moved: std::collections::HashSet<u32> = done.moved.iter().copied().collect();
+        let still = ids.iter().copied().filter(|id| !moved.contains(id)).collect();
+        passed = draw::container::arrive_moved(doc, &before, page, ids, &still, crate::snap::DEFAULT_ZOOM)
+            .map_err(|problem| problem.into_engine(ID))?
+            .locked;
+    }
+    crate::cmd::protect::held_whole(ID, done.pinned > 0, &done.locked)?;
+    // The pin of a member that stays where it is has another place in the group, and is a share of its size again.
+    draw::tie_again(doc, &before, page).map_err(|problem| problem.into_engine(ID))?;
+    let mut out = json!({ "page": page, "pinned": done.pinned });
+    crate::cmd::container::note_locked(doc, page, &passed, &mut out).map_err(|problem| problem.into_engine(ID))?;
+    crate::cmd::shape::note_move_locks(&done.locked, &mut out);
+    Ok((out, done.pinned > 0))
 }
 
 /// Gives shapes one size, each keeping its pin → `{page, sized}`: how many shapes changed.
@@ -238,16 +273,24 @@ fn size(s: &mut Session, p: &Value) -> Result<Value> {
     let (width, height) = (optional_number(p, "width", ID)?, optional_number(p, "height", ID)?);
     let page = target_page(s, p, &ids, ID)?;
     let k = page_scale(s, page);
+    let given: Vec<&str> = [("Width", width), ("Height", height)].into_iter().filter(|(_, length)| length.is_some()).map(|(name, _)| name).collect();
     s.edit_if(undo_label::SET_SIZE, |doc| {
+        let before = doc.clone();
         // A size lock keeps an axis or the proportions, or passes the shape over, and the answer says which.
         let done = draw::size_shapes(doc, page, &ids, width.map(|w| w * k), height.map(|h| h * k)).map_err(|problem| problem.into_engine(ID))?;
-        if done.sized > 0 {
-            // A page with Auto Size on grows to take in a shape that is bigger (`draw/page/page_fit.rs`), in the same undo step.
-            draw::fit_page(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
+        let (mut changed, mut passed) = (done.sized > 0, Vec::new());
+        if changed {
+            // A page with Auto Size on grows to take in a shape that is bigger (`draw/page/page_fit.rs`), in the same undo step, and a flowchart whose lane or phase was sized is laid out
+            // again.
+            let followed = bands::sized(doc, &before, page, &ids).map_err(|problem| problem.into_engine(ID))?;
+            (passed, changed) = (followed.passed, followed.changed);
+            // A length given as a number stands in its cell, and what went along with it (the other side of a shape that keeps its proportions) goes on following the group.
+            draw::tie_again_but(doc, &before, page, &ids, &given).map_err(|problem| problem.into_engine(ID))?;
         }
-        let mut out = json!({ "page": page, "sized": done.sized });
+        let mut out = json!({ "page": page, "sized": if changed { done.sized } else { 0 } });
+        crate::cmd::container::note_locked(doc, page, &passed, &mut out).map_err(|problem| problem.into_engine(ID))?;
         crate::cmd::protect::note(&done.held, "sized as asked", &mut out);
-        Ok((out, done.sized > 0))
+        Ok((out, changed))
     })
 }
 
@@ -313,6 +356,9 @@ fn placement_json(p: &ShapePlacement, k: f64) -> Value {
         out.insert("begin".into(), end_json(&line.begin, k));
         out.insert("end".into(), end_json(&line.end, k));
         out.insert("length".into(), json!(line.length / k));
+        if let Some(across) = line.across {
+            out.insert("across".into(), json!(across / k));
+        }
     }
     Value::Object(out)
 }

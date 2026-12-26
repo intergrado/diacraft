@@ -12,6 +12,7 @@
 mod blobs;
 mod capacity;
 mod cost;
+mod deep_groups;
 mod determinism;
 mod door;
 mod formula_glue;
@@ -27,6 +28,7 @@ mod par_write;
 mod review;
 mod room;
 mod sniff;
+mod stand_ins;
 mod state;
 mod util;
 mod vectors;

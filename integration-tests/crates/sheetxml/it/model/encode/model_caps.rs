@@ -173,7 +173,7 @@ fn names_are_not_empty_and_at_most_the_models_length() {
 fn the_cap_on_colours_and_on_styles_stops_the_read_at_the_entry_that_passes_it() {
     // The model's own check at the end of a decode would refuse them too, with the same words: the cap in the loop is what keeps a part of a million
     // entries from being read to its end first, and the items charged say which refused.
-    for (local, max, what) in [("color", MAX_COLOR_ENTRIES, "colour table entries"), ("style", MAX_STYLES, "styles")] {
+    for (local, max, what) in [("color", MAX_COLOR_ENTRIES, "color table entries"), ("style", MAX_STYLES, "styles")] {
         let extra = 1_000;
         let children = (0..max + extra).map(|_| leaf(local, &[])).collect();
         let mut budget = budget();
@@ -225,7 +225,7 @@ fn the_cap_on_parts_stops_the_read_at_the_part_that_passes_it() {
 #[test]
 fn colours_in_the_table() {
     run(&Probe {
-        what: "colour table entries",
+        what: "color table entries",
         max: MAX_COLOR_ENTRIES,
         encode: Box::new(|n| {
             let mut d = Document::empty();

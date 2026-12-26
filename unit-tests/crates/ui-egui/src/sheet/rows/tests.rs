@@ -1,6 +1,8 @@
 use diacraft_engine::doc::RowKey;
+use diacraft_testkit::build::{DocBuilder, MasterBuilder, PageBuilder, ShapeBuilder};
 
 use super::*;
+use crate::sheet::Place;
 
 pub(super) fn section(name: &str, rows: bool) -> SectionFact {
     SectionFact {
@@ -77,4 +79,128 @@ fn the_footer_says_what_a_renumbering_did() {
     assert_eq!(renumber_words(&one), " 1 row after it was numbered again, and 1 formula follows the rows that moved.");
     let copied = json!({"renumbered": {"rows": 0, "copied": {"rows": 4}}, "note": "rows past the 10th are ignored"});
     assert_eq!(renumber_words(&copied), " The sheet took its own copy of the 4 rows it inherits first. rows past the 10th are ignored");
+}
+
+/// A drawing of one page with `shape` as shape 10.
+fn drawing(shape: ShapeBuilder) -> Document {
+    DocBuilder::new().page(1, PageBuilder::new().name("Page-1").shape(shape)).build()
+}
+
+/// Three rows of Scratch (10, 20, 30) and a height that reads the third.
+fn scratch() -> ShapeBuilder {
+    let mut shape = ShapeBuilder::new(10).cell("Width", "2").formula("Height", "Scratch.A3", "30");
+    for (ix, value) in [(0, "10"), (1, "20"), (2, "30")] {
+        shape = shape.row_cell("Scratch", None, RowKey::Ix(ix), "A", value);
+    }
+    shape
+}
+
+/// A drawing whose shape 10 takes its three rows of Scratch from a master.
+fn instance() -> Document {
+    let mut given = ShapeBuilder::new(5).cell("Width", "2");
+    for (ix, value) in [(0, "10"), (1, "20"), (2, "30")] {
+        given = given.row_cell("Scratch", None, RowKey::Ix(ix), "A", value);
+    }
+    let page = PageBuilder::new().name("Page-1").shape(ShapeBuilder::new(10).master(1));
+    DocBuilder::new().master(1, MasterBuilder::new().shape(given)).page(1, page).build()
+}
+
+/// A window with the sheet of shape 10 of `doc` open. No frame is drawn.
+fn on_the_sheet(doc: Document) -> DiacraftApp {
+    let mut session = diacraft_testkit::fixtures::blank_session();
+    session
+        .edit("build", |d| {
+            *d = doc;
+            Ok(())
+        })
+        .unwrap();
+    let mut app = DiacraftApp::new(session, None);
+    app.execute("window.shapesheet", &json!({"of": "shape", "id": 10, "page": 1})).expect("`window.shapesheet` failed");
+    app
+}
+
+/// What the footer says after `command` on the sheet of shape 10 of `doc`, with `select` selected first unless it is null.
+fn footer_after(doc: Document, select: &Value, command: &str, params: &Value) -> String {
+    let mut app = on_the_sheet(doc);
+    if !select.is_null() {
+        app.execute("window.sheetSelect", select).expect("`window.sheetSelect` failed");
+    }
+    app.execute(command, params).unwrap_or_else(|e| panic!("`{command}` failed: {e}"));
+    app.sheet_footer_text()
+}
+
+/// What a renumbering says, by the counts the engine's answer holds.
+fn the_words_of_a_renumbering() {
+    let counts = [
+        (json!({"rows": 0, "formulas": 3}), ""),
+        (json!({"rows": 1}), " 1 row after it was numbered again."),
+        (json!({"rows": 2}), " 2 rows after it were numbered again."),
+        (json!({"rows": 1, "formulas": 1}), " 1 row after it was numbered again, and 1 formula follows the rows that moved."),
+        (json!({"rows": 1, "formulas": 2}), " 1 row after it was numbered again, and 2 formulas follow the rows that moved."),
+        (json!({"rows": 2, "formulas": 1}), " 2 rows after it were numbered again, and 1 formula follows the rows that moved."),
+        (json!({"rows": 5, "formulas": 3}), " 5 rows after it were numbered again, and 3 formulas follow the rows that moved."),
+        (json!({"copied": {"rows": 1}}), " The sheet took its own copy of the 1 row it inherits first."),
+        (json!({"copied": {"rows": 4}}), " The sheet took its own copy of the 4 rows it inherits first."),
+    ];
+    for (counts, words) in counts {
+        assert_eq!(renumber_words(&json!({"renumbered": counts})), words, "{counts}");
+    }
+    let all = json!({"renumbered": {"rows": 2, "formulas": 1, "copied": {"rows": 3}}, "note": "x"});
+    let words = " 2 rows after it were numbered again, and 1 formula follows the rows that moved. The sheet took its own copy of the 3 rows it inherits first. x";
+    assert_eq!(renumber_words(&all), words);
+    assert_eq!(renumber_words(&json!({"note": "x"})), " x");
+    assert_eq!(renumber_words(&json!({})), "");
+}
+
+#[test]
+fn the_sentences_of_inserted_and_deleted_rows_stay_as_they_were() {
+    the_words_of_a_renumbering();
+    let row = |n: u32| json!({"section": "Scratch", "row": n});
+    let with_data = ShapeBuilder::new(10).row_cell("Property", None, RowKey::name("Row_1"), "Value", "1");
+    let two_formulas = scratch().formula("Width", "Scratch.A2", "20");
+    let (none, data, empty) = (Value::Null, json!({"section": "Prop"}), json!({}));
+    #[rustfmt::skip]
+    let commands = [
+        (drawing(scratch()), row(2), "window.sheetInsertRow", &empty, "Inserted row 3 of Scratch. 1 row after it was numbered again, and 1 formula follows the rows that moved."),
+        (drawing(scratch()), row(3), "window.sheetInsertRow", &empty, "Inserted row 4 of Scratch."),
+        (drawing(scratch()), row(1), "window.sheetDeleteRow", &empty, "Deleted row 1 of Scratch. 2 rows after it were numbered again, and 1 formula follows the rows that moved."),
+        (drawing(two_formulas), row(1), "window.sheetDeleteRow", &empty, "Deleted row 1 of Scratch. 2 rows after it were numbered again, and 2 formulas follow the rows that moved."),
+        (instance(), row(2), "window.sheetDeleteRow", &empty, "Deleted row 2 of Scratch. A master or a style gives it, so the sheet now marks it deleted."),
+        (instance(), row(1), "window.sheetInsertRow", &empty, "Inserted row 2 of Scratch. 2 rows after it were numbered again. The sheet took its own copy of the 3 rows it inherits first."),
+        (drawing(scratch()), row(1), "window.sheetDeleteSection", &empty, "Deleted Scratch."),
+        (drawing(with_data), none.clone(), "window.sheetAddRow", &data, "Inserted row Prop.Row_2 of Shape Data."),
+        (drawing(scratch()), none, "window.sheetAddRow", &data, "Inserted section with row Shape Data of Shape Data."),
+    ];
+    for (doc, select, command, params, words) in commands {
+        assert_eq!(footer_after(doc, &select, command, params), words, "{command} {select} {params}");
+    }
+    // Why a section that the table of sections does not list takes no row and cannot go.
+    let doc = drawing(scratch());
+    let place = Place::from_params(&doc, &json!({"id": 10, "page": 1})).unwrap();
+    let view = View::build(&doc, &place, 0, 0);
+    let mut info = view.base().sections.iter().find(|s| s.name == "Scratch").unwrap().clone();
+    (info.can_add_rows, info.can_delete, info.display) = (false, false, None);
+    let fact = section_fact(&view, &doc, SheetKind::Shape, &info);
+    assert_eq!(fact.rows_words, "Scratch rows cannot be added or deleted here");
+    assert_eq!(fact.section_words, "Scratch has nothing to delete here");
+}
+
+#[test]
+fn a_command_acts_on_what_the_one_before_it_selected_with_no_frame_between() {
+    let mut app = on_the_sheet(drawing(scratch()));
+    let ops = |app: &DiacraftApp| app.window_state()["sheet"]["ops"].clone();
+    let nothing_selected = ops(&app)["deleteRow"].clone();
+    app.execute("window.sheetSelect", &json!({"section": "Scratch", "row": 2})).unwrap();
+    assert_ne!(ops(&app)["deleteRow"], nothing_selected, "the state tells what the row allows");
+    // A new row is the selection, and the next command takes it out again.
+    let mut app = on_the_sheet(drawing(scratch().row_cell("Property", None, RowKey::name("Row_1"), "Value", "1")));
+    app.execute("window.sheetAddRow", &json!({"section": "Prop"})).unwrap();
+    app.execute("window.sheetDeleteRow", &json!({})).unwrap();
+    assert!(app.sheet_footer_text().starts_with("Deleted row "), "{}", app.sheet_footer_text());
+    // Another sheet comes on top, and the first again.
+    app.execute("window.sheetSelect", &json!({"section": "Scratch", "row": 1})).unwrap();
+    app.execute("window.shapesheet", &json!({"of": "page", "page": 1})).unwrap();
+    assert!(app.execute("window.sheetDeleteRow", &json!({})).is_err(), "nothing is selected in the sheet of the page");
+    app.execute("window.sheetTab", &json!({"tab": 0})).unwrap();
+    app.execute("window.sheetDeleteRow", &json!({})).unwrap();
 }

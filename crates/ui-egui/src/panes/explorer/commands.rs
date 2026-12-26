@@ -7,7 +7,7 @@ use serde_json::json;
 
 use super::Branch;
 use super::rename::Naming;
-use super::tree::Node;
+use super::tree::{Node, name_of};
 use crate::app::DiacraftApp;
 use crate::commands::bad;
 
@@ -42,19 +42,22 @@ impl DiacraftApp {
             let doc = self.session().document().ok_or_else(|| bad(ID, "no document open"))?;
             let at = doc.find_shape(Owner::Page(page), id).ok_or_else(|| bad(ID, format!("page {page} has no shape {id}")))?;
             let shape = doc.shape(&at).ok_or_else(|| bad(ID, format!("page {page} has no shape {id}")))?;
-            let name = shape.name.as_deref().or(shape.name_u.as_deref()).map_or_else(|| format!("Sheet.{id}"), |n| diacraft_engine::shown(n, 48));
+            let name = name_of(shape).map_or_else(|| format!("Sheet.{id}"), |n| diacraft_engine::shown(n, 48));
             (shape.kind == ShapeType::Guide, at.path.len() > 1, name)
         };
         if self.current_page() != Some(page) {
             self.execute("page.select", &json!({ "id": page }))?;
         }
-        self.ui.panes.explorer.cursor = Some(Node::Shape { page, id });
         if guide {
             return self.pick_guide(page, id);
         }
         self.ensure_scene(page);
         let (drawn, selectable) = self.ui.edit.scene().map_or((false, false), |scene| (scene.get(id).is_some(), scene.selectable(id)));
-        // A refusal is the command's error: a notice set here would go the moment the command succeeds.
+        // A refusal is the command's error: a notice set here would go the moment the command succeeds. The scene answers for every shape of the page, one it has no item for too,
+        // so this is asked first.
+        if !selectable {
+            return Err(bad(ID, format!("{name} is locked against selection, or its layer is locked or hidden.")));
+        }
         if !drawn && member {
             // A member of a group whose Selection is Group only has no item in the scene: the tree is the way to it.
             self.select_unseen(page, id);
@@ -62,9 +65,6 @@ impl DiacraftApp {
         }
         if !drawn {
             return Err(bad(ID, format!("{name} is past what the window draws, so it cannot be selected.")));
-        }
-        if !selectable {
-            return Err(bad(ID, format!("{name} is locked against selection, or its layer is locked or hidden.")));
         }
         self.select(&[id]);
         self.reveal_selection();
@@ -116,7 +116,7 @@ impl DiacraftApp {
                 if doc.page(page).is_none() {
                     return Err(bad(ID, format!("there is no page {page}")));
                 }
-                if !read_layers(doc, page).unwrap_or_default().iter().any(|layer| layer.ix == ix) {
+                if !read_layers(doc, page).map_err(|e| e.into_engine(ID))?.iter().any(|layer| layer.ix == ix) {
                     return Err(bad(ID, format!("there is no layer {ix}")));
                 }
             }
@@ -136,7 +136,6 @@ impl DiacraftApp {
                 return Err(bad(ID, "that row cannot be renamed"));
             }
         }
-        self.ui.panes.explorer.cursor = Some(node);
         self.ui.panes.explorer.naming = Some(Naming::new(node));
         Ok(())
     }

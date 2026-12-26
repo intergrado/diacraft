@@ -75,6 +75,7 @@ struct Common<'a> {
     print: bool,
     snap_strokes: bool,
     words: bool,
+    layers_by_print: bool,
     /// The frame's clock, and the reading the frame began at.
     clock: crate::frames::clock::Clock,
     start: std::time::Duration,
@@ -205,6 +206,7 @@ impl Renderer {
             print: self.print,
             snap_strokes: self.snap_strokes,
             words: self.words,
+            layers_by_print: self.layers_by_print,
             clock: self.clock.clone(),
             start: started,
             width: target.width(),
@@ -247,7 +249,7 @@ impl Renderer {
             let cx = Cx::new(doc, &mut eval);
             {
                 let mut frame = Frame::new(&cx, target, &self.fonts, &mut self.caches, limits);
-                frame.paper(page, paper);
+                frame.paper(page, paper, self.paper_box);
             }
             skips.absorb(cx.take_skips());
         }
@@ -386,7 +388,7 @@ fn walk_unit(common: &Common<'_>, unit: &Unit, caches: &mut Caches) -> Done {
     let mut eval = common.allowed.themed_ctx();
     let mut recorder = Recorder::new(common.width, common.height, common.to_px);
     let (skips, counts, exhausted) = {
-        let cx = Cx::new(common.doc, &mut eval).with_kept(common.kept).with(common.allowed);
+        let cx = Cx::new(common.doc, &mut eval).with_kept(common.kept).with(common.allowed).with_layers_by_print(common.layers_by_print);
         let counts = {
             let mut frame = Frame::new(&cx, &mut recorder, common.fonts, caches, common.limits);
             frame.clock = common.clock.clone();
@@ -408,3 +410,7 @@ fn walk_unit(common: &Common<'_>, unit: &Unit, caches: &mut Caches) -> Done {
 #[cfg(test)]
 #[path = "../../../../../unit-tests/crates/render/src/frames/par/share/tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "../../../../../kani-tests/crates/render/src/frames/par/share/kani_proofs.rs"]
+mod kani_proofs;

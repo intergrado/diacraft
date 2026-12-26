@@ -23,6 +23,8 @@ use diacraft_calc::EvalCtx;
 use diacraft_color::Rgba;
 use diacraft_doc::{CellAddr, Document, ShapeRef, SheetRef};
 
+use crate::frames::limits::MAX_UNSAVED_STEPS_PER_SHAPE;
+
 /// The steps `calc` may spend on the themed cells of one reading that is no frame: the cells of a shape or a page. A frame has [`Limits::max_theme_steps`](crate::Limits::max_theme_steps).
 pub(crate) const READING_STEPS: u64 = 4_000_000;
 
@@ -30,7 +32,7 @@ pub(crate) const READING_STEPS: u64 = 4_000_000;
 /// ([`Limits::max_unsaved_steps`](crate::Limits::max_unsaved_steps)). A
 /// `THEMEVAL()` is 25 steps and each shape that follows a style of them has an answer of its own for each cell it reads: a page of 30,000 shapes that read seven is
 /// five million, which the steps of the themed cells (and a formula that drew its steps from them) would have spent on the first 23,000, leaving the rest to the defaults.
-/// The clock of a window's frame (`Limits::frame_time`) is what bounds the time; this bounds what an export that has no clock can be asked to work out.
+/// The clock of a window's frame (`Limits::frame_time`) is what bounds the time, and [`MAX_UNSAVED_STEPS_PER_SHAPE`] what one shape may take between two looks at it.
 pub const UNSAVED_STEPS: u64 = 32_000_000;
 
 /// What a cell holds, read for drawing ([`read_cell`]).
@@ -57,14 +59,14 @@ pub(crate) fn sheet_of(shape: &ShapeRef) -> SheetRef {
 }
 
 /// What the cell at `addr` of `sheet` reads as in a frame's picture, read as the renderer reads a cell it draws from: its saved value, found by inheritance, and for a cell that holds a
-/// formula and no value saved anywhere on the way what the formula works out to, **with the steps of a frame** ([`UNSAVED_STEPS`]). A caller that reads cells outside a frame uses it to
+/// formula and no value saved anywhere on the way what the formula works out to, **with the steps that a frame has for one shape** ([`MAX_UNSAVED_STEPS_PER_SHAPE`]). A caller that reads cells outside a frame uses it to
 /// read one the way the picture does (the tests that hold the readers of the edit commands to the picture do), where it needs no table of answers kept from one cell to the next: each call
 /// starts from nothing.
 pub fn read_cell(doc: &Document, sheet: &SheetRef, addr: &CellAddr) -> Val {
-    read_cell_within(doc, sheet, addr, UNSAVED_STEPS)
+    read_cell_within(doc, sheet, addr, MAX_UNSAVED_STEPS_PER_SHAPE)
 }
 
-/// [`read_cell`] with `steps` for the cells that hold a formula and no saved value: past them the cell reads as it did before there were any (a formula that is not worked out reads as a
+/// [`read_cell`] with `steps` for the cells that hold a formula and no saved value, where they are fewer than a frame has for one shape: past them the cell reads as it did before there were any (a formula that is not worked out reads as a
 /// cell that holds none, the root style's value for a shape's cell that it holds: `Resolver::root_standin`).
 pub fn read_cell_within(doc: &Document, sheet: &SheetRef, addr: &CellAddr, steps: u64) -> Val {
     let mut ctx = eval_ctx();

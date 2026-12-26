@@ -23,10 +23,10 @@ use craft_settings::{Location, SaveStatus, SettingsError, SettingsStore};
 use super::change::{Change, diff};
 #[cfg(not(target_arch = "wasm32"))]
 use super::disk::{self, OpenOptions, Precheck};
-use super::files::{Edit, FileHost, FileKind, FileName, PrefsError};
+use super::files::{Edit, FileHost, FileKind, FileName, PrefsError, SharedFileEdit};
 use super::host::{MemoryHost, PrefsHost};
 use super::locale::LocaleSource;
-use super::sections::{EnginePrefs, LanguagePrefs, Prefs, ProofingPrefs};
+use super::sections::{AutoCorrectPrefs, EnginePrefs, LanguagePrefs, Prefs, ProofingPrefs};
 use super::text::{HostStore, Saved};
 use super::words::{self, WordError, WordFile};
 use crate::shown;
@@ -57,6 +57,10 @@ pub enum ProfileChange {
     WriteFile { file: FileName, bytes: Vec<u8> },
     /// A file removed.
     RemoveFile { file: FileName },
+    /// The AutoCorrect section is now this one (a command changed an option or an exception list); the other sections stay as the profile has them.
+    AutoCorrect(Box<AutoCorrectPrefs>),
+    /// A file changed under its lock, from the bytes it holds then, so that two programs' changes are both kept (an AutoCorrect replacement list).
+    EditFile { file: FileName, edit: SharedFileEdit },
 }
 
 enum Config<T: Prefs> {
@@ -78,6 +82,8 @@ pub struct Profile<T: Prefs> {
     /// Whether settings existed when the profile was opened ([`Profile::was_stored`]).
     stored: bool,
     dir: Option<PathBuf>,
+    /// The quiet period after a change before the store saves it: the desktop's own, and none for a host, which saves at the next tick.
+    quiet: Duration,
     /// Why a store that became read-only after opening is (craft-settings says it only when a save refuses).
     #[cfg(not(target_arch = "wasm32"))]
     read_only_why: Option<String>,
@@ -99,6 +105,7 @@ impl<T: Prefs> Profile<T> {
     /// Opens a profile on the desktop with every option.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn open_with(options: OpenOptions) -> (Profile<T>, Report) {
+        let quiet = options.debounce;
         let opened = disk::open::<T>(options);
         let persistent = opened.dir.is_some();
         let mut profile = Profile {
@@ -110,6 +117,7 @@ impl<T: Prefs> Profile<T> {
             persistent,
             stored: opened.stored,
             dir: opened.dir.clone(),
+            quiet,
             read_only_why: opened.read_only.clone(),
         };
         let mut notes = opened.notes;
@@ -141,6 +149,7 @@ impl<T: Prefs> Profile<T> {
             persistent,
             stored,
             dir: None,
+            quiet: Duration::ZERO,
             #[cfg(not(target_arch = "wasm32"))]
             read_only_why: None,
         };
@@ -299,7 +308,10 @@ impl<T: Prefs> Profile<T> {
         };
         if tick.saved {
             self.told_failure = false;
-            self.tidy_what_a_save_took_in();
+            // Nobody is told to call again for what is changed after the save, so that a window that rests saves it too.
+            if self.tidy_what_a_save_took_in() {
+                tick.next_in = Some(self.quiet);
+            }
         }
         if tick.failed.is_some() && std::mem::replace(&mut self.told_failure, true) {
             tick.failed = None;
@@ -332,13 +344,16 @@ impl<T: Prefs> Profile<T> {
     }
 
     /// What a save took in from a file another program wrote is brought into range, as what an open reads is: what that changes is saved at the next tick, and the person is told.
-    fn tidy_what_a_save_took_in(&mut self) {
+    /// → whether it changed anything.
+    fn tidy_what_a_save_took_in(&mut self) -> bool {
         let mut value = self.get().clone();
         let notes = self.tidy(&mut value);
-        if value != *self.get() {
+        let changed = value != *self.get();
+        if changed {
             self.notes.extend(notes);
             self.set(value);
         }
+        changed
     }
 
     /// What happened since the profile opened that the person should be told, once: a file that was broken while the program ran and was moved aside, and edits that
@@ -445,7 +460,29 @@ impl<T: Prefs> Profile<T> {
             ProfileChange::RemoveWord { file, word } => self.remove_word(file, word),
             ProfileChange::WriteFile { file, bytes } => self.write_file(file, bytes),
             ProfileChange::RemoveFile { file } => self.remove_file(file),
+            ProfileChange::AutoCorrect(now) => {
+                self.ensure_writable()?;
+                let now = (**now).clone();
+                Ok(self.update(|t| t.engine_mut().autocorrect = now))
+            }
+            ProfileChange::EditFile { file, edit } => self.edit_file(file, edit),
         }
+    }
+
+    /// Makes `edit` on `file` under its lock and names the file when it was written or removed.
+    fn edit_file(&mut self, file: &FileName, edit: &SharedFileEdit) -> Result<Vec<Change>, PrefsError> {
+        let (mut was, mut now, mut changed) = (None, None, false);
+        self.update_file(file, &mut |old| {
+            was = old.as_ref().map(Vec::len);
+            let next = edit.0.edit(old)?;
+            changed = next != Edit::Keep;
+            now = match &next {
+                Edit::Write(bytes) => Some(bytes.len()),
+                Edit::Keep | Edit::Remove => None,
+            };
+            Ok(next)
+        })?;
+        Ok(if changed { vec![Change { setting: file.key(), from: was.map(size_text), to: now.map(size_text) }] } else { Vec::new() })
     }
 }
 

@@ -1,0 +1,69 @@
+# The help topic in Brazilian Portuguese: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the style note in
+# docs/translating.md and the glossary beside the window's catalog. No other program's translation was consulted; see ATTRIBUTION.md.
+title	Work with several drawings at once	Trabalhar com vários desenhos ao mesmo tempo
+summary	Open several drawings in one window, each in a tab of its own, switch between them, copy from one to another, and close them.	Abra vários desenhos em uma janela, cada um em uma aba própria, alterne entre eles, copie de um para outro e feche-os.
+keywords	several drawings, tabs, tab, two drawings, open drawings, switch, next drawing, close tab, already open, many files, multiple documents, copy between drawings, ctrl+tab, ctrl+f6, ctrl+f4, ctrl+w	vários desenhos, abas, aba, dois desenhos, desenhos abertos, alternar, próximo desenho, fechar aba, já aberto, muitos arquivos, vários documentos, copiar entre desenhos, ctrl+tab, ctrl+f6, ctrl+f4, ctrl+w
+para	Each drawing you open has a tab of its own in the DiaCraft window. New and Open never close or replace a drawing you are working on, so they ask nothing.	Cada desenho que você abre tem uma aba própria na janela do DiaCraft. Novo e Abrir nunca fecham nem substituem um desenho em que você está trabalhando, então não perguntam nada.
+heading	Open another drawing	Abrir outro desenho
+para	Choose [New](cmd:file.new), [Open](cmd:file.open), a template, a sample or a recent drawing. The drawing opens in a new tab, in front of the others.	Escolha [Novo](cmd:file.new), [Abrir](cmd:file.open), um modelo, um exemplo ou um desenho recente. O desenho abre em uma nova aba, na frente das outras.
+para	You can also drop files on the window, or on the page in the browser version: each drawing among them gets a tab, in the order you dropped them. A file that you [double-click](topic:open-a-drawing#double-click) in your file manager gets a tab too.	Você também pode soltar arquivos sobre a janela ou, na versão web, sobre a página: cada desenho entre eles recebe uma aba, na ordem em que você os soltou. Um arquivo em que você dá um [clique duplo](topic:open-a-drawing#double-click) no gerenciador de arquivos também recebe uma aba.
+item	The blank drawing that DiaCraft starts with gives way while you have changed nothing in it. It leaves no empty tab.	O desenho em branco com que o DiaCraft começa dá lugar ao novo enquanto você não mudou nada nele. Ele não deixa nenhuma aba vazia.
+item	A file that is open already is not opened again. Its tab comes to the front, with your changes, and the status bar says that it is open already.	Um arquivo que já está aberto não é aberto de novo. A aba dele vem para a frente, com as suas alterações, e a barra de status diz que ele já está aberto.
+item	**Open a copy** and a template file always start a new drawing.	**Abrir uma cópia** e um arquivo de modelo sempre iniciam um novo desenho.
+para	At most 20 drawings can be open. DiaCraft then says so: close one to open another. If there is too little memory for one more drawing, closing a drawing makes room.	No máximo 20 desenhos podem estar abertos. Com esse número, o DiaCraft avisa: feche um para abrir outro. Se houver pouca memória para mais um desenho, fechar um desenho abre espaço.
+heading	The row of tabs	A fileira de abas
+para	With two or more tabs, a row shows above the drawing. The drawings stand in the order you opened them. A drawing that you opened [in several windows](topic:windows-of-a-drawing) has a tab for each window, side by side.	Com duas abas ou mais, uma fileira aparece acima do desenho. Os desenhos ficam na ordem em que você os abriu. Um desenho que você abriu [em várias janelas](topic:windows-of-a-drawing) tem uma aba para cada janela, lado a lado.
+item	A star in front of a name means that the drawing has changes that are not saved.	Um asterisco antes de um nome quer dizer que o desenho tem alterações não salvas.
+item	Two files of the same name also show their folders, such as `plan.vsdx (north)`. Point at a tab to see the whole path.	Dois arquivos com o mesmo nome mostram também as pastas deles, como `plan.vsdx (north)`. Aponte para uma aba para ver o caminho inteiro.
+heading	Put the tabs in order	Pôr as abas em ordem
+para	Drag a tab along the row. The drawing moves with all its windows, and a line shows where it will land. Press [Esc](key:Escape), or let go off the row, to keep the old order. At an end of a long row, rest the pointer there and the row scrolls.	Arraste uma aba pela fileira. O desenho se move com todas as janelas dele, e uma linha mostra onde ele vai ficar. Pressione [Esc](key:Escape), ou solte fora da fileira, para manter a ordem antiga. Em uma das extremidades de uma fileira longa, deixe o ponteiro parado, e a fileira rola.
+para	Right-click a tab for its menu: **Close**, **Close Others**, **New Window** and **Copy Path**. **Close Others** asks about each drawing with unsaved changes in turn, and **Cancel** stops there.	Clique com o botão direito em uma aba para abrir o menu dela: **Fechar**, **Fechar outras**, **Nova janela** e **Copiar caminho**. **Fechar outras** pergunta sobre cada desenho com alterações não salvas, um por vez, e **Cancelar** interrompe o fechamento ali.
+para	With the keyboard, move to a tab with the [Tab](key:Tab) key. The Left and Right arrows go along the row, [Enter](key:Enter) shows the tab, and [Delete](key:Delete) closes it. [Shift+F10](key:Shift+F10) opens its menu.	Pelo teclado, vá até uma aba com a tecla [Tab](key:Tab). As setas para a esquerda e para a direita percorrem a fileira, [Enter](key:Enter) mostra a aba, e [Delete](key:Delete) a fecha. [Shift+F10](key:Shift+F10) abre o menu dela.
+para	By touch, drag a finger along the row to scroll it. Hold a tab to open its menu, then slide your finger to move the tab.	Pelo toque, arraste um dedo pela fileira para rolá-la. Mantenha o dedo em uma aba para abrir o menu dela e depois deslize o dedo para mover a aba.
+para	A program moves a tab with [Move Tab](cmd:window.moveDrawing).	Um programa move uma aba com [Mover aba](cmd:window.moveDrawing).
+heading	Many tabs	Muitas abas
+para	When the tabs do not fit, the row scrolls and the **All tabs** button stands at its right end. It lists every window, the one in front ticked. Choose one to show it.	Quando as abas não cabem, a fileira rola, e o botão **Todas as abas** fica na extremidade direita dela. Ele lista todas as janelas, com a da frente marcada. Escolha uma para mostrá-la.
+heading	Switch between drawings	Alternar entre desenhos
+para	Choose a tab, or a name in the [Switch Windows](ctl:WindowSwitchWindowsMenuWord) list of the View tab or the status bar.	Escolha uma aba, ou um nome na lista [Alternar janelas](ctl:WindowSwitchWindowsMenuWord) da aba Exibir ou da barra de status.
+cell	To	Para
+cell	Windows and Linux	Windows e Linux
+cell	A Mac	Um Mac
+cell	The browser version	A versão web
+cell	Show the next tab	Mostrar a próxima aba
+cell	[Ctrl+F6](key:Cmd+F6) or [Ctrl+Tab](key:Ctrl+Tab)	[Ctrl+F6](key:Cmd+F6) ou [Ctrl+Tab](key:Ctrl+Tab)
+cell	[Command+F6](key:Cmd+F6)	[Command+F6](key:Cmd+F6)
+cell	[Ctrl+F6](key:Cmd+F6)	[Ctrl+F6](key:Cmd+F6)
+cell	Show the tab before	Mostrar a aba anterior
+cell	[Ctrl+Shift+F6](key:Cmd+Shift+F6) or [Ctrl+Shift+Tab](key:Ctrl+Shift+Tab)	[Ctrl+Shift+F6](key:Cmd+Shift+F6) ou [Ctrl+Shift+Tab](key:Ctrl+Shift+Tab)
+cell	[Shift+Command+F6](key:Cmd+Shift+F6)	[Shift+Command+F6](key:Cmd+Shift+F6)
+cell	[Ctrl+Shift+F6](key:Cmd+Shift+F6)	[Ctrl+Shift+F6](key:Cmd+Shift+F6)
+cell	Close the tab in front	Fechar a aba da frente
+cell	[Ctrl+F4](key:Ctrl+F4) or [Ctrl+W](key:Cmd+W)	[Ctrl+F4](key:Ctrl+F4) ou [Ctrl+W](key:Cmd+W)
+cell	[Command+W](key:Cmd+W)	[Command+W](key:Cmd+W)
+cell	[Ctrl+W](key:Cmd+W) in a window of its own or in full screen; in a browser tab, the cross on the tab	[Ctrl+W](key:Cmd+W), em uma janela própria ou em tela inteira; em uma aba do navegador, o X na aba
+para	In the browser version, Ctrl+Tab and Ctrl+W work in a window of its own and in full screen. A browser tab keeps them: see [Files in the browser version](topic:files-in-the-browser#own-window).	Na versão web, Ctrl+Tab e Ctrl+W funcionam em uma janela própria e em tela inteira. Uma aba do navegador fica com elas: veja [Arquivos na versão web](topic:files-in-the-browser#own-window).
+para	Text you are typing goes to its drawing before the switch. While a dialog, a question, a file chooser or Presentation Mode is open, finish or close it first. In the browser version, no tab switches or closes while the browser is still saving a drawing.	O texto que você está digitando vai para o desenho dele antes da troca. Enquanto uma caixa de diálogo, uma pergunta, um seletor de arquivos ou o modo de apresentação está aberto, termine ou feche isso primeiro. Na versão web, nenhuma aba é trocada nem fechada enquanto o navegador ainda está salvando um desenho.
+para	Each drawing with unsaved changes has a [recovery copy](topic:reopen-drawings#recovery) of its own. The changes after the last copy are lost when a page dies: save often.	Cada desenho com alterações não salvas tem uma [cópia de recuperação](topic:reopen-drawings#recovery) própria. As alterações feitas depois da última cópia se perdem quando uma página deixa de funcionar: salve com frequência.
+heading	What each drawing keeps	O que cada desenho guarda
+cell	Each drawing keeps	Cada desenho guarda
+cell	The window shares	A janela compartilha
+cell	The page on view, the zoom and the selection	A página exibida, o zoom e a seleção
+cell	The ribbon, the tool and the Format Painter	A barra de comandos, a ferramenta e Copiar formatação
+cell	The undo and redo list	A lista de desfazer e refazer
+cell	Which panes are open, and where	Quais painéis estão abertos e onde
+cell	The stencils in the Shapes window	Os estênceis na janela Formas
+cell	What you copied, and My Shapes	O que você copiou e Minhas formas
+cell	The star for unsaved changes, and the recovery copy	O asterisco das alterações não salvas e a cópia de recuperação
+cell	Your settings in Options	As suas configurações em Opções
+para	A stencil file that is open in the drawing on view is open in the next drawing you open from a file too. A stencil you are editing stays with its drawing. The other drawings read its file as you last saved it.	Um arquivo de estêncil aberto no desenho exibido também está aberto no próximo desenho que você abre a partir de um arquivo. Um estêncil que você está editando fica com o desenho dele. Os outros desenhos leem o arquivo dele como você o salvou por último.
+heading	Copy from one drawing to another	Copiar de um desenho para outro
+item	Select the shapes and choose [Copy](cmd:edit.copy).	Selecione as formas e escolha [Copiar](cmd:edit.copy).
+item	Go to the tab of the other drawing.	Vá para a aba do outro desenho.
+item	Choose [Paste](cmd:edit.paste).	Escolha [Colar](cmd:edit.paste).
+para	See [Copy and paste shapes](topic:copy-and-paste).	Veja [Copiar e colar formas](topic:copy-and-paste).
+heading	Close a drawing	Fechar um desenho
+para	Choose the cross on its tab, press the tab with the middle button, or choose **Close** in the File view. If the drawing has changes that are not saved, DiaCraft asks about them first. The other drawings stay open. See [Close a drawing](topic:save-a-drawing#close).	Escolha o X na aba dele, pressione a aba com o botão do meio ou escolha **Fechar** na tela Arquivo. Se o desenho tem alterações não salvas, o DiaCraft pergunta antes sobre elas. Os outros desenhos continuam abertos. Veja [Fechar um desenho](topic:save-a-drawing#close).
+para	When you close DiaCraft, it asks about each drawing with unsaved changes, one after another, and shows each as it asks. **Cancel** keeps all of them open.	Quando você fecha o DiaCraft, ele pergunta sobre cada desenho com alterações não salvas, um depois do outro, e mostra cada um ao perguntar. **Cancelar** mantém todos abertos.
+heading	From a program	Com um programa
+para	A program opens a tab with [Open in a New Tab](cmd:window.openDrawing), which answers with the number of the drawing. Its `file.new` and `file.open` replace the drawing in front, with no question.	Um programa abre uma aba com [Abrir em uma nova aba](cmd:window.openDrawing), que responde com o número do desenho. Os comandos `file.new` e `file.open` substituem o desenho da frente, sem nenhuma pergunta.

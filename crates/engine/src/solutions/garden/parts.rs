@@ -46,8 +46,7 @@ pub(super) const DEFAULT_TINT: [u8; 3] = [112, 146, 86];
 
 /// The `User` row whose text says what part a shape is.
 const PART_ROW: &str = "DiaCraftPart";
-/// The words of `User.DiaCraftPart` the garden reads.
-pub(super) const PART_BED: &str = "bed";
+/// The word of a Planting Key.
 pub(super) const PART_KEY: &str = super::key::PART_WORD;
 
 /// What a part is to the garden's rules.
@@ -120,11 +119,15 @@ impl Plant {
 }
 
 /// The word of the part the shape at `sheet` is, from its own or its master's `User.DiaCraftPart` row.
+pub(super) fn word_of(reader: &Reader<'_>, sheet: &SheetRef) -> Option<String> {
+    held(reader, sheet, &user(PART_ROW)).map(|word| word.text)
+}
+
+/// What the shape at `sheet` is to the garden's rules.
 pub(super) fn kind_of(reader: &Reader<'_>, sheet: &SheetRef) -> Option<Kind> {
-    let word = held(reader, sheet, &user(PART_ROW))?;
-    match word.text.trim() {
+    match word_of(reader, sheet)?.trim() {
         super::PLANT_PART => Some(Kind::Plant),
-        PART_BED => Some(Kind::Bed),
+        super::BED_PART => Some(Kind::Bed),
         PART_KEY => Some(Kind::Key),
         _ => None,
     }

@@ -151,11 +151,11 @@ pub(in crate::stencil) static FACTS: [Ee; 25] = [
             us_in: None,
             vector_mm: Some((0.0, -5.3)),
             points: &[
-            Mark { x: 0.0, y: 0.0, arrival: Some(180.0), both: false, row: None },
-            Mark { x: 0.2087, y: 0.0, arrival: Some(360.0), both: false, row: None },
+            Mark { x: 0.0, y: 0.0, arrival: Some(0.0), both: false, row: None },
+            Mark { x: 0.2087, y: 0.0, arrival: Some(180.0), both: false, row: None },
         ],
             handles: &[
-            Handle { name: None, hidden: true, x: 0.5, y: -0.0139, xcon: 7, ycon: 2, glue: false },
+            Handle { name: None, hidden: true, x: 0.104330708661, y: -0.0139, xcon: 7, ycon: 2, glue: false },
         ],
             locks: &["LockGroup", "LockHeight"],
             actions: &[
@@ -201,16 +201,16 @@ pub(in crate::stencil) static FACTS: [Ee; 25] = [
             us_in: None,
             vector_mm: Some((0.0, -5.3)),
             points: &[
-            Mark { x: 0.0, y: 0.0, arrival: Some(180.0), both: false, row: None },
-            Mark { x: 0.2087, y: 0.0, arrival: Some(360.0), both: false, row: None },
-            Mark { x: 0.0, y: 0.0313, arrival: Some(180.0), both: false, row: None },
-            Mark { x: 0.2087, y: 0.0313, arrival: Some(360.0), both: false, row: None },
-            Mark { x: 0.0, y: -0.0313, arrival: Some(180.0), both: false, row: None },
-            Mark { x: 0.2087, y: -0.0313, arrival: Some(360.0), both: false, row: None },
+            Mark { x: 0.0, y: 0.0, arrival: Some(0.0), both: false, row: None },
+            Mark { x: 0.2087, y: 0.0, arrival: Some(180.0), both: false, row: None },
+            Mark { x: 0.0, y: 0.0313, arrival: Some(0.0), both: false, row: None },
+            Mark { x: 0.2087, y: 0.0313, arrival: Some(180.0), both: false, row: None },
+            Mark { x: 0.0, y: -0.0313, arrival: Some(0.0), both: false, row: None },
+            Mark { x: 0.2087, y: -0.0313, arrival: Some(180.0), both: false, row: None },
             Mark { x: 0.0256, y: 0.1378, arrival: None, both: false, row: None },
         ],
             handles: &[
-            Handle { name: None, hidden: true, x: 0.5, y: -0.0452, xcon: 7, ycon: 2, glue: false },
+            Handle { name: None, hidden: true, x: 0.104330708661, y: -0.0452, xcon: 7, ycon: 2, glue: false },
         ],
             locks: &["LockGroup", "LockHeight"],
             actions: &[

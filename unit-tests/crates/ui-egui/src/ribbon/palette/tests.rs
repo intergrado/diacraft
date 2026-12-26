@@ -57,3 +57,13 @@ fn use_default_shows_the_first_accent_for_a_fill_and_the_dark_colour_for_a_line_
     let none = PaletteView { columns: view_of(&["theme:light"]), variants: Vec::new(), standard: Vec::new() };
     assert_eq!(default_swatch(&none, "fill"), None);
 }
+
+/// The tip of a standard colour's square is in the window's language, for each of the engine's ten.
+#[test]
+fn a_standard_colour_is_named_in_the_language_of_the_window() {
+    let names: Vec<&str> = diacraft_engine::theme::STANDARD_COLOURS.iter().map(|(name, _)| *name).collect();
+    assert_eq!(names, COLOUR_NAMES);
+    diacraft_i18n::set_language(diacraft_i18n::catalogs().lang("de").expect("German is offered"));
+    assert_eq!(colour_name("Dark Red"), "Dunkelrot");
+    assert_eq!(colour_name("Accent 1 (light)"), "Accent 1 (light)", "a name that is no standard colour's stays as it is");
+}

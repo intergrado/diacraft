@@ -4,6 +4,7 @@
 //! in the one document: the document's bytes are the bytes of either part, scanned as the kind that is asked for. [`Source`] is the original a save reads its
 //! parts from, and [`Made`] the drawing a save has made, opened to be checked; both give a part by its package name and cost, for a package, what they always did.
 mod made;
+pub(crate) mod own_prefix;
 mod source;
 
 use std::borrow::Cow;

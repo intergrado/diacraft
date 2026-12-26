@@ -18,9 +18,10 @@ diacraft-engine = { workspace = true, features = ["stencil-tables"] }
 craft-atomic = { workspace = true }
 # The digest a file is named by, and the table gives. In the lock already, for `xtask`.
 sha2 = "0.11.2"
+# How big a picture of a stencil's shapes is (`sheets/`): the website's pages work out the same with the same function.
+diacraft-help = { workspace = true }
 # The pictures of the templates (`previews/`): drawn by DiaCraft's renderer with no words, placed by a view's transform, and written as palette PNGs.
 diacraft-render = { workspace = true }
-kurbo = { workspace = true }
 png = { workspace = true }
 serde_json = { workspace = true }
 

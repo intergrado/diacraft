@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, Document, Shape, ShapeType, Text, TextPart};
+use diacraft_doc::{Cell, CellAddr, Document, RowKey, Shape, ShapeType, Text, TextPart, Value};
 use diacraft_mermaid::{Flowchart, Node, Outline};
 
 use super::GAP;
@@ -20,6 +20,9 @@ use crate::stencil::plain;
 /// What the model holds for a node beside its texts, and how often it holds them: as its name, its text and what is worked out from it.
 const NODE_BYTES: usize = 65_536;
 const TEXT_COPIES: usize = 4;
+
+/// The `User` row of the short name of a node's shape, where the drawing stands in for the shape or has no master of it, so that the name can be written again.
+pub(super) const KEPT_SHAPE: &str = "mermaid_shape";
 
 /// The flowchart's nodes as shapes, each in its place of the grid the layout starts from.
 pub(super) struct Nodes {
@@ -56,6 +59,7 @@ pub(super) fn make(doc: &mut Document, chart: &Flowchart, looks: &Looks, given: 
         let look = looks.together(&node.styles);
         let size = base.round(node.outline, shown_size(node, &look, &mut made.ruler));
         dress(&mut shape, node, &look, &base, size);
+        keep_shape_name(&mut shape, node);
         name(&mut shape, node, &ids);
         made.shapes.push(shape);
         sizes.push(size);
@@ -106,6 +110,14 @@ fn dress(shape: &mut Shape, node: &Node, look: &Look, base: &Base, size: (f64, f
     look.write_line(sheet);
     look.write_letters(sheet, base.letters);
     shape.text = text(&node.label);
+}
+
+/// Writes the short name of the node's shape in its `User` row, when it keeps one.
+fn keep_shape_name(shape: &mut Shape, node: &Node) {
+    let Some(kept) = &node.kept else { return };
+    let row = CellAddr::in_row("User", None, RowKey::name(KEPT_SHAPE), "Value");
+    // A sheet with no room for the row goes without it: the shape is then written by its figure.
+    Arc::make_mut(&mut shape.sheet).set_cell(&row, Cell::constant(Value::from_text(kept))).ok();
 }
 
 /// Calls `shape` by the id of `node`. An id that no shape can have leaves the name of its master, with the shape's number after it where another node has that for its id.

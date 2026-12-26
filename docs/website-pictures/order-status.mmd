@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Shop as Web shop
+    participant Gate as API gateway
+    participant Store as Order service
+    Shop->>Gate: Place the order
+    Gate->>Store: Create the order
+    Store-->>Gate: Order number
+    Gate-->>Shop: Confirmation
+    loop Every few minutes
+        Shop->>Gate: Ask for the status
+        Gate->>Store: Read the status
+        Store-->>Gate: Status
+        Gate-->>Shop: Status
+    end
+    Note over Gate,Store: The status is kept for one day

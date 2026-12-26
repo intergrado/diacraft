@@ -6,8 +6,8 @@
 //!
 //! **A text a shape inherits from its master** shows, in each field, the shape's own
 //! `Field` row of that `IX`, not the characters stored in the master's `fld`. [`inherited_parts`] is **the one reader of such a text** (project rule
-//!): the renderer, the engine's text readers (the editors, Find, copy as text, `text.update_fields`) and the text measure read it, and it reads what
-//! was saved, as a viewer does.
+//!): the renderer, the engine's text readers (the editors, Find, copy as text, the reports, `text.update_fields`) and the text measure read it. A reader
+//! that works cells out ([`inherited_parts_with`]) shows what the picture shows; [`inherited_parts`] reads what was saved, as a viewer does.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -165,12 +165,18 @@ pub(crate) fn saved_field_text_with(
 /// The whole text takes at most `MAX_TEXT_BYTES`: a field that would take it past that is not built, and shows the master's characters (a few pictures can
 /// grow a value many times over, and a text holds a thousand fields).
 pub fn inherited_parts<'p>(res: &Resolver<'_>, at: &ShapeRef, parts: &'p [TextPart]) -> Cow<'p, [TextPart]> {
-    inherited_parts_with(res, at, parts, MAX_TEXT_BYTES, &mut |_| true, &mut |_, _| None)
+    inherited_parts_built(res, at, parts, MAX_TEXT_BYTES, &mut |_| true, &mut |_, _| None)
 }
 
-/// [`inherited_parts`] for a reader that takes at most `most` bytes for the whole text, that `pay`s for the bytes of each field before they are built (`false`
-/// where it cannot), and that works out the cells a field's value follows ([`saved_field_text_with`]).
-pub(crate) fn inherited_parts_with<'p>(
+/// [`inherited_parts`] for a reader that **works the cells out** that follow a call that answers for the shape, as the renderer does: where
+/// `worked` gives the value of a field's `Value` cell, the field shows that value.
+pub fn inherited_parts_with<'p>(res: &Resolver<'_>, at: &ShapeRef, parts: &'p [TextPart], worked: Worker<'_>) -> Cow<'p, [TextPart]> {
+    inherited_parts_built(res, at, parts, MAX_TEXT_BYTES, &mut |_| true, worked)
+}
+
+/// [`inherited_parts_with`] for a reader that takes at most `most` bytes for the whole text, and that `pay`s for the bytes of each field before they are built (`false`
+/// where it cannot).
+fn inherited_parts_built<'p>(
     res: &Resolver<'_>,
     at: &ShapeRef,
     parts: &'p [TextPart],
@@ -223,11 +229,11 @@ pub fn inherited_text(res: &Resolver<'_>, at: &ShapeRef, master: &Arc<Text>) -> 
     inherited_text_built(res, at, master, MAX_TEXT_BYTES, &mut |_| true, &mut |_, _| None)
 }
 
-/// [`inherited_text`] for a text measure: the bytes of each field are charged to `ctx` before they are built, 64 to a step. With no steps left a field is not built, and the charge of the
-/// characters ends the measure.
-pub(crate) fn inherited_text_charged(res: &Resolver<'_>, ctx: &mut EvalCtx, at: &ShapeRef, master: &Arc<Text>) -> Arc<Text> {
+/// [`inherited_text_with`] for a text measure: the bytes of each field are charged to `ctx` before they are built, 64 to a step. With no steps left a field is not built, and the charge of
+/// the characters ends the measure.
+pub(crate) fn inherited_text_charged(res: &Resolver<'_>, ctx: &mut EvalCtx, at: &ShapeRef, master: &Arc<Text>, worked: Worker<'_>) -> Arc<Text> {
     let pay = &mut |bytes: usize| ctx.take_steps((bytes / UNITS_PER_STEP) as u64 + 1);
-    inherited_text_built(res, at, master, MAX_TEXT_BYTES, pay, &mut |_, _| None)
+    inherited_text_built(res, at, master, MAX_TEXT_BYTES, pay, worked)
 }
 
 /// [`inherited_text`] for a reader that takes at most `most` bytes for the whole text, through a reader that works out the cells a field's value follows
@@ -245,7 +251,7 @@ pub(crate) fn inherited_text_built(
     pay: May<'_>,
     worked: Worker<'_>,
 ) -> Arc<Text> {
-    match inherited_parts_with(res, at, &master.parts, most, pay, worked) {
+    match inherited_parts_built(res, at, &master.parts, most, pay, worked) {
         Cow::Borrowed(_) => Arc::clone(master),
         Cow::Owned(parts) => Arc::new(Text { parts, ext: master.ext.clone() }),
     }
@@ -265,7 +271,7 @@ fn utc_datetime(unix_seconds: i64) -> Option<DateTime> {
 /// The clock of a wall time given as seconds since 1970 (UTC) and the machine's offset from UTC in seconds: what `NOW()` reads. `now` is `None` past the years the calendar holds.
 pub fn clock_at(unix_seconds: i64, utc_offset_seconds: i32) -> Clock {
     let now = utc_datetime(unix_seconds).and_then(|dt| dt.checked_add(SignedDuration::from_secs(i64::from(utc_offset_seconds))).ok());
-    Clock { now, utc_offset_seconds }
+    Clock { now, utc_offset_seconds, zone: None }
 }
 
 /// `unix_seconds` as the `YYYY-MM-DDThh:mm:ssZ` text the core properties hold their dates in (`created`, `modified`, `lastPrinted`); `None` past the years the calendar holds.

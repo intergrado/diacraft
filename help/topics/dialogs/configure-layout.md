@@ -16,8 +16,8 @@ On the Design tab, in the Layout group, choose **Re-Layout Page**, then [More La
 Under **Placement**:
 
 - **Style**: Flowchart, Hierarchy, Compact Tree, Radial or Circular.
-- **Direction**: which way the layout runs, such as top to bottom. It is greyed for the styles that have none.
-- **Alignment**: for a hierarchy, how the shapes of each level line up. It is greyed for the other styles.
+- **Direction**: which way the layout runs, such as top to bottom. It is grayed for the styles that have none.
+- **Alignment**: for a hierarchy, how the shapes of each level line up. It is grayed for the other styles.
 - **Spacing (in)**: the space between shapes, in inches.
 
 In a Flowchart, a connector that skips a step moves no shape. A right-angle or curved connector goes round the shape in between, and a straight one runs through it.
@@ -31,7 +31,7 @@ Under **Connectors**:
 
 **Enlarge page to fit drawing** lets the page grow when the layout needs more room.
 
-Under **Apply settings to**, choose **Selection**, the shapes selected (greyed when nothing is), or **Current page**, every shape of the page.
+Under **Apply settings to**, choose **Selection**, the shapes selected (grayed when nothing is), or **Current page**, every shape of the page.
 
 The **Preview** pictures the style you chose.
 
@@ -44,6 +44,6 @@ Nothing changes until **Apply** or **OK**. **Apply** lays the shapes out and kee
 The Spacing Options dialog sets the space that Auto Space and Re-Layout Page leave between shapes. On the Home tab, in the Arrange group, choose **Position**, then [Spacing Options...](ctl:SpacingOptionsDialog).
 
 - **Horizontal** and **Vertical**: the two spaces, in inches.
-- **Use same spacing for both**: ticked, the Vertical box is greyed and takes the Horizontal value.
+- **Use same spacing for both**: ticked, the Vertical box is grayed and takes the Horizontal value.
 
 **OK** keeps the two spaces with the page, as one step; **Cancel** changes nothing. The spaces apply to the next Auto Space or Re-Layout Page.

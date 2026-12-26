@@ -413,7 +413,7 @@ fn a_selection_with_a_group_greys_the_entries_that_need_areas() {
 
 /// Join and Trim run from the Operations menu of the Developer tab and from the Draw tab's, on the shapes selected in the order given, each as one undo
 /// step, with the originals gone, nothing selected after, and what their vectors say: Join of three lines is one shape of one open section of four points; Trim of a
-/// rectangle and a line across it is five shapes with the rectangle's formatting.
+/// rectangle and a line across it is six shapes (the rectangle is cut at its start too) with the rectangle's formatting.
 #[test]
 fn join_and_trim_run_from_both_menus_on_the_shapes_selected_and_make_what_their_vectors_say() {
     for from_draw in [false, true] {
@@ -425,7 +425,7 @@ fn join_and_trim_run_from_both_menus_on_the_shapes_selected_and_make_what_their_
                 vec![1, 2, 3],
                 1,
             ),
-            ("Trim", "shape.trim", [painted(1, (3.0, 3.0, 2.0, 2.0), RED, ""), stroke(2, (4.0, 2.0), (4.0, 6.0))].concat(), vec![1, 2], 5),
+            ("Trim", "shape.trim", [painted(1, (3.0, 3.0, 2.0, 2.0), RED, ""), stroke(2, (4.0, 2.0), (4.0, 6.0))].concat(), vec![1, 2], 6),
         ] {
             let dir = TempDir::new("ops-join-trim");
             let mut w = if from_draw { draw_window(&dir, &shapes, WIDE) } else { wide(&dir, &shapes) };
@@ -501,10 +501,10 @@ fn update_alignment_box_runs_from_either_operations_menu_and_keeps_the_selection
         assert_eq!(frame_of(&w, 1), (3.0, 3.0, 3.0, 2.0), "{tab}: the box is the path's");
         assert_eq!(undo_steps(&w), (steps.0 + 1, 0), "{tab}: one step");
         assert_eq!(w.state().selection(), [1], "{tab}: the shape stays selected");
-        // Again: the box fits, and there is no step and nothing to say.
+        // Again: the box fits, nothing to say, and the command makes its step all the same.
         hit(&mut w, button);
         hit(&mut w, &menu_row("UpdateAlignmentBox"));
-        assert_eq!(undo_steps(&w), (steps.0 + 1, 0), "{tab}");
+        assert_eq!(undo_steps(&w), (steps.0 + 2, 0), "{tab}");
         assert!(w.state().notice().is_none(), "{tab}: {:?}", w.state().notice());
         assert_eq!(w.state().ui_panics(), 0);
     }
@@ -594,7 +594,7 @@ fn a_refused_run_shows_the_engines_words_and_changes_nothing() {
     assert_eq!(menu_enabled(&mut w)[3], ("Intersect", true), "the check cannot know the shapes miss each other");
     run_from_menu(&mut w, "Intersect");
     let notice = w.state().notice().expect("the refusal is said").to_owned();
-    assert!(notice.contains("no area in common") && notice.contains("shape.intersect"), "{notice}");
+    assert!(notice.contains("no area in common") && !notice.contains("shape.intersect"), "{notice}");
     assert_eq!(w.state().session().document().unwrap(), &before, "the drawing is as it was");
     assert_eq!((w.state().session().revision(), undo_steps(&w)), (revision, steps), "no step was added");
     assert_eq!(w.state().selection(), [1, 2], "and the shapes are still selected");
@@ -783,13 +783,13 @@ fn the_developer_tab_is_turned_on_in_file_options_customize_ribbon() {
     assert_eq!(w.state().options_dialog_tab(), Some("Customize Ribbon"));
     assert!(w.state().window_state()["backstage"].is_null());
     assert_eq!(w.state().window_state()["options"], "Customize Ribbon");
-    // Only General, Proofing, Save, Language, Advanced and Customize Ribbon work in the list, and only the Developer box in the page.
-    for section in ["Accessibility", "Quick Access Toolbar", "Add-ins", "Trust Center"] {
+    // Only General, Proofing, Save, Language, Advanced, Customize Ribbon and Quick Access Toolbar work, and on Customize Ribbon only Developer's box.
+    for section in ["Accessibility", "Add-ins", "Trust Center"] {
         assert!(!w.state().element(&format!("options.section.{section}")).unwrap().enabled, "{section}");
     }
-    assert!(w.state().element("options.section.Customize Ribbon").unwrap().enabled);
-    assert!(w.state().element("options.section.Language").unwrap().enabled);
-    assert!(w.state().element("options.section.Proofing").unwrap().enabled);
+    for section in ["Customize Ribbon", "Quick Access Toolbar", "Language", "Proofing"] {
+        assert!(w.state().element(&format!("options.section.{section}")).unwrap().enabled, "{section}");
+    }
     // A quiet section says so in the ribbon's one wording for a control that is not built.
     assert_eq!(hovered_words(&mut w, "options.section.Accessibility"), ["Accessibility (not available yet)"]);
     for tab in ["Home", "Insert", "Draw", "Design", "Data", "Process", "Review", "View", "Help"] {

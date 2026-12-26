@@ -4,7 +4,8 @@
 //! `dictionary.add_word`, and `spelling.ignore`), each of which is one undo step or none. Ignore passes on to the next word and changes nothing, and the check does not stop
 //! at that place again while the drawing is open. While a word is
 //! shown its page is on view and its shape's text is open for reading only, with the word selected (`edit/typing/text/review.rs`); the card stands on
-//! the side away from the shape (`place.rs`).
+//! the side away from the shape (`place.rs`). Where two shapes of a page hold one `ID`, the card and every button go by the shape the word is in (`nth`), and a later one of them is
+//! shown by its page alone.
 
 mod act;
 mod answer;
@@ -14,6 +15,7 @@ mod place;
 pub(crate) use act::Act;
 
 use diacraft_engine::EngineError;
+use diacraft_i18n::{reason, tl};
 use egui::Vec2;
 use serde_json::{Map, Value, json};
 
@@ -21,6 +23,7 @@ use answer::{Stop, move_end, stop_of, unchecked_of};
 use place::{GAP, Side};
 
 use crate::app::DiacraftApp;
+use crate::commands::refusal::{refusal_words, said_words};
 
 /// How many suggestions the window asks for: the most the command gives.
 const SUGGESTIONS: usize = 20;
@@ -205,7 +208,7 @@ impl DiacraftApp {
         dialog.error = None;
         let done = self.perform(&mut dialog, act);
         if let Err(why) = &done {
-            dialog.error = Some(why.clone());
+            dialog.error = Some(said_words(why));
         }
         self.ui.proof.spelling = Some(dialog);
         done
@@ -216,12 +219,10 @@ impl DiacraftApp {
         let Some(stop) = dialog.stop().cloned() else { return Ok(()) };
         // The reading view holds the text as it was: it closes before the text changes under it.
         self.close_review();
-        let shown = json!({"page": stop.page, "id": stop.id, "start": stop.start, "end": stop.end, "word": stop.word});
+        let shown = json!({"page": stop.page, "id": stop.id, "nth": stop.nth, "start": stop.start, "end": stop.end, "word": stop.word});
         match act {
             Act::Ignore => {
-                let mut params = shown;
-                params["nth"] = json!(stop.nth);
-                self.run_for_spelling("spelling.ignore", &params)?;
+                self.run_for_spelling("spelling.ignore", &shown)?;
                 self.pass_over(dialog);
             }
             Act::Cancel => self.pass_over(dialog),
@@ -236,7 +237,7 @@ impl DiacraftApp {
                 }
                 let answer = self.run_for_spelling("dictionary.add_word", &Value::Object(params))?;
                 if let Some(why) = answer["save_error"].as_str() {
-                    dialog.said = Some(format!("the word was added for now and could not be saved: {why}"));
+                    dialog.said = Some(tl!("the word was added for now and could not be saved: {why}").replace("{why}", &reason(why)));
                 }
                 self.pass_over(dialog);
             }
@@ -274,7 +275,7 @@ impl DiacraftApp {
                 *slot = moved.clone();
             }
         }
-        dialog.said = answer["says"].as_str().map(str::to_owned);
+        dialog.said = answer["says"].as_str().map(|says| reason(says).into_owned());
         self.pass_over(dialog);
         Ok(())
     }
@@ -306,7 +307,7 @@ impl DiacraftApp {
         let answer = match self.session.execute("spelling.next", &Value::Object(params)) {
             Ok(answer) => answer,
             Err(e) => {
-                dialog.error = Some(e.to_string());
+                dialog.error = Some(refusal_words(&e));
                 dialog.stage = Stage::Done { unchecked: Vec::new(), cut: false };
                 return;
             }
@@ -315,7 +316,7 @@ impl DiacraftApp {
             dialog.from = answer["resume"].clone();
             dialog.until = answer["until"].clone();
             dialog.change_to = if stop.repeated { String::new() } else { stop.suggestions.first().unwrap_or(&stop.word).clone() };
-            self.open_review(stop.page, stop.id, stop.start, stop.end);
+            self.open_review(stop.page, stop.id, stop.nth, stop.start, stop.end);
             dialog.stage = Stage::Found(Box::new(stop));
             dialog.reveal = true;
         } else if answer["more"] == json!(true) {
@@ -344,7 +345,8 @@ impl DiacraftApp {
 
     /// Brings the shape of a stop just reached into view and picks the side the card takes, once the scene reads the page.
     fn reveal_stop(&mut self, ctx: &egui::Context, dialog: &mut SpellingDialog) {
-        let Some((page, id)) = dialog.stop().map(|s| (s.page, s.id)) else {
+        // A later shape of its `ID` has no place an `ID` can tell: the view stays where it is.
+        let Some((page, id)) = dialog.stop().filter(|s| s.nth == 0).map(|s| (s.page, s.id)) else {
             dialog.reveal = false;
             return;
         };
@@ -354,7 +356,7 @@ impl DiacraftApp {
             dialog.reveal = false;
             return;
         };
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let mut middle = None;
         self.with_view(|view, area| {
             let points = corners.map(|p| view.to_screen(area, p));
@@ -396,7 +398,7 @@ impl DiacraftApp {
             }
             Some(card::Pressed::Options) => {
                 if let Err(e) = self.execute("window.proofingOptions", &json!({})) {
-                    self.set_notice(&e.to_string());
+                    self.say_failure(&e);
                 }
             }
             Some(card::Pressed::Close) => self.close_spelling(),

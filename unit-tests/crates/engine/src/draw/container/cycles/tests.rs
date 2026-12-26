@@ -298,3 +298,22 @@ fn a_note_names_five_ties_and_counts_the_rest() {
     let words = loop_words(4, &broken);
     assert!(words.contains("8 ties that closed it were taken out") && words.contains("and 3 more") && !words.contains("shape 6 is"), "{words}");
 }
+
+/// The words of the ties taken out of a loop, for none, one, two and a thousand.
+#[test]
+fn the_ties_that_closed_a_loop_are_said_for_each_count() {
+    let words = |n: u32| {
+        let broken: Vec<Broken> = (1..=n).map(|member| Broken { container: 1, member }).collect();
+        loop_words(1, &broken)
+    };
+    let start = "the containers of page 1 made a loop, a container held through the shapes it holds: ";
+    assert_eq!(words(0), format!("{start}0 ties that closed it were taken out, and nothing else was changed ()"));
+    assert_eq!(
+        words(1),
+        format!(
+            "{start}1 tie that closed it was taken out, and nothing else was changed (shape 1 no longer names itself as its own member or container)"
+        )
+    );
+    assert!(words(2).starts_with(&format!("{start}2 ties that closed it were taken out")), "{}", words(2));
+    assert!(words(1_000).starts_with(&format!("{start}1000 ties that closed it were taken out")) && words(1_000).contains("; and 995 more)"));
+}

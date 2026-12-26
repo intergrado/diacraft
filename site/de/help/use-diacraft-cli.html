@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="de" dir="ltr" data-generated="help">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DiaCraft auf der Befehlszeile verwenden · DiaCraft</title>
+  <meta name="description" content="diacraft-cli wandelt Zeichnungen um, exportiert sie und führt Befehle in Terminal oder Skript aus, ohne Fenster: Befehle, Beispiele, Beendigungsstatus." />
+  <link rel="canonical" href="https://diacraft.dev/de/help/use-diacraft-cli" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/use-diacraft-cli" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/use-diacraft-cli" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/use-diacraft-cli" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/use-diacraft-cli" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/use-diacraft-cli" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/use-diacraft-cli" data-generated="i18n" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="DiaCraft" />
+  <meta property="og:title" content="DiaCraft auf der Befehlszeile verwenden · DiaCraft" />
+  <meta property="og:description" content="diacraft-cli wandelt Zeichnungen um, exportiert sie und führt Befehle in Terminal oder Skript aus, ohne Fenster: Befehle, Beispiele, Beendigungsstatus." />
+  <meta property="og:url" content="https://diacraft.dev/de/help/use-diacraft-cli" />
+  <meta property="og:image" content="https://diacraft.dev/assets/social.jpg" />
+  <meta property="og:image:alt" content="Diagramm-Software DiaCraft, illustriert mit einem Oktopus, der Formen verbindet." />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="DiaCraft auf der Befehlszeile verwenden · DiaCraft" />
+  <meta name="twitter:description" content="diacraft-cli wandelt Zeichnungen um, exportiert sie und führt Befehle in Terminal oder Skript aus, ohne Fenster: Befehle, Beispiele, Beendigungsstatus." />
+  <meta name="twitter:image" content="https://diacraft.dev/assets/social.jpg" />
+  <meta name="twitter:image:alt" content="Diagramm-Software DiaCraft, illustriert mit einem Oktopus, der Formen verbindet." />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#efe9dc" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0b0c" />
+  <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="/assets/icon-180.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script type="application/ld+json" data-generated="">
+    {
+      "@context": "https://schema.org",
+      "@type": "TechArticle",
+      "description": "diacraft-cli wandelt Zeichnungen um, exportiert sie und führt Befehle in Terminal oder Skript aus, ohne Fenster: Befehle, Beispiele, Beendigungsstatus.",
+      "headline": "DiaCraft auf der Befehlszeile verwenden",
+      "image": "https://diacraft.dev/assets/social.jpg",
+      "inLanguage": "de",
+      "isPartOf": {
+        "@type": "WebSite",
+        "name": "DiaCraft",
+        "url": "https://diacraft.dev/"
+      },
+      "url": "https://diacraft.dev/de/help/use-diacraft-cli"
+    }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Zum Inhalt springen</a>
+  <header class="mast mast-ruled">
+    <div class="wrap mast-inner">
+      <a class="brand" href="/de/" aria-label="DiaCraft-Startseite"><img src="/assets/icon-64.png" alt="" width="64" height="64" />DiaCraft</a>
+      <nav class="links" aria-label="Hauptnavigation">
+        <a href="/de/features.html">Funktionen</a>
+        <a href="/de/guides/">Anleitungen</a>
+        <a href="/de/changelog.html">Änderungen</a>
+        <a class="nav-download" href="/de/#download">Downloads <span class="arrow arrow-down" aria-hidden="true"></span></a>
+        <a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin" class="nav-github" aria-label="DiaCraft auf GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M 6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C 13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg></a>
+      </nav>
+    </div>
+    <div class="ruler" aria-hidden="true"><div class="wrap"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span></div></div>
+  </header>
+  <main id="main">
+    <header class="page-head">
+      <div class="wrap page-head-inner">
+        <div class="page-title">
+          <p class="label label-wire crumb"><a href="/de/help/">Hilfe</a><i aria-hidden="true">/</i><span>Automatisieren</span></p>
+          <h1>DiaCraft auf der Befehlszeile verwenden</h1>
+          <p class="lead"><code>diacraft-cli</code> ist die Befehlszeile von DiaCraft. Sie führt dieselben Befehle aus wie das Fenster, nur ohne Fenster. So kann ein Skript oder ein Terminal Zeichnungen umwandeln, Bilder exportieren und Zeichnungen Schritt für Schritt aufbauen. Sie gehört zur Desktopversion.</p>
+        </div>
+      </div>
+    </header>
+    <div class="wrap doc">
+      <article class="prose">
+        <section id="install">
+          <h2>Speicherort</h2>
+          <ul>
+            <li><strong>Windows:</strong> Das Installationsprogramm setzt <code>diacraft-cli</code> in Ihren PATH. In der ZIP-Datei heißt sie <code>diacraft-cli.exe</code> und liegt neben <code>diacraft.exe</code>.</li>
+            <li><strong>Linux:</strong> Die Pakete <code>.deb</code> und <code>.rpm</code> installieren sie für alle Benutzerkonten. Im Tarball liegt sie neben <code>diacraft</code>, und das AppImage startet sie mit <code>--cli</code>.</li>
+            <li><strong>Mac:</strong> Sie liegt im Download neben der App. Kopieren Sie sie nach <code>/usr/local/bin</code>, um sie aus jedem Terminal zu starten. Sie findet die Schablonen und Wörterbücher in DiaCraft.app neben sich selbst, in <code>/Applications</code> oder in <code>~/Applications</code>. Liegt die App in einem anderen Ordner, setzen Sie <code>DIACRAFT_STENCILS_DIR</code> und <code>DIACRAFT_LANGUAGE_PACKS_DIR</code> auf die Ordner <code>stencils</code> und <code>language-packs</code> in ihrem <code>Contents/Resources</code>.</li>
+          </ul>
+          <p>Die Browserversion hat keine Befehlszeile.</p>
+          <p><code>diacraft-cli --help</code> zeigt die ganze Liste der Befehle und Optionen, <code>diacraft-cli --version</code> die Version.</p>
+        </section>
+        <section id="convert">
+          <h2>Zeichnung umwandeln</h2>
+          <p><code>convert</code> schreibt eine Zeichnung als anderen Typ, bestimmt durch die Endung von <code>--out</code>. Es entspricht „Speichern unter“ ohne Fenster: dieselben Typen, dieselben Regeln und dieselben Ablehnungen.</p>
+          <figure class="console">
+            <figcaption class="console-bar">Terminal</figcaption>
+            <pre class="term"><code><span class="out">diacraft-cli convert review.vsdx --out review.diacraft
+diacraft-cli convert review.diacraft --out handoff.odg
+diacraft-cli convert flow.drawio --out flow.diacraft</span></code></pre>
+          </figure>
+          <p><code>--drop-macros</code> lässt ein Makroprojekt bei einem Typ weg, der keines enthalten kann. Die geschriebene Datei ist nie die gelesene.</p>
+        </section>
+        <section id="export">
+          <h2>Seite exportieren</h2>
+          <p><code>export</code> schreibt eine Seite als Bild, bestimmt durch die Endung von <code>--out</code>: PNG, JPG, GIF, TIFF, BMP, EMF, WMF, SVG oder PDF. Die Endung <code>.emz</code>, <code>.wmz</code> oder <code>.svgz</code> schreibt die EMF-, WMF- oder SVG-Datei komprimiert. Die Endung <code>.html</code> schreibt alle Seiten als eine Webseite und <code>.pptx</code> jede Seite als Folie einer Präsentation.</p>
+          <figure class="console">
+            <figcaption class="console-bar">Terminal</figcaption>
+            <pre class="term"><code><span class="out">diacraft-cli export review.diacraft --out review.png --dpi 144
+diacraft-cli export review.diacraft --page 2 --out page2.svg
+diacraft-cli export review.diacraft --out review.jpg --quality 90
+diacraft-cli export review.diacraft --part selection --shapes 1,2 --out two-shapes.png
+diacraft-cli export review.diacraft --pages all --out review.pdf</span></code></pre>
+          </figure>
+          <p><code>--page</code> zählt ab 1, und Seite 1 ist die erste Seite, die keine Hintergrundseite ist. <code>--dpi</code> legt für ein Bild aus Pixeln die Pixel pro Zoll fest (am Anfang 96). <code>--text outlines</code> schreibt Buchstaben in einem SVG oder einer PDF-Datei als Formen, und <code>--transparent</code> lässt das weiße Papier weg.</p>
+          <p><code>--part content</code> schreibt den Rahmen um alle Formen und <code>--part selection</code> mit <code>--shapes</code> die Formen, die Sie nennen. <code>--size</code> legt die Größe in Pixeln, Zoll oder Zentimetern fest. Jeder Typ hat eigene Angaben, etwa <code>--quality</code> für ein JPG und <code>--colors</code> für ein PNG. <code>diacraft-cli --help</code> zeigt alle.</p>
+          <p>Eine <code>.pdf</code>-Datei enthält eine Seite. Mit <code>--pages</code>, <code>--view</code> oder einer Einstellung für PDF wird sie veröffentlicht, mit ihren Links, einem Inhaltsverzeichnis und ihren Eigenschaften. <code>--pages all</code> nimmt jede Seite, die gedruckt wird, und <code>--pages 2-3</code> einen Bereich. <code>--contents-name</code> benennt das Inhaltsverzeichnis, <code>--no-tags</code> lässt die Strukturtags für Barrierefreiheit weg, und <code>--pdf-a</code> schreibt eine Archivdatei. Siehe <a href="/de/help/export-a-drawing.html#publish-pdf">Als PDF veröffentlichen</a>.</p>
+        </section>
+        <section id="stencil-sheet">
+          <h2>Bild einer Schablone</h2>
+          <p><code>stencil-sheet</code> zeichnet alle Formen einer Schablone in ein PNG-Bild, jede mit ihrem Namen darunter. Geben Sie die Kennung einer integrierten Schablone oder den Pfad einer Schablonendatei an.</p>
+          <figure class="console">
+            <figcaption class="console-bar">Terminal</figcaption>
+            <pre class="term"><code><span class="out">diacraft-cli stencil-sheet basic --out basic.png
+diacraft-cli stencil-sheet my-shapes.vssx --out my-shapes.png --columns 6 --tile 128</span></code></pre>
+          </figure>
+          <p><code>--columns</code> legt die Kacheln in einer Zeile fest (am Anfang 8), <code>--tile</code> die Größe einer Kachel in Pixeln (am Anfang 96), und <code>--scale</code> zeichnet das Bild größer. <code>--no-names</code> lässt die Namen weg und <code>--transparent</code> das weiße Papier. Eine Form, die sich nicht zeichnen lässt, hinterlässt einen leeren Rahmen mit ihrem Namen.</p>
+        </section>
+        <section id="simulate">
+          <h2>Prozess ausführen</h2>
+          <p><code>simulate</code> führt den Prozess aus, den die BPMN-Formen einer Zeichnung bilden, wie es das Fenster tut: siehe Prozess simulieren. Ohne <code>--out</code> wird eine Tabelle ausgegeben, mit einem Tabulator zwischen den Zellen. Mit <code>--out</code> entsteht eine Arbeitsmappe (<code>.xlsx</code>) oder eine Tabelle als <code>.csv</code>- oder <code>.tsv</code>-Datei.</p>
+          <figure class="console">
+            <figcaption class="console-bar">Terminal</figcaption>
+            <pre class="term"><code><span class="out">diacraft-cli simulate orders.diacraft
+diacraft-cli simulate orders.diacraft --list
+diacraft-cli simulate orders.diacraft --scenario "Two clerks" --table resources
+diacraft-cli simulate orders.diacraft --out results.xlsx</span></code></pre>
+          </figure>
+          <p><code>--table</code> wählt <code>processes</code>, <code>elements</code> (am Anfang), <code>resources</code> oder <code>run</code>. <code>--level</code> nimmt 1, 2 oder 3, und <code>--page</code> zählt die Seiten wie <code>export</code>. <code>--list</code> gibt die Szenarien der Zeichnung aus.</p>
+          <p>Wie der Durchlauf endete und wie lange er dauerte, geht an die Standardfehlerausgabe. Ein Prozess, der nicht laufen kann, wird abgelehnt, und jede Form, die ihn aufhält, wird genannt. Strg+C beendet einen langen Durchlauf.</p>
+        </section>
+        <section id="run">
+          <h2>Befehle ausführen</h2>
+          <p><code>run</code> führt die Befehle von DiaCraft der Reihe nach in einer eigenen Sitzung aus und gibt für jeden eine Zeile JSON aus. Beginnen Sie mit <code>file.new</code> oder <code>file.open</code>:</p>
+          <figure class="console">
+            <figcaption class="console-bar">Terminal</figcaption>
+            <pre class="term"><code><span class="out">diacraft-cli run --cmd file.new --cmd shape.drop --params '{"master":"rectangle","page":1,"x":3,"y":3}' --cmd file.save_as --params '{"path":"box.diacraft"}'</span></code></pre>
+          </figure>
+          <p><code>--commands steps.jsonl</code> liest die Schritte aus einer Datei, ein JSON-Objekt je Zeile, und <code>--commands -</code> liest sie von der Standardeingabe. <code>diacraft-cli commands</code> listet jeden Befehl mit seinen Parametern auf und ob er gerade ausgeführt werden kann. Die Befehle, die die Hilfe von DiaCraft lesen, stehen unter Hilfe aus einem Programm abfragen.</p>
+        </section>
+        <section id="result">
+          <h2>Ergebnis lesen</h2>
+          <p>Jeder Befehl gibt JSON auf der Standardausgabe aus, und sonst steht dort nichts. Meldungen für Personen und das Protokoll gehen an die Standardfehlerausgabe.</p>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Ergebnis lesen">
+            <table>
+              <thead>
+                <tr><th scope="col">Beendigungsstatus</th><th scope="col">Bedeutung</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">0</th><td>Alles Verlangte ist geschehen.</td></tr>
+                <tr><th scope="row">1</th><td>Ein Schritt ist fehlgeschlagen, oder eine Datei ließ sich nicht lesen oder schreiben. Die Standardfehlerausgabe nennt den Grund.</td></tr>
+                <tr><th scope="row">2</th><td>Die Befehlszeile muss berichtigt werden. Nichts wurde ausgeführt.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Ein Umwandeln gibt aus, was die neue Datei auf die eigene Art von DiaCraft behält, und seine Warnungen. Ein Export gibt aus, was die Seite weggelassen oder annähernd gezeichnet hat. Siehe <a href="/de/help/save-across-formats.html">In einem anderen Format speichern</a>.</p>
+        </section>
+        <section id="settings">
+          <h2>Ihre Einstellungen</h2>
+          <p><code>run</code> und <code>mcp</code> lesen und speichern Ihre Einstellungen von DiaCraft wie das Fenster. Setzen Sie <code>DIACRAFT_NO_PREFS</code>, um sie in Ruhe zu lassen, was für ein Skript meist richtig ist. <code>DIACRAFT_CONFIG_DIR</code> nennt einen anderen Ordner dafür.</p>
+        </section>
+        <section id="completions">
+          <h2>Vervollständigung und Handbuchseiten</h2>
+          <p><code>diacraft-cli completions</code> schreibt das Vervollständigungsskript Ihrer Shell (<code>bash</code>, <code>zsh</code>, <code>fish</code>, <code>powershell</code> oder <code>elvish</code>), und <code>diacraft-cli man</code> schreibt die Handbuchseiten. Die Pakete <code>.deb</code> und <code>.rpm</code> installieren beides.</p>
+          <figure class="console">
+            <figcaption class="console-bar">Terminal</figcaption>
+            <pre class="term"><code><span class="out">diacraft-cli completions bash &gt; ~/.local/share/bash-completion/completions/diacraft-cli
+diacraft-cli man diacraft-cli-export | man -l -</span></code></pre>
+          </figure>
+        </section>
+        <section id="more">
+          <h2>Mehr</h2>
+          <p>Mit <code>diacraft-cli mcp</code> kann ein KI-Agent DiaCraft verwenden: siehe <a href="/de/help/agents-and-mcp.html">KI-Agenten über MCP verbinden</a>. Die vollständige Beschreibung der Befehlszeile steht im öffentlichen Repository von DiaCraft: <a data-repo="/blob/HEAD/docs/cli.md" href="https://github.com/intergrado/diacraft/blob/HEAD/docs/cli.md" referrerpolicy="strict-origin">Die Befehlszeile</a>, mit jedem Befehl unter <a data-repo="/blob/HEAD/docs/editing-commands.md" href="https://github.com/intergrado/diacraft/blob/HEAD/docs/editing-commands.md" referrerpolicy="strict-origin">Bearbeitungsbefehle</a>.</p>
+        </section>
+      </article>
+      <aside class="rail">
+        <nav class="toc" aria-label="Auf dieser Seite">
+          <p class="label">Auf dieser Seite</p>
+          <ol>
+            <li><a href="#install"><span>Speicherort</span></a></li>
+            <li><a href="#convert"><span>Zeichnung umwandeln</span></a></li>
+            <li><a href="#export"><span>Seite exportieren</span></a></li>
+            <li><a href="#stencil-sheet"><span>Bild einer Schablone</span></a></li>
+            <li><a href="#simulate"><span>Prozess ausführen</span></a></li>
+            <li><a href="#run"><span>Befehle ausführen</span></a></li>
+            <li><a href="#result"><span>Ergebnis lesen</span></a></li>
+            <li><a href="#settings"><span>Ihre Einstellungen</span></a></li>
+            <li><a href="#completions"><span>Vervollständigung und Handbuchseiten</span></a></li>
+            <li><a href="#more"><span>Mehr</span></a></li>
+          </ol>
+        </nav>
+      </aside>
+    </div>
+    <section class="closing closing-slim" aria-labelledby="closing-title">
+      <div class="wrap closing-inner">
+        <div class="closing-copy">
+          <h2 id="closing-title">Holen Sie sich <em>DiaCraft.</em></h2>
+          <div class="actions"><a class="btn" href="/de/#download">DiaCraft herunterladen <span class="arrow arrow-down" aria-hidden="true"></span></a><a data-app="" href="https://diacraft.app/" class="btn btn-ghost">Im Browser öffnen <span class="arrow" aria-hidden="true"></span></a></div>
+          <p class="closing-note">Linux · Windows · macOS · Browser</p>
+        </div>
+        <img class="closing-art" src="/assets/hashed/octopus.79b55756b738.webp" alt="Ein Oktopus im Stil eines Kupferstichs hält ein Rechteck für einen Prozess und eine Raute für eine Entscheidung, die ein Verbinder verbindet." width="720" height="720" loading="lazy" />
+      </div>
+    </section>
+  </main>
+  <footer class="mast">
+    <div class="ruler" aria-hidden="true"><div class="wrap"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span></div></div>
+    <div class="wrap foot-inner foot-block">
+      <div class="foot-brand">
+        <a class="brand" href="/de/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
+        <p>Kostenlose Diagramm-Software für Linux, Windows, macOS und den Browser. Open Source, unter der MIT- oder der Apache-2.0-Lizenz.</p>
+      </div>
+      <nav aria-label="Fußzeile">
+        <div><p class="label">Produkt</p><a href="/de/features.html">Funktionen</a><a href="/de/feature-comparison.html">Funktionsvergleich</a><a href="/de/vsdx-editor.html">Visio-Alternative</a><a href="/de/#download">Downloads</a><a href="/de/browser.html">Im Browser</a><a href="/de/changelog.html">Änderungen</a></div>
+        <div><p class="label">Diagramme</p><a href="/de/flowcharts.html">Flussdiagramme</a><a href="/de/org-charts.html">Organigramme</a><a href="/de/architecture-diagrams.html">Architektur</a></div>
+        <div><p class="label">Anleitungen</p><a href="/de/guides/">Alle Anleitungen</a><a href="/de/guides/getting-started.html">Erstes Diagramm</a><a href="/de/guides/file-formats.html">Dateiformate</a><a href="/de/guides/native-format.html">DiaCraft-Format</a><a href="/de/guides/command-line.html">Befehlszeile</a><a href="/de/guides/agents.html">KI-Agenten</a></div>
+        <div><p class="label">Projekt</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/de/privacy.html">Datenschutz</a></div>
+      </nav>
+    <nav class="languages" aria-label="Sprachen" data-generated="i18n"><a href="/help/use-diacraft-cli.html" hreflang="en" lang="en">English</a> <a href="/de/help/use-diacraft-cli.html" hreflang="de" lang="de" aria-current="page">Deutsch</a> <a href="/es/help/use-diacraft-cli.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/use-diacraft-cli.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/use-diacraft-cli.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
+    <p class="translated-by" data-generated="i18n"><a href="https://github.com/intergrado/diacraft/blob/HEAD/docs/translating.md">Mit KI übersetzt; Korrekturen willkommen</a></p>
+      <p class="legal" lang="en">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
+    </div>
+  </footer>
+</body>
+</html>

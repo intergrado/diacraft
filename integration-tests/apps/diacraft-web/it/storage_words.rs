@@ -10,6 +10,7 @@ use std::sync::Arc;
 use diacraft_browser::my_shapes::MY_SHAPES_BYTES;
 use diacraft_browser::page::{new_app, with_prefs_in_browser};
 use diacraft_browser::prefs::{CONFIG_KEY, StorageHost, WEB_PREFS_BYTES};
+use diacraft_browser::recovery_store::{KEPT_FOR_MS, MOST_TOTAL};
 
 use crate::prefs::Map;
 
@@ -37,10 +38,15 @@ const SETTING_COMMANDS: &[(&str, &str, &str)] = &[
     ("window.recentNumber", r#"{"count": 7}"#, "recent_count = 7"),
     ("window.newScreenOnLaunch", r#"{"on": true}"#, "new_screen_on_launch = true"),
     ("window.developerMode", r#"{"on": true}"#, "developer_mode = true"),
+    ("window.enterEndsText", r#"{"on": true}"#, "enter_ends_text = true"),
     ("window.statusBar", r#"{"item": "zoom", "shown": false}"#, "zoom = false"),
     ("window.externalData", r#"{"dock": "right"}"#, "external_data_dock = \"right\""),
     ("window.displayLanguage", r#"{"code": "de"}"#, "language = \"de\""),
     ("window.regionalFormat", r#"{"format": "language"}"#, "region = \"language\""),
+    ("window.theme", r#"{"theme": "dark"}"#, "theme = \"dark\""),
+    ("window.quickAccess", r#"{"below": true}"#, "[interface.quick_access]"),
+    // A window of a test is no page of a browser, whose number is `browser_recovery_minutes`: the line of either ends so.
+    ("window.recoveryInterval", r#"{"minutes": 7}"#, "recovery_minutes = 7"),
 ];
 
 /// The calls that write a word list or another file of the settings.
@@ -63,8 +69,14 @@ const FILES_THAT_CHANGE_SETTINGS: &[&str] = &[
     "backstage/recent_menu.rs",
     // File, Options, Advanced: the minimum distance between doubled connection points.
     "edit/connectors/conn_edges.rs",
-    // File, Options, Save on the desktop: how many minutes pass between the recovery copies. The browser version has no such page and writes no copies.
-    "files/recovery.rs",
+    // The Publish as PDF card on the desktop: Open file after publishing. The browser version has no such tick.
+    "files/export/publish.rs",
+    // File, Options, Save on the desktop: whether an exported picture is opened. The browser version has no such box.
+    "files/open_exported.rs",
+    // File, Options, Save: how many minutes pass between the recovery copies, on the desktop and in the browser each a number of its own.
+    "files/recovery/interval.rs",
+    // File, Options, Save on the desktop: whether the last version of a drawing closed without saving is kept. The browser version has no such box.
+    "files/recovery/keep_last.rs",
     // The title bar's Search box: the ids of the last five commands run from it, newest first. The words typed are not kept.
     "help/search.rs",
     // File, Options, General and Advanced: the ScreenTip style, Show other ScreenTips and Show shortcut keys in ScreenTips.
@@ -73,6 +85,8 @@ const FILES_THAT_CHANGE_SETTINGS: &[&str] = &[
     "help/update.rs",
     // Where the way is made.
     "host/prefs_host.rs",
+    // The Symbol dialog and list: the last sixteen characters put into text, newest first.
+    "insert/symbol/recent.rs",
     // The External Data window's header menu: where it docks.
     "panes/external_data.rs",
     // File, Options, Advanced on a Mac desktop: the key that shows KeyTips. The browser version cannot change it.
@@ -85,7 +99,17 @@ const FILES_THAT_CHANGE_SETTINGS: &[&str] = &[
     "window/launch.rs",
     // The status bar's menu.
     "window/status_menu.rs",
+    // File, Options, General: the color theme.
+    "window/theme/choice.rs",
+    // The Quick Access Toolbar, its menu and its page of Options: its buttons, where it stands and whether it is hidden.
+    "window/title_bar/quick_access.rs",
 ];
+
+/// The one source of the web app that may name the browser's database: the store for large data.
+const DATABASE_SOURCE: &str = "browser_store/web.rs";
+
+/// What keeps something in the browser's database, and no other source of the web app: the recovery copies.
+const DATABASE_CALLERS: &str = "recovery_store";
 
 /// Names of other ways out of the page, and of other places to keep things, that the web app's sources must not hold.
 const OTHER_WAYS_OUT: &[&str] =
@@ -311,6 +335,66 @@ fn the_window_writes_its_settings_text_and_nothing_else() {
     only_the_known_places_change_a_setting();
 }
 
+/// The browser's database holds the recovery copies and nothing else, and the pages about the browser version say what is there, how much, how long, and how to turn it off.
+#[test]
+fn the_browsers_database_holds_recovery_copies_and_the_pages_say_so() {
+    let callers: BTreeSet<String> = sources("apps/diacraft-web/src")
+        .into_iter()
+        .filter(|(file, _)| file != "browser_store.rs" && file != DATABASE_SOURCE)
+        .filter(|(_, text)| ["WebDatabase", "browser_store::"].iter().any(|name| text.contains(name)))
+        .map(|(file, _)| file)
+        .collect();
+    assert!(!callers.is_empty(), "nothing calls the browser's database, and the pages say that it holds recovery copies");
+    let others: Vec<&String> = callers.iter().filter(|file| !file.starts_with(DATABASE_CALLERS)).collect();
+    assert!(
+        others.is_empty(),
+        "{others:?} call the browser's database too: say what is kept there, in site/privacy.html, site/browser.html and docs/web-app.md, and then change this test"
+    );
+
+    let mut wrong = Vec::new();
+    let privacy = text_of(&root().join("site/privacy.html"));
+    let section = plain(element_by_id(&privacy, "section", "browser"));
+    let most = size_words(usize::try_from(MOST_TOTAL).unwrap());
+    let days = format!("after {} days", KEPT_FOR_MS / 86_400_000.0);
+    for fact in [
+        "recovery copies",
+        "browser's own storage",
+        most.as_str(),
+        days.as_str(),
+        "there are none until you change a drawing",
+        "turns the copies off",
+    ] {
+        if !section.contains(fact) {
+            wrong.push(format!("site/privacy.html: the browser section does not say \"{fact}\""));
+        }
+    }
+    for (file, facts) in [
+        ("site/browser.html", ["recovery copies", "copied into your browser's own storage", "offered again if the tab closes"]),
+        ("help/topics/files/files-in-the-browser.md", ["your browser's own storage", days.as_str(), "a copy is no save"]),
+        ("docs/web-app.md", ["the database `diacraft` (indexeddb)", "`diacraft.recovery.gone`", "seven days"]),
+    ] {
+        let said = plain(&text_of(&root().join(file)));
+        wrong.extend(facts.iter().filter(|fact| !said.contains(**fact)).map(|fact| format!("{file} does not say \"{fact}\"")));
+    }
+    // Nothing promises the last copy of a page that goes, and nothing says any more that there are no copies. (A change log says of an older version, in every language, what was so then.)
+    for (file, text) in public_texts().iter().filter(|(file, _)| !file.ends_with("whats-new.md") && !file.ends_with("changelog.html")) {
+        let said = plain(text);
+        for old in [
+            "keeps no recovery cop",
+            "writes no recovery cop",
+            "loses every unsaved drawing",
+            "discards the drawing",
+            "nothing is lost when",
+            "always kept",
+        ] {
+            if said.contains(old) {
+                wrong.push(format!("{file} still says \"{old}\""));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 #[test]
 fn the_program_has_one_way_to_the_network_and_it_is_its_own_folder() {
     let web = sources("apps/diacraft-web/src");
@@ -335,7 +419,11 @@ fn the_program_has_one_way_to_the_network_and_it_is_its_own_folder() {
     );
     for (file, text) in &web {
         for name in OTHER_WAYS_OUT {
-            assert!(!text.contains(name), "apps/diacraft-web/src/{file} holds {name}: say on the pages what it does, and then change this list");
+            let allowed = *name == "indexed_db" && file == DATABASE_SOURCE;
+            assert!(
+                allowed || !text.contains(name),
+                "apps/diacraft-web/src/{file} holds {name}: say on the pages what it does, and then change this list"
+            );
         }
     }
     let headers = crate::read("_headers");

@@ -2,19 +2,25 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use diacraft_calc::Changes;
 use diacraft_doc::{CellAddr, CellWrite, Document, SheetRef};
 use diacraft_route::Work;
 
+use super::given_routes::GivenRoutes;
 use super::{commit_within, lanes_of, note_attempted, note_routed, reach_of, recalculate_routes, recalculate_within};
 use crate::draw::Problem;
 use crate::draw::connector_glue;
 use crate::draw::connectors::{Planned, Routed, plan_route, plan_squared, write_planned};
+use crate::draw::flow_point;
 use crate::draw::glue;
 use crate::draw::jumps;
 use crate::draw::label;
+use crate::draw::note_routed_connectors;
 use crate::draw::obstacle_detour::ObstacleRouting;
 use crate::draw::read::Reader;
-use crate::draw::reroute::{EndIndex, Fate, RouteRequest, ToRoute, WentAlong, connectors_to_route, ends_differ};
+use crate::draw::reroute::{
+    BrokenBefore, EndIndex, Fate, RouteRequest, ToRoute, WentAlong, connectors_to_route, ends_differ, only_goes_with_its_ends,
+};
 use crate::draw::route_scene::with_scene;
 use crate::draw::scan::Located;
 
@@ -31,6 +37,7 @@ pub(super) struct PhaseState<'a> {
     pub(super) strict: bool,
     pub(super) anchors: Option<&'a HashMap<u32, label::Anchored>>,
     pub(super) follow: &'a [u32],
+    pub(super) given: Option<&'a GivenRoutes>,
     pub(super) located: Located,
     pub(super) reach: BTreeSet<u32>,
     pub(super) inside: BTreeSet<u32>,
@@ -50,6 +57,7 @@ struct Round<'a> {
     page: u32,
     strict: bool,
     anchors: Option<&'a HashMap<u32, label::Anchored>>,
+    given: Option<&'a GivenRoutes>,
     steps: &'a mut u64,
     located: &'a mut Located,
     pending: Vec<ToRoute>,
@@ -104,9 +112,28 @@ pub(super) fn find_linked_shapes(state: &mut PhaseState<'_>) -> Result<(), Probl
     Ok(())
 }
 
+/// **The own point of a flow that something stands on is held on the flow's path** ([`flow_point`]), and the connectors on it are routed to where it is then: those of a flow whose
+/// point was still its master's. → those flows.
+fn hold_flow_points(state: &mut PhaseState<'_>) -> Result<Vec<u32>, Problem> {
+    let page = state.page;
+    let named: HashSet<u32> = state.reach.iter().chain(state.extra).chain(state.forced).copied().collect();
+    let held = flow_point::hold(&mut *state.doc, page, &mut state.located, &named, state.touched)?;
+    if held.cells.is_empty() {
+        return Ok(held.flows);
+    }
+    match commit_within(&mut *state.doc, page, &Changes { cells: held.cells, ..Changes::default() }, &mut *state.steps) {
+        Err(problem) if state.strict => return Err(problem),
+        Ok(()) | Err(_) => {}
+    }
+    state.reach.extend(held.connectors);
+    find_linked_shapes(state)?;
+    Ok(held.flows)
+}
+
 /// An end calc cannot work out is put where the engine's rule says, and what reads it is worked out in its turn. A connector whose shapes all moved as one goes along as it is instead
-/// ([`WentAlong`]): its ends stand where they stood, moved as far, and it is not routed. → the connectors that went along.
-pub(super) fn place_ends_and_find_pending(state: &mut PhaseState<'_>) -> Result<WentAlong, Problem> {
+/// ([`WentAlong`]): its ends stand where they stood, moved as far, and it is not routed. → the flows that hold their own point from this edit on, and the connectors that went along.
+pub(super) fn place_ends_and_find_pending(state: &mut PhaseState<'_>) -> Result<(Vec<u32>, WentAlong), Problem> {
+    let held = hold_flow_points(state)?;
     let page = state.page;
     let strict = state.strict;
     let steps = &mut *state.steps;
@@ -123,15 +150,17 @@ pub(super) fn place_ends_and_find_pending(state: &mut PhaseState<'_>) -> Result<
     )?;
     pending.extend(crate::draw::reroute::to_follow(&*state.doc, page, state.follow, &state.located)?);
     pending.retain(|next| !along.contains(next.id));
+    pending.extend(along.turned(&*state.doc, state.before));
     state.pending = pending;
-    Ok(along)
+    Ok((held, along))
 }
 
 /// **A connector glued to a connector**: the connectors that are glued to a point of a connector or a line the edit changed follow it, and are routed after it, in rounds,
 /// as a draw.io page's chains are placed: each round routes the connectors whose targets are done, then places again the rows that the ends of the followers are glued to on the
 /// routes just made, and brings those ends up to date **before any line jump is made** (a connector glued to a routed one still held its old end then, crossed its target, and left a
-/// hop on it). A page where no end is glued to a point of a changed connector or line makes the one round it always made.
-pub(super) fn route_glued_connectors(state: &mut PhaseState<'_>, along: &WentAlong) -> Result<Vec<u32>, Problem> {
+/// hop on it). A page where no end is glued to a point of a changed connector or line makes the one round it always made. → the connectors whose jumps are made again though they are not
+/// routed: the flows `held`, which take no jump any more, those that went `along` past lines that did not, and those whose ends moved.
+pub(super) fn route_glued_connectors(state: &mut PhaseState<'_>, held: Vec<u32>, along: &WentAlong) -> Result<Vec<u32>, Problem> {
     let pending = std::mem::take(&mut state.pending);
     let interest: BTreeSet<u32> = state
         .reach
@@ -158,6 +187,7 @@ pub(super) fn route_glued_connectors(state: &mut PhaseState<'_>, along: &WentAlo
         page,
         strict: state.strict,
         anchors: state.anchors,
+        given: state.given,
         steps: &mut *state.steps,
         located,
         pending,
@@ -166,7 +196,7 @@ pub(super) fn route_glued_connectors(state: &mut PhaseState<'_>, along: &WentAlo
         left: Vec::new(),
         attempted: 0,
         routed_ids: Vec::new(),
-        carried_ids: along.jumps_to_make(),
+        carried_ids: held.into_iter().chain(along.jumps_to_make()).collect(),
         routed_plans: Vec::new(),
         label_cells: Vec::new(),
         given_up: Vec::new(),
@@ -185,6 +215,8 @@ pub(super) fn route_glued_connectors(state: &mut PhaseState<'_>, along: &WentAlo
     state.routed_plans = routed_plans;
     state.label_cells = label_cells;
     state.given_up = given_up;
+    // Auto Size looks at them after the last route of the edit: the routed ones and those carried as they were, whose ends moved.
+    note_routed_connectors(page, state.routed_ids.iter().chain(&carried_ids).copied().chain(along.ids()));
     Ok(carried_ids)
 }
 
@@ -279,17 +311,18 @@ fn plan_routes(
     tried: &[ToRoute],
     mut detours: Option<ObstacleRouting<'_>>,
 ) -> Result<(Vec<Planned>, LabelWrites), Problem> {
-    let Round { doc, before, page, anchors, located, extra_points_left, carried_ids, .. } = round;
+    let Round { doc, before, page, anchors, given, located, extra_points_left, carried_ids, .. } = round;
     let doc: &Document = doc;
     let before: &Document = before;
     let page = *page;
-    let anchors = *anchors;
+    let (anchors, given) = (*anchors, *given);
     let located: &Located = located;
     let reader = Reader::new(doc);
     let mut plans = Vec::new();
     let mut labels = Vec::new();
     // The document as the command found it: a fixed route whose ends moved is followed from the route it had there.
     let old = Reader::new(before);
+    let mut broken = BrokenBefore::new(&old, page);
     for next in tried {
         let Some(at) = located.get(&next.id) else { continue };
         let fate = index.fate(&reader, located, &old, next, extra_points_left);
@@ -310,7 +343,15 @@ fn plan_routes(
             }
             Fate::Square(moved) => (plan_squared(&reader, next.id, at, moved.route.points, index), moved.bend_fraction),
             // A connector routed again because a leg crossed a shape it is glued to keeps the setting that asked for it.
-            Fate::Route => (plan_route(&reader, page, next, at, index, located, detours.as_mut())?, None),
+            Fate::Route => {
+                let said = given.and_then(|given| given.of(&reader, next.id, at));
+                match said.and_then(|corners| plan_squared(&reader, next.id, at, corners, index)) {
+                    Some(plan) => (Some(plan), None),
+                    // An end that was broken before the edit is no refusal of it: the connector keeps its cells and its route, and the others are routed.
+                    None if broken.keeps(&reader, (index, located), tried, next.id, &SheetRef::Shape(at.clone()))? => (None, None),
+                    None => (plan_route(&reader, page, next, at, index, located, detours.as_mut())?, None),
+                }
+            }
         };
         if let Some(mut plan) = planned {
             // A level or upright line that is neither any more is given the box of its ends, written with its label.
@@ -321,6 +362,8 @@ fn plan_routes(
             labels.extend(crate::draw::hand::bend_write(&reader, at, bend_fraction));
             match anchors.and_then(|held| held.get(&plan.id)) {
                 Some(anchor) => labels.extend(label::anchored_writes(&reader, &plan.at, &plan.routed, anchor)),
+                // A file's leg that only goes with its ends: the numbers that change are all that is written, and nothing of the label.
+                None if only_goes_with_its_ends(&reader, page, &plan.at, &old) => plan.over_held(&reader),
                 None => labels.extend(label::writes_placed(&reader, &plan.at, &plan.routed, plan.routed.ours, Some(&old), plan.label_at)),
             }
             plans.push(plan);
@@ -336,7 +379,7 @@ pub(super) fn list_routed_once(state: &mut PhaseState<'_>) {
     note_routed(state.routed_ids.len());
 }
 
-/// The jumps of the connectors routed, of those whose ends moved while their rows stayed (`carried`, from [`route_glued_connectors`]) and of those any of them crosses.
+/// The jumps of the connectors routed, of those that keep their rows (`carried`, from [`route_glued_connectors`]) and of those any of them crosses.
 pub(super) fn rewrite_jumps(state: &mut PhaseState<'_>, carried: &[u32]) -> Result<(), Problem> {
     let page = state.page;
     let strict = state.strict;

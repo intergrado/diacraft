@@ -26,6 +26,11 @@ impl Groups {
         self.pages.remove(&(name.to_owned(), *count)).unwrap_or_default()
     }
 
+    /// The masters the entries of the pages not read yet name, one for each entry that names one.
+    pub(crate) fn masters(&self) -> impl Iterator<Item = u32> {
+        self.pages.values().flat_map(std::collections::HashMap::values).filter_map(|entry| entry.master)
+    }
+
     /// Notes that `n` entries of a page just read were taken by no group of it.
     pub(crate) fn leave(&mut self, n: usize) {
         self.left_over = self.left_over.saturating_add(n);

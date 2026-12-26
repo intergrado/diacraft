@@ -786,11 +786,10 @@ fn the_odf_and_the_vsdx_child_of_an_ext_are_each_read_in_either_order() {
 
 #[test]
 fn a_second_text_style_of_a_paragraph_or_a_run_is_counted_and_not_read() {
-    use diacraft_doc::{Kept, OdfParagraph, OdfRun, OdfText, OdfTextStyle};
+    use diacraft_doc::{OdfParagraph, OdfRun, OdfText, OdfTextStyle};
     let style = |n: &str| OdfTextStyle { name: Some(Arc::from(n)), ..OdfTextStyle::default() };
     let mut text = Text { parts: vec![TextPart::Chars(Arc::from("a"))], ..Text::default() };
     text.ext.make_mut().odf = OdfText {
-        kept: Kept::default(),
         paragraphs: vec![OdfParagraph {
             style: style("pa"),
             characters: None,
@@ -798,6 +797,7 @@ fn a_second_text_style_of_a_paragraph_or_a_run_is_counted_and_not_read() {
             element: None,
             levels: Vec::new(),
         }],
+        ..OdfText::default()
     };
     let d = page_of(vec![Shape { id: 1, text: Some(Arc::new(text)), ..Shape::default() }]);
     assert_round_trip(&d);

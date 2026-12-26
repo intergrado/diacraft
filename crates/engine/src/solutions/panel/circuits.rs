@@ -177,7 +177,7 @@ fn follow_renames<'a>(doc: &mut Document, was: impl FnOnce() -> &'a Survey, foun
             continue;
         }
         if kept.contains_key(&key(&old)) {
-            edits.notes.push(format!("Another breaker is still named {old}, so its symbols keep that name."));
+            edits.notes.push(format!(crate::said!("Another breaker is still named {old}, so its symbols keep that name."), old = old));
         } else {
             changes.insert(key(&old), new);
         }
@@ -268,7 +268,7 @@ pub(super) fn follow(doc: &mut Document, before: &Document, found: &mut Survey, 
             set_text(doc, page.id, id, &text)?;
             let quoted = lost.map_or_else(String::new, |words| cut_name(&words));
             if !quoted.is_empty() {
-                edits.notes.push(format!("The words \"{quoted}\" on the symbol were replaced by its circuit."));
+                edits.notes.push(format!(crate::said!("The words \"{quoted}\" on the symbol were replaced by its circuit."), quoted = quoted));
             }
         }
     }

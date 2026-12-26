@@ -7,6 +7,7 @@
 use crate::draw::actions::{Behaviour, Dialog, Literal, Local};
 use crate::report;
 use crate::stencil::dress::{Dress, FieldDef, FieldKind, More};
+use crate::stencil::meta::{LineMode, Pattern};
 use crate::stencil::{ActionRow, Catalog, Outline, Points, Size, Sizes, mm};
 
 /// The placeholder outline of a figure: the family's finisher writes the geometry.
@@ -2220,6 +2221,52 @@ static D130_DATA: [FieldDef; 2] = [
 ];
 static D130_DRESS: Dress = Dress { data: &D130_DATA, ..Dress::NONE };
 pub(in crate::stencil) static D130: More = More { dress: Some(&D130_DRESS), ..More::NONE };
+
+pub(in crate::stencil) static BRINGS_IN_SIGNAL: More = More { brings: &["pe-instruments.pid-signal"], ..More::NONE };
+pub(in crate::stencil) static BRINGS_IN_DATA: More = More { brings: &["pe-instruments.pid-data"], ..More::NONE };
+pub(in crate::stencil) static BRINGS_IN_PNEUMATIC: More = More { brings: &["pe-instruments.pid-pneumatic"], ..More::NONE };
+pub(in crate::stencil) static BRINGS_IN_PNEUMATIC_2: More = More { brings: &["pe-instruments.pid-pneumatic-2"], ..More::NONE };
+pub(in crate::stencil) static BRINGS_IN_PNEUMATIC_BINARY: More = More { brings: &["pe-instruments.pid-pneumatic-binary"], ..More::NONE };
+pub(in crate::stencil) static BRINGS_IN_ELECTRIC: More = More { brings: &["pe-instruments.pid-electric"], ..More::NONE };
+pub(in crate::stencil) static BRINGS_IN_ELECTRIC_2: More = More { brings: &["pe-instruments.pid-electric-2"], ..More::NONE };
+pub(in crate::stencil) static BRINGS_IN_ELECTRIC_3: More = More { brings: &["pe-instruments.pid-electrical-3"], ..More::NONE };
+pub(in crate::stencil) static BRINGS_IN_ELECTRIC_BINARY: More = More { brings: &["pe-instruments.pid-electric-binary"], ..More::NONE };
+pub(in crate::stencil) static BRINGS_IN_ELECTRIC_BINARY_2: More = More { brings: &["pe-instruments.pid-electrical-binary-2"], ..More::NONE };
+pub(in crate::stencil) static BRINGS_IN_CAPILLARY_TUBE: More = More { brings: &["pe-instruments.pid-capillary-tube"], ..More::NONE };
+pub(in crate::stencil) static BRINGS_IN_HYDRAULIC: More = More { brings: &["pe-instruments.pid-hydraulic"], ..More::NONE };
+pub(in crate::stencil) static BRINGS_IN_HYDRAULIC_2: More = More { brings: &["pe-instruments.pid-hydraulic-2"], ..More::NONE };
+pub(in crate::stencil) static BRINGS_IN_ELECTROMAGNETIC: More = More { brings: &["pe-instruments.pid-electromagnetic"], ..More::NONE };
+pub(in crate::stencil) static BRINGS_IN_ELECTROMAGNETIC_2: More = More { brings: &["pe-instruments.pid-electromagnetic-2"], ..More::NONE };
+pub(in crate::stencil) static BRINGS_IN_HEATED_COOLED: More = More { brings: &["pe-instruments.pid-heated-cooled"], ..More::NONE };
+pub(in crate::stencil) static BRINGS_IN_HEAT_TRACE: More = More { brings: &["pe-instruments.pid-heat-trace"], ..More::NONE };
+pub(in crate::stencil) static BRINGS_IN_MECHANICAL: More = More { brings: &["pe-instruments.pid-mechanical"], ..More::NONE };
+pub(in crate::stencil) static BRINGS_IN_MECHANICAL_2: More = More { brings: &["pe-instruments.pid-mechanical-2"], ..More::NONE };
+
+/// The name of the line pattern master that master `id`, a signal line, draws its marks with.
+pub(in crate::stencil) fn piece_name(id: &str) -> Option<&'static str> {
+    match id {
+        "pe-instruments.signal" => Some("PID Signal"),
+        "pe-instruments.data" => Some("PID Data"),
+        "pe-instruments.pneumatic" => Some("PID Pneumatic"),
+        "pe-instruments.pneumatic-2" => Some("PID Pneumatic 2"),
+        "pe-instruments.pneumatic-binary" => Some("PID Pneumatic Binary"),
+        "pe-instruments.electric" => Some("PID Electric"),
+        "pe-instruments.electric-2" => Some("PID Electric 2"),
+        "pe-instruments.electric-3" => Some("PID Electrical 3"),
+        "pe-instruments.electric-binary" => Some("PID Electric Binary"),
+        "pe-instruments.electric-binary-2" => Some("PID Electrical Binary 2"),
+        "pe-instruments.capillary-tube" => Some("PID Capillary Tube"),
+        "pe-instruments.hydraulic" => Some("PID Hydraulic"),
+        "pe-instruments.hydraulic-2" => Some("PID Hydraulic 2"),
+        "pe-instruments.electromagnetic" => Some("PID Electromagnetic"),
+        "pe-instruments.electromagnetic-2" => Some("PID Electromagnetic 2"),
+        "pe-instruments.heated-cooled" => Some("PID Heated/cooled"),
+        "pe-instruments.heat-trace" => Some("PID Heat Trace"),
+        "pe-instruments.mechanical" => Some("PID Mechanical"),
+        "pe-instruments.mechanical-2" => Some("PID Mechanical 2"),
+        _ => None,
+    }
+}
 
 const VA_2_POSITION_2_3_4_PORT: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 10.0)) },
@@ -5869,7 +5916,7 @@ const WS_TEXT_BLOCK: Catalog = Catalog {
     ..Catalog::NONE
 };
 const WS_FILLET: Catalog = Catalog {
-    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(5.0, 5.0) },
+    sizes: Sizes::Variants { us: Size { width: 24.0, height: 24.0 }, metric: mm(5.0, 5.0) },
     data: &[],
     actions: &[],
     layers: &["Annotations"],
@@ -6146,7 +6193,7 @@ const GD_BASIC_FRAME: Catalog = Catalog {
     ..Catalog::NONE
 };
 const GD_1_DATUM_FRAME: Catalog = Catalog {
-    sizes: Sizes::Variants { us: Size { width: 6.0, height: 1.0 }, metric: mm(35.0, 5.0) },
+    sizes: Sizes::Variants { us: Size { width: 144.0, height: 24.0 }, metric: mm(35.0, 5.0) },
     data: &[],
     actions: &[],
     layers: &["Dimensions"],
@@ -8948,6 +8995,7 @@ const IN_PID_SIGNAL: Catalog = Catalog {
     layers: &[],
     points: Points::Observed(0),
     unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    pattern: Some(Pattern::Line { mode: LineMode::Annotated, scaled: true }),
     ..Catalog::NONE
 };
 const IN_PID_DATA: Catalog = Catalog {
@@ -8957,6 +9005,7 @@ const IN_PID_DATA: Catalog = Catalog {
     layers: &[],
     points: Points::Observed(0),
     unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    pattern: Some(Pattern::Line { mode: LineMode::Annotated, scaled: true }),
     ..Catalog::NONE
 };
 const IN_PID_PNEUMATIC: Catalog = Catalog {
@@ -8966,6 +9015,7 @@ const IN_PID_PNEUMATIC: Catalog = Catalog {
     layers: &[],
     points: Points::Observed(0),
     unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    pattern: Some(Pattern::Line { mode: LineMode::Annotated, scaled: true }),
     ..Catalog::NONE
 };
 const IN_PID_PNEUMATIC_2: Catalog = Catalog {
@@ -8975,6 +9025,7 @@ const IN_PID_PNEUMATIC_2: Catalog = Catalog {
     layers: &[],
     points: Points::Observed(0),
     unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    pattern: Some(Pattern::Line { mode: LineMode::Annotated, scaled: true }),
     ..Catalog::NONE
 };
 const IN_PID_PNEUMATIC_BINARY: Catalog = Catalog {
@@ -8984,6 +9035,7 @@ const IN_PID_PNEUMATIC_BINARY: Catalog = Catalog {
     layers: &[],
     points: Points::Observed(0),
     unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    pattern: Some(Pattern::Line { mode: LineMode::Annotated, scaled: true }),
     ..Catalog::NONE
 };
 const IN_PID_ELECTRIC: Catalog = Catalog {
@@ -8993,6 +9045,7 @@ const IN_PID_ELECTRIC: Catalog = Catalog {
     layers: &[],
     points: Points::Observed(0),
     unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    pattern: Some(Pattern::Line { mode: LineMode::Annotated, scaled: true }),
     ..Catalog::NONE
 };
 const IN_PID_ELECTRIC_2: Catalog = Catalog {
@@ -9002,6 +9055,7 @@ const IN_PID_ELECTRIC_2: Catalog = Catalog {
     layers: &[],
     points: Points::Observed(0),
     unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    pattern: Some(Pattern::Line { mode: LineMode::Annotated, scaled: true }),
     ..Catalog::NONE
 };
 const IN_PID_ELECTRICAL_3: Catalog = Catalog {
@@ -9011,6 +9065,7 @@ const IN_PID_ELECTRICAL_3: Catalog = Catalog {
     layers: &[],
     points: Points::Observed(0),
     unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    pattern: Some(Pattern::Line { mode: LineMode::Deformed, scaled: true }),
     ..Catalog::NONE
 };
 const IN_PID_ELECTRIC_BINARY: Catalog = Catalog {
@@ -9020,6 +9075,7 @@ const IN_PID_ELECTRIC_BINARY: Catalog = Catalog {
     layers: &[],
     points: Points::Observed(0),
     unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    pattern: Some(Pattern::Line { mode: LineMode::Annotated, scaled: true }),
     ..Catalog::NONE
 };
 const IN_PID_ELECTRICAL_BINARY_2: Catalog = Catalog {
@@ -9029,6 +9085,7 @@ const IN_PID_ELECTRICAL_BINARY_2: Catalog = Catalog {
     layers: &[],
     points: Points::Observed(0),
     unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    pattern: Some(Pattern::Line { mode: LineMode::Deformed, scaled: true }),
     ..Catalog::NONE
 };
 const IN_PID_CAPILLARY_TUBE: Catalog = Catalog {
@@ -9038,6 +9095,7 @@ const IN_PID_CAPILLARY_TUBE: Catalog = Catalog {
     layers: &[],
     points: Points::Observed(0),
     unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    pattern: Some(Pattern::Line { mode: LineMode::Annotated, scaled: true }),
     ..Catalog::NONE
 };
 const IN_PID_HYDRAULIC: Catalog = Catalog {
@@ -9047,6 +9105,7 @@ const IN_PID_HYDRAULIC: Catalog = Catalog {
     layers: &[],
     points: Points::Observed(0),
     unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    pattern: Some(Pattern::Line { mode: LineMode::Annotated, scaled: true }),
     ..Catalog::NONE
 };
 const IN_PID_HYDRAULIC_2: Catalog = Catalog {
@@ -9056,6 +9115,7 @@ const IN_PID_HYDRAULIC_2: Catalog = Catalog {
     layers: &[],
     points: Points::Observed(0),
     unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    pattern: Some(Pattern::Line { mode: LineMode::Annotated, scaled: true }),
     ..Catalog::NONE
 };
 const IN_PID_ELECTROMAGNETIC: Catalog = Catalog {
@@ -9065,6 +9125,7 @@ const IN_PID_ELECTROMAGNETIC: Catalog = Catalog {
     layers: &[],
     points: Points::Observed(0),
     unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    pattern: Some(Pattern::Line { mode: LineMode::Annotated, scaled: true }),
     ..Catalog::NONE
 };
 const IN_PID_ELECTROMAGNETIC_2: Catalog = Catalog {
@@ -9074,6 +9135,7 @@ const IN_PID_ELECTROMAGNETIC_2: Catalog = Catalog {
     layers: &[],
     points: Points::Observed(0),
     unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    pattern: Some(Pattern::Line { mode: LineMode::Tiled, scaled: true }),
     ..Catalog::NONE
 };
 const IN_PID_HEATED_COOLED: Catalog = Catalog {
@@ -9083,6 +9145,7 @@ const IN_PID_HEATED_COOLED: Catalog = Catalog {
     layers: &[],
     points: Points::Observed(0),
     unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    pattern: Some(Pattern::Line { mode: LineMode::Deformed, scaled: true }),
     ..Catalog::NONE
 };
 const IN_PID_HEAT_TRACE: Catalog = Catalog {
@@ -9092,6 +9155,7 @@ const IN_PID_HEAT_TRACE: Catalog = Catalog {
     layers: &[],
     points: Points::Observed(0),
     unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    pattern: Some(Pattern::Line { mode: LineMode::Deformed, scaled: true }),
     ..Catalog::NONE
 };
 const IN_PID_MECHANICAL: Catalog = Catalog {
@@ -9101,6 +9165,7 @@ const IN_PID_MECHANICAL: Catalog = Catalog {
     layers: &[],
     points: Points::Observed(0),
     unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    pattern: Some(Pattern::Line { mode: LineMode::Annotated, scaled: true }),
     ..Catalog::NONE
 };
 const IN_PID_MECHANICAL_2: Catalog = Catalog {
@@ -9110,6 +9175,7 @@ const IN_PID_MECHANICAL_2: Catalog = Catalog {
     layers: &[],
     points: Points::Observed(0),
     unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
+    pattern: Some(Pattern::Line { mode: LineMode::Deformed, scaled: true }),
     ..Catalog::NONE
 };
 const PL_MAJOR_PIPELINE: Catalog = Catalog {
@@ -10995,7 +11061,7 @@ pub(in crate::stencil) fn words(id: &str) -> &'static str {
         "me-welding-symbols.contours" => "contours, contour, flush, convex, concave, finish",
         "me-welding-symbols.contours-angled" => "contours, angled, contour, fillet face",
         "me-welding-symbols.field-weld" => "field, weld, field weld, site weld, flag",
-        "me-gdt.datum-symbol" => "datum, symbol, datum feature, letter",
+        "me-gdt.datum-symbol" => "datum target, datum, symbol, datum feature, letter",
         "me-gdt.datum-old" => "datum, old, old form",
         "me-gdt.datum-new" => "datum, new, new form, triangle",
         "me-gdt.datum-targets" => "datum, targets, datum target, target point, target area",

@@ -6,7 +6,7 @@
 //! whose text does not show what those rows hold**, have their texts worked out again, in the edit's own undo step. A row the edit did not change shows what it showed, and its shape is not
 //! looked at.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use diacraft_calc::{Budget, saved_field_text_within};
@@ -21,6 +21,12 @@ use crate::draw::sheet::changed_pages;
 /// The most shapes whose fields one edit works out again when it ends, on all its pages. The fields of the others keep the text they had, for `text.update_fields`.
 const MAX_FOLLOWED: usize = 10_000;
 
+/// What is called for a changed shape: its path, what it was and what it is.
+type Visit<'f> = dyn FnMut(&[u32], &Arc<Shape>, &Arc<Shape>) + 'f;
+
+/// What is called for a shape an edit wrote: its path, what it was (`None` for one that was not there) and what it is.
+type Written<'f> = dyn FnMut(&[u32], Option<&Arc<Shape>>, &Arc<Shape>) + 'f;
+
 /// Works out again the texts of the fields whose rows `doc` holds with other cells than `before` did, the document as the edit found it, and routes again the connectors glued
 /// to a shape that its new text resized.
 ///
@@ -34,19 +40,20 @@ pub(crate) fn follow_edit(before: &Document, doc: &mut Document) {
         return;
     }
     let was = doc.clone();
-    if let Err(problem) = refresh_found(doc, &was, &found) {
+    if let Err(problem) = refresh_found(doc, &was, &found, &Env::none(), false) {
         log::warn!("the fields an edit changed keep the text they had: {}", problem.message);
         *doc = was;
     }
 }
 
-/// The refresh of the shapes `found` and the routes it moves. `was` is `doc` as it is handed in.
-fn refresh_found(doc: &mut Document, was: &Document, found: &[(u32, Vec<ShapeRef>)]) -> Result<(), Problem> {
+/// The refresh of the shapes `found`, with what `env` knows, and the routes it moves. `made` says the shapes are those the edit made ([`Scope::Made`]). `was` is `doc` as it is handed in.
+pub(super) fn refresh_found(doc: &mut Document, was: &Document, found: &[(u32, Vec<ShapeRef>)], env: &Env, made: bool) -> Result<(), Problem> {
     let _call = CallScope::enter();
     let mut steps = Budget::DEFAULT_STEPS;
     let mut updated = 0_usize;
     for (page, refs) in found {
-        let done = refresh_within(doc, Scope::Refs(*page, refs), &Env::none(), false, Some(&mut steps))?;
+        let scope = if made { Scope::Made(*page, refs) } else { Scope::Refs(*page, refs) };
+        let done = refresh_within(doc, scope, env, false, Some(&mut steps))?;
         updated = updated.saturating_add(done.updated);
     }
     if updated == 0 {
@@ -58,7 +65,7 @@ fn refresh_found(doc: &mut Document, was: &Document, found: &[(u32, Vec<ShapeRef
 
 /// The shapes of each page whose `Field` section holds other cells in `doc` than in `before` and whose own text does not show them ([`is_behind`]). **What is the same allocation in both is passed
 /// over** (a page, a chunk of a list, a shape), so this reads what the edit copied and nothing else. A shape the edit made, and one it gave another master, is left out: its text is the command's
-/// that made it.
+/// that made it, and `made.rs` works it out.
 fn left_behind(before: &Document, doc: &Document) -> Vec<(u32, Vec<ShapeRef>)> {
     let fields = SectionKey::new("Field", None);
     let mut out = Vec::new();
@@ -66,9 +73,12 @@ fn left_behind(before: &Document, doc: &Document) -> Vec<(u32, Vec<ShapeRef>)> {
     let language = doc.props.language.as_deref();
     let mut resolver: Option<Resolver<'_>> = None;
     for id in changed_pages(before, doc) {
-        let (Some(old), Some(new)) = (before.page(id), doc.page(id)) else { continue };
         let mut refs = Vec::new();
-        compare(&old.shapes, &new.shapes, Owner::Page(id), &fields, &mut Vec::new(), &mut refs);
+        each_changed_shape(before, doc, id, &mut |path, was, now| {
+            if rows_differ(was, now, &fields) {
+                refs.push(ShapeRef { owner: Owner::Page(id), path: path.to_vec() });
+            }
+        });
         if refs.is_empty() {
             continue;
         }
@@ -94,29 +104,55 @@ fn left_behind(before: &Document, doc: &Document) -> Vec<(u32, Vec<ShapeRef>)> {
 
 /// Whether a field of the shape's own text shows other characters than its row holds: the row's `Value` as the edit left it, through the row's `Format`. A text the shape has from its master is
 /// read from the rows and is never behind them, and a field whose value has no text keeps the one it has. Each row is read once, in the room a refresh gives it ([`TextRoom`]), so
-/// that a field a refresh leaves as it is for its length is not behind.
+/// that a field a refresh leaves as it is for its length is not behind, and its text is compared with what **every** `fld` of the row shows: a file may hold an old text at one of them.
 fn is_behind(res: &Resolver<'_>, at: &ShapeRef, shape: &Shape, language: Option<&str>) -> bool {
     let parts = shape.text.as_ref().map_or(&[][..], |text| text.parts.as_slice());
     let mut room = TextRoom::of(parts);
-    let mut read = HashSet::new();
+    // What each row holds now, `None` for a value that has no text.
+    let mut read: HashMap<u32, Option<String>> = HashMap::new();
     parts.iter().any(|part| match part {
-        TextPart::Fld { ix, .. } if read.insert(*ix) => {
-            let Some(now) = saved_field_text_within(res, at, *ix, language, room.most(*ix)) else { return false };
-            room.take(*ix, now.len());
-            room.shown(*ix) != Some(now.as_str())
+        TextPart::Fld { ix, text } => {
+            let now = read.entry(*ix).or_insert_with(|| {
+                let now = saved_field_text_within(res, at, *ix, language, room.most(*ix));
+                if let Some(now) = &now {
+                    room.take(*ix, now.len());
+                }
+                now
+            });
+            now.as_deref().is_some_and(|now| now != text.as_ref())
         }
         _ => false,
     })
 }
 
-/// [`left_behind`] for one list of shapes and their members, at most [`MAX_SHAPE_DEPTH`] deep. A shape is compared with the one in its place before when that has its `ID`, and else with the one
-/// of its `ID` among the chunks the edit did not share (a shape taken out of a list, or put in another order, moves those after it).
-fn compare(old: &ShapeList, new: &ShapeList, owner: Owner, fields: &SectionKey, path: &mut Vec<u32>, out: &mut Vec<ShapeRef>) {
+/// Calls `visit` with each shape of page `page` that is another allocation in `doc` than in `before`: its path in `doc`, what it was and what it is, a group before its members. **What is the
+/// same allocation in both is passed over**, so this reads what the edit copied and nothing else. A shape that `before` does not hold is not visited.
+pub(crate) fn each_changed_shape(before: &Document, doc: &Document, page: u32, visit: &mut Visit<'_>) {
+    if before.page(page).is_some() {
+        each_written_shape(before, doc, page, &mut |path, was, now| {
+            if let Some(was) = was {
+                visit(path, was, now);
+            }
+        });
+    }
+}
+
+/// [`each_changed_shape`] with the shapes that `before` does not hold as well, those of a page it does not hold among them: what `visit` is given for such a shape is no earlier copy.
+pub(super) fn each_written_shape(before: &Document, doc: &Document, page: u32, visit: &mut Written<'_>) {
+    let Some(new) = doc.page(page) else { return };
+    let none = ShapeList::new();
+    compare(before.page(page).map_or(&none, |old| &old.shapes), &new.shapes, &mut Vec::new(), visit);
+}
+
+/// [`each_written_shape`] for one list of shapes and their members, at most [`MAX_SHAPE_DEPTH`] deep. A shape is compared with the one in its place before when that has its `ID`, and else with
+/// the one of its `ID` among the chunks the edit did not share (a shape taken out of a list, or put in another order, moves those after it).
+fn compare(old: &ShapeList, new: &ShapeList, path: &mut Vec<u32>, visit: &mut Written<'_>) {
     if old.is_same_list_as(new) || path.len() >= MAX_SHAPE_DEPTH {
         return;
     }
     let (was, now) = (old.chunk_arcs(), new.chunk_arcs());
     let mut elsewhere: Option<HashMap<u32, &Arc<Shape>>> = None;
+    let none = ShapeList::new();
     let mut place = 0_usize;
     for (k, chunk) in now.iter().enumerate() {
         let earlier = was.get(k);
@@ -126,13 +162,13 @@ fn compare(old: &ShapeList, new: &ShapeList, owner: Owner, fields: &SectionKey, 
                     Some(here) => Some(here),
                     None => elsewhere.get_or_insert_with(|| by_id(was, now)).get(&shape.id).copied(),
                 };
-                let Some(earlier_shape) = found.filter(|e| !Arc::ptr_eq(e, shape)) else { continue };
+                if found.is_some_and(|e| Arc::ptr_eq(e, shape)) {
+                    continue;
+                }
                 let Ok(step) = u32::try_from(place.saturating_add(offset)) else { return };
                 path.push(step);
-                if rows_differ(earlier_shape, shape, fields) {
-                    out.push(ShapeRef { owner, path: path.clone() });
-                }
-                compare(&earlier_shape.children, &shape.children, owner, fields, path, out);
+                visit(path, found, shape);
+                compare(found.map_or(&none, |e| &e.children), &shape.children, path, visit);
                 path.pop();
             }
         }

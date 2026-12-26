@@ -3,7 +3,7 @@
 //!
 //! How the input is read, and the properties it is held to, are in `src/label.rs`, which this target and the reader's tests both include by path: no panic, no hang, the work never past its budget whether
 //! the read gives a label or a refusal and at most 40 steps for each byte, the same answer twice, no empty run and no two runs alike, no character the clean takes out, a size that is
-//! finite and above 0, and a label past the cap cut and counted.
+//! finite and not below 0, and a label past the cap cut and counted.
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;

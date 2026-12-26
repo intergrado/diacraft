@@ -9,28 +9,34 @@ pub(super) use arranged::Arranged;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_bpmn::model::{End, Link, LinkKind, Page, Point};
-use diacraft_doc::{CellAddr, Connect, Connects, Document, Owner, Shape, ShapeRef, SheetRef};
+use diacraft_bpmn::model::{End, Link, LinkKind, Page, Point, Role};
+use diacraft_doc::{Cell, CellAddr, Connect, Connects, Document, Owner, Shape, ShapeRef, SheetRef};
 use diacraft_layout::{Direction, Style};
 
+use super::flow_points::{self, FlowPoint};
 use super::grid::{self, GAP};
-use super::links::{self, Made};
+use super::links::{self, Made, OnLink};
+use super::look;
 use super::upright::{self, Message};
 use crate::draw::container::swimlane::Created;
 use crate::draw::drop_scale::recalculate;
 use crate::draw::relayout::{self, Request, Routing};
-use crate::draw::{Beside, MAX_SHIFT_SHAPES, page_mut, place_moved_ends};
+use crate::draw::routable::OBJ_TYPE;
+use crate::draw::{Beside, MAX_SHIFT_SHAPES, Which, page_mut, place_moved_ends};
 use crate::graphpage::arrange::{Drawn, MARGIN, fit, part, route, to_margins, work_out};
 use crate::graphpage::cells::put;
 use crate::graphpage::node::pin;
 use crate::graphpage::path::SAME;
-use crate::stencil::length;
+use crate::stencil::{length, plain};
 
 /// Most areas without a pool that are laid out, each with a reading of the page. The shapes of any past them stay in their grids.
 const MOST_LAID_OUT: usize = 64;
 
 /// The space between two boundary events of one activity, from middle to middle, in inches.
 const EVENT_PITCH: f64 = 0.5;
+
+/// The `ObjType` of a shape that no route goes round.
+const NO_OBSTACLE: f64 = 4.0;
 
 /// The shapes of one process on a page without positions, as places in the page's list of shapes.
 #[derive(Debug)]
@@ -56,10 +62,22 @@ pub(super) struct Built {
     pools: (Vec<usize>, usize),
     /// The space between the ranks of a layout.
     between: f64,
+    /// The `ID`s of the page's shapes, in the order of the file's page.
+    shapes: Vec<u32>,
+    /// What the file says of the looks of the shapes, put on once the values of the page are worked out, and one unit of its diagram in inches.
+    pub(super) dresses: Vec<look::Dress>,
+    pub(super) unit: f64,
+    /// The activities with roles, each by the `ID` of its shape.
+    pub(super) activities: Vec<(u32, Vec<Role>)>,
+    /// Each boundary event with the activity it is attached to, both by the `ID`s of their shapes.
+    pub(super) ties: Vec<(u32, u32)>,
 }
 
 /// A `Connect` row by its connector and which end it is of, with the shape that end is glued to.
 type Glue = ((u32, Option<Arc<str>>), u32);
+
+/// A shape by its place in the page's list, with the `ObjType` cell that it holds of its own, if any.
+type Aside = (usize, Option<Cell>);
 
 impl Built {
     /// `nodes` are the `ID`s of the page's shapes and `pools` what its pools are made of, the pools first in the page's list of shapes and the shapes after them.
@@ -83,8 +101,17 @@ impl Built {
         });
         let attached = grid::attached(page).into_iter().map(|(event, activity, along)| (event + first, activity + first, along)).collect();
         let blocks = blocks.collect();
+        let shapes = nodes.clone();
         let (messages, between) = if page.areas.is_empty() { (Vec::new(), GAP) } else { (messages(page), grid::between_ranks(page)) };
-        Built { page: id, blocks, links, attached, messages, pools: (starts.into_iter().map(|(start, _)| start).collect(), first), between }
+        let pools = (starts.into_iter().map(|(start, _)| start).collect(), first);
+        let (dresses, unit, activities) = (Vec::new(), 0.0, Vec::new());
+        let ties = page.nodes.iter().zip(&shapes).filter_map(|(node, event)| Some((*event, *shapes.get(node.attached?)?))).collect();
+        Built { page: id, blocks, links, attached, messages, pools, between, shapes, dresses, unit, activities, ties }
+    }
+
+    /// The page's `ID` and the `ID`s of its shapes, in the order of the file's page.
+    pub(super) fn shapes(&self) -> (u32, &[u32]) {
+        (self.page, &self.shapes)
     }
 
     fn drawn(&self) -> Drawn {
@@ -136,15 +163,15 @@ fn place(doc: &mut Document, built: &Built, drawn: &mut Drawn) -> Option<String>
 fn join(doc: &mut Document, built: &Built, drawn: &Drawn, refused: Option<String>) -> Option<Arranged> {
     let page = built.page;
     let mut arranged = Arranged { left_unrouted: route(doc, page, &drawn.unrouted), refused };
+    // Connectors side by side have their paths before anything is put on the middle of one.
+    part(doc, page, drawn);
     if built.blocks.is_empty() {
-        part(doc, page, drawn);
         return Some(arranged);
     }
     if tie_to_links(doc, built)? {
-        let last: Vec<u32> = built.links.on_links.iter().filter_map(|(at, _, _)| built.links.ids.get(*at)).copied().collect();
+        let last: Vec<u32> = built.links.on_links.iter().filter_map(|on| built.links.ids.get(on.link)).copied().collect();
         route(doc, page, &last);
     }
-    part(doc, page, drawn);
     if let Err(why) = fit(doc, page, drawn, MARGIN) {
         arranged.refused.get_or_insert(why);
     }
@@ -155,6 +182,7 @@ fn join(doc: &mut Document, built: &Built, drawn: &Drawn, refused: Option<String
 fn lay_out(doc: &mut Document, built: &Built) -> Option<String> {
     let mut refused = None;
     let own = lend(doc, built);
+    let aside = set_aside(doc, built);
     // One shape alone stands where it is.
     let blocks = built.blocks.iter().filter(|block| !block.has_pool && block.flowing.len() > 1);
     for (at, block) in blocks.enumerate() {
@@ -171,7 +199,6 @@ fn lay_out(doc: &mut Document, built: &Built) -> Option<String> {
                 routing: Routing::Everywhere(1.0, 1.0),
                 resize_page: None,
                 org: false,
-                keep_glue: true,
                 straight_bends: crate::draw::relayout::STRAIGHT_BENDS_AT_LANES,
             };
             let Err(problem) = relayout::relayout(doc, built.page, Some(&block.flowing), &request) else { break };
@@ -183,8 +210,34 @@ fn lay_out(doc: &mut Document, built: &Built) -> Option<String> {
             }
         }
     }
+    bring_back(doc, built.page, aside);
     give_back(doc, built.page, &own);
     refused
+}
+
+/// Takes the events on activities out of the way of the routes that the layout makes: an event stands where the grid has it until the activity has its place, and a flow that goes round it there
+/// turns for nothing. → what each event held, for [`bring_back`].
+fn set_aside(doc: &mut Document, built: &Built) -> Vec<Aside> {
+    let mut aside = Vec::with_capacity(built.attached.len());
+    for (event, _, _) in &built.attached {
+        if let Some(shape) = shape_at(doc, built.page, *event) {
+            aside.push((*event, shape.sheet.cell(OBJ_TYPE).cloned()));
+            put(Arc::make_mut(&mut shape.sheet), OBJ_TYPE, plain(NO_OBSTACLE));
+        }
+    }
+    aside
+}
+
+/// Gives the events `aside` the cell they held before [`set_aside`].
+fn bring_back(doc: &mut Document, page: u32, aside: Vec<Aside>) {
+    for (event, held) in aside {
+        let Some(shape) = shape_at(doc, page, event) else { continue };
+        let sheet = Arc::make_mut(&mut shape.sheet);
+        match held {
+            Some(cell) => put(sheet, OBJ_TYPE, cell),
+            None => drop(sheet.cells.remove(OBJ_TYPE)),
+        }
+    }
 }
 
 /// Glues each connector of an event on an activity to the activity for the time of the layout, in which the event takes no part, so that what the event leads to comes after the activity. → the
@@ -276,23 +329,61 @@ fn stand_on(doc: &mut Document, page: u32, event: usize, activity: usize, along:
     move_to(doc, page, event, (centre.0 + along, centre.1 - size.1 / 2.0))
 }
 
-/// Puts each end that is on another connector at the middle of it, now that it has its route, and works out what reads it. → whether there was one, `None` when the memory ran out.
+/// Puts each end that is on another connector at the middle of it, now that it has its route, glued to the own point of a flow, and works out what reads it. → whether there was one,
+/// `None` when the memory ran out.
 fn tie_to_links(doc: &mut Document, built: &Built) -> Option<bool> {
-    let mut moved = Vec::new();
-    for (at, is_begin, other) in &built.links.on_links {
-        let place = |link: usize| built.links.first.saturating_add(link);
-        let middle = doc.page(built.page).and_then(|page| page.shapes.get(place(*other))).and_then(|shape| links::middle(shape));
-        if let (Some(middle), Some(shape)) = (middle, shape_at(doc, built.page, place(*at))) {
-            let (x, y) = if *is_begin { ("BeginX", "BeginY") } else { ("EndX", "EndY") };
+    let mut points: HashMap<usize, Option<FlowPoint>> = HashMap::new();
+    let (mut glue, mut moved) = (Vec::new(), Vec::new());
+    for on in &built.links.on_links {
+        // Many may end on one flow, whose path is followed once and which holds its point once.
+        let point = *points.entry(on.other).or_insert_with(|| {
+            let point = middle_of(doc, built, on)?;
+            if on.is_glued {
+                moved.extend(cells_of(built, on.other, flow_points::cells()));
+            }
+            Some(point)
+        });
+        let Some((point, shape)) = point.zip(shape_at(doc, built.page, place_of(built, on.link))) else { continue };
+        let names = match on.end {
+            Which::Begin => ["BeginX", "BeginY"],
+            Which::End => ["EndX", "EndY"],
+        };
+        if on.is_glued {
+            glue.push(flow_points::on_flow(shape, on.end, &point));
+        } else {
             let sheet = Arc::make_mut(&mut shape.sheet);
-            put(sheet, x, length(middle.0));
-            put(sheet, y, length(middle.1));
-            let of = ShapeRef { owner: Owner::Page(built.page), path: vec![u32::try_from(place(*at)).ok()?] };
-            moved.extend([x, y].map(|name| (SheetRef::Shape(of.clone()), CellAddr::direct(name))));
+            names.into_iter().zip([point.at.0, point.at.1]).for_each(|(name, at)| put(sheet, name, length(at)));
         }
+        moved.extend(cells_of(built, on.link, names.map(CellAddr::direct)));
+    }
+    if let Some(page) = page_mut(doc, built.page).filter(|_| !glue.is_empty()) {
+        page.connects = page.connects.iter().cloned().chain(glue).collect();
     }
     recalculate(doc, built.page, moved).ok()?;
     Some(!built.links.on_links.is_empty())
+}
+
+/// The middle of the connector that `on` ends on, which holds it as its own point where the end is to be glued to it.
+fn middle_of(doc: &mut Document, built: &Built, on: &OnLink) -> Option<FlowPoint> {
+    let shape = shape_at(doc, built.page, place_of(built, on.other))?;
+    let point = FlowPoint { flow: shape.id, at: links::middle(shape)? };
+    if on.is_glued {
+        let ends = links::ends_now(shape)?;
+        flow_points::hold(shape, ends, point.at);
+    }
+    Some(point)
+}
+
+/// Where the connector at `link` of the file's page is in the page's list of shapes.
+fn place_of(built: &Built, link: usize) -> usize {
+    built.links.first.saturating_add(link)
+}
+
+/// The cells `cells` of the connector at `link` of the file's page.
+fn cells_of(built: &Built, link: usize, cells: [CellAddr; 2]) -> impl Iterator<Item = (SheetRef, CellAddr)> + use<> {
+    let path = u32::try_from(place_of(built, link)).ok().map(|at| vec![at]);
+    let of = path.map(|path| SheetRef::Shape(ShapeRef { owner: Owner::Page(built.page), path }));
+    of.into_iter().flat_map(move |of| cells.clone().map(|cell| (of.clone(), cell)))
 }
 
 /// The message flows of `page` between a shape and a pool.

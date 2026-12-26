@@ -281,9 +281,10 @@ fn a_shape_s_own_tab_stops_and_the_cells_it_is_charged() {
     let s = only(&doc);
     close(num(row_cell(s, "Tabs", None, 0, "Position0")), 2.0 / 2.54);
     close(num(row_cell(s, "Tabs", None, 0, "Alignment0")), 2.0);
-    // Every cell is charged: the page sheet's 9, the root's alignment 1 (a file whose default styles say none reads a root that aligns left: the cell is made and
-    // charged as every cell of the root is), the shape's frame 6, its rectangle 10, its connection rows 20 and its 2 tab cells.
-    assert_eq!(report.stats.cells, 9 + 1 + 6 + 10 + 20 + 2);
+    // Every cell is charged: the page sheet's 9, the root's alignment, line spacing and colour 3 (a file whose default styles say none reads a root that aligns left at a single line, with letters of the
+    // automatic colour: each cell is made and charged as every cell of the root is), the shape's frame 6, its rectangle 10, its connection rows 20, its 2 tab cells and the 3 of the block that keeps its
+    // words on one line, and the place of its words along the height, which no style names.
+    assert_eq!(report.stats.cells, 9 + 3 + 6 + 10 + 20 + 2 + 3 + 1);
     assert!(report.work.items >= 4 * report.stats.cells as u64, "four items a cell, and more for the rest");
 }
 

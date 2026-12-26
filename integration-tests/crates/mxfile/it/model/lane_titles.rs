@@ -188,7 +188,7 @@ fn the_connection_points_of_a_flipped_group_are_mirrored_with_its_outline() {
             }
         }
     }
-    let style = "swimlane;horizontal=0;startSize=30;html=1;whiteSpace=wrap;flipH=1;points=[[1,0.25]];";
+    let style = "swimlane;horizontal=0;startSize=30;html=1;whiteSpace=wrap;flipH=1;points=[[1,0.25,0]];";
     let group = joined(style, (300.0, 100.0), true, "exitX=1;exitY=0.5;");
     let got = begins(&group);
     if (got.0 - 1.0).abs() > 1e-6 || (got.1 - 9.5).abs() > 1e-6 {
@@ -197,5 +197,26 @@ fn the_connection_points_of_a_flipped_group_are_mirrored_with_its_outline() {
     if rows_of(&group) != [(0.0, 0.75), (0.0, 0.5)] {
         wrong.push(format!("the lane: its connection rows are {:?}", rows_of(&group)));
     }
+    // A point with its perimeter on stays on the side its share names.
+    let group = joined(&style.replace("[1,0.25,0]", "[1,0.25]"), (300.0, 100.0), true, "exitX=1;exitY=0.5;");
+    if rows_of(&group) != [(3.0, 0.75), (0.0, 0.5)] {
+        wrong.push(format!("the lane with a point that is not mirrored: its connection rows are {:?}", rows_of(&group)));
+    }
     assert!(wrong.is_empty(), "points that did not flip with their shape: {wrong:#?}");
+}
+
+/// A title that runs across its header has a box as long as the side it runs across, so its pin is at half that height, whatever the header's thickness.
+#[test]
+fn the_pin_of_a_title_across_its_header_is_the_middle_of_its_box() {
+    let mut wrong = Vec::new();
+    for style in
+        ["swimlane;startSize=30;direction=south;", "swimlane;startSize=30;direction=north;", "swimlane;startSize=30;horizontal=0;direction=south;"]
+    {
+        let shape = lane(style, (200.0, 120.0), "Sales", false);
+        let (height, pin) = (S(&shape).n("TxtHeight"), S(&shape).n("TxtLocPinY"));
+        if (pin - height * 0.5).abs() > 1e-9 {
+            wrong.push(format!("{style}: TxtLocPinY is {pin} where TxtHeight is {height}"));
+        }
+    }
+    assert!(wrong.is_empty(), "pins off the middle of their boxes: {wrong:#?}");
 }

@@ -6,7 +6,7 @@ const RESERVED_FIRST: [&str; 1] = ["JP"];
 /// The keys another release channel of the reference gives to a Home group DiaCraft has not.
 const RESERVED_HOME: [&str; 2] = ["AZ", "AQ"];
 /// The File view's boxes of the reference with no DiaCraft entry.
-const RESERVED_FILE: [&str; 2] = ["C", "Z"];
+const RESERVED_FILE: [&str; 1] = ["Z"];
 /// The reference's keys on the two tabs whose solutions DiaCraft does not have all the controls of.
 const RESERVED_ORG_CHART: [&str; 6] = ["SP", "J", "K", "F", "G", "SH"];
 const RESERVED_CROSS_FUNCTIONAL: [&str; 2] = ["B", "Y2"];
@@ -104,6 +104,7 @@ fn the_file_views_keys_do_not_collide() {
             ("Save As", "A"),
             ("Print", "P"),
             ("Export", "E"),
+            ("Close", "C"),
             // Recover Drawings, the desktop's own entry: no spec row gives it a key.
             #[cfg(not(target_arch = "wasm32"))]
             ("Recover", ""),

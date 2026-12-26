@@ -8,11 +8,13 @@ mod sections;
 
 pub(crate) use sections::Sections;
 
+use diacraft_i18n::{n_, nc_};
 use egui::{Rect, Response, Ui};
 
 use crate::app::DiacraftApp;
 use crate::panes::effect_fields::Effect;
 use crate::panes::section_folds::heading_row;
+use crate::window::i18n::ribbon_label;
 use crate::window::theme::Tokens;
 
 /// A section of the Effects tab, top to bottom: the order of the Effects menu, with 3-D Format in Bevel's place.
@@ -36,15 +38,15 @@ impl EffectSection {
         EffectSection::Rotation3d,
     ];
 
-    /// The name the heading shows and `format.options` takes.
+    /// The name in English, as `format.options` takes it and as a refusal lists it: the heading looks it up where it draws it.
     pub(crate) const fn name(self) -> &'static str {
         match self {
-            EffectSection::Shadow => "Shadow",
-            EffectSection::Reflection => "Reflection",
-            EffectSection::Glow => "Glow",
-            EffectSection::SoftEdges => "Soft Edges",
-            EffectSection::Format3d => "3-D Format",
-            EffectSection::Rotation3d => "3-D Rotation",
+            EffectSection::Shadow => nc_!("ribbon", "Shadow"),
+            EffectSection::Reflection => nc_!("ribbon", "Reflection"),
+            EffectSection::Glow => nc_!("ribbon", "Glow"),
+            EffectSection::SoftEdges => nc_!("ribbon", "Soft Edges"),
+            EffectSection::Format3d => n_!("3-D Format"),
+            EffectSection::Rotation3d => nc_!("ribbon", "3-D Rotation"),
         }
     }
 
@@ -88,7 +90,7 @@ impl DiacraftApp {
     /// A section's heading (`section_folds::heading_row`). A press opens or closes the section.
     fn effect_heading(&mut self, ui: &mut Ui, t: &Tokens, section: EffectSection) -> Response {
         let open = self.ui.panes.format.effects.is_open(section);
-        let resp = heading_row(ui, t, section.name(), open);
+        let resp = heading_row(ui, t, ribbon_label(section.name()), open);
         self.note(format!("pane.format.effects.{}", section.place()), resp.rect, true);
         resp
     }

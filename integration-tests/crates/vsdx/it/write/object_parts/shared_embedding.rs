@@ -13,6 +13,7 @@ use diacraft_testkit::package::{CT_PAGE, CT_PAGES, MasterSpec, NS_2012, NS_R, OD
 use diacraft_vsdx::{OriginalBytes, WriteOptions, Written, write_with};
 
 use crate::read_ok;
+use crate::support::spliced::save_into;
 use crate::write::model::model_writer::{CT_OLE, DOC, NOW, package};
 
 const SHARED: &str = "/visio/embeddings/shared.bin";
@@ -33,7 +34,7 @@ fn save(doc: &Document, original: &[u8], path: Path) -> Written {
     let opts = WriteOptions { now: Some(NOW), ..WriteOptions::default() };
     let result = match path {
         Path::Model => write_with(doc, None, &opts),
-        Path::Splice => write_with(doc, Some(&OriginalBytes { bytes: original, baseline: None }), &opts),
+        Path::Splice => save_into(doc, &OriginalBytes { bytes: original, baseline: None }, &opts),
     };
     result.unwrap_or_else(|e| panic!("{path:?}: the save refused: {e}"))
 }
@@ -263,7 +264,7 @@ fn a_save_into_a_file_follows_an_object_the_drawing_lets_go_and_holds_again() {
     // The baseline is the drawing as it was last read or written, which is what an engine gives: it says what the file held.
     let into = |now: &Document, file: &[u8], was: &Document| {
         let opts = WriteOptions { now: Some(NOW), ..WriteOptions::default() };
-        write_with(now, Some(&OriginalBytes { bytes: file, baseline: Some(was) }), &opts).unwrap()
+        save_into(now, &OriginalBytes { bytes: file, baseline: Some(was) }, &opts).unwrap()
     };
     let gone = into(&without, &original, &doc);
     assert_gone(&gone, Path::Splice, "an object let go");

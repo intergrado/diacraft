@@ -120,10 +120,9 @@ fn each_stencil_the_engine_lists_has_a_row_and_a_click_shows_its_masters() {
 
 /// Every stencil the engine ships, the ones a new session leaves closed too (the second batch's): opened, it has a row, and its tiles are its masters, each enabled. A stencil that
 /// ships later is covered by this test with no change to it.
-#[test]
-fn every_shipped_stencil_once_opened_shows_a_tile_for_each_of_its_masters() {
+fn every_shipped_stencil_once_opened_shows_a_tile_for_each_of_its_masters(share: diacraft_testkit_base::parts::Part) {
     let mut w = window_with(None);
-    for stencil in diacraft_engine::stencil::stencils() {
+    for stencil in share.of(diacraft_engine::stencil::stencils()) {
         if !stencil.default_open {
             run_command(&mut w, "stencil.open", json!({ "id": stencil.id }));
             w.rest();
@@ -141,6 +140,7 @@ fn every_shipped_stencil_once_opened_shows_a_tile_for_each_of_its_masters() {
     }
     assert_eq!(w.state().ui_panics(), 0);
 }
+diacraft_testkit_base::in_parts!(every_shipped_stencil_once_opened_shows_a_tile_for_each_of_its_masters: part_1, part_2, part_3, part_4);
 
 /// More Shapes' category submenus name every built-in stencil; choosing one shows its masters.
 #[test]
@@ -1339,8 +1339,8 @@ fn insert_above_the_batch_limit_preserves_the_selection_and_drawing() {
     assert_eq!(page_shape_count(&w), 0);
     assert_eq!(selection(&w), selected);
     let err = w.state_mut().execute("shapes.insertSelected", &json!({})).unwrap_err().to_string();
-    assert!(err.contains(&format!("Select at most {MAX_BATCH_STEPS}")), "{err}");
-    assert_eq!(w.state().notice(), Some(err.as_str()));
+    let reason = format!("{} masters are selected. Select at most {MAX_BATCH_STEPS} masters to insert at once.", MAX_BATCH_STEPS + 1);
+    assert_eq!((w.state().notice(), err.ends_with(&reason)), (Some(reason.as_str()), true), "the reason, without the command's name: {err}");
     let first = tile(&w, "Box 1");
     click_holding(&mut w, first, ctrl());
     key(&mut w, Key::Enter, ctrl());
@@ -1681,8 +1681,8 @@ fn more_shapes_lists_categories_as_submenus_and_the_stencil_commands() {
     assert!(!drawn(&w, "shapes.resetStencil") && !drawn(&w, "shapes.more.Basic Shapes"), "no submenu is open yet");
     click_on(&mut w, "shapes.category.General");
     assert!(drawn(&w, "shapes.more.Basic Shapes") && drawn(&w, "shapes.open.Basic Shapes"), "an open stencil is checked");
-    let page = at_page(&w);
-    click(&mut w, page);
+    let spot = rect_of(&w, "canvas").max - vec2(80.0, 80.0); // off the menus, which stand beside their row
+    click(&mut w, spot);
     w.rest();
     assert!(!drawn(&w, "shapes.category.General") && !drawn(&w, "shapes.more.Basic Shapes"), "a click on the drawing closes the menu");
     assert_eq!(page_shape_count(&w), 0);

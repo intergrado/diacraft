@@ -2,6 +2,7 @@
 //! The behaviours' own tests (dimensions, title blocks, patterns, icon sets) are in `tests/`. Every test drives the public commands.
 
 mod behaviour;
+mod measure;
 mod vectors;
 
 use std::collections::BTreeMap;
@@ -338,4 +339,50 @@ fn every_declared_menu_row_runs_once_in_one_undo_step() {
     }
     assert!(ran > 60, "{ran} rows ran");
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The rows of the shape's `Geometry` section `ix`, as (type, x, y).
+fn geometry_rows(s: &Session, id: u32, ix: u32) -> Vec<(String, f64, f64)> {
+    let doc = s.document().unwrap();
+    let at = SheetRef::Shape(doc.find_shape(Owner::Page(1), id).unwrap());
+    let resolver = Resolver::new(doc);
+    let rows = resolver.effective_rows(&at, &diacraft_doc::SectionKey::new("Geometry", Some(ix))).expect("a Geometry section");
+    rows.iter()
+        .map(|row| {
+            let number =
+                |name: &str| row.cells.iter().find(|(n, _)| n.as_str() == name).and_then(|(_, r)| r.value.cell?.value.as_ref()?.number()).unwrap();
+            (row.row_type.as_deref().unwrap_or("").to_owned(), number("X"), number("Y"))
+        })
+        .collect()
+}
+
+#[test]
+fn the_ticks_of_the_three_measure_tools_stand_upright_at_each_tenth() {
+    for master in ["drawing-tools.measure-tool", "drawing-tools.horizontal-measure", "drawing-tools.vertical-measure"] {
+        let mut s = drawing("metric");
+        let id = drop_at(&mut s, master, AT);
+        let rows = geometry_rows(&s, id, 1);
+        let mut ticks = Vec::new();
+        for pair in rows.windows(2) {
+            let ((_, x0, y0), (kind, x1, y1)) = (&pair[0], &pair[1]);
+            if kind == "MoveTo" {
+                continue;
+            }
+            if (y1 - y0).abs() > 1e-9 {
+                assert!((x1 - x0).abs() < 1e-9, "{master}: a slanted stroke from ({x0}, {y0}) to ({x1}, {y1})");
+                if y1 > y0 {
+                    ticks.push((*x1, y1 - y0));
+                }
+            } else {
+                assert!(y0.abs() < 1e-9, "{master}: a level stroke off the tape at {y0}");
+            }
+        }
+        assert_eq!(ticks.len(), 11, "{master}: {ticks:?}");
+        let width = cell(&s, id, "Width");
+        for (k, (x, height)) in (0_u32..).zip(&ticks) {
+            let want = if k % 5 == 0 { 1.5 } else { 0.8 } / MM_PER_INCH;
+            assert!((x - width * f64::from(k) / 10.0).abs() < 1e-9, "{master}: tick {k} at {x}");
+            assert!((height - want).abs() < 1e-9, "{master}: tick {k} is {height} high");
+        }
+    }
 }

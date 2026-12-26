@@ -30,7 +30,7 @@ fn rect(name: &str, (x, y): (f64, f64), extra: &str) -> String {
 }
 
 /// The names of the page's shapes, a group followed by its members in brackets.
-fn tree(doc: &Document) -> String {
+pub(crate) fn tree(doc: &Document) -> String {
     fn level(list: &ShapeList) -> String {
         list.iter()
             .map(|s| {
@@ -79,7 +79,7 @@ fn refit(group: &mut Shape) {
 }
 
 /// The top-level shape named `name` goes to the front of the group named `group`, as Add to Group leaves it.
-fn add(doc: &mut Document, group: &str, name: &str) {
+pub(crate) fn add(doc: &mut Document, group: &str, name: &str) {
     let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
     let at = page.shapes.iter().position(|s| s.name_u.as_deref() == Some(name)).unwrap();
     let mut shape = page.remove_shape(at).unwrap();
@@ -138,7 +138,7 @@ fn places(doc: &Document) -> Vec<(String, f64, f64, f64, f64)> {
 }
 
 #[track_caller]
-fn same_places(made: &Document, read: &Document) {
+pub(crate) fn same_places(made: &Document, read: &Document) {
     let (a, b) = (places(made), places(read));
     assert_eq!(a.len(), b.len(), "{a:?} against {b:?}");
     for (x, y) in a.iter().zip(&b) {
@@ -270,7 +270,7 @@ fn a_new_group_takes_elements_from_groups_and_from_the_page() {
 }
 
 /// The frame of a new group whose members' cells are the page's: the box, the members measured from its corner.
-fn refit_new(group: &mut Shape) {
+pub(crate) fn refit_new(group: &mut Shape) {
     // A group at the origin with no size is a frame whose corner is (0, 0); `refit` then moves the members and sizes it.
     for (name, value) in [("PinX", 0.0), ("PinY", 0.0), ("LocPinX", 0.0), ("LocPinY", 0.0), ("Width", 0.0), ("Height", 0.0)] {
         set_num(group, name, value);

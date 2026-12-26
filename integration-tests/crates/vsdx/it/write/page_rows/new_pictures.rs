@@ -11,9 +11,10 @@ use std::sync::Arc;
 
 use diacraft_doc::{Document, Media, Shape};
 use diacraft_testkit::package::{OD, PageSpec, Pkg, VsdxBuilder, cell, shape};
-use diacraft_vsdx::{OriginalBytes, WriteOptions, Written, write_with};
+use diacraft_vsdx::{OriginalBytes, WriteOptions, Written};
 
 use crate::read_ok;
+use crate::support::spliced::save_into;
 use crate::write::model::model_writer::{NOW, new_picture_shape, picture};
 
 /// A `Foreign` shape's `ID`, the relationship it names and the bytes of the picture it shows.
@@ -29,7 +30,7 @@ fn png(n: u32) -> Vec<u8> {
 /// A save into `original`, whose model was `baseline`.
 fn splice(doc: &Document, original: &[u8], baseline: &Document) -> Written {
     let opts = WriteOptions { now: Some(NOW), ..WriteOptions::default() };
-    write_with(doc, Some(&OriginalBytes { bytes: original, baseline: Some(baseline) }), &opts).unwrap_or_else(|e| panic!("the save refused: {e}"))
+    save_into(doc, &OriginalBytes { bytes: original, baseline: Some(baseline) }, &opts).unwrap_or_else(|e| panic!("the save refused: {e}"))
 }
 
 /// The model with `shapes` added to the first page.
@@ -138,7 +139,7 @@ fn an_object_new_to_a_page_part_is_still_refused_in_words() {
     object.foreign = Some(Arc::new(data));
     let edited = with_shapes(&doc, vec![object]);
     let opts = WriteOptions { now: Some(NOW), ..WriteOptions::default() };
-    let Err(refused) = write_with(&edited, Some(&OriginalBytes { bytes: &original, baseline: Some(&doc) }), &opts) else {
+    let Err(refused) = save_into(&edited, &OriginalBytes { bytes: &original, baseline: Some(&doc) }, &opts) else {
         panic!("an object new to a page is refused")
     };
     assert!(refused.to_string().contains("a picture new to a page the file already has"), "{refused}");

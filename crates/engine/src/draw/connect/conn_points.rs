@@ -17,6 +17,7 @@ mod local;
 mod lost;
 mod query;
 mod skip;
+mod words;
 
 pub use query::{EdgeInfo, EdgesAnswer, MAX_SHAPES_PER_CALL, ShapeEdges, query_edges};
 pub use skip::Skip;

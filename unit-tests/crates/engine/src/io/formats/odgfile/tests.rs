@@ -2,6 +2,7 @@
 //! written by hand from the ODF standard and put together by the container's writer; the shapes are made by the engine's own commands.
 
 mod drawings;
+mod held_pages;
 mod new_shape_phases;
 mod round_trip;
 
@@ -12,8 +13,9 @@ use diacraft_container::zip::{ArchiveWriter, Method};
 use diacraft_doc::{Cell, CellName, Document, Master, Row, Section, Shape, Value};
 use serde_json::json;
 
+use super::flatten::came_back::{FORM_CONTROL, OBJECT_IN_A_TEXT, OBJECT_LACKS_A_FILE};
+use super::flatten::flattener::MAX_ROWS;
 use super::flatten::{Flat, Flattened, Look, MAX_STEPS, Work, constant_colour, fixtures::flatten_counted, flatten, flatten_model, is_object};
-use super::flatten::{OBJECT_NOT_IN_FILE, flattener::MAX_ROWS};
 use crate::Session;
 use drawings::*;
 
@@ -284,8 +286,8 @@ fn new_shapes_cost_steps_that_follow_their_number() {
     assert_eq!(one * 4, two, "each added shape costs the same: {taken:?}");
     assert_eq!(
         one,
-        150 * 103,
-        "a rectangle is 103 steps: its visit, its cells, a look at each of the two cells it holds itself for one that says nothing, the sizes its pin is told from, the rows of its sections and their cells, the audit of what it holds (its master's cells are kept by the link and are not audited), the look at its master for the text and the picture it shows, a look at each of the ten style cells it holds for a formula its master or a style sheet gives it, and a look at each of the nine cells of its frame for one its master gives"
+        150 * 96,
+        "a rectangle is 96 steps: its visit, its cells, a look at each of the two cells it holds itself for one that says nothing, the sizes its pin is told from, the rows of its sections and their cells, the audit of what it holds (its master's cells are kept by the link and are not audited), the look at its master for the text and the picture it shows, a look at each of the ten style cells it holds for a formula its master or a style sheet gives it, and a look at each of the nine cells of its frame for one its master gives (the two formulas of its pin are its master's, and none is written again for the page)"
     );
     // Many shapes in the file that are not new add a step or two each, and the new ones cost what they cost.
     let (mut s, dir) = opened(1500);
@@ -360,20 +362,20 @@ fn a_long_outline_is_refused_by_its_rows_and_many_of_them_by_the_budget() {
     let refused = flat_of(&s, &Flattened::default()).0.expect_err("refused");
     assert!(refused.contains("section of 20001 rows") && refused.contains("at most 20000"), "{refused}");
     let _ = std::fs::remove_dir_all(dir);
-    // Many instances of a master of 2,000 rows: the budget (4,000,000) holds at about 650 of them, and the work stops there: at most one section's merge
-    // past it, and not the 3,000 instances' worth.
-    let (s, dir) = make(2_000, 3_000);
+    // 300 instances of a master of 2,000 rows, in a budget of 600,000 steps, which is spent at about 100 of them: at most one section is merged past it.
+    let (s, dir) = make(2_000, 300);
     let (doc, state) = (s.document().unwrap(), s.source().and_then(|f| f.odg()).unwrap());
-    let mut work = Work::new(MAX_STEPS, u64::MAX);
-    let refused = flatten_counted(doc, state.index(), &Flattened::default(), &mut work).expect_err("refused by the budget");
+    let budget = 600_000;
+    let mut work = Work::new(budget, u64::MAX);
+    let refused = flatten_counted(doc, state.index(), &Flattened::default(), &mut work).map(drop).expect_err("refused by the budget");
     assert!(refused.contains("needs more work or memory"), "{refused}");
-    assert!(work.steps <= MAX_STEPS + 2_000 + 20, "the rows of a section are paid for before they are merged: {} steps", work.steps);
+    assert!(work.steps <= budget + 2_000 + 20, "the rows of a section are paid for before they are merged: {} steps", work.steps);
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// Each shape is visited once whatever its depth: a chain of groups of the file 150 deep holding a shape whose colour is `RGB(r,g,b)` is one step for the visit
-/// of the group and one for each of the 151 shapes in it, **and one more for each of them in the walk that looks for the figures groups draw themselves** (
-/// `flatten::group_figures`: a step for each shape of the page, at every depth).
+/// Each shape is visited once whatever its depth: a chain of groups of the file 150 deep holding a shape whose colour is `RGB(r,g,b)` is one step for the visit of the group and one for each of the 151
+/// shapes in it, **one more for each of them in the walk that looks for the figures groups draw themselves** (`flatten::group_figures`: a step for each shape of the page, at every depth), one more in the
+/// look at the outlines of a shape that changed, and two for each group in the look at its name, in the drawing and in the file.
 #[test]
 fn a_chain_of_groups_is_walked_once() {
     let depth = 150;
@@ -397,8 +399,8 @@ fn a_chain_of_groups_is_walked_once() {
     let copy = flat.doc.expect("the colour is made a constant in a copy");
     assert_eq!(
         (flat.visited, steps),
-        (1, 1 + 151 + 151),
-        "one visit of the group, one step for each shape in the chain, and one for each in the walk for the groups' figures"
+        (1, 1 + 151 + 151 + 151 + 2 * 150),
+        "one visit of the group, one step for each shape in the chain, one for each in the walk for the groups' figures, one in the look at the outlines, and two for each group in the look at the names"
     );
     let leaf_of = |doc: &Document| {
         let mut shape = doc.pages.get(0).unwrap().shapes.get(0).unwrap().clone();
@@ -466,10 +468,10 @@ fn a_dropped_shape_is_flattened_to_its_resolved_cells_and_sections() {
     for wanted in ["PinX", "PinY", "LocPinX", "LocPinY", "Width", "Height", "FillPattern", "FillForegnd", "LinePattern", "LineWeight", "LineColor"] {
         assert!(names.contains(&wanted), "{wanted} is a cell of the flattened shape: {names:?}");
     }
-    // The frame and the style are constants, but for the pin of a shape that turns about its centre, which is the formula the reader gives it: the writer
-    // then finds it what the file gives back, and carries nothing of it in DiaCraft's extension.
     let formulas: Vec<(&str, &str)> = shape.sheet.cells.iter().filter_map(|(n, c)| c.formula.text().map(|f| (n.as_str(), f))).collect();
-    assert_eq!(formulas, [("LocPinX", "Width*0.5"), ("LocPinY", "Height*0.5")], "the frame and the style are constants, but for the centred pin");
+    assert_eq!(formulas, [("LocPinX", "Inh"), ("LocPinY", "Inh")], "the frame and the style are constants, but for the master's centred pin");
+    let number = |name: &str| shape.sheet.cell(name).unwrap().value.as_ref().unwrap().number().unwrap();
+    assert_eq!([number("LocPinX") * 2.0, number("LocPinY") * 2.0], [number("Width"), number("Height")], "the values that they come to");
     assert!(shape.sheet.cell("TxtPinX").is_none() && shape.sheet.cell("ResizeMode").is_none(), "what the writer has no attribute for is not carried");
     let colour = shape.sheet.cell("FillForegnd").unwrap().value.as_ref().unwrap().text().to_owned();
     assert!(colour.len() == 7 && colour.starts_with('#'), "a colour resolved to its RGB: {colour}");
@@ -477,7 +479,8 @@ fn a_dropped_shape_is_flattened_to_its_resolved_cells_and_sections() {
     let (geometry, connection) = (section("Geometry"), section("Connection"));
     assert_eq!((geometry.rows.len(), connection.rows.len()), (5, 4));
     let x = geometry.rows.get(1).unwrap().cells.get("X").unwrap();
-    assert_eq!(x.formula.text(), Some("Width"), "the formula it resolves to, which the writer reads the shape's form by");
+    let shown = |cell: &Cell| cell.value.as_ref().unwrap().number();
+    assert_eq!((x.formula.text(), shown(x)), (Some("Inh"), shown(shape.sheet.cell("Width").unwrap())), "the master's, with the value it shows");
     assert!(geometry.cells.contains_key("NoFill"), "the flags of the section");
     // A rectangle is no connector: it has no route cell and holds no marker of one.
     assert!(
@@ -669,7 +672,7 @@ fn a_connector_is_given_the_route_cells_and_a_line_is_not() {
         let number = |n: &str| shape.sheet.cell(n).and_then(|c| c.value.as_ref()?.number());
         (number("ShapeRouteStyle"), number("ConLineRouteExt"))
     };
-    assert_eq!(route(&s), (Some(2.0), Some(1.0)), "straight");
+    assert_eq!(route(&s), (Some(16.0), Some(1.0)), "straight");
     s.execute("connector.style", &json!({ "style": "right_angle", "ids": [cid] })).unwrap();
     assert_eq!(route(&s), (Some(1.0), Some(1.0)), "right angle");
     // The model's own connector has neither.
@@ -746,7 +749,7 @@ fn add_rectangles(s: &mut Session, n: usize) {
 }
 
 /// The plain flattening of thousands of new shapes is cheap, **counted** in steps and not in seconds (a time depends on what else the machine does): 3,000 new rectangles in a drawing
-/// of 20,000 cost two steps for each shape of the file, 103 for each new one (`new_shapes_cost_steps_that_follow_their_number`), which is 349,000 of the 6,000,000 the cap allows. The
+/// of 20,000 cost two steps for each shape of the file, 96 for each new one (`new_shapes_cost_steps_that_follow_their_number`) and 5 once for the rows of the outline they share, which is 328,005 of the 14,300,000 the cap allows. The
 /// shapes the helper makes cost what the dropped ones cost, and the twin of this test, which times the flattening of 3,000 dropped shapes, is `#[ignore]`d.
 #[test]
 fn a_flattening_of_thousands_of_new_shapes_costs_steps_linear_in_the_shapes() {
@@ -759,14 +762,14 @@ fn a_flattening_of_thousands_of_new_shapes_costs_steps_linear_in_the_shapes() {
     let (flat_dropped, steps_dropped) = flat_of(&dropped, &Flattened::default());
     assert_eq!((flat_made.unwrap().flattened, flat_dropped.unwrap().flattened), (20, 20));
     assert_eq!(steps_made, steps_dropped, "a made rectangle costs what a dropped one costs");
-    assert_eq!(steps_made, 2 * 2 + 20 * 103, "two steps for each of the two shapes of the file, and 103 for each new one");
+    assert_eq!(steps_made, 2 * 2 + 20 * 96 + 5, "two for each shape of the file, 96 for each new one, and 5 once for their outline");
     // The scale of the test: 3,000 new in 20,000, and the steps are the sum of the two kinds.
     let (mut s, dir) = opened(20_000);
     add_rectangles(&mut s, 3_000);
     let (flat, steps) = flat_of(&s, &Flattened::default());
     let flat = flat.unwrap();
     assert_eq!((flat.visited, flat.flattened, flat.made.len()), (23_000, 3_000, 3_000));
-    assert_eq!(steps, 2 * 20_000 + 103 * 3_000, "linear in the shapes: two for each of the file's, and 103 for each new one");
+    assert_eq!(steps, 2 * 20_000 + 96 * 3_000 + 5, "linear in the shapes: two for each of the file's, 96 for each new one, and 5 once");
     assert_eq!(flat.steps, steps, "the steps the flattening says it took are the ones counted");
     assert!(steps * 10 < MAX_STEPS, "{steps} steps are a small part of the cap of {MAX_STEPS}");
     for d in [dir_made, dir_dropped, dir] {
@@ -783,7 +786,7 @@ fn a_flattening_of_thousands_of_new_shapes_takes_seconds_at_most() {
     let (mut s, dir) = opened(20_000);
     drop_rectangles(&mut s, 3_000);
     let (held, started) = (s.source().and_then(|f| f.odg()).unwrap().index(), std::time::Instant::now());
-    let flat = flatten(s.document().unwrap(), held, &Flattened::default(), u64::MAX, false, Look::Said).unwrap();
+    let flat = flatten(s.document().unwrap(), held, (&Flattened::default(), None), u64::MAX, false, Look::Said).unwrap();
     assert_eq!(flat.flattened, 3_000);
     assert!(started.elapsed() < std::time::Duration::from_secs(20), "{:?}", started.elapsed());
     let _ = std::fs::remove_dir_all(dir);
@@ -843,7 +846,7 @@ fn rendered_odg_baselines(session: &Session) -> std::collections::BTreeMap<Strin
         }
         fn fill(&mut self, _: &BezPath, _: &Paint, _: bool) {}
         fn fill_with_paint_transform(&mut self, _: &BezPath, _: &Paint, _: bool, _: Affine) {}
-        fn stroke(&mut self, _: &BezPath, _: &Stroke, _: &Paint) {}
+        fn stroke_with_paint_transform(&mut self, _: &BezPath, _: &Stroke, _: &Paint, _: Affine) {}
         fn blurred<F: FnOnce(&mut Self)>(&mut self, _: f64, draw: F) {
             draw(self);
         }
@@ -1232,18 +1235,17 @@ fn a_routed_connector_keeps_the_cells_of_its_label_in_the_copy_with_a_text_and_w
 
 /// What the engine holds beside the drawing, **measured** by the shapes it holds and not priced by a share of the model's cost (`hold.rs`): the versions the
 /// history keeps count what an edit wrote (an edit of one shape is a chunk of 64 shapes, an edit of every shape is the drawing again), and the redo steps count the
-/// same way from the other side.
+/// same way from the other side. The formulas and the sections that shapes share are priced once, as the walk prices them, so a version more costs less than the first.
 #[test]
 fn the_history_holds_what_the_drawing_does_not_share_with_it_by_what_it_holds() {
     use super::hold::{Sizer, fixtures::walked_steps};
     let (mut s, dir) = opened(640);
     let held = |s: &Session| walked_steps(&s.save_inputs().unwrap().doc, s.history(), &[]).0;
-    let per_shape = {
-        let doc = s.document().unwrap();
-        let page = doc.pages.get(0).unwrap();
-        // The formulas the shapes share are priced once, as the walk prices them.
+    let (per_shape, again, alone) = {
+        let page = s.document().unwrap().pages.get(0).unwrap();
         let mut sizer = Sizer::default();
-        page.shapes.iter().map(|x| sizer.shape(x)).sum::<u64>() / 640
+        let mut each = || page.shapes.iter().map(|x| sizer.shape_once(x)).sum::<u64>() / 640;
+        (each(), each(), Sizer::default().shape(page.shapes.get(0).unwrap()))
     };
     assert!(per_shape > 100, "a shape holds a sheet with cells: {per_shape}");
     assert_eq!(held(&s), 0, "no history, nothing held");
@@ -1251,15 +1253,15 @@ fn the_history_holds_what_the_drawing_does_not_share_with_it_by_what_it_holds() 
     s.execute("shape.move", &json!({ "ids": [first], "dx": 1.0, "dy": 0.0 })).unwrap();
     let one = held(&s);
     assert!(
-        (per_shape..2 * per_shape).contains(&one),
-        "one shape written: that shape and the pointers of its chunk, not its 63 neighbours, which it shares: {one} bytes at {per_shape} a shape"
+        (per_shape..2 * alone).contains(&one),
+        "one shape written: that shape and the pointers of its chunk, not its 63 neighbours, which it shares: {one} bytes at {alone} for a shape alone"
     );
     edit_every_shape(&mut s);
     let two = held(&s);
     assert!(two > one + 600 * per_shape && two < one + 700 * per_shape, "and then every shape: the drawing before it, whole: {one} then {two}");
     edit_every_shape(&mut s);
     let three = held(&s);
-    assert!(three > two + 600 * per_shape && three < two + 700 * per_shape, "again: {three}");
+    assert!(three > two + 600 * again && three < two + 700 * again, "again, less what the versions share: {three} at {again} a shape");
     // Undo puts the drawing before the last edit, and the one it went back from is a redo step: counted from the other side, the same.
     s.execute("edit.undo", &json!({})).unwrap();
     assert!((three - 2 * per_shape..three + 2 * per_shape).contains(&held(&s)), "an undo step less and a redo step more");
@@ -1474,8 +1476,7 @@ fn the_text_formatting_a_style_sheet_gives_a_new_shape_is_the_copys() {
     new_shape_phases::only_sections_that_format_text_are_given();
 }
 
-/// **What the last save was given and flattened is held beside the drawing, and counted**: after a save the state holds the pages the writer was given (the copy, whose dropped shapes are the flattened ones), and the walk counts them beside the model
-/// (which holds the shapes as instances of a master) and counts the model's shape that each flattened copy was made from once the shape is written.
+/// **What the last save was given and flattened is counted beside the drawing**: the pages the writer was given (the copy, whose dropped shapes are flattened), and the model's shape that each flattened copy was made from, once that shape is written.
 #[test]
 fn the_pages_the_last_save_was_given_and_the_shapes_it_flattened_are_counted_beside_the_drawing() {
     use super::hold::{fixtures::walked_steps, held_beside};
@@ -1483,7 +1484,7 @@ fn the_pages_the_last_save_was_given_and_the_shapes_it_flattened_are_counted_bes
     drop_rectangles(&mut s, 20);
     s.execute("file.save", &json!({})).unwrap();
     let state = s.source().and_then(|f| f.odg()).unwrap().clone();
-    let saved = state.saved_pages();
+    let saved = state.held_pages();
     assert_eq!(saved.len(), 1, "the one page the writer was given");
     let held = |s: &Session, saved: &[Arc<diacraft_doc::Page>], kept: &[Arc<Shape>]| {
         let doc = s.save_inputs().unwrap().doc;
@@ -1597,13 +1598,13 @@ fn the_copies_of_the_members_of_a_group_that_hold_a_chosen_colour_are_charged_to
     let flat = flatten_counted(doc, state.index(), &Flattened::default(), &mut work).unwrap();
     assert!(flat.doc.is_some(), "the members' colours are made constants in a copy");
     // The sum, from the shapes themselves: every member twice (the one that stays and its copy, which holds the same) and the size of a shape, in the order the
-    // members are met (a formula many share is priced once), then the copy of the group (a shape) and the list of its members and the chunks above it.
+    // members are met (a formula or a section many share is priced once), then the copy of the group (a shape) and the list of its members and the chunks above it.
     let page = doc.pages.get(0).unwrap();
     let group_shape = page.shapes.iter().find(|x| x.id == group).unwrap();
     let mut sizer = Sizer::default();
     let mut expected = 0u64;
     for member in group_shape.children.iter() {
-        let own = sizer.shape(member);
+        let own = sizer.shape_once(member);
         expected += own + own + std::mem::size_of::<diacraft_doc::Shape>() as u64;
     }
     expected += std::mem::size_of::<diacraft_doc::Shape>() as u64;
@@ -1612,7 +1613,7 @@ fn the_copies_of_the_members_of_a_group_that_hold_a_chosen_colour_are_charged_to
     // And the replaced shapes are those of the members.
     let replaced: u64 = {
         let mut sizer = Sizer::default();
-        group_shape.children.iter().map(|m| sizer.shape(m)).sum()
+        group_shape.children.iter().map(|m| sizer.shape_once(m)).sum()
     };
     assert_eq!(work.replaced, replaced);
     let _ = std::fs::remove_dir_all(dir);
@@ -1676,7 +1677,7 @@ fn a_shape_whose_run_colour_was_chosen_is_not_copied_and_its_run_keeps_the_formu
 }
 
 /// What the walk of the history counts is the pointers' and the shapes', to the byte: a drawing of one chunk of shapes, every shape written, holds the version before it
-/// beside it: the page (an `Arc` and a page), a chunk (its 64 pointers, the count and its place in the list above), and each shape at what it holds.
+/// beside it: the page (an `Arc` and a page), a chunk (its 64 pointers, the count and its place in the list above), and each shape at what it holds, a section they share once.
 #[test]
 fn a_whole_chunk_written_holds_the_page_the_chunk_and_the_shapes_of_the_version_before_to_the_byte() {
     use super::hold::{Sizer, fixtures::walked_steps};
@@ -1685,7 +1686,7 @@ fn a_whole_chunk_written_holds_the_page_the_chunk_and_the_shapes_of_the_version_
     edit_every_shape(&mut s);
     let (bytes, _) = walked_steps(&s.save_inputs().unwrap().doc, s.history(), &[]);
     let mut sizer = Sizer::default();
-    let shapes: u64 = before.iter().map(|x| sizer.shape(x)).sum();
+    let shapes: u64 = before.iter().map(|x| sizer.shape_once(x)).sum();
     let page = 16 + std::mem::size_of::<diacraft_doc::Page>() as u64;
     let chunk = 16 + 8 * 64 + 8;
     assert_eq!(bytes, page + chunk + shapes, "the page, the chunk and the 64 shapes");
@@ -1889,7 +1890,7 @@ fn the_model_beside_a_copy_and_the_members_of_a_kept_group_are_priced() {
     let mut steps = 0;
     let beside = held_beside(&copy, &doc, None, &[], &[], u64::MAX, &mut steps);
     let mut sizer = Sizer::default();
-    let shapes: u64 = doc.pages.get(0).unwrap().shapes.iter().map(|x| sizer.shape(x)).sum();
+    let shapes: u64 = doc.pages.get(0).unwrap().shapes.iter().map(|x| sizer.shape_once(x)).sum();
     assert_eq!(beside, 16 + std::mem::size_of::<diacraft_doc::Page>() as u64 + 16 + 8 * 64 + 8 + shapes, "the model, which the copy shares none of");
     assert_eq!(held_beside(&doc, &doc, None, &[], &[], u64::MAX, &mut steps), 0, "the model given is held by the writer and by nothing else");
     // A shape the state keeps that is a group: its members are held with it.
@@ -2262,11 +2263,11 @@ fn the_look_for_an_object_is_charged_to_the_flattening_by_what_each_new_picture_
         let copies = |last: Shape| -> Vec<Shape> { (0..n).map(|_| picture()).chain(std::iter::once(last)).collect() };
         let before = file_shape + n * (visit + picture_look);
         let (refused, steps) = new_shapes_flattened(copies(by_row()), MAX_STEPS);
-        assert_eq!((refused, steps), (Err(OBJECT_NOT_IN_FILE.to_owned()), before + visit + row_look), "{n} copies, then an object found by its row");
+        assert_eq!((refused, steps), (Err(FORM_CONTROL.to_owned()), before + visit + row_look), "{n} copies, then an object found by its row");
         let (refused, steps) = new_shapes_flattened(copies(by_element()), MAX_STEPS);
         assert_eq!(
             (refused, steps),
-            (Err(OBJECT_NOT_IN_FILE.to_owned()), before + visit + picture_look),
+            (Err(OBJECT_LACKS_A_FILE.to_owned()), before + visit + picture_look),
             "{n} copies, then an object found by its element"
         );
         // A text frame whose text holds the frame of an object: a plain shape with the row of the text, found like the row of an object, after the `Prop`
@@ -2275,7 +2276,7 @@ fn the_look_for_an_object_is_charged_to_the_flattening_by_what_each_new_picture_
         let (refused, steps) = new_shapes_flattened(copies(by_text), MAX_STEPS);
         assert_eq!(
             (refused, steps),
-            (Err(OBJECT_NOT_IN_FILE.to_owned()), before + visit + row_look),
+            (Err(OBJECT_IN_A_TEXT.to_owned()), before + visit + row_look),
             "{n} copies, then a text frame that holds an object"
         );
     }
@@ -2288,19 +2289,19 @@ fn the_look_for_an_object_is_charged_to_the_flattening_by_what_each_new_picture_
     assert_eq!(steps, cap + 1, "stopped at the crossing: the copies before it were charged, and the ones after it never looked at");
 }
 
-/// The same at the production cap (`MAX_STEPS`, 6,000,000): nine copies of one picture frame that keeps 700,000 children (the copies share them, as the copies of a shape
-/// do) are refused in the cap's words when the ninth copy's children are charged, and the steps stop there: the copies were charged before any was looked at.
+/// The same at the production cap (`MAX_STEPS`, 14,300,000): 21 copies of one picture frame that keeps 700,000 children (the copies share them, as the copies of a shape
+/// do) are refused in the cap's words when the last copy's children are charged, and the steps stop there: the copies were charged before any was looked at.
 #[test]
-fn nine_copies_of_a_picture_frame_that_keeps_seven_hundred_thousand_children_cross_the_production_cap_in_the_caps_words() {
+fn twenty_one_copies_of_a_picture_frame_that_keeps_seven_hundred_thousand_children_cross_the_production_cap_in_the_caps_words() {
     let kept = 700_000u64;
     let shape = keeping(shape_of(diacraft_doc::ShapeType::Foreign, vec![user_rows(&["a", "b"])]), &vec!["svg:title"; usize::try_from(kept).unwrap()]);
-    let (refused, steps) = new_shapes_flattened((0..9).map(|_| shape.clone()).collect(), MAX_STEPS);
+    let (refused, steps) = new_shapes_flattened((0..21).map(|_| shape.clone()).collect(), MAX_STEPS);
     let refused = refused.expect_err("the cap is crossed");
     assert!(refused.contains("needs more work or memory"), "{refused}");
     // A visit, one section and two rows, and the children, for each copy; the file's rectangle is two steps.
     let per_copy = 1 + (1 + 2) + kept;
-    assert_eq!(steps, 2 + 9 * per_copy, "each copy's look was charged in full, the ninth crossing the cap at the charge of its children");
-    assert!(2 + 8 * per_copy <= MAX_STEPS && steps > MAX_STEPS);
+    assert_eq!(steps, 2 + 21 * per_copy, "each copy's look was charged in full, the last crossing the cap at the charge of its children");
+    assert!(2 + 20 * per_copy <= MAX_STEPS && steps > MAX_STEPS);
 }
 
 /// Whether the shape at `at` on the first page of `doc` has the row that names an object (`User.ODFObject`).
@@ -2309,10 +2310,9 @@ fn names_an_object(doc: &Document, at: usize) -> bool {
     shape.sheet.sections.iter().any(|section| section.name.as_str() == "User" && section.rows.iter().any(|r| r.name.as_deref() == Some("ODFObject")))
 }
 
-/// **A copy of an object DiaCraft cannot draw is refused in words**, and nothing is written. Its element and the files that go with it
-/// (the object's folder, its replacement picture) are not copied yet, so the save could only write a plain shape with the name
-/// of the object gone (which draws nothing when it is opened again), and the one note it gave said "shape data" and not what was lost. The way out is the
-/// usual one: undo the copy, or delete it. The file is as it was, and so is the drawing.
+/// **A copy of a form control is refused in words**, and nothing is written: its settings stand in the file's forms, which are not copied, and the save could only write a plain shape that draws nothing.
+/// (A copy of an embedded object or a table is written whole: `integration-tests/crates/engine/it/io/formats/odgfile/odg_objects_kept/copies.rs`.) The way out is the usual one: undo the copy, or
+/// delete it. The file is as it was, and so is the drawing.
 #[test]
 fn a_copy_of_an_object_that_is_a_placeholder_is_refused_in_words_and_nothing_is_written() {
     let (mut s, dir) = opened_with(&drawing_of(&format!("{}{CONTROL}", rectangles(1))));
@@ -2322,11 +2322,11 @@ fn a_copy_of_an_object_that_is_a_placeholder_is_refused_in_words_and_nothing_is_
     assert!(names_an_object(s.document().unwrap(), 2), "the copy is an object in the model, naming itself");
     // The flattening refuses it, in words that say what it is and why, and name nothing from the file.
     let refused = flat_of(&s, &Flattened::default()).0.map(|_| ()).expect_err("the copy is refused");
-    assert_eq!(refused, OBJECT_NOT_IN_FILE);
-    assert!(refused.contains("an object (") && refused.contains("not copied") && !refused.contains("Form control"), "{refused}");
+    assert_eq!(refused, FORM_CONTROL);
+    assert!(refused.contains("a form control") && refused.contains("not copied") && !refused.contains("Form control"), "{refused}");
     // So does the save, with the way out, and the file is the one it was.
     let said = s.execute("file.save", &json!({})).unwrap_err().to_string();
-    assert!(said.contains(OBJECT_NOT_IN_FILE) && said.contains("edit.undo"), "{said}");
+    assert!(said.contains(FORM_CONTROL) && said.contains("edit.undo"), "{said}");
     assert_eq!(std::fs::read(&file).unwrap(), before, "nothing was written");
     // Undone, the drawing saves (it is the file's own again), and a move of the object itself still saves, by its frame alone.
     s.execute("edit.undo", &json!({})).unwrap();
@@ -2346,14 +2346,14 @@ fn an_object_put_back_by_an_undo_after_a_save_deleted_it_is_refused_in_the_same_
     s.execute("edit.undo", &json!({})).unwrap();
     assert!(names_an_object(s.document().unwrap(), 1), "the object is back in the model");
     let said = s.execute("file.save", &json!({})).unwrap_err().to_string();
-    assert!(said.contains(OBJECT_NOT_IN_FILE), "{said}");
+    assert!(said.contains(FORM_CONTROL), "{said}");
     // Deleted again, the drawing is the file's.
     s.execute("shape.delete", &json!({ "ids": [2] })).unwrap();
     assert!(s.execute("file.save", &json!({})).is_ok());
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// What the refusal does not reach: a copy of a plain shape is flattened and saved. A copy of an object that has a replacement picture is refused too:
+/// What the refusal does not reach: a copy of a plain shape is flattened and saved. One of an object that has a replacement picture is saved too:
 /// `integration-tests/crates/engine/it/io/formats/odgfile/odg_objects_kept.rs`.
 #[test]
 fn a_copy_of_a_plain_shape_is_saved_as_before() {
@@ -2892,7 +2892,7 @@ fn a_save_over_its_memory_draws_no_pattern_tile() {
     let mut doc = s.document().unwrap().clone();
     doc.add_master(Master { id: 77, name: Some(Arc::from("Gx1")), name_u: Some(Arc::from("Gx1")), pattern_flags: Some(4), ..Master::default() })
         .unwrap();
-    let doc = Arc::new(doc);
+    let (doc, s) = (Arc::new(doc), s.save_inputs().unwrap());
     let save = || super::save::save_model("file.save_as", &s, &doc, diacraft_odg::Variant::Drawing, Default::default()).map(|_| ());
     // The control: a save with the memory it has draws the tile.
     io::reset();

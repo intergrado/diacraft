@@ -446,7 +446,7 @@ fn the_generator_makes_every_kind_of_text_slot() {
 
 /// A text with everything in its slot: paragraphs with runs, styles and held values of every group, a VSDX rest, and what a newer build wrote.
 fn text_with_everything() -> Text {
-    use diacraft_doc::{HeldStyleValue, OdfParagraph, OdfRun, OdfText, OdfTextStyle, TextGroup};
+    use diacraft_doc::{HeldStyleValue, OdfLinkPlace, OdfLinks, OdfParagraph, OdfRun, OdfText, OdfTextStyle, TextGroup};
     let held = |group: TextGroup| HeldStyleValue {
         group,
         stamp: if group == TextGroup::Size { None } else { Some(Stamp(7)) },
@@ -483,6 +483,15 @@ fn text_with_everything() -> Text {
                 levels: Vec::new(),
             },
         ],
+        // (A list says what it says, whether or not the text has such links.)
+        links: Some(Arc::new(OdfLinks {
+            characters: Stamp(6),
+            lost: 2,
+            places: vec![
+                OdfLinkPlace { paragraph: 0, run: 1, at: 2, from: 3, to: 9 },
+                OdfLinkPlace { paragraph: 0, run: 0, at: 0, from: 0, to: u32::MAX },
+            ],
+        })),
     };
     data.vsdx = VsdxRest(vec![(Arc::from("fld"), Kept { raw: RawAttrs::from_pairs([("N", "x")]), kept: Passthrough::new() })]);
     data.native = Kept {
@@ -634,4 +643,40 @@ fn a_style_that_is_only_unknown_content_is_written_and_a_default_one_is_not() {
     let packed = pack(&doc_of(page_with_text(text)));
     let page = String::from_utf8(packed.pages[0].clone()).unwrap();
     assert!(page.contains("<diacraft:paragraph/>") && !page.contains("text-style"), "{page}");
+}
+
+/// A page of one shape whose text says that its links stand where `list` has them.
+fn page_listing(list: &str) -> Page {
+    let slot = format!("<diacraft:ext><diacraft:odf>{list}</diacraft:odf></diacraft:ext>");
+    let (page, notes) = decode_one(&page_xml(&format!("<diacraft:shape id=\"1\"><diacraft:text>a{slot}</diacraft:text></diacraft:shape>")));
+    assert!(notes.is_empty(), "{notes:?}");
+    page
+}
+
+fn listed(page: &Page) -> &diacraft_doc::OdfLinks {
+    page.shapes.get(0).unwrap().text.as_ref().unwrap().ext.get().unwrap().odf.links.as_deref().unwrap()
+}
+
+#[test]
+fn the_places_of_the_links_of_a_text_are_read_as_they_are_written_whether_or_not_the_text_has_them() {
+    // No paragraph of the file, no run, no paragraph of the text; a place that ends before it starts, one past the text, and two that cross.
+    let places =
+        [(9, 0, 0, 0, 1), (0, u32::MAX, 0, 0, 1), (0, 0, 7, 0, 1), (0, 0, 0, 5, 2), (0, 0, 0, 0, u32::MAX), (0, 0, 0, 1, 4), (0, 1, 0, 3, 6)];
+    let entry = |(paragraph, run, at, from, to): &(u32, u32, u32, u32, u32)| {
+        format!("<diacraft:text-link paragraph=\"{paragraph}\" run=\"{run}\" at=\"{at}\" from=\"{from}\" to=\"{to}\"/>")
+    };
+    let entries: String = places.iter().map(entry).collect();
+    let page = page_listing(&format!("<diacraft:text-links characters=\"{}\" lost=\"4294967295\">{entries}</diacraft:text-links>", Stamp(8).text()));
+    let links = listed(&page);
+    assert_eq!((links.characters, links.lost), (Stamp(8), u32::MAX));
+    assert_eq!(links.places.iter().map(|place| (place.paragraph, place.run, place.at, place.from, place.to)).collect::<Vec<_>>(), places);
+    let again = decode_page(&written(&page), &MemBlobs::new(), &mut Budget::for_open(&Limits::default()), &mut Vec::new()).unwrap();
+    assert_eq!(listed(&again), links);
+}
+
+#[test]
+fn a_million_places_of_links_are_read() {
+    let entries = "<diacraft:text-link/>".repeat(1_000_000);
+    let page = page_listing(&format!("<diacraft:text-links characters=\"{}\">{entries}</diacraft:text-links>", Stamp(8).text()));
+    assert_eq!((listed(&page).places.len(), listed(&page).lost), (1_000_000, 0));
 }

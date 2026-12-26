@@ -294,7 +294,7 @@ fn links_and_callouts_come_back_from_each_format_and_still_follow() {
         let path = dir.path(&format!("drawing.{ext}"));
         let saved = run(&mut s, "file.save_as", json!({ "path": path }));
         // An `.odg` says two things in another program's words: the Yellow note's outline as a rectangle and the dimension's field as its characters. DiaCraft's data holds both.
-        let odg_only = ["has an outline that is written as a rectangle", "has no element in an .odg that is read back as a field"];
+        let odg_only = ["has an outline that is written as a rectangle", "is plain text for other programs. DiaCraft still reads it"];
         let warnings = saved.get("warnings").and_then(Json::as_array).cloned().unwrap_or_default();
         if ext == "odg" {
             assert!(warnings.iter().all(|w| odg_only.iter().any(|said| w.as_str().is_some_and(|w| w.contains(said)))), "{saved}");

@@ -102,7 +102,7 @@ pub const MAX_PATH_NAME_BYTES: usize = 128;
 // | 3,400 custom shapes of 100 `T` arcs of no sweep, each with six parameters of 119 characters (`memory_and_time_arcs_of_no_sweep`; a 4.6 MB file and a 248 MB content part; no arc makes a row; read, on 2026-11-19, in 7.8 to 9.5 s against 1.4 to 2.4 s for the same shapes with plain numbers (four runs at a load of 39 to 52), the expressions compiled once and charged, 12 items an arc, 8.86 million items in all; the plain-number control peaks higher, at 1.02 GB, and 4.78 million items; without the test program the two are 0.51 and 0.99 GB on both dates) | 0.55 GB (2026-12-22) | 0.52 GB at 8.36 million items, and the control 1.00 GB at 4.28 million |
 // | A group of 400,000 unshared rectangles, and 250,000 glued connectors with text, each to the item cap (`memory_a_group_and_connectors_at_the_item_cap`) | 1.08 GB, 1.30 GB (2026-12-22) | 1.23 GB, 1.43 GB |
 // | 3,000 custom shapes each with a 2,000-point glue list, a path of 240 commands of every kind, a handle, a text area and text, to the item cap (`memory_custom_shapes_of_every_row_kind_at_the_item_cap`) | 1.19 GB | 1.20 GB |
-// | Every budget at once with the costliest of the new kinds, 32 custom shapes of 10,000 equations, in place of the two polygons (`memory_every_budget_at_once_with_equations`; read, at 19,883,125 items, the other budgets as in the last row) | 2.60 GB (2026-12-22) | 2.21 GB, with 14 shapes, at 9,733,255 items |
+// | Every budget at once with the costliest of the new kinds, 32 custom shapes of 9,900 equations, in place of the two polygons (`memory_every_budget_at_once_with_equations`; read, at 19,804,096 items, the other budgets as in the last row) | 2.64 GB (2026-12-25) | 2.21 GB, with 14 shapes, at 9,733,255 items |
 // | Every budget at once with long formulas, 115 custom shapes of one equation of 131 KB in place of the two polygons (`memory_every_budget_at_once_with_long_formulas`; read, at 19,958,562 items, the other budgets as in the last row) | 2.20 GB (2026-12-22) | 2.18 GB, with 116 shapes, at 19,825,961 items |
 // | every budget at once: the package at 1 GiB, all of it parts the drawing names (four pictures of 254 MB, one shown by four frames and three by one frame each: 1.02 GB of media), both trees at their cap of 4,000,000 items, the text at its cap, the font family named by 4,000 styles, and two concave polygons of 153,000 corners and 2,700 unshared rectangles taking the items to 19,906,281 (`memory_every_budget_at_once`; read. The trees are filled with processing instructions, 136 bytes each, the largest of the nodes that the model does not keep and is not charged for. **A read inflates every file, and those nothing names are parts of the model, which share the package's bytes as the pictures do**: three of the four parts named by nothing peak at 2.63 GB. `write_memory.rs` saves a file of this kind: see the table of the writer below) | 2.63 GB (2026-12-22) | 2.66 GB, and 2.70 GB with 720 MB of parts nothing names (2026-11-08) |
 //
@@ -177,13 +177,15 @@ pub const MAX_READ_XML_NODES: usize = 4_000_000;
 
 // # The writer (`write_with`)
 //
-// A save reads the original again (the reader's caps hold, lowered to what is left of [`MAX_WRITE_MEMORY`] beside the caller's model), compares
+// A save reads the original again (the reader's caps hold, and what the read keeps is held to what is left of [`MAX_WRITE_MEMORY`] beside the caller's model), compares
 // the model with it, scans the parts a change reaches and splices the edits into their bytes. Every loop of the writer is counted in the unit it walks (`WriteWork`) and charged against one of these before it runs, as
 // the reader's are; a cap passed refuses the save with `WriteError::Limit` and nothing is written.
 //
 // ## The most a save can cost
 //
-// A save holds the caller's model, reads the file again beside it and makes the package, so its peak is more than a read's. **Measured on 2026-11-19 (main 63f8a4db), release build, on a Linux machine with 32 threads at a load of 16 to 22, shared with other builds,** by the children of `integration-tests/crates/odg/it/write/plan/write_memory.rs`, `fodg_memory.rs`, `picture_memory.rs` and
+// A save holds the caller's model, reads the file again beside it and makes the package, so its peak is more than a read's. **The gates and the peaks below are of a save that held a second model
+// of the file, which one that holds the pages with the index does not: they are bounds of what such a save holds.** **Measured on 2026-11-19 (main 63f8a4db), release build, on a Linux
+// machine with 32 threads at a load of 16 to 22, shared with other builds,** by the children of `integration-tests/crates/odg/it/write/plan/write_memory.rs`, `fodg_memory.rs`, `picture_memory.rs` and
 // `write_zero_memory.rs` (the engine's, `odg_memory.rs` and `odg_hold.rs`, are in the header of `integration-tests/crates/engine/it/io/formats/odgfile/odg_memory.rs`), each run on its own, one at a time, free and again under `ulimit -v 3000000`:
 // every case finishes in both, or is refused in words before anything is written (the ones that say so). The peak is the process's own (`VmHWM`, a GB is the kB it prints divided by a
 // million; the child builds its input in the same process, so it is the larger of the building, the read and the save), and a free run and a limited one differ by 0.1 percent at most
@@ -202,6 +204,8 @@ pub const MAX_READ_XML_NODES: usize = 4_000_000;
 // | one paragraph of 1,000 `text:s` of 999,999, read as 65 MB of spaces, then retyped (`retext_many_spaces`) | none (refused in the retext) | refused as `write_unsupported` before anything is built | 0.20 GB | none stated |
 // | one paragraph of 60 MiB of raw white space, retyped (`retext_huge_white_space`) | none stated | saved | 0.32 GB | 0.32 GB |
 // | 230,000 rectangles, a `content.xml` of 23 MB, 11,960,395 items (the ignored `a_save_of_a_23_mb_part_at_its_start_and_at_its_end`, run under the limit) | 1.83 GB | saved twice (a move of the first shape, then of the last), each scanning and copying 46.1 MB | 1.33 GB (the read 0.89 GB, the first save adds 0.69 GB) | none stated |
+// | 1,900 BPMN Tasks with their flows, 24,662 shapes (`odg_many_tasks/caps.rs` of the engine, through it; measured on 2026-12-25; 16,583,863 items, a `content.xml` and the rest of 63.6 MB) | 0.58 GB the first save, 1.90 GB the save after one Task was moved | saved, opened, changed and saved again; 1,950 are refused, since the read of the file made has the tree's share taken off its room at 4,000,000 nodes and not at the 1.7 million it has | 1.76 GB (1.75 GB under the limit) | none stated |
+// | 5,000 such Tasks, 64,900 shapes, 43,453,459 items, every cap eight times as high | 1.52 GB the first save | saved in 516 s, with 3.37 GB scanned and 1.99 GB copied by a save that wrote them twice; refused at the caps as they are | 4.39 GB | none stated |
 // | a flat document of 300,000 rectangles (`fodg_memory.rs`, `rects_300k_saves`; the test profile) | 2.87 GB | saved | 1.80 GB | 350,000 at 2.04 GB; **at 64 bytes an item the gate admits 302,000 and refuses 303,000**, where it admitted about 342,000 |
 // | a flat document of one inline picture of 150 MB of base64, with the gate shut and open (`picture_150mb`) | 1.14 GB | saved | 0.86 GB | 0.86 GB |
 // | a package of a 100 MB picture saved as a flat document (`package_of_big_pictures`) | none stated | saved | 0.80 GB | 0.80 GB |
@@ -246,19 +250,16 @@ pub const MAX_WRITE_ATTRIBUTES: usize = 4_000_000;
 pub const MAX_WRITE_STEPS: u64 = 400_000_000;
 
 /// Labelled choice: bytes of memory a save may be estimated to hold, so that it is refused with [`crate::WriteError::Limit`] and never runs out of
-/// memory. A save holds the caller's model (the one the caller read) while it reads the file again to compare the model with, so at its peak it holds
-/// the model twice and what a read holds beside a model: a tree and the parts inflated ([`crate::ReadCost::save_bytes`], from the cost the read left
-/// on the index), and beside them the file, its largest part and the walks of the comparison. The reader's caps let one read hold up to 2.63 GB at
-/// its worst (the reader's table above, 2026-12-22: 19.9 million items, a tree of 4 million and 1.02 GB of pictures; a file nothing names is inflated,
-/// kept and counted as a picture is), and **the estimate of a save of such a file is 6.60 GB** (`every_budget_refused` of `write_memory.rs`,
-/// 2026-12-22, the test profile, 19.9 million items: the model twice, 4.58 GB with an item at 64 bytes and the pictures in it, the tree and the parts
-/// inflated, 1.91 GB, and 0.10 GB beside them), more than twice the cap, so a save of the worst file the reader admits is refused before it reads. A
-/// drawing whose `content.xml` is 23 MB of rectangles, the size of the census's largest, is estimated at 2.07 GB (1.83 at 54 bytes an item) and peaks
-/// at 1.33 GB. The cap is the 3 GB the plan asks a hostile file to fit in, less what the process holds beside the drawing; the estimate is 1.6 times
-/// the peak measured for a file of 16.5 million items (300,000 rectangles: 2.82 GB estimated, of which 2.65 GB is [`crate::ReadCost::save_bytes`],
-/// and 1.78 GB measured; 2026-11-22, the test profile), and the most rectangles of that kind it admits is 308,000 in a package and 302,000 in a flat
-/// document (about 349,000 and 342,000 when an item was 54 bytes, and the estimate was 1.4 times the peak of 350,000), so a file the cap admits is
-/// under 3 GB with room to spare. A caller with less memory lowers it, as it lowers every field of [`Limits`].
+/// memory. A save holds the drawing while it reads the file again, so at its peak it holds the drawing once and what a read holds beside a model, a tree and the parts inflated
+/// ([`crate::ReadCost::save_bytes`], from the cost the read left on the index), and beside them what is kept of the file's own model, the file, its largest part and the walks of the
+/// comparison. Of the file's own model it keeps the styles, the masters, the pictures and the largest shape. **A file whose index does not hold its pages is read whole and counts as a second
+/// drawing.**
+///
+/// The reader's caps let one read hold up to 2.63 GB at its worst (the reader's table above, 2026-12-22: 19.9 million items, a tree of 4 million and 1.02 GB of pictures; a file nothing
+/// names is inflated, kept and counted as a picture is), and the estimate of a save of such a file is past 5.3 GB: the drawing, 2.29 GB with an item at 64 bytes and the pictures in it, the
+/// pictures of the file again, the tree and the parts inflated, 1.91 GB, and 0.10 GB beside them. So a save of the worst file the reader admits is refused before it reads. The cap is the 3 GB
+/// the plan asks a hostile file to fit in, less what the process holds beside the drawing. 300,000 rectangles (16.5 million items) are estimated at about 1.8 GB, and the reader's own cap on
+/// the items of a drawing is met before this one by any drawing of plain shapes. A caller with less memory lowers it, as it lowers every field of [`Limits`].
 pub const MAX_WRITE_MEMORY: u64 = 2_900_000_000;
 
 /// Labelled choice: the largest thumbnail the writer writes, in bytes. The thumbnail is at most 256 pixels on the long side,
@@ -285,6 +286,9 @@ pub struct Limits {
     pub max_diff_entries: usize,
     /// [`MAX_ITEMS`].
     pub max_items: usize,
+    /// The items a read may hold at once: those it took less those of the shapes it let go of ([`crate::read_frame`], [`crate::read_parts`], the read of a file a save made), and the
+    /// trees it parsed, at [`crate::PARSED_TREE_NODE_BYTES`] a node. A caller with less memory lowers it. Any number by default, since a read that keeps every shape is held to [`Limits::max_items`].
+    pub max_held_items: usize,
     /// [`MAX_CELLS`].
     pub max_cells: usize,
     /// [`MAX_SHAPES`].
@@ -342,6 +346,7 @@ impl Default for Limits {
             max_report_entries: MAX_REPORT_ENTRIES,
             max_diff_entries: MAX_DIFF_ENTRIES,
             max_items: MAX_ITEMS,
+            max_held_items: usize::MAX,
             max_cells: MAX_CELLS,
             max_shapes: MAX_SHAPES,
             max_pages: diacraft_doc::MAX_PAGES,

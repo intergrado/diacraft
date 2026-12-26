@@ -9,35 +9,42 @@
 //! on locked layers ([`Locks`]). A page holds at most [`MAX_LAYERS`] layers, every walk of its shapes is `scan`'s, and every
 //! list is cut at [`MAX_MEMBERS`] numbers.
 
+mod arrivals;
+mod arriving;
 mod delete;
 mod naming;
 mod refusals;
 mod rows;
 mod settings;
 mod standing;
+mod table;
+mod words;
 
 pub use settings::Settings;
 pub use standing::Standing;
+pub use words::locked_words;
 
+pub(crate) use arrivals::{Arrivals, Joined};
+pub(crate) use arriving::{Arriving, repeated_universals};
 pub(crate) use naming::{join_master_layers, join_named};
 pub(crate) use refusals::{
     locked_besides, locked_of, refuse_locked, refuse_locked_changes, refuse_locked_emptying, refuse_locked_inside, refuse_locked_on_pages, unlocked,
 };
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
+use words::whole_group_words;
+pub(crate) use words::{follower_words, glue_words, locked_member_words};
 
 use diacraft_doc::{
-    Cell, CellAddr, CellEdit, CellName, Document, FormulaSlot, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Owner, Resolver, RowKey, SectionKey, Shape,
-    ShapeList, ShapeRef, SheetRef, Value,
+    Cell, CellAddr, CellEdit, Document, FormulaSlot, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Owner, RowKey, SectionKey, Shape, ShapeList, ShapeRef,
+    SheetRef, Value,
 };
 
-use self::rows::row_ix;
 use crate::draw::page::written::{Writes, write_and_settle, write_joined};
 use crate::draw::protect::Passed;
 use crate::draw::sheet_rows::settle_after;
-use crate::draw::worked::{Answer, RowView, Worked};
+use crate::draw::worked::{Answer, Worked};
 use crate::draw::{Problem, delete_shapes, require_page};
-use crate::formatting::Rgb;
 
 /// The most layers a page holds, and the most a call reads: past it the page is refused in words.
 pub const MAX_LAYERS: usize = 4_096;
@@ -200,77 +207,11 @@ fn too_many(n: usize) -> Problem {
     Problem::failed(format!("the page has {n} layers, and at most {MAX_LAYERS} are read or made"))
 }
 
-/// A flag: a cell that holds a number is set when it is not 0, and a missing cell reads `default`. A cell that holds a formula and no saved value is what the
-/// formula works out to: a layer whose `Visible` is the formula `0` is hidden, as the picture has it, and not as a cell that holds nothing (shown).
-fn flag(row: &RowView<'_, '_>, name: &str, default: bool) -> bool {
-    row.number(name).filter(|n| n.is_finite()).map_or(default, |n| n != 0.0)
-}
-
-/// The colour a `Color` cell gives: `#RRGGBB`, or an index of the document's colour table, and none for 255 (the form is tested first, since `#0000ff` is 255 as a value). A
-/// cell that holds a formula and no saved value is what the formula works out to: `RGB(255,0,0)` is that colour, and a number is an index.
-#[expect(clippy::cast_possible_truncation, reason = "the number is checked from 0 to 1e9 before rounding")]
-fn colour_of(doc: &Document, sheet: &SheetRef, worked: &Worked<'_>, row: &RowView<'_, '_>) -> Option<(u8, u8, u8)> {
-    let found = row.found("Color")?;
-    if found.holds_unsaved_formula() {
-        let addr = CellAddr { section: Some(key()), row: Some(row.key().clone()), cell: CellName::new("Color") };
-        match worked.answer(sheet, &addr) {
-            Some(Answer::Colour(r, g, b)) => return Some((r, g, b)),
-            Some(Answer::Empty) => return None,
-            _ => {}
-        }
-    }
-    let text = row.text("Color")?;
-    if text.starts_with('#') {
-        return Rgb::parse(&text).map(|c| (c.0, c.1, c.2));
-    }
-    let n = row.number("Color").filter(|n| n.is_finite())?;
-    if n == 255.0 {
-        return None;
-    }
-    let index = if (0.0..1.0e9).contains(&n) { n.round() as i64 } else { 0 };
-    let c = doc.color(index).or_else(|| doc.color(0))?;
-    Some((c.r, c.g, c.b))
-}
-
 /// The layers of a page, in row order: a vacant row (`Status` 1 or 2 with no name) is no layer. `shapes` is left 0.
 pub fn read_layers(doc: &Document, page: u32) -> Result<Vec<Layer>, Problem> {
     crate::tally::draw::table_read();
     require_page(doc, page)?;
-    let res = Resolver::new(doc);
-    let worked = Worked::new(doc);
-    let sheet = SheetRef::Page(page);
-    let rows = match res.effective_rows_within(&sheet, &key(), MAX_LAYERS) {
-        None => return Ok(Vec::new()),
-        Some(Err(n)) => return Err(too_many(n)),
-        Some(Ok(rows)) => rows,
-    };
-    let mut out = Vec::with_capacity(rows.len());
-    for row in &rows {
-        let Some(ix) = row_ix(row) else { continue };
-        let section = key();
-        let look = worked.row(&sheet, &section, row);
-        let name = look.text("Name").unwrap_or_default();
-        let status = look.number("Status").unwrap_or(0.0);
-        if (status == 1.0 || status == 2.0) && name.is_empty() {
-            continue;
-        }
-        let name_univ = look.text("NameUniv").unwrap_or_default();
-        out.push(Layer {
-            ix,
-            name,
-            name_univ,
-            visible: flag(&look, "Visible", true),
-            print: flag(&look, "Print", true),
-            active: flag(&look, "Active", false),
-            lock: flag(&look, "Lock", false),
-            snap: flag(&look, "Snap", true),
-            glue: flag(&look, "Glue", true),
-            colour: colour_of(doc, &sheet, &worked, &look),
-            transparency: look.number("ColorTrans").unwrap_or(0.0).clamp(0.0, 1.0),
-            shapes: 0,
-        });
-    }
-    Ok(out)
+    table::layers_of_sheet(doc, &SheetRef::Page(page))
 }
 
 fn over_budget() -> Problem {
@@ -554,16 +495,6 @@ pub(crate) fn refuse_locked_member(doc: &Document, page: u32, ids: &[u32], what:
     }
 }
 
-/// The words of a refusal to `what` (`formatted`, `resized`, ...) the group `group` through its member `member`, which is on the locked layer `layer`.
-pub(crate) fn locked_member_words(group: u32, member: u32, layer: &Layer, what: &str) -> String {
-    format!(
-        "shape {member} in group {group} is on layer {} (\"{}\"), which is locked: a group is not {what} through a member on a locked layer, since a shape on a locked layer is not \
-         edited; unlock the layer first",
-        layer.ix,
-        crate::text::shown(&layer.name, 64)
-    )
-}
-
 /// The specifications say nothing of a group whose member is on a locked layer, and a refusal loses nothing: refuses
 /// in words a command that would take whole (`deleted`, `cut`) or take apart (`ungrouped`) a group among the shapes `ids` of page `page` that holds a member, at any depth, on a
 /// locked layer ([`locked_member`]). A delete or a cut takes the member with the group, and an ungroup rewrites the cells that tie it to the group (its frame, and its formulas that
@@ -573,16 +504,6 @@ pub(crate) fn refuse_locked_in_group(doc: &Document, page: u32, ids: &[u32], wha
         Some((group, member, layer)) => Err(Problem::bad(whole_group_words(group, member, &layer, what))),
         None => Ok(()),
     }
-}
-
-/// The words of [`refuse_locked_in_group`]'s refusal to `what` the group `group`, whose member `member` is on the locked layer `layer`.
-fn whole_group_words(group: u32, member: u32, layer: &Layer, what: &str) -> String {
-    format!(
-        "shape {member} in group {group} is on layer {} (\"{}\"), which is locked: a group that holds a shape on a locked layer is not {what}, since that shape is not moved, \
-         deleted or edited; unlock the layer first",
-        layer.ix,
-        crate::text::shown(&layer.name, 64)
-    )
 }
 
 /// Refuses in words a command that would `what` (`moved`, `deleted`, `cut`) a shape on a locked layer because it goes with the shapes the
@@ -602,25 +523,6 @@ pub(crate) fn refuse_locked_followers<'a>(
         }
     }
     Ok(())
-}
-
-/// The words of [`refuse_locked_followers`]'s refusal, for the shape `id` on the locked layer `layer`.
-pub(crate) fn follower_words(id: u32, layer: &Layer, what: &str) -> String {
-    format!(
-        "shape {id} is on layer {} (\"{}\"), which is locked: it would be {what} with the shapes named, as a member of a container or a callout tied to one, and a shape on a \
-         locked layer is not moved or edited; unlock the layer first",
-        layer.ix,
-        crate::text::shown(&layer.name, 64)
-    )
-}
-
-/// The words of a refusal of an edit of shape `id`, which is on the locked layer `layer`.
-pub fn locked_words(id: u32, layer: &Layer) -> String {
-    format!(
-        "shape {id} is on layer {} (\"{}\"), which is locked: a shape on a locked layer is not selected, moved or edited; unlock the layer first",
-        layer.ix,
-        crate::text::shown(&layer.name, 64)
-    )
 }
 
 /// The layer that bars new glue to the shape at `at`, a shape of page `page` (the Glue box says whether a connector may be glued to the layer's
@@ -653,15 +555,6 @@ pub(crate) fn new_shape_glue_barred(doc: &Document, page: u32) -> Option<Layer> 
         return None;
     }
     joined.first().map(|l| (*l).clone())
-}
-
-/// The words of a refusal to glue a connector to shape `id`, whose layers allow no glue; `layer` is the first of them.
-pub(crate) fn glue_words(id: u32, layer: &Layer) -> String {
-    format!(
-        "shape {id} is on layer {} (\"{}\"), whose Glue box is off: a connector is not glued to a shape whose layers allow no glue; tick Glue for the layer first",
-        layer.ix,
-        crate::text::shown(&layer.name, 64)
-    )
 }
 
 // ---------- names ----------
@@ -754,7 +647,7 @@ fn new_layer(doc: &Document, page: u32, settings: &Settings) -> Result<(u32, Wri
     let layers = read_layers(doc, page)?;
     let ix = next_ix(doc, page)?;
     let mut writes = Vec::new();
-    new_row(&mut writes, page, ix, &layers, settings)?;
+    new_row(&mut writes, page, ix, &layers, settings, None)?;
     Ok((ix, writes))
 }
 
@@ -766,7 +659,7 @@ pub(crate) fn add_layers(doc: &mut Document, page: u32, wanted: &[Settings]) -> 
     let mut writes = Vec::new();
     let mut made = Vec::with_capacity(wanted.len());
     for settings in wanted {
-        match new_row(&mut writes, page, ix, &layers, settings) {
+        match new_row(&mut writes, page, ix, &layers, settings, None) {
             Ok(layer) => {
                 layers.push(layer);
                 made.push(Ok(ix));
@@ -779,9 +672,9 @@ pub(crate) fn add_layers(doc: &mut Document, page: u32, wanted: &[Settings]) -> 
     Ok(made)
 }
 
-/// The writes of a new layer's row `ix` among the layers `others`, all eleven cells, and the layer it makes. Nothing is added to
-/// `writes` for one that is refused.
-fn new_row(writes: &mut Vec<(SheetRef, CellAddr, CellEdit)>, page: u32, ix: u32, others: &[Layer], settings: &Settings) -> Result<Layer, Problem> {
+/// The writes of a new layer's row `ix` among the layers `others`, all eleven cells, and the layer it makes; `universal` is its `NameUniv` where it is not
+/// its name. Nothing is added to `writes` for one that is refused.
+fn new_row(writes: &mut Writes, page: u32, ix: u32, others: &[Layer], settings: &Settings, universal: Option<&str>) -> Result<Layer, Problem> {
     if others.len() >= MAX_LAYERS {
         return Err(Problem::failed(format!("a page holds at most {MAX_LAYERS} layers")));
     }
@@ -794,7 +687,7 @@ fn new_row(writes: &mut Vec<(SheetRef, CellAddr, CellEdit)>, page: u32, ix: u32,
     let layer = Layer {
         ix,
         name: name.clone(),
-        name_univ: name.clone(),
+        name_univ: universal.map_or_else(|| name.clone(), str::to_owned),
         visible: settings.visible.unwrap_or(true),
         print: settings.print.unwrap_or(true),
         active,
@@ -806,8 +699,8 @@ fn new_row(writes: &mut Vec<(SheetRef, CellAddr, CellEdit)>, page: u32, ix: u32,
         shapes: 0,
     };
     for (cell, text) in [
-        ("Name", name.clone()),
-        ("NameUniv", name),
+        ("Name", name),
+        ("NameUniv", layer.name_univ.clone()),
         ("Visible", flag_text(layer.visible).to_owned()),
         ("Print", flag_text(layer.print).to_owned()),
         ("Active", flag_text(active).to_owned()),

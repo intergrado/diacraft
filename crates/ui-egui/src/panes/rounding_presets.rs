@@ -2,6 +2,7 @@
 //! lengths **on paper** (a preset of 1/8 in is 1/8 in of paper on any page, whatever the drawing scale), in inches on a page whose ruler is in inches or feet and in millimetres on
 //! a metric one. A choice sends `format.shape` with `rounding` in paper inches, the unit `shape.format` takes; the list shows the preset the shapes have and nothing otherwise.
 
+use diacraft_i18n::{context_text, nc_, tl};
 use diacraft_units::Unit;
 use serde_json::json;
 
@@ -13,7 +14,8 @@ use crate::window::theme::Tokens;
 
 /// The presets of a page in inches or feet (or any ruler that is not metric).
 pub(super) const IMPERIAL: [Preset; 6] = [
-    Preset { label: "None", inches: 0.0 },
+    // i18n: The rounding preset that leaves the corners of a shape square.
+    Preset { label: nc_!("rounding", "None"), inches: 0.0 },
     Preset { label: "1/16 in", inches: 0.0625 },
     Preset { label: "1/8 in", inches: 0.125 },
     Preset { label: "1/4 in", inches: 0.25 },
@@ -23,7 +25,8 @@ pub(super) const IMPERIAL: [Preset; 6] = [
 
 /// The presets of a metric page: millimetres, in inches to six places as `shape.format` holds a rounding.
 pub(super) const METRIC: [Preset; 6] = [
-    Preset { label: "None", inches: 0.0 },
+    // i18n: The rounding preset that leaves the corners of a shape square.
+    Preset { label: nc_!("rounding", "None"), inches: 0.0 },
     Preset { label: "1 mm", inches: 0.039370 },
     Preset { label: "2 mm", inches: 0.078740 },
     Preset { label: "4 mm", inches: 0.157480 },
@@ -49,13 +52,15 @@ impl DiacraftApp {
             Mix::One(inches) => Some(inches),
             _ => None,
         };
-        let shown = paper.and_then(|held| list.iter().find(|p| micro(p.inches) == held)).map(|p| p.label.to_owned());
-        let items: Vec<(String, serde_json::Value)> = list.iter().map(|p| (p.label.to_owned(), json!({"rounding": p.inches}))).collect();
+        // (A measure has no row and stays as it is written: only None is a word, and it has a context of its own.)
+        let shown = paper.and_then(|held| list.iter().find(|p| micro(p.inches) == held)).map(|p| context_text("rounding", p.label).to_owned());
+        let items: Vec<(String, serde_json::Value)> =
+            list.iter().map(|p| (context_text("rounding", p.label).to_owned(), json!({"rounding": p.inches}))).collect();
         self.choice_list(
             ui,
             t,
             ChoiceList {
-                label: "Rounding presets",
+                label: tl!("Rounding presets"),
                 name: "pane.format.line.rounding.presets",
                 shown,
                 items: &items,

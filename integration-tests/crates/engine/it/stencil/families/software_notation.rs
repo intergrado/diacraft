@@ -9,12 +9,14 @@
 //!   glues to its outline and follows a move.
 //! * **The renames, the split of UML Component and Deployment, and Entity with Keys** folded into Entity.
 
+mod figures;
 mod vectors;
 
 use std::collections::BTreeSet;
 
 use diacraft_doc::{CellAddr, Document, Lookup, Owner, Resolver, RowKey, SheetRef, TextPart};
 use diacraft_engine::Session;
+use diacraft_engine::test_support::free_names::called;
 use serde_json::json;
 
 use crate::run;
@@ -43,9 +45,6 @@ const STENCILS: [&str; 17] = [
 
 /// The least side of a connector's box in the reference, which a line that does not go along one axis reads there: 5 mm.
 const LEAST_SIDE: f64 = 0.1969;
-
-/// The vectors a named gap holds back, with the gap: DiaCraft draws the two centre-to-centre lines straight, so their frame has none of the reference's 20 mm bow (F119).
-const HELD: [(&str, &str); 2] = [("DF", "F119"), ("DF", "F119")];
 
 /// The shapes of the old drawing (`old-masters-steps.jsonl`): the ids its steps gave them, and the points their masters had.
 const OLD_SHAPES: [(u32, &str, usize); 8] = [
@@ -305,7 +304,7 @@ fn check(v: &Vector) -> Option<String> {
 }
 
 fn vectors_of(kind: fn(&Expect) -> bool) -> Vec<String> {
-    VECTORS.iter().filter(|v| kind(&v.expect) && !HELD.iter().any(|(tag, _)| *tag == v.tag)).filter_map(check).collect()
+    VECTORS.iter().filter(|v| kind(&v.expect)).filter_map(check).collect()
 }
 
 fn none_failed(failed: Vec<String>, what: &str) {
@@ -400,8 +399,10 @@ fn sv1_search_finds_each_master_by_its_name_and_its_reference_name_and_a_drop_by
             match s.execute("shape.drop", &json!({"stencil": stencil, "master": key, "x": 2.0, "y": 2.0, "page": page})) {
                 Ok(answer) => {
                     let shape = u32::try_from(answer["id"].as_u64().unwrap()).unwrap();
-                    let got = master_name(s.document().unwrap(), shape);
-                    if got != name {
+                    let doc = s.document().unwrap();
+                    let got = master_name(doc, shape);
+                    let master = doc.find_shape(Owner::Page(1), shape).and_then(|at| doc.shape(&at)).and_then(|sh| sh.master).unwrap();
+                    if !called(doc, master, name) {
                         bad.push(format!("a drop of {key:?} from {stencil} gives {got:?}, not {name:?}"));
                     }
                 }
@@ -563,6 +564,8 @@ fn entity_with_keys_is_entity_now_and_a_drawing_that_holds_the_old_master_reopen
 /// The five per-stencil checks of the second batch's harness (`stencils2_support.rs`) for the eight new stencils: drop, label, resize, turn, copy, undo and redo; the picture inside the box;
 /// `.vsdx`, `.odg` and `.diacraft` round trips; a connector glued between two shapes; and the theme.
 mod new_stencils {
+    use diacraft_testkit_base::parts::Part;
+
     use crate::stencil::families::stencils2_support as support;
 
     const NEW: [&str; 8] =
@@ -570,8 +573,13 @@ mod new_stencils {
 
     /// Runs `check` on each new stencil and names the ones it fails on.
     fn each(check: fn(&str)) {
-        let failed: Vec<String> = NEW
-            .iter()
+        each_of(NEW, check);
+    }
+
+    /// [`each`] for `stencils`, some of the new ones.
+    fn each_of(stencils: impl IntoIterator<Item = &'static str>, check: fn(&str)) {
+        let failed: Vec<String> = stencils
+            .into_iter()
             .filter_map(|stencil| {
                 std::panic::catch_unwind(|| check(stencil))
                     .err()
@@ -588,17 +596,24 @@ mod new_stencils {
 
     #[test]
     fn every_master_of_the_new_stencils_draws_with_nothing_skipped_and_its_ink_inside_its_box() {
-        // Each drops with the text its spec gives; the hidden helpers of Entity Relationship are text alone, which a blank page would not show.
-        each(|stencil| support::render_inside_its_box_but(stencil, |_| None, &["entity-relationship.tracking-text"]));
+        // Each drops with the text its spec gives; the hidden helpers of Entity Relationship are text alone, which a blank page would not show. The arcs and the loops of Data Flow leave the
+        // frame along their ends (M18): `figures.rs` holds how far each reaches, and its ink to that.
+        each(|stencil| {
+            let beyond: Vec<&str> = std::iter::once("entity-relationship.tracking-text").chain(super::figures::ARROWS.map(|(id, _)| id)).collect();
+            support::render_inside_its_box_but(stencil, |_| None, &beyond);
+        });
     }
 
-    #[test]
-    fn every_master_of_the_new_stencils_round_trips_through_vsdx_odg_and_diacraft() {
-        each(|stencil| {
+    fn every_master_of_the_new_stencils_round_trips_through_vsdx_odg_and_diacraft(part: Part) {
+        each_of(part.of(NEW), |stencil| {
             let approximated = support::round_trips(stencil);
             eprintln!("{stencil}: written as a rectangle for other programs in an .odg: {approximated:?}");
         });
     }
+
+    diacraft_testkit_base::in_parts!(
+        every_master_of_the_new_stencils_round_trips_through_vsdx_odg_and_diacraft: part_1, part_2, part_3, part_4, part_5, part_6, part_7, part_8
+    );
 
     #[test]
     fn a_connector_master_of_each_new_stencil_is_glued_between_two_shapes_and_follows_the_second() {

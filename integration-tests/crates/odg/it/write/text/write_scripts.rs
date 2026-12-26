@@ -5,15 +5,24 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellAddr, Document, RowKey, Sheet, Value};
+use diacraft_doc::{Cell, CellAddr, CellName, Document, Owner, Resolver, Row, RowKey, Section, ShapeRef, Sheet, SheetRef, Text, TextPart, Value};
 use diacraft_odg::{Limits, WriteOptions, read, write_with};
 
 use crate::support::drawing::Drawing;
 use crate::write::model::shapes_as_read::visit_styles::{assert_same, part, source_of, through_codec};
-use crate::write::plan::write_core::{open, real};
+use crate::write::model::text_model::model_text::without_extension;
+use crate::write::plan::write_core::{Open, open, real, shape_mut};
+use crate::write::text::write_runs::{chars, id_of, set_parts, shape, the_shape};
 
 /// The three sizes of a style that an other program wrote with a value of its own for each.
 const APART: &str = r#"fo:font-size="10pt" style:font-size-asian="12pt" style:font-size-complex="14pt""#;
+
+/// Six letters of Hebrew and twenty.
+const HEBREW: &str = "אבגדהו";
+const MUCH_HEBREW: &str = "אבגדהוזחטיכלמנסעפצקר";
+/// Six letters of Latin and twenty.
+const LATIN: &str = "abcdef";
+const MUCH_LATIN: &str = "abcdefghijklmnopqrst";
 
 /// The places a style of the attributes `attrs` is read from: a run's, a paragraph's, a shape's and a style sheet's.
 fn places(attrs: &str) -> [(&'static str, Drawing); 4] {
@@ -175,4 +184,137 @@ fn an_edit_of_the_size_is_one_of_every_script() {
         assert!(said.contains(r#"style:font-size-asian="12pt""#) && said.contains(r#"style:font-size-complex="14pt""#), "{what}: {said}");
         assert!(said.contains(r#"style:font-weight-asian="bold""#), "{what}: {said}");
     }
+}
+
+/// A shape whose file has one `text:file-name` field for each of `fields`, in a paragraph of the automatic style `P` with the text properties `under`. The model's text is then `letters` in the
+/// language `tag`, followed by the fields, which show the texts of `fields` as a refresh leaves them.
+fn labelled(under: &str, letters: &str, tag: &str, fields: &[&str]) -> Open {
+    let style = format!(r#"<style:style style:name="P" style:family="paragraph"><style:text-properties {under}/></style:style>"#);
+    let in_file: String = fields.iter().map(|_| "x<text:file-name>f.odg</text:file-name>").collect();
+    let inner = format!(r#"<text:p text:style-name="P">{in_file}</text:p>"#);
+    let mut o = open(&Drawing::a4().auto(&style).page(&shape("x", "1cm", &inner)));
+    let rows: Vec<u32> = the_shape(&o.doc)
+        .text
+        .iter()
+        .flat_map(|t| t.parts.iter())
+        .filter_map(|p| if let TextPart::Fld { ix, .. } = p { Some(*ix) } else { None })
+        .collect();
+    assert_eq!(rows.len(), fields.len(), "a field for each");
+    set_language(&mut o, tag);
+    let mut parts = vec![TextPart::Cp(1), chars(letters)];
+    parts.extend(rows.iter().zip(fields).map(|(ix, shown)| TextPart::Fld { ix: *ix, text: Arc::from(*shown) }));
+    set_parts(&mut o, parts);
+    o
+}
+
+/// Gives the shape two `Character` rows, the second of them in the language `tag`.
+fn set_language(o: &mut Open, tag: &str) {
+    let id = id_of(&o.doc);
+    let sheet = Arc::make_mut(&mut shape_mut(&mut o.doc, 0, id).sheet);
+    sheet.sections.retain(|s| s.name.as_str() != "Character");
+    let mut section = Section::new("Character", None);
+    section.rows.push(Arc::new(Row { ix: Some(0), ..Row::default() }));
+    let cells = [(CellName::new("LangID"), Cell::constant(Value::from_text(tag)))].into_iter().collect();
+    section.rows.push(Arc::new(Row { ix: Some(1), cells, ..Row::default() }));
+    sheet.sections.push(Arc::new(section));
+}
+
+/// Each stretch of characters of the text that is no field's, with the language its row gives it.
+fn languages(doc: &Document) -> Vec<(String, String)> {
+    let res = Resolver::new(doc);
+    let page = doc.pages.get(0).unwrap();
+    let place = page.shapes.iter().position(|s| s.id == id_of(doc)).unwrap();
+    let at = SheetRef::Shape(ShapeRef::top(Owner::Page(page.id), u32::try_from(place).unwrap()));
+    let language = |ix: u32| {
+        let cell = res.resolve_or_root(&at, &CellAddr::in_row("Character", None, RowKey::Ix(ix), "LangID")).and_then(|r| r.value.cell);
+        cell.and_then(|c| c.value.clone()).map_or_else(String::new, |v| v.text().to_owned())
+    };
+    let (mut row, mut out) = (0, Vec::new());
+    for part in the_shape(doc).text.iter().flat_map(|t| t.parts.iter()) {
+        match part {
+            TextPart::Cp(ix) => row = *ix,
+            TextPart::Chars(c) => out.push((c.to_string(), language(row))),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The content of `bytes` and what a program that reads only its standard markup gets.
+fn read_markup(bytes: &[u8]) -> (String, Document) {
+    let (doc, _) = read(&without_extension(bytes), &Limits::default()).unwrap_or_else(|e| panic!("{e}"));
+    (part(bytes, "content.xml"), doc)
+}
+
+/// The drawing written anew, and saved into its file.
+fn both_saves(o: &Open) -> [(&'static str, Vec<u8>); 2] {
+    let anew = write_with(&o.doc, None, &WriteOptions::default()).unwrap_or_else(|e| panic!("{e}")).bytes;
+    let into = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{e}")).bytes;
+    [("written anew", anew), ("saved into the file", into)]
+}
+
+/// **The letters of a field are no vote** for the script type a run's language is said in: the reader takes it from the letters the run holds itself. A long file name, two of them, or one of
+/// another script do not move the language into another triplet.
+#[test]
+fn the_letters_of_a_field_do_not_move_the_language_of_the_words_round_it() {
+    let cases: [(&str, &str, &[&str], &str, &str); 3] = [
+        (HEBREW, "he-IL", &[MUCH_LATIN], r#"style:language-complex="he""#, r#"fo:language="he""#),
+        (LATIN, "de-DE", &[MUCH_HEBREW], r#"fo:language="de""#, r#"style:language-complex="de""#),
+        (HEBREW, "he-IL", &["abcdefghij", "klmnopqrst"], r#"style:language-complex="he""#, r#"fo:language="he""#),
+    ];
+    for (letters, tag, fields, said, not_said) in cases {
+        let o = labelled("", letters, tag, fields);
+        for (what, bytes) in both_saves(&o) {
+            let (content, back) = read_markup(&bytes);
+            assert!(content.contains(said) && !content.contains(not_said), "{what}, {tag}: {content}");
+            assert_eq!(languages(&back), [(letters.to_owned(), tag.to_owned())], "{what}: {content}");
+        }
+    }
+}
+
+/// The attributes a paragraph's style states of a run's language are completed for the words alone: the letters of a field do not choose the triplet.
+#[test]
+fn a_run_under_a_stated_language_is_said_in_the_triplet_of_its_own_letters() {
+    let cases = [
+        (r#"fo:language="en" fo:country="US""#, HEBREW, "he-IL", MUCH_LATIN, r#"fo:language="he""#),
+        (r#"style:language-complex="ar" style:country-complex="SA""#, LATIN, "de-DE", MUCH_HEBREW, r#"style:language-complex="de""#),
+    ];
+    for (under, letters, tag, field, not_said) in cases {
+        let o = labelled(under, letters, tag, &[field]);
+        let bytes = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{e}")).bytes;
+        let (content, back) = read_markup(&bytes);
+        assert!(!content.contains(not_said), "{tag}: {content}");
+        assert_eq!(languages(&back), [(letters.to_owned(), tag.to_owned())], "{content}");
+    }
+}
+
+/// **A field written as plain text votes**: the reader sees its letters. A shown text of two spaces together, which no field element holds, makes the words and it one run of mostly Latin letters.
+#[test]
+fn the_letters_of_a_field_written_as_text_are_a_vote() {
+    let shown = "abcdefghij  klmnopqrst";
+    let o = labelled(r#"fo:language="en" fo:country="US""#, HEBREW, "he-IL", &[shown]);
+    for (what, bytes) in both_saves(&o) {
+        let (content, back) = read_markup(&bytes);
+        assert!(content.contains(r#"fo:language="he""#), "{what}: {content}");
+        assert!(languages(&back).iter().all(|(_, tag)| tag == "he-IL"), "{what}: {:?} {content}", languages(&back));
+    }
+}
+
+/// A field whose formula is none that an element of the file stands for is written as its shown text, and votes too.
+#[test]
+fn the_letters_of_a_field_no_element_stands_for_are_a_vote() {
+    let mut o = open(&Drawing::a4().page(&shape("x", "1cm", "<text:p>x</text:p>")));
+    set_language(&mut o, "he-IL");
+    let id = id_of(&o.doc);
+    let mut fields = Section::new("Field", None);
+    let value = Cell::with_formula("1+1", Value::from_number(2.0));
+    let cells = [(CellName::new("Value"), value)].into_iter().collect();
+    fields.rows.push(Arc::new(Row { ix: Some(0), cells, ..Row::default() }));
+    Arc::make_mut(&mut shape_mut(&mut o.doc, 0, id).sheet).sections.push(Arc::new(fields));
+    let parts = vec![TextPart::Cp(1), chars(HEBREW), TextPart::Fld { ix: 0, text: Arc::from(MUCH_LATIN) }];
+    shape_mut(&mut o.doc, 0, id).text = Some(Arc::new(Text { parts, ..Default::default() }));
+    let bytes = write_with(&o.doc, None, &WriteOptions::default()).unwrap_or_else(|e| panic!("{e}")).bytes;
+    let (content, back) = read_markup(&bytes);
+    assert!(content.contains(r#"fo:language="he""#), "{content}");
+    assert!(languages(&back).iter().all(|(_, tag)| tag == "he-IL"), "{:?} {content}", languages(&back));
 }

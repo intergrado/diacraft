@@ -63,23 +63,29 @@ pub use features::data::file::DataPickers;
 pub use features::format;
 pub use features::operations;
 #[cfg(not(target_arch = "wasm32"))]
-pub use files::document_opens::DocumentOpens;
+pub use files::document_opens::{DocumentOpens, HandedOver};
 pub use files::drop_files::MAX_DROP_FILES;
 pub use files::export::ExportPicker;
+pub use files::export::publish::{PublishChoices, PublishRange};
 pub use files::file_dialog::FileDialog;
 pub use files::file_open::{FilePicker, refusal_text};
+pub use files::folder_picker::FolderPicker;
+pub use files::kind_words::{dialog_words, group_words, kind_words};
 pub use files::kinds;
 pub use files::link_open::{ActivationTokens, OpenError, UrlOpener};
+pub use files::pages_choice::PagesToPublish;
 pub use files::save_kinds::{SaveKind, SavePicker, SaveRequest};
-pub use files::web_export::{FileOpener, PagesToPublish, WebPageOptions};
-pub use help::{DIALOGS, Dialog, Need, places_there as help_places_there, places_to_cover as help_places_to_cover};
-pub use host::asset_host::{Asset, AssetHost, Bytes, DictionaryFile, EnglishDictionaries, Fetch};
+pub use files::web_export::{FileOpener, WebPageOptions};
+pub use help::{DIALOGS, Dialog, Need, link_label as help_link_label, places_there as help_places_there, places_to_cover as help_places_to_cover};
+pub use host::asset_host::{Asset, AssetHost, Bytes, DictionaryFile, EnglishDictionaries, Fetch, HanFace};
 pub use host::control;
 pub use host::control::{ControlInbox, ControlReply, ControlRequest, Ticket};
 pub use host::file_host::{Delivered, DroppedFile, FileHost, Want, place};
 pub use host::page_host::{ALT_KEYS_SAFE, Browser, Offer, PageHost, WindowKind, alt_keys_safe_in, browser_of};
 pub use host::prefs_host;
+pub use host::recovery_host::{Kept, RecoveryStore};
 pub use host::stencil_host::{MOST_AT_ONCE, StencilFetch, StencilHost};
+pub use host::store_refusal::StoreRefusal;
 pub use host::system_bin;
 pub use host::system_bin::SystemBin;
 pub use host::system_clipboard;
@@ -102,6 +108,8 @@ pub use window::splash;
 pub use window::status_menu;
 pub use window::theme;
 pub use window::window_settings;
+
+pub(crate) use window::widgets::modal_place::{card_scroll, dialog_room, modal};
 
 #[cfg(any(test, feature = "test-support"))]
 #[path = "../../../unit-tests/crates/ui-egui/test_support.rs"]

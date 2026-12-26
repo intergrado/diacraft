@@ -16,6 +16,7 @@ use diacraft_testkit::package::{PageSpec, VsdxBuilder, cell, shape_with};
 use diacraft_vsdx::{OriginalBytes, WriteOptions, Written, write_with};
 
 use crate::read_ok;
+use crate::support::spliced;
 use crate::write::model::model_writer::{model_write, text_of};
 
 const NOW: i64 = 1_700_000_000;
@@ -101,7 +102,7 @@ fn options() -> WriteOptions {
 
 fn save_into(doc: &Document, original: &[u8], baseline: Option<&Document>) -> Written {
     let original = OriginalBytes { bytes: original, baseline };
-    write_with(doc, Some(&original), &options()).unwrap_or_else(|e| panic!("{e}"))
+    spliced::save_into(doc, &original, &options()).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// A file that holds one run of each language, as `lang_rows` says them (the `Character` rows' `LangID` cells as text of the file), and a shape with a plain `PinX`.
@@ -131,7 +132,11 @@ fn write_cell(doc: &mut Document, ix: u32, cell: Cell) {
 #[test]
 fn a_new_drawing_writes_every_language_cell_as_the_tag_alone() {
     let written = write_with(&drawing(), None, &options()).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(language_tags(&written.bytes), expected_plain());
+    // The root style of a written drawing names the drawing's language too.
+    let mut want = expected_plain();
+    want.push(plain("LangID", "nl-NL"));
+    want.sort();
+    assert_eq!(language_tags(&written.bytes), want);
 }
 
 #[test]
@@ -203,6 +208,81 @@ fn a_save_into_a_file_leaves_a_cell_of_the_string_form_the_file_holds_as_the_fil
     let written = save_into(&edited, &bytes, Some(&base));
     assert!(language_tags(&written.bytes).contains(&old.to_owned()), "{:?}", language_tags(&written.bytes));
     assert!(text_of(&written.bytes, PAGE1).contains("V=\"0.3\""), "the control: the page was written");
+}
+
+// ---- what an edit moved and did not touch --------------------------------------------------------------------------------------------------
+
+/// A shape whose `LangID` is the string form of `tag`, as a file of an earlier build holds it.
+fn string_shape(id: u32, tag: &str, members: &str) -> String {
+    let lang = format!(r#"<Cell N="LangID" V="{tag}" U="STR" F="&quot;{tag}&quot;"/>"#);
+    shape_with(id, if members.is_empty() { " Type=\"Shape\"" } else { " Type=\"Group\"" }, &format!("{}{lang}{members}", cell("PinX", "1")))
+}
+
+/// The list with its first item put last: what bringing the first shape to the front does.
+fn first_to_last<T: Clone>(list: &mut diacraft_doc::SharedVec<T>) {
+    let first = list.remove(0).unwrap();
+    list.push(first);
+}
+
+#[test]
+fn a_shape_brought_to_the_front_leaves_the_language_cells_of_the_shapes_it_passes_as_the_file_has_them() {
+    let (a, b, c) = (string_shape(1, "fr-FR", ""), string_shape(2, "de-DE", ""), string_shape(3, "ja-JP", ""));
+    let bytes = VsdxBuilder::new().page(PageSpec::new(1, "Page-1").shapes(&format!("{a}{b}{c}"))).build();
+    let (base, _) = read_ok(&bytes);
+    let mut doc = base.clone();
+    first_to_last(&mut Arc::make_mut(doc.pages.get_mut(0).unwrap()).shapes);
+    let page = text_of(&save_into(&doc, &bytes, Some(&base)).bytes, PAGE1);
+    assert!(page.contains(&format!("{b}{c}{a}")), "each shape has its bytes, in the new order: {page}");
+}
+
+#[test]
+fn a_member_brought_to_the_front_of_its_group_leaves_the_other_members_as_the_file_has_them() {
+    let (a, b, c) = (string_shape(1, "fr-FR", ""), string_shape(2, "de-DE", ""), string_shape(3, "ja-JP", ""));
+    let group = |members: String| string_shape(9, "ko-KR", &format!("<Shapes>{members}</Shapes>"));
+    let bytes = VsdxBuilder::new().page(PageSpec::new(1, "Page-1").shapes(&group(format!("{a}{b}{c}")))).build();
+    let (base, _) = read_ok(&bytes);
+    let mut doc = base.clone();
+    let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
+    first_to_last(&mut Arc::make_mut(page.shapes.get_mut(0).unwrap()).children);
+    let page = text_of(&save_into(&doc, &bytes, Some(&base)).bytes, PAGE1);
+    assert!(page.contains(&group(format!("{b}{c}{a}"))), "the group and each member have their bytes: {page}");
+}
+
+#[test]
+fn a_language_typed_in_a_shape_is_written_as_the_tag_when_the_shape_at_its_old_place_says_the_same() {
+    // The second shape goes to the place of the first and is given the first's language: the file's shape at that place holds the very cell, and is another shape.
+    let bytes = VsdxBuilder::new()
+        .page(PageSpec::new(1, "Page-1").shapes(&format!("{}{}", string_shape(1, "fr-FR", ""), string_shape(2, "de-DE", ""))))
+        .build();
+    let (base, _) = read_ok(&bytes);
+    let mut doc = base.clone();
+    first_to_last(&mut Arc::make_mut(doc.pages.get_mut(0).unwrap()).shapes);
+    let sheet = SheetRef::Shape(ShapeRef::top(Owner::Page(1), 0));
+    let says = base.pages.get(0).unwrap().shapes.get(0).unwrap().sheet.cell("LangID").unwrap().clone();
+    doc.write_cell(&sheet, &CellAddr::direct("LangID"), CellEdit::Cell(says), WriteOrigin::AutomationForce).unwrap();
+    let page = text_of(&save_into(&doc, &bytes, Some(&base)).bytes, PAGE1);
+    let typed_in = shape_with(2, " Type=\"Shape\"", &format!("{}{}", cell("PinX", "1"), plain("LangID", "fr-FR")));
+    assert!(
+        page.contains(&format!("{typed_in}{}", string_shape(1, "fr-FR", ""))),
+        "the tag alone in the second shape, and the first as it was: {page}"
+    );
+}
+
+#[test]
+fn a_page_that_went_to_another_place_keeps_its_language_cells_as_the_file_has_them() {
+    // A page taken out before it, or a move of the pages: the page's part is not written at all.
+    let page = |id: u32, tag: &str| PageSpec::new(id, &format!("P{id}")).shapes(&string_shape(1, tag, ""));
+    let bytes = VsdxBuilder::new().page(page(1, "fr-FR")).page(page(2, "de-DE")).page(page(3, "ja-JP")).build();
+    let (base, _) = read_ok(&bytes);
+    let mut without_the_first = base.clone();
+    without_the_first.pages.remove(0).unwrap();
+    let mut moved = base.clone();
+    first_to_last(&mut moved.pages);
+    for doc in [without_the_first, moved] {
+        let written = save_into(&doc, &bytes, Some(&base));
+        let of_a_page = |part: &String| part.contains("/pages/page") && !part.ends_with("/pages.xml");
+        assert!(!written.rewritten.iter().any(of_a_page), "{:?}", written.rewritten);
+    }
 }
 
 // ---- what is not a tag typed as a string --------------------------------------------------------------------------------------------------

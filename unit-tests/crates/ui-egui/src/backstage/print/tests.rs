@@ -1,3 +1,4 @@
+use super::job_end::sent_text;
 use super::*;
 
 #[test]

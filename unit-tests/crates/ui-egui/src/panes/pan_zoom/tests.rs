@@ -17,6 +17,16 @@ fn dragging_the_rectangle_pans_the_page_the_other_way_by_the_same_inches() {
     assert!((moved.x - by.x).abs() < 0.05 && (moved.y - by.y).abs() < 0.05, "{moved:?} for {by:?}");
 }
 
+/// A rectangle half as wide as the paper shows half the page's width.
+#[test]
+fn a_rectangle_half_as_wide_as_the_paper_shows_half_the_pages_width() {
+    let m = Map::new((10.0, 8.0), 240.0, pos2(0.0, 0.0)).unwrap();
+    let paper = (10.0 * m.k) as f32;
+    let zoom = zoom_for(&m, area(), vec2(paper / 4.0, 0.0)).unwrap();
+    let shown = f64::from(area().width()) / (zoom * POINTS_PER_INCH);
+    assert!((shown - 5.0).abs() < 0.01, "{shown} in of 10");
+}
+
 #[test]
 fn dragging_a_corner_sets_the_zoom_that_shows_the_rectangle() {
     let m = Map::new((10.0, 8.0), 240.0, pos2(0.0, 0.0)).unwrap();

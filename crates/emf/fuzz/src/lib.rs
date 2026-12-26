@@ -17,7 +17,7 @@ use diacraft_fonts::Face;
 use diacraft_fonts::synth::SynthFont;
 use diacraft_metafile::Detail;
 use diacraft_render::{Gradient, GradientKind, GradientStop, Paint, Pixmap, Target, TextRun, TextSource};
-use diacraft_text::PlacedGlyph;
+use diacraft_text::{Drawn, PlacedGlyph};
 use kurbo::{Affine, BezPath, Cap, Join, Point, Stroke};
 
 /// The numbers of the recipe, in inches, the bad ones among them.
@@ -135,7 +135,8 @@ fn text_run(t: &mut EmfTarget, b: &mut Bytes<'_>) {
             y: if how.is_multiple_of(7) { i as f64 * 0.01 } else { 0.0 },
             advance: 0.1,
             chars: i..i + 1,
-            drawn: Some(c),
+            drawn: Drawn::Letter(c),
+            rtl: false,
         })
         .collect();
     if how.is_multiple_of(5) {
@@ -159,6 +160,7 @@ fn text_run(t: &mut EmfTarget, b: &mut Bytes<'_>) {
         to_paper,
         embolden: 0.0,
         slant: 0.0,
+        by_hand: how.is_multiple_of(17),
     };
     let _ = t.text_run(&run); // Either answer is right; the bytes are checked at the end.
 }

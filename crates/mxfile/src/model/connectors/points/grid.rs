@@ -75,6 +75,7 @@ impl Grid {
 
 /// The number of the half px cell that `v` px is in: the places of the page are within the cap of a coordinate, 10^7 px, so it is within 2 * 10^7; anything else is held to a range an
 /// integer holds, and a number that is no number is cell 0.
+#[expect(clippy::cast_possible_truncation, reason = "a finite whole number clamped to ±9e15 before the cast")]
 fn cell_index(v: f64) -> i64 {
     let n = (v / WITHIN).floor();
     if n.is_finite() {

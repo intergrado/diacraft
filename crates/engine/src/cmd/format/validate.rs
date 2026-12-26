@@ -73,6 +73,7 @@ pub(super) fn optional_pattern_master(p: &Value, key: &str, kind: &str, cmd: &st
     let Some(given) = p.get(key).filter(|v| !v.is_null()) else { return Ok(None) };
     let text = given.as_str().ok_or_else(|| bad(cmd, format!("`{key}` must be the id or the name of a {kind} pattern master (see stencil.list)")))?;
     let spec =
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         crate::stencil::find_master(text).ok_or_else(|| bad(cmd, format!("`{key}`: no built-in master `{}` (see stencil.list)", shown(text))))?;
     match spec.pattern() {
         Some(pattern) if pattern.word() == kind => Ok(Some(spec.id.to_owned())),

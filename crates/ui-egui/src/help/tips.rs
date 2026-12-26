@@ -13,15 +13,18 @@ mod pointer;
 mod rules;
 mod screen_tip_style;
 mod supertip;
+mod tip_thing;
 
 pub(crate) use screen_tip_style::ScreenTipStyle;
 
 use rules::Rules;
 pub(crate) use supertip::Supertip;
+pub(crate) use tip_thing::TipThing;
 
 use std::time::Duration;
 
 use diacraft_help::tables::{MapTarget, Place};
+use diacraft_i18n::{reason, tl};
 use egui::{Context, Id, Key, Order, PopupAnchor, Rect, RectAlign, Response, RichText, Role, Sense, Stroke, Ui, WidgetInfo, WidgetText, pos2, vec2};
 
 use crate::app::DiacraftApp;
@@ -118,8 +121,8 @@ struct Turn {
 pub(crate) trait ScreenTips: Sized {
     /// A tip of the status bar, a pane, a dialog, a page tab, the drawing: Show other ScreenTips.
     fn screen_tip(self, text: impl Into<WidgetText>) -> Self;
-    /// The same for the drawing, where each thing hovered over is its own tip.
-    fn drawing_tip(self, text: impl Into<WidgetText>) -> Self;
+    /// The same for a widget of many things (the drawing, a table's line), where each thing hovered over is its own tip: `thing` says which.
+    fn drawing_tip(self, thing: TipThing, text: impl Into<WidgetText>) -> Self;
     /// The same for a widget that is disabled.
     fn disabled_screen_tip(self, text: impl Into<WidgetText>) -> Self;
     /// A tip of the ribbon, the Quick Access Toolbar, a menu or the File view: the ScreenTip style.
@@ -203,9 +206,10 @@ impl DiacraftApp {
         let web = self.in_browser();
         let Some(spec) = crate::commands::shortcuts::key_for(ctx.os(), web, command, args) else { return (None, None) };
         let Some(shortcut) = crate::commands::shortcuts::parse(spec) else { return (None, None) };
-        let key = ctx.format_shortcut(&shortcut);
+        let key = crate::commands::shortcuts::shown_key(ctx, &shortcut);
         if web && crate::commands::shortcuts::kept_by_browser(ctx.os(), &shortcut) && !self.browser_keys_reach_window() {
-            return (None, Some(format!("{key} belongs to the browser in a tab; open DiaCraft in its own window, or in full screen, to use it.")));
+            let said = tl!("{key} belongs to the browser in a tab; open DiaCraft in its own window, or in full screen, to use it.");
+            return (None, Some(said.replace("{key}", &key)));
         }
         (Some(key), None)
     }
@@ -217,9 +221,9 @@ impl DiacraftApp {
         let mut notes = Vec::new();
         if !enabled {
             notes.push(match command.map(|c| self.command_enabled(c)) {
-                None => "Not available yet".to_owned(),
-                Some(Err(why)) => capitalised(&why),
-                Some(Ok(())) => "Not available right now".to_owned(),
+                None => tl!("Not available yet").to_owned(),
+                Some(Err(why)) => capitalised(&reason(&why)),
+                Some(Ok(())) => tl!("Not available right now").to_owned(),
             });
         }
         notes.extend(browser);
@@ -238,7 +242,7 @@ impl DiacraftApp {
             params.insert("anchor".to_owned(), serde_json::Value::String(anchor));
         }
         if let Err(e) = self.execute("window.help", &params) {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 }
@@ -248,15 +252,15 @@ impl ScreenTips for Response {
         let text = text.into();
         self.describe_for_accessibility(text.text());
         if self.enabled() {
-            plain(&self, Governed::Other, false, &text);
+            plain(&self, Governed::Other, None, &text);
         }
         self
     }
 
-    fn drawing_tip(self, text: impl Into<WidgetText>) -> Response {
+    fn drawing_tip(self, thing: TipThing, text: impl Into<WidgetText>) -> Response {
         let text = text.into();
         if self.enabled() {
-            plain(&self, Governed::Other, true, &text);
+            plain(&self, Governed::Other, Some(thing), &text);
         }
         self
     }
@@ -265,7 +269,7 @@ impl ScreenTips for Response {
         let text = text.into();
         if !self.enabled() {
             self.describe_for_accessibility(text.text());
-            plain(&self, Governed::Other, false, &text);
+            plain(&self, Governed::Other, None, &text);
         }
         self
     }
@@ -274,7 +278,7 @@ impl ScreenTips for Response {
         let text = text.into();
         self.describe_for_accessibility(text.text());
         if self.enabled() {
-            plain(&self, Governed::Style, false, &text);
+            plain(&self, Governed::Style, None, &text);
         }
         self
     }
@@ -283,7 +287,7 @@ impl ScreenTips for Response {
         let text = text.into();
         if !self.enabled() {
             self.describe_for_accessibility(text.text());
-            plain(&self, Governed::Style, false, &text);
+            plain(&self, Governed::Style, None, &text);
         }
         self
     }
@@ -292,7 +296,7 @@ impl ScreenTips for Response {
         let text = text.into();
         self.describe_for_accessibility(text.text());
         if self.enabled() {
-            plain(&self, Governed::Shapes, false, &text);
+            plain(&self, Governed::Shapes, None, &text);
         }
         self
     }
@@ -496,16 +500,16 @@ fn card(ui: &mut Ui, tip: &Supertip, descriptions: bool, link: bool) -> bool {
 
 /// A thin rule and the link **Learn more** with a help icon. → whether it was pressed.
 fn learn_more(ui: &mut Ui, t: &Tokens) -> bool {
-    const WORDS: &str = "Learn more";
+    let shown = tl!("Learn more");
     let font = theme::font(size::LABEL);
-    let width = text_width(ui, WORDS, &font) + 22.0;
+    let width = text_width(ui, shown, &font) + 22.0;
     let (rule, _) = ui.allocate_exact_size(vec2(ui.min_rect().width().max(width), 5.0), Sense::hover());
     ui.painter().hline(rule.x_range(), rule.center().y, Stroke::new(1.0, t.separator));
     // Sense::CLICK: a link of a tip takes no keyboard.
     let (rect, link) = ui.allocate_exact_size(vec2(width, 18.0), Sense::CLICK);
-    link.widget_info(|| WidgetInfo::labeled(Role::Link, true, WORDS));
+    link.widget_info(|| WidgetInfo::labeled(Role::Link, true, shown));
     icons::paint(ui.painter(), Rect::from_center_size(pos2(rect.left() + 7.0, rect.center().y), vec2(14.0, 14.0)), Icon::of(Base::Help), t, true);
-    let words = ui.painter().text(pos2(rect.left() + 20.0, rect.center().y), egui::Align2::LEFT_CENTER, WORDS, font, t.accent);
+    let words = ui.painter().text(pos2(rect.left() + 20.0, rect.center().y), egui::Align2::LEFT_CENTER, shown, font, t.accent);
     if link.hovered() {
         ui.painter().hline(words.x_range(), words.bottom(), Stroke::new(1.0, t.accent));
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -513,8 +517,8 @@ fn learn_more(ui: &mut Ui, t: &Tokens) -> bool {
     link.clicked()
 }
 
-/// A plain tip: the words, in the look of egui's own.
-fn plain(resp: &Response, governed: Governed, keyed_by_words: bool, text: &WidgetText) {
+/// A plain tip: the words, in the look of egui's own. A widget of many things names the `thing` the tip is of, and gives each its own turn.
+fn plain(resp: &Response, governed: Governed, thing: Option<TipThing>, text: &WidgetText) {
     let rules = rules(&resp.ctx);
     let shows = match governed {
         Governed::Style => rules.style != ScreenTipStyle::Off,
@@ -524,12 +528,12 @@ fn plain(resp: &Response, governed: Governed, keyed_by_words: bool, text: &Widge
     if !shows {
         return;
     }
-    // A widget that is many things (the drawing, with its handles) gives each of them its own turn.
-    let key = if keyed_by_words { resp.id.with(text.text()) } else { resp.id };
+    let key = thing.map_or(resp.id, |thing| thing.key(resp.id, text.text()));
+    let most = thing.and_then(TipThing::most_lines);
     let text = text.clone();
     turn(resp, Spot::Pointer, Turn { key, keyboard: false, link: false }, move |ui| {
         ui.set_max_width(ui.spacing().tooltip_width);
-        ui.add(egui::Label::new(text));
+        ui.add(tip_thing::label(ui, text, most));
         false
     });
 }
@@ -554,7 +558,7 @@ fn names_a_shortcut(name: &str) -> bool {
 pub(crate) fn description_of(id: &str, command: Option<&str>, args: &str) -> Option<String> {
     let tips = diacraft_help::embedded().tips();
     let row = tips.get(id).or_else(|| command.filter(|_| args.is_empty()).and_then(|c| tips.get(c)));
-    row.map(|row| row.description.clone())
+    row.map(|row| diacraft_i18n::context_text("tip", &row.description).to_owned())
 }
 
 /// The topic of the first of `places` that the help map knows: a row that says `none` ends the search with no link.

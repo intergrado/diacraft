@@ -69,9 +69,12 @@ fn a_shape_that_lands_on_many_connectors_reads_the_page_a_number_of_times_that_d
         let mut steps = vec![("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[20, 0], [22, height + 1.0]]}))];
         for k in 0..n {
             let y = 0.3 * f64::from(k);
-            steps.push(("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[0, y], [1, y + 0.2]]})));
-            steps.push(("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[10, y], [11, y + 0.2]]})));
-            steps.push(("connector.add", json!({"from": {"id": 3 * k + 2, "point": 3}, "to": {"id": 3 * k + 3, "point": 1}})));
+            // Two boxes of the stencil, which hold the points: each is dropped where nothing is (the page has grown past x = 15) and sized to its place.
+            for (id, left) in [(3 * k + 2, 0.0), (3 * k + 3, 10.0)] {
+                steps.push(("shape.drop", json!({"page": 1, "master": "rectangle", "x": 15, "y": 5})));
+                steps.push(("shape.resize", json!({"page": 1, "id": id, "x": left, "y": y, "width": 1.0, "height": 0.2})));
+            }
+            steps.push(("connector.add", json!({"from": {"id": 3 * k + 2, "point": 1}, "to": {"id": 3 * k + 3, "point": 3}})));
         }
         // A connector glued to the tall box makes it an obstacle.
         steps.push(("connector.add", json!({"from": {"id": 1}, "to": {"x": 30, "y": -5}})));

@@ -13,7 +13,9 @@
 use std::collections::HashMap;
 use std::process::Command;
 
-use diacraft_render::{Parallel, Renderer, SkipKind, View};
+use diacraft_doc::RowKey;
+use diacraft_render::limits::PREVIEW_MAX_WORK;
+use diacraft_render::{Limits, Parallel, Renderer, SkipKind, View};
 use diacraft_testkit_base::cost;
 use kurbo::Affine;
 
@@ -72,6 +74,37 @@ fn shadowed(id: u32, x: f64, y: f64, size: f64, blur: &str) -> diacraft_testkit:
         .cell("ShapeShdwOffsetY", &(-size * 0.3).to_string())
         .cell("ShdwForegnd", "#808080")
         .cell("ShapeShdwBlur", blur)
+}
+
+/// A page of `count` shapes of one master, a ring of 2,000 points in and out by turns with a line round it, each with a see-through shadow: every shadow is an outline to work out. The points
+/// are one `PolylineTo` row, so that the shapes and not their rows are what the frame draws until its work is done.
+fn rings(count: u32) -> diacraft_doc::Document {
+    let point = |k: u32| {
+        let (turn, reach) = (f64::from(k) / 2_000.0 * std::f64::consts::TAU, if k.is_multiple_of(2) { 0.5 } else { 0.485 });
+        (0.5 + reach * turn.cos(), 0.5 + reach * turn.sin())
+    };
+    let points: Vec<String> = (1..2_000).map(|k| format!("{:.6},{:.6}", point(k).0, point(k).1)).collect();
+    let ring = with_geometry(shape_at(1, 0.0, 0.0, 1.0, 1.0), &[("MoveTo", &[("X", 1.0), ("Y", 0.5)]), ("PolylineTo", &[("X", 1.0), ("Y", 0.5)])])
+        .row_cell("Geometry", Some(0), RowKey::Ix(1), "A", &format!("POLYLINE(0,0,{})", points.join(",")))
+        .cell("FillForegnd", "#FF0000")
+        .cell("LineWeight", "0.005")
+        .cell("ShdwPattern", "1")
+        .cell("ShapeShdwType", "1")
+        .cell("ShapeShdwOffsetX", "0.3")
+        .cell("ShapeShdwOffsetY", "-0.3")
+        .cell("ShdwForegnd", "#000000")
+        .cell("ShdwForegndTrans", "0.6");
+    let mut page = page(20.0, 20.0);
+    for i in 0..count {
+        let (column, row) = (i % 100, i / 100);
+        page = page.shape(
+            diacraft_testkit::build::ShapeBuilder::new(i + 1)
+                .master(1)
+                .cell("PinX", &(0.5 + f64::from(column) * 0.18).to_string())
+                .cell("PinY", &(0.5 + f64::from(row) * 0.18).to_string()),
+        );
+    }
+    base().master(1, diacraft_testkit::build::MasterBuilder::new().shape(ring)).page(1, page).build()
 }
 
 /// The darkest red channel in a rectangle of pixels of the frame (premultiplied, over white paper, so a grey shadow is below 255).
@@ -173,20 +206,34 @@ fn child() {
             let view = View { to_px: Affine::new([ppi, 0.0, 0.0, -ppi, 0.0, 2000.0]), width: 2000, height: 2000 };
             (doc, view, (0, 0, 2000, 2000))
         }
+        "rings" => {
+            // `count` see-through shadows with outlines of 2,000 points each, for a frame with the work of a preview.
+            renderer.set_limits(Limits { max_work: PREVIEW_MAX_WORK, ..Limits::unlimited_time() });
+            let doc = rings(parts[3].parse().expect("a count"));
+            let view = View::fit_page(&doc, 1, ppi).expect("the page has a size");
+            (doc, view, (0, 0, view.width, view.height))
+        }
         other => panic!("no scenario {other:?}"),
     };
+    measure(&mut renderer, &doc, &view, look);
+}
+
+/// Draws the frame of `doc` in `view` and prints what it cost, with the darkest pixel of `look`: the `START` and `RESULT` lines.
+fn measure(renderer: &mut Renderer, doc: &diacraft_doc::Document, view: &View, look: (u32, u32, u32, u32)) {
     println!("\nSTART VmSize={}KiB", status_kib("VmSize"));
     // Forget the peak so far, which holds the cost of building the document, and note what is resident.
     let reset = std::fs::write("/proc/self/clear_refs", "5").is_ok();
     let base_rss = status_kib("VmRSS");
-    let rendered = renderer.render(&doc, 1, &view);
+    let rendered = renderer.render(doc, 1, view);
     let hwm = status_kib("VmHWM");
     let extra = if reset { hwm.saturating_sub(base_rss) } else { hwm };
     let (x0, y0, x1, y1) = look;
     println!(
-        "\nRESULT extra_kib={extra} hwm_kib={hwm} vmpeak_kib={} approx={} shadow_least={} pixels={} reset={reset} skipped={:?}",
+        "\nRESULT extra_kib={extra} hwm_kib={hwm} vmpeak_kib={} approx={} out_of_work={} work={} shadow_least={} pixels={} reset={reset} skipped={:?}",
         status_kib("VmPeak"),
         rendered.count(SkipKind::ShadowApproximate),
+        rendered.count(SkipKind::WorkLimit),
+        renderer.work_done(),
         darkest(&rendered, x0, y0, x1, y1),
         rendered.rgba_premul.len() / 4,
         rendered.skipped.iter().map(|s| (s.kind, s.count)).collect::<Vec<_>>(),
@@ -221,8 +268,8 @@ fn assert_bounded(scenario: &str) {
     assert_bounded_on(scenario, 0);
 }
 
-/// As [`assert_bounded`], the frame drawn on `threads` threads: **the same bounds**, since the threads hold no more between them than one does.
-fn assert_bounded_on(scenario: &str, threads: usize) {
+/// As [`assert_bounded`], the frame drawn on `threads` threads: **the same bounds**, since the threads hold no more between them than one does. Gives what the child said.
+fn assert_bounded_on(scenario: &str, threads: usize) -> Outcome {
     let o = run_child(scenario, threads);
     assert!(o.ok, "{scenario} on {threads} threads: the child must end normally, not abort:\n{}", o.stdout);
     assert!(
@@ -231,6 +278,7 @@ fn assert_bounded_on(scenario: &str, threads: usize) {
         o.number("extra_kib")
     );
     assert!(o.number("shadow_least") < 250, "{scenario}: the shadow is not drawn (darkest {})", o.number("shadow_least"));
+    o
 }
 
 #[test]
@@ -276,6 +324,17 @@ fn many_blurred_shadows_on_one_page_are_bounded_together() {
     // the layers are kept together until the frame is done, so it is their sum that is bounded.
     for (ppi, blur) in [("100", "1"), ("100", "20"), ("770", "0.5"), ("770", "20")] {
         assert_bounded(&format!("many:{ppi}:{blur}:400"));
+    }
+}
+
+#[test]
+fn ten_thousand_see_through_shadows_of_long_outlines_stop_at_the_frames_work_and_say_so() {
+    // Each outline is 4,000 pieces of path and more, so the work of a preview makes some thirty of them and not 10,000. The shadows after those are painted in their parts until the work is
+    // done, and what is left of the page is said to be left out.
+    for threads in [0, 8] {
+        let o = assert_bounded_on("rings:20:0:10000", threads);
+        assert!(o.number("approx") > 0 && o.number("out_of_work") > 0, "{threads} threads: both are said:\n{}", o.stdout);
+        assert!(o.number("work") <= PREVIEW_MAX_WORK, "{threads} threads: {} units", o.number("work"));
     }
 }
 

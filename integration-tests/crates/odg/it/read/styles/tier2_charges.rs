@@ -50,15 +50,17 @@ fn the_bytes_of_a_fragment_are_charged_before_it_is_parsed() {
     assert!(large >= small + 400_000 / 64 - 8, "400,000 bytes of white space cost {} items, fewer than the 6,250 they stand for", large - small);
 }
 
-/// The cells a fragment's sheet reader spent are charged to the document's cells and items: the cells (`stats.cells`, and `ITEMS_PER_CELL` items each) and the
-/// items the sheet reader counted besides (at least one for each cell).
+/// The cells a fragment's sheet reader spent are charged to the document's cells (`stats.cells`), and once to its items, at what the sheet reader priced them: each with its place in its map, its name
+/// and its value.
 #[test]
 fn the_cells_and_the_items_a_fragments_sheet_reader_spent_are_charged() {
     let (few, many) = (report_of(&attrs_of("cells", &sheet_of(10))), report_of(&attrs_of("cells", &sheet_of(310))));
     assert_eq!(many.stats.cells - few.stats.cells, 300, "each cell of a fragment is counted in the document's cells");
-    // 300 cells more: `ITEMS_PER_CELL` (4) items for each from the cells' charge, at least one more from the sheet reader's items, and the bytes of their text.
+    // 300 cells more, each of 256 bytes or more in the model, which are 4 items, and the bytes of their text.
     let grown = many.work.items - few.work.items;
-    assert!(grown >= 300 * 5, "300 cells cost {grown} items, fewer than the 1,500 the cells' charge and the sheet reader's make");
+    assert!(grown >= 300 * 4, "300 cells cost {grown} items, fewer than the 1,200 that they take in the model");
+    // Charged once: the cells' own charge beside the price of the same cells made them twice as much.
+    assert!(grown < 300 * 12, "300 cells cost {grown} items, more than one charge of them makes");
     // And the document's cells are a budget the fragments draw on: a cap of 100 cells refuses 310 of them.
     let limits = Limits { max_cells: 100, ..Limits::default() };
     match read(&drawing(&attrs_of("cells", &sheet_of(310))).bytes(), &limits) {
@@ -85,6 +87,6 @@ fn the_nodes_of_a_text_fragment_and_an_unknown_element_in_it_are_charged() {
 #[test]
 fn the_tokens_of_a_list_of_removals_are_charged() {
     let tokens: String = (0..500).map(|k| format!("c.G{k} ")).collect();
-    let (none, many) = (report_of(&attrs_of("gone", "c.A")).work.items, report_of(&attrs_of("gone", &tokens)).work.items);
+    let (none, many) = (drawing(&attrs_of("gone", "c.A")).charged(), drawing(&attrs_of("gone", &tokens)).charged());
     assert!(many - none >= 499, "500 tokens cost {} items, fewer than their number", many - none);
 }

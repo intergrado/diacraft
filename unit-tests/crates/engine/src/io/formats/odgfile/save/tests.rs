@@ -1,6 +1,17 @@
+mod checked_in_parts;
+mod second_save;
+
+use super::refused::{
+    FILE_FORM_WAY_OUT, FLAT_WAY_OUT, FLAT_WAY_OUT_REDO, FLAT_WAY_OUT_REDO_STYLE, KIND_WAY_OUT, MOST_SHOWN, NOTHING_WRITTEN, OWN_WAY_OUT,
+    STYLE_TAKEN_BACK, UNDO_TO_SAVE, WAY_OUT, WAY_OUT_REDO, WAY_OUT_REDO_STYLE, refused_words,
+};
 use super::*;
 
+use diacraft_odg::{Say, WriteError};
 use std::cell::Cell;
+
+/// A sentence of the writer's that the table knows, for a change that a person takes back.
+const REORDERED: &str = "a reorder on a page whose draw:z-index values repeat";
 
 /// Runs `save` on `s` with the picture of a save drawn against `clock`, and puts the machine's clock back after.
 fn with_clock<T>(s: &mut crate::Session, clock: fn() -> Clock, save: impl FnOnce(&crate::Session) -> T) -> T {
@@ -34,12 +45,13 @@ fn labelled_boxes() -> crate::Session {
 fn a_save_writes_the_same_bytes_when_every_deadline_has_passed() {
     let mut s = labelled_boxes();
     let doc = Arc::new(s.document().unwrap().clone());
-    let odg = |s: &crate::Session| save_model("file.save_as", s, &doc, Variant::Drawing, Options::default()).unwrap();
+    let odg = |s: &crate::Session| save_model("file.save_as", &s.save_inputs().unwrap(), &doc, Variant::Drawing, Options::default()).unwrap();
     let (plain, late) = (odg(&s), with_clock(&mut s, past_every_deadline, odg));
     assert!(plain.edited && plain.warnings.is_empty() && late.warnings.is_empty(), "{:?} {:?}", plain.warnings, late.warnings);
     let odg_same = plain.bytes == late.bytes;
-    let native =
-        |s: &crate::Session| crate::nativefile::save::save("file.save_as", s, &doc, None, diacraft_native::Kind::Drawing, true, None).unwrap();
+    let native = |s: &crate::Session| {
+        crate::nativefile::save::save("file.save_as", &s.save_inputs().unwrap(), &doc, None, diacraft_native::Kind::Drawing, true, None).unwrap()
+    };
     let (plain, late) = (native(&s), with_clock(&mut s, past_every_deadline, native));
     assert!(plain.warnings.is_empty() && late.warnings.is_empty(), "{:?} {:?}", plain.warnings, late.warnings);
     let native_same = plain.bytes == late.bytes;
@@ -80,12 +92,13 @@ fn the_picture_of_a_hostile_drawing_is_cut_by_its_work_and_a_save_of_it_is_the_s
     assert!(rendered.count(diacraft_render::SkipKind::WorkLimit) >= 1, "{:?}", rendered.skipped);
     let timed = [diacraft_render::SkipKind::FrameBudget, diacraft_render::SkipKind::TextBudget];
     assert!(timed.iter().all(|k| rendered.count(*k) == 0), "{:?}", rendered.skipped);
-    let odg = |s: &crate::Session| save_model("file.save_as", s, &doc, Variant::Drawing, Options::default()).unwrap();
+    let odg = |s: &crate::Session| save_model("file.save_as", &s.save_inputs().unwrap(), &doc, Variant::Drawing, Options::default()).unwrap();
     let (plain, late) = (odg(&s), with_clock(&mut s, past_every_deadline, odg));
     assert!(plain.warnings.is_empty(), "the picture was written: {:?}", plain.warnings);
     assert!(plain.bytes == late.bytes, "the .odg of the hostile drawing written with every deadline passed is another file");
-    let native =
-        |s: &crate::Session| crate::nativefile::save::save("file.save_as", s, &doc, None, diacraft_native::Kind::Drawing, true, None).unwrap();
+    let native = |s: &crate::Session| {
+        crate::nativefile::save::save("file.save_as", &s.save_inputs().unwrap(), &doc, None, diacraft_native::Kind::Drawing, true, None).unwrap()
+    };
     assert!(native(&s).bytes == with_clock(&mut s, past_every_deadline, native).bytes, "the .diacraft is the same file");
 }
 
@@ -103,10 +116,10 @@ fn the_clock_a_test_holds_reaches_the_picture() {
         ASKED.set(ASKED.get() + 1);
         past_every_deadline()
     }
-    with_clock(&mut s, counted, |s| save_model("file.save_as", s, &doc, Variant::Drawing, Options::default()).unwrap());
+    with_clock(&mut s, counted, |s| save_model("file.save_as", &s.save_inputs().unwrap(), &doc, Variant::Drawing, Options::default()).unwrap());
     assert_eq!(ASKED.replace(0), 1, "the save from the model");
     with_clock(&mut s, counted, |s| {
-        crate::nativefile::save::save("file.save_as", s, &doc, None, diacraft_native::Kind::Drawing, true, None).unwrap()
+        crate::nativefile::save::save("file.save_as", &s.save_inputs().unwrap(), &doc, None, diacraft_native::Kind::Drawing, true, None).unwrap()
     });
     assert_eq!(ASKED.get(), 1, "the .diacraft save");
 }
@@ -172,9 +185,10 @@ fn the_words_of_a_picture_that_cannot_be_made_say_what_is_true_of_the_save() {
 /// has a change to take back; every other refusal says the way out, and the way out is never cut from a cause that is long.
 #[test]
 fn a_refusal_for_memory_says_one_reason_and_every_other_says_the_way_out() {
-    let memory = WriteError::Limit { what: "bytes of memory a save holds (the model and the file read again beside it)", max: 0 };
+    let memory = WriteError::Limit { what: "bytes of memory a save holds (the drawing and what the save reads of the file beside it)", max: 0 };
     let said = refusal("file.save", &memory, false, false).to_string();
-    assert!(said.contains(crate::odgfile::flatten::TOO_MUCH) && !said.chars().any(|c| c.is_ascii_digit()), "{said}");
+    let beside = said.replace(crate::odgfile::flatten::TOO_MUCH, "");
+    assert!(beside != said && !beside.chars().any(|c| c.is_ascii_digit()), "the one reason, and no count but the size that a file holds: {said}");
     assert!(
         !said.contains("edit.undo") && said.ends_with(MEMORY_WAY_OUT),
         "nothing was changed, and the way out is a file of DiaCraft's own: {said}"
@@ -183,16 +197,16 @@ fn a_refusal_for_memory_says_one_reason_and_every_other_says_the_way_out() {
     assert!(changed.contains("undo the change (edit.undo) to save as an .odg."), "{changed}");
     let other = WriteError::Limit { what: "attributes written", max: 5 };
     let words = refusal("file.save", &other, false, true).to_string();
-    assert!(words.contains("attributes written"), "{words}");
+    assert!(words.contains(Say::Room.words()) && !words.contains("attributes written"), "{words}");
     // A drawing too large for the file names no other type here: the command does, which knows the ones that have the room.
     assert!(words.ends_with(UNDO_TO_SAVE) && words.contains("edit.undo") && words.chars().count() <= MOST_SHOWN + 1, "{words}");
     // With nothing changed, the same cause asks for no undo.
     let opened = refusal("file.save", &other, false, false).to_string();
     assert!(opened.ends_with(NOTHING_WRITTEN) && !opened.contains("edit.undo"), "{opened}");
-    let dashed = refusal("file.save", &WriteError::Unsupported("a dashed line"), false, false).to_string();
-    assert!(dashed.contains("saving does not yet write this change: a dashed line"), "{dashed}");
+    let ordered = refusal("file.save", &WriteError::Unsupported(REORDERED), false, false).to_string();
+    assert!(ordered.contains(&format!("the drawing could not be saved: {}.", Say::Order.words())) && !ordered.contains("draw:"), "{ordered}");
     // Every other refusal says the way out, and a cause too long for the words is cut and the way out is not.
-    for said in [dashed, refused_words(&"x".repeat(5_000), false)] {
+    for said in [ordered, refused_words(&"x".repeat(5_000), false)] {
         assert!(said.ends_with(WAY_OUT) && said.contains("edit.undo") && said.chars().count() <= MOST_SHOWN + 1, "{said}");
     }
     assert!(said.chars().count() <= MOST_SHOWN + 1 && changed.chars().count() <= MOST_SHOWN + 1);
@@ -272,8 +286,26 @@ fn a_refusal_to_save_as_another_kind_does_not_tell_a_person_to_undo_a_change() {
     assert!(!words.contains("edit.undo") && !words.contains("Undo"), "{words}");
     assert!(words.ends_with(KIND_WAY_OUT) && words.chars().count() <= MOST_SHOWN + 1, "{words}");
     // Every other cause of a refusal still says to undo.
-    let other = refusal("file.save", &WriteError::Unsupported("a dashed line"), false, true).to_string();
+    let other = refusal("file.save", &WriteError::Unsupported(REORDERED), false, true).to_string();
     assert!(other.contains("edit.undo"), "{other}");
+}
+
+/// A cause that no change to take back would mend, the form of the file or a fault of DiaCraft's own, has a way out of its own, in a file of either form and from the
+/// model alone, and the technical sentence reaches no person.
+#[test]
+fn a_cause_of_the_files_form_or_of_our_own_has_a_way_out_of_its_own() {
+    let form = WriteError::Unsupported("a sentence no table holds");
+    for flat in [false, true] {
+        let said = refusal("file.save", &form, flat, true).to_string();
+        assert!(said.ends_with(FILE_FORM_WAY_OUT) && said.contains(Say::FileForm.words()) && !said.contains("edit.undo"), "{said}");
+        assert!(!said.contains("no table holds"), "{said}");
+        let own = WriteError::Mismatch("an element is not where the index says");
+        let said = refusal("file.save", &own, flat, true).to_string();
+        assert!(said.ends_with(OWN_WAY_OUT) && said.contains(Say::Own.words()) && !said.contains("edit.undo"), "{said}");
+        assert!(!said.contains("element"), "{said}");
+    }
+    let said = model_refusal("file.save_as", &WriteError::Mismatch("an element"), true).to_string();
+    assert!(said.ends_with(OWN_WAY_OUT), "{said}");
 }
 
 /// The save of a drawing that came from a flat file writes a flat document: unedited, the file's own bytes and no edit, and the words of

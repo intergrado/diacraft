@@ -202,7 +202,7 @@ fn what_cannot_be_asked_is_refused_before_anything_is_written() {
         json!({"path": 5}),
         json!({"path": p("x")}),
         json!({"path": p("x.vsdx")}),
-        json!({"path": p("x.gif")}),
+        json!({"path": p("x.webp")}),
         json!({"path": p("x.png"), "dpi": 0}),
         json!({"path": p("x.png"), "dpi": -4}),
         json!({"path": p("x.png"), "dpi": 2401}),

@@ -418,7 +418,7 @@ fn the_check_of_the_bytes_made_reads_back_what_a_new_line_and_connector_wrote() 
         l
     };
     let (paras, attrs) = work_of(&on(words(line())));
-    assert_eq!((paras, attrs), (2, 8), "a line's two paragraphs and its four ends (each is counted at the two looks the check takes)");
+    assert_eq!((paras, attrs), (2, 15), "two paragraphs, four ends (each at both looks of the check) and the new style that says the cap (5)");
     let (paras, _) = work_of(&on(flow()));
     assert_eq!(paras, 1, "the one empty paragraph of a connector with no text is read back");
 }

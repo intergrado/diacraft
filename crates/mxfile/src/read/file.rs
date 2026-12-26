@@ -25,12 +25,12 @@ use crate::read::embed;
 use crate::read::geom::parse_px;
 use crate::read::sniff::{self, Kind};
 use crate::report::{NAME_CHARS, Reading, Unit};
+use crate::write::file::HOST;
 
 /// The longest `modified` a file's `mxfile` element may hold, in bytes: a time takes some thirty.
 const MAX_MODIFIED_BYTES: usize = 64;
 
-/// What the file says beside its pages: the properties its `vars` hold and the time its `modified` attribute names. No other attribute of the `mxfile` element changes the drawing,
-/// and none is kept.
+/// What the file says beside its pages. No other attribute of the `mxfile` element changes the drawing, and none is kept.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Mxfile {
     /// `modified`, kept as the text the file holds: the drawing's modified time. `None` for a file that has none, and for one that holds no text or more than 64 bytes.
@@ -38,6 +38,8 @@ pub struct Mxfile {
     /// The file's `vars` (a JSON object: name and text), in the order written, at most `Limits::max_vars`. Placeholders look a name up here last; makes them the
     /// document's custom properties. A name written twice has its last value, at its first place; a value that is a number or a flag is its text as written.
     pub vars: Vec<(String, String)>,
+    /// Whether DiaCraft wrote the file: its `host` is the one a save gives. Another program that saves it gives its own.
+    pub ours: bool,
 }
 
 /// The settings of a page's `mxGraphModel` that the mapping uses. The others (`dx`, `dy`, `grid`, `gridSize`, `guides`, `tooltips`, `connect`, `arrows`, `fold`, `page`,
@@ -182,21 +184,19 @@ fn mxfile_of(head: Option<&El>, reading: &mut Reading<'_>) -> Result<Mxfile, Dra
         }
         text => text.map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned),
     };
-    let Some(text) = head.and_then(|h| h.attr("vars")) else { return Ok(Mxfile { modified, vars: Vec::new() }) };
+    let mut file = Mxfile { modified, vars: Vec::new(), ours: head.and_then(|h| h.attr("host")) == Some(HOST) };
+    let Some(text) = head.and_then(|h| h.attr("vars")) else { return Ok(file) };
     reading.charge(Unit::JsonBytes, text.len() as u64)?;
-    let limits = reading.limits;
-    match json::parse(text, limits.max_json_depth, json::Want::Vars { max: limits.max_vars }) {
+    match json::parse(text, reading.limits.max_json_depth, json::Want::Vars { max: reading.limits.max_vars }) {
         Some(json::Parsed::Vars { vars, dropped }) => {
             if dropped {
                 reading.note(warn::TOO_MANY_PROPERTIES, "mxfile: vars");
             }
-            Ok(Mxfile { modified, vars })
+            file.vars = vars;
         }
-        _ => {
-            reading.note(warn::ATTRIBUTE_UNREADABLE, "mxfile: vars");
-            Ok(Mxfile { modified, vars: Vec::new() })
-        }
+        _ => reading.note(warn::ATTRIBUTE_UNREADABLE, "mxfile: vars"),
     }
+    Ok(file)
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------------------ a page

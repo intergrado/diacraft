@@ -103,7 +103,7 @@ fn a_selected_ornament_shows_its_handle_and_hovering_it_offers_the_crosshair_and
     assert_eq!(state["shape"], id);
     assert_eq!(state["handles"][0]["row"], "Length");
     assert_eq!(state["handles"][0]["drag"], json!([true, false]), "XCon 2 drags along x, YCon 1 holds y");
-    assert_eq!(state["handles"][0]["tip"], "Border length");
+    assert_eq!(state["handles"][0]["tip"], "Changes the length of the border");
     for _ in 0..3 {
         move_to(&mut w, handle);
     }

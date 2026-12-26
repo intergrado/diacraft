@@ -2,6 +2,7 @@
 //! The looks table of the `switches_relays_classic` module of the `engineering_electrical` family.
 
 use super::super::kit::Cv;
+use super::draw;
 
 /// The builder of master `id`, `None` for a master the family does not draw yet.
 pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
@@ -37,8 +38,8 @@ pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
         "ee-switches-relays-classic.proximity-limit-switch" => super::super::switches_relays::draw::proximity_limit_switch,
         "ee-switches-relays-classic.inertia-switch" => super::super::switches_relays::draw::inertia_switch,
         "ee-switches-relays-classic.mercury-switch" => super::super::switches_relays::draw::mercury_switch,
-        "ee-switches-relays-classic.mercury-switch-2" => super::super::switches_relays::draw::mercury_switch_2,
-        "ee-switches-relays-classic.pressure-actuated" => super::super::switches_relays::draw::pressure_actuated,
+        "ee-switches-relays-classic.mercury-switch-2" => draw::mercury_switch_2,
+        "ee-switches-relays-classic.pressure-actuated" => draw::pressure_actuated,
         "ee-switches-relays-classic.temperature-actuated" => super::super::switches_relays::draw::temperature_actuated,
         "ee-switches-relays-classic.temperature-switch" => super::super::switches_relays::draw::temperature_switch,
         "ee-switches-relays-classic.thermostat" => super::super::switches_relays::draw::thermostat,
@@ -51,7 +52,7 @@ pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
         "ee-switches-relays-classic.time-delay-break" => super::super::switches_relays::draw::time_delay_break,
         "ee-switches-relays-classic.time-delay-make-2" => super::super::switches_relays::draw::time_delay_make_2,
         "ee-switches-relays-classic.time-delay-break-2" => super::super::switches_relays::draw::time_delay_break_2,
-        "ee-switches-relays-classic.fuse" => super::super::switches_relays::draw::fuse,
+        "ee-switches-relays-classic.fuse" => draw::fuse,
         "ee-switches-relays-classic.circuit-breaker" => super::super::switches_relays::draw::circuit_breaker,
         "ee-switches-relays-classic.switch-disconnector" => super::super::switches_relays::draw::switch_disconnector,
         "ee-switches-relays-classic.isolator" => super::super::switches_relays::draw::isolator,

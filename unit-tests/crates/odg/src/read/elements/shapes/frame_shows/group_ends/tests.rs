@@ -36,7 +36,7 @@ fn entry() -> GroupEntry {
         given: None,
         master: None,
         master_shape: None,
-        no_words: false,
+        words: None,
         cells,
         sections: Vec::new(),
         gone: Vec::new(),
@@ -55,6 +55,7 @@ fn entry() -> GroupEntry {
         }],
         units: crate::ext::units::Units::default(),
         markers: Vec::new(),
+        from_master: Vec::new(),
     }
 }
 

@@ -50,7 +50,7 @@ fn a_model_and_its_diagram_are_read_whatever_prefixes_the_file_uses() {
     assert_eq!(frame.size, (0.75, 0.5));
     assert_eq!((page.links[0].from, page.links[0].to, page.links[0].path.len()), (End::Node(0), End::Node(1), 2));
     let classes: Vec<_> = drawing.notes.iter().map(|(class, _)| class).collect();
-    assert_eq!(classes, [class::UNITS_USED]);
+    assert_eq!(classes, [class::UNITS_USED, class::DETAILS_KEPT], "the row of the shape holds the two notes as one text");
 }
 
 #[test]
@@ -133,7 +133,7 @@ fn the_data_of_an_activity_is_drawn_to_the_activity() {
     let links: Vec<_> = page.links.iter().map(|link| (link.label.id.as_ref(), link.from, link.to)).collect();
     assert_eq!(links, [("take", End::Node(0), End::Node(3)), ("store", End::Node(3), End::Node(1))]);
     assert_eq!(noted(&drawing, class::DATA_ASSOCIATION_EXTRA_SOURCES), (1, vec!["take".to_owned()]));
-    assert_eq!(noted(&drawing, class::NOT_DEPICTED), (1, vec!["nothing".to_owned()]));
+    assert_eq!(noted(&drawing, class::NOT_DEPICTED).0, 0, "a data association is a part of its activity");
 }
 
 #[test]
@@ -150,6 +150,7 @@ fn events_find_definitions_that_come_later_and_tell_one_from_all() {
     assert_eq!(noted(&drawing, class::REFERENCE_UNRESOLVED), (1, vec!["lost: eventDefinitionRef".to_owned()]));
 }
 
+/// Each is a technical detail, and one that names nothing in the file is left out.
 #[test]
 fn expressions_with_no_place_in_the_drawing_are_counted_where_they_say_something() {
     let drawing = drawn(
@@ -160,8 +161,9 @@ fn expressions_with_no_place_in_the_drawing_are_counted_where_they_say_something
         <adHocSubProcess id="w"><completionCondition>all</completionCondition></adHocSubProcess>
         <sequenceFlow id="f" sourceRef="t" targetRef="u"><conditionExpression/></sequenceFlow></process>"#,
     );
-    let cases = ["t: loopCardinality", "t: completionCondition", "u: loopCondition", "w: completionCondition"];
-    assert_eq!(noted(&drawing, class::EXPRESSION_NOT_KEPT), (4, cases.map(str::to_owned).to_vec()));
+    assert_eq!(noted(&drawing, class::EXPRESSION_NOT_KEPT).0, 0);
+    assert_eq!(noted(&drawing, class::DETAILS_KEPT).0, 4, "two of `t`, one of `u` and one of `w`");
+    assert_eq!((noted(&drawing, class::DETAILS_LEFT_OUT), drawing.passed_over), ((1, vec!["t: loopDataInputRef".to_owned()]), 0));
     assert_eq!(only(&drawing).links[0].kind, LinkKind::Sequence(Condition::Expression), "a condition with no text is one all the same");
 }
 
@@ -172,7 +174,12 @@ fn what_no_row_reads_is_counted_by_its_name_and_the_plumbing_is_not() {
         <task id="a"><incoming>f</incoming><property id="x"/><rendering/><performer/></task><choreographyTask id="c"/><choreographyTask id="e"/></process>"#,
     );
     assert_eq!(noted(&drawing, class::ELEMENT_UNSUPPORTED), (4, ["conversationFlow", "rendering", "choreographyTask"].map(str::to_owned).to_vec()));
-    assert_eq!(noted(&drawing, class::NOT_CARRIED), (1, vec!["p: documentation".to_owned()]));
+    let kept = noted(&drawing, class::DETAILS_KEPT).0;
+    assert_eq!(
+        (noted(&drawing, class::NOT_CARRIED).0, kept),
+        (0, 2),
+        "a page without a diagram has no name and no notes, so those of the process are details"
+    );
 }
 
 #[test]
@@ -202,9 +209,9 @@ fn an_edge_is_drawn_between_what_it_says_itself_first() {
     );
     let drawing = drawn(&body);
     let links: Vec<_> = only(&drawing).links.iter().map(|link| (link.from, link.to)).collect();
-    assert_eq!(links, [(End::Node(2), End::Node(1)), (End::Node(2), End::Free)]);
+    assert_eq!(links, [(End::Node(2), End::Node(1)), (End::Node(2), End::Flow(0))]);
     assert_eq!(noted(&drawing, class::DI_UNRESOLVED), (1, vec!["E_f".to_owned()]));
-    assert_eq!(noted(&drawing, class::END_UNGLUED), (1, vec!["g".to_owned()]));
+    assert_eq!(noted(&drawing, class::END_UNGLUED).0, 0);
     assert_eq!(noted(&drawing, class::NOT_CARRIED), (1, vec!["data association to a sequence flow".to_owned()]));
 }
 
@@ -218,7 +225,22 @@ fn a_boundary_event_listed_before_its_activity_is_in_front_of_it() {
     let drawing = drawn(&body);
     let ids: Vec<_> = only(&drawing).nodes.iter().map(|node| node.label.id.as_ref()).collect();
     assert_eq!(ids, ["t", "b", "u"]);
-    assert_eq!(noted(&drawing, class::BOUNDARY_UNATTACHED), (1, vec!["b".to_owned()]));
+    assert_eq!(only(&drawing).nodes[1].attached, Some(0));
+    assert_eq!(noted(&drawing, class::BOUNDARY_UNATTACHED).0, 0);
+}
+
+#[test]
+fn a_boundary_event_is_counted_only_where_its_activity_cannot_be_found() {
+    let boxed = |of: &str| shape(of, (0.0, 0.0, 9.0, 9.0));
+    let body = format!(
+        r#"<process id="p"><task id="t"/><boundaryEvent id="b" attachedToRef="t"/><boundaryEvent id="lost" attachedToRef="none"/>
+        <task id="gone"/><boundaryEvent id="c" attachedToRef="gone"/></process>{}"#,
+        diagram(&["t", "b", "lost", "c"].map(boxed).concat())
+    );
+    let drawing = drawn(&body);
+    let attached: Vec<_> = only(&drawing).nodes.iter().map(|node| (node.label.id.as_ref(), node.attached)).collect();
+    assert_eq!(attached, [("t", None), ("b", Some(0)), ("lost", None), ("c", None)]);
+    assert_eq!(noted(&drawing, class::BOUNDARY_UNATTACHED), (2, vec!["lost".to_owned(), "c".to_owned()]));
 }
 
 #[test]

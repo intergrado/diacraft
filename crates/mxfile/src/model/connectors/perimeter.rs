@@ -1,23 +1,32 @@
 //! The perimeter of a shape: where the line from a shape's centre toward a point crosses its outline, and the frame a shape's own places are
 //! carried to the page through.
 //!
-//! **The outline is the shape's own** (the table): a box for the box-shaped and the stand-ins, an ellipse for the ellipses (and a 6 px disc for a waypoint), and for the polygons
-//! and the cylinders and the document the first path the outline module builds for it, its arcs flattened to sixteen steps each. It is measured in the shape's own box, in px from its
+//! **The outline is the shape's own** (the table): a box for the box-shaped, the stand-ins, the arrows, the curly bracket, the module, the folder, the cube and the frame (draw.io
+//! gives them no perimeter of their own), an ellipse for the ellipses (and a 6 px disc for a waypoint), and for the polygons and the cylinders and the document the first path the outline
+//! module builds for it, its arcs and curves flattened to sixteen steps each. A cloud, a callout and a lifeline have the one their style names. It is measured in the shape's own box, in px from its
 //! top-left corner with y down, as the outline is built, and carried to the page by [`Xf`]: mirrored within the box (a flip of the shape's own, the outline of a group being mirrored when it is
 //! built) and then turned about the box's centre, as draw.io draws it (S-R20). A crossing is worked out in the box and carried out, so a turned or mirrored shape needs no special case.
 //!
+//! The body of a callout and the stem of a lifeline are adapted from draw.io's `mxPerimeter.CalloutPerimeter` and `mxPerimeter.LifelinePerimeter`
+//! (`src/main/webapp/js/grapheditor/Shapes.js`, Apache License 2.0, Copyright (c) 2006-2015, JGraph Holdings Ltd): see `NOTICE` and `docs/provenance.md`.
+//!
 //! The nearest crossing on the ray wins. A deep notch can put the box centre outside the polygon. If the ray misses, use the nearest crossing behind the centre on the same line.
 
+mod flatten;
+mod loop_end;
+mod nearest;
 mod outline;
 mod xf;
-use crate::model::figures::outlines::{Ctx, Family, Seg, paths};
-use crate::read::geom::Pt;
-use crate::style::Style;
+
+pub(in crate::model) use loop_end::loop_end;
 pub(in crate::model) use outline::Outline;
 pub(in crate::model) use xf::Xf;
 
-/// The steps an arc of an outline is flattened to.
-const ARC_STEPS: u32 = 16;
+use crate::model::figures::outlines::{Ctx, Family, Seg, Spot, label_inset, paths};
+use crate::read::geom::{PX_PER_IN, Pt};
+use crate::style::{Key, Style};
+use flatten::polygon;
+use nearest::nearest;
 
 /// The radius of a `waypoint`'s disc, in px.
 const WAYPOINT_RADIUS: f64 = 3.0;
@@ -26,6 +35,10 @@ const WAYPOINT_RADIUS: f64 = 3.0;
 pub(in crate::model) fn outline(family: Family, style: &Style, w: f64, h: f64, flip: (bool, bool)) -> Outline {
     match family {
         Family::Box | Family::Image | Family::Stencil | Family::Stand | Family::Swimlane | Family::Process | Family::PartialRect | Family::Line => {
+            Outline::Rect
+        }
+        // draw.io gives its arrows, its curly bracket, its module, its folder, its cube and its frame no perimeter of their own: a connector stops on the box.
+        Family::SingleArrow | Family::DoubleArrow | Family::CurlyBracket | Family::Module | Family::Folder | Family::Cube | Family::UmlFrame => {
             Outline::Rect
         }
         Family::Ellipse | Family::DoubleEllipse => Outline::Ellipse { rx: w * 0.5, ry: h * 0.5 },
@@ -39,40 +52,47 @@ pub(in crate::model) fn outline(family: Family, style: &Style, w: f64, h: f64, f
         | Family::Note
         | Family::Card
         | Family::Cylinder
-        | Family::Document => {
-            let ctx = Ctx { style, w, h, direction: style.direction(), body_filled: false };
-            let first = paths(family, &ctx, flip).into_iter().next();
-            first.map_or(Outline::Rect, |path| polygon(&path.segs, w, h))
+        | Family::Document => first_path(family, style, w, h, flip),
+        // A cloud's perimeter is the one its style names, as in draw.io: the outline it paints for `cloudPerimeter`, an ellipse for the `ellipse` older files begin their style
+        // with, and the box for any other.
+        Family::Cloud => match style.text(Key::Perimeter) {
+            Some("cloudPerimeter") => first_path(family, style, w, h, flip),
+            Some("ellipsePerimeter") => Outline::Ellipse { rx: w * 0.5, ry: h * 0.5 },
+            _ => Outline::Rect,
+        },
+        // A callout's `calloutPerimeter` is its body, where its label is. draw.io takes the line of the tail for some right-angle ends, which the body has here too.
+        Family::Callout if style.text(Key::Perimeter) == Some("calloutPerimeter") => {
+            label_inset(family, &built_from(style, w, h), flip).map_or(Outline::Rect, |inset| {
+                let [left, top, right, bottom] = inset.values(w / PX_PER_IN, h / PX_PER_IN).map(|side| side * PX_PER_IN);
+                Outline::Part { x: left, y: top, w: (w - left - right).max(0.0), h: (h - top - bottom).max(0.0) }
+            })
         }
+        // A lifeline's `lifelinePerimeter` is its stem, so that a message leaves it level. draw.io moves the end off the line's middle by half the line's weight, which this does not.
+        Family::Lifeline if style.text(Key::Perimeter) == Some("lifelinePerimeter") => {
+            match paths(family, &built_from(style, w, h), flip).last().map(|path| path.segs.as_slice()) {
+                Some([Seg::MoveAt(from), Seg::LineAt(to)]) => Outline::Stem { from: placed(from, w, h), to: placed(to, w, h) },
+                _ => Outline::Rect,
+            }
+        }
+        Family::Callout | Family::Lifeline => Outline::Rect,
     }
 }
 
-/// The corners of a path of the outline module, in px: its lines as they are and each arc flattened to [`ARC_STEPS`] points of the half ellipse that joins its two ends through `via`.
-fn polygon(segs: &[Seg], w: f64, h: f64) -> Outline {
-    let mut points: Vec<Pt> = Vec::with_capacity(segs.len().saturating_add(2 * ARC_STEPS as usize));
-    let mut pen = (0.0f64, 0.0f64);
-    for seg in segs {
-        match *seg {
-            Seg::Move(x, y) | Seg::Line(x, y) => {
-                points.push(Pt { x: x * w, y: y * h });
-                pen = (x, y);
-            }
-            Seg::Arc { to, via, .. } => {
-                // A half ellipse: its ends are opposite ends of one axis, and `via` is the end of the other half-axis.
-                let c = ((pen.0 + to.0) * 0.5, (pen.1 + to.1) * 0.5);
-                let a = (pen.0 - c.0, pen.1 - c.1);
-                let b = (via.0 - c.0, via.1 - c.1);
-                for i in 1..=ARC_STEPS {
-                    let t = std::f64::consts::PI * f64::from(i) / f64::from(ARC_STEPS);
-                    let (sin, cos) = t.sin_cos();
-                    points.push(Pt { x: (c.0 + a.0 * cos + b.0 * sin) * w, y: (c.1 + a.1 * cos + b.1 * sin) * h });
-                }
-                pen = to;
-            }
-            Seg::Ellipse(_) => {}
-        }
-    }
-    if points.len() < 3 { Outline::Rect } else { Outline::Poly(points) }
+/// What the outline of a shape of `style` in a box of `w` by `h` px is built from.
+fn built_from(style: &Style, w: f64, h: f64) -> Ctx<'_> {
+    Ctx { style, w, h, direction: style.direction(), body_filled: false }
+}
+
+/// Where a point of lengths is in a box of `w` by `h` px, in px.
+fn placed(p: &Spot, w: f64, h: f64) -> Pt {
+    let (x, y) = p.at(w / PX_PER_IN, h / PX_PER_IN);
+    Pt { x: x * PX_PER_IN, y: y * PX_PER_IN }
+}
+
+/// The first path the outline module builds for a shape of `family`, as a polygon.
+fn first_path(family: Family, style: &Style, w: f64, h: f64, flip: (bool, bool)) -> Outline {
+    let first = paths(family, &built_from(style, w, h), flip).into_iter().next();
+    first.map_or(Outline::Rect, |path| polygon(&path.segs, w, h))
 }
 
 /// Where the level line `y = at` (or, not `level`, the upright line `x = at`) crosses `outline` in a box of `w` by `h` px: the coordinate along the line of the crossing
@@ -81,6 +101,12 @@ pub(in crate::model) fn on_line(outline: &Outline, w: f64, h: f64, level: bool, 
     let (along, across) = if level { (w, h) } else { (h, w) };
     match outline {
         Outline::Rect => (0.0..=across).contains(&at).then_some(if low { 0.0 } else { along }),
+        Outline::Part { x, y, w, h } => {
+            let (start, along, side, across) = if level { (*x, *w, *y, *h) } else { (*y, *h, *x, *w) };
+            (side..=side + across).contains(&at).then_some(if low { start } else { start + along })
+        }
+        // An end is at the point of a stem that is nearest to what it aims at, not where a line meets it.
+        Outline::Stem { .. } => None,
         Outline::Ellipse { rx, ry } => {
             let (near, off) = if level { (*rx, *ry) } else { (*ry, *rx) };
             let share = (at - across * 0.5) / off;
@@ -114,13 +140,20 @@ pub(in crate::model) fn on_line(outline: &Outline, w: f64, h: f64, level: bool, 
 /// Where the ray from the centre of a box of `w` by `h` px toward `toward` (a point of the box's own frame) leaves `outline`: the box's own frame again. The centre when the box has
 /// no size or `toward` is the centre.
 pub(in crate::model) fn crossing(outline: &Outline, w: f64, h: f64, toward: Pt) -> Pt {
+    if let Outline::Part { x, y, w, h } = *outline {
+        let local = crossing(&Outline::Rect, w, h, Pt { x: toward.x - x, y: toward.y - y });
+        return Pt { x: local.x + x, y: local.y + y };
+    }
+    if let Outline::Stem { from, to } = *outline {
+        return nearest(from, to, toward);
+    }
     let c = Pt { x: w * 0.5, y: h * 0.5 };
     let (dx, dy) = (toward.x - c.x, toward.y - c.y);
     if !(dx.is_finite() && dy.is_finite()) || (dx.abs() < 1.0e-12 && dy.abs() < 1.0e-12) {
         return c;
     }
     let t = match outline {
-        Outline::Rect => rect_t(w, h, dx, dy),
+        Outline::Rect | Outline::Part { .. } | Outline::Stem { .. } => rect_t(w, h, dx, dy),
         Outline::Ellipse { rx, ry } => ellipse_t(*rx, *ry, dx, dy),
         Outline::Poly(_) if w == 0.0 || h == 0.0 => rect_t(w, h, dx, dy),
         Outline::Poly(points) => match poly_t(points, c, dx, dy) {

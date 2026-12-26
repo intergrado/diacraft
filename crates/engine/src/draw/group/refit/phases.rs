@@ -5,8 +5,8 @@ use std::collections::HashSet;
 use diacraft_doc::{CachedUnit, CellAddr, CellEdit, CellWrite, Document, Shape, ShapeRef, SheetRef, Value, WriteOrigin};
 
 use super::{
-    Allowance, Frame, MAX_OWN_POINT_ROWS, MAX_REFIT_MEMBERS, Outcome, can_be_carried, carry_own_points, formula_of, is_half_of, member_changes,
-    members_box, note_work, own_point_rows, own_point_weight, reframed_in_place, write_length,
+    Allowance, Frame, MAX_OWN_POINT_ROWS, MAX_REFIT_MEMBERS, Outcome, Round, can_be_carried, carry_own_points, formula_of, is_half_of,
+    member_changes, members_box, note_work, own_point_rows, own_point_weight, reframed_in_place, write_length,
 };
 use crate::draw::arrange::{Rect, SAME_PLACE};
 use crate::draw::group::parent_points;
@@ -83,7 +83,12 @@ pub(super) fn on_locked_layer(doc: &Document, page: u32, group: &Shape, at: &She
 pub(super) fn reserve_members(was_had: usize, members: usize, group_id: u32, allowance: &mut Allowance) -> Option<Outcome> {
     let reads = was_had.max(members);
     if reads > allowance.members {
-        let why = format!("it has {reads} members and an edit may read {MAX_REFIT_MEMBERS} in all, of which {} are left", allowance.members);
+        let why = format!(
+            crate::said!("it has {reads} members and an edit may read {max} in all, of which {left} are left"),
+            reads = reads,
+            max = MAX_REFIT_MEMBERS,
+            left = allowance.members
+        );
         return Some(Outcome::Left { group: group_id, why });
     }
     allowance.members -= reads;
@@ -119,7 +124,9 @@ fn left_out_points(reader: &Reader<'_>, at: &ShapeRef, members: usize, size: P) 
     let Ok(Some(step)) = reader.resolver().master_step(at) else { return Vec::new() };
     let Some(design) = doc.shape(&step.shape).filter(|design| design.children.len() <= members) else { return Vec::new() };
     let of_master = Frame::of(reader, &SheetRef::Shape(step.shape.clone())).size;
-    let scale = (size.0 / of_master.0, size.1 / of_master.1);
+    // A side of no length has no scale to take (a design of level lines has no height, and 0 over 0 is no number): its points stay as they are.
+    let by = |now: f64, designed: f64| if designed.abs() <= SAME_PLACE { 1.0 } else { now / designed };
+    let scale = (by(size.0, of_master.0), by(size.1, of_master.1));
     let mut points = Vec::new();
     for (_, member) in shown_members(doc, &step.shape, design.children.len()).iter().filter(|(id, _)| left_out.contains(id)) {
         note_work(1);
@@ -133,13 +140,21 @@ pub(super) fn reframed_on_purpose(before: &Document, was_at: &ShapeRef, doc: &Do
     reframed_in_place(&Reader::new(before), was_at, &Reader::new(doc), at, members, had)
 }
 
-/// The box the members have now, and whether the group's cells and the members' are ones a refit may write.
-pub(super) fn fit_to_members(doc: &Document, at: &ShapeRef, now: &Shape, group_id: u32, glued: &HashSet<(u32, bool)>) -> Option<Fit> {
+/// The box the members have now, and whether the group's cells and the members' are ones a refit may write: a formula in the group's frame is data, but for a tie to the group `round` it.
+pub(super) fn fit_to_members(
+    doc: &Document,
+    at: &ShapeRef,
+    now: &Shape,
+    group_id: u32,
+    round: Option<&Round>,
+    glued: &HashSet<(u32, bool)>,
+) -> Option<Fit> {
     let members = shown_members(doc, at, now.children.len());
     let group = SheetRef::Shape(at.clone());
     let (rect, frame, constant_pin) = {
         let reader = Reader::new(doc);
-        let plain = ["Width", "Height", "PinX", "PinY"].iter().all(|name| formula_of(&reader, &group, name).is_none())
+        let tied = |name: &str| round.is_some_and(|round| round.holds(name));
+        let plain = ["Width", "Height", "PinX", "PinY"].iter().all(|name| tied(name) || formula_of(&reader, &group, name).is_none())
             && [("LocPinX", "Width"), ("LocPinY", "Height")]
                 .iter()
                 .all(|(name, of)| formula_of(&reader, &group, name).is_none_or(|f| is_half_of(&f, of)));
@@ -170,7 +185,12 @@ pub(super) fn own_points_and_writes(now: &Shape, group_id: u32, allowance: &mut 
             return OwnWrites::Left(Outcome::Left {
                 group: group_id,
                 why: format!(
-                    "it has {rows} rows of its own geometry, connection points and controls, and an edit may carry {MAX_OWN_POINT_ROWS} of them in all, of which {free} remain"
+                    crate::said!(
+                        "it has {rows} rows of its own geometry, connection points and controls, and an edit may carry {max} of them in all, of which {free} remain"
+                    ),
+                    rows = rows,
+                    max = MAX_OWN_POINT_ROWS,
+                    free = free
                 ),
             });
         }
@@ -179,7 +199,13 @@ pub(super) fn own_points_and_writes(now: &Shape, group_id: u32, allowance: &mut 
             return OwnWrites::Left(Outcome::Left {
                 group: group_id,
                 why: format!(
-                    "its {rows} rows of its own geometry, connection points and controls weigh {weight} (a row of two points counts for two), and an edit may carry {MAX_OWN_POINT_ROWS} in all, of which {free} remain"
+                    crate::said!(
+                        "its {rows} rows of its own geometry, connection points and controls weigh {weight} (a row of two points counts for two), and an edit may carry {max} in all, of which {free} remain"
+                    ),
+                    rows = rows,
+                    weight = weight,
+                    max = MAX_OWN_POINT_ROWS,
+                    free = free
                 ),
             });
         }

@@ -1,0 +1,38 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	Building Plan stencils: I to O	Gabarits Plan de bâtiment : I à O
+summary	Shapes for floor plans and building services: walls, doors, furniture, plumbing, pipes, valves, drain and vent fittings, ductwork, wiring, parking and plants.	Des formes pour les plans d’étage et les équipements d’un bâtiment : murs, portes, meubles, plomberie, tuyaux, vannes, évacuation, gaines, câblage, parking et plantes.
+keywords	floor plan, building plan, house plan, office layout, walls, doors, windows, rooms, stairs, furniture, sofa, desk, kitchen, cabinets, bathroom, sinks, toilets, plumber, plumbing fittings, plumbing schematics, pipes, valves, taps, hvac ducts, light switches, outlets, irrigation, parking lot, site plan, security cameras, crime scene	plan d’étage, plan de bâtiment, plan de maison, aménagement de bureau, murs, portes, fenêtres, pièces, escalier, meubles, canapé, bureau, cuisine, placards, salle de bain, lavabo, toilettes, plomberie, raccords de plomberie, tuyaux, vannes, robinets, gaines, cvc, interrupteurs, prises, arrosage, parking, plan de terrain, caméras, scène de crime
+description	I to O: Every shape in DiaCraft's Building Plan stencils, for floor plans and building layouts: a picture of each stencil and the names of its shapes.	I à O : toutes les formes des gabarits Plan de bâtiment de DiaCraft, pour les plans d’étage et de bâtiment : une image par gabarit et le nom de ses formes.
+para	Draw a building to scale, with its furniture, wiring, ducts and pipes. Start with [Walls, Shell and Structure](stencil:walls-shell-structure) or the template **Home Plan** in File, New. For plumbing, **Plumbing and Piping Plan** opens the pipes and valves, and **Drain, Waste and Vent Plan** the drain fittings. [Draw a floor plan, a site plan or a map](topic:floor-plans) explains walls and doors.	Dessinez un bâtiment à l’échelle, avec ses meubles, son câblage, ses gaines et ses tuyaux. Commencez par [Walls, Shell and Structure](stencil:walls-shell-structure) ou par le modèle **Plan de maison** dans Fichier, Nouveau. Pour la plomberie, **Plan de plomberie et de tuyauterie** ouvre les tuyaux et les vannes, et **Plan d’évacuation, d’eaux usées et de ventilation** les raccords d’évacuation. La rubrique [Dessiner un plan d’étage, de terrain ou d’accès](topic:floor-plans) explique les murs et les portes.
+heading	Indoor	Indoor
+para	58 shapes. [Open this stencil](stencil:crime-scene-indoor)	58 formes. [Ouvrir ce gabarit](stencil:crime-scene-indoor)
+alt	Shapes of Indoor	Formes du gabarit Indoor
+heading	Initiation and Annunciation	Initiation and Annunciation
+para	9 shapes. [Open this stencil](stencil:initiation-annunciation)	9 formes. [Ouvrir ce gabarit](stencil:initiation-annunciation)
+alt	Shapes of Initiation and Annunciation	Formes du gabarit Initiation and Annunciation
+heading	Irrigation	Irrigation
+para	11 shapes. [Open this stencil](stencil:irrigation)	11 formes. [Ouvrir ce gabarit](stencil:irrigation)
+alt	Shapes of Irrigation	Formes du gabarit Irrigation
+heading	Office Accessories	Office Accessories
+para	29 shapes. [Open this stencil](stencil:office-accessories)	29 formes. [Ouvrir ce gabarit](stencil:office-accessories)
+alt	Shapes of Office Accessories	Formes du gabarit Office Accessories
+heading	Office Accessories (Classic)	Office Accessories (Classic)
+para	11 shapes. [Open this stencil](stencil:office-accessories-classic)	11 formes. [Ouvrir ce gabarit](stencil:office-accessories-classic)
+alt	Shapes of Office Accessories (Classic)	Formes du gabarit Office Accessories (Classic)
+heading	Office Equipment	Office Equipment
+para	25 shapes. [Open this stencil](stencil:office-equipment)	25 formes. [Ouvrir ce gabarit](stencil:office-equipment)
+alt	Shapes of Office Equipment	Formes du gabarit Office Equipment
+heading	Office Equipment (Classic)	Office Equipment (Classic)
+para	24 shapes. [Open this stencil](stencil:office-equipment-classic)	24 formes. [Ouvrir ce gabarit](stencil:office-equipment-classic)
+alt	Shapes of Office Equipment (Classic)	Formes du gabarit Office Equipment (Classic)
+heading	Office Furniture	Office Furniture
+para	29 shapes. [Open this stencil](stencil:office-furniture)	29 formes. [Ouvrir ce gabarit](stencil:office-furniture)
+alt	Shapes of Office Furniture	Formes du gabarit Office Furniture
+heading	Office Furniture (Classic)	Office Furniture (Classic)
+para	35 shapes. [Open this stencil](stencil:office-furniture-classic)	35 formes. [Ouvrir ce gabarit](stencil:office-furniture-classic)
+alt	Shapes of Office Furniture (Classic)	Formes du gabarit Office Furniture (Classic)
+heading	Outdoor	Outdoor
+para	28 shapes. [Open this stencil](stencil:crime-scene-outdoor)	28 formes. [Ouvrir ce gabarit](stencil:crime-scene-outdoor)
+alt	Shapes of Outdoor	Formes du gabarit Outdoor

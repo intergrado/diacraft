@@ -17,6 +17,10 @@ const ROOT_ATTRS: usize = 256;
 pub enum Original {
     Svg,
     Webp,
+    Tiff,
+    /// A picture in a format that nothing here draws, such as a metafile of LibreOffice's own. The page shows a placeholder, and a VSDX file, which holds no such picture, shows it too
+    /// ([`Original::for_vsdx`]). An `.odg` file holds the picture alone.
+    Undrawn,
 }
 
 impl Original {
@@ -25,6 +29,8 @@ impl Original {
         match self {
             Original::Svg => "image/svg+xml",
             Original::Webp => "image/webp",
+            Original::Tiff => "image/tiff",
+            Original::Undrawn => "application/octet-stream",
         }
     }
 
@@ -33,13 +39,23 @@ impl Original {
         match self {
             Original::Svg => "svg",
             Original::Webp => "webp",
+            Original::Tiff => "tif",
+            Original::Undrawn => "bin",
         }
+    }
+
+    /// Whether the page draws such a picture from its own bytes and a VSDX file holds it as it is: the PNG that stands for it is then for an
+    /// `.odg` file alone.
+    pub fn drawn_from_its_bytes(self) -> bool {
+        self == Original::Tiff
     }
 
     /// What the bytes alone say.
     pub fn of_bytes(bytes: &[u8]) -> Option<Original> {
         if is_webp(bytes) {
             Some(Original::Webp)
+        } else if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*") {
+            Some(Original::Tiff)
         } else if is_svg(bytes) {
             Some(Original::Svg)
         } else {
@@ -56,6 +72,21 @@ impl Original {
             (claimed.eq_ignore_ascii_case(Original::Svg.media_type()) && looks_like_xml(&media.bytes)).then_some(Original::Svg)
         })
     }
+
+    /// What a picture of an `.odg` is to a VSDX file, which shows a PNG in its place: an SVG, a WebP, or one in a format that nothing here draws. `None` for a picture that such a file holds as it is.
+    pub fn for_vsdx(media: &Media) -> Option<Original> {
+        match Original::of_media(media) {
+            Some(kind) => (!kind.drawn_from_its_bytes()).then_some(kind),
+            None => (!is_drawn(&media.bytes)).then_some(Original::Undrawn),
+        }
+    }
+}
+
+/// Whether the bytes begin as a PNG, a JPEG, a GIF, a BMP, an EMF or a WMF does: the formats that a page draws and a VSDX file holds, beside a TIFF.
+fn is_drawn(bytes: &[u8]) -> bool {
+    let bitmap = bytes.starts_with(b"\x89PNG") || bytes.starts_with(&[0xFF, 0xD8]) || bytes.starts_with(b"GIF8") || bytes.starts_with(b"BM");
+    let metafile = bytes.get(40..44) == Some(b" EMF") || matches!(bytes, [0xD7, 0xCD, 0xC6, 0x9A, ..] | [1 | 2, 0, 9, 0, ..]);
+    bitmap || metafile
 }
 
 /// Whether the bytes begin a RIFF file of the form `WEBP`.

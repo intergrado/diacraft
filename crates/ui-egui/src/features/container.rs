@@ -1,5 +1,5 @@
 //! Containers in the window: the Insert tab's Container gallery, the Container Format tab that shows while a container is selected, the
-//! right-click row that adds a shape to the container beneath it, and the light a container gives when one of its members is selected.
+//! right-click rows that add a shape to the container beneath it and take it out of its container, and the light a container gives when one of its members is selected.
 //!
 //! `docs/commands/containers.md`, says which containers bring no tab (a UML classifier) and that
 //! the commands act on them all the same; `docs/commands/window.md` gives `window.containerAdd` and `window.containerDo`. The window holds
@@ -104,8 +104,13 @@ pub(crate) struct ContainerView {
     key: Option<(u64, u64, u32, Vec<u32>)>,
     /// The containers among the shapes selected.
     pub(crate) containers: Vec<Facts>,
-    /// For a shape selected that is no container, the containers that hold it (they are lit).
-    pub(crate) held_by: Vec<(u32, Vec<u32>)>,
+    /// For a shape selected that is no container, the container that `container.info` names for it: its lane, its sub-process or its plain container.
+    pub(crate) held_by: Vec<(u32, u32)>,
+    /// The containers of `held_by`, each once: those that are lit.
+    lit: Vec<u32>,
+    /// Why the rows Add to Underlying Container and Remove from Container are grey, `None` where a row is live.
+    add_blocked: Option<String>,
+    remove_blocked: Option<String>,
     /// The pictures of the designs' tiles: kept while the selection changes.
     pictures: Pictures,
 }
@@ -157,11 +162,15 @@ impl DiacraftApp {
                 });
             }
             for h in answer["held_by"].as_array().into_iter().flatten() {
-                if let Some(id) = id_of(h, "id") {
-                    view.held_by.push((id, ids_of(h, "containers")));
+                if let (Some(id), Some(named)) = (id_of(h, "id"), id_of(h, "container")) {
+                    view.held_by.push((id, named));
                 }
             }
+            view.add_blocked = answer["add_member_blocked"].as_str().map(str::to_owned);
+            view.remove_blocked = answer["remove_member_blocked"].as_str().map(str::to_owned);
         }
+        let mut seen = HashSet::new();
+        view.lit = view.held_by.iter().map(|(_, named)| *named).filter(|named| seen.insert(*named)).collect();
         view.pictures = std::mem::take(&mut self.ui.container.pictures);
         self.ui.container = view;
     }
@@ -180,9 +189,9 @@ impl DiacraftApp {
             .collect()
     }
 
-    /// What the window knows of containers, for the window state: the containers among the shapes selected, and for a member selected the containers that hold it.
+    /// What the window knows of containers, for the window state: the containers among the shapes selected, and for a member selected the one container that holds it.
     pub(crate) fn container_state(&self) -> Value {
-        let held: Vec<Value> = self.ui.container.held_by.iter().map(|(id, holders)| json!({"id": id, "containers": holders})).collect();
+        let held: Vec<Value> = self.ui.container.held_by.iter().map(|(id, named)| json!({"id": id, "containers": [named]})).collect();
         json!({"selected": self.ui.container.containers.iter().map(|c| c.id).collect::<Vec<_>>(), "heldBy": held})
     }
 
@@ -236,14 +245,14 @@ impl DiacraftApp {
         Ok(json!({"ids": containers, "style": style, "page": page}))
     }
 
-    /// `window.containerDo`: what the Container Format tab and the right-click row do, to the containers selected (or the shapes, for `add_member`).
+    /// `window.containerDo`: what the Container Format tab and the right-click rows do, to the containers selected (or the shapes, for `add_member` and `remove_member`).
     pub(crate) fn container_do(&mut self, op: &str, value: Option<&str>) -> diacraft_engine::Result<()> {
         const ID: &str = "window.containerDo";
         let page = self.current_page().ok_or_else(|| refused(ID, "no document open"))?;
         let shapes: Vec<u32> = self.selection().to_vec();
         let containers: Vec<u32> = self.ui.container.containers.iter().map(|c| c.id).collect();
         let named = |what: &str| value.ok_or_else(|| refused(ID, &format!("`{op}` needs a `value`: {what}")));
-        if op != "add_member" && containers.is_empty() {
+        if !matches!(op, "add_member" | "remove_member") && containers.is_empty() {
             return Err(refused(ID, "no container is selected"));
         }
         match op {
@@ -279,16 +288,21 @@ impl DiacraftApp {
                 self.select(&ids_of(&answer, "ids"));
                 answer
             }
-            "add_member" => {
+            "add_member" | "remove_member" => {
                 if shapes.is_empty() {
                     return Err(refused(ID, "nothing is selected"));
                 }
-                self.execute("container.add_member", &json!({"ids": shapes, "page": page}))?
+                self.execute(
+                    if op == "add_member" { "container.add_member" } else { "container.remove_member" },
+                    &json!({"ids": shapes, "page": page}),
+                )?
             }
             other => {
                 return Err(refused(
                     ID,
-                    &format!("no operation `{other}`: style, heading, margin, fit, auto_resize, lock, disband, select_contents or add_member"),
+                    &format!(
+                        "no operation `{other}`: style, heading, margin, fit, auto_resize, lock, disband, select_contents, add_member or remove_member"
+                    ),
                 ));
             }
         };
@@ -310,25 +324,32 @@ impl DiacraftApp {
         !c.is_empty() && c.iter().all(|f| f.locked)
     }
 
-    /// Whether `window.containerDo` with the parameters `args` (a control's, as JSON text) can run now, and if not why. Fit to Contents and Select Contents
+    /// Whether the control `ctl` of `window.containerDo` can be used now, and if not why. Fit to Contents and Select Contents
     /// need a container that holds a shape, and Lock Container none whose lock is fixed, a cross-functional flowchart's frame;
-    /// every other operation is as the command is.
-    pub(crate) fn container_verdict_for(&self, args: &str) -> std::result::Result<(), String> {
-        let op = serde_json::from_str::<Value>(args).ok().and_then(|v| v.get("op").and_then(Value::as_str).map(str::to_owned));
+    /// every operation but adding and removing a member needs a container selected. The right-click menu's Container row, which holds
+    /// those two, opens for any shape selected: each of the two says its own reason.
+    pub(crate) fn container_verdict_for(&self, ctl: &Ctl) -> std::result::Result<(), String> {
+        let op = operation_of(ctl);
         self.command_enabled("window.containerDo")?;
         if op.as_deref() == Some("lock")
             && let Some(frame) = self.ui.container.containers.iter().find(|c| c.lock_fixed)
         {
             return Err(format!("container {} is the frame of a cross-functional flowchart, whose Lock Container is fixed", frame.id));
         }
-        if !matches!(op.as_deref(), Some("fit" | "select_contents")) {
-            return Ok(());
+        let blocked = match op.as_deref() {
+            Some("add_member") => self.ui.container.add_blocked.as_ref(),
+            Some("remove_member") => self.ui.container.remove_blocked.as_ref(),
+            _ => None,
+        };
+        if let Some(why) = blocked {
+            return Err(why.clone());
         }
         let containers = &self.ui.container.containers;
-        if containers.is_empty() {
+        // Adding and removing a member work on the shapes selected; every other operation is of a container selected.
+        if containers.is_empty() && !is_of_members(ctl) && !ctl.items.iter().any(is_of_members) {
             return Err("no container is selected".to_owned());
         }
-        if containers.iter().all(|c| c.members.is_empty()) {
+        if matches!(op.as_deref(), Some("fit" | "select_contents")) && containers.iter().all(|c| c.members.is_empty()) {
             return Err("the container holds no shapes".to_owned());
         }
         Ok(())
@@ -357,19 +378,23 @@ impl DiacraftApp {
         if self.ui.edit.scene().is_none_or(|s| s.page != cx.page) {
             return;
         }
-        let mut lit: HashSet<u32> = HashSet::new();
-        for (_, holders) in &self.ui.container.held_by {
-            for c in holders {
-                if !lit.insert(*c) {
-                    continue;
-                }
-                if let Some(corners) = self.scene_corners(*c) {
-                    let corners: Vec<Pos2> = corners.iter().map(|p| cx.screen_at(*p)).collect();
-                    painter.add(Shape::closed_line(corners, Stroke::new(3.0, t.edit_line)));
-                }
+        for c in &self.ui.container.lit {
+            if let Some(corners) = self.scene_corners(*c) {
+                let corners: Vec<Pos2> = corners.iter().map(|p| cx.screen_at(*p)).collect();
+                painter.add(Shape::closed_line(corners, Stroke::new(3.0, t.edit_line)));
             }
         }
     }
+}
+
+/// The operation a control of `window.containerDo` asks for, `None` for one that only opens a menu.
+fn operation_of(ctl: &Ctl) -> Option<String> {
+    serde_json::from_str::<Value>(ctl.args).ok().and_then(|v| v.get("op").and_then(Value::as_str).map(str::to_owned))
+}
+
+/// Whether the control works on the shapes selected, a container among them or not: it adds a member or removes one.
+fn is_of_members(ctl: &Ctl) -> bool {
+    matches!(operation_of(ctl).as_deref(), Some("add_member" | "remove_member"))
 }
 
 fn refused(cmd: &str, msg: &str) -> EngineError {

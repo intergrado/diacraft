@@ -240,3 +240,21 @@ fn the_fill_pattern_a_colour_asks_for_costs_one_index_of_the_style_sheets_and_a_
     assert!(small >= 1_500, "the index of the sheets is counted, a step each: {small}");
     assert!(large > small && large - small <= 150 * 4, "150 more shapes cost {} steps: the index is built once", large.saturating_sub(small));
 }
+
+/// A save that gives a shape another color and other words checks the tags, the styles and the words it wrote, all on one scan of the part made: each megabyte of the part is looked through once to
+/// splice it, once for the styles that its elements name, and once to check it.
+#[test]
+fn the_part_made_is_scanned_once_for_all_its_checks() {
+    let scanned = |spaces: usize| {
+        let body = format!("{}{}{}", rect("a", "gr1", 0), " ".repeat(spaces), rect("b", "gr1", 1));
+        let mut o = open(&Drawing::a4().auto(&gr("gr1")).page(&body));
+        set_text(&mut o.doc, 0, "FillForegnd", "#336699");
+        let page = Arc::make_mut(o.doc.pages.get_mut(0).unwrap());
+        let text = diacraft_doc::Text { parts: vec![diacraft_doc::TextPart::Chars(Arc::from("other"))], ..Default::default() };
+        Arc::make_mut(page.shapes.get_mut(0).unwrap()).text = Some(Arc::new(text));
+        save_counts(&o).scan_bytes
+    };
+    let (small, large) = (scanned(1 << 20), scanned(3 << 20));
+    let grown = (large - small) as f64 / f64::from(2 << 20);
+    assert!((grown - 3.0).abs() < 0.01, "each megabyte was looked through {grown:.2} times");
+}

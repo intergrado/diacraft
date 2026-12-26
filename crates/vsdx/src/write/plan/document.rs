@@ -1,10 +1,15 @@
 //! The phases of the document part's patch.
 
+mod stated_faces;
+mod stated_settings;
+
+use std::collections::HashSet;
+
 use diacraft_doc::Document;
 use diacraft_opc::xml::{El, Node};
 
 use crate::ns::Scope;
-use crate::write::beside_pages::published::drop_published_pages;
+use crate::write::beside_pages::published::{drop_published_pages, published_pages};
 use crate::write::beside_pages::settings;
 use crate::write::trees::build;
 use crate::write::trees::parts::Tree;
@@ -29,9 +34,18 @@ pub(super) fn words(plan: &mut Plan<'_>, tree: &mut Tree, sc: &Scope, prefix: &s
     Ok(true)
 }
 
-/// The unknown elements of the document part, made the model's.
-pub(super) fn unknown(tree: &mut Tree, sc: &Scope, doc: &Document) -> R<()> {
-    replace_unknown(&mut tree.root, sc, doc)
+/// The unknown elements of the document part, made the model's, but for what the settings state beside the model ([`stated_settings::keep`]). The model keeps the `PublishedPage` row of a page that
+/// went, for the page may come back: of a page it does not hold, the part has the rows it had and no other.
+pub(super) fn unknown(tree: &mut Tree, sc: &Scope, base: &Document, doc: &Document) -> R<()> {
+    let filed = published_pages(&tree.root, sc);
+    let settings = stated_settings::filed(&tree.root, sc);
+    replace_unknown(&mut tree.root, sc, doc)?;
+    if let Some(settings) = settings {
+        stated_settings::keep(&mut tree.root, sc, settings, base, doc);
+    }
+    let pages: HashSet<u32> = doc.pages.iter().map(|page| page.id).collect();
+    drop_published_pages(&mut tree.root, sc, &|id| !pages.contains(&id) && !filed.contains(&id));
+    Ok(())
 }
 
 /// The colour table of the document part.
@@ -40,9 +54,10 @@ pub(super) fn colors(tree: &mut Tree, sc: &Scope, prefix: &str, doc: &Document) 
     Ok(())
 }
 
-/// The font table of the document part.
-pub(super) fn fonts(tree: &mut Tree, sc: &Scope, prefix: &str, doc: &Document) -> R<()> {
-    replace(&mut tree.root, sc, prefix, "FaceNames", &["StyleSheets", "DocumentSheet"], build::fonts_el_ext(&doc.fonts, &doc.ext)?);
+/// The font table of the document part ([`stated_faces::faces`]).
+pub(super) fn fonts(tree: &mut Tree, sc: &Scope, prefix: &str, base: &Document, doc: &Document) -> R<()> {
+    let table = build::fonts_el_ext(&stated_faces::faces(&tree.root, sc, base, doc), &doc.ext)?;
+    replace(&mut tree.root, sc, prefix, "FaceNames", &["StyleSheets", "DocumentSheet"], table);
     Ok(())
 }
 

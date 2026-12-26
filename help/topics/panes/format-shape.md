@@ -25,10 +25,10 @@ The tab has two sections, **Fill** and **Line**. Click a heading to fold its sec
 
 Under **Fill**, choose **No fill**, **Solid fill**, **Gradient fill** or **Pattern fill**:
 
-- A solid fill has a colour and a **Transparency**.
-- A gradient has a kind, Linear, Radial, Rectangular or Path, and its stops, each with a colour, a position and a transparency. **Add stop** and **Remove stop** change them. **Rotate with shape** keeps the gradient turning with the shape.
+- A solid fill has a color and a **Transparency**.
+- A gradient has a kind, Linear, Radial, Rectangular or Path, and its stops, each with a color, a position and a transparency. **Add stop** and **Remove stop** change them. **Rotate with shape** keeps the gradient turning with the shape.
 - A linear gradient has a **Direction** list and an **Angle** box. The directions go from To the right, To the bottom right and so on round to To the top right. Another angle shows as Custom.
-- A pattern has one of 24 patterns, such as Grid or Light speckle, with a colour for its marks and one for between them.
+- A pattern has one of 24 patterns, such as Grid or Light speckle, with a color for its marks and one for between them.
 
 Under **Line**, choose **No line**, **Solid line** or **Gradient line**, then:
 
@@ -40,7 +40,7 @@ Under **Line**, choose **No line**, **Solid line** or **Gradient line**, then:
 
 A **Transparency** box, and the Position of a gradient stop, have a minus and a plus button under them. Each press changes the number by 1 and is one step of Undo. They stop at 0 and at 100. With several shapes that differ, the box is empty and the buttons are not shown.
 
-The colour buttons open the same palettes as the Home tab, with **More Colors...** at their foot: see [Choose any colour with More Colors](topic:more-colors).
+The color buttons open the same palettes as the Home tab, with **More Colors...** at their foot: see [Choose any color with More Colors](topic:more-colors).
 
 ## Effects {#effects}
 
@@ -52,7 +52,7 @@ Which sections are open belongs to DiaCraft, not to the drawing. A new drawing k
 
 What a screen reader says in place of the shape: a short **Title** first, then a longer **Description**. Each takes at most 255 characters.
 
-- A text the shape takes from its master shows in grey in the empty box, with a line that says where it comes from. Type to give the shape its own; **Use master's text** goes back to the master's.
+- A text the shape takes from its master shows in gray in the empty box, with a line that says where it comes from. Type to give the shape its own; **Use master's title** or **Use master's description** goes back to the master's.
 - With several shapes selected, a box shows the text they share, or **(multiple values)** where they differ, and what you type goes to all of them.
 - **Clear Alt Text** empties both texts of every shape selected.
 

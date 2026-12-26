@@ -1,22 +1,28 @@
 //! The entries of the groups of a page, by the phases of the save: whether a page holds a group, the frames off the box of the members, and the walk of the groups in the file's order.
 
+pub(super) mod face_says;
+pub(super) mod usual_block;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_container::xml::El;
-use diacraft_doc::{Connect, Page, Shape};
+use diacraft_doc::{Connect, Page, Shape, Sheet};
 
 use super::super::items;
 use super::super::payload::Glue;
 use super::super::shell;
-use super::group_entry::{ATTR_WORDS, NO_WORDS};
+use super::group_entry::words;
 use super::markers::marker_els;
-use super::{GROUP_FRAME, Gate, Steps, charge_sheet, delta_el, group_native_of};
+use super::{GROUP_FRAME, Gate, Steps, charge_sheet, delta_el, from_master, group_native_of};
 use crate::ext::units::{self, entries};
 use crate::read::Affine;
 use crate::write::elements::groups::{ATTR_CONNECTS, GroupGlue, KeptEnds, KeptFrame};
 use crate::write::elements::own;
 use crate::write::{WriteError, elements};
+
+/// The attribute by which two models are compared, and which no file has: the units that the reader would not give a group by what it measures it by ([`units::groups::beside_the_markup`]).
+const BESIDE_THE_MARKUP: &str = "units-beside-the-markup";
 
 /// What the shared references of one page's walk hold.
 struct Refs<'a> {
@@ -29,9 +35,9 @@ struct Refs<'a> {
     glued: HashMap<u32, Vec<&'a Connect>>,
 }
 
-/// A group is a shape with members: nested only inside another, so a page whose top level has none holds none.
+/// A group is nested only inside another, so a page whose top level has none holds none.
 pub(super) fn page_has_group(page: &Page) -> bool {
-    page.shapes.iter().any(|s| !s.children.is_empty())
+    page.shapes.iter().any(|s| own::is_drawn_group(s))
 }
 
 /// The groups whose frame is not the box of their members, which an entry keeps for a group whose name is its own, by the group: one walk of the page, charged.
@@ -47,11 +53,17 @@ pub(super) fn frames_off_box(page: &Page, steps: &mut Steps) -> Option<HashMap<*
 
 /// Whether the attribute `name` of a group's entry is no data of a flat drawing: the key, the `ID` (the group's `draw:id` says it where another shape names the group), the frame a package's entry
 /// keeps and the `units`, which a flat drawing says on the group's own automatic style. A flat drawing keeps no frame, and its save says so in its note.
-pub(super) fn is_no_data_of_a_flat_file(name: &str) -> bool {
+fn is_no_data_of_a_flat_file(name: &str) -> bool {
     use crate::write::elements::groups::{ATTR_FRAME, ATTR_MEMBERS_BOX, ATTR_TURN, GroupGlue};
     matches!(name, "page" | "page-nth" | "name" | "nth" | "id" | "units")
         || GroupGlue::is_said_by(name)
         || [ATTR_MEMBERS_BOX, ATTR_FRAME, ATTR_TURN].contains(&name)
+}
+
+/// Whether the attributes of two entries of a group say the same to a flat drawing, but for those that are no data of it ([`is_no_data_of_a_flat_file`]).
+fn same_data(a: &El, b: &El) -> bool {
+    let data = |(name, _): &&(String, String)| !is_no_data_of_a_flat_file(name);
+    a.attrs.iter().filter(data).eq(b.attrs.iter().filter(data))
 }
 
 /// The `ID`s of the groups of `page` whose entries are asked for the number: something names the group, or the save gives it its `ID`.
@@ -68,7 +80,7 @@ fn glued_groups<'a>(page: &'a Page, steps: &mut Steps) -> HashMap<u32, Vec<&'a C
     if page.connects.is_empty() {
         return out;
     }
-    let mut stack: Vec<&Arc<Shape>> = page.shapes.iter().filter(|s| !s.children.is_empty()).collect();
+    let mut stack: Vec<&Arc<Shape>> = page.shapes.iter().filter(|s| own::is_drawn_group(s)).collect();
     while let Some(group) = stack.pop() {
         if !steps.take(1_u64.saturating_add(group.children.len() as u64)) {
             return HashMap::new();
@@ -76,7 +88,7 @@ fn glued_groups<'a>(page: &'a Page, steps: &mut Steps) -> HashMap<u32, Vec<&'a C
         if group.sheet.cell("BeginX").is_some() {
             out.insert(group.id, Vec::new());
         }
-        stack.extend(group.children.iter().filter(|s| !s.children.is_empty()));
+        stack.extend(group.children.iter().filter(|s| own::is_drawn_group(s)));
     }
     if out.is_empty() || !steps.take(page.connects.len() as u64) {
         return HashMap::new();
@@ -126,7 +138,7 @@ pub(super) fn collect_group_entries(
         if !steps.take(1) {
             return Ok(out);
         }
-        if shape.children.is_empty() {
+        if !own::is_drawn_group(shape) {
             continue;
         }
         if !charge_sheet(steps, &shape.sheet) || !charge_sheet(steps, &shape.sheet) {
@@ -174,7 +186,7 @@ fn group_entry_for(
     if !gate.by_name || linked || refs.named.contains(&shape.id) || gate.stamped.contains(&(refs.page.id, shape.id)) {
         attrs.push(("id".to_owned(), shape.id.to_string()));
     }
-    // The links to a master: a group has no style of its own to carry them, so its entry does.
+    // The links to a master: a group's style loses what DiaCraft puts on it in another program's save, so its entry carries them.
     if let Some(master) = shape.master {
         attrs.push(("master".to_owned(), master.to_string()));
     }
@@ -182,9 +194,8 @@ fn group_entry_for(
         attrs.push(("master-shape".to_owned(), master_shape.to_string()));
     }
     // **The words of its master that the group took away**: a group that shows none has no face words in the file, which is what a group with no text of its own has too, and that one shows its master's.
-    if linked && shape.text.is_some() && !elements::groups::holds_text(shape) {
-        attrs.push((ATTR_WORDS.to_owned(), NO_WORDS.to_owned()));
-    }
+    // **And the words of its own that it hides**, which its face holds none of either.
+    attrs.extend(words::attr((shape, refs.page.id), linked, steps, gate)?);
     // The frame of a group whose frame is not the box of its members, or that is turned or flipped on the page (with `turn`): kept for every such group, in the entry its name finds, or for a group whose name is not its own in an entry keyed by its place (`nth`).
     let frame = refs.off.get(&std::ptr::from_ref(shape)).copied();
     if let Some(frame) = frame {
@@ -252,16 +263,22 @@ fn finish_group_entry(
     if gate.face_said.contains(&shape.id) {
         crate::write::elements::groups::block_said_into(&shape.sheet, &mut native);
     }
-    // The rows that format a group's words ride with them on its face's own style, which a flat drawing has as a package does: a save of it loses none of them.
-    if gate.flat_check && crate::write::elements::groups::holds_text(shape) {
+    // The rows that format a group's words ride with them on its face's own style: a save of a flat drawing, or of a group with no key of its own, loses none of them.
+    let hides_words = words::hides(&attrs);
+    let on_a_face = !hides_words && crate::write::elements::groups::holds_text(shape);
+    if on_a_face {
+        gate.worded.insert(shape.id);
+    }
+    if on_a_face && (gate.flat_check || !keyed) {
         let of_the_words = |section: &&Arc<diacraft_doc::Section>| crate::write::elements::groups::TEXT_SECTIONS.contains(&section.name.as_str());
         native.sections.extend(shape.sheet.sections.iter().filter(of_the_words).cloned());
     }
     let data = delta_el("group", Vec::new(), &shape.sheet, &native, gate)?;
-    let named = entries::put_attr(&units::groups::of_group(shape, &native, &refs.page.sheet), &mut attrs);
+    let named = put_units((shape, refs.page), &native, &mut attrs, on_a_face, steps, gate);
     // The group's deleted-member markers: an entry holds them, whatever else it does.
     let markers = Arc::clone(&gate.markers);
     let held = markers.of(refs.page.id, Some(shape.id));
+    let of_master = from_master::els(shape, refs.page.id, &gate.from_master);
     // A group with no key of its own keeps an `ID` that a shape names no longer (it would be found by its place): its entry is for data and a link to a master.
     let frame = refs.off.get(&std::ptr::from_ref(shape)).copied();
     let forced = gate.stamped.contains(&(refs.page.id, shape.id));
@@ -273,19 +290,43 @@ fn finish_group_entry(
             || linked
             || frame.is_some()
             || forced
+            || hides_words
             || glue_of(shape, keyed, refs, gate).is_some()
             || !held.is_empty()
     } else {
-        data.is_some() || named || linked || frame.is_some() || forced || !held.is_empty()
+        data.is_some() || named || linked || frame.is_some() || forced || hides_words || !held.is_empty()
     };
-    if wanted {
+    if wanted || !of_master.is_empty() {
         let mut entry = data.unwrap_or_else(|| super::el("group", Vec::new(), Vec::new()));
         attrs.append(&mut entry.attrs);
         entry.attrs = attrs;
         entry.children.extend(marker_els(held, steps, gate)?);
+        entry.children.extend(of_master);
         out.push((shape.id, entry));
     }
     Ok(out)
+}
+
+/// Puts the `units` of the group `shape` of `page` on the attributes `attrs` of its entry → whether it has any. **The comparison of the drawing with the file read again asks for more**: which of
+/// them the reader has need of. Where a person typed another unit on the first member, the lists are the same and the file's entry may hold none. (A flat drawing's entries are made for its check
+/// alone, and their units are no data.) A list that the file holds for the group stays while it is true ([`super::held_units`]). `on_a_face` says that the group has words on its face, by which the
+/// reader measures it unless its entry keeps a frame.
+fn put_units(
+    (shape, page): (&Shape, &Page),
+    native: &Sheet,
+    attrs: &mut Vec<(String, String)>,
+    on_a_face: bool,
+    steps: &mut Steps,
+    gate: &Gate<'_>,
+) -> bool {
+    let by_its_face = on_a_face && !attrs.iter().any(|(key, _)| key == crate::write::elements::groups::ATTR_FRAME);
+    let list = units::groups::of_group(shape, native, page, &gate.members, by_its_face);
+    let list = gate.held_units.staying(attrs, &list, &shape.sheet, steps).unwrap_or(list);
+    let named = entries::put_attr(&list, attrs);
+    if named && gate.by_name && !gate.flat_check && charge_sheet(steps, &shape.sheet) {
+        attrs.push((BESIDE_THE_MARKUP.to_owned(), units::groups::beside_the_markup(shape, native, page, by_its_face).text()));
+    }
+    named
 }
 
 /// Whether `cell`, an `ObjType`, is the mark of a placeable shape as the routing writes it: the number 1 with no formula.

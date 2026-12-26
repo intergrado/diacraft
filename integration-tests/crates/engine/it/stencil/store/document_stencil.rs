@@ -166,6 +166,30 @@ fn a_hidden_master_a_cell_uses_as_a_pattern_is_listed() {
     assert_eq!(used, ["Box", "Ring", "Star"], "the line end a cell names is listed in the drawing's order");
 }
 
+/// The bits of `PatternFlags` say what a master is (1 a line pattern, 2 a line end, 4 a fill pattern), whatever the bits of how it covers: a hidden one that a cell
+/// names is listed. DiaCraft's own fill patterns have 4 and 16388.
+#[test]
+fn a_hidden_pattern_is_listed_whatever_its_bits_of_how_it_covers_say() {
+    for (flags, cell) in
+        [(4, "FillPattern"), (16388, "FillPattern"), (20484, "FillPattern"), (17, "LinePattern"), (81, "LinePattern"), (1282, "BeginArrow")]
+    {
+        let mut s = drawing();
+        s.edit("test: Ring is a pattern", |d| {
+            Arc::make_mut(d.masters.get_mut(1).unwrap()).pattern_flags = Some(flags);
+            Ok(())
+        })
+        .unwrap();
+        let dropped = run(&mut s, "shape.drop", json!({"stencil": "document", "master": "Box", "page": 1, "x": 2, "y": 2}));
+        let id = u32::try_from(dropped["id"].as_u64().unwrap()).unwrap();
+        crate::draw::data::hyperlinks::edit_shape(&mut s, id, |shape| {
+            let sheet = Arc::make_mut(&mut shape.sheet);
+            sheet.cells.insert(cell.into(), diacraft_doc::Cell::with_formula("USE(\"Ring\")", diacraft_doc::Value::from_number(254.0)));
+        });
+        let used = listed_names(&stencil_of(&run(&mut s, "stencil.list", json!({"document": true})), "document").unwrap());
+        assert_eq!(used, ["Box", "Ring", "Star"], "PatternFlags {flags}");
+    }
+}
+
 /// `shape.drop {stencil: "document", master: "Star"}` adds one instance of the drawing's Star and no master. Catches a drop that brings in a second Star, one that names no
 /// instance, and one that does not find a master by its `ID`.
 #[test]

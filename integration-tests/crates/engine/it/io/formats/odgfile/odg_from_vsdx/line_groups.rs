@@ -129,7 +129,7 @@ fn the_ends_of_a_one_dimensional_group_stay_glued() {
     assert_eq!(trip.after().pages.get(0).unwrap().connects.len(), 2, "both connections");
     let told = told(&trip);
     assert_eq!(told.len(), 1, "{}", trip.said);
-    assert!(told[0].contains("2 of the ends are joined to"), "{told:?}");
+    assert!(told[0].contains("2 ends are joined to shapes"), "{told:?}");
     trip.same();
     // The shape at the begin is moved: the end glued to it goes with it.
     let mut s = trip.open();
@@ -217,5 +217,77 @@ fn an_end_or_a_glue_that_is_not_in_the_file_is_found_by_the_check() {
         assert_eq!(found(&trip.after()), Vec::<String>::new(), "{what}");
         let read = without(trip, from, to);
         assert!(!found(&read).is_empty(), "{what} is missed: {:?} and {:?}", ends(&read, 3), read.pages.get(0).unwrap().connects);
+    }
+}
+
+/// A one-dimensional shape of three points from (2, 5) to `end`, as high as half an inch, that has the cells `more` beside its frame and its ends.
+fn bent_line(id: u32, end: (f64, f64), more: &str) -> String {
+    let (dx, dy) = (end.0 - 2.0, end.1 - 5.0);
+    let width = dx.hypot(dy);
+    let cells = [
+        ("PinX", 2.0 + dx / 2.0, "(BeginX+EndX)/2"),
+        ("PinY", 5.0 + dy / 2.0, "(BeginY+EndY)/2"),
+        ("Width", width, "SQRT((EndX-BeginX)^2+(EndY-BeginY)^2)"),
+        ("Height", 0.5, ""),
+        ("LocPinX", width / 2.0, "Width*0.5"),
+        ("LocPinY", 0.25, "Height*0.5"),
+        ("Angle", dy.atan2(dx), "ATAN2(EndY-BeginY,EndX-BeginX)"),
+        ("BeginX", 2.0, ""),
+        ("BeginY", 5.0, ""),
+        ("EndX", end.0, ""),
+        ("EndY", end.1, ""),
+    ];
+    let formula = |f: &str| if f.is_empty() { String::new() } else { format!(r#" F="{f}""#) };
+    let cells: String = cells.iter().map(|(name, v, f)| format!(r#"<Cell N="{name}" V="{v}"{}/>"#, formula(f))).collect();
+    let rows: String = [(0.0, 0.0), (width / 2.0, 0.5), (width, 0.0)]
+        .iter()
+        .enumerate()
+        .map(|(i, (x, y))| {
+            let kind = if i == 0 { "MoveTo" } else { "LineTo" };
+            format!(r#"<Row T="{kind}" IX="{}"><Cell N="X" V="{x}"/><Cell N="Y" V="{y}"/></Row>"#, i + 1)
+        })
+        .collect();
+    let outline = format!(r#"<Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/>{rows}</Section>"#);
+    format!(r#"<Shape ID="{id}" Type="Shape" LineStyle="0" FillStyle="0" TextStyle="0">{cells}{outline}{more}</Shape>"#)
+}
+
+/// The numbers of the frame and the ends of each shape of the first page, the members of its groups among them, by the shape's number.
+fn places(session: &diacraft_engine::Session) -> std::collections::BTreeMap<u32, Vec<Option<i64>>> {
+    let mut left: Vec<&diacraft_doc::Shape> = session.document().unwrap().pages.get(0).unwrap().shapes.iter().map(|shape| &**shape).collect();
+    let mut found = std::collections::BTreeMap::new();
+    while let Some(shape) = left.pop() {
+        // A millionth of an inch is one place.
+        let place = |name: &str| shape.sheet.cell(name)?.value.as_ref()?.number().map(|n| (n * 1e6).round() as i64);
+        found.insert(shape.id, ["PinX", "PinY", "Width", "Height", "BeginX", "BeginY", "EndX", "EndY"].map(place).to_vec());
+        left.extend(shape.children.iter().map(|member| &**member));
+    }
+    found
+}
+
+/// **A line drawn as an outline that passes the box of its two ends goes into a group**: the group is measured by the ends of the line, so the line is written in it as one between its ends, with its outline in
+/// DiaCraft's data, as in a drawing written anew. The save was refused where the line had data of its own, and moved the group where it had none. In the session that made the file and in one that opened it.
+#[test]
+fn a_bent_line_of_the_file_that_goes_into_a_group_stands_where_it_stood() {
+    let data = r#"<Section N="User"><Row N="a"><Cell N="Value" V="6" F="PinX*2"/></Row></Section>"#;
+    for (end, more) in [((4.0, 5.0), ""), ((4.0, 5.0), data), ((4.0, 5.5), data), ((1.0, 3.0), data), ((1.0, 3.0), "")] {
+        let what = format!("to {end:?}, {more}");
+        let shapes = [rect(1, 6.0, 8.0), bent_line(2, end, more)].concat();
+        let trip = Trip::of(&VsdxBuilder::new().styles(&root_style("")).page(page("", &shapes)).build());
+        trip.same();
+        let mut made = trip.first();
+        run(&mut made, "file.save_as", json!({ "path": trip.beside("c.odg") }));
+        for (mut session, name) in [(made, "c.odg"), (trip.open(), "b.odg")] {
+            run(&mut session, "shape.group", json!({ "ids": [1, 2] }));
+            let said = session.execute("file.save", &json!({})).unwrap_or_else(|e| panic!("{what}, {name}: {e}"));
+            assert!(!said["checked"]["classes"].to_string().contains("geometry"), "{what}, {name}: {said}");
+            let bytes = std::fs::read(trip.beside(name)).unwrap();
+            run(&mut session, "file.save", json!({}));
+            assert!(std::fs::read(trip.beside(name)).unwrap() == bytes, "{what}, {name}: a save with no edit writes the same bytes");
+            let mut opened = crate::support::native_common::pinned();
+            run(&mut opened, "file.open", json!({ "path": trip.beside(name) }));
+            assert_eq!(places(&opened), places(&session), "{what}, {name}");
+            run(&mut opened, "file.save", json!({}));
+            assert!(std::fs::read(trip.beside(name)).unwrap() == bytes, "{what}, {name}: and in the file opened again");
+        }
     }
 }

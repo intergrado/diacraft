@@ -51,7 +51,10 @@ pub(super) fn flat_root(sc: &mut Scanner<'_>, tag: &Tag<'_>, role: Role, (ns, lo
 pub(super) fn open_role(sc: &mut Scanner<'_>, tag: &Tag<'_>, role: Role, parent_def: Option<usize>, frame: &mut Frame) -> Result<(), WriteError> {
     match role {
         Role::Page => sc.open_page(tag, frame)?,
-        Role::Root => sc.scan.version = sc.attr(Ns::Office, "version").map(|(_, v)| v),
+        Role::Root => {
+            sc.scan.version = sc.attr(Ns::Office, "version").map(|(_, v)| v);
+            sc.scan.root = Some((tag.start, tag.end));
+        }
         Role::Body => sc.open_body(tag, frame)?,
         Role::Drawing => {
             sc.open_holder(frame)?;

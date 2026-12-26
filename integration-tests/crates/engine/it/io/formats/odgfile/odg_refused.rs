@@ -1,17 +1,31 @@
-//! What the `.odg` writer does not write, as the engine's save shows it: each change is a refused save with the writer's words, nothing is
+//! What the `.odg` writer does not write, as the engine's save shows it: each change is a refused save in words a person can act on, nothing is
 //! written and the session is as it was; and a carriage return is never put into the model by a command, and saved as a line break when it came another way.
 //! What no attribute of the file can say is not among them: DiaCraft's extension carries it, and the save is made and reads back.
 
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellName, Text, TextPart, Value as CellValue};
+use diacraft_doc::{Cell, CellName, Connect, Connects, Text, TextPart, Value as CellValue};
 use diacraft_engine::{EngineError, Session};
+use diacraft_odg::Say;
 use serde_json::{Value, json};
 
 use crate::io::formats::odgfile::odg_file::{four, refused, text};
 use crate::support::native_common::opened;
-use crate::support::odg_build::{Dir, Drawing, id_of, open_drawing, rect};
+use crate::support::odg_build::{Dir, Drawing, id_of, open_bytes_in, open_drawing, rect};
 use crate::{run, snapshot};
+
+/// The way out of a refusal that a change of the person's own made.
+const UNDO: &str = "Undo the change (edit.undo) to save";
+
+/// A refusal a person can reach: what makes the drawing, what the person does, the kind, the way out, and the command that takes the change back.
+struct Reached {
+    what: &'static str,
+    open: fn(&Dir) -> Session,
+    change: fn(&mut Session),
+    say: Say,
+    way_out: &'static str,
+    back: &'static str,
+}
 
 /// Puts a cell into the shape `name`'s own sheet directly in the model, as a command that wrote it would have.
 fn put_cell(s: &mut Session, name: &str, cell_name: &str, cell: Cell) {
@@ -50,31 +64,164 @@ fn inject_text(s: &mut Session, name: &str, text: &str) {
     .unwrap();
 }
 
-/// Each change the writer does not write (part 1's refusals) ends the save as a refusal in the writer's words, with nothing written and the session as it
+/// Each change the writer does not write (part 1's refusals) ends the save as a refusal in words a person can act on, with nothing written and the session as it
 /// was. The person who takes the change back (the undo of a command) can save again.
 #[test]
 fn each_change_the_writer_does_not_write_is_refused_in_its_words_and_nothing_changes() {
     type Setup = Box<dyn Fn(&mut Session)>;
-    let cases: Vec<(&str, Drawing, Setup, &str)> = vec![
-        ("an arc in an outline", four(), Box::new(|s| set_row_type(s, "A", 2, "ArcTo")), "an outline whose rows are not the plain lines and curves"),
-        (
-            "a NURBS in an outline",
-            four(),
-            Box::new(|s| set_row_type(s, "A", 3, "NURBSTo")),
-            "an outline whose rows are not the plain lines and curves",
-        ),
+    let cases: Vec<(&str, Drawing, Setup, Say)> = vec![
+        ("an arc in an outline", four(), Box::new(|s| set_row_type(s, "A", 2, "ArcTo")), Say::OutlineRows),
+        ("a NURBS in an outline", four(), Box::new(|s| set_row_type(s, "A", 3, "NURBSTo")), Say::OutlineRows),
     ];
-    for (case, drawing, setup, words) in cases {
+    for (case, drawing, setup, say) in cases {
         let dir = Dir::new();
         let mut s = open_drawing(&dir, &drawing);
         setup(&mut s);
         let (file, held) = (dir.read("a.odg"), snapshot(&s));
         let said = refused(&mut s);
-        assert!(said.contains("the drawing could not be saved: saving does not yet write this change:") && said.contains(words), "{case}: {said}");
+        assert!(said.contains(&format!("the drawing could not be saved: {}. It is shape ", say.words())), "{case}: {said}");
         assert_eq!(dir.read("a.odg"), file, "{case}: nothing was written");
         assert_eq!(snapshot(&s), held, "{case}: the session is as it was");
         assert!(s.is_dirty(), "{case}: and still has the change");
         assert_eq!(dir.files(), ["a.odg"], "{case}: no file was left beside it");
+    }
+}
+
+/// A form control, which holds no words and which no program draws mirrored.
+fn form_control() -> Drawing {
+    Drawing::new().page(r#"<draw:control draw:name="P" draw:control="c1" svg:x="2cm" svg:y="3cm" svg:width="4cm" svg:height="3cm"/>"#)
+}
+
+/// A rectangle and a line of the file that is glued to nothing.
+fn line_and_rectangle() -> Drawing {
+    let line = r#"<draw:line draw:style-name="gr1" draw:text-style-name="P1" draw:layer="layout" draw:name="l" svg:x1="6cm" svg:y1="4cm" svg:x2="9cm" svg:y2="4cm"><text:p/></draw:line>"#;
+    Drawing::new().page(&format!("{}{line}", rect("A", (2.0, 3.0, 4.0, 2.0), "a")))
+}
+
+/// A polygon that a connector is glued to at one of its standard points.
+fn glued_polygon() -> Drawing {
+    Drawing::new().page(
+        r#"<draw:polygon draw:style-name="gr1" draw:text-style-name="P1" draw:layer="layout" draw:name="T" xml:id="T" draw:id="T" svg:width="3cm" svg:height="1.5cm" svg:x="5cm" svg:y="5cm" svg:viewBox="0 0 3000 1500" draw:points="0,0 0,1500 3000,1500"><text:p/></draw:polygon><draw:connector draw:style-name="gr1" draw:text-style-name="P1" draw:layer="layout" draw:name="C" draw:type="line" svg:x1="1cm" svg:y1="1cm" svg:x2="1cm" svg:y2="1cm" draw:end-shape="T" draw:end-glue-point="1"><text:p/></draw:connector>"#,
+    )
+}
+
+/// The `ID` of the shape the file names `name`.
+fn shape_named(s: &Session, name: &str) -> u32 {
+    id_of(s.document().unwrap(), 0, name)
+}
+
+/// Glues the end of the line `l` to the whole of the rectangle `A` in the model, as the pointer does when it drops an end on a shape.
+fn glue_the_line(s: &mut Session) {
+    let (line, a) = (shape_named(s, "l"), shape_named(s, "A"));
+    s.edit("Test edit", |doc| {
+        let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
+        let mut rows: Vec<Connect> = page.connects.iter().cloned().collect();
+        rows.push(Connect {
+            from_sheet: line,
+            from_cell: Some("EndX".into()),
+            from_part: Some(12),
+            to_sheet: a,
+            to_cell: Some("PinX".into()),
+            to_part: Some(3),
+            ..Connect::default()
+        });
+        page.connects = Connects::from_vec(rows);
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// The refusals a person can reach by what they do to a drawing of an `.odg`.
+fn reached() -> Vec<Reached> {
+    let case = |what, open: fn(&Dir) -> Session, change: fn(&mut Session), say| Reached { what, open, change, say, way_out: UNDO, back: "edit.undo" };
+    vec![
+        case(
+            "words on a form control",
+            |dir| open_drawing(dir, &form_control()),
+            |s| {
+                let id = shape_named(s, "P");
+                run(s, "shape.set_text", json!({ "id": id, "text": "Ab" }));
+            },
+            Say::TextPlace,
+        ),
+        case(
+            "a form control flipped",
+            |dir| open_drawing(dir, &form_control()),
+            |s| {
+                let id = shape_named(s, "P");
+                run(s, "shape.flip", json!({ "ids": [id], "axis": "horizontal" }));
+            },
+            Say::Mirror,
+        ),
+        case("a line glued to a shape", |dir| open_drawing(dir, &line_and_rectangle()), glue_the_line, Say::GlueLine),
+        case(
+            "a shape turned that a connector is glued to",
+            |dir| open_drawing(dir, &glued_polygon()),
+            |s| {
+                let id = shape_named(s, "T");
+                run(s, "shape.rotate", json!({ "ids": [id], "angle": 30 }));
+            },
+            Say::GlueTurn,
+        ),
+        case(
+            "a page renamed in a flat file",
+            |dir| open_bytes_in(dir, "a.fodg", &four().flat_bytes()),
+            |s| {
+                let id = s.document().unwrap().pages.get(0).unwrap().id;
+                run(s, "page.rename", json!({ "id": id, "name": "Plan" }));
+            },
+            Say::Flat,
+        ),
+        case(
+            "two pages of one name",
+            |dir| open_drawing(dir, &four()),
+            |s| {
+                s.edit("a name another program gave", |doc| {
+                    doc.add_page(Some("page1")).map(|_| ()).map_err(|e| EngineError::Internal { cmd: "test".into(), msg: e.to_string() })
+                })
+                .unwrap();
+            },
+            Say::PageName,
+        ),
+        Reached {
+            way_out: "Redo the change you took back (edit.redo) to save",
+            ..case(
+                "a style sheet taken back",
+                |dir| {
+                    let heavy = r##"<style:style style:name="Heavy" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#336699"/></style:style>"##;
+                    open_drawing(dir, &four().common(heavy))
+                },
+                |s| {
+                    s.edit("Test setup: a style sheet taken back", |doc| {
+                        let kept: Vec<_> = doc.styles.iter().filter(|x| x.id == 0).cloned().collect();
+                        doc.styles = diacraft_doc::SharedVec::from_vec(kept);
+                        Ok(())
+                    })
+                    .unwrap();
+                },
+                Say::Style,
+            )
+        },
+        case("an arc in an outline", |dir| open_drawing(dir, &four()), |s| set_row_type(s, "A", 2, "ArcTo"), Say::OutlineRows),
+    ]
+}
+
+/// Each refusal a person can reach says what they did in words, and the way out, in a message that the window shows whole enough; taking the change back saves.
+#[test]
+fn each_refusal_a_person_can_reach_says_what_to_do_in_words_that_fit_the_window() {
+    for Reached { what, open, change, say, way_out, back } in reached() {
+        let dir = Dir::new();
+        let mut s = open(&dir);
+        change(&mut s);
+        let said = refused(&mut s);
+        assert!(said.starts_with(&format!("the drawing could not be saved: {}", say.words())), "{what}: {said}");
+        assert!(said.contains(way_out) && !said.contains("does not yet write") && !said.contains('`'), "{what}: {said}");
+        assert!(said.chars().count() < 600, "{what}: {} characters: {said}", said.chars().count());
+        let shown: String = said.chars().take(400).collect();
+        assert!(shown.contains("as a .diacraft file"), "{what}: the window shows the way out: {said}");
+        run(&mut s, back, json!({}));
+        let saved = s.execute("file.save", &json!({}));
+        assert!(saved.is_ok(), "{what}: the change taken back, the drawing saves: {saved:?}");
     }
 }
 
@@ -145,7 +292,7 @@ fn a_refused_command_is_undone_and_the_drawing_saves_again() {
     // (An arc in an outline: a dash is carried by the extension, so the refusal left is the arc.)
     set_row_type(&mut s, "A", 2, "ArcTo");
     let said = refused(&mut s);
-    assert!(said.contains("an outline whose rows are not the plain lines and curves"), "{said}");
+    assert!(said.contains(Say::OutlineRows.words()), "{said}");
     run(&mut s, "edit.undo", json!({}));
     assert!(!s.is_dirty(), "the drawing is the one the file holds again");
     let saved = run(&mut s, "file.save", json!({}));

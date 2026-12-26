@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::{collect_kept, kept_bytes, longest_run, z_values};
-use crate::index::{PageShapes, PageSource};
+use crate::index::{FileRoute, PageShapes, PageSource};
 use crate::write::changes::compare::{FrameChange, PageDiff, ShapeDiff};
 use crate::write::splice::shapes::route::Route;
 
@@ -118,8 +118,8 @@ fn a_shape_without_an_attribute_is_written_unless_the_value_it_gets_is_the_place
     assert_eq!(z_values(&before, &[1, 3], None, &z_was, &HashMap::new(), &mut 0).unwrap().0, [(3, 2)]);
 }
 
-/// A change of connector `id` with a route, as `classify` makes it: its `route`, and the corners the file holds when the route is one the save does not write.
-fn routed(id: u32, route: Option<Route>, file_route: Option<Vec<(f64, f64)>>) -> ShapeDiff {
+/// A change of connector `id` with a route, as `classify` makes it: its `route`, and the route the file holds when it is one the save does not write.
+fn routed(id: u32, route: Option<Route>, file_route: Option<FileRoute>) -> ShapeDiff {
     ShapeDiff {
         ord: id,
         id,
@@ -133,11 +133,13 @@ fn routed(id: u32, route: Option<Route>, file_route: Option<Vec<(f64, f64)>>) ->
         text: None,
         geo: None,
         alt: None,
+        group_name: None,
         tier2: None,
         turned_glue: None,
         layer: None,
         sheet: std::sync::Arc::default(),
         outer: crate::read::Affine::IDENTITY,
+        outer_turn: crate::write::elements::own::PageTurn::NONE,
         glue_rows: None,
         flip: None,
         extrusion: None,
@@ -171,7 +173,7 @@ fn page_diff(shapes: Vec<ShapeDiff>, grew: f64) -> PageDiff {
         kept_frames: Default::default(),
         faces: Vec::new(),
         glued_to_groups: Vec::new(),
-        target_flips: Default::default(),
+        target_poses: Default::default(),
         width: 0.0,
         renumber: Vec::new(),
         layer_flags: Vec::new(),
@@ -183,7 +185,7 @@ fn page_diff(shapes: Vec<ShapeDiff>, grew: f64) -> PageDiff {
     }
 }
 
-fn page_with(kept: &[(u32, Vec<(f64, f64)>)]) -> PageShapes {
+fn page_with(kept: &[(u32, FileRoute)]) -> PageShapes {
     PageShapes::new(PageSource::Page(0)).with_kept_routes(kept.iter().cloned().collect())
 }
 
@@ -192,8 +194,8 @@ fn page_with(kept: &[(u32, Vec<(f64, f64)>)]) -> PageShapes {
 /// when the connector is gone.
 #[test]
 fn the_routes_the_file_holds_of_the_connectors_a_save_kept_are_carried_replaced_and_dropped() {
-    let old: Vec<(f64, f64)> = vec![(1.0, 2.0), (3.0, 4.0)];
-    let new: Vec<(f64, f64)> = vec![(5.0, 6.0), (7.0, 8.0), (9.0, 10.0)];
+    let old = FileRoute { corners: vec![(1.0, 2.0), (3.0, 4.0)], jumps: vec![(2.0, 3.0)] };
+    let new = FileRoute { corners: vec![(5.0, 6.0), (7.0, 8.0), (9.0, 10.0)], jumps: Vec::new() };
     let held = page_with(&[(1, old.clone()), (2, old.clone()), (3, old.clone()), (4, old.clone()), (5, old.clone())]);
     let path =
         Route::Path(vec![crate::write::splice::shapes::route::Seg::Move((0.0, 0.0)), crate::write::splice::shapes::route::Seg::Line((1.0, 0.0))]);
@@ -225,9 +227,9 @@ fn the_routes_the_file_holds_of_the_connectors_a_save_kept_are_carried_replaced_
 /// path the file holds is at the same corners in the page as the save leaves it.
 #[test]
 fn a_carried_route_is_carried_as_it_is_across_a_page_that_grew_or_shrank() {
-    let old: Vec<(f64, f64)> = vec![(1.0, 2.0), (3.0, 4.0)];
+    let old = FileRoute { corners: vec![(1.0, 2.0), (3.0, 4.0)], jumps: vec![(2.0, 3.0)] };
     let held = page_with(&[(1, old.clone()), (3, old.clone())]);
-    let now = vec![(5.0, 6.0)];
+    let now = FileRoute { corners: vec![(5.0, 6.0)], jumps: Vec::new() };
     let changes = || vec![routed(1, Some(Route::Unreadable), Some(now.clone()))];
     for grew in [2.5, -1.0, 0.0] {
         let kept = collect_kept(&page_diff(changes(), grew), &held, |_| true);
@@ -236,10 +238,11 @@ fn a_carried_route_is_carried_as_it_is_across_a_page_that_grew_or_shrank() {
     }
 }
 
-/// What the routes kept cost the memory a save may hold: 64 bytes for each connector and 16 for each corner.
+/// What the routes kept cost the memory a save may hold: 64 bytes for each connector and 16 for each corner and each line jump.
 #[test]
 fn the_routes_kept_are_charged_by_the_connector_and_the_corner() {
-    let kept: HashMap<u32, Vec<(f64, f64)>> = HashMap::from([(1, vec![(0.0, 0.0); 3]), (2, vec![(0.0, 0.0); 5]), (3, Vec::new())]);
-    assert_eq!(kept_bytes(&kept), 3 * 64 + 8 * 16);
+    let route = |corners: usize, jumps: usize| FileRoute { corners: vec![(0.0, 0.0); corners], jumps: vec![(0.0, 0.0); jumps] };
+    let kept: HashMap<u32, FileRoute> = HashMap::from([(1, route(3, 0)), (2, route(5, 2)), (3, route(0, 0))]);
+    assert_eq!(kept_bytes(&kept), 3 * 64 + 10 * 16);
     assert_eq!(kept_bytes(&HashMap::new()), 0);
 }

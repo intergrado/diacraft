@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="27.17" height="27.17" viewBox="0 0 27.17 27.17">
+  <path class="outline" d="M 6.793 0.403 H 20.378 A 0.755 0.755 0 0 1 21.132 1.157 V 26.013 A 0.755 0.755 0 0 1 20.378 26.767 H 6.793 A 0.755 0.755 0 0 1 6.038 26.013 V 1.157 A 0.755 0.755 0 0 1 6.793 0.403 Z" fill="white" stroke="black" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 6.038 13.585 H 21.132 M 7.748 2.113 H 10.164 M 7.748 15.195 H 10.164" fill="none" stroke="black" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 9.208 7.849 A 4.377 4.377 0 1 1 17.962 7.849 A 4.377 4.377 0 1 1 9.208 7.849 Z" fill="white" stroke="black" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 10.194 7.849 A 3.391 3.391 0 1 1 16.976 7.849 A 3.391 3.391 0 1 1 10.194 7.849 Z" fill="white" stroke="black" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 9.208 20.931 A 4.377 4.377 0 1 1 17.962 20.931 A 4.377 4.377 0 1 1 9.208 20.931 Z" fill="white" stroke="black" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 10.194 20.931 A 3.391 3.391 0 1 1 16.976 20.931 A 3.391 3.391 0 1 1 10.194 20.931 Z" fill="white" stroke="black" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

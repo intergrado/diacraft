@@ -1,4 +1,5 @@
 use base64::Engine as _;
+use diacraft_report::html::escape;
 
 use super::*;
 
@@ -40,4 +41,24 @@ fn text_is_escaped_and_forbidden_characters_become_spaces() {
     assert_eq!(escape("a<b & \"c\" 'd' >"), "a&lt;b &amp; &quot;c&quot; &apos;d&apos; &gt;");
     assert_eq!(escape("x\u{0}y\u{1B}z\u{FFFE}"), "x y z ");
     assert_eq!(escape("tab\there"), "tab\there");
+}
+
+/// The characters a web page or an SVG file may not hold are written the same way for every character there is: the rules of the SVG writer, written out.
+#[test]
+fn every_character_is_written_as_the_svg_writer_wrote_it() {
+    let mut buffer = [0u8; 4];
+    for c in (0..=u32::from(char::MAX)).filter_map(char::from_u32) {
+        let text: &str = c.encode_utf8(&mut buffer);
+        let expected = match c {
+            '&' => "&amp;".to_owned(),
+            '<' => "&lt;".to_owned(),
+            '>' => "&gt;".to_owned(),
+            '"' => "&quot;".to_owned(),
+            '\'' => "&apos;".to_owned(),
+            '\t' | '\n' | '\r' => text.to_owned(),
+            c if (c as u32) < 0x20 || c == '\u{FFFE}' || c == '\u{FFFF}' || (0x7F..=0x9F).contains(&(c as u32)) => " ".to_owned(),
+            _ => text.to_owned(),
+        };
+        assert_eq!(escape(text), expected, "U+{:04X}", u32::from(c));
+    }
 }

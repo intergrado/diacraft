@@ -3,11 +3,13 @@
 //! told in the status bar, and the stencils kept when a drawing is read from a file. Every stencil is built in code (`diacraft_testkit::package`): no
 //! stencil from another application is used.
 
+pub(crate) mod reading;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use diacraft_engine::Session;
-use diacraft_testkit::package::{MasterSpec, VsdxBuilder, shape};
+use diacraft_testkit::package::{MasterSpec, PageSpec, Pkg, VsdxBuilder, shape, typical_shape};
 use diacraft_testkit_base::base64::base64;
 use diacraft_ui_egui::FilePicker;
 use egui::Key;
@@ -558,22 +560,43 @@ fn a_stencil_asked_for_while_a_file_is_read_child() {
     println!("SCRATCH reads={}", diacraft_engine::stencil::models_parsed() - parsed);
 }
 
-/// A stencil of `n` masters of a typical shape each, which a read of it takes some 25 KB of memory for each: 6,000 are past the room a stencil is given beside a read that runs (about 4,500
-/// are the most that fit it). **Each master's shape has an `ID` of its own**, and with it a sheet and a path of its own: masters of equal shapes would be one master to a reader that shares
-/// what is equal, and the stencil is meant to be the most that a read of masters costs.
+/// A stencil of `n` masters of a typical shape each. **Each master's shape has an `ID` of its own**, and with it a sheet and a path of its own: masters of equal shapes would be one master to a
+/// reader that shares what is equal.
 pub(crate) fn many_masters(n: u32) -> Vec<u8> {
-    let mut builder = VsdxBuilder::new().document_type(CT_STENCIL);
-    for k in 1..=n {
-        builder = builder.master(MasterSpec::new(k, &format!("M{k}")).shapes(&diacraft_testkit::package::typical_shape(k)));
-    }
-    builder.build()
+    masters_of_typical_shapes(n).build()
+}
+
+/// [`many_masters`] in a file that is 4 MiB larger, by a part that does not compress. A stencil holds its file, so a second one in memory is far over what the drawing of a preview adds.
+pub(crate) fn many_masters_in_megabytes(n: u32) -> Vec<u8> {
+    let mut seed = 0x9E37_79B9_7F4A_7C15_u64;
+    let noise: Vec<u8> = (0..(4 << 20) / 8)
+        .flat_map(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed.to_le_bytes()
+        })
+        .collect();
+    masters_of_typical_shapes(n).with(Pkg::new().part("/custom/noise.bin", "application/octet-stream", noise)).build()
+}
+
+/// A stencil of a few masters whose page holds 6,000 typical shapes. A read holds the shapes of the pages until its end, some 27 KB each, so this one is past the room a stencil is given
+/// beside a read that runs.
+fn stencil_past_the_room() -> Vec<u8> {
+    let shapes: String = (1..=6_000).map(typical_shape).collect();
+    masters_of_typical_shapes(5).page(PageSpec::new(1, "Page-1").shapes(&shapes)).build()
+}
+
+fn masters_of_typical_shapes(n: u32) -> VsdxBuilder {
+    let stencil = VsdxBuilder::new().document_type(CT_STENCIL);
+    (1..=n).fold(stencil, |stencil, k| stencil.master(MasterSpec::new(k, &format!("M{k}")).shapes(&typical_shape(k))))
 }
 
 /// A stencil of a master for each of `names`, in order.
 pub(crate) fn masters_named(names: &[String]) -> Vec<u8> {
     let mut builder = VsdxBuilder::new().document_type(CT_STENCIL);
     for (id, name) in (1_u32..).zip(names) {
-        builder = builder.master(MasterSpec::new(id, name).shapes(&diacraft_testkit::package::typical_shape(id)));
+        builder = builder.master(MasterSpec::new(id, name).shapes(&typical_shape(id)));
     }
     builder.build()
 }
@@ -582,7 +605,7 @@ pub(crate) fn masters_named(names: &[String]) -> Vec<u8> {
 fn scratch_child(mode: &str) -> String {
     let dir = TempDir::new(&format!("scratch-{mode}"));
     let path = dir.file("Mine.vssx");
-    std::fs::write(&path, if mode == "past" { many_masters(6_000) } else { stencil_bytes() }).unwrap();
+    std::fs::write(&path, if mode == "past" { stencil_past_the_room() } else { stencil_bytes() }).unwrap();
     let exe = std::env::current_exe().unwrap();
     let out = std::process::Command::new(exe)
         .args(["--exact", "stencils::stencil_files::a_stencil_asked_for_while_a_file_is_read_child", "--ignored", "--nocapture", "--test-threads=1"])
@@ -607,7 +630,7 @@ fn the_tiles_of_a_stencil_are_drawn_while_the_room_for_a_read_is_taken() {
 }
 
 /// **A stencil past the room it is given beside a read that runs is drawn from the window's model, and its file is not parsed again**: a session
-/// of its own was made once and not in every frame, and what it holds is the model of the 6,000 masters the window read when the file was opened. A parse on the window's thread would hold
+/// of its own was made once and not in every frame, and what it holds is the stencil the window read when the file was opened. A parse on the window's thread would hold
 /// the frames, with Cancel and Escape unheard, until the room refused it.
 #[test]
 fn a_stencil_past_the_room_beside_a_read_is_drawn_for_its_tiles_from_the_window_model_and_read_no_more() {

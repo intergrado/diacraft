@@ -23,9 +23,11 @@ impl<'de> Deserialize<'de> for Setting {
             fn visit_f64<E: de::Error>(self, v: f64) -> Result<Setting, E> {
                 Ok(Setting::Number(v))
             }
+            #[expect(clippy::cast_precision_loss, reason = "a JSON integer becomes the nearest f64, as every number the source editor reads")]
             fn visit_i64<E: de::Error>(self, v: i64) -> Result<Setting, E> {
                 Ok(Setting::Number(v as f64))
             }
+            #[expect(clippy::cast_precision_loss, reason = "a JSON integer becomes the nearest f64, as every number the source editor reads")]
             fn visit_u64<E: de::Error>(self, v: u64) -> Result<Setting, E> {
                 Ok(Setting::Number(v as f64))
             }

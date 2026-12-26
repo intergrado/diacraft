@@ -81,6 +81,11 @@ fn number_of(res: &Resolver<'_>, worked: &Worked<'_>, sheet: &SheetRef, name: &s
     if value.is_finite() { value } else { 0.0 }
 }
 
+/// What the text-block cell `name` of `sheet` is: the number it holds, or, where no sheet holds the cell, what the printed formula says of the block ([`Reader::number`] has 0 there).
+pub(in crate::draw) fn block_number(reader: &Reader<'_>, sheet: &SheetRef, name: &str) -> f64 {
+    number_of(reader.resolver(), reader.worked(), sheet, name, 0)
+}
+
 fn read_block(reader: &Reader<'_>, sheet: &SheetRef) -> Block {
     read_block_with(reader.resolver(), reader.worked(), sheet)
 }
@@ -185,6 +190,13 @@ fn settle_cells(doc: &mut Document, page: u32, sheet: &SheetRef, addresses: Vec<
     settle_kept(doc, page, &changes)
 }
 
+/// Writes the `rows` of a label's saved place. → the addresses written, for the recalculation.
+fn write_rows(doc: &mut Document, sheet: &SheetRef, rows: Vec<(CellAddr, f64)>) -> Result<Vec<CellAddr>, Problem> {
+    let addresses = rows.iter().map(|(addr, _)| addr.clone()).collect();
+    write_cells(doc, rows.into_iter().map(|(addr, n)| (sheet.clone(), addr, CellEdit::Value(Value::from_text(&n.to_string())))).collect())?;
+    Ok(addresses)
+}
+
 /// Moves the text block of shape `id` by (`dx`, `dy`), a distance on the page in drawing units. → whether anything changed: a
 /// distance of nothing writes nothing.
 pub(crate) fn move_text_block(doc: &mut Document, page: u32, id: u32, dx: f64, dy: f64) -> Result<bool, Problem> {
@@ -211,14 +223,7 @@ pub(crate) fn move_text_block(doc: &mut Document, page: u32, id: u32, dx: f64, d
         written.push(CellAddr::direct(name));
     }
     if let Some(anchor) = anchor {
-        let writes = anchor
-            .into_iter()
-            .map(|(addr, n)| {
-                written.push(addr.clone());
-                (sheet.clone(), addr, CellEdit::Value(Value::from_text(&n.to_string())))
-            })
-            .collect();
-        write_cells(doc, writes)?;
+        written.extend(write_rows(doc, &sheet, anchor)?);
     }
     if let Some(imported) = imported {
         let writes = crate::draw::label::anchor_writes(&sheet, &imported)
@@ -265,11 +270,19 @@ pub(crate) fn resize_text_block(doc: &mut Document, page: u32, id: u32, x: f64, 
     // The pin is the local pin carried from the corner by the block's turn and the flips of the shape and of its groups.
     let to_pin = Pose { pin: (0.0, 0.0), loc: (0.0, 0.0), angle: block.angle, flip_x: shape.flip_x != groups.0, flip_y: shape.flip_y != groups.1 }
         .up_vector(loc);
-    for (name, was, now) in [("TxtPinX", block.pin.0, corner.0 + to_pin.0), ("TxtPinY", block.pin.1, corner.1 + to_pin.1)] {
+    let pin = (corner.0 + to_pin.0, corner.1 + to_pin.1);
+    let mut moved = false;
+    for (name, was, now) in [("TxtPinX", block.pin.0, pin.0), ("TxtPinY", block.pin.1, pin.1)] {
         if (now - was).abs() > SAME_PLACE {
             write_length(doc, &sheet, name, checked(name, now)?)?;
             written.push(CellAddr::direct(name));
+            moved = true;
         }
+    }
+    // A block the handle moved is a label a person put: it is recorded as a drag records it.
+    let rows = moved.then(|| crate::draw::label::position_after_drag(&Reader::new(doc), &at, &sheet, pin)).flatten();
+    if let Some(rows) = rows {
+        written.extend(write_rows(doc, &sheet, rows)?);
     }
     settle_cells(doc, page, &sheet, written)?;
     Ok(true)

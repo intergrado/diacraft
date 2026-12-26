@@ -65,9 +65,9 @@ fn left_as_it_is(doc: &Document, locks: &mut Locks, page: u32, id: u32, at: &Sha
         return skip(format!("{name}: its box is kept by LockCalcWH{CLEAR_LOCK}"));
     }
     match shape.kind {
-        ShapeType::Guide => skip(format!("{name} is a guide, which has no box of its own")),
-        ShapeType::Foreign => skip(format!("{name} is a picture or an embedded object, whose box is its own")),
-        _ if reader.is_one_d(&sheet) => skip(format!("{name} is a 1-D shape, whose box runs between its ends")),
+        ShapeType::Guide => skip(format!(crate::said!("{name} is a guide, which has no box of its own"), name = name)),
+        ShapeType::Foreign => skip(format!(crate::said!("{name} is a picture or an embedded object, whose box is its own"), name = name)),
+        _ if reader.is_one_d(&sheet) => skip(format!(crate::said!("{name} is a 1-D shape, whose box runs between its ends"), name = name)),
         _ => Ok(None),
     }
 }

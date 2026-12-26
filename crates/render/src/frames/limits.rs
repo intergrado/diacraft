@@ -61,6 +61,10 @@ pub const MAX_DASHES: f64 = 20_000.0;
 /// for every pixel it crosses.
 pub const MIN_DASH_PERIOD_PX: f64 = 0.75;
 
+/// The most dashes of a dashed compound line and pieces of its path, those of each band counted, that are drawn with one round cap over the line's whole width at the end of a
+/// dash. The outline of each is worked out and kept in the path that is drawn, some fifteen pieces a dash; past this many each band is dashed by itself, with a small cap of its own.
+pub const MAX_ROUND_BAND_DASHES: u64 = 4_096;
+
 /// The most gradient stops one gradient uses.
 pub const MAX_GRADIENT_STOPS: usize = 10;
 
@@ -75,9 +79,9 @@ pub const MAX_GLYPHS_PER_BLOCK: usize = 20_000;
 /// kept. A full table lets go of what the last two frames did not draw, and is not emptied.
 pub const MAX_OUTLINE_BYTES: usize = 64 * 1024 * 1024;
 
-/// The most bytes of laid-out text the renderer keeps between frames, so that panning does not lay every label out again: about 60,000 labels of ten letters, at 72 bytes a letter and some 400
-/// a label. The table is as large as the page needs up to this, and a full one lets go of what the last two frames did not draw, and is not emptied: a page with more text than it holds lays out
-/// the part that is past it in each frame, and no more.
+/// The most bytes of laid-out text the renderer keeps between frames, so that panning does not lay every label out again: some tens of thousands of labels of ten letters, each counted with its
+/// glyphs (72 bytes a letter), its lists and the text and formats it is kept under. The table is as large as the page needs up to this, and a full one lets go of what the last two frames did
+/// not draw, and is not emptied: a page with more text than it holds lays out the part that is past it in each frame, and no more.
 pub const MAX_LAYOUT_BYTES: usize = 64 * 1024 * 1024;
 
 /// The most characters of text, in all, whose layout one frame pays for. A layout of characters no face covers was measured at 75 ms for 2,048 of
@@ -132,6 +136,9 @@ pub const MAX_BLUR_PIXELS_PER_FRAME: u64 = 32 * 1024 * 1024;
 /// soft edges united and shrunk by `craft_pathops`, whose cost grows faster than the pieces. A shape past it is drawn with none of them and
 /// the frame says so ([`SkipKind::Glow`](crate::SkipKind::Glow), [`SkipKind::SoftEdges`](crate::SkipKind::SoftEdges),
 /// [`SkipKind::Reflection`](crate::SkipKind::Reflection), [`SkipKind::ShadowInner`](crate::SkipKind::ShadowInner)).
+///
+/// The parts of a see-through shadow are held to it too, where they are made one outline: past it they are painted one over another, darker where they
+/// overlap, and the frame says so ([`SkipKind::ShadowApproximate`](crate::SkipKind::ShadowApproximate)). The tiles of a line pattern cast no shadow past it.
 pub const MAX_SILHOUETTE_ELEMENTS: usize = 20_000;
 
 /// The most pixels one masked layer (a glow, soft edges, a reflection, an inner shadow) may keep.
@@ -149,7 +156,7 @@ pub const MAX_SILHOUETTE_CROSSINGS: u64 = 1 << 14;
 /// The most sweep work (the sweep line's own units, about 17 million a second) one such outline is given: about a quarter of a second.
 pub const MAX_SILHOUETTE_SWEEP_WORK: u64 = 1 << 22;
 
-/// The work of one piece of path of a silhouette that is shrunk, charged before it is done.
+/// The work of one piece of path of a silhouette that is shrunk, or of a see-through shadow that is made one outline, charged before it is done.
 pub const WORK_PER_SILHOUETTE_ELEMENT: u64 = 16;
 
 /// The most lines a hatch draws.
@@ -202,6 +209,13 @@ pub const MAX_PATTERN_PIECES_PER_FRAME: usize = 1_000_000;
 
 /// The work of a copy of a pattern's tile, beside its rows ([`WORK_PER_END_ROW`] each), charged before it is drawn.
 pub const WORK_PER_PATTERN_COPY: u64 = 4;
+
+/// The most points that the copies of a line pattern bent to one line are made of: past it the line is solid, and the frame says so. A copy on a straight stretch of the line is
+/// moved and turned as a whole and has none.
+pub const MAX_BENT_POINTS: usize = 500_000;
+
+/// The work of a point of a copy bent to its line.
+pub const WORK_PER_BENT_POINT: u64 = 1;
 
 /// The work of a shape the walk enters ([`Limits::max_work`]): it is placed and its cells are read, whether it is drawn or lies outside the view (5 microseconds
 /// for a box of a few rows, on a machine of 2026).
@@ -271,9 +285,13 @@ pub const MAX_THEME_STEPS_PER_FRAME: u64 = 32_000_000;
 /// of a crafted file runs past it: some two seconds at the half microsecond of the dearest steps, and up to five measured on a busy machine. A drawing's shape takes some thousands. A shape that takes them all ends the working out of themed cells for the frame.
 pub const MAX_THEME_STEPS_PER_SHAPE: u64 = 4_000_000;
 
-/// The most steps a frame has for the cells of one shape with no saved value, of those of the frame ([`Limits::max_unsaved_steps`]), as [`MAX_THEME_STEPS_PER_SHAPE`] is for the themed ones: a frame of
-/// the window has no more for all its shapes.
-pub const MAX_UNSAVED_STEPS_PER_SHAPE: u64 = UNSAVED_STEPS;
+/// The most steps a frame has for the cells of one shape with no saved value, of those of the frame ([`Limits::max_unsaved_steps`]), as [`MAX_THEME_STEPS_PER_SHAPE`] is for the themed ones. A shape
+/// that takes them all is drawn with the defaults of the cells that are left, and **the next has as many again**. The reader of a shape's formatting, which an `.odg` save reads a whole drawing with
+/// and which has no clock, holds each shape to them too.
+///
+/// They are ten times what a shape of ours takes at the most with every saved value taken out, rounded up: 72,340, a member of the stencil Embellishments. The list of a page's shapes, which the
+/// first formula that names another shape pays for at a step a shape, has room in them for a page of [`MAX_SHAPES_PER_FRAME`].
+pub const MAX_UNSAVED_STEPS_PER_SHAPE: u64 = 750_000;
 
 /// The most characters of text an export lays out. The time an export has for text ([`export_limits`](crate::export::export_limits)) is what ends it first: this bounds the memory of a page of short
 /// texts that are laid out fast.

@@ -1,8 +1,9 @@
 //! What a command works with: the document, the reader of its cells, the format and the face it names.
 
 mod row_changes;
+mod written;
 
-use super::super::look::{Indent, Reader, Val, row_addr, text_of};
+use super::super::look::{Indent, Reader, row_addr, text_of};
 use super::super::runs::{Alloc, Kind, MAX_NAMED_ROWS, number_rows_in_text_order, paragraph_bounds, plan as split, rows_named, too_many_rows};
 use super::super::settings::{
     BulletSize, LineSpacing, MARGIN_CELLS, MAX_TAB_STOPS, TabSlots, TabStop, apply_slots, read_row_stops, read_stops, same_place, sorted_stops,
@@ -11,11 +12,15 @@ use super::super::settings::{
 use super::super::{Edits, New, holds_row};
 use super::rows::Rows;
 use super::{TabJob, TextFormat};
-use crate::draw::{Problem, shown_parts};
+use crate::draw::{Problem, shown_parts, stored_parts};
 use diacraft_doc::cells_of;
-use diacraft_doc::{Cell, CellAddr, CellName, Document, FormulaSlot, Reading, ShapeRef, SheetRef, TextPart, Value};
+use diacraft_doc::{Cell, CellAddr, CellName, Document, FormulaSlot, Reading, ShapeRef, SheetRef, TextPart, breaks_kept_after};
 use diacraft_sort::SharedSort as _;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use written::{doubled_rows, fill_touched, keep_automatic_colour, touched};
+
+/// The `Character` cells that name a face: the Latin one, the East Asian one and the complex script one.
+const FACE_CELLS: [&str; 3] = ["Font", "AsianFont", "ComplexScriptFont"];
 
 /// The step of Decrease Indent and Increase Indent, in paper inches.
 pub(crate) const INDENT_STEP: f64 = 0.25;
@@ -26,12 +31,13 @@ pub(crate) const MAX_INDENT: f64 = 100.0;
 /// The indents of a bulleted paragraph in files, in paper inches: the text at a quarter inch, the first line back at the margin.
 const HANG: f64 = 0.25;
 
-/// What a command works with: the document, the reader of its cells, the format and the face it names.
+/// What a command works with: the document, the reader of its cells, the format and the faces it names.
 pub(super) struct Work<'w, 'd, 'c> {
     pub(super) doc: &'d Document,
     pub(super) reader: &'w Reader<'d, 'c>,
     pub(super) f: &'w TextFormat,
-    pub(super) face: Option<&'w str>,
+    /// The names of the faces written, in the order of [`FACE_CELLS`].
+    pub(super) faces: [Option<&'w str>; 3],
     /// What a theme colour of the format comes to on the page, as the text its cell holds until the recalculation works it out on the shape.
     pub(super) picked: Option<&'w str>,
 }
@@ -65,7 +71,7 @@ impl Work<'_, '_, '_> {
         }
         edits.append(local);
         if let Some(parts) = parts {
-            texts.push((at.clone(), parts));
+            texts.push((at.clone(), breaks_kept_after(parts, || shown)));
         }
         Ok(true)
     }
@@ -195,7 +201,9 @@ impl Work<'_, '_, '_> {
         }
         let copies: HashMap<u32, u32> = plan.copies.iter().copied().collect();
         let in_range: HashSet<u32> = plan.modify.iter().copied().collect();
-        let names = touched(kind, self.f);
+        let sources = named.iter().map(|row| copies.get(row).copied().unwrap_or(*row));
+        let doubled = if kind == Kind::Run { doubled_rows(self.reader, sheet, sources) } else { [false; 2] };
+        let names = touched(kind, self.f, doubled);
         let mut real = false;
         for (position, row) in named.iter().enumerate() {
             let new = if renumber { u32::try_from(position).unwrap_or(u32::MAX) } else { *row };
@@ -210,6 +218,9 @@ impl Work<'_, '_, '_> {
                 continue;
             }
             let mut cells = rows.copy(source);
+            if kind == Kind::Run {
+                keep_automatic_colour(self.reader, sheet, source, &mut cells);
+            }
             fill_touched(self.reader, sheet, kind, source, &names, &mut cells);
             if changing {
                 real |= self.change_cells(sheet, kind, source, &mut cells)?;
@@ -219,7 +230,7 @@ impl Work<'_, '_, '_> {
             if new >= 1 {
                 diacraft_doc::root_text::complete_row_cells(section, &mut cells);
             }
-            mine.set_row(sheet, section, new, cells);
+            mine.set_row(sheet, section, new, self.with_the_groups_colour(sheet, kind, source, changing, cells));
         }
         if !real {
             return Ok((false, None));
@@ -240,7 +251,8 @@ impl Work<'_, '_, '_> {
     /// merged with. **From the rows the command has already found** (`Rows`, once for the command), with no copy of the document: a row of the shape's
     /// effective rows with a cell that `Resolver::inherits` says a master or a style would give if the shape held none of its own, and any row of the
     /// root style at `IX` 1 or above, which `Rows` adds for every shape and which the renderer reads in place of a cell the shape and its chain lack
-    /// (so the answer agrees with the rows copied). A row held deleted there stands over the master's, and counts. Cost: the shape's own cells, once.
+    /// (so the answer agrees with the rows that are copied). A row the shape holds deleted at such an `IX` stands over one of its master, and stays. The cost is the
+    /// cells of the shape's own rows, once.
     fn inherits_rows_above_zero(&self, rows: &Rows<'_>, sheet: &SheetRef, kind: Kind) -> bool {
         if rows.holds_a_deleted_row() || rows.root.iter().any(|(ix, row)| *ix >= 1 && !row.cells.is_empty()) {
             return true;
@@ -478,7 +490,7 @@ impl Work<'_, '_, '_> {
 
     /// The `Tabs` rows the markers of a shape's text name, each once (row 0 when it names none).
     fn tab_rows_of(&self, at: &ShapeRef) -> Result<Vec<u32>, Problem> {
-        let rows = tab_rows(&shown_parts(self.doc, at));
+        let rows = tab_rows(stored_parts(&self.reader.res, at));
         if rows.len() > MAX_NAMED_ROWS {
             return Err(too_many_rows());
         }
@@ -550,110 +562,6 @@ fn plain(reader: &Reader<'_, '_>, sheet: &SheetRef, addr: &CellAddr) -> bool {
     let formula = found.formula.cell.is_some_and(|c| matches!(c.formula, FormulaSlot::Local(_)));
     let marker = found.value.cell.and_then(|c| c.value.as_ref()).is_some_and(|v| v.reading() == Reading::Themed);
     !formula && !marker
-}
-
-/// The names of the cells a format writes.
-fn touched(kind: Kind, f: &TextFormat) -> Vec<&'static str> {
-    let mut out: Vec<&'static str> = Vec::new();
-    match kind {
-        Kind::Run => {
-            if f.font.is_some() {
-                out.push("Font");
-            }
-            if f.size.is_some() {
-                out.push("Size");
-            }
-            if f.bold.is_some() || f.italic.is_some() || f.underline.is_some() || f.case.is_some() {
-                out.push("Style");
-            }
-            if f.case.is_some() {
-                out.push("Case");
-            }
-            if f.strike.is_some() {
-                out.push("Strikethru");
-            }
-            if f.color.is_some() {
-                out.push("Color");
-            }
-            for (name, given) in [
-                ("Pos", f.position.is_some()),
-                ("LangID", f.language.is_some()),
-                ("ColorTrans", f.transparency.is_some()),
-                ("FontScale", f.scale.is_some()),
-                ("Letterspace", f.spacing.is_some()),
-            ] {
-                if given {
-                    out.push(name);
-                }
-            }
-        }
-        Kind::Paragraph => {
-            if f.align.is_some() {
-                out.push("HorzAlign");
-            }
-            if f.bullet.is_some() {
-                out.extend(["Bullet", "IndLeft", "IndFirst"]);
-            }
-            if f.indent.is_some() && f.bullet.is_none() {
-                out.push("IndLeft");
-            }
-            if f.direction.is_some() {
-                out.push("Flags");
-            }
-            for (name, given) in [
-                ("IndLeft", f.ind_left.is_some()),
-                ("IndFirst", f.ind_first.is_some()),
-                ("IndRight", f.ind_right.is_some()),
-                ("SpBefore", f.space_before.is_some()),
-                ("SpAfter", f.space_after.is_some()),
-                ("SpLine", f.line.is_some()),
-                ("BulletStr", f.bullet_chars.is_some()),
-                ("BulletFontSize", f.bullet_size.is_some()),
-                ("TextPosAfterBullet", f.text_position.is_some()),
-            ] {
-                if given && !out.contains(&name) {
-                    out.push(name);
-                }
-            }
-        }
-    }
-    out
-}
-
-/// What a cell holds for a row that resolves to nothing there: the cell's own default.
-fn default_text(name: &str) -> Option<String> {
-    match name {
-        "Font" | "Style" | "Strikethru" | "Color" => Some("0".to_owned()),
-        "Size" => Value::from_number(1.0 / 6.0).map(|v| v.text().to_owned()),
-        "HorzAlign" => Some("1".to_owned()),
-        "Case" | "Bullet" | "IndLeft" | "IndFirst" | "Flags" => Some("0".to_owned()),
-        "Pos" | "ColorTrans" | "Letterspace" | "IndRight" | "SpBefore" | "SpAfter" | "TextPosAfterBullet" => Some("0".to_owned()),
-        "FontScale" => Some("1".to_owned()),
-        "SpLine" => Some("-1.2".to_owned()),
-        "BulletFontSize" => Some("-1".to_owned()),
-        "BulletStr" => Some(String::new()),
-        _ => None,
-    }
-}
-
-/// A row written whole holds every cell the command writes, with what its source row resolves to there (the cell's own default
-/// when that is nothing). A reader that carries a cell from one run to the next one that does not hold it, as LibreOffice does, then shows the
-/// row as it is, and not as the run before it, which is the one the command changed.
-fn fill_touched(reader: &Reader<'_, '_>, sheet: &SheetRef, kind: Kind, source: u32, names: &[&'static str], cells: &mut BTreeMap<CellName, Cell>) {
-    for name in names {
-        if cells.contains_key(*name) {
-            continue;
-        }
-        let text = match reader.val(sheet, &row_addr(kind.section(), source, name)) {
-            Val::Num(n) => Value::from_number(n).map(|v| v.text().to_owned()),
-            Val::Colour(c) => Some(c.hex()),
-            Val::Text(t) => Some(t.to_string()),
-            Val::Missing => default_text(name),
-        };
-        if let Some(text) = text {
-            cells.insert(CellName::new(name), Cell::constant(Value::from_text(&text)));
-        }
-    }
 }
 
 #[cfg(test)]

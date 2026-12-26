@@ -1,13 +1,15 @@
 //! Software and Database template variants from the clean software-database specification.
 
+use diacraft_i18n::nc_;
+
 use super::{METRIC_PAGE, PageSpec, Start, TemplateSpec, US_PAGE, inch, layer, metric, mm, pt, us};
 
 pub(super) const TEMPLATES: &[TemplateSpec] = &[
     TemplateSpec {
         id: "chen_notation",
-        name: "Chen's Database Notation",
-        category: "Software and Database",
-        description: "Entity-relationship diagrams in Chen's notation: entities, relationships and attributes.",
+        name: nc_!("template", "Chen's Database Notation"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!("template", "Entity-relationship diagrams in Chen's notation: entities, relationships and attributes."),
         first: metric(
             "DBCHEN_M",
             &["chen"],
@@ -36,9 +38,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "com_and_ole",
-        name: "COM and OLE",
-        category: "Software and Database",
-        description: "Diagrams of component objects, their interfaces and the references between them.",
+        name: nc_!("template", "COM and OLE"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!("template", "Diagrams of component objects, their interfaces and the references between them."),
         first: metric(
             "NEW_COMOLE_M",
             &["com-ole"],
@@ -53,9 +55,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "conceptual_web_site",
-        name: "Conceptual Web Site",
-        category: "Software and Database",
-        description: "The plan of a web site before it is built: pages, page parts and the links between them.",
+        name: nc_!("template", "Conceptual Web Site"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!("template", "The plan of a web site before it is built: pages, page parts and the links between them."),
         first: metric(
             "WEBSIT_M",
             &["web-site-map", "conceptual-web-site"],
@@ -70,9 +72,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "crows_foot",
-        name: "Crow's Foot Database Notation",
-        category: "Software and Database",
-        description: "Entity-relationship diagrams in crow's foot notation: entities with their attributes and keys, and relationships whose ends show their cardinality.",
+        name: nc_!("template", "Crow's Foot Database Notation"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!(
+            "template",
+            "Entity-relationship diagrams in crow's foot notation: entities with their attributes and keys, and relationships whose ends show their cardinality."
+        ),
         first: metric(
             "DBCROW_M",
             &["crows-foot"],
@@ -99,9 +104,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "data_flow_diagram",
-        name: "Data Flow Diagram",
-        category: "Software and Database",
-        description: "How data moves through a system: processes, external interactors, data stores and data flows.",
+        name: nc_!("template", "Data Flow Diagram"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!("template", "How data moves through a system: processes, external interactors, data stores and data flows."),
         first: metric(
             "NEW_DATFLO_M",
             &["arrows", "data-flow"],
@@ -130,9 +135,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "gane_sarson",
-        name: "Data Flow Model (Gane-Sarson)",
-        category: "Software and Database",
-        description: "Data flow models in the Gane-Sarson notation, starting from a top-level process page.",
+        name: nc_!("template", "Data Flow Model (Gane-Sarson)"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!("template", "Data flow models in the Gane-Sarson notation, starting from a top-level process page."),
         first: metric(
             "DATMOD_M",
             &["gane-sarson"],
@@ -154,9 +159,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "database_model_diagram",
-        name: "Database Model Diagram",
-        category: "Software and Database",
-        description: "A database model: tables (entities) with their columns, keys and relationships, and views.",
+        name: nc_!("template", "Database Model Diagram"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!("template", "A database model: tables (entities) with their columns, keys and relationships, and views."),
         first: Start {
             dynamic_grid: false,
             ..metric(
@@ -188,9 +193,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "enterprise_application",
-        name: "Enterprise Application",
-        category: "Software and Database",
-        description: "The parts of an enterprise application: servers, mainframes, workstations, users and the links between them.",
+        name: nc_!("template", "Enterprise Application"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!("template", "The parts of an enterprise application: servers, mainframes, workstations, users and the links between them."),
         first: metric(
             "ENTAPP_M",
             &["enterprise-application"],
@@ -201,9 +206,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "idef1x_notation",
-        name: "IDEF1X Database Notation",
-        category: "Software and Database",
-        description: "Data models in the IDEF1X notation: entities, keys, attributes and relationships.",
+        name: nc_!("template", "IDEF1X Database Notation"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!("template", "Data models in the IDEF1X notation: entities, keys, attributes and relationships."),
         first: metric(
             "DBIDEF1X_M",
             &["idef1x"],
@@ -230,9 +235,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "program_structure",
-        name: "Program Structure",
-        category: "Software and Database",
-        description: "The structure of a program: functions and their calls, switches, and memory objects such as stacks, arrays and pointers.",
+        name: nc_!("template", "Program Structure"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!(
+            "template",
+            "The structure of a program: functions and their calls, switches, and memory objects such as stacks, arrays and pointers."
+        ),
         first: metric(
             "PSTRCT_M",
             &["memory-objects", "language-level"],
@@ -247,9 +255,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "uml_activity",
-        name: "UML Activity",
-        category: "Software and Database",
-        description: "UML activity diagrams: actions, decisions, forks and joins, object nodes and the flows between them.",
+        name: nc_!("template", "UML Activity"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!("template", "UML activity diagrams: actions, decisions, forks and joins, object nodes and the flows between them."),
         first: metric(
             "UACTME_M",
             &["uml-activity"],
@@ -276,9 +284,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "uml_class",
-        name: "UML Class",
-        category: "Software and Database",
-        description: "UML 2.5.1 class diagrams: classes, interfaces, packages and their associations, generalizations and dependencies.",
+        name: nc_!("template", "UML Class"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!(
+            "template",
+            "UML 2.5.1 class diagrams: classes, interfaces, packages and their associations, generalizations and dependencies."
+        ),
         first: metric(
             "USTRME_M",
             &["uml-class"],
@@ -289,9 +300,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "uml_communication",
-        name: "UML Communication",
-        category: "Software and Database",
-        description: "UML communication diagrams: lifelines joined by links that carry numbered messages.",
+        name: nc_!("template", "UML Communication"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!("template", "UML communication diagrams: lifelines joined by links that carry numbered messages."),
         first: metric(
             "UCMNME_M",
             &["uml-communication"],
@@ -312,9 +323,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "uml_component",
-        name: "UML Component",
-        category: "Software and Database",
-        description: "UML component diagrams: components, ports, provided and required interfaces and their dependencies.",
+        name: nc_!("template", "UML Component"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!("template", "UML component diagrams: components, ports, provided and required interfaces and their dependencies."),
         first: metric(
             "UCOMME_M",
             &["uml-component"],
@@ -325,9 +336,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "uml_database_notation",
-        name: "UML Database Notation",
-        category: "Software and Database",
-        description: "Database models drawn in a UML style: tables as classes with their columns and keys, and relationships.",
+        name: nc_!("template", "UML Database Notation"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!("template", "Database models drawn in a UML style: tables as classes with their columns and keys, and relationships."),
         first: metric(
             "DBUML_M",
             &["uml-database"],
@@ -354,9 +365,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "uml_deployment",
-        name: "UML Deployment",
-        category: "Software and Database",
-        description: "UML deployment diagrams: nodes, devices, execution environments and the artifacts deployed on them.",
+        name: nc_!("template", "UML Deployment"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!("template", "UML deployment diagrams: nodes, devices, execution environments and the artifacts deployed on them."),
         first: metric(
             "UDEPME_M",
             &["uml-deployment"],
@@ -367,9 +378,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "uml_sequence",
-        name: "UML Sequence",
-        category: "Software and Database",
-        description: "UML 2.5.1 sequence diagrams: lifelines, activations, messages and combined fragments down the page.",
+        name: nc_!("template", "UML Sequence"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!("template", "UML 2.5.1 sequence diagrams: lifelines, activations, messages and combined fragments down the page."),
         first: metric(
             "USEQME_M",
             &["uml-sequence"],
@@ -390,9 +401,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "uml_state_machine",
-        name: "UML State Machine",
-        category: "Software and Database",
-        description: "UML state machine diagrams: states, composite states, pseudostates and transitions.",
+        name: nc_!("template", "UML State Machine"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!("template", "UML state machine diagrams: states, composite states, pseudostates and transitions."),
         first: metric(
             "USTAME_M",
             &["uml-state"],
@@ -403,9 +414,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "uml_use_case",
-        name: "UML Use Case",
-        category: "Software and Database",
-        description: "UML 2.5.1 use case diagrams: actors, use cases, the subject that holds them and their relationships.",
+        name: nc_!("template", "UML Use Case"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!("template", "UML 2.5.1 use case diagrams: actors, use cases, the subject that holds them and their relationships."),
         first: metric(
             "UUSEME_M",
             &["uml-usecase"],
@@ -426,9 +437,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "web_site_map",
-        name: "Web Site Map",
-        category: "Software and Database",
-        description: "Map the pages and links within a website.",
+        name: nc_!("template", "Web Site Map"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!("template", "Map the pages and links within a website."),
         first: metric(
             "WEBMAP_M",
             &["web-site-map"],
@@ -450,9 +461,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "wireframe_mobile",
-        name: "Wireframe - Mobile App",
-        category: "Software and Database",
-        description: "Wireframes of a mobile app's screens: containers and cards, controls, navigation, text and media, icons and gestures.",
+        name: nc_!("template", "Wireframe - Mobile App"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!(
+            "template",
+            "Wireframes of a mobile app's screens: containers and cards, controls, navigation, text and media, icons and gestures."
+        ),
         first: metric(
             "MWFC_M",
             &[
@@ -479,9 +493,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "wireframe_website",
-        name: "Wireframe - Website",
-        category: "Software and Database",
-        description: "Wireframes of a web site's pages: containers, controls, navigation, text and media, icons and cursors.",
+        name: nc_!("template", "Wireframe - Website"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!("template", "Wireframes of a web site's pages: containers, controls, navigation, text and media, icons and cursors."),
         first: metric(
             "WWFC_M",
             &[
@@ -508,9 +522,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "wireframe_diagram",
-        name: "Wireframe Diagram",
-        category: "Software and Database",
-        description: "Wireframes of desktop program windows: dialogs, toolbars, controls, cursors and icons.",
+        name: nc_!("template", "Wireframe Diagram"),
+        category: nc_!("template", "Software and Database"),
+        description: nc_!("template", "Wireframes of desktop program windows: dialogs, toolbars, controls, cursors and icons."),
         first: metric(
             "WFDGM_M",
             &["ui-dialogs", "ui-toolbars", "ui-controls", "ui-cursors", "ui-common-icons", "ui-web-media-icons"],

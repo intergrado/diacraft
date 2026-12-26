@@ -2,17 +2,18 @@
 //! (`Catalog.pattern`; picking it in the Format Shape pane's fill or line pattern list, or `shape.format` with `fill_pattern_master` or `line_pattern_master`, fills or
 //! strokes a shape with it). The tiles are DiaCraft's own drawings from each pattern's name and meaning (each spec's Q3): no reference tile crosses.
 //!
-//! * (ours, the Q16 default): the fill patterns repeat their tile, `PatternFlags` 4, and the scaled stencil's scale with the page, 16388; the line patterns are 1 (deformed
-//!   along the line, not scaled: whether the reference scales them is unknown).
+//! * (ours, the Q16 default): the fill patterns repeat their tile, `PatternFlags` 4, and the scaled stencil's scale with the page, 16388; the line patterns are 1 (bent
+//!   to the line and sized to its thickness).
 //! * **Pattern help** (ours): an ordinary master, no pattern: a framed note in DiaCraft's own words. Every other master of the three stencils is a pattern.
-//! * Our rule: a line pattern's tile is a sample stroke through the middle of its box, four repeats of its dashes; its own line weight is the line's it is put on (S-R4
-//!   of that spec). A dot tile is eight filled black dots half as tall as the box, with no line. A fill tile draws what repeats, its lines in the tile's own colour.
+//! * Our rule: a line pattern's tile is a sample stroke through the middle of its box, one repeat of its marks ([`line_types`]); its own line weight is the line's it is put on
+//!   (S-R4 of that spec). A dot tile is two filled black dots as tall as the box, with no line. A fill tile draws what repeats, its lines in the tile's own colour.
 
 use super::build::{Figure, number};
+use super::line_types::{self, Mark};
 use super::looks;
 use super::spec::Extra;
 use crate::stencil::bands::Ends;
-use crate::stencil::family_general::figure::{E, Facts, Path, Seg, banded, h, w};
+use crate::stencil::family_general::figure::{E, Facts, Member, Path, Seg, banded, h, w};
 use crate::stencil::{MasterSpec, Units};
 
 /// The fill tiles, in drawing words (shares of the tile, y up).
@@ -92,59 +93,37 @@ const FILLS: [(&str, &str); 55] = [
     ("none", ""),
 ];
 
-/// The dashes of one period of a line pattern, as shares of the period: (dash, gap) pairs in order; a dot is a dash of 0.02.
-fn period(family: &str) -> (&'static [(f64, f64)], usize) {
-    const BORDER: [(f64, f64); 3] = [(0.5, 0.12), (0.02, 0.12), (0.02, 0.22)];
-    const CENTER: [(f64, f64); 2] = [(0.65, 0.1), (0.15, 0.1)];
-    const DASHDOT: [(f64, f64); 2] = [(0.6, 0.15), (0.02, 0.23)];
-    const DASHED: [(f64, f64); 1] = [(0.7, 0.3)];
-    const DIVIDE: [(f64, f64); 3] = [(0.5, 0.1), (0.02, 0.1), (0.02, 0.26)];
-    const DOT: [(f64, f64); 1] = [(0.04, 0.96)];
-    const HIDDEN: [(f64, f64); 1] = [(0.6, 0.4)];
-    const PHANTOM: [(f64, f64); 3] = [(0.55, 0.08), (0.1, 0.08), (0.1, 0.09)];
-    match family {
-        "border" => (&BORDER, 4),
-        "center" => (&CENTER, 4),
-        "dashdot" => (&DASHDOT, 4),
-        "dashed" => (&DASHED, 4),
-        "divide" => (&DIVIDE, 4),
-        "dot" => (&DOT, 8),
-        "hidden" => (&HIDDEN, 4),
-        _ => (&PHANTOM, 4),
-    }
-}
-
 /// Draws a line pattern's tile.
-#[expect(clippy::cast_precision_loss, reason = "the line pattern repeats at most eight times, exact in f64")]
 pub(super) fn draw_line(spec: &MasterSpec, facts: &'static Facts, _extra: &'static Extra, _units: Units, fig: &mut Figure) {
     let short = spec.id.split('.').nth(1).unwrap_or("");
-    if short == "pattern-help" {
+    let Some(line) = line_types::of(short) else {
         help(fig);
         return;
-    }
-    let family = short.trim_end_matches("x2").trim_end_matches('2');
-    let (dashes, repeats) = period(family);
-    let mut segs = Vec::new();
-    for r in 0..repeats {
-        let mut at = r as f64 / repeats as f64;
-        for (dash, gap) in dashes {
-            let (dash, gap) = (dash / repeats as f64, gap / repeats as f64);
-            segs.push(Seg::Move(w(at), h(0.5)));
-            segs.push(Seg::Line(w((at + dash).min(1.0)), h(0.5)));
-            at += dash + gap;
+    };
+    let size = (facts.metric_mm.0 / 25.4, facts.metric_mm.1 / 25.4);
+    let thickness = size.1 / size.0;
+    let level = |from: f64, to: f64| [Seg::Move(w(from), h(0.5)), Seg::Line(w(to), h(0.5))];
+    let (mut dashes, mut dots) = (Vec::new(), Vec::new());
+    for (mark, from, to) in line.marks_of_a_piece(thickness) {
+        match mark {
+            // The round ends of a stroke stand out by half the line's thickness.
+            Mark::Dash(_) => dashes.extend(level(from + thickness / 2.0, to - thickness / 2.0)),
+            // A band with round ends and hardly any length is a disc. A stroke would keep the size of its dot in a copy that is stretched.
+            Mark::Dot => dots.extend(level(from.midpoint(to), from.midpoint(to) + thickness * 0.01)),
         }
     }
-    let sample = Path { segs, fill: false, stroke: true, hidden: None };
-    if family == "dot" {
+    let stroked = |segs: Vec<Seg>| Path { segs, fill: false, stroke: true, hidden: None };
+    let dots = banded(&[stroked(dots)], size, size.1, Ends::Round);
+    if line.is_dots() {
         // The dots' own line is off (M13, "18. Dot2" and "19. DotX2": LinePattern 0, FillForegnd 0),
-        // so each dot is a filled band, half as wide as the tile is tall, in the fill's colour.
-        let size = (facts.metric_mm.0 / 25.4, facts.metric_mm.1 / 25.4);
-        for dot in banded(&[sample], size, size.1 * 0.5, Ends::Round) {
-            fig.pen.path(dot);
-        }
+        // so each dot is filled in the fill's colour.
+        dots.into_iter().for_each(|dot| fig.pen.path(dot));
         fig.cell("FillForegnd", number(0.0));
     } else {
-        fig.pen.path(sample);
+        fig.pen.path(stroked(dashes));
+        if !dots.is_empty() {
+            fig.pen.member(Member::new("Dots", dots).cell("FillForegnd", number(0.0)).cell("FillPattern", number(1.0)));
+        }
     }
     // An invisible box gives the tile its painted size.
     looks::words(fig, "^R 0 0 1 1");

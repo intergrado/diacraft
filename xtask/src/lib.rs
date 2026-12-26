@@ -18,6 +18,7 @@ pub mod generators;
 pub mod layout;
 pub mod pages;
 pub mod release;
+pub mod test_step;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};

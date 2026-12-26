@@ -828,3 +828,21 @@ fn the_free_function_resolves_a_direct_cell() {
     assert!(diacraft_doc::resolve(&doc, page_shape(&[4]), &diacraft_doc::CellName::new("Width")).is_none(), "no such shape");
     assert!(diacraft_doc::resolve(&doc, SheetRef::Style(99), &diacraft_doc::CellName::new("Width")).is_none(), "no such style");
 }
+
+/// What a caller that charges for a read by its cost asks: the sheets past the cell's own, those that hold nothing for it included.
+#[test]
+fn a_resolver_counts_the_sheets_a_cell_is_looked_for_on_past_its_own() {
+    let styles = (1..=10).fold(DocBuilder::new(), |doc, id| doc.style(id, StyleBuilder::new().links(None, None, Some(id - 1))));
+    let shape = ShapeBuilder::new(1).master(1).links(None, None, Some(10)).cell("Width", "1");
+    let doc = styles.master(1, half_width_master()).page(1, PageBuilder::new().shape(shape)).build();
+    let resolver = Resolver::new(&doc);
+    let walked = |cell: &str| {
+        let before = resolver.sheets_walked();
+        assert!(resolver.resolve(&page_shape(&[0]), &CellAddr::direct(cell)).is_some());
+        resolver.sheets_walked() - before
+    };
+    assert_eq!(walked("Width"), 0, "the shape holds it");
+    assert_eq!(walked("LocPinX"), 1, "its master shape holds it");
+    assert_eq!(walked("LeftMargin"), 12, "the master shape, ten styles and the root, none of which holds it");
+    assert_eq!(walked("LeftMargin"), 12, "and as many the second time");
+}

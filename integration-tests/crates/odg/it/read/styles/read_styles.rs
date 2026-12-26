@@ -28,11 +28,11 @@ fn root(doc: &Document) -> &Style {
     doc.styles.iter().map(|s| s.as_ref()).find(|s| s.id == 0).expect("no root")
 }
 
-fn rect(style: &str, inner: &str) -> String {
+pub(crate) fn rect(style: &str, inner: &str) -> String {
     format!(r#"<draw:rect draw:style-name="{style}" svg:x="2cm" svg:y="3cm" svg:width="4cm" svg:height="2.5cm">{inner}</draw:rect>"#)
 }
 
-fn graphic(name: &str, parent: Option<&str>, props: &str) -> String {
+pub(crate) fn graphic(name: &str, parent: Option<&str>, props: &str) -> String {
     let parent = parent.map_or(String::new(), |p| format!(r#" style:parent-style-name="{p}""#));
     format!(r#"<style:style style:name="{name}" style:family="graphic"{parent}><style:graphic-properties {props}/></style:style>"#)
 }
@@ -221,9 +221,9 @@ fn odg_styles_dashes_match_the_pattern_table_by_cap() {
     // Lengths as lengths, in weights of the 1 pt line: 3 pt marks and gaps are pattern 9 too.
     let (doc, _) = dash_drawing(r#"draw:dots1="1" draw:dots1-length="3pt" draw:distance="3pt""#, "round").read();
     close(num(cell(only(&doc), "LinePattern")), 9.0);
-    // No match: the stand-in 2, and the dash kept.
+    // No match: the nearest pattern stands in, and the dash is kept.
     let (doc, report) = dash_drawing(r#"draw:dots1="1" draw:dots1-length="250%" draw:distance="300%""#, "round").read();
-    close(num(cell(only(&doc), "LinePattern")), 2.0);
+    close(num(cell(only(&doc), "LinePattern")), 9.0);
     assert_eq!(report.kept("dash"), 1);
 }
 
@@ -241,7 +241,7 @@ fn odg_styles_line_ends_by_diacraft_s_marker_name_or_a_stand_in() {
     close(num(cell(only(&doc), "EndArrowSize")), 2.0);
     let (doc, report) = d("Arrow", "0.3cm");
     close(num(cell(only(&doc), "EndArrow")), 4.0);
-    close(num(cell(only(&doc), "EndArrowSize")), 2.0);
+    close(num(cell(only(&doc), "EndArrowSize")), 3.0);
     assert_eq!(report.kept("marker"), 1);
 }
 
@@ -533,8 +533,8 @@ fn a_style_sheet_s_cells_are_each_charged_once() {
     for section in ["Paragraph", "Character", "FillGradient", "Tabs"] {
         assert!(s.sections.iter().any(|x| x.name.as_str() == section), "{section}");
     }
-    // The page sheet's 9 cells, the root's alignment (1: a file whose default styles say none reads a root that aligns left) and the style sheet's, each charged once.
-    assert_eq!(report.stats.cells, 9 + 1 + s.cells.len() + in_sections);
+    // The page sheet's 9 cells, the root's alignment, line spacing and colour (3: a file whose default styles say none reads as left, a single line and automatic) and the style sheet's, each once.
+    assert_eq!(report.stats.cells, 9 + 3 + s.cells.len() + in_sections);
 }
 
 #[test]
@@ -609,7 +609,7 @@ fn odg_styles_fill_and_line_stand_ins_and_value_forms() {
     assert_eq!(c(r#"draw:fill="pattern""#, "FillPattern"), None, "a value the standard does not define is ignored");
     assert_eq!(c(r#"draw:stroke="none""#, "LinePattern").as_deref(), Some("0"));
     assert_eq!(c(r#"draw:stroke="solid""#, "LinePattern").as_deref(), Some("1"));
-    assert_eq!(c(r#"draw:stroke="dash""#, "LinePattern").as_deref(), Some("2"), "a dash that is not there: the stand-in");
+    assert_eq!(c(r#"draw:stroke="dash""#, "LinePattern").as_deref(), Some("10"), "a dash that is not there: the stand-in");
     assert_eq!(c(r#"svg:stroke-opacity="75%""#, "LineColorTrans").as_deref(), Some("0.25"));
     assert_eq!(c(r#"svg:stroke-opacity="0.75""#, "LineColorTrans").as_deref(), Some("0.25"));
     assert_eq!(c(r#"svg:stroke-opacity="0.333""#, "LineColorTrans").as_deref(), Some("0.665"), "to the nearest 0.005");
@@ -624,7 +624,7 @@ fn odg_styles_fill_and_line_stand_ins_and_value_forms() {
     assert_eq!(c(r##"draw:shadow-color="#123456""##, "ShdwForegnd").as_deref(), Some("#123456"));
     assert_eq!(c(r#"draw:textarea-vertical-align="top""#, "VerticalAlign").as_deref(), Some("0"));
     assert_eq!(c(r#"draw:textarea-vertical-align="middle""#, "VerticalAlign").as_deref(), Some("1"));
-    assert_eq!(c(r#"draw:textarea-vertical-align="justify""#, "VerticalAlign").as_deref(), Some("1"));
+    assert_eq!(c(r#"draw:textarea-vertical-align="justify""#, "VerticalAlign").as_deref(), Some("0"), "LibreOffice draws justify at the top");
     assert_eq!(c(r#"style:writing-mode="tb-rl""#, "TextDirection").as_deref(), Some("1"));
     assert_eq!(c(r#"style:writing-mode="sideways-lr""#, "TextDirection").as_deref(), Some("1"));
     assert_eq!(c(r#"style:writing-mode="lr-tb""#, "TextDirection").as_deref(), Some("0"));
@@ -806,7 +806,7 @@ fn odg_styles_a_value_64_parents_up_is_read_and_one_65_up_is_not() {
         text(cell(only(&doc), "LinePattern")).to_owned()
     };
     assert_eq!(chain(63), "9", "C63 is the shape style's 64th parent");
-    assert_eq!(chain(64), "2", "C64 is its 65th, past the chain: the dash is not found");
+    assert_eq!(chain(64), "23", "C64 is its 65th, past the chain: the dash is not found");
 }
 
 #[test]
@@ -934,10 +934,10 @@ fn odg_styles_line_end_spreads_by_number() {
         close(num(cell(only(&doc), "BeginArrowSize")), 3.0);
         assert_eq!(report.kept("marker_width"), 0, "number {n}");
     }
-    // A width no class matches: the size stands in as 2, and the width is kept.
+    // A width no class matches: the size is the nearest class, and the width is kept.
     let (doc, report) = d(8, 2.0 * 3.99 + 0.5);
     close(num(cell(only(&doc), "BeginArrow")), 8.0);
-    close(num(cell(only(&doc), "BeginArrowSize")), 2.0);
+    close(num(cell(only(&doc), "BeginArrowSize")), 3.0);
     assert_eq!(report.kept("marker_width"), 1);
     // The line's weight counts in points: at 2 pt, 2 times (3.24 + 2) is class 3 too.
     let (doc, _) = Drawing::a4()
@@ -1048,8 +1048,7 @@ fn odg_styles_a_row_past_row_0_holds_every_cell_its_chain_resolves() {
 
 #[test]
 fn odg_styles_row_1_holds_the_size_and_the_weight() {
-    // The `cd`: bold over a paragraph that sets no character property, so its row holds the weight and the size the chain gives (the
-    // root's 12 pt), and nothing else.
+    // The `cd`: bold over a paragraph that sets no character property: its row holds the weight, the size of the chain (the root's 12 pt) and the automatic colour, and nothing else.
     let (doc, _) = Drawing::a4()
         .auto(&paragraph_style("P1", r#"fo:text-align="center""#, ""))
         .auto(r#"<style:style style:name="T1" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>"#)
@@ -1058,7 +1057,8 @@ fn odg_styles_row_1_holds_the_size_and_the_weight() {
             r#"<text:p text:style-name="P1">ab<text:span text:style-name="T1">cd</text:span></text:p><text:p text:style-name="P1">ef</text:p>"#,
         ))
         .read();
-    assert_eq!(row_names(&doc, "Character", 1), ["Size", "Style"]);
+    assert_eq!(row_names(&doc, "Character", 1), ["Color", "Size", "Style"]);
+    assert!(row_cell(only(&doc), "Character", None, 1, "Color").is_some_and(diacraft_doc::Cell::is_automatic_colour));
     close(num(row_cell(only(&doc), "Character", None, 1, "Size")), 0.1666667);
     close(num(row_cell(only(&doc), "Character", None, 1, "Style")), 1.0);
     assert!(row_names(&doc, "Character", 0).is_empty(), "row 0 holds no cells of its own");

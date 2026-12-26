@@ -31,4 +31,6 @@ The copy takes the next name a new page would have, such as Page-5 when Page-1 t
 
 ## Undo and names {#undo}
 
-Each page you add is one step of Undo, called New Page, or Duplicate Page for a copy. A page name has at most 31 characters, and no two pages have the same name. The right-click menu of a page tab inserts, deletes, renames and duplicates pages and puts them in another order: see [The DiaCraft window](topic:the-window#page-tabs).
+Each page you add is one step of Undo, called New Page, or Duplicate Page for a copy. Going to another page is a step too, called Go To Page: the first [Undo](cmd:edit.undo) goes back to the page you were on.
+
+A page name has at most 31 characters, and no two pages have the same name. The right-click menu of a page tab inserts, deletes, renames and duplicates pages and puts them in another order. See [The DiaCraft window](topic:the-window#page-tabs).

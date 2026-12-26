@@ -6,6 +6,12 @@
   <title>Connect shapes · DiaCraft</title>
   <meta name="description" content="Join shapes in DiaCraft with the Connector tool: glue each end to a shape, choose right-angle, straight or curved connectors, and reverse their ends." />
   <link rel="canonical" href="https://diacraft.dev/help/connect-shapes" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/connect-shapes" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/connect-shapes" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/connect-shapes" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/connect-shapes" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/connect-shapes" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/connect-shapes" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Connect shapes · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Connect shapes · DiaCraft" />
   <meta name="twitter:description" content="Join shapes in DiaCraft with the Connector tool: glue each end to a shape, choose right-angle, straight or curved connectors, and reverse their ends." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -75,19 +86,29 @@
           <h2>Draw a connector</h2>
           <ol>
             <li>Choose Connector (Ctrl+3, or ⌘3 on a Mac) in Home, Tools.</li>
-            <li>Press on the first shape and drag to the second. The connection points of a shape under the pointer show, and a green mark shows where the end will be glued.</li>
+            <li>Press on the first shape and drag to the second. The connection points of the shapes show. A green outline round a shape, or a green mark on one point, shows where the end will be glued.</li>
             <li>Let go on the second shape.</li>
           </ol>
           <p>The connector takes the page's style, and it is selected. The tool stays on, so you can draw the next connector at once. Choose Pointer Tool (Ctrl+1, or ⌘1 on a Mac) or press Esc (⎋ on a Mac) when you are done.</p>
+          <p>To draw one kind of connector, first click a connector in the Shapes window, such as a UML association or a BPMN message flow, then choose the Connector tool. Every connector you draw is of that kind, with its line, ends and text, and the status bar says which one it is.</p>
+          <p>For example, click <strong>Inheritance</strong> in UML Class, choose Connector (Ctrl+3, or ⌘3 on a Mac) and drag from one class to another: the line has a hollow triangle at the class you drag to. To draw the plain connector again, press Esc (⎋ on a Mac) or click an empty place in the Shapes window.</p>
           <p>Where you let go decides how an end is glued:</p>
           <ul>
+            <li><strong>Inside a shape, away from its points:</strong> the connector follows the shape and picks its side, and takes another side when the shapes move.</li>
             <li><strong>On a connection point:</strong> the end stays on that point.</li>
-            <li><strong>On a shape with no point near:</strong> the end is glued to the nearest point. A shape with no connection points at all, such as a group, is glued to as a whole.</li>
+            <li><strong>On a container or a lane:</strong> only its connection points take the end. Let go elsewhere on it, the end stays there, joined to nothing.</li>
+            <li><strong>On a raised bed:</strong> the end stays where you let go. A plant on the bed takes it.</li>
             <li><strong>On bare page:</strong> the end stays where you let go, joined to nothing.</li>
             <li><strong>On another connector or a line:</strong> see Connector styles and line jumps.</li>
           </ul>
           <p>To glue an end afterwards, select the connector and drag the end onto a shape. Each connector you draw or end you move is one step of Undo.</p>
-          <p>The View tab's AutoConnect arrows are a quicker way. Point at a shape, then click one of the four arrows round it to add a shape in that direction, joined to the first.</p>
+          <p>The View tab's AutoConnect arrows are a quicker way. Point at a shape, then click one of the four arrows round it to add a shape in that direction, joined to the first. That connector is like the tool's: it has 8 point text and goes on the layer <strong>Connector</strong>.</p>
+          <p>Between two BPMN shapes, the tool and the arrows draw a BPMN flow of the right kind: see Join the steps of a process. They draw none that BPMN forbids, and the status bar says why: see Flows that BPMN does not allow.</p>
+        </section>
+        <section id="forbidden">
+          <h2>Where a flow may not go</h2>
+          <p>BPMN does not allow every flow. A drag of an end onto a shape that it may not join shows a red outline round the shape and a barred circle at the pointer. The status bar says why. Let go there and nothing is made, and a connector's end that you moved goes back.</p>
+          <p>The strip of shapes of an AutoConnect arrow dims each shape that BPMN does not allow there. Point at one to read why. Click it, and the status bar says the same.</p>
         </section>
         <section id="style">
           <h2>Change the style</h2>
@@ -101,7 +122,7 @@
         </section>
         <section id="reverse">
           <h2>Reverse the ends</h2>
-          <p>Reverse Ends (Ctrl+Alt+R, or ⌥⌘R on a Mac) swaps the begin and the end of each connector and line selected, so an arrow that pointed from A to B points from B to A. What each end is glued to swaps with it. It is greyed while what is selected holds no connector or line.</p>
+          <p>Reverse Ends (Ctrl+Alt+R, or ⌥⌘R on a Mac) swaps the begin and the end of each connector and line selected, so an arrow that pointed from A to B points from B to A. What each end is glued to swaps with it. It is grayed while what is selected holds no connector or line.</p>
           <p>The same command is in Home, Arrange, Position, Rotate Shapes, and on a connector's right-click menu.</p>
         </section>
         <section id="reroute">
@@ -121,6 +142,7 @@
           <p class="label">On this page</p>
           <ol>
             <li><a href="#draw"><span>Draw a connector</span></a></li>
+            <li><a href="#forbidden"><span>Where a flow may not go</span></a></li>
             <li><a href="#style"><span>Change the style</span></a></li>
             <li><a href="#reverse"><span>Reverse the ends</span></a></li>
             <li><a href="#reroute"><span>Route it again</span></a></li>
@@ -144,7 +166,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -152,6 +174,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/connect-shapes.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/connect-shapes.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/connect-shapes.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/connect-shapes.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/connect-shapes.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

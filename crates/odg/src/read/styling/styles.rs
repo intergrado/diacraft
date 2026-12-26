@@ -16,9 +16,10 @@ mod p;
 mod resolved;
 mod resolver;
 mod style_set;
+mod walks;
 
 use crate::read::Reader;
-use crate::read::values::names::Ns;
+use crate::read::values::names::{LOEXT_URI, Names, Ns};
 use crate::read::values::units::Length;
 use collect::Collect;
 pub(crate) use family::Family;
@@ -66,8 +67,13 @@ const TEXT: &[(Ns, &str, P)] = &[
     (Ns::Fo, "text-transform", P::TextTransform),
     (Ns::Style, "text-position", P::TextPosition),
     (Ns::Fo, "color", P::Color),
+    // Only `true` is one (`props_read::mapped`): `false` says nothing, and is held with the attributes no cell reads.
+    (Ns::Style, "use-window-font-color", P::WindowFontColor),
     (Ns::Fo, "letter-spacing", P::LetterSpacing),
     (Ns::Style, "text-scale", P::TextScale),
+    (Ns::Text, "display", P::TextDisplay),
+    // LibreOffice's own, the only name of a namespace the reader does not read that a table holds: it is matched by its URI ([`named`]).
+    (Ns::Other, "opacity", P::TextOpacity),
     (Ns::Style, "font-name", P::FontName),
     (Ns::Fo, "font-family", P::FontFamily),
     (Ns::Style, "font-name-asian", P::FontNameAsian),
@@ -117,6 +123,8 @@ pub(crate) struct Dia {
     /// The attributes of the extension the writer owns (`ext::names::owned`) but `id` and `links`, as their local names and values: a shape's cells,
     /// sections, text and names, which `ext::payload::decode` reads when a shape that is not a copy names the style.
     pub tier2: Vec<(String, String)>,
+    /// One of `tier2` marks a shape that DiaCraft drew (`ext::names::marks_drawn`): found once as the style is read, for each shape that names it asks.
+    pub drawn: bool,
     /// `diacraft:glue="own"`: the rows of the `Connection` section of a custom shape that names the style start at 0 with its
     /// first listed glue point.
     pub glue_own: bool,
@@ -164,6 +172,11 @@ pub(crate) struct Found {
 
 /// A key of [`Resolved`]: a property on one of the three elements.
 type Key = (Kind, P);
+
+/// Whether an attribute of `ns` under the name `name` is in the namespace a table of the reader means by `ns`: every [`Ns::Other`] it lists is LibreOffice's extension.
+pub(crate) fn named(names: &Names<'_>, ns: Ns, name: &str) -> bool {
+    ns != Ns::Other || names.uri_of(name) == Some(LOEXT_URI)
+}
 
 /// Whether the reader reads the attribute `local` of `ns` into cells, on a style's `style:paragraph-properties` (`paragraph`) or its `style:text-properties`.
 pub(crate) fn reads(paragraph: bool, ns: Ns, local: &str) -> bool {

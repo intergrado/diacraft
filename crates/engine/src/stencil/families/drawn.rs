@@ -1,4 +1,4 @@
-//! The families drawn in code: the first batches, the galleries, the garden, residential and workflow families, and the icon sets.
+//! The families drawn in code: the first batches, the galleries, the garden, plumbing, residential and workflow families, and the icon sets.
 
 pub mod iconset;
 pub mod xfunc;
@@ -28,6 +28,8 @@ pub(in crate::stencil) mod embellishments;
 pub(in crate::stencil) mod family_galleries;
 #[cfg(feature = "stencil-tables")]
 pub(in crate::stencil) mod family_garden;
+#[cfg(feature = "stencil-tables")]
+pub(in crate::stencil) mod family_plumbing;
 #[cfg(feature = "stencil-tables")]
 pub(in crate::stencil) mod family_residential;
 #[cfg(feature = "stencil-tables")]

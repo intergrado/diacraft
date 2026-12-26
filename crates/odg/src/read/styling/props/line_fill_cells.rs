@@ -1,7 +1,7 @@
 //! The phases of the graphic properties' cells: fill, line and shadow.
 
 use super::super::styles::{Kind, P};
-use super::super::typed::Typed;
+use super::super::typed::{Marker, Typed};
 use super::{Base, Out, Own, View, dash_pattern, draws_ground, fill_pattern, line_end};
 use crate::read::Reader;
 use crate::read::values::cells;
@@ -18,12 +18,15 @@ pub(super) fn fill_cells(r: &mut Reader, view: &View<'_>, own: Own<'_>, out: &mu
     {
         out.direct.push(("FillForegnd", cells::text(&c)));
     }
-    if o(P::Opacity)
+    // A style that turns the hatch on asks for the ground's share too, where the opacity stands in a parent's.
+    if (o(P::Opacity) || o(P::Fill) || o(P::FillHatchSolid))
         && let Some(p) = view.percent(r, g, P::Opacity)
     {
         // To nine places, as a share is written: 1 - 0.55 is 0.44999999999999996, which is no share a person set.
         let trans = cells::round9((1.0 - p / 100.0).clamp(0.0, 1.0));
-        out.direct.push(("FillForegndTrans", cells::plain(trans)));
+        if o(P::Opacity) {
+            out.direct.push(("FillForegndTrans", cells::plain(trans)));
+        }
         // One opacity says the marks' share, and the ground's too only where the fill draws a ground, a hatch over its colour: a solid, an empty and a
         // gradient fill have no ground to give it to, so the style's own `FillBkgndTrans` stands.
         if draws_ground(r, view) {
@@ -79,11 +82,14 @@ pub(super) fn line_cells(r: &mut Reader, view: &View<'_>, own: Own<'_>, base: &B
             None => r.keep("property_value"),
         }
     }
-    for (end, width, arrow, size) in
-        [(P::MarkerStart, P::MarkerStartWidth, "BeginArrow", "BeginArrowSize"), (P::MarkerEnd, P::MarkerEndWidth, "EndArrow", "EndArrowSize")]
-    {
-        if o(end) || o(width) {
-            line_end(r, view, base, (end, width), (arrow, size), out);
+    for (end, width, centre, arrow, size) in [
+        (P::MarkerStart, P::MarkerStartWidth, P::MarkerStartCenter, "BeginArrow", "BeginArrowSize"),
+        (P::MarkerEnd, P::MarkerEndWidth, P::MarkerEndCenter, "EndArrow", "EndArrowSize"),
+    ] {
+        // Another program's marker is classed by the width over the weight, and a disc or a diamond by its centre too: a style that says one of
+        // them says its cells anew.
+        if o(end) || o(width) || (o(centre) || o(P::StrokeWidth)) && matches!(view.typed(r, g, end), Some((Typed::Marker(Marker::Other(_)), _))) {
+            line_end(r, view, base, (end, width, centre), (arrow, size), out);
         }
     }
 }

@@ -4,7 +4,7 @@
 use diacraft_container::XmlLimits;
 use diacraft_container::xml::{El, Node, ParseOptions, PullLimits, RootWriter, XmlError, XmlText, parse_with, to_bytes};
 
-const DOCS: [&str; 12] = [
+pub(crate) const DOCS: [&str; 12] = [
     "<a/>",
     "<a x=\"1\" y=\"two &amp; three\"/>",
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<!-- before --><a xmlns:p=\"urn:x\"><p:b q=\"1\"><c/>text<d>deep &lt; text</d></p:b><e/></a><!-- after -->\n",

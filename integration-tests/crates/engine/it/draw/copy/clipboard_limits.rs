@@ -201,18 +201,19 @@ fn shapes_nested_as_deep_as_the_model_allows_are_copied_pasted_and_taken_apart_a
 
 #[test]
 fn ids_that_are_used_up_are_an_error_and_not_a_wrap() {
-    let near_the_end = DocBuilder::new()
-        .page(1, PageBuilder::new().shape(boxed(1, 2.0, 2.0)).shape(boxed(2, 5.0, 2.0)).shape(boxed(u32::MAX - 1, 8.0, 2.0)))
-        .build();
+    // The last `ID` with as many above it, up to 2,147,483,647, as a page holds shapes.
+    let last = 2_147_483_647 - 1_000_000;
+    let near_the_end =
+        DocBuilder::new().page(1, PageBuilder::new().shape(boxed(1, 2.0, 2.0)).shape(boxed(2, 5.0, 2.0)).shape(boxed(last, 8.0, 2.0))).build();
     let mut s = session_with(near_the_end);
-    // One more `ID` is left: a group takes it.
+    // One more `ID` is given: a group takes it.
     let g = run(&mut s, "shape.group", json!({"ids": [1, 2]}));
-    assert_eq!(g["id"], u32::MAX);
+    assert_eq!(g["id"], last + 1);
     // None is left: a second group, a paste and a duplicate are refused with the document as it was.
     let before = snapshot(&s);
-    run(&mut s, "edit.copy", json!({"ids": [u32::MAX - 1]}));
+    run(&mut s, "edit.copy", json!({"ids": [last]}));
     for (command, params) in
-        [("shape.group", json!({"ids": [u32::MAX, u32::MAX - 1]})), ("edit.paste", json!({})), ("shape.duplicate", json!({"ids": [u32::MAX - 1]}))]
+        [("shape.group", json!({"ids": [last + 1, last]})), ("edit.paste", json!({})), ("shape.duplicate", json!({"ids": [last]}))]
     {
         let e = s.execute(command, &params).unwrap_err();
         assert!(matches!(e, EngineError::Failed { .. }) && e.to_string().contains("no shape ids are left"), "{command}: {e}");

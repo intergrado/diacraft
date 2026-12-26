@@ -7,17 +7,23 @@
 //! space before it; a node the reader did not model is a trailer of the item before it. An edit this does not write yet is [`WriteError::Unsupported`]
 //! and a tree that lacks the items the baseline says is [`WriteError::Mismatch`]: nothing is written. The sheet's half, with the list patcher, is
 //! `diacraft-sheetxml`'s (`patch.rs` there); item `k` of the model is the `k`th element the reader's rules model (`ns.rs`, `sheet.rs`).
+//!
+//! A page or master part is patched in a tree of all of it only when it is in UTF-16. Any other is spliced (`splice.rs`): there, the tree patched is that of one shape.
 
-use diacraft_doc::{Connect, Master, Page, Shape, Sheet, Style, Text};
+use std::collections::HashMap;
+
+use diacraft_doc::{Connect, Connects, Master, Page, Shape, ShapeList, Sheet, Style, Text};
 use diacraft_opc::xml::{El, Node};
 use diacraft_sheetxml::patch::{Items, after_last, at_end, is_ours, patch_list, same_unknown_nodes, sync_attrs};
 pub(in crate::write) use diacraft_sheetxml::patch::{match_items, set_attr};
 
 use super::build::{
-    connect_attrs, connect_el, master_attrs, master_row_el, page_attrs, page_row_el, shape_attrs, shape_el, style_attrs, style_el,
+    connect_attrs, connect_el, element, master_attrs, master_row_el, page_attrs, page_row_el, shape_attrs, shape_el, style_attrs, style_el,
     text_children_prefixed, text_el, with_prefix,
 };
-use crate::ns::{Scope, VsdxVocabulary};
+use super::dropped_records::DroppedRecords;
+use super::part_row::{PartRow, patch_rows};
+use crate::ns::{Scope, ScopeExt};
 use crate::passthrough::{is_blank, read_u32};
 use crate::write::WriteError;
 
@@ -26,12 +32,84 @@ type R<T> = Result<T, WriteError>;
 /// What a shape of a list is matched by to the file's: its `ID`, its type and its master.
 pub(in crate::write) type ShapeKey = (u32, Option<String>, Option<u32>);
 
+/// What a connect is matched by to the file's: the two sheets, parts and cells, which is all it says.
+type ConnectKey = (u32, u32, Option<u32>, Option<u32>, Option<String>, Option<String>);
+
 impl From<diacraft_sheetxml::PatchError> for WriteError {
     fn from(e: diacraft_sheetxml::PatchError) -> WriteError {
         match e {
             diacraft_sheetxml::PatchError::Unsupported(what) => WriteError::Unsupported(what),
             diacraft_sheetxml::PatchError::Mismatch(what) => WriteError::Mismatch(what),
         }
+    }
+}
+
+/// A shape is told by its `ID`, its `Type` and its master together: a shape that has the `ID` of one that was
+/// taken out, but is another thing, is not that shape edited; it is one removed and one added, so that the writer does not have to turn a
+/// picture or a `Data1` into something else, which it cannot write.
+impl PartRow for Shape {
+    type Key = ShapeKey;
+
+    fn modelled(el: &El, sc: &Scope) -> bool {
+        is_ours(el, sc, "Shape")
+    }
+
+    fn key(&self) -> Option<ShapeKey> {
+        Some(shape_key(self))
+    }
+
+    fn is_it(el: &El, row: &Shape) -> bool {
+        // A shape with no readable `ID` was read as ID 0.
+        el.attr("ID").map_or(0, |v| read_u32(v).0.unwrap_or(0)) == row.id
+    }
+
+    fn patch(el: &mut El, sc: &Scope, base: &Shape, now: &Shape) -> R<()> {
+        patch_shape(el, sc, base, now)
+    }
+
+    fn made(&self, prefix: &str) -> R<El> {
+        refuse_a_new_picture(self)?;
+        let mut made = shape_el(self, 0)?;
+        with_prefix(&mut made, prefix);
+        Ok(made)
+    }
+}
+
+/// A connect is told by all it says, so a changed one is one taken out and one put in.
+impl PartRow for Connect {
+    type Key = ConnectKey;
+
+    fn modelled(el: &El, sc: &Scope) -> bool {
+        // A row with no readable `FromSheet` and `ToSheet` was skipped by the reader and is not an item.
+        is_ours(el, sc, "Connect")
+            && el.attr("FromSheet").is_some_and(|v| read_u32(v).0.is_some())
+            && el.attr("ToSheet").is_some_and(|v| read_u32(v).0.is_some())
+    }
+
+    fn key(&self) -> Option<ConnectKey> {
+        Some((
+            self.from_sheet,
+            self.to_sheet,
+            self.from_part,
+            self.to_part,
+            self.from_cell.as_deref().map(str::to_owned),
+            self.to_cell.as_deref().map(str::to_owned),
+        ))
+    }
+
+    fn is_it(el: &El, row: &Connect) -> bool {
+        el.attr("FromSheet").is_some_and(|v| read_u32(v).0 == Some(row.from_sheet))
+    }
+
+    fn patch(el: &mut El, _: &Scope, base: &Connect, now: &Connect) -> R<()> {
+        sync_attrs(el, &connect_attrs(base), &connect_attrs(now));
+        Ok(())
+    }
+
+    fn made(&self, prefix: &str) -> R<El> {
+        let mut made = connect_el(self);
+        with_prefix(&mut made, prefix);
+        Ok(made)
     }
 }
 
@@ -62,26 +140,10 @@ pub(in crate::write) fn shape_key(s: &Shape) -> ShapeKey {
 }
 
 /// Patches the `Shapes` element `el` (inside which `sc` is the scope) from the `base` list of shapes to the `now` one.
-pub(in crate::write) fn patch_shapes(el: &mut El, sc: &Scope, base: &diacraft_doc::ShapeList, now: &diacraft_doc::ShapeList) -> R<()> {
+pub(in crate::write) fn patch_shapes(el: &mut El, sc: &Scope, base: &ShapeList, now: &ShapeList) -> R<()> {
     let b: Vec<&Shape> = base.iter().map(|s| &**s).collect();
     let n: Vec<&Shape> = now.iter().map(|s| &**s).collect();
-    // A shape is told by its `ID`, its `Type` and its master together: a shape that has the `ID` of one that was
-    // taken out, but is another thing, is not that shape edited; it is one removed and one added, so that the writer does not have to turn a
-    // picture or a `Data1` into something else, which it cannot write.
-    let kind: Items<'_, VsdxVocabulary, Shape, ShapeKey> = Items {
-        modelled: &|c: &El, csc: &Scope| is_ours(c, csc, "Shape"),
-        key: &|s: &Shape| Some(shape_key(s)),
-        first_at: &at_end,
-        // A shape with no readable `ID` was read as ID 0.
-        is_it: &|e: &El, s: &Shape| e.attr("ID").map_or(0, |v| read_u32(v).0.unwrap_or(0)) == s.id,
-    };
-    let prefix = el.prefix().to_owned();
-    patch_list(el, sc, &kind, &b, &n, &mut |e, esc, b, n| patch_shape(e, esc, b, n), &mut |s| {
-        refuse_a_new_picture(s)?;
-        let mut made = shape_el(s, 0)?;
-        with_prefix(&mut made, &prefix);
-        Ok(made)
-    })
+    patch_rows(el, sc, &b, &n)
 }
 
 /// A shape the edit added, with the shapes inside it, that holds a picture no relationship of the page names (a picture inserted from a file): this writer makes the shape's own element, and
@@ -199,48 +261,13 @@ fn patch_text(el: &mut El, sc: &Scope, now: Option<&Text>) {
 
 // ---------------------------------------------------------------------------------------------------------------- connects
 
-/// Patches a `Connects` element: rows are matched by what they say, so a changed row is one taken out and one put in.
-pub(in crate::write) fn patch_connects(el: &mut El, sc: &Scope, base: &diacraft_doc::Connects, now: &diacraft_doc::Connects) -> R<()> {
+/// Patches a `Connects` element: rows are matched by what they say, so a changed row is one taken out and one put in. The records that the open of the file dropped go too.
+pub(in crate::write) fn patch_connects(el: &mut El, sc: &Scope, base: &Connects, now: &Connects) -> R<()> {
+    let dropped = DroppedRecords::beside(base.iter());
+    el.children.retain(|node| !matches!(node, Node::El(row) if dropped.holds(row, &sc.enter(row))));
     let b: Vec<&Connect> = base.iter().collect();
     let n: Vec<&Connect> = now.iter().collect();
-    type Key = (u32, u32, Option<u32>, Option<u32>, Option<String>, Option<String>);
-    let kind: Items<'_, VsdxVocabulary, Connect, Key> = Items {
-        modelled: &|c: &El, csc: &Scope| {
-            // A row with no readable `FromSheet` and `ToSheet` was skipped by the reader and is not an item.
-            is_ours(c, csc, "Connect")
-                && c.attr("FromSheet").is_some_and(|v| read_u32(v).0.is_some())
-                && c.attr("ToSheet").is_some_and(|v| read_u32(v).0.is_some())
-        },
-        key: &|c: &Connect| {
-            Some((
-                c.from_sheet,
-                c.to_sheet,
-                c.from_part,
-                c.to_part,
-                c.from_cell.as_deref().map(str::to_owned),
-                c.to_cell.as_deref().map(str::to_owned),
-            ))
-        },
-        first_at: &at_end,
-        is_it: &|e: &El, c: &Connect| e.attr("FromSheet").is_some_and(|v| read_u32(v).0 == Some(c.from_sheet)),
-    };
-    let prefix = el.prefix().to_owned();
-    patch_list(
-        el,
-        sc,
-        &kind,
-        &b,
-        &n,
-        &mut |e, _, b, n| {
-            sync_attrs(e, &connect_attrs(b), &connect_attrs(n));
-            Ok(())
-        },
-        &mut |c| {
-            let mut made = connect_el(c);
-            with_prefix(&mut made, &prefix);
-            Ok(made)
-        },
-    )
+    patch_rows(el, sc, &b, &n)
 }
 
 // -------------------------------------------------------------------------------------------------------------------- rows
@@ -307,6 +334,40 @@ pub(in crate::write) fn add_page_rels(el: &mut El, sc: &Scope, wanted: &[(usize,
     if reached == wanted.len() { Ok(()) } else { Err(WriteError::Mismatch("a part does not hold the items the model was read from")) }
 }
 
+/// Gives the `Rel` of the `Master` rows of the `Masters` element at the places given (the `k`th master the reader modelled) another relationship: `wanted` is the `r:id` by the place. What else the
+/// row and its `Rel` say stays. A place the element does not have, or whose row has no `Rel`, is `Mismatch`, as in [`add_page_rels`].
+pub(in crate::write) fn set_master_rels(el: &mut El, sc: &Scope, wanted: &HashMap<usize, String>) -> R<()> {
+    let mut place = 0usize;
+    let mut reached = 0usize;
+    for node in &mut el.children {
+        let Node::El(row) = node else { continue };
+        let rsc = sc.enter(row);
+        if !(is_ours(row, &rsc, "Master") && has_id(row)) {
+            continue;
+        }
+        if wanted.get(&place).is_some_and(|id| set_rel(row, &rsc, id)) {
+            reached += 1;
+        }
+        place += 1;
+    }
+    if reached == wanted.len() { Ok(()) } else { Err(WriteError::Mismatch("a part does not hold the items the model was read from")) }
+}
+
+/// Makes the `Rel` of the row `el` that the reader reads, the first that names a relationship, name `id`. → whether the row has one.
+fn set_rel(el: &mut El, sc: &Scope, id: &str) -> bool {
+    for node in &mut el.children {
+        let Node::El(rel) = node else { continue };
+        let csc = sc.enter(rel);
+        if is_ours(rel, &csc, "Rel")
+            && let Some((_, named)) = rel.attrs.iter_mut().find(|(name, _)| csc.is_rel_id_attr(name))
+        {
+            id.clone_into(named);
+            return true;
+        }
+    }
+    false
+}
+
 fn patch_page_row(el: &mut El, sc: &Scope, base: &Page, now: &Page, new_rel: &mut dyn FnMut(&Page) -> Option<String>) -> R<()> {
     sync_attrs(el, &page_attrs(base), &page_attrs(now));
     unsupported_unless(same_unknown_nodes(&base.passthrough, &now.passthrough), "a change to the unknown elements of a page row")?;
@@ -347,14 +408,44 @@ pub(in crate::write) fn patch_masters(
 fn patch_master_row(el: &mut El, sc: &Scope, base: &Master, now: &Master, new_rel: &mut dyn FnMut(&Master) -> Option<String>) -> R<()> {
     sync_attrs(el, &master_attrs(base), &master_attrs(now));
     unsupported_unless(same_unknown_nodes(&base.passthrough, &now.passthrough), "a change to the unknown elements of a master row")?;
-    unsupported_unless(base.icon == now.icon, "a change to the icon of a master")?;
     patch_sheet_only(el, sc, "PageSheet", &["Icon", "Rel"], &base.sheet, &now.sheet)?;
+    if base.icon != now.icon {
+        patch_icon(el, sc, now.icon.as_deref());
+    }
     if base.rel_id.is_none()
         && let Some(id) = new_rel(now)
     {
         give_rel(el, &id);
     }
     Ok(())
+}
+
+/// The `Icon` of a master row, between its `PageSheet` and its `Rel`: given the text `now`, made where there was none, and taken out where the master has
+/// none. The element is the one the reader takes: the first of ours that holds text alone and has no attribute.
+fn patch_icon(row: &mut El, sc: &Scope, now: Option<&str>) {
+    let held = |node: &Node| {
+        matches!(node, Node::El(e) if is_ours(e, &sc.enter(e), "Icon")
+            && e.attrs.is_empty()
+            && e.children.iter().all(|child| matches!(child, Node::Text(_) | Node::CData(_))))
+    };
+    let at = row.children.iter().position(held);
+    match (at, now) {
+        (Some(at), Some(text)) => {
+            if let Some(Node::El(icon)) = row.children.get_mut(at) {
+                icon.children = vec![Node::Text(text.to_owned())];
+            }
+        }
+        (Some(at), None) => {
+            row.children.remove(at);
+        }
+        (None, Some(text)) => {
+            let mut made = element("Icon", vec![], vec![Node::Text(text.to_owned())]);
+            with_prefix(&mut made, row.prefix().to_owned().as_str());
+            let before = row.children.iter().position(|node| matches!(node, Node::El(e) if e.is("Rel"))).unwrap_or(row.children.len());
+            row.children.insert(before, Node::El(made));
+        }
+        (None, None) => {}
+    }
 }
 
 /// The `StyleSheets` element, from the baseline styles to the new ones.

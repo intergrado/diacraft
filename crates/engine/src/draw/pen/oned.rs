@@ -10,7 +10,8 @@
 
 mod follow;
 
-pub(in crate::draw) use self::follow::{follow_ends, follow_written_ends, write_planned};
+pub(crate) use self::follow::write_planned;
+pub(in crate::draw) use self::follow::{follow_ends, follow_written_ends};
 
 use std::sync::Arc;
 
@@ -24,7 +25,7 @@ use crate::draw::connectors::{Which, exact_formula_cell, frame_cells, set_glue};
 use crate::draw::drop_scale::exact_length;
 use crate::draw::protect::end_refusal;
 use crate::draw::shapeops::{CRow, Frame, drawn_row_of, rel_row_of, share_of, share_text};
-use crate::draw::{Pose, Problem, Reader, checked, shape_mut};
+use crate::draw::{Pose, Problem, Reader, checked, is_memberless_group, shape_mut};
 
 /// The four cells that make a shape one-dimensional.
 const END_CELLS: [&str; 4] = ["BeginX", "BeginY", "EndX", "EndY"];
@@ -187,12 +188,15 @@ pub(crate) fn is_one_segment(rows: &[CRow]) -> bool {
     matches!(rows, [CRow::Move(_), CRow::Line(_) | CRow::Arc { .. } | CRow::EllipticalArc { .. } | CRow::Nurbs { .. }])
 }
 
-/// Whether the shape at `at` is a **drawn line** (**FLIP-1D-1**'s plain line): a one-dimensional shape of its own (no master and no member of one, not a group or a guide) that is no
+/// Whether the shape at `at` is a **drawn line** (**FLIP-1D-1**'s plain line): a one-dimensional shape of its own (no master and no member of one, not a group with members and not a guide) that is no
 /// connector (no routable `ObjType`, no route of DiaCraft's). The Line, Arc, Pencil and Freeform tools draw these, and a file's own lines are these too.
 pub(crate) fn is_drawn_line_at(reader: &Reader<'_>, at: &ShapeRef) -> bool {
     let sheet = SheetRef::Shape(at.clone());
     reader.doc().shape(at).is_some_and(|shape| {
-        matches!(shape.kind, ShapeType::Shape | ShapeType::Unspecified) && shape.master.is_none() && shape.master_shape.is_none()
+        // A group with no members is the shape it draws: a line Convert to Group made one stays a drawn line.
+        (matches!(shape.kind, ShapeType::Shape | ShapeType::Unspecified) || is_memberless_group(shape))
+            && shape.master.is_none()
+            && shape.master_shape.is_none()
     }) && reader.is_one_d(&sheet)
         && !is_connector(reader, &sheet)
 }

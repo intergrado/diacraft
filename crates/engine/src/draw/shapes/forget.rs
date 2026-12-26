@@ -1,16 +1,17 @@
-//! What a delete takes out of a page besides the shapes themselves: the callouts and the data graphics that go with them, the comments on them and their links to data, the ends of connectors
+//! What a delete takes out of a page besides the shapes themselves: the labels of a connector, the callouts and the data graphics that go with them, the comments on them and their links to data, the ends of connectors
 //! glued to them (each becomes a plain point where it was), what is held to them, the ties of containers, lists and callouts that name them, and the
 //! `Connect` rows that name them. [`forget`] is the part of a delete that
 //! `delete_shapes` and the rest of the deletes share; an Update of a master that takes members away from instances does the same for them ([`forget_members`]), so that nothing names a shape that is gone.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use diacraft_doc::{Connects, Document, Owner, ShapeRef};
+use diacraft_doc::{CellAddr, CellEdit, Connects, Document, Owner, ShapeRef, SheetRef};
 use diacraft_sort::SharedSort as _;
 
 use crate::draw::data_graphic::Going;
 use crate::draw::shapes::{end_cells, named_by, remove_at, subtree_ids, unglue_connectors};
 use crate::draw::{Problem, page_mut, scan, shape_mut, write_cells};
+use crate::solutions::process::simulation::follow;
 
 /// What a delete forgot of the shapes that go.
 pub(in crate::draw) struct Forgotten {
@@ -86,25 +87,7 @@ fn forget_but(
     callouts: bool,
 ) -> Result<Forgotten, Problem> {
     let mut gone = gone.clone();
-    let mut writes = Vec::new();
-    if callouts {
-        let (extra, kept) = crate::draw::callouts::staying::delete_extra_held(doc, page, paths, &gone, stays)?;
-        // A callout on a locked layer is not deleted with the shape it is tied to.
-        let going = extra.paths.iter().filter_map(|path| {
-            let at = ShapeRef { owner: Owner::Page(page), path: path.clone() };
-            doc.shape(&at).map(|s| (s.id, at, &**s))
-        });
-        crate::draw::layers::refuse_locked_followers(doc, page, going, "deleted")?;
-        // Nor is one that holds a shape on a locked layer, and one that stays is not on a locked layer either: it loses its tie, which writes it.
-        crate::draw::layers::refuse_locked_in_group(doc, page, &ids_at(doc, page, &extra.paths), "deleted")?;
-        let staying: Vec<u32> = kept.iter().map(|(id, _)| *id).collect();
-        crate::draw::layers::refuse_locked(doc, page, &staying)?;
-        if !extra.paths.is_empty() {
-            gone.extend(extra.gone.iter().copied());
-        }
-        paths.extend(extra.paths);
-        writes = extra.writes;
-    }
+    let writes = if callouts { take_followers(doc, page, paths, &mut gone, stays)? } else { Vec::new() };
     // The data graphics that show a shape that goes go with it (`data_graphic`), or they would show nothing.
     let graphics = graphics_going(doc, page, &gone, stays)?;
     if !graphics.paths.is_empty() {
@@ -119,12 +102,18 @@ fn forget_but(
     // repeats an `ID` (a file may keep a deleted shape beside a live one of its `ID`), an `ID` of the shapes taken out whose first shape stays
     // names that shape, and what names it is left as it is. One walk of the page.
     let named = named_by(doc, page, paths, &gone)?;
+    // The pin and the turn of a shape that stays and names a connector that goes become the values they show: a shape operation leaves the labels so too.
+    crate::draw::connect::path_label::let_go(doc, page, paths, &named)?;
+    // An event that stays is attached to nothing once its activity is gone: no cell of its glue names a shape that is not there.
+    crate::draw::attached::let_go(doc, page, &named)?;
     // The comments on the shapes that go go with them, and the replies to those: a drawing with none is not touched.
     if !doc.comments.is_empty() {
         doc.comments.remove_shapes(page, &named);
     }
     // And their links to data, in this same step.
     crate::draw::data_linking::forget_shapes(doc, page, &named);
+    // And what the scenarios of the simulation say of them.
+    follow::forget_shapes(doc, page, &named)?;
     let ends = glued_ends(doc, page, &named);
     let unglued = unglue_connectors(doc, page, &named)?;
     // A shape held to a shape that goes (a guide, or whatever a file's alignment cells name) stays where it is, released, so that no formula names it;
@@ -138,6 +127,39 @@ fn forget_but(
         p.connects = Connects::from_vec(kept);
     }
     Ok(Forgotten { gone, unglued, ends })
+}
+
+/// What goes with the shapes at `paths`: the labels of the connectors among them, then the callouts tied to any shape that goes. They are added to
+/// `paths`, and their `ID`s to `gone`; a locked layer that keeps one refuses the delete in words. → the writes by which the shapes that stay forget the callouts.
+fn take_followers(
+    doc: &Document,
+    page: u32,
+    paths: &mut Vec<Vec<u32>>,
+    gone: &mut BTreeSet<u32>,
+    stays: &BTreeSet<u32>,
+) -> Result<Vec<(SheetRef, CellAddr, CellEdit)>, Problem> {
+    let named = paths.len();
+    let labels = crate::draw::connect::path_label::labels_of(doc, page, paths, gone, stays)?.going;
+    // A figure with a picture is a group: it goes with all it holds, and what names a member of it goes too.
+    for (_, at) in &labels {
+        gone.extend(doc.shape(at).into_iter().flat_map(|label| subtree_ids(label)));
+    }
+    paths.extend(labels.into_iter().map(|(_, at)| at.path));
+    let (extra, kept) = crate::draw::callouts::staying::delete_extra_held(doc, page, paths, gone, stays)?;
+    gone.extend(extra.gone.iter().copied());
+    paths.extend(extra.paths);
+    let followed = paths.get(named..).unwrap_or_default();
+    // A label or a callout on a locked layer is not deleted with the shape it is tied to.
+    let going = followed.iter().filter_map(|path| {
+        let at = ShapeRef { owner: Owner::Page(page), path: path.clone() };
+        doc.shape(&at).map(|s| (s.id, at, &**s))
+    });
+    crate::draw::layers::refuse_locked_followers(doc, page, going, "deleted")?;
+    // Nor is one that holds a shape on a locked layer, and a callout that stays is not on a locked layer either: it loses its tie, which writes it.
+    crate::draw::layers::refuse_locked_in_group(doc, page, &ids_at(doc, page, followed), "deleted")?;
+    let staying: Vec<u32> = kept.iter().map(|(id, _)| *id).collect();
+    crate::draw::layers::refuse_locked(doc, page, &staying)?;
+    Ok(extra.writes)
 }
 
 /// Forgets what names the members at `paths` of page `page` and everything inside them, as a delete does, for an Update that is about to take them out of their instances, except what names a

@@ -5,6 +5,7 @@ use std::collections::HashSet;
 
 use diacraft_doc::{Document, Shape};
 
+use crate::local_time::Now;
 use crate::stencil::{MasterSpec, stencil_of_guid};
 
 /// The stencils of the Drawing Aids, whose shapes' fields the refresh reads.
@@ -52,7 +53,7 @@ fn of_one(masters: &HashSet<u32>, shape: &Shape) -> bool {
 /// Our rule: the fields of a master of the Drawing Aids (a dimension's length, a Room measure, a title block's date, page or scale) show what they work out
 /// to where the shape lands, in the drop's own edit, and again when the page's drawing scale or units change ([`refresh_page`]): a field reads its page, which no cell of the shape
 /// changes. A refresh that cannot be made leaves the text as it was.
-pub(super) fn on_drop(doc: &mut Document, page: u32, id: u32, spec: &MasterSpec, now: Option<i64>) {
+pub(super) fn on_drop(doc: &mut Document, page: u32, id: u32, spec: &MasterSpec, now: Option<&Now>) {
     // The master is read first: a drop of any other family's master looks at nothing of the page.
     if !has_fields(spec.id) {
         return;
@@ -81,7 +82,7 @@ pub(super) fn on_drop(doc: &mut Document, page: u32, id: u32, spec: &MasterSpec,
             diacraft_doc::ShapeRef { owner: at.owner, path }
         }))
         .collect();
-    let env = crate::draw::fields::Env::new(now, None);
+    let env = crate::draw::fields::Env::new(now.cloned(), None);
     let _ = crate::draw::fields::refresh(doc, crate::draw::fields::Scope::Refs(page, &refs), &env, false);
 }
 

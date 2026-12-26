@@ -12,8 +12,10 @@ mod header_footer;
 mod job_plan;
 mod orientation;
 mod papers;
+mod picture_sheet;
 mod print_color;
 mod print_error;
+mod published;
 mod sheet;
 mod way;
 
@@ -24,6 +26,7 @@ pub use orientation::Orientation;
 pub use papers::{DEFAULT_PAPER, PAPERS, Paper, listed_papers, paper};
 pub use print_color::PrintColor;
 pub use print_error::PrintError;
+pub use published::{published_page, published_selection, published_view};
 pub use sheet::Sheet;
 pub use way::{SHEET_TOLERANCE, Way};
 
@@ -36,6 +39,7 @@ use crate::cells::read::{Cx, eval_ctx};
 use crate::frames::limits::{MAX_VIEW_PIXELS, MAX_VIEW_SIDE};
 use crate::frames::skips::{SkipKind, Skipped, Skips};
 use crate::output::export::{ExportError, export_limits};
+use crate::painting::effects::black::{Blacked, black_pixels};
 use crate::painting::effects::gray::Grayed;
 use crate::painting::target::Target;
 use crate::{Limits, PageId, Rendered, Renderer, page_paper_size};
@@ -185,7 +189,8 @@ impl Renderer {
     /// sheet's edges. The paper is not drawn (the sheet is transparent where nothing is), so a preview lays its own white
     /// under it. Drawn within the renderer's own limits and cancel, as [`Renderer::render`] is; the walk is the print's (see the module
     /// documentation). In black and white ([`Renderer::set_print_color`]) each pixel is the grey of the colour sheet's: the luma is a weighted
-    /// mean, so that is what turning each colour before blending gives, and a shadow keeps its blur. Never panics: a view that is too large or
+    /// mean, so that is what turning each colour before blending gives, and a shadow keeps its blur. In [`PrintColor::Black`] each pixel that
+    /// is not white is black. Never panics: a view that is too large or
     /// a bug in drawing is in [`Rendered::skipped`].
     pub fn render_sheet(&mut self, doc: &Document, sheet: &Sheet, px_per_inch: f64) -> Rendered {
         if !(px_per_inch.is_finite() && px_per_inch > 0.0) {
@@ -222,8 +227,10 @@ impl Renderer {
             self.paper = kept_paper;
             self.print = kept_print;
             drawn.map(|(mut pixels, skips)| {
-                if !skips.has(SkipKind::Cancelled) && self.print_color == PrintColor::Grayscale {
-                    diacraft_color::gray_pixels(&mut pixels);
+                match self.print_color {
+                    PrintColor::Grayscale if !skips.has(SkipKind::Cancelled) => diacraft_color::gray_pixels(&mut pixels),
+                    PrintColor::Black if !skips.has(SkipKind::Cancelled) => black_pixels(&mut pixels),
+                    PrintColor::Color | PrintColor::Grayscale | PrintColor::Black => {}
                 }
                 (pixels, skips)
             })
@@ -436,7 +443,7 @@ pub fn cut_to(path: &BezPath, rect: Rect, stroke: bool) -> Option<BezPath> {
 /// it the units to the inch times [`Sheet::to_sheet`], and its size is the sheet's. The print's walk is the export's (limits of an export,
 /// no grid and no guides), on no paper (the printer's is the paper), with non-printing shapes and unprinted layers left off, and **clipped
 /// to the sheet's paper** (and to the part in view of a print of a view), out to its edges. In black and white
-/// ([`Renderer::set_print_color`]) the target is told every colour as its grey.
+/// ([`Renderer::set_print_color`]) the target is told every colour as its grey, and in [`PrintColor::Black`] every colour but white as black.
 ///
 /// Left off: a shape with `NonPrinting` 1, a group with it whole with its members (**ours**: the cell is the group's), and a
 /// shape whose listed layers all have `Print` 0. A layer's `Visible` does not count on paper: a
@@ -466,6 +473,7 @@ pub fn draw_sheet_within<T: Target>(
     let mut skipped = match renderer.print_color {
         PrintColor::Color => renderer.draw_onto(doc, sheet.page, target),
         PrintColor::Grayscale => renderer.draw_onto(doc, sheet.page, &mut Grayed::new(target)),
+        PrintColor::Black => renderer.draw_onto(doc, sheet.page, &mut Blacked::new(target)),
     };
     target.rewind(mark);
     let labels = if sheet.labels.is_some()
@@ -476,6 +484,7 @@ pub fn draw_sheet_within<T: Target>(
         let labels = match renderer.print_color {
             PrintColor::Color => renderer.paint_sheet_labels(doc, sheet, target),
             PrintColor::Grayscale => renderer.paint_sheet_labels(doc, sheet, &mut Grayed::new(target)),
+            PrintColor::Black => renderer.paint_sheet_labels(doc, sheet, &mut Blacked::new(target)),
         };
         target.rewind(mark);
         target.print_ink_bounds(sheet.clip_rect_in_page());

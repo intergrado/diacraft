@@ -1,7 +1,8 @@
 //! DiaCraft OPC: a bounded, safe reader and writer of the Open Packaging Conventions package that every `.vsdx` is.
 //!
 //! [`Package::read`] gives every part of a file with its content type and relationships, or an [`OpcError`] whose
-//! [`class`](OpcError::class) is a word, and [`PackageWriter`] writes a package. The ZIP archive
+//! [`class`](OpcError::class) is a word, [`PackageOnDemand`] gives a part when it is asked for,
+//! and [`PackageWriter`] writes a package. The ZIP archive
 //! and the XML tree are `diacraft-container`'s, the calendar of [`dates`] is `jiff`'s, and the drawing (which part is the document, what
 //! a page is) is the `vsdx` crate's. The rules are those, and every limit is a constant of [`limits`]. Files are
 //! hostile: names are keys that never reach a file system, no DTD or entity is read, nothing panics, and a part's bytes come back
@@ -17,6 +18,7 @@ pub mod name;
 mod archive;
 mod content_types;
 mod error;
+mod on_demand;
 mod package;
 mod rels;
 #[cfg(not(any(test, feature = "test-support")))]
@@ -35,6 +37,7 @@ pub mod xml {
 pub use content_types::{CONTENT_TYPES_ITEM, ContentTypes};
 pub use error::{ErrorKind, OpcError, Warning, XmlError};
 pub use limits::*;
+pub use on_demand::PackageOnDemand;
 pub use package::Package;
 pub use rels::{Rel, Rels, TargetMode};
 pub use test_support::work;

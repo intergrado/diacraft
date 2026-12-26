@@ -1,0 +1,46 @@
+# The help topic in Brazilian Portuguese: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the style note in
+# docs/translating.md and the glossary beside the window's catalog. No other program's translation was consulted; see ATTRIBUTION.md.
+title	Open a drawing in several windows	Abrir um desenho em várias janelas
+summary	Open the same drawing in more than one window, switch between the windows with tabs, a menu or keys, and close a window.	Abra o mesmo desenho em mais de uma janela, alterne entre as janelas com as abas, um menu ou as teclas e feche uma janela.
+keywords	new window, windows, switch windows, next window, previous window, close window, tabs, several windows, second window, same drawing, view tabs, ctrl+tab, ctrl+f6, f6	nova janela, janelas, alternar janelas, próxima janela, janela anterior, fechar janela, abas, várias janelas, segunda janela, mesmo desenho, ctrl+tab, ctrl+f6, f6
+para	A drawing can be open in several windows at once. Each window has a page, a zoom and a selection of its own. Every window shows every change you make in any of them. Use a second window to work on one page while you look at another.	Um desenho pode estar aberto em várias janelas ao mesmo tempo. Cada janela tem uma página, um zoom e uma seleção próprios. Todas as janelas mostram cada alteração que você faz em qualquer uma delas. Use uma segunda janela para trabalhar em uma página enquanto olha outra.
+heading	Open a window	Abrir uma janela
+para	Choose [New Window](ctl:WindowNew). The new window opens on the page you are looking at, at the same zoom, with nothing selected, and comes to the front. It needs an open drawing. A drawing has at most eight windows.	Escolha [Nova janela](ctl:WindowNew). A nova janela abre na página que você está vendo, com o mesmo zoom e sem nada selecionado, e vem para a frente. Ela precisa de um desenho aberto. Um desenho tem no máximo oito janelas.
+para	With one window, the drawing is named as it always was. With several, each window is the name, a colon and a number: `plan.vsdx:2`. A new window takes the lowest number that no window of the drawing has, and keeps it until it closes.	Com uma janela, o desenho tem o nome de sempre. Com várias, cada janela tem o nome, dois-pontos e um número: `plan.vsdx:2`. Uma nova janela recebe o menor número que nenhuma janela do desenho tem e fica com ele até fechar.
+heading	The row of tabs	A fileira de abas
+para	With two or more windows, a row of tabs shows above the drawing, one tab for each window. The windows of one drawing stand together, in the order they were opened, and other drawings have their tabs in the same row. Choose a tab to show its window. The tab in front is marked.	Com duas janelas ou mais, uma fileira de abas aparece acima do desenho, uma aba para cada janela. As janelas de um desenho ficam juntas, na ordem em que foram abertas, e os outros desenhos têm as abas deles na mesma fileira. Escolha uma aba para mostrar a janela dela. A aba da frente fica marcada.
+para	A name that is too long for its tab is cut before its number, so the number always shows. The row scrolls when the tabs do not fit. The page tabs below the drawing belong to the window in front.	Um nome longo demais para a aba é cortado antes do número, então o número sempre aparece. A fileira rola quando as abas não cabem. As abas de página abaixo do desenho pertencem à janela da frente.
+heading	What each window keeps	O que cada janela guarda
+cell	Each window keeps	Cada janela guarda
+cell	Every window shares	Todas as janelas compartilham
+cell	The page on view	A página exibida
+cell	The shapes, and the undo and redo list	As formas e a lista de desfazer e refazer
+cell	The zoom and the middle of each page	O zoom e o meio de cada página
+cell	The mark that the drawing has unsaved changes	A marca de que o desenho tem alterações não salvas
+cell	The selected shapes and the open text box	As formas selecionadas e a caixa de texto aberta
+cell	The View tab's boxes: Ruler, Grid, Page Breaks, Guides and Connection Points	As caixas da aba Exibir: Régua, Grade, Quebras de página, Guias e Pontos de conexão
+cell	A drag that is under way	Um arraste em andamento
+cell	The tool, the Format Painter, the panes and the dialogs	A ferramenta, Copiar formatação, os painéis e as caixas de diálogo
+para	Undo and Redo work on the drawing, whichever window you use. When you change the page or the shapes in one window, the others show the result when you switch to them.	Desfazer e Refazer agem sobre o desenho, seja qual for a janela que você usa. Quando você altera a página ou as formas em uma janela, as outras mostram o resultado quando você passa para elas.
+heading	Switch windows	Alternar janelas
+para	[Switch Windows](ctl:WindowSwitchWindowsMenuWord) lists the windows of every open drawing in the order of the tabs, with a tick on the one in front. Choose a name to show that window. The Switch Windows button at the right of the status bar opens the same list.	[Alternar janelas](ctl:WindowSwitchWindowsMenuWord) lista as janelas de todos os desenhos abertos na ordem das abas, com uma marca na da frente. Escolha um nome para mostrar essa janela. O botão Alternar janelas à direita da barra de status abre a mesma lista.
+para	In the ribbon's list, KeyTips number the first nine windows: press Alt, W, W, then a number from 1 to 9.	Na lista da barra de comandos, as letras de atalho numeram as nove primeiras janelas: pressione Alt, W, W e depois um número de 1 a 9.
+cell	To show	Para mostrar
+cell	Windows and Linux	Windows e Linux
+cell	A Mac	Um Mac
+cell	The browser version	A versão web
+cell	The next window	A próxima janela
+cell	[Ctrl+F6](key:Cmd+F6) or [Ctrl+Tab](key:Ctrl+Tab)	[Ctrl+F6](key:Cmd+F6) ou [Ctrl+Tab](key:Ctrl+Tab)
+cell	[Command+F6](key:Cmd+F6)	[Command+F6](key:Cmd+F6)
+cell	[Ctrl+F6](key:Cmd+F6)	[Ctrl+F6](key:Cmd+F6)
+cell	The window before	A janela anterior
+cell	[Ctrl+Shift+F6](key:Cmd+Shift+F6) or [Ctrl+Shift+Tab](key:Ctrl+Shift+Tab)	[Ctrl+Shift+F6](key:Cmd+Shift+F6) ou [Ctrl+Shift+Tab](key:Ctrl+Shift+Tab)
+cell	[Shift+Command+F6](key:Cmd+Shift+F6)	[Shift+Command+F6](key:Cmd+Shift+F6)
+cell	[Ctrl+Shift+F6](key:Cmd+Shift+F6)	[Ctrl+Shift+F6](key:Cmd+Shift+F6)
+para	The keys go round: after the last window comes the first. They work while you type in a shape, and send the text first. A browser keeps Ctrl+Tab for its own tabs. A Mac keeps Control+Tab and Control+F6 for itself, so those keys are not in the last two columns.	As teclas dão a volta: depois da última janela vem a primeira. Elas funcionam enquanto você digita em uma forma e aplicam primeiro o texto. Um navegador fica com Ctrl+Tab para as próprias abas. Um Mac fica com Control+Tab e Control+F6, então essas teclas não estão nas duas últimas colunas.
+heading	Close a window	Fechar uma janela
+para	Choose the cross on a tab, or the last row of the Switch Windows list, **Close Window**. You can also press [Ctrl+F4](key:Ctrl+F4) or [Ctrl+W](key:Cmd+W) on Windows and Linux, and [Command+W](key:Cmd+W) on a Mac. A browser keeps Ctrl+W for its own tabs: choose the cross there. In a [window of its own](topic:files-in-the-browser#own-window), DiaCraft gets the key.	Escolha o X em uma aba ou a última linha da lista Alternar janelas, **Fechar janela**. Você também pode pressionar [Ctrl+F4](key:Ctrl+F4) ou [Ctrl+W](key:Cmd+W) no Windows e no Linux, e [Command+W](key:Cmd+W) em um Mac. Um navegador fica com Ctrl+W para as próprias abas: escolha ali o X. Em uma [janela própria](topic:files-in-the-browser#own-window), o DiaCraft recebe a tecla.
+para	While the drawing has other windows, only this one closes. Nothing is asked, because no change is lost.	Enquanto o desenho tem outras janelas, só esta fecha. Nada é perguntado, porque nenhuma alteração se perde.
+para	The last window of a drawing closes the drawing. If it has changes that are not saved, DiaCraft asks about them first: see [Close a drawing](topic:save-a-drawing#close).	A última janela de um desenho fecha o desenho. Se ele tem alterações não salvas, o DiaCraft pergunta antes sobre elas: veja [Fechar um desenho](topic:save-a-drawing#close).
+para	Opening another drawing, with New or Open, closes no window. The drawing comes in a tab of its own: see [Work with several drawings at once](topic:several-drawings).	Abrir outro desenho, com Novo ou Abrir, não fecha nenhuma janela. O desenho vem em uma aba própria: veja [Trabalhar com vários desenhos ao mesmo tempo](topic:several-drawings).

@@ -1,12 +1,11 @@
-//! `cargo xtask brands`: no other vendor's product names in what users and agents read. The scanner
-//! is VectorCraft's, with DiaCraft's deny list. This file names the products on purpose: it sits in
-//! `tests/`, which the scanner skips.
+//! `cargo xtask brands`: no other vendor's product names in what users and agents read. The scanner is VectorCraft's, with DiaCraft's deny list.
+//! This file names the products on purpose: it sits in `tests/`, which the scanner skips.
 
 use xtask::release::brands::data::{WORDS, enough_words, run_with_floor};
 use xtask::release::brands::{
     BANNED_NAMES, COMPARED_NAMES, COMPARISON_FILES, DENY, EXCALIDRAW_NOTICE, Hit, IMPORT_KEY_FILE, Kind, LIBRARY_KEY_FILE, MARK_ABOVE,
-    NAME_EXCEPTIONS, PRODUCT_USES, PROVIDER_NAMES, SITE_PAGE_NAMES, TRADEMARK, WRONG_DOMAIN_EXCEPTIONS, allowed_in, denied_in, is_site_page,
-    is_test_path, kind_of, run, scan, scan_names, scan_text, scan_text_with, scan_wrong_domains, stale_uses,
+    NAME_EXCEPTIONS, PRODUCT_USES, PROVIDER_NAMES, SITE_PAGE_NAMES, TRADEMARK, WRONG_DOMAIN_EXCEPTIONS, allowed_in, denied_in, is_help_page,
+    is_site_page, is_test_path, kind_of, run, scan, scan_names, scan_text, scan_text_with, scan_wrong_domains, stale_uses, translated,
 };
 
 const RUST: &str = "crates/engine/src/cmd/file.rs";
@@ -80,8 +79,7 @@ fn visio_in_test_code_is_not() {
     }
 }
 
-/// A `#[cfg(test)]` on one field, variant or match arm ends with that item; it must not exempt the
-/// next block, which is shipped code.
+/// A `#[cfg(test)]` on one field, variant or match arm ends with that item; it must not exempt the next block, which is shipped code.
 #[test]
 fn a_cfg_test_field_does_not_exempt_the_next_block() {
     let shipped = "impl S {\n    fn label() -> &'static str { \"Open a Visio drawing\" }\n}\n";
@@ -497,10 +495,11 @@ fn the_tree_has_no_name_but_in_the_lines_the_list_exempts() {
         by_file,
         [
             ("AGENTS.md".to_owned(), 2),
-            ("NOTICE".to_owned(), 1),
+            ("NOTICE".to_owned(), 2),
             ("THIRD-PARTY-LICENSES-WEB.txt".to_owned(), 1),
             ("THIRD-PARTY-LICENSES.txt".to_owned(), 3),
             ("integration-tests/apps/diacraft-web/it/html.rs".to_owned(), 1),
+            ("integration-tests/crates/docx/it/docx.rs".to_owned(), 1),
         ]
     );
 }
@@ -660,7 +659,7 @@ fn the_notice_keeps_its_first_sentence_and_names_the_owners_of_the_other_marks()
 }
 
 /// The notice of the Excalidraw mark (the owner, 2026-12-14: the site names Excalidraw as it names the other apps): every page of the site, the help's pages too, has it in the
-/// footer's one paragraph right after the trademark line, NOTICE has it on a line of its own and the About box says it. It names no vendor of the deny list, so it needs no entry of
+/// footer's one paragraph right after the trademark line (marked as English on a page of a language), NOTICE has it on a line of its own and the About box says it. It names no vendor of the deny list, so it needs no entry of
 /// `PRODUCT_USES`.
 #[test]
 fn every_page_notice_and_the_about_box_say_whose_mark_excalidraw_is() {
@@ -675,7 +674,7 @@ fn every_page_notice_and_the_about_box_say_whose_mark_excalidraw_is() {
     let pages: Vec<&String> = files.iter().filter(|f| is_site_page(f) && !redirect(f)).collect();
     assert!(pages.len() > xtask::release::brands::SITE_PAGES.len(), "the pages and the help's pages: {}", pages.len());
     for page in pages {
-        let text = std::fs::read_to_string(root.join(page)).unwrap();
+        let text = std::fs::read_to_string(root.join(page)).unwrap().replacen("<p class=\"legal\" lang=\"en\">", "<p class=\"legal\">", 1);
         assert_eq!(text.matches(&footer).count(), 1, "{page}: the footer's paragraph is the trademark line and the Excalidraw notice");
     }
     let notice = std::fs::read_to_string(root.join("NOTICE")).unwrap();
@@ -765,8 +764,8 @@ fn a_site_page_may_name_the_product_anywhere_and_no_other_file_may() {
 fn the_sites_pages_name_the_product_and_pass() {
     let root = xtask::root();
     let files = xtask::repo_files(&root).unwrap();
-    let pages: Vec<&String> = files.iter().filter(|f| is_site_page(f) && !xtask::release::brands::is_help_page(f)).collect();
-    assert_eq!(pages.len(), xtask::release::brands::SITE_PAGES.len(), "{pages:?}");
+    let pages: Vec<&String> = files.iter().filter(|f| is_site_page(f) && !is_help_page(f) && translated::english_page(f).is_none()).collect();
+    assert_eq!(pages.len(), xtask::release::brands::SITE_PAGES.len(), "a language's page is held to its English page, not listed: {pages:?}");
     // A page of the help has the notice in its footer with no entry of its own, and no other vendor's name outside it.
     assert!(hits("site/help/a-topic.html", &format!("<p class=\"legal\">{TRADEMARK}</p>\n")).is_empty());
     assert!(!hits("site/help/a-topic.html", "<p>By Microsoft.</p>\n").is_empty());

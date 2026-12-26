@@ -9,6 +9,7 @@
 //! of 4 MiB cannot make a view larger than itself. Nothing recurses: the tree is walked a fixed number of levels.
 
 use std::cell::Cell;
+use std::sync::Arc;
 
 use diacraft_color::{ColorTransform, Rgba, SchemeSlot};
 use diacraft_doc::{
@@ -340,6 +341,8 @@ fn shadow_entry(s: &El, tally: &Tally) -> Option<ShadowEntry> {
         scale_y: scale("sy")?,
         skew_x: opt_i64(s, "kx")?.unwrap_or(0),
         skew_y: opt_i64(s, "ky")?.unwrap_or(0),
+        align: s.attr("algn").map(Arc::from),
+        rotate_with_shape: s.attr("rotWithShape").and_then(flag),
         colour: colour_in(s, tally)?,
     })
 }

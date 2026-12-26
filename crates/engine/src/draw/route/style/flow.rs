@@ -1,5 +1,7 @@
 //! The way a flow runs in a routing style that has one: the four columns of the table.
 
+use crate::draw::route::Dir;
+
 /// The way a flow runs in a routing style that has one: the four columns of the table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Flow {
@@ -17,6 +19,16 @@ impl Flow {
             Flow::LeftToRight => "left_to_right",
             Flow::BottomToTop => "bottom_to_top",
             Flow::RightToLeft => "right_to_left",
+        }
+    }
+
+    /// The way it runs on the page, whose y axis points up.
+    pub(super) const fn way(self) -> Dir {
+        match self {
+            Flow::TopToBottom => Dir::Down,
+            Flow::LeftToRight => Dir::Right,
+            Flow::BottomToTop => Dir::Up,
+            Flow::RightToLeft => Dir::Left,
         }
     }
 

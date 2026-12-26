@@ -1,0 +1,42 @@
+# DiaCraft's Help in German: the topic `stencils-network-2`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Network stencils: C to D	Schablonen unter „Netzwerk“: C bis D
+summary	Shapes for network, rack and cloud diagrams: routers, switches, firewalls, servers, computers, rack equipment, LDAP entries, cloud services and Kubernetes.	Formen für Netzwerk-, Gestellschrank- und Cloud-Diagramme: Router, Switches, Firewalls, Server, Computer, Geräte im Gestellschrank, LDAP-Einträge, Cloud-Dienste, Kubernetes.
+keywords	network, network diagram, router, switch, hub, firewall, wireless, server, server rack, rack, rack unit, cabinet, patch panel, ups, computer, laptop, monitor, printer, phone, internet, ldap, directory, data center, cloud, cloud architecture, virtual machine, storage, container, kubernetes, k8s	netzwerk, netzwerkdiagramm, netzwerkplan, router, switch, hub, firewall, wlan, server, serverschrank, rack, höheneinheit, gestellschrank, patchfeld, usv, computer, laptop, monitor, drucker, telefon, internet, ldap, verzeichnis, rechenzentrum, cloud, cloud-architektur, virtuelle maschine, speicher, container, kubernetes, k8s
+description	C to D: Every shape in DiaCraft's Network stencils, for network, rack and cloud diagrams: a picture of each stencil and the names of all its shapes.	C bis D: Alle Formen der Schablonen unter „Netzwerk“ in DiaCraft, für Netzwerk-, Gestellschrank- und Cloud-Diagramme: je ein Bild und die Namen der Formen.
+para	Draw a network, a server rack or a system in the cloud. Start with [Network and Peripherals](stencil:network) or with the template **Basic Network Diagram** in File, New. The template **Rack Diagram** opens the rack equipment, and **Cloud Architecture Diagram** the cloud stencils. [Draw a network, a rack or a directory](topic:network) explains how to join devices and fill a rack.	Zeichnen Sie ein Netzwerk, einen Serverschrank oder ein System in der Cloud. Beginnen Sie mit [Network and Peripherals](stencil:network) oder mit der Vorlage **Einfaches Netzwerkdiagramm** unter Datei, Neu. Die Vorlage **Gestellschrankdiagramm** öffnet die Geräte für Gestellschränke und **Cloud-Architekturdiagramm** die Cloud-Schablonen. Wie Sie Geräte verbinden und einen Gestellschrank füllen, steht unter [Netzwerk, Gestellschrank, Verzeichnis zeichnen](topic:network).
+heading	Cloud Management and Governance	Cloud Management and Governance
+para	93 shapes. [Open this stencil](stencil:cloud-management)	93 Formen. [Diese Schablone öffnen](stencil:cloud-management)
+alt	Shapes of Cloud Management and Governance	Formen der Schablone Cloud Management and Governance
+heading	Cloud Migration and Transfer	Cloud Migration and Transfer
+para	18 shapes. [Open this stencil](stencil:cloud-migration)	18 Formen. [Diese Schablone öffnen](stencil:cloud-migration)
+alt	Shapes of Cloud Migration and Transfer	Formen der Schablone Cloud Migration and Transfer
+heading	Cloud Networking	Cloud Networking
+para	56 shapes. [Open this stencil](stencil:cloud-networking)	56 Formen. [Diese Schablone öffnen](stencil:cloud-networking)
+alt	Shapes of Cloud Networking	Formen der Schablone Cloud Networking
+heading	Cloud Security and Identity	Cloud Security and Identity
+para	58 shapes. [Open this stencil](stencil:cloud-security)	58 Formen. [Diese Schablone öffnen](stencil:cloud-security)
+alt	Shapes of Cloud Security and Identity	Formen der Schablone Cloud Security and Identity
+heading	Cloud Specialised Services	Cloud Specialised Services
+para	13 shapes. [Open this stencil](stencil:cloud-specialised)	13 Formen. [Diese Schablone öffnen](stencil:cloud-specialised)
+alt	Shapes of Cloud Specialised Services	Formen der Schablone Cloud Specialised Services
+heading	Cloud Status Indicators	Cloud Status Indicators
+para	33 shapes. [Open this stencil](stencil:cloud-status)	33 Formen. [Diese Schablone öffnen](stencil:cloud-status)
+alt	Shapes of Cloud Status Indicators	Formen der Schablone Cloud Status Indicators
+heading	Cloud Storage	Cloud Storage
+para	53 shapes. [Open this stencil](stencil:cloud-storage)	53 Formen. [Diese Schablone öffnen](stencil:cloud-storage)
+alt	Shapes of Cloud Storage	Formen der Schablone Cloud Storage
+heading	Computers and Monitors	Computers and Monitors
+para	13 shapes. [Open this stencil](stencil:computers)	13 Formen. [Diese Schablone öffnen](stencil:computers)
+alt	Shapes of Computers and Monitors	Formen der Schablone Computers and Monitors
+heading	Computers and Monitors - 3D	Computers and Monitors - 3D
+para	10 shapes. [Open this stencil](stencil:computers-3d)	10 Formen. [Diese Schablone öffnen](stencil:computers-3d)
+alt	Shapes of Computers and Monitors - 3D	Formen der Schablone Computers and Monitors - 3D
+heading	Detailed Network Diagram	Detailed Network Diagram
+para	15 shapes. [Open this stencil](stencil:detailed-network)	15 Formen. [Diese Schablone öffnen](stencil:detailed-network)
+alt	Shapes of Detailed Network Diagram	Formen der Schablone Detailed Network Diagram
+heading	Detailed Network Diagram - 3D	Detailed Network Diagram - 3D
+para	16 shapes. [Open this stencil](stencil:detailed-network-3d)	16 Formen. [Diese Schablone öffnen](stencil:detailed-network-3d)
+alt	Shapes of Detailed Network Diagram - 3D	Formen der Schablone Detailed Network Diagram - 3D

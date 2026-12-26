@@ -36,6 +36,8 @@ diacraft-fonts = { workspace = true }
 # The languages the window is offered in: `--lang` is checked against them, and the system's preferences are read for the window.
 diacraft-i18n = { workspace = true }
 diacraft-ui-egui = { workspace = true }
+# The layout of the help page (`args/usage.rs`), which the command line shares.
+diacraft-usage = { workspace = true }
 # Decides who draws the window frame, the desktop or the app, as the other craft apps do.
 craft-window = { workspace = true }
 # The system's printing (`src/printing.rs`): CUPS on macOS and Linux, the spooler in this process on Windows. Only this app names it: the window
@@ -50,6 +52,8 @@ jiff = { workspace = true }
 log = { workspace = true }
 # Waits for wgpu's futures in the graphics probe (`src/graphics.rs`), as eframe does for its own; in the lock already, through eframe.
 pollster = { workspace = true }
+# How wide the terminal is, for the help page in another language than English (`args/help_language.rs`).
+terminal_size = { workspace = true }
 # The native Open dialog (`src/dialogs.rs`): the desktop portal on Linux, the system's dialog elsewhere. Native only.
 rfd = { workspace = true }
 serde_json = { workspace = true }
@@ -75,13 +79,28 @@ webbrowser = { workspace = true }
 # policy that turns it off, a bin set to remove files at once, a file larger than the bin may hold) is warned about instead of given to the system's call.
 [target.'cfg(windows)'.dependencies]
 windows-registry = { workspace = true }
+# `ShellExecute` for the program an exported picture is opened with (`src/open_file.rs`).
+winsafe = { workspace = true }
 
 # macOS only: Quit in the app menu (Cmd+Q) and in the Dock asks the window to close, as its close button does, so that unsaved changes are
 # asked about (`main.rs`). winit's own trait for it; the version is the one eframe uses.
 [target.'cfg(target_os = "macos")'.dependencies]
 winit = { workspace = true }
-# The user's system preference for double-clicks in a window's title bar.
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSString", "NSUserDefaults", "std"] }
+# The user's system preference for double-clicks in a window's title bar, and the Trash of a file's disk, which Delete file asks for first (`src/system_bin.rs`).
+# The app's bundle and preference store, which a run with settings of its own puts back (`src/mac_defaults.rs`).
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "NSArray",
+    "NSBundle",
+    "NSDictionary",
+    "NSError",
+    "NSFileManager",
+    "NSPathUtilities",
+    "NSString",
+    "NSURL",
+    "NSUserDefaults",
+    "NSValue",
+    "std",
+] }
 
 [dev-dependencies]
 # This crate's own tests read the helpers behind `test-support`, so they turn it on, whichever package is tested.
@@ -92,6 +111,8 @@ diacraft-engine = { workspace = true, features = ["stencil-tables", "test-suppor
 png = { workspace = true }
 # The control protocol is fuzzed over TCP (integration-tests/apps/diacraft/it/control_props.rs).
 proptest = { workspace = true }
+# The MCP server drives a window over the real control channel (integration-tests/apps/diacraft/it/page_picture.rs).
+diacraft-mcp = { workspace = true }
 # Two windows through the desktop's clipboard adapter (integration-tests/apps/diacraft/it/system_clipboard.rs): the harness renders nothing.
 egui_kittest = { workspace = true, features = ["eframe"] }
 # The window's builders for a test (`DiacraftApp::with_inline_pictures`, which the clipboard test above draws with), behind its `test-support` feature.

@@ -1,0 +1,703 @@
+# The bodies of the solid masters (`solid.rs`), a figure to a line in the order of the ids: the master, the part that draws the figure (`-` for the shape itself), its body, and `white` where a theme leaves its fill white.
+annotations.benchmark	-	1	white
+annotations.datum	-	M.5000,.4549 .5000,.2900 .2842,.4878 .2520,.5002 .2268,.5123 .2045,.5256 .1852,.5398 .1692,.5548 .1565,.5705 .1474,.5867 .1418,.6033 .1400,.6200 .1418,.6367 .1474,.6533 .1565,.6695 .1692,.6852 .1852,.7002 .2045,.7144 .2268,.7277 .2520,.7398 .2796,.7507 .3096,.7603 .3415,.7684 .3750,.7750 .4098,.7800 .4455,.7834 .5000,.7851 .5000,.9500 .7158,.7522 .7480,.7398 .7732,.7277 .7955,.7144 .8148,.7002 .8308,.6852 .8435,.6695 .8526,.6533 .8582,.6367 .8600,.6200 .8582,.6033 .8526,.5867 .8435,.5705 .8308,.5548 .8148,.5398 .7955,.5256 .7732,.5123 .7480,.5002 .7204,.4893 .6904,.4797 .6585,.4716 .6250,.4650 .5902,.4600 .5545,.4566
+annotations.north-arrow-2	-	0.0
+annotations.north-arrow-4	-	0.2
+annotations.north-arrow-5	-	0.0
+annotations.note-symbol	-	0	white
+annotations.reference-callout-1	-	0	white
+annotations.reference-callout-2	-	0	white
+annotations.reference-circle	-	0	white
+annotations.reference-hexagon	-	0	white
+annotations.reference-oval	-	0	white
+annotations.reference-plane-1	-	1	white
+annotations.reference-plane-2	-	1	white
+annotations.reference-plane-site	-	1 2	white
+annotations.reference-rectangle	-	0	white
+annotations.reference-triangle	-	0	white
+annotations.scale-symbol	-	0.14
+annotations.section-1	-	1 2	white
+appliances-classic.television	-	0 1.0
+appliances.television	-	0 1.0
+arrows.block-double	-	0
+arrows.block-single	-	0
+arrows.flexible	-	0 1 2
+arrows.modern	-	0
+arrows.multi-line-2d	-	0
+arrows.notched	-	0
+arrows.simple	-	0
+arrows.simple-double	-	0
+arrows.striped	-	0 1 2
+banners.bulleted-text	-	1.1 1.2 1.3
+banners.company-name	-	0 1.0
+banners.date-block-1	-	0 1
+banners.double-folded-ribbon	-	M.0,.1500 .0600,.3500 .0,.5500 .1200,.5500 .1200,.8500 .8800,.8500 .8800,.5500 1.0,.5500 .9400,.3500 1.0,.1500 .8200,.1500 .8650,.3000 .1350,.3000 .1800,.1500
+banners.paragraph-text-2	-	1.0
+banners.rolled-ribbon	-	M.1000,.2602 .0944,.2475 .0864,.2351 .0725,.2232 .0575,.2201 .0426,.2262 .0294,.2409 .0190,.2629 .0123,.2901 .0100,.3200 .0123,.3499 .0190,.3771 .0294,.3991 .0426,.4138 .0575,.4199 .0725,.4168 .0864,.4049 .0944,.3925 .1000,.3798 .1000,.8000 .9000,.8000 .9000,.7398 .9094,.7591 .9226,.7738 .9375,.7799 .9525,.7768 .9664,.7649 .9779,.7451 .9837,.7285 .9890,.7001 .9900,.6800 .9890,.6599 .9837,.6315 .9744,.6075 .9620,.5902 .9476,.5812 .9375,.5801 .9275,.5832 .9136,.5951 .9056,.6075 .9000,.6202 .9000,.2000 .1000,.2000
+banners.rounded-rectangle-banner-2	-	0 1
+banners.single-folded-ribbon	-	M.7000,.1000 .7000,.3000 .0,.3000 .0,.9000 .8200,.9000 .8200,.6000 1.0,.6000 .9400,.3500 1.0,.1000
+banners.title-and-description-block	-	0.0 0.4
+banners.title-and-sub-title-block-1	-	1.0
+banners.title-and-sub-title-block-2	-	0 1.0
+banners.title-and-sub-title-block-3	-	1.0
+banners.title-and-sub-title-block-4	-	0.0 0.4
+banners.title-and-sub-title-block-5	-	0.0
+banners.title-block	-	0.0
+banners.up-ribbon	-	M.0,.1000 .0500,.3000 .0,.5000 .1500,.5000 .1500,.9500 .8500,.9500 .8500,.5000 1.0,.5000 .9500,.3000 1.0,.1000 .8000,.1000 .8500,.3000 .8375,.3500 .1625,.3500 .1500,.3000 .2000,.1000
+bath-kitchen-classic.toilet	-	M.1000,.3800 .1021,.4164 .1082,.4525 .1183,.4878 .1324,.5220 .1503,.5547 .1717,.5857 .1965,.6145 .2244,.6409 .2552,.6647 .2884,.6855 .3174,.7000 .0,.7000 .0,1.0 1.0,1.0 1.0,.7000 .6826,.7000 .7116,.6855 .7448,.6647 .7756,.6409 .8035,.6145 .8283,.5857 .8497,.5547 .8676,.5220 .8817,.4878 .8918,.4525 .8979,.4164 .9000,.3800 .8979,.3436 .8918,.3075 .8817,.2722 .8676,.2380 .8497,.2053 .8283,.1743 .8035,.1455 .7756,.1191 .7448,.0953 .7116,.0745 .6762,.0568 .6389,.0424 .6003,.0315 .5606,.0242 .5203,.0205 .4797,.0205 .4394,.0242 .3997,.0315 .3611,.0424 .3238,.0568 .2884,.0745 .2552,.0953 .2244,.1191 .1965,.1455 .1717,.1743 .1503,.2053 .1324,.2380 .1183,.2722 .1082,.3075 .1021,.3436
+bath-kitchen.toilet-1	-	M.1000,.3800 .1021,.4164 .1082,.4525 .1183,.4878 .1324,.5220 .1503,.5547 .1717,.5857 .1965,.6145 .2244,.6409 .2552,.6647 .2884,.6855 .3174,.7000 .0,.7000 .0,1.0 1.0,1.0 1.0,.7000 .6826,.7000 .7116,.6855 .7448,.6647 .7756,.6409 .8035,.6145 .8283,.5857 .8497,.5547 .8676,.5220 .8817,.4878 .8918,.4525 .8979,.4164 .9000,.3800 .8979,.3436 .8918,.3075 .8817,.2722 .8676,.2380 .8497,.2053 .8283,.1743 .8035,.1455 .7756,.1191 .7448,.0953 .7116,.0745 .6762,.0568 .6389,.0424 .6003,.0315 .5606,.0242 .5203,.0205 .4797,.0205 .4394,.0242 .3997,.0315 .3611,.0424 .3238,.0568 .2884,.0745 .2552,.0953 .2244,.1191 .1965,.1455 .1717,.1743 .1503,.2053 .1324,.2380 .1183,.2722 .1082,.3075 .1021,.3436
+bath-kitchen.toilet-2	-	M.1000,.3800 .1021,.4164 .1082,.4525 .1183,.4878 .1324,.5220 .1503,.5547 .1717,.5857 .1965,.6145 .2244,.6409 .2552,.6647 .2884,.6855 .3174,.7000 .0,.7000 .0,1.0 1.0,1.0 1.0,.7000 .6826,.7000 .7116,.6855 .7448,.6647 .7756,.6409 .8035,.6145 .8283,.5857 .8497,.5547 .8676,.5220 .8817,.4878 .8918,.4525 .8979,.4164 .9000,.3800 .8979,.3436 .8918,.3075 .8817,.2722 .8676,.2380 .8497,.2053 .8283,.1743 .8035,.1455 .7756,.1191 .7448,.0953 .7116,.0745 .6762,.0568 .6389,.0424 .6003,.0315 .5606,.0242 .5203,.0205 .4797,.0205 .4394,.0242 .3997,.0315 .3611,.0424 .3238,.0568 .2884,.0745 .2552,.0953 .2244,.1191 .1965,.1455 .1717,.1743 .1503,.2053 .1324,.2380 .1183,.2722 .1082,.3075 .1021,.3436
+blocks-perspective.vanishing-point	-	2	white
+blocks.1d-double	-	0
+blocks.partial-layer-1	-	0
+blocks.partial-layer-2	-	0
+blocks.partial-layer-3	-	0
+blocks.partial-layer-4	-	0
+building-core-classic.toilet	-	M.1000,.3800 .1021,.4164 .1082,.4525 .1183,.4878 .1324,.5220 .1503,.5547 .1717,.5857 .1965,.6145 .2244,.6409 .2552,.6647 .2884,.6855 .3174,.7000 .0,.7000 .0,1.0 1.0,1.0 1.0,.7000 .6826,.7000 .7116,.6855 .7448,.6647 .7756,.6409 .8035,.6145 .8283,.5857 .8497,.5547 .8676,.5220 .8817,.4878 .8918,.4525 .8979,.4164 .9000,.3800 .8979,.3436 .8918,.3075 .8817,.2722 .8676,.2380 .8497,.2053 .8283,.1743 .8035,.1455 .7756,.1191 .7448,.0953 .7116,.0745 .6762,.0568 .6389,.0424 .6003,.0315 .5606,.0242 .5203,.0205 .4797,.0205 .4394,.0242 .3997,.0315 .3611,.0424 .3238,.0568 .2884,.0745 .2552,.0953 .2244,.1191 .1965,.1455 .1717,.1743 .1503,.2053 .1324,.2380 .1183,.2722 .1082,.3075 .1021,.3436
+building-core.toilet	-	M.1000,.3800 .1021,.4164 .1082,.4525 .1183,.4878 .1324,.5220 .1503,.5547 .1717,.5857 .1965,.6145 .2244,.6409 .2552,.6647 .2884,.6855 .3174,.7000 .0,.7000 .0,1.0 1.0,1.0 1.0,.7000 .6826,.7000 .7116,.6855 .7448,.6647 .7756,.6409 .8035,.6145 .8283,.5857 .8497,.5547 .8676,.5220 .8817,.4878 .8918,.4525 .8979,.4164 .9000,.3800 .8979,.3436 .8918,.3075 .8817,.2722 .8676,.2380 .8497,.2053 .8283,.1743 .8035,.1455 .7756,.1191 .7448,.0953 .7116,.0745 .6762,.0568 .6389,.0424 .6003,.0315 .5606,.0242 .5203,.0205 .4797,.0205 .4394,.0242 .3997,.0315 .3611,.0424 .3238,.0568 .2884,.0745 .2552,.0953 .2244,.1191 .1965,.1455 .1717,.1743 .1503,.2053 .1324,.2380 .1183,.2722 .1082,.3075 .1021,.3436
+business-frameworks.porters-five-forces-two	Ring	0
+calendar.celebration	Picture	M.5778,.4963 .5762,.4933 .5663,.4774 .5555,.4622 .5438,.4479 .5314,.4344 .5183,.4220 .5044,.4106 .4900,.4002 .4750,.3909 .4595,.3828 .4436,.3759 .4273,.3702 .4107,.3658 .3939,.3626 .3770,.3606 .3600,.3600 .3430,.3606 .3261,.3626 .3093,.3658 .2927,.3702 .2764,.3759 .2605,.3828 .2450,.3909 .2300,.4002 .2156,.4106 .2017,.4220 .1886,.4344 .1762,.4479 .1645,.4622 .1537,.4774 .1438,.4933 .1348,.5100 .1268,.5273 .1198,.5452 .1138,.5636 .1089,.5824 .1050,.6015 .1022,.6208 .1006,.6404 .1000,.6600 .1006,.6796 .1022,.6992 .1050,.7185 .1089,.7376 .1138,.7564 .1198,.7748 .1268,.7927 .1348,.8100 .1438,.8267 .1537,.8426 .1645,.8578 .1762,.8721 .1886,.8856 .2017,.8980 .2156,.9094 .2300,.9198 .2450,.9291 .2605,.9372 .2764,.9441 .2927,.9498 .3093,.9542 .3261,.9574 .3430,.9594 .3600,.9600 .3770,.9594 .3939,.9574 .4107,.9542 .4273,.9498 .4436,.9441 .4595,.9372 .4750,.9291 .4900,.9198 .5044,.9094 .5183,.8980 .5221,.8944 .5303,.9038 .5418,.9155 .5539,.9263 .5667,.9362 .5800,.9452 .5939,.9532 .6082,.9602 .6229,.9662 .6379,.9711 .6532,.9750 .6687,.9778 .6843,.9794 .7000,.9800 .7157,.9794 .7313,.9778 .7468,.9750 .7621,.9711 .7771,.9662 .7918,.9602 .8061,.9532 .8200,.9452 .8333,.9362 .8461,.9263 .8582,.9155 .8697,.9038 .8804,.8914 .8904,.8783 .8996,.8644 .9078,.8500 .9152,.8350 .9217,.8195 .9273,.8036 .9318,.7873 .9354,.7707 .9379,.7539 .9395,.7370 .9400,.7200 .9395,.7030 .9379,.6861 .9354,.6693 .9318,.6527 .9273,.6364 .9217,.6205 .9152,.6050 .9078,.5900 .8996,.5756 .8904,.5617 .8804,.5486 .8697,.5362 .8582,.5245 .8461,.5137 .8333,.5038 .8200,.4948 .8061,.4868 .7918,.4798 .7771,.4738 .7621,.4689 .7468,.4650 .7313,.4622 .7157,.4606 .7000,.4600 .6843,.4606 .6687,.4622 .6532,.4650 .6379,.4689 .6229,.4738 .6082,.4798 .5939,.4868 .5800,.4948
+charting.1-d-word-balloon	-	0 1
+charting.data-point	Ring	0
+charting.horizontal-callout	-	0
+charting.pie-slice	-	0
+charting.special-pie-slice	-	0
+com-ole.interface	-	0	white
+com-ole.open-folder	-	M.9000,.7500 1.1870,.7500 .9000,.0 .0,.0 .0,1.0 .3400,1.0 .4000,.8600 .9000,.8600
+conceptual-web-site.gateway	-	1	white
+crime-scene-indoor.grand-piano	-	0 1.1
+crime-scene-indoor.spinet-piano	-	0 1.1
+crime-scene-indoor.television	-	0 1.0
+crime-scene-indoor.toilet-1	-	M.1000,.3800 .1021,.4164 .1082,.4525 .1183,.4878 .1324,.5220 .1503,.5547 .1717,.5857 .1965,.6145 .2244,.6409 .2552,.6647 .2884,.6855 .3174,.7000 .0,.7000 .0,1.0 1.0,1.0 1.0,.7000 .6826,.7000 .7116,.6855 .7448,.6647 .7756,.6409 .8035,.6145 .8283,.5857 .8497,.5547 .8676,.5220 .8817,.4878 .8918,.4525 .8979,.4164 .9000,.3800 .8979,.3436 .8918,.3075 .8817,.2722 .8676,.2380 .8497,.2053 .8283,.1743 .8035,.1455 .7756,.1191 .7448,.0953 .7116,.0745 .6762,.0568 .6389,.0424 .6003,.0315 .5606,.0242 .5203,.0205 .4797,.0205 .4394,.0242 .3997,.0315 .3611,.0424 .3238,.0568 .2884,.0745 .2552,.0953 .2244,.1191 .1965,.1455 .1717,.1743 .1503,.2053 .1324,.2380 .1183,.2722 .1082,.3075 .1021,.3436
+crime-scene-indoor.toilet-2	-	M.1000,.3800 .1021,.4164 .1082,.4525 .1183,.4878 .1324,.5220 .1503,.5547 .1717,.5857 .1965,.6145 .2244,.6409 .2552,.6647 .2884,.6855 .3174,.7000 .0,.7000 .0,1.0 1.0,1.0 1.0,.7000 .6826,.7000 .7116,.6855 .7448,.6647 .7756,.6409 .8035,.6145 .8283,.5857 .8497,.5547 .8676,.5220 .8817,.4878 .8918,.4525 .8979,.4164 .9000,.3800 .8979,.3436 .8918,.3075 .8817,.2722 .8676,.2380 .8497,.2053 .8283,.1743 .8035,.1455 .7756,.1191 .7448,.0953 .7116,.0745 .6762,.0568 .6389,.0424 .6003,.0315 .5606,.0242 .5203,.0205 .4797,.0205 .4394,.0242 .3997,.0315 .3611,.0424 .3238,.0568 .2884,.0745 .2552,.0953 .2244,.1191 .1965,.1455 .1717,.1743 .1503,.2053 .1324,.2380 .1183,.2722 .1082,.3075 .1021,.3436
+crime-scene-outdoor.wood-fence	-	2 3 4 5 6 7	white
+cubicles-classic.straight-workstation	-	0 1
+cubicles-classic.u-shaped-workstation	-	0 1
+cubicles.large-l-shaped-workstation	-	0 1
+cubicles.small-l-shaped-workstation	-	0 1
+cubicles.straight-workstation	-	0 1
+cubicles.u-shaped-workstation	-	0 1
+data-flow.oval-process-offset	-	M 1.0,.3900 .9991,.3645 .9962,.3391 .9915,.3139 .9850,.2891 .9766,.2646 .9665,.2408 .9546,.2175 .9411,.1950 .9258,.1733 .9091,.1526 .8908,.1329 .8711,.1142 .8501,.0968 .8279,.0806 .8045,.0657 .7800,.0523 .7546,.0402 .7284,.0297 .7014,.0207 .6739,.0133 .6458,.0075 .6174,.0033 .5888,.0008 .5600,.0 .5312,.0008 .5026,.0033 .4742,.0075 .4461,.0133 .4186,.0207 .3916,.0297 .3654,.0402 .3400,.0523 .3155,.0657 .2921,.0806 .2699,.0968 .2489,.1142 .2292,.1329 .2109,.1526 .1942,.1733 .1789,.1950 .1654,.2175 .1535,.2408 .1434,.2646 .1350,.2891 .1285,.3139 .1238,.3391 .1092,.3529 .0909,.3726 .0742,.3933 .0589,.4150 .0454,.4375 .0335,.4608 .0234,.4846 .0150,.5091 .0085,.5339 .0038,.5591 .0009,.5845 .0,.6100 .0009,.6355 .0038,.6609 .0085,.6861 .0150,.7109 .0234,.7354 .0335,.7592 .0454,.7825 .0589,.8050 .0742,.8267 .0909,.8474 .1092,.8671 .1289,.8858 .1499,.9032 .1721,.9194 .1955,.9343 .2200,.9477 .2454,.9598 .2716,.9703 .2986,.9793 .3261,.9867 .3542,.9925 .3826,.9967 .4112,.9992 .4400,1.0 .4688,.9992 .4974,.9967 .5258,.9925 .5539,.9867 .5814,.9793 .6084,.9703 .6346,.9598 .6600,.9477 .6845,.9343 .7079,.9194 .7301,.9032 .7511,.8858 .7708,.8671 .7891,.8474 .8058,.8267 .8211,.8050 .8346,.7825 .8465,.7592 .8566,.7354 .8650,.7109 .8715,.6861 .8762,.6609 .8908,.6471 .9091,.6274 .9258,.6067 .9411,.5850 .9546,.5625 .9665,.5392 .9766,.5154 .9850,.4909 .9915,.4661 .9962,.4409 .9991,.4155
+detailed-network-3d.a-b-switchbox	-	0 1 3.0
+detailed-network-3d.data	-	0 1 5.0
+detailed-network-3d.diagnostic-device	-	0 1 3.0
+detailed-network-3d.external-hard-drive	-	0 1 3.0
+detailed-network-3d.external-media-drive	-	0 1 3.0
+detailed-network-3d.fiber-optic-transmitter	-	0 1 4.0
+detailed-network-3d.patch-panel	-	0 1 3.0
+detailed-network-3d.pbx	-	0 1 3.0
+detailed-network-3d.radio-tower	-	0 1 2.0
+detailed-network-3d.repeater	-	0 1 3.0
+detailed-network-3d.satellite	-	0 1 5
+detailed-network-3d.smartcard-reader	-	0 1 4.0
+detailed-network-3d.xml-web-service	-	0 1 4.0
+detailed-network.smart-card-reader	-	M.0400,.0400 .0400,.4540 .2700,.4540 .2700,.9140 .7300,.9140 .7300,.4540 .9600,.4540 .9600,.0400
+directional-map-3d.factory	-	M.0500,.0500 .0500,.5000 .1620,.7500 .6600,.7500 .6600,.9800 .7600,.9800 .7600,.7500 .8620,.7500 .8620,.3000 .7500,.0500
+directional-map-3d.petrol-station-1	-	M.0,.0 .0,.0400 .0720,.4000 .2000,.4000 .2000,.7000 .1000,.7000 .1800,.8600 .9800,.8600 .9000,.7000 .8000,.7000 .8000,.4000 1.0,.4000 .9280,.0400 .9280,.0 M.2800,.4000 .7200,.4000 .7200,.7000 .2800,.7000
+directional-map-3d.petrol-station-2	-	M.0,.0400 .0720,.4000 .4500,.4000 .4500,.7000 .1000,.7000 .1800,.8600 .9800,.8600 .9000,.7000 .5500,.7000 .5500,.4000 1.0,.4000 .9280,.0400
+directional-map-3d.roof-1	-	M.0500,.1000 .7500,.1000 .9500,.5000 .4500,.9000
+directional-map-3d.tree	-	0 M.5600,.1560 .6200,.1520 .7078,.1300 .7400,.1000 .7078,.0700 .6200,.0480 .5000,.0400 .3800,.0480 .2922,.0700 .2600,.1000 .2922,.1300 .3800,.1520 .4400,.1560 .4400,.3600 .5600,.3600
+drawing-tools.arc-tangents	-	0 1 2	white
+drawing-tools.chamfered-corner	-	0	white
+drawing-tools.chamfered-rectangle	-	0	white
+drawing-tools.circle-3-point	-	0 1	white
+drawing-tools.circle-diameter	-	0	white
+drawing-tools.circle-ellipse	-	0	white
+drawing-tools.circle-radius	-	0	white
+drawing-tools.circle-tangent	-	0	white
+drawing-tools.circle-tangents	-	0 1	white
+drawing-tools.circles	-	0	white
+drawing-tools.diagonal-rectangle	-	0	white
+drawing-tools.multigon-center	-	0	white
+drawing-tools.multigon-edge	-	0	white
+drawing-tools.opposite-tangent	-	0 1	white
+drawing-tools.rectangle	-	0	white
+drawing-tools.right-triangle-2-legs	-	0	white
+drawing-tools.right-triangle-angle-hypotenuse	-	0	white
+drawing-tools.sector-graphical	-	0	white
+drawing-tools.sector-numeric	-	0	white
+drawing-tools.triangle-base-height	-	0	white
+drawing-tools.triangle-free	-	0	white
+ee-analog-digital-logic.amplifier	Figure	0.2
+ee-analog-digital-logic.buffer	Figure	0.0
+ee-analog-digital-logic.clock	-	0.0
+ee-analog-digital-logic.converter	Figure	0.2
+ee-analog-digital-logic.delay-element	Figure	0.0
+ee-analog-digital-logic.divider	Figure	0.0
+ee-analog-digital-logic.flip-flop	Figure	0.0
+ee-analog-digital-logic.function-generator	Figure	0.2
+ee-analog-digital-logic.function-generator-2	Figure	0.0
+ee-analog-digital-logic.function-potentiometer	Figure	0.0
+ee-analog-digital-logic.generalized-integrator	Figure	0.0
+ee-analog-digital-logic.i-o-port	-	0
+ee-analog-digital-logic.integrator	Figure	0.0
+ee-analog-digital-logic.inverter	Figure	0.0 0.1
+ee-analog-digital-logic.logic-gate-2	Figure	0.2 4.0
+ee-analog-digital-logic.multiplier	Figure	0.0
+ee-analog-digital-logic.negative-logic-dot	-	0
+ee-analog-digital-logic.operational-amplifier	-	0
+ee-analog-digital-logic.operational-amplifier-2	Figure	0.0
+ee-analog-digital-logic.positional-servo	Figure	0.0
+ee-analog-digital-logic.summing-amplifier	-	0.0
+ee-analog-digital-logic.three-state-buffer	Figure	0.0
+ee-composite-assemblies.1-way-repeater	Figure	0.4
+ee-composite-assemblies.2-way-repeater	Figure	0.4
+ee-composite-assemblies.2-way-repeater-4-wire	Figure	0.6 0.7
+ee-composite-assemblies.2-way-repeater-bypass	Figure	0.4
+ee-composite-assemblies.amplifier	Figure	0.4
+ee-composite-assemblies.amplifier-external-dc-control	Figure	0.2
+ee-composite-assemblies.amplifier-with-bypass	Figure	0.2
+ee-composite-assemblies.chopper	Figure	0.2
+ee-composite-assemblies.controlled-rectifier	Figure	0.2
+ee-composite-assemblies.converter	Figure	0.0
+ee-composite-assemblies.fire-extinguisher-actuator	Figure	0.0
+ee-composite-assemblies.fire-extinguisher-double	Figure	0.0
+ee-composite-assemblies.gyro	Figure	0.4
+ee-composite-assemblies.gyro-2	Figure	0.0
+ee-composite-assemblies.heat-source	Figure	0.0
+ee-composite-assemblies.magnetic-amplifier	Figure	0.4
+ee-composite-assemblies.negative-impedance-both-way-amp	Figure	0.2
+ee-composite-assemblies.network-low-voltage	-	0.0
+ee-composite-assemblies.phase-shifter	Figure	0.2
+ee-composite-assemblies.position-indicator-inductor	Figure	0.0
+ee-composite-assemblies.position-indicator-synchro	Figure	0.0
+ee-composite-assemblies.position-transmitter-dc-resistive	Figure	0.0
+ee-composite-assemblies.position-transmitter-inductor	Figure	0.0
+ee-composite-assemblies.proximity-sensor	-	0.0
+ee-composite-assemblies.rectifier	Figure	0.2
+ee-composite-assemblies.rectifier-bridge	Figure	0.2
+ee-ic-components.2-4-decoder	Figure	0.0
+ee-ic-components.3-8-decoder	Figure	0.0
+ee-ic-components.4-bit-a-d-converter	Figure	0.0
+ee-ic-components.4-bit-counter	Figure	0.0
+ee-ic-components.4-bit-d-a-converter	Figure	0.0
+ee-ic-components.4-bit-register	Figure	0.0
+ee-ic-components.8-bit-a-d-converter	Figure	0.0
+ee-ic-components.8-bit-counter	Figure	0.0
+ee-ic-components.8-bit-d-a-converter	Figure	0.0
+ee-ic-components.8-bit-register	Figure	0.0
+ee-ic-components.analog-switch-2	Figure	0.0
+ee-ic-components.analog-switch-4	Figure	0.0
+ee-ic-components.board	Figure	0
+ee-ic-components.driver	Figure	0.0
+ee-ic-components.mux-2	Figure	0.0
+ee-ic-components.mux-4	Figure	0.0
+ee-ic-components.mux-8	Figure	0.0
+ee-ic-components.negative-logic-dot	-	0
+ee-ic-components.one-shot	Figure	0.0
+ee-ic-components.preload-counter-4	Figure	0.0
+ee-ic-components.preload-counter-8	Figure	0.0
+ee-ic-components.pwm	Figure	0.0
+ee-ic-components.switch-point	-	0.1	white
+ee-ic-components.voltage-converter	Figure	0.0
+ee-maintenance-symbols.amplifier	Figure	0.1
+ee-maintenance-symbols.composite-circuit	Figure	0.0
+ee-maintenance-symbols.energize-relay-signal	Figure	0.1
+ee-maintenance-symbols.linear-element	Figure	0.0
+ee-maintenance-symbols.reference-signal	Figure	0.1
+ee-maintenance-symbols.relay-coil	Figure	0.0
+ee-maintenance-symbols.signal-code	Figure	0.2
+ee-maintenance-symbols.signal-generator	Figure	0.0
+ee-maps-charts.coal-fueled-station	Figure	0
+ee-maps-charts.converting-station	Figure	0.0
+ee-maps-charts.direction-finding	Figure	1
+ee-maps-charts.earth-tracking-station	Figure	0.0
+ee-maps-charts.elec-heat-station	Figure	0.0
+ee-maps-charts.end-station	Figure	0.0
+ee-maps-charts.generating-station	Figure	0
+ee-maps-charts.geothermic-station	Figure	0.0
+ee-maps-charts.hydroelectric-station-1	Figure	0.0
+ee-maps-charts.hydroelectric-station-2	Figure	0.0
+ee-maps-charts.hydroelectric-station-3	Figure	0.0
+ee-maps-charts.hydroelectric-station-4	Figure	0.0
+ee-maps-charts.mobile-station	Figure	0.4 0.5
+ee-maps-charts.nuclear-station	Figure	0.0
+ee-maps-charts.oil-gas-fueled-station	Figure	0.0
+ee-maps-charts.plasma-station-mhd	Figure	0.0
+ee-maps-charts.portable-station	Figure	0.4
+ee-maps-charts.prime-mover	Figure	0.0 1
+ee-maps-charts.radio-station-1	Figure	0.4
+ee-maps-charts.radio-station-2	Figure	0.4
+ee-maps-charts.rectifier-substation	Figure	0.0
+ee-maps-charts.solar-station	Figure	0.0
+ee-maps-charts.space-station	Figure	0.0 0.1 0.2
+ee-maps-charts.subscriber-equipment	Figure	0.0
+ee-maps-charts.substation	Figure	0.0
+ee-maps-charts.switching-station	Figure	0.0
+ee-maps-charts.telegraph-equipment	Figure	0.0
+ee-maps-charts.telegraph-repeater	Figure	0.0
+ee-maps-charts.telephone	Figure	0.0 M.1000,.7000 .1016,.7276 .1050,.7547 .1101,.7811 .1168,.8064 .1251,.8304 .1348,.8529 .1459,.8735 .1583,.8920 .1717,.9082 .1862,.9220 .2014,.9332 .2172,.9417 .2335,.9473 .2500,.9500 .7500,.9500 .7665,.9473 .7828,.9417 .7986,.9332 .8138,.9220 .8283,.9082 .8417,.8920 .8541,.8735 .8652,.8529 .8749,.8304 .8832,.8064 .8899,.7811 .8950,.7547 .8984,.7276 .9000,.7000
+ee-maps-charts.thermoelectric-station	Figure	0.0
+ee-maps-charts.wind-station	Figure	0.0
+ee-rotating-mechanical.armature	-	0.0
+ee-rotating-mechanical.automatic-return	Figure	0.1
+ee-rotating-mechanical.blocking-device	Figure	0.2
+ee-rotating-mechanical.brake	-	0.1
+ee-rotating-mechanical.clutch-2	-	0.2 0.3
+ee-rotating-mechanical.detent	Figure	0.1
+ee-rotating-mechanical.gearing	-	0.0 0.1
+ee-rotating-mechanical.mechanical-interlock	Figure	0.1
+ee-rotating-mechanical.rotating-machine	Figure	0.0
+ee-rotating-mechanical.synchro	Figure	0.0
+ee-rotating-mechanical.winding-connection	-	0.0
+ee-semiconductors-classic.tube-diode	Figure	0.0
+ee-semiconductors-classic.tube-pentode	Figure	0.0
+ee-semiconductors-classic.tube-tetrode	Figure	0.0
+ee-semiconductors-classic.tube-triode	Figure	0.0
+ee-semiconductors.backward-diode	Figure	1
+ee-semiconductors.bipolar	Figure	1
+ee-semiconductors.constant-current-diode	Figure	1
+ee-semiconductors.controlled-rectifier	Figure	1
+ee-semiconductors.controlled-switch	Figure	1
+ee-semiconductors.darlington	Figure	1
+ee-semiconductors.diac	Figure	1
+ee-semiconductors.diode	Figure	1
+ee-semiconductors.four-layer-diode	Figure	1
+ee-semiconductors.junction	Figure	1
+ee-semiconductors.latch	Figure	1
+ee-semiconductors.light-activated-controlled-rectifier	Figure	1
+ee-semiconductors.mosfet-n-type	Figure	3
+ee-semiconductors.mosfet-p-type	Figure	3
+ee-semiconductors.ohmic	Figure	1
+ee-semiconductors.opto-triac	Figure	1
+ee-semiconductors.photodiode	Figure	3
+ee-semiconductors.pin-diode	Figure	1
+ee-semiconductors.schottky-diode	Figure	1
+ee-semiconductors.step-recovery-diode	Figure	1
+ee-semiconductors.transverse	Figure	1
+ee-semiconductors.triac	Figure	1
+ee-semiconductors.tunnel-diode	Figure	1
+ee-semiconductors.turn-off-rectifier	Figure	1
+ee-semiconductors.unijunction	Figure	1
+ee-semiconductors.varactor	Figure	1
+ee-telecom.amplified-circuit	Figure	0.1
+ee-telecom.changer	Figure	0.0
+ee-telecom.concentrating	-	0.0
+ee-telecom.connecting-stage	Figure	0.0
+ee-telecom.disc-type	Figure	0
+ee-telecom.drum-type	-	M.8200,.0500 .1709,.0506 .1527,.0552 .1349,.0644 .1175,.0780 .1007,.0960 .0848,.1181 .0698,.1442 .0560,.1738 .0434,.2069 .0323,.2429 .0226,.2816 .0146,.3225 .0083,.3653 .0037,.4094 .0009,.4545 .0,.5000 .0009,.5455 .0037,.5906 .0083,.6347 .0146,.6775 .0226,.7184 .0323,.7571 .0434,.7931 .0560,.8262 .0698,.8558 .0848,.8819 .1007,.9040 .1175,.9220 .1349,.9356 .1527,.9448 .1709,.9494 .8200,.9500 .8785,.8746 .9260,.7954 .9620,.7132 .9863,.6288 .9985,.5431 .9985,.4569 .9863,.3712 .9620,.2868 .9260,.2046 .8785,.1254
+ee-telecom.filter	Figure	0.0
+ee-telecom.frequency-band	Figure	1 2
+ee-telecom.guided-light-transmitter	Figure	0.0
+ee-telecom.modulator	-	0.0
+ee-telecom.moving-iron-type	-	0.0
+ee-telecom.networks	-	0.0
+ee-telecom.recorder-reproducer	Figure	0.0
+ee-telecom.switching-equipment-1	Figure	0.0
+ee-telecom.switching-equipment-2	-	0.0
+ee-telecom.tape-film-type	-	0.0 0.1
+ee-telecom.terminating-sets	Figure	0.0
+ee-terminals-connectors.2-conductor-plug	Figure	0.0 0.1
+ee-terminals-connectors.3-conductor-plug	Figure	0.0 0.1
+ee-terminals-connectors.ac-out	Figure	0.0
+ee-terminals-connectors.c-header-connector	-	0.0
+ee-terminals-connectors.cable-termination	-	0.1
+ee-terminals-connectors.circuit-terminal	-	0
+ee-terminals-connectors.coaxial-jack-plug	-	0.0
+ee-terminals-connectors.f-m-2-conductor-1	Figure	0.0
+ee-terminals-connectors.f-m-2-conductor-2	Figure	0.0
+ee-terminals-connectors.f-m-2-conductor-3	Figure	0.0
+ee-terminals-connectors.f-m-3-conductor-1	Figure	0.0
+ee-terminals-connectors.f-m-3-conductor-2	Figure	0.0
+ee-terminals-connectors.f-m-3-conductor-3	Figure	0.0
+ee-terminals-connectors.f-m-3-conductor-4	Figure	0 1
+ee-terminals-connectors.f-m-3-conductor-5	Figure	0.0
+ee-terminals-connectors.large-d-connector	Figure	0.0
+ee-terminals-connectors.m-f-contact	-	0.1	white
+ee-terminals-connectors.m-f-contact-2	-	0.1	white
+ee-terminals-connectors.small-d-connector	Figure	0.0
+ee-terminals-connectors.terminal-board	Figure	0.0
+ee-transmission-paths-classic.cable-group	Figure	0.5
+ee-transmission-paths-classic.elbow-bus-1	-	0	white
+ee-transmission-paths-classic.elbow-bus-2	-	0	white
+ee-transmission-paths-classic.junction-crossing	-	0.2	white
+ee-transmission-paths-classic.line-concentrator	-	0.0
+ee-transmission-paths-classic.optical-fiber	-	0.1	white
+ee-transmission-paths-classic.straight-bus	-	0	white
+ee-transmission-paths-classic.terminal	-	0
+ee-transmission-paths-classic.terminal-3-phase	Figure	0
+ee-transmission-paths.elbow-bus-1	-	0
+ee-transmission-paths.elbow-bus-2	-	0
+ee-transmission-paths.straight-bus	-	0
+ee-vhf-uhf-shf.balun	Figure	0.0 0.2
+ee-vhf-uhf-shf.capacitive-reactance	-	0.0
+ee-vhf-uhf-shf.capacitive-susceptance	-	0.2
+ee-vhf-uhf-shf.circulator-fixed	Figure	0.0
+ee-vhf-uhf-shf.circulator-reversible	Figure	0.0
+ee-vhf-uhf-shf.conductance	-	0.2
+ee-vhf-uhf-shf.discontinuity	-	0.0
+ee-vhf-uhf-shf.equivalent-series	-	0.0
+ee-vhf-uhf-shf.equivalent-shunt	-	0.2
+ee-vhf-uhf-shf.ferrite-bead-ring	Figure	0.1
+ee-vhf-uhf-shf.field-polarization-amplitude-modulator	Figure	0.0
+ee-vhf-uhf-shf.field-polarization-rotator	Figure	0.0
+ee-vhf-uhf-shf.frequency-filter	Figure	0.0
+ee-vhf-uhf-shf.gyrator	Figure	0.0
+ee-vhf-uhf-shf.inductance-capacitance	-	0.0
+ee-vhf-uhf-shf.inductive-reactance	-	0.0
+ee-vhf-uhf-shf.inductive-susceptance	-	0.2
+ee-vhf-uhf-shf.isolator	Figure	0.0
+ee-vhf-uhf-shf.laser-maser	Figure	0.4
+ee-vhf-uhf-shf.line-stretcher	Figure	0.2
+ee-vhf-uhf-shf.mode-filter	Figure	0.0
+ee-vhf-uhf-shf.phase-shifter	Figure	0.0
+ee-vhf-uhf-shf.phase-shifter-matched	Figure	0.0
+ee-vhf-uhf-shf.resistance	-	0.0
+ee-vhf-uhf-shf.resonator	Figure	0.0
+ee-vhf-uhf-shf.rotary-joint	Figure	0.0
+ee-vhf-uhf-shf.ruby-laser	Figure	0.0
+enterprise-application.component	-	M.0,.1600 .0,.3400 .2060,.3400 .2060,.6600 .0,.6600 .0,.8400 .2060,.8400 .2060,1.0 1.0,1.0 1.0,.0 .2060,.0 .2060,.1600
+enterprise-application.interface	-	0	white
+epc.component	-	M.0,.2500 .0,.4000 .1000,.4000 .1000,.6000 .0,.6000 .0,.7500 .1000,.7500 .1000,1.0 1.0,1.0 1.0,.0 .1000,.0 .1000,.2500
+epc.process-path	-	M.3500,.0 .3500,.3200 .1000,.3200 .0,.6200 .1000,.9200 .5500,.9200 .6500,.6200 1.0,.6200 1.0,.0
+flowchart-misc.ellipsis	-	0 1 2	white
+flowchart-misc.external-control	-	1	white
+furniture-classic.grand-piano	-	0 1.1
+furniture-classic.spinet-piano	-	0 1.1
+furniture.grand-piano	-	0 1.1
+furniture.spinet-piano	-	0 1.1
+garden-accessories-classic.wood-fence	-	1	white
+garden-accessories.wood-fence	-	1	white
+hvac-controls-equipment.cooling-tower	-	0 1
+hvac-controls-equipment.dd-vav-box	-	0 1.0 1.1
+hvac-controls-equipment.multi-fan-section	-	2 3 4	white
+hvac-controls-equipment.valve	-	1.0 1.1	white
+hvac-controls-equipment.vav-box	-	0 1.0
+hvac-controls.actuator	-	1	white
+hvac-ductwork.vav-box	-	0 1.0
+irrigation.hose-bib	-	0 1
+landmark-shapes.bicycle	-	0 1.0
+landmark-shapes.bus	-	M.3500,.1800 .3366,.1389 .3016,.1134 .2584,.1134 .2234,.1389 .2100,.1800 .1737,.1803 .1556,.1852 .1447,.1915 .1354,.1999 .1280,.2100 .1229,.2215 .1213,.2275 .1200,.2400 .1200,.8200 .1203,.8263 .1229,.8385 .1252,.8444 .1315,.8553 .1399,.8646 .1447,.8685 .1556,.8748 .1675,.8787 .1800,.8800 .8200,.8800 .8325,.8787 .8444,.8748 .8553,.8685 .8646,.8601 .8720,.8500 .8771,.8385 .8797,.8263 .8800,.8200 .8800,.2400 .8797,.2337 .8771,.2215 .8748,.2156 .8685,.2047 .8601,.1954 .8553,.1915 .8385,.1829 .8263,.1803 .7900,.1800 .7766,.1389 .7416,.1134 .6984,.1134 .6634,.1389 .6500,.1800
+landmark-shapes.convenience-store	-	0 1.0
+landmark-shapes.deciduous-tree	-	0
+landmark-shapes.factory	-	0 1
+landmark-shapes.ferry	-	0 1.0
+landmark-shapes.motel	Drawing 1	0 1 M.1219,.6749 .1219,.8476 .4165,.8476 .4165,.6749
+landmark-shapes.outdoor-mall	-	0 1.0
+landmark-shapes.park	-	0 2
+landmark-shapes.scale	-	0
+landmark-shapes.taxi	-	1.0 4 M.3500,.3000 .3347,.2530 .2947,.2239 .2453,.2239 .2053,.2530 .1900,.3000 .1400,.3000 .1275,.3017 .1156,.3069 .1047,.3153 .0999,.3205 .0915,.3330 .0852,.3475 .0813,.3634 .0800,.3800 .0803,.5484 .0829,.5647 .0852,.5725 .0915,.5870 .0999,.5995 .1047,.6047 .1156,.6131 .1275,.6183 .1400,.6200 .8600,.6200 .8725,.6183 .8785,.6161 .8900,.6093 .8953,.6047 .9001,.5995 .9085,.5870 .9148,.5725 .9171,.5647 .9197,.5484 .9200,.5400 .9200,.3800 .9187,.3634 .9148,.3475 .9120,.3400 .9046,.3265 .8953,.3153 .8844,.3069 .8785,.3039 .8663,.3004 .8600,.3000 .8100,.3000 .7947,.2530 .7547,.2239 .7053,.2239 .6653,.2530 .6500,.3000
+landmark-shapes.town-hall	-	0 1.0 1.1
+landmark-shapes.warehouse	-	0 1.0
+language-level.conditional-invocation	-	0	white
+ldap.dmd	-	3
+ldap.inetorg-person	-	0 1 2.0
+me-fasteners-1.wing-screw-top	-	0.0 1 2
+me-fasteners-2.ball-plunger	-	M.8500,.4008 .8500,.1500 .0,.1500 .0,.8500 .8500,.8500 .8500,.5992 .8545,.6172 .8633,.6423 .8736,.6616 .8792,.6688 .8909,.6779 .8970,.6798 .9091,.6779 .9150,.6743 .9208,.6688 .9317,.6528 .9413,.6305 .9455,.6172 .9525,.5874 .9572,.5539 .9588,.5362 .9600,.5000 .9597,.4818 .9572,.4461 .9525,.4126 .9455,.3828 .9367,.3577 .9317,.3472 .9264,.3384 .9150,.3257 .9091,.3221 .8970,.3202 .8909,.3221 .8792,.3312 .8736,.3384 .8633,.3577 .8545,.3828
+me-fasteners-2.taper-pin	-	0
+me-fluid-power-equipment.accumulator	-	1	white
+me-fluid-power-equipment.actuator-semi-rotary	-	1	white
+me-fluid-power-equipment.air-compressor	-	1	white
+me-fluid-power-equipment.air-dryer-lubricator	-	1	white
+me-fluid-power-equipment.air-receiver	-	1	white
+me-fluid-power-equipment.air-service-unit	-	0	white
+me-fluid-power-equipment.energy-source	-	0.2 1 2.0	white
+me-fluid-power-equipment.energy-source-1	-	1	white
+me-fluid-power-equipment.filter	-	1	white
+me-fluid-power-equipment.flow-indicator	-	0.1	white
+me-fluid-power-equipment.flowmeter	-	0.2	white
+me-fluid-power-equipment.heat-exchanger	-	1	white
+me-fluid-power-equipment.pressure-gauge	-	0.1 1.1	white
+me-fluid-power-equipment.pump-motor-1	-	1	white
+me-fluid-power-equipment.pump-motor-2	-	1	white
+me-fluid-power-equipment.pump-motor-simple	-	1	white
+me-fluid-power-equipment.sealed-reservoir	-	0	white
+me-fluid-power-equipment.separator	-	1	white
+me-fluid-power-equipment.silencer	-	1	white
+me-fluid-power-equipment.tachometer	-	0.4	white
+me-fluid-power-equipment.telescopic	-	0 2 M.7000,.7500 .7000,.2500 .2000,.2500 .2000,.7500
+me-fluid-power-equipment.thermometer	-	M.3915,.3349 .3946,.3254 .3949,.3173 .3925,.3071 .3888,.3007 .3838,.2961 .3760,.2934 .3681,.2950 .3628,.2989 .3575,.3071 .3554,.3146 .3554,.3254 .3585,.3349 .3437,.3387 .3316,.3437 .3200,.3504 .3089,.3586 .2985,.3682 .2889,.3792 .2802,.3914 .2724,.4048 .2657,.4191 .2601,.4343 .2557,.4501 .2526,.4665 .2506,.4831 .2500,.5000 .2506,.5169 .2526,.5335 .2557,.5499 .2601,.5657 .2657,.5809 .2724,.5952 .2802,.6086 .2889,.6208 .2985,.6318 .3089,.6414 .3200,.6496 .3316,.6563 .3437,.6613 .3561,.6647 .3687,.6664 .3813,.6664 .3939,.6647 .4063,.6613 .4184,.6563 .4300,.6496 .4411,.6414 .4515,.6318 .4611,.6208 .4698,.6086 .4776,.5952 .4843,.5809 .4899,.5657 .4943,.5499 .4974,.5335 .4994,.5169 .5000,.5000 .4994,.4831 .4974,.4665 .4943,.4501 .4899,.4343 .4843,.4191 .4776,.4048 .4698,.3914 .4611,.3792 .4515,.3682 .4411,.3586 .4300,.3504 .4184,.3437 .4063,.3387	white
+me-fluid-power-valve-assembly.air-bleed	-	0.2	white
+me-fluid-power-valve-assembly.air-exhaust-port	-	0.1	white
+me-fluid-power-valve-assembly.electric-linear	-	0	white
+me-fluid-power-valve-assembly.electric-rotor	-	0	white
+me-fluid-power-valve-assembly.fluid-energy	-	0.0 1 2.0	white
+me-fluid-power-valve-assembly.fluid-flow	-	1 2.0
+me-fluid-power-valve-assembly.manual-override	-	0	white
+me-fluid-power-valve-assembly.over-center	-	1	white
+me-fluid-power-valve-assembly.pilot-operated	-	1 2.0 3.0	white
+me-fluid-power-valve-assembly.plunger	-	0.1	white
+me-fluid-power-valve-assembly.roller	-	0.0	white
+me-fluid-power-valve-assembly.rotary-connection	-	0.3	white
+me-fluid-power-valves.coupling-connected	-	5 1~5 2~5 3~5 4~5	white
+me-fluid-power-valves.coupling-disconnected	-	5 1~5 2~5 3~5 4~5	white
+me-fluid-power-valves.flow-control	-	0	white
+me-fluid-power-valves.flow-divider	-	0	white
+me-fluid-power-valves.gate-valve	-	1 2	white
+me-fluid-power-valves.non-return	-	0.3	white
+me-fluid-power-valves.one-way-restrictor	-	1 0.4~1	white
+me-fluid-power-valves.pressure-reducing	-	0	white
+me-fluid-power-valves.pressure-relief	-	0	white
+me-fluid-power-valves.quick-exhaust	-	0 1.3	white
+me-fluid-power-valves.shuttle-valve	-	0	white
+me-gdt.all-around-callout	-	2	white
+me-gdt.box-callout	-	2	white
+me-gdt.circularity	-	0
+me-gdt.concentricity	-	0.0
+me-gdt.cylindricity	-	0.0
+me-gdt.datum-targets	-	0.0	white
+me-gdt.diameter	-	0.0
+me-gdt.position	-	0.0
+me-springs-bearings.thrust	-	0 1 2
+me-welding-symbols.arrow	-	0.2 1
+me-welding-symbols.arrow-with-bend	-	0.2 1
+me-welding-symbols.resistance-seam	-	0.0
+me-welding-symbols.spot	-	0 1
+me-welding-symbols.stud	-	0.0
+network-3d.bridge	-	0 1 4.0
+network-3d.cell-phone	-	0 1 3.0
+network-3d.copier	-	0 1 4.0
+network-3d.crt-projector	-	0 1 3.0
+network-3d.digital-camera	-	0 1 4.0
+network-3d.ethernet	-	0 1 3.0
+network-3d.fax	-	0 1 4.0
+network-3d.firewall	-	0 1 3.0
+network-3d.hub	-	0 1 3.0
+network-3d.legend	-	0 1 3.0
+network-3d.mainframe	-	0 1 4.0
+network-3d.modem	-	0 1 3.0
+network-3d.multi-function-device	-	0 1 4.0
+network-3d.plotter	-	0 1 4.0
+network-3d.printer	-	0 1 4.0
+network-3d.ring-network	-	0 1 2.0
+network-3d.router	-	0 1 3.0
+network-3d.scanner	-	0 1 4.0
+network-3d.screen	-	0 1 4.0
+network-3d.server	-	0 1 3.0
+network-3d.smart-phone	-	0 1 3.0
+network-3d.super-computer	-	0 1 5.0
+network-3d.switch	-	0 1 3.0
+network-3d.telephone	-	0 1 4.0
+network-3d.user	-	0 1 4
+network-3d.wireless-access-point	-	0 1 3.0
+network-locations-3d.building	-	0 1 3.0
+network-locations-3d.city	-	0 1 7
+network-locations-3d.government-building	-	0 1 4.0
+network-locations-3d.house	-	0 1 3.0
+network-locations-3d.town	-	0 1 5.0
+network-locations-3d.university-building	-	0 1 5.0
+network-symbols-3d.atm-router	-	0 1 3.0
+network-symbols-3d.bridge	-	0 1 4.0
+network-symbols-3d.cddi-fddi-concentrator	-	0 1 3.0
+network-symbols-3d.certificate-server	-	0 1 3.0
+network-symbols-3d.comm-server	-	0 1 3.0
+network-symbols-3d.dsu-csu	-	0 1 3.0
+network-symbols-3d.gateway	-	0 1 3.0
+network-symbols-3d.isdn-switch	-	0 1 3.0
+network-symbols-3d.key	-	0 1 2.0
+network-symbols-3d.lock	-	0 1 3.0
+network-symbols-3d.lock-and-key	-	0 1 3.0
+network-symbols-3d.probe	-	0 1 3.0
+network-symbols-3d.public-private-key-server	-	0 1 3.0
+network-symbols-3d.relational-database	-	0 1 4.0
+network-symbols-3d.router	-	0 1 3.0
+network-symbols-3d.small-hub	-	0 1 3.0
+network-symbols-3d.terminal-server	-	0 1 3.0
+network-symbols-3d.wan	-	0 1 4.0
+network-symbols-3d.workgroup-switch	-	0 1 3.0
+network-symbols.data	-	M.3252,.2240 .3252,.2976 .2516,.2976 .2516,.3712 .1780,.3712 .1780,.9416 .7300,.9416 .7300,.8680 .8036,.8680 .8036,.7944 .8772,.7944 .8772,.2240
+network-symbols.key	-	0.0
+network-symbols.lock-and-key	-	0 1.2
+network-symbols.probe	-	0 1.0
+network.fax	-	0 1 2.0
+network.video-phone	-	0 1 2
+network.wireless-access-point	-	0 1.3
+office-accessories-classic.desk-lamp	-	0 1.1
+office-accessories.desk-lamp	-	0 1.1
+office-equipment-classic.copier	-	M.8500,1.0 1.0,1.0 1.0,.0 .0,.0 .0,1.0 .1500,1.0 .1500,1.1000 .8500,1.1000
+office-equipment-classic.monitor	-	0 1.0
+office-equipment-classic.overhead-projector	-	0 1.1
+office-equipment.copier	-	M.8500,1.0 1.0,1.0 1.0,.0 .0,.0 .0,1.0 .1500,1.0 .1500,1.1000 .8500,1.1000
+office-equipment.monitor	-	0 1.0
+office-equipment.overhead-projector	-	0 1.1
+office-furniture-classic.multi-chair-boat-shape	-	0 1
+office-furniture-classic.multi-chair-racetrack	-	0 1
+office-furniture-classic.multi-chair-rectangle	-	0 1
+office-furniture-classic.multi-chair-round-table	-	0 1
+office-furniture.multi-chair-boat-shape	-	0 1
+office-furniture.multi-chair-racetrack	-	0 1
+office-furniture.multi-chair-rectangle	-	0 1
+office-furniture.multi-chair-round-table	-	0 1
+office-furniture.multi-chair-trapezoid	-	0 1
+office-furniture.private-office-chair	-	0 1 2 3 M.7910,.7000 .8200,.7000 .8200,.6763 .8061,.6886 M.1800,.6763 .1800,.7000 .2090,.7000 .1939,.6886
+office-furniture.reception-desk	-	0 1
+orgchart-raised.multiple-shapes	-	M.2800,.0 .2800,.1800 .1400,.1800 .1400,.3600 .0,.3600 .0,1.0 .7200,1.0 .7200,.8200 .8600,.8200 .8600,.6400 1.0,.6400 1.0,.0
+orgchart-round.multiple-shapes	-	M.2800,.0 .2800,.1800 .1400,.1800 .1400,.3600 .0,.3600 .0,1.0 .7200,1.0 .7200,.8200 .8600,.8200 .8600,.6400 1.0,.6400 1.0,.0
+orgchart-shaded.multiple-shapes	-	M.2800,.0 .2800,.1800 .1400,.1800 .1400,.3600 .0,.3600 .0,1.0 .7200,1.0 .7200,.8200 .8600,.8200 .8600,.6400 1.0,.6400 1.0,.0
+orgchart-side-bar.multiple-shapes	-	M.2800,.0 .2800,.1800 .1400,.1800 .1400,.3600 .0,.3600 .0,1.0 .7200,1.0 .7200,.8200 .8600,.8200 .8600,.6400 1.0,.6400 1.0,.0
+orgchart-spacious.multiple-shapes	-	M.2800,.0 .2800,.1800 .1400,.1800 .1400,.3600 .0,.3600 .0,1.0 .7200,1.0 .7200,.8200 .8600,.8200 .8600,.6400 1.0,.6400 1.0,.0
+orgchart-split.multiple-shapes	-	M.2800,.0 .2800,.1800 .1400,.1800 .1400,.3600 .0,.3600 .0,1.0 .7200,1.0 .7200,.8200 .8600,.8200 .8600,.6400 1.0,.6400 1.0,.0
+orgchart-stack.multiple-shapes	-	M.2800,.0 .2800,.1800 .1400,.1800 .1400,.3600 .0,.3600 .0,1.0 .7200,1.0 .7200,.8200 .8600,.8200 .8600,.6400 1.0,.6400 1.0,.0
+orgchart-tab.multiple-shapes	-	M.2800,.0 .2800,.1800 .1400,.1800 .1400,.3600 .0,.3600 .0,1.0 .7200,1.0 .7200,.8200 .8600,.8200 .8600,.6400 1.0,.6400 1.0,.0
+orgchart-underline.multiple-shapes	-	M.2800,.0 .2800,.1800 .1400,.1800 .1400,.3600 .0,.3600 .0,1.0 .7200,1.0 .7200,.8200 .8600,.8200 .8600,.6400 1.0,.6400 1.0,.0
+orgchart.multiple-shapes	-	M.2800,.0 .2800,.1800 .1400,.1800 .1400,.3600 .0,.3600 .0,1.0 .7200,1.0 .7200,.8200 .8600,.8200 .8600,.6400 1.0,.6400 1.0,.0
+parking-roads-classic.curb-with-ramp	-	1.1
+parking-roads.curb-with-ramp	-	1.1
+parking-roads.zebra-crossing	-	0 1~0
+pe-equipment-general.boom-loader	-	M.3238,.3000 .3500,.3000 .4500,.0 .0500,.0 .1500,.3000 .2762,.3000 .2717,.3093 .2667,.3244 .2630,.3417 .2608,.3605 .2600,.3800 .2608,.3995 .2630,.4183 .2667,.4356 .2717,.4507 .2778,.4631 .2847,.4724 .2922,.4781 .3000,.4800 .3078,.4781 .3153,.4724 .3201,.4660 .9331,.9565 .9334,.9578 .9359,.9654 .9389,.9716 .9423,.9762 .9461,.9790 .9500,.9800 .9539,.9790 .9577,.9762 .9611,.9716 .9641,.9654 .9666,.9578 .9685,.9491 .9696,.9398 .9700,.9300 .9696,.9202 .9685,.9109 .9666,.9022 .9641,.8946 .9611,.8884 .9577,.8838 .9539,.8810 .9500,.8800 .9461,.8810 .9423,.8838 .9389,.8884 .9382,.8899 .3399,.3770 .3392,.3605 .3370,.3417 .3333,.3244 .3283,.3093
+pe-equipment-general.briquetting-machine	-	0.0 0.1
+pe-equipment-general.conveyor	-	0.0
+pe-equipment-general.elevator-1	-	0.0 0.1 0.2 0.3	white
+pe-equipment-general.elevator-2	-	0.0	white
+pe-equipment-general.rotary-filter	-	0.1
+pe-equipment-general.scraper-conveyor	-	0.0
+pe-equipment-general.tank-car	-	0 1.1 1.2 1.3 1.4
+pe-equipment-general.tank-truck	-	0 1.1 1.2 M.9180,.2500 .9237,.2171 .9277,.1799 .9297,.1402 .9297,.0998 .9277,.0601 .9237,.0229 .9144,-.0250 .9020,-.0596 .8925,-.0736 .8825,-.0797 .8675,-.0736 .8580,-.0596 .8494,-.0382 .8421,-.0103 .8363,.0229 .8323,.0601 .8303,.0998 .8303,.1402 .8323,.1799 .8363,.2171 .8420,.2500 .7800,.2500 .7800,.7000 .9500,.7000 1.0,.5000 1.0,.2500
+pe-heat-exchangers.air-blown-cooler	-	0 1.1
+pe-heat-exchangers.condenser-air-cooled	-	0 1.1
+pe-heat-exchangers.fan-blades	-	0 1 2 4 5
+pe-instruments.indicator-recorder	-	0 1.1
+pe-instruments.level-meters	-	0 1.1
+pe-instruments.not-gate	-	0 1.0
+pe-instruments.pressure-gauges	-	0 1.1
+pe-instruments.thermometers	-	0 M.8200,.3093 .8255,.2982 .8325,.2782 .8372,.2559 .8397,.2321 .8397,.2079 .8372,.1841 .8325,.1618 .8255,.1418 .8167,.1251 .8064,.1123 .7950,.1038 .7830,.1002 .7709,.1014 .7592,.1075 .7483,.1182 .7387,.1330 .7308,.1514 .7249,.1727 .7212,.1958 .7200,.2200 .7212,.2442 .7249,.2673 .7308,.2886 .7400,.3093 .7400,.9000 .8200,.9000
+pe-pumps.fan-blades	-	0 1 2 4 5
+pe-pumps.motor-driven-turbine	-	0 1.1
+pe-valves-fittings.ball-valve	-	0 1 2 M.3927,.5537 .5000,.5000 .3927,.4463 .3924,.4469 .3891,.4541 .3864,.4614 .3841,.4689 .3823,.4766 .3810,.4843 .3803,.4922 .3800,.5000 .3803,.5078 .3810,.5157 .3823,.5234 .3841,.5311 .3864,.5386 .3891,.5459 .3924,.5531 M.5000,.5000 .6073,.5537 .6076,.5531 .6109,.5459 .6136,.5386 .6159,.5311 .6177,.5234 .6190,.5157 .6197,.5078 .6200,.5000 .6197,.4922 .6190,.4843 .6177,.4766 .6159,.4689 .6136,.4614 .6109,.4541 .6076,.4469 .6073,.4463
+pe-valves-fittings.butterfly-valve	-	0.4
+pe-valves-fittings.float-operated	-	0 1 2.1
+pe-valves-fittings.plug-valve	-	M.5600,.4700 .5600,.3000 .4400,.3000 .4400,.4700 .0,.2500 .0,.7500 .4400,.5300 .4400,.7000 .5600,.7000 .5600,.5300 1.0,.7500 1.0,.2500
+pe-valves-fittings.powered-valve	-	0 1 2.1
+pe-valves-fittings.swivel-joint	-	0.0
+pe-vessels.carrying-vessel	-	0.1 0.2
+pe-vessels.water-surface	-	1	white
+pipes-1.access-points	-	1	white
+pipes-1.basic-support	-	1	white
+pipes-1.electrical-device	-	1	white
+pipes-1.guide-2	-	1	white
+pipes-1.hydraulic-line	-	1	white
+pipes-1.junctions	-	2	white
+pipes-1.mechanical-linkage	-	1.0	white
+pipes-1.reducer	-	1	white
+pipes-1.rotary-motion	-	1.0	white
+pipes-1.spray-device	-	1	white
+pipes-1.supports-anchor	-	1.0	white
+pipes-1.vibratory-device	-	1.0	white
+pipes-2.end-caps-3	-	1	white
+pipes-2.flame-arrester	-	1.0	white
+pipes-2.separator	-	1.0	white
+pipes-2.sleeve-joints	-	1	white
+pipes-2.socket-welds	-	2	white
+pipes-2.strainer	-	1.0	white
+pipes-2.swivel-joints	-	1	white
+plumbing.heating-cooling-coil	-	1.1	white
+plumbing.water-surface	-	1.0	white
+process-steps.3-step-arrow-process	-	0 1 2
+process-steps.arrow-step	-	0
+process-steps.continuous-process-arrow	-	0
+process-steps.process-arrow	-	0
+rack-servers-3d.application-server	-	0 1 4.0
+rack-servers-3d.content-management-server	-	0 1 4.0
+rack-servers-3d.database-server	-	0 1 4.0
+rack-servers-3d.directory-server	-	0 1 4.0
+rack-servers-3d.e-commerce-server	-	0 1 4.0
+rack-servers-3d.email-server	-	0 1 4.0
+rack-servers-3d.file-server	-	0 1 4.0
+rack-servers-3d.ftp-server	-	0 1 4.0
+rack-servers-3d.management-server	-	0 1 4.0
+rack-servers-3d.mobile-information-server	-	0 1 4.0
+rack-servers-3d.print-server	-	0 1 4.0
+rack-servers-3d.proxy-server	-	0 1 4.0
+rack-servers-3d.real-time-communications-server	-	0 1 4.0
+rack-servers-3d.server	-	0 1 3.0
+rack-servers-3d.streaming-media-server	-	0 1 4.0
+rack-servers-3d.web-server	-	0 1 4.0
+servers-3d.application-server	-	0 1 3.0
+servers-3d.content-management-server	-	0 1 3.0
+servers-3d.database-server	-	0 1 3.0
+servers-3d.directory-server	-	0 1 3.0
+servers-3d.e-commerce-server	-	0 1 3.0
+servers-3d.email-server	-	0 1 3.0
+servers-3d.file-server	-	0 1 3.0
+servers-3d.ftp-server	-	0 1 3.0
+servers-3d.management-server	-	0 1 3.0
+servers-3d.mobile-information-server	-	0 1 3.0
+servers-3d.print-server	-	0 1 3.0
+servers-3d.proxy-server	-	0 1 3.0
+servers-3d.real-time-communications-server	-	0 1 3.0
+servers-3d.server	-	0 1 3.0
+servers-3d.streaming-media-server	-	0 1 3.0
+servers-3d.web-server	-	0 1 3.0
+site-accessories-classic.fire-hydrant	-	0 1.0 1.1
+site-accessories-classic.lawn-chair	-	0 1
+site-accessories-classic.lounge-chair	-	0 1
+site-accessories-classic.outdoor-bench	-	0 1
+site-accessories-classic.picnic-table	-	0 1
+site-accessories-classic.security-gate	-	0 1.0
+site-accessories-classic.site-light-1	-	0
+site-accessories-classic.site-light-2	-	0
+site-accessories.entrance-gate	-	0 1 2
+site-accessories.fire-hydrant	-	0 1.0 1.1
+site-accessories.lawn-chair	-	0 1
+site-accessories.lounge-chair	-	0 1
+site-accessories.outdoor-bench	-	0 1
+site-accessories.picnic-table	-	0 1
+site-accessories.security-gate	-	0 1.0
+site-accessories.site-light-1	-	0
+site-accessories.site-light-2	-	0
+site-accessories.street-light	-	0 1.1
+sport-fields-recreation-classic.baseball-diamonds	-	M.0700,.4800 .0300,.4800 .0300,.5200 .0700,.5200 .1838,.6338 .1888,.6470 .2041,.6775 .2225,.7064 .2436,.7333 .2673,.7579 .2933,.7800 .3215,.7993 .3514,.8158 .3765,.8265 .4800,.9300 .4800,.9700 .5200,.9700 .5200,.9300 .6235,.8265 .6486,.8158 .6785,.7993 .7067,.7800 .7327,.7579 .7564,.7333 .7775,.7064 .7959,.6775 .8112,.6470 .8162,.6338 .9300,.5200 .9700,.5200 .9700,.4800 .9300,.4800 .5000,.0500
+sport-fields-recreation-classic.basketball-hoop	-	0 1
+sport-fields-recreation-classic.basketball-key	-	M.9800,.6000 1.0,.6000 1.0,.0 .0,.0 .0,.6000 .0200,.6000 .0225,.6243 .0298,.6483 .0420,.6718 .0589,.6946 .0803,.7165 .1060,.7371 .1358,.7563 .1693,.7740 .2062,.7898 .2461,.8037 .2886,.8155 .3333,.8251 .3797,.8323 .4273,.8372 .4757,.8397 .5243,.8397 .5727,.8372 .6203,.8323 .6667,.8251 .7114,.8155 .7539,.8037 .7938,.7898 .8307,.7740 .8642,.7563 .8940,.7371 .9197,.7165 .9411,.6946 .9580,.6718 .9702,.6483 .9775,.6243
+sport-fields-recreation-classic.play-structure	-	0 1
+sport-fields-recreation.baseball-diamonds	-	M.0700,.4800 .0300,.4800 .0300,.5200 .0700,.5200 .1838,.6338 .1888,.6470 .2041,.6775 .2225,.7064 .2436,.7333 .2673,.7579 .2933,.7800 .3215,.7993 .3514,.8158 .3765,.8265 .4800,.9300 .4800,.9700 .5200,.9700 .5200,.9300 .6235,.8265 .6486,.8158 .6785,.7993 .7067,.7800 .7327,.7579 .7564,.7333 .7775,.7064 .7959,.6775 .8112,.6470 .8162,.6338 .9300,.5200 .9700,.5200 .9700,.4800 .9300,.4800 .5000,.0500
+sport-fields-recreation.basketball-hoop	-	0 1
+sport-fields-recreation.basketball-key	-	M.9800,.6000 1.0,.6000 1.0,.0 .0,.0 .0,.6000 .0200,.6000 .0225,.6243 .0298,.6483 .0420,.6718 .0589,.6946 .0803,.7165 .1060,.7371 .1358,.7563 .1693,.7740 .2062,.7898 .2461,.8037 .2886,.8155 .3333,.8251 .3797,.8323 .4273,.8372 .4757,.8397 .5243,.8397 .5727,.8372 .6203,.8323 .6667,.8251 .7114,.8155 .7539,.8037 .7938,.7898 .8307,.7740 .8642,.7563 .8940,.7371 .9197,.7165 .9411,.6946 .9580,.6718 .9702,.6483 .9775,.6243
+sport-fields-recreation.diving-board-1	-	M.2500,.2500 .2500,.0 .0,.0 .0,1.0 .2500,1.0 .2500,.7500 1.0,.7500 1.0,.2500
+sport-fields-recreation.play-structure	-	0 1
+symbols.bicycle	-	0.0
+symbols.bus-station	-	0.0
+symbols.coffee	-	0.0
+symbols.dining	-	0.0
+symbols.drinks	-	0.0
+symbols.fragile	-	0.0
+symbols.handicap	-	0.0
+symbols.information	-	0.0
+symbols.lodging	-	0.0
+symbols.men	-	0.0
+symbols.no-smoking	-	1.0
+symbols.park	-	0.0
+symbols.partly-cloudy	-	1.0 1.4
+symbols.post	-	0.0
+symbols.rail-transportation	-	0.0
+symbols.service-station	-	0.0
+symbols.stair	-	0.0
+symbols.sunny	-	1.0
+symbols.telephone	-	0.0
+symbols.trash-bin	-	0.0
+symbols.warning-sign	-	1.0
+symbols.women	-	0.0
+title-blocks.projection-symbol	-	0.0 0.2 1.0 1.2
+tqm.external-control	-	1	white
+ui-toolbars.copy	Pages	M.3500,.0500 .3500,.3000 .0500,.3000 .0500,.9500 .6500,.9500 .6500,.7000 .9500,.7000 .9500,.0500
+ui-toolbars.open	-	M.8500,.6000 .9800,.6000 .8500,.1000 .0500,.1000 .0500,.9000 .3800,.9000 .4500,.7800 .8500,.7800
+ui-toolbars.paste	-	M.0800,.0500 .0800,.8800 .3000,.8800 .3000,.9800 .7000,.9800 .7000,.8800 .9200,.8800 .9200,.0500
+ui-toolbars.print	-	M.2500,.0500 .2500,.2500 .0500,.2500 .0500,.6000 .2500,.6000 .2500,.9500 .7500,.9500 .7500,.6000 .9500,.6000 .9500,.2500 .7500,.2500 .7500,.0500
+uml-communication.actor	-	1
+uml-sequence.activation	-	0	white
+uml-sequence.actor-lifeline	-	1 2
+uml-usecase.actor	-	1
+value-stream.push-arrow	-	0	white
+value-stream.shipment-arrow	-	0
+valves-1.float-operated	-	M.9078,1.0 1.0,1.0 1.0,.0 .0,.0 .0,1.0 .8522,1.0 .8377,1.0142 .8249,1.0340 .8143,1.0586 .8101,1.0724 .8037,1.1021 .8004,1.1338 .8004,1.1662 .8016,1.1822 .8065,1.2131 .8143,1.2414 .8193,1.2542 .8310,1.2765 .8448,1.2936 .8522,1.3000 .8679,1.3082 .8759,1.3098 .8921,1.3082 .9078,1.3000 .9152,1.2936 .9290,1.2765 .9407,1.2542 .9499,1.2276 .9563,1.1979 .9584,1.1822 .9600,1.1500 .9596,1.1338 .9563,1.1021 .9499,1.0724 .9407,1.0458 .9351,1.0340 .9223,1.0142
+valves-1.powered-valves	-	0 1.3
+valves-2.chain-operated	-	1.1	white
+valves-2.gear-operated	-	1.1	white
+valves-2.motor-elements	-	1.1	white
+valves-2.power-signal	-	1.1	white
+valves-2.remote-control	-	1.1	white
+valves-2.solenoid	-	1.1	white
+valves-2.statically-loaded	-	2	white
+valves-2.weight-loaded	-	2	white
+vehicles-classic.articulated-metro-bus	-	0 1.0 2
+vehicles-classic.large-tractor	-	0 1.1
+vehicles-classic.med-tractor	-	0 1.1
+vehicles-classic.small-tractor	-	0 1.1
+vehicles.articulated-metro-bus	-	0 1.0 2
+vehicles.large-tractor	-	0 1.1
+vehicles.med-tractor	-	0 1.1
+vehicles.small-tractor	-	0 1.1
+walls-shell-structure.grid-line	-	1	white
+wireframe-common-icons.unread-message	Body	M.0831,.7027 .0839,.7174 .0862,.7314 .0898,.7448 .0948,.7573 .1009,.7688 .1082,.7791 .1164,.7883 .1255,.7961 .1353,.8023 .1459,.8069 .1570,.8098 .1686,.8108 .7031,.8108 .7041,.8291 .7069,.8467 .7115,.8634 .7177,.8790 .7254,.8934 .7344,.9064 .7447,.9178 .7560,.9275 .7684,.9353 .7816,.9411 .7955,.9447 .8100,.9459 .8245,.9447 .8384,.9411 .8516,.9353 .8639,.9275 .8753,.9178 .8856,.9064 .8946,.8934 .9023,.8790 .9085,.8634 .9131,.8467 .9159,.8291 .9169,.8108 .9159,.7925 .9131,.7749 .9085,.7582 .9023,.7426 .8946,.7282 .8856,.7153 .8753,.7038 .8639,.6941 .8528,.6870 .8528,.1622 .8520,.1475 .8497,.1334 .8460,.1201 .8411,.1076 .8349,.0961 .8277,.0857 .8195,.0766 .8104,.0688 .8005,.0625 .7900,.0579 .7788,.0550 .7672,.0541 .1686,.0541 .1570,.0550 .1459,.0579 .1353,.0625 .1255,.0688 .1164,.0766 .1082,.0857 .1009,.0961 .0948,.1076 .0898,.1201 .0862,.1334 .0839,.1475 .0831,.1622
+wireframe-web-navigation.double-tab-navigation-bar	Tabs	0.0 0.1 0.2 0.3 0.4
+workflow-objects.document-collection	Part 2	M.1250,.1040 .1750,.8600 .2750,.8600 .2750,.9140 .7880,.9140 .9500,.7974 .9500,.1220 .7262,.1220 .7250,.1040

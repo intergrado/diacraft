@@ -25,6 +25,8 @@ use std::rc::Rc;
 
 use diacraft_doc::{CellAddr, Document, FormulaSlot, MAX_SHAPES_PER_PAGE, Owner, RowKey, ShapeRef, ShapeType, SheetRef};
 
+use super::lists::{self, Role};
+use super::membership::lane_ties;
 use super::settings::Settings;
 use crate::draw::layers::{Layer, Locks};
 use crate::draw::ties::{IN_CONTAINER, IN_LIST, LIST_MEMBERS, MAX_TIE_MARKS, MEMBERS, ON_EDGE, Ties};
@@ -53,7 +55,7 @@ pub(super) enum Odd {
 }
 
 /// What a candidate container is, looked at once for the page read: its box, whether it is locked, whether it takes members, whether its ties are a list that can be
-/// rewritten, and whether its own list names a locked layer (it is then left as it is).
+/// rewritten, whether its own list names a locked layer (it is then left as it is), and what it is in a cross-functional flowchart.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Candidate {
     pub rect: Option<Rect>,
@@ -61,6 +63,7 @@ pub(super) struct Candidate {
     pub takes: bool,
     pub usable: bool,
     pub on_locked_layer: bool,
+    pub role: Role,
 }
 
 /// What a page holds of containers, read once.
@@ -86,7 +89,9 @@ pub(super) struct Page<'a> {
     /// What each shape's own or inherited `User.msvStructureType` says, for the shapes that say `Container` or `List` (read in the walk of the page).
     typed: HashMap<u32, &'static str>,
     /// What a file's own cells make of the swimlanes of the page, found when first asked and kept for the read.
-    pub(super) file: RefCell<super::lists::FileParts>,
+    pub(super) file: RefCell<lists::FileParts>,
+    /// The shapes that the lanes of a list hold themselves, by the list, read when first asked ([`Page::held_by_lanes`]).
+    laned: RefCell<HashMap<u32, Rc<HashSet<u32>>>>,
 }
 
 impl<'a> Page<'a> {
@@ -151,7 +156,8 @@ impl<'a> Page<'a> {
             locks: RefCell::new(Locks::default()),
             passed: RefCell::new(Unique::new()),
             typed,
-            file: RefCell::new(super::lists::FileParts::default()),
+            file: RefCell::new(lists::FileParts::default()),
+            laned: RefCell::new(HashMap::new()),
         })
     }
 
@@ -215,11 +221,16 @@ impl<'a> Page<'a> {
         Ok(!names(&self.categories(id, excluded)?))
     }
 
+    /// Whether the shape is a phase of a cross-functional flowchart. A shape that is typed no container is asked for nothing more.
+    pub(super) fn is_phase(&self, id: u32) -> Result<bool, Problem> {
+        Ok(self.typed(id) == Some("Container") && lists::role(self, id)? == Role::Phase)
+    }
+
     /// Whether the shape is a container that takes new members: typed `Container` (a list holds the members it is given as a sequence: a classifier list takes its own by `items`' steps, the lanes' by `swimlane.insert`), and
     /// not a phase (a phase is a band across the lanes, and a shape dropped over it goes to the lane under it).
     pub(super) fn takes_members(&self, id: u32) -> Result<bool, Problem> {
         self.work.charge(2)?;
-        Ok(self.typed(id) == Some("Container") && super::lists::role(self, id)? != super::lists::Role::Phase)
+        Ok(self.typed(id) == Some("Container") && !self.is_phase(id)?)
     }
 
     /// The ties of a shape: `Err(Odd)` inside when its `Relationships` formula is not a plain list of calls. The formula's length is charged before it is read.
@@ -290,7 +301,8 @@ impl<'a> Page<'a> {
         Ok(ties.ids(MEMBERS).into_iter().filter(|m| *m != id && self.has(*m)).collect())
     }
 
-    /// What a shape holds as a whole: the shapes of a container's list of members (code 1) and then those of a list's (code 2), each once, in the order the shape names them.
+    /// What a shape holds as a whole: the shapes of a container's list of members (code 1) and then those of a list's (code 2), each once, in the order the shape names them. **A list of lanes and a phase
+    /// hold no shape that a lane holds** ([`lane_ties::leave_to_lanes`]), though they name it: it is copied, deleted and counted with its lane.
     pub(super) fn parts_of(&self, id: u32) -> Result<Vec<u32>, Problem> {
         let Ok(ties) = self.read_ties(id)? else { return Ok(Vec::new()) };
         // Each is named once: a shape that a container and a list both name is one member (a set and not a search of the list; the probes `Unique` counts are for the listings of a container's members).
@@ -303,7 +315,24 @@ impl<'a> Page<'a> {
                 }
             }
         }
+        if ties.has_code(MEMBERS) && (ties.has_code(LIST_MEMBERS) || ties.has_code(IN_LIST)) {
+            lane_ties::leave_to_lanes(self, id, &mut out)?;
+        }
         Ok(out)
+    }
+
+    /// The shapes that the lanes of the list `lanes` hold themselves, as their members: read once for the page read.
+    pub(super) fn held_by_lanes(&self, lanes: u32) -> Result<Rc<HashSet<u32>>, Problem> {
+        if let Some(known) = self.laned.borrow().get(&lanes) {
+            return Ok(Rc::clone(known));
+        }
+        let mut held = HashSet::new();
+        for lane in self.list_members_of(lanes)? {
+            held.extend(self.members_of(lane)?);
+        }
+        let held = Rc::new(held);
+        self.laned.borrow_mut().insert(lanes, Rc::clone(&held));
+        Ok(held)
     }
 
     /// The members of a list (code 2), in the order the list names them: the shapes of the page. A shape whose ties are not a list holds none.
@@ -345,12 +374,16 @@ impl<'a> Page<'a> {
         if let Some(known) = self.candidates.borrow().get(&id) {
             return Ok(*known);
         }
+        // What it is says whether it takes members ([`Page::takes_members`]): asked once.
+        self.work.charge(2)?;
+        let role = lists::role(self, id)?;
         let found = Candidate {
             rect: self.bounds(id)?,
             locked: Settings::read(self, id)?.locked,
-            takes: self.takes_members(id)?,
+            takes: self.typed(id) == Some("Container") && role != Role::Phase,
             usable: self.usable(id)?,
             on_locked_layer: self.locked_layer(id)?.is_some(),
+            role,
         };
         self.candidates.borrow_mut().insert(id, found);
         Ok(found)
@@ -381,11 +414,17 @@ impl<'a> Page<'a> {
     }
 
     /// The shapes inside the containers `ids`, nested ones too: every shape a container or a list holds, and what those hold, each once, in the order they are found. A container among
-    /// `ids` is not listed again, and a shape that holds one of its own containers (a cycle in a file) stops the walk there.
+    /// `ids` is not listed again, and a shape that holds one of its own containers (a cycle in a file) stops the walk there. **A phase among `ids` gives nothing**: a Separator is copied, cut and
+    /// grouped alone, and what stands in the phase stays.
     pub(super) fn contents(&self, ids: &[u32]) -> Result<Vec<u32>, Problem> {
         let mut seen: HashSet<u32> = ids.iter().copied().collect();
         let mut out = Unique::new();
-        let mut queue: Vec<u32> = ids.iter().rev().copied().collect();
+        let mut queue: Vec<u32> = Vec::with_capacity(ids.len());
+        for id in ids.iter().rev() {
+            if !self.is_phase(*id)? {
+                queue.push(*id);
+            }
+        }
         while let Some(next) = queue.pop() {
             for member in self.parts_of(next)? {
                 self.work.charge(1)?;
@@ -404,6 +443,11 @@ fn category_text(reader: &Reader<'_>, sheet: &SheetRef, row: &str) -> Option<Str
     let addr = CellAddr::in_row("User", None, RowKey::name(row), "Value");
     let found = reader.resolver().resolve(sheet, &addr)?;
     reader.worked().text_of(sheet, &addr, &found)
+}
+
+/// The categories any sheet names in `User.msvShapeCategories`, a member of a group and a connector too ([`category_words`]).
+pub(crate) fn sheet_categories(reader: &Reader<'_>, sheet: &SheetRef) -> Vec<String> {
+    category_text(reader, sheet, "msvShapeCategories").map_or_else(Vec::new, |text| category_words(&text))
 }
 
 /// The words of a category row: its `;`-separated words that are no number, at most [`MAX_CATEGORIES`] of them, and `DoNotContain` after those if it comes later (a shape that says it

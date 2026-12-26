@@ -1,5 +1,6 @@
 //! What an outline is built from: the style, the box of the shape and which way it is turned, and the place of a swimlane's body fill.
 
+use crate::model::figures::lengths::Len;
 use crate::style::{Direction, Style};
 
 /// What an outline is built from: the style, the box of the shape and which way it is turned, and the place of a swimlane's body fill.
@@ -9,7 +10,7 @@ pub(in crate::model) struct Ctx<'a> {
     pub(in crate::model) w: f64,
     pub(in crate::model) h: f64,
     pub(in crate::model) direction: Direction,
-    /// Whether a swimlane's body takes the fill (its colour is the header's).
+    /// Whether the body of a swimlane or of a frame takes the fill (its colour is the header's or the tab's).
     pub(in crate::model) body_filled: bool,
 }
 
@@ -22,5 +23,10 @@ impl Ctx<'_> {
     /// The box the shape is built in: the box, with its sides swapped for a quarter turn.
     pub(super) fn frame(&self) -> (f64, f64) {
         if self.quarter() { (self.h, self.w) } else { (self.w, self.h) }
+    }
+
+    /// The width and the height of the box the shape is built in, as lengths of the sides of the shape's own.
+    pub(super) fn sides(&self) -> (Len, Len) {
+        if self.quarter() { (Len::HEIGHT, Len::WIDTH) } else { (Len::WIDTH, Len::HEIGHT) }
     }
 }

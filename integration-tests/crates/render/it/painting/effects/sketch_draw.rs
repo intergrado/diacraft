@@ -44,7 +44,7 @@ impl Target for Rec {
     fn fill_with_paint_transform(&mut self, path: &BezPath, paint: &Paint, _: bool, transform: Affine) {
         self.calls.push(Call::FillWith(path.clone(), paint.clone(), transform));
     }
-    fn stroke(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint) {
+    fn stroke_with_paint_transform(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint, _: Affine) {
         self.calls.push(Call::Stroke(path.clone(), stroke.clone(), paint.clone()));
     }
     fn blurred<F: FnOnce(&mut Self)>(&mut self, _: f64, draw: F) {

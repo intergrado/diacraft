@@ -25,9 +25,9 @@ fn odg_styles_a_dash_is_matched_by_diacraft_s_name_before_its_runs() {
     let flat = r#"draw:dots1="1" draw:dots1-length="2000%" draw:dots2="1" draw:dots2-length="800%" draw:distance="400%""#;
     // The flat form under a flat cap matches by runs alone; so does the round form under a round cap.
     close(num(cell(only(&named("Other", flat, "butt").0), "LinePattern")), 7.0);
-    // The flat form under a round cap matches no pattern by runs: the stand-in 2, kept.
+    // The flat form under a round cap matches no pattern by runs: the nearest stands in, and the dash is kept.
     let (doc, report) = named("Other", flat, "round");
-    close(num(cell(only(&doc), "LinePattern")), 2.0);
+    close(num(cell(only(&doc), "LinePattern")), 7.0);
     assert_eq!(report.kept("dash"), 1);
     // By name it is pattern 7, whatever cap the style holds.
     let (doc, report) = named("DiaCraft_20_dash_20_7_20_flat", flat, "round");
@@ -53,7 +53,7 @@ fn odg_styles_a_dash_is_matched_by_diacraft_s_name_before_its_runs() {
         "DiaCraft_20_dash_20_7_20_flat_20_flat",
     ] {
         let (doc, report) = named(name, flat, "round");
-        close(num(cell(only(&doc), "LinePattern")), 2.0);
+        close(num(cell(only(&doc), "LinePattern")), 7.0);
         assert_eq!(report.kept("dash"), 1, "{name}");
     }
 }

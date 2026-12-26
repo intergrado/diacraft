@@ -855,7 +855,7 @@ fn uc_v10_the_actions_and_the_resize_list_handle_are_the_groups() {
         let rows: Vec<&str> = controls["handles"].as_array().unwrap().iter().filter_map(|c| c["row"].as_str()).collect();
         assert_eq!(rows, ["Row_1"], "{master}: {controls}");
         // The reference's tip (M8).
-        assert_eq!(controls["handles"][0]["tip"], "Resize List", "{master}: {controls}");
+        assert_eq!(controls["handles"][0]["tip"], "Change the width of the list", "{master}: {controls}");
     }
 }
 
@@ -982,7 +982,7 @@ fn a_second_drop_uses_the_same_masters_and_two_classes_do_not_share_items() {
 
 #[test]
 fn each_classifier_has_one_identity_and_the_one_of_before_the_lists_names_nothing() {
-    for (id, now, was) in [("uml-class.class", 42, 1), ("uml-class.interface", 43, 2), ("uml-class.enumeration", 44, 3)] {
+    for (id, now, was) in [("uml-class.class", 48, 1), ("uml-class.interface", 50, 2), ("uml-class.enumeration", 49, 3)] {
         let spec = crate::stencil::find_master(id).unwrap();
         let old = format!("{{D1AC0009-0000-4000-8000-{was:012X}}}");
         let new = format!("{{D1AC0009-0000-4000-8000-{now:012X}}}");
@@ -1038,7 +1038,7 @@ fn cls_v19_v26_an_old_drawing_opens_unchanged_and_a_new_drop_of_class_makes_a_li
         assert_eq!(list.is_some(), what.contains("one shape"), "{what}: {list:?}");
         let made = drop_at(&mut s, "uml-class.class", 8.0, 3.0);
         let doc = s.document().unwrap();
-        assert_eq!(base_of(doc, made), format!("{{D1AC0009-{units}-4000-8000-00000000002A}}"), "{what}: a new document master of ordinal 42");
+        assert_eq!(base_of(doc, made), format!("{{D1AC0009-{units}-4000-8000-000000000030}}"), "{what}: a new document master of ordinal 48");
         assert_ne!(shape_of(doc, made).master, shape_of(doc, old).master, "{what}");
         assert_eq!(parts_of(doc, made).len(), 4, "{what}: a group of four parts");
         assert_eq!(ties(doc, made).len(), 3, "{what}: with three items");
@@ -1940,10 +1940,10 @@ fn uc_r30_a_members_words_contrast_with_the_page_and_a_parts_do_not() {
     let mut s = uml_template();
     let (_, shapes) = shapes_of(&mut s, "uml-class.class");
     let (member, part) = (shapes.members[0], shapes.parts[0]);
-    // The theme's light colour for the words of both (`QuickStyleFontColor` 1): on the light page a Member's are made darker, and a part's are drawn as the theme gives them.
-    for id in [member, part] {
-        run(&mut s, "sheet.set_cells", json!({"writes": [{"page": 1, "id": id, "cell": "QuickStyleFontColor", "formula": "1"}]}));
-    }
+    // The theme's light colour for the words of both, by the font entry that takes the cell's colour: a Member's are made darker on the light page, a part's stay light on a dark fill of its own.
+    let picked = |id: u32| ["QuickStyleFontColor", "QuickStyleFontMatrix"].map(|cell| json!({"page": 1, "id": id, "cell": cell, "formula": "1"}));
+    let dark = [json!({"page": 1, "id": part, "cell": "FillForegnd", "formula": "RGB(20,20,20)"})];
+    run(&mut s, "sheet.set_cells", json!({"writes": ([picked(member).as_slice(), &picked(part), &dark].concat())}));
     let doc = s.document().unwrap();
     let (of_part, of_member) = (colour_of(doc, part, "Char.Color"), colour_of(doc, member, "Char.Color"));
     assert!(light(of_part), "a part draws the light colour: {of_part:?}");

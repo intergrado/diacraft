@@ -17,8 +17,16 @@ unstable = ["stubbing"]
 [dependencies]
 diacraft-color = { workspace = true }
 diacraft-doc = { workspace = true }
+# The JPEG of a photograph in a published file of minimum size (`publish/smaller.rs`).
+diacraft-picture = { workspace = true }
+# A report laid out on sheets of paper (`prose`): the report, its letters and their faces.
+diacraft-fonts = { workspace = true }
 diacraft-render = { workspace = true }
+diacraft-report = { workspace = true }
+diacraft-text = { workspace = true }
 craft-pdf = { workspace = true, features = ["write"] }
+# The dates an archive file states (`publish/dates.rs`): all date conversion goes through jiff (AGENTS.md).
+jiff = { workspace = true }
 kurbo = { workspace = true }
 # The time a print may take in all (`print.rs`); `std`'s clock panics in the browser.
 web-time = { workspace = true }

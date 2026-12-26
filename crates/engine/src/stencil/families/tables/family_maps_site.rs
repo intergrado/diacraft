@@ -10,6 +10,7 @@
 //! parking (`hooks::parking`) are hooks.
 
 mod bands;
+mod curbs;
 mod finish;
 mod looks;
 mod spec;

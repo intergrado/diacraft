@@ -65,7 +65,7 @@ fn a_line_that_is_not_drawn_on_a_path_is_refused_naming_the_cell() {
 }
 
 #[test]
-fn a_hidden_section_of_a_custom_shape_is_refused_naming_the_cell() {
+fn a_hidden_section_of_a_custom_shape_is_refused_for_the_row_that_no_path_holds() {
     let body = format!(
         r#"<draw:custom-shape draw:name="c" {FRAME}><text:p/><draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:enhanced-path="M 0 0 L 21600 0 21600 21600 0 21600 Z N"/></draw:custom-shape>"#
     );
@@ -79,6 +79,7 @@ fn a_hidden_section_of_a_custom_shape_is_refused_naming_the_cell() {
     section.rows.clear();
     rows.into_iter().for_each(|r| section.rows.push(r));
     let said = refusal(&doc, &o);
-    assert!(said.contains("not filled, not stroked or not shown"), "{said}");
-    assert!(said.ends_with(&format!("; it is shape {c} on page 2, cell Geometry1.NoShow")), "{said}");
+    // A section that is not shown is written in a set of its own, so its flag is no reason: the reason is the corner that has no place.
+    assert!(said.contains("plain lines and curves") && !said.contains("not shown"), "{said}");
+    assert!(said.ends_with(&format!("; it is shape {c} on page 2")), "{said}");
 }

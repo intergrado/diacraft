@@ -11,7 +11,7 @@ use super::super::{Compare, RESOLVE_STEPS};
 /// A row that a mark names: its section and its number.
 type Marked = (&'static str, u32);
 
-impl Compare<'_> {
+impl Compare<'_, '_> {
     /// Counts the marks of the text of `after`, the shape of the file at `after_at`, that name a row neither it nor its master's shape holds, where the text of the drawing has no such mark. Row 0 is none:
     /// a style sheet answers for it. → The class, when there is one.
     pub(super) fn marks_of_no_row(&mut self, before: &Shape, after: &Shape, after_at: &ShapeRef) -> Result<u32, Stop> {

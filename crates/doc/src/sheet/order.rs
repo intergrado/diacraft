@@ -64,7 +64,7 @@ impl Cells {
 
     /// The list behind [`Cells::read_order`], as the allocation it is shared by: what a reader that shares equal lists looks up, and a count of memory counts once (`Arc::as_ptr`).
     #[must_use]
-    pub(crate) fn read_order_list(&self) -> Option<&Arc<Vec<CellName>>> {
+    pub fn read_order_list(&self) -> Option<&Arc<Vec<CellName>>> {
         self.read.as_ref()
     }
 

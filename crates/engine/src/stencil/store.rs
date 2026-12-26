@@ -11,13 +11,14 @@
 pub mod bundled_rows;
 #[cfg(feature = "stencil-tables")]
 pub mod files;
+pub mod rows;
 
 pub(super) mod bring;
 pub(super) mod cloud_import;
 pub(crate) mod document_stencil;
 pub(crate) mod editable;
 pub(super) mod files_part;
-pub(super) mod icon;
+pub(crate) mod icon;
 pub(super) mod instance;
 pub(crate) mod link_frame;
 pub(super) mod loaded;
@@ -27,6 +28,7 @@ pub(super) mod opened;
 pub(super) mod own_frames;
 pub(super) mod provider;
 pub(super) mod slots;
+pub(crate) mod taken_names;
 pub(super) mod unavailable;
 
 pub use files_part::Files;
@@ -37,7 +39,7 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use diacraft_doc::{DocError, Master};
 use diacraft_native::{LazyPackage, NativeError};
@@ -94,6 +96,8 @@ pub enum Why {
     Server(u16),
     /// There is no network, or the fetch was refused (the browser).
     Network,
+    /// The page could not get it, for a reason that its console tells (the browser).
+    NotFetched,
     /// The file the page got is not the one this build was made with: another size or another SHA-256 (the browser).
     OtherVersion,
 }
@@ -281,17 +285,17 @@ pub fn current() -> Provider {
     CHOSEN.try_with(|chosen| chosen.borrow().clone()).ok().flatten().unwrap_or_default()
 }
 
-/// The masters the files hold, by id: those of every stencil of the index outside the basic set (a bundled stencil's masters are not in the index). Made once.
+/// The masters the files hold, by id: those of every stencil of the index outside the basic set (a bundled stencil's masters are not in the index).
 fn in_files() -> &'static HashMap<&'static str, InFile> {
-    static IN_FILES: LazyLock<HashMap<&'static str, InFile>> = LazyLock::new(|| {
+    static IN_FILES: index::Made<HashMap<&'static str, InFile>> = index::Made::new();
+    IN_FILES.get(|| {
         index::records()
             .unwrap_or_default()
             .iter()
             .filter(|stencil| !stencil.bundled && !BASIC_SET.contains(&stencil.id.as_str()))
             .flat_map(|stencil| stencil.masters.iter().map(move |master| (master.id.as_str(), InFile { stencil, master })))
             .collect()
-    });
-    &IN_FILES
+    })
 }
 
 fn unavailable(record: &'static index::Stencil, why: Why) -> Unavailable {
@@ -385,13 +389,19 @@ pub(super) fn drops_as_group(spec: &MasterSpec, units: Units) -> bool {
     }
 }
 
-/// [`drops_as_group`] as the tables answer it: a group master, or a master whose family's finisher gives it members. What the generator writes into the index.
+/// [`drops_as_group`] as the tables answer it: a group master, or a master whose family's finisher or own drawing gives it members. What the generator writes into
+/// the index.
 pub(super) fn tables_drops_as_group(spec: &MasterSpec, units: Units) -> bool {
-    spec.is_group() || (catalogue::current().finisher_of(spec).is_some() && !master_shape(spec, units).children.is_empty())
+    #[cfg(feature = "stencil-tables")]
+    let drawn = super::art::of(spec.id).is_some();
+    #[cfg(not(feature = "stencil-tables"))]
+    let drawn = false;
+    spec.is_group() || ((drawn || catalogue::current().finisher_of(spec).is_some()) && !master_shape(spec, units).children.is_empty())
 }
 
 /// The bytes of the file of the bundled stencil `row`, from the provider of this thread.
 pub(crate) fn bundled_bytes(row: &'static bundled_rows::Bundled) -> Result<Cow<'static, [u8]>, Unavailable> {
+    rows::needed()?;
     let record = index::records().unwrap_or_default().iter().find(|record| record.bundled && record.id == row.id);
     let fail = |why| Unavailable { stencil: row.id, title: row.title, why };
     let provider = current();
@@ -417,12 +427,13 @@ fn check_fetched(record: &index::Stencil, bytes: &[u8]) -> Result<(), Why> {
     if digest == file.sha256 { Ok(()) } else { Err(Why::OtherVersion) }
 }
 
-/// The index's record of the stencil `id`, if its masters come from a file this program does not carry: a stencil outside the basic set that has a file.
+/// The index's record of the stencil `id`, if its masters come from a file this program does not carry: a stencil outside the basic set that has a file. Which file that is comes
+/// with the masters' rows ([`rows`]).
 fn file_record(id: &str) -> Option<&'static index::Stencil> {
     index::records()
         .unwrap_or_default()
         .iter()
-        .find(|stencil| stencil.id == id && stencil.file.is_some() && !BASIC_SET.contains(&stencil.id.as_str()))
+        .find(|stencil| stencil.id == id && (stencil.file.is_some() || !rows::are_here()) && !BASIC_SET.contains(&stencil.id.as_str()))
 }
 
 /// The files this thread's provider fetches, if it is [`Provider::Fetched`].
@@ -433,8 +444,11 @@ fn fetching() -> Option<Arc<Fetched>> {
     }
 }
 
-/// The title of the stencil `id` that has a file, for the words that name it; the id itself for any other.
+/// The title of the stencil `id` that has a file, for the words that name it, or what the masters' rows are called ([`rows::ID`]); the id itself for any other.
 pub fn title_of(id: &str) -> String {
+    if id == rows::ID {
+        return rows::TITLE.to_owned();
+    }
     file_record(id).map_or_else(|| id.to_owned(), |record| record.title.clone())
 }
 
@@ -449,9 +463,13 @@ pub fn has_file(id: &str) -> bool {
 }
 
 /// The stencils whose files a drop of the master `master` needs: the stencil that holds it, then those of the masters it brings, each once. Empty for a master of no file (the
-/// basic set, a line end, a master the index does not hold).
+/// basic set, a line end, a master the index does not hold). For a master whose row has not come, the rows ([`rows::ID`]), which say the rest.
 pub(crate) fn files_of_master(master: &str) -> Vec<&'static str> {
-    let brought = super::find_any(master).map(brings).unwrap_or_default();
+    let spec = super::find_any(master);
+    if spec.is_none() && !rows::are_here() {
+        return vec![rows::ID];
+    }
+    let brought = spec.map(brings).unwrap_or_default();
     let mut found: Vec<&'static str> = Vec::new();
     for id in std::iter::once(master).chain(brought) {
         if let Some(stencil) = file_of(id)
@@ -478,9 +496,17 @@ pub(crate) fn waits_for_files() -> bool {
 }
 
 /// Where the file of the stencil `id` stands under this thread's provider. Only [`Provider::Fetched`] has anything to wait for; any other provider reads a file when it is asked for
-/// a master, and a stencil of no file (the basic set) is always ready.
+/// a master, and a stencil of no file (the basic set) is always ready. While the masters' rows are not here ([`rows`]), a stencil's file waits for them, and fails with them.
 pub fn load_state(id: &str) -> LoadState {
-    match (fetching(), file_record(id)) {
+    let record = file_record(id);
+    if id == rows::ID || record.is_some() {
+        match rows::state() {
+            LoadState::Ready => {}
+            LoadState::Loading if id != rows::ID => {}
+            other => return other,
+        }
+    }
+    match (fetching(), record) {
         (Some(fetched), Some(_)) => fetched.state(id),
         _ => LoadState::Ready,
     }
@@ -496,19 +522,22 @@ pub fn request(id: &str) {
     }
 }
 
-/// Asks once more for the file of the stencil `id` that failed (Try Again). A stencil that did not fail is left as it is.
+/// Asks once more for the file of the stencil `id` that failed (Try Again), and for the masters' rows if it is they that failed. A stencil that did not fail is left as it is.
 pub fn retry(id: &str) {
+    let failed_with_rows = matches!(rows::state(), LoadState::Failed(_));
+    rows::ask_again();
     if let (Some(fetched), Some(record)) = (fetching(), file_record(id)) {
         let mut slots = fetched.slots();
-        if matches!(slots.slots.get(id), Some(Slot::Failed(_))) {
+        if failed_with_rows || matches!(slots.slots.get(id), Some(Slot::Failed(_))) {
             slots.want(&record.id);
         }
     }
 }
 
-/// The files the page has not been told to fetch yet, in the order they were asked for. Each is [`LoadState::Loading`] from now on, and asked for once.
+/// The files the page has not been told to fetch yet, in the order they were asked for. Each is [`LoadState::Loading`] from now on, and asked for once. None before the masters' rows
+/// are here, which say what a stencil's file is.
 pub fn take_wanted() -> Vec<Want> {
-    let Some(fetched) = fetching() else { return Vec::new() };
+    let Some(fetched) = fetching().filter(|_| rows::are_here()) else { return Vec::new() };
     let mut slots = fetched.slots();
     let mut taken = Vec::new();
     while let Some(id) = slots.queue.pop_front() {

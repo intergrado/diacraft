@@ -1,6 +1,7 @@
 //! Paths that touch and do not cross: Trim cuts each of the two in the one place they touch, whichever side of a curve that is on and whatever the size, and makes no shape of the
-//! stretch where the two run closer than can be told apart. Fragment, Join, Union, Intersect and Subtract lay shapes that touch together. Numbers are inches on a
-//! page of the default scale.
+//! stretch where the two run closer than can be told apart. A closed path that is cut is cut at its start too (census ask
+//! 217, read as the reference does), and each copy of a path stays its own. Fragment, Join, Union, Intersect and Subtract lay shapes that touch together. Numbers are
+//! inches on a page of the default scale.
 
 use std::f64::consts::{PI, TAU};
 
@@ -60,6 +61,13 @@ fn assert_pieces(what: &str, shapes: Vec<Build>, want: &[f64]) {
     assert!(made.iter().all(|id| flag_of(doc(&s), *id, 0, "NoFill") == 1.0), "{what}: a path that was cut is open");
 }
 
+/// The lengths of the arcs of a circle of the radius `r` that is cut at the angle `at` (degrees) and at its start, which is at 0: one arc when they are one place.
+fn arcs(r: f64, at: f64) -> Vec<f64> {
+    let turned = at.rem_euclid(360.0).to_radians();
+    let around = TAU * r;
+    if turned < CLOSURE || TAU - turned < CLOSURE { vec![around] } else { vec![r * turned, r * (TAU - turned)] }
+}
+
 /// `shapes` in the order they stand in and turned round, each time numbered from 1.
 fn both_ways(make: &dyn Fn(u32, usize) -> Build, count: usize) -> [Vec<Build>; 2] {
     let numbered = |places: Vec<usize>| places.into_iter().enumerate().map(|(at, which)| make(u32::try_from(at).unwrap() + 1, which)).collect();
@@ -88,20 +96,25 @@ fn a_line_that_touches_a_circle_or_an_ellipse_is_cut_in_two_and_the_curve_once_o
         let half = 1.5 * size.0;
         for degrees in ROUND {
             let (from, to) = tangent(centre, size, degrees, half, 0.0);
+            // The curve is cut where the line touches it and at its start, at 0 degrees.
+            let to_touch = length(&kurbo::Arc::new(centre, size, 0.0, degrees.to_radians(), 0.0).to_path(1.0e-9));
+            let mut want = vec![half, half];
+            want.extend(if degrees == 0.0 { vec![around] } else { vec![to_touch, around - to_touch] });
             for shapes in both_ways(&|id, which| if which == 0 { oval(id, centre, size) } else { line(id, from, to) }, 2) {
-                assert_pieces(&format!("the half axes {size:?} touched at {degrees} degrees"), shapes, &[around, half, half]);
+                assert_pieces(&format!("the half axes {size:?} touched at {degrees} degrees"), shapes, &want);
             }
         }
     }
 }
 
 #[test]
-fn a_circle_in_a_square_is_cut_in_four_where_it_touches_the_sides_and_so_is_the_square() {
+fn a_circle_in_a_square_is_cut_in_four_where_it_touches_the_sides_and_so_is_the_square_which_is_cut_at_its_start_too() {
     for r in [0.1, 1.0, 10.0] {
         let quarter = PI * r / 2.0;
         let make = |id, which| if which == 0 { rect(id, (1.0, 1.0, 1.0 + 2.0 * r, 1.0 + 2.0 * r)) } else { oval(id, (1.0 + r, 1.0 + r), (r, r)) };
         for shapes in both_ways(&make, 2) {
-            assert_pieces(&format!("a circle of radius {r}"), shapes, &[quarter, quarter, quarter, quarter, 2.0 * r, 2.0 * r, 2.0 * r, 2.0 * r]);
+            let side = 2.0 * r;
+            assert_pieces(&format!("a circle of radius {r}"), shapes, &[quarter, quarter, quarter, quarter, r, side, side, side, r]);
         }
     }
 }
@@ -113,8 +126,11 @@ fn two_circles_that_touch_from_outside_or_inside_are_each_cut_once() {
         for (what, r, apart) in [("outside", 0.5, 1.5), ("inside", 0.5, 0.5), ("inside, nearly as large", 0.9, 0.1)] {
             let other = (4.0 + cos * apart, 4.0 + sin * apart);
             let make = |id, which| if which == 0 { oval(id, (4.0, 4.0), (1.0, 1.0)) } else { oval(id, other, (r, r)) };
+            // Each is cut where the other touches it, the second from the far side when they touch from outside, and at its start.
+            let mut want = arcs(1.0, degrees);
+            want.extend(arcs(r, if what == "outside" { degrees + 180.0 } else { degrees }));
             for shapes in both_ways(&make, 2) {
-                assert_pieces(&format!("{what} at {degrees} degrees"), shapes, &[TAU, TAU * r]);
+                assert_pieces(&format!("{what} at {degrees} degrees"), shapes, &want);
             }
         }
     }
@@ -130,8 +146,11 @@ fn a_line_that_ends_where_it_touches_a_circle_is_whole_and_the_circle_is_cut_onc
             let end = (from.0 + (to.0 - from.0) * share, from.1 + (to.1 - from.1) * share);
             for (what, begin, stop) in [("its end", from, end), ("its start", end, from)] {
                 let make = |id, which| if which == 0 { oval(id, (4.0, 4.0), (1.0, 1.0)) } else { line(id, begin, stop) };
+                // The circle is cut where the end of the line is nearest to it, and at its start.
+                let mut want = arcs(1.0, degrees + f64::atan(past).to_degrees());
+                want.push(2.0 + past);
                 for shapes in both_ways(&make, 2) {
-                    assert_pieces(&format!("{what}, {past} past the touch at {degrees} degrees"), shapes, &[TAU, 2.0 + past]);
+                    assert_pieces(&format!("{what}, {past} past the touch at {degrees} degrees"), shapes, &want);
                 }
             }
         }
@@ -146,7 +165,9 @@ fn a_line_as_near_to_a_circle_as_the_closure_tolerance_touches_it_from_either_si
             vec![oval(1, (4.0, 4.0), (1.0, 1.0)), line(2, from, to)]
         };
         for out in [5.0e-6, -5.0e-6] {
-            assert_pieces(&format!("{out} outside at {degrees} degrees"), shapes(out), &[TAU, 2.0, 2.0]);
+            let mut want = arcs(1.0, degrees);
+            want.extend([2.0, 2.0]);
+            assert_pieces(&format!("{out} outside at {degrees} degrees"), shapes(out), &want);
         }
         // Outside the tolerance the two are apart: the circle stays closed and the line whole.
         let (s, made) = trimmed(shapes(3.0e-5));
@@ -156,7 +177,17 @@ fn a_line_as_near_to_a_circle_as_the_closure_tolerance_touches_it_from_either_si
         let depth = 3.0e-5_f64;
         let chord = 2.0 * (2.0 * depth - depth * depth).sqrt();
         let side = 2.0 - chord / 2.0;
-        assert_pieces(&format!("a chord at {degrees} degrees"), shapes(-depth), &[TAU - chord, chord, side, chord, side]);
+        // The circle is cut at its start too, which lies in the chord at 0 degrees and in the rest of the circle anywhere else.
+        let half_angle = (chord / 2.0).asin();
+        let turned = degrees.to_radians();
+        let circle = if degrees == 0.0 {
+            vec![half_angle, TAU - 2.0 * half_angle, half_angle]
+        } else {
+            vec![turned - half_angle, 2.0 * half_angle, TAU - turned - half_angle]
+        };
+        let mut want = vec![side, chord, side];
+        want.extend(circle);
+        assert_pieces(&format!("a chord at {degrees} degrees"), shapes(-depth), &want);
     }
 }
 
@@ -169,9 +200,10 @@ fn a_path_that_crosses_where_two_touch_cuts_all_three_there() {
         1 => oval(id, (2.0, 2.0), (1.0, 1.0)),
         other => line(id, lines[other - 2].0, lines[other - 2].1),
     };
-    let mut want = vec![1.0; 8];
+    // The square is cut at the arms of the cross and at its start: the sides it starts in are two pieces of 1.
+    let mut want = vec![1.0; 10];
     want.extend([PI / 2.0; 4]);
-    want.extend([2.0; 4]);
+    want.extend([2.0; 3]);
     for shapes in both_ways(&make, 4) {
         assert_pieces("a cross through the touches", shapes, &want);
     }
@@ -187,13 +219,15 @@ fn a_path_that_crosses_beside_a_touch_is_cut_where_it_crosses_and_not_at_the_tou
         1 => line(id, (0.0, 3.0), (4.0, 3.0)),
         _ => line(id, (x, 0.0), (x, 4.0)),
     };
+    // The circle is cut at the two places the upright line crosses it and at its start, to the right.
+    let quarter = 0.003_f64.acos();
     for shapes in both_ways(&make, 3) {
-        assert_pieces("a line beside the touch", shapes, &[PI - 0.006, PI + 0.006, x, 4.0 - x, low, high - low, 4.0 - high]);
+        assert_pieces("a line beside the touch", shapes, &[quarter, TAU - 2.0 * quarter, quarter, x, 4.0 - x, low, high - low, 4.0 - high]);
     }
 }
 
 #[test]
-fn the_pieces_of_a_path_cut_by_touches_and_crossings_come_in_path_order_from_its_first_cut() {
+fn the_pieces_of_a_path_cut_by_touches_and_crossings_come_in_path_order_from_its_start() {
     // The circle starts at its right and runs anticlockwise. The slanted line touches it at 45 degrees, before the upright line crosses it at 60 and 300.
     let (from, to) = tangent((2.0, 2.0), (1.0, 1.0), 45.0, 1.0, 0.0);
     let make = |id, which| match which {
@@ -203,7 +237,7 @@ fn the_pieces_of_a_path_cut_by_touches_and_crossings_come_in_path_order_from_its
     };
     for (what, shapes) in ["the circle first", "the circle last"].into_iter().zip(both_ways(&make, 3)) {
         let (s, made) = trimmed(shapes);
-        assert_eq!(made.len(), 10, "{what}: the circle in three, the line that touches in three, the upright one in four");
+        assert_eq!(made.len(), 11, "{what}: the circle in four, the line that touches in three, the upright one in four");
         let arcs: Vec<f64> = paths(doc(&s), &made)
             .iter()
             .filter(|path| path.segments().all(|seg| (seg.eval(0.5).distance(Point::new(2.0, 2.0)) - 1.0).abs() < 1.0e-6))
@@ -212,38 +246,42 @@ fn the_pieces_of_a_path_cut_by_touches_and_crossings_come_in_path_order_from_its
                 (start.y - 2.0).atan2(start.x - 2.0).to_degrees().rem_euclid(360.0)
             })
             .collect();
-        let near = arcs.len() == 3 && arcs.iter().zip([45.0, 60.0, 300.0]).all(|(got, want)| (got - want).abs() < 1.0e-2);
+        // Angles are compared round the circle: the start may come out as 360 degrees less a rounding.
+        let apart = |a: f64, b: f64| ((a - b + 180.0).rem_euclid(360.0) - 180.0).abs();
+        let near = arcs.len() == 4 && arcs.iter().zip([0.0, 45.0, 60.0, 300.0]).all(|(got, want)| apart(*got, want) < 1.0e-2);
         assert!(near, "{what}: the arcs start at {arcs:?} degrees");
     }
 }
 
 #[test]
-fn a_short_line_that_lies_along_a_curve_from_end_to_end_is_no_touch_and_leaves_no_stray_piece() {
-    // The whole line is within the closure tolerance of the circle: the two never part, and both come back whole.
+fn a_short_line_that_lies_along_a_curve_cuts_it_at_its_ends_and_stays_beside_the_stretch() {
+    // The whole line is within the closure tolerance of the circle: the two never part, and the circle is cut at the ends of the line and at its start.
     let make = |id, which| if which == 0 { oval(id, (2.0, 2.0), (1.0, 1.0)) } else { line(id, (1.998, 3.0), (2.002, 3.0)) };
-    for (circle, shapes) in both_ways(&make, 2).into_iter().enumerate() {
-        let (s, made) = trimmed(shapes);
-        assert_eq!(made.len(), 2);
-        let lengths: Vec<f64> = paths(doc(&s), &made).iter().map(length).collect();
-        assert!((lengths[circle] - TAU).abs() <= NEAR && (lengths[1 - circle] - 0.004).abs() <= NEAR, "{lengths:?}");
-        assert_eq!((flag_of(doc(&s), made[circle], 0, "NoFill"), flag_of(doc(&s), made[1 - circle], 0, "NoFill")), (0.0, 1.0));
+    let half = f64::asin(0.002);
+    for shapes in both_ways(&make, 2) {
+        assert_pieces("a line along the circle", shapes, &[PI / 2.0 - half, 2.0 * half, 3.0 * PI / 2.0 - half, 0.004]);
     }
 }
 
 #[test]
-fn a_circle_drawn_more_than_once_is_one_path_and_is_cut_only_where_another_meets_it() {
+fn a_circle_drawn_more_than_once_stays_as_many_and_each_is_cut_where_another_meets_it() {
     // Drawn again, and drawn from the opposite corner, which starts the path on the other side.
     let again = |id, turned: bool| ellipse(id, if turned { (3.0, 3.0, 1.0, 1.0) } else { (1.0, 1.0, 3.0, 3.0) });
     for turned in [false, true] {
         let (s, made) = trimmed(vec![again(1, false), again(2, turned), again(3, false)]);
-        assert_eq!(made.len(), 1, "nothing meets the circle");
-        assert!((length(&paths(doc(&s), &made)[0]) - TAU).abs() <= NEAR);
-        assert_eq!(flag_of(doc(&s), made[0], 0, "NoFill"), 0.0, "a path nothing cuts is closed");
+        assert_eq!(made.len(), 3, "nothing meets the circles");
+        for (path, id) in paths(doc(&s), &made).iter().zip(&made) {
+            assert!((length(path) - TAU).abs() <= NEAR);
+            assert_eq!(flag_of(doc(&s), *id, 0, "NoFill"), 0.0, "a path nothing cuts is closed");
+        }
+        // Each copy is cut where the line meets it, and at its start: (3,2) for one drawn from the left, (1,2) for one turned round.
         let touching = |id| line(id, (0.0, 3.0), (4.0, 3.0));
-        assert_pieces("a line touches", vec![again(1, false), again(2, turned), touching(3)], &[TAU, 2.0, 2.0]);
-        assert_pieces("a line between touches", vec![again(1, false), touching(2), again(3, turned)], &[TAU, 2.0, 2.0]);
+        let (first, second) = (vec![PI / 2.0, 3.0 * PI / 2.0], vec![PI / 2.0, 3.0 * PI / 2.0]);
+        let want = [first, second, vec![2.0, 2.0]].concat();
+        assert_pieces("a line touches", vec![again(1, false), again(2, turned), touching(3)], &want);
+        assert_pieces("a line between touches", vec![again(1, false), touching(2), again(3, turned)], &want);
         let through = |id| line(id, (0.0, 2.0), (4.0, 2.0));
-        assert_pieces("a line crosses", vec![again(1, false), again(2, turned), through(3)], &[PI, PI, 1.0, 2.0, 1.0]);
+        assert_pieces("a line crosses", vec![again(1, false), again(2, turned), through(3)], &[PI, PI, PI, PI, 1.0, 2.0, 1.0]);
     }
 }
 

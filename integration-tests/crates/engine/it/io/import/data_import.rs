@@ -3,8 +3,10 @@
 
 mod named_range;
 
+use std::sync::Arc;
+
 use base64::Engine as _;
-use diacraft_doc::data_sets::{DataSet, SourceKind};
+use diacraft_doc::data_sets::{Column, DataSet, Key, NewDataSet, Source, SourceKind};
 use diacraft_engine::Session;
 use diacraft_opc::{Limits, Package, PackageWriter};
 use serde_json::{Value, json};
@@ -31,7 +33,7 @@ const BOOK_ROWS: &str = r#"<row r="1"><c r="A1" t="str"><v>ID</v></c><c r="B1" t
 <row r="4"><c r="A4"><v>3</v></c><c r="B4" t="str"><v>Cy</v></c><c r="C4"><v>7</v></c></row>"#;
 
 /// A workbook with the sheets `Data` and `Costs` and the named range `Prices`, which is `Data!A1:B3`. `rows` are the rows of `Data`.
-fn workbook(rows: &str) -> Vec<u8> {
+pub(crate) fn workbook(rows: &str) -> Vec<u8> {
     workbook_with_names(rows, PRICES)
 }
 
@@ -105,12 +107,79 @@ fn field_names_are_the_heading_with_other_characters_made_underscores() {
     // The second heading row: a blank heading among repeated ones is named by its identity too.
     let set = imported(&mut s, csv(&dir, "v6.csv", "ID,,Cost,Cost,Due\n1,Ann,2,3,2026-01-01\n"));
     assert_eq!(column_words(&set, "field_name"), ["_VisDM_ID", "_VisDM_F2", "_VisDM_Cost", "_VisDM_Cost1", "_VisDM_Due"]);
-    // A table with no headings: every one is empty.
+    // A table with no headings row: each column is headed by its place, and its field follows the heading.
     let set = imported(&mut s, with(&csv(&dir, "plain.csv", "1,2\n"), json!({"headers": false})));
-    assert_eq!(column_words(&set, "field_name"), ["_VisDM_Column1", "_VisDM_Column2"]);
+    assert_eq!(column_words(&set, "field_name"), ["_VisDM_F1", "_VisDM_F2"]);
     // Names that differ in letter case only are one name for a Shape Data row, so the second is numbered.
     let set = imported(&mut s, csv(&dir, "case.csv", "a b,A_B\n1,2\n"));
     assert_eq!(column_words(&set, "field_name"), ["_VisDM_a_b", "_VisDM_A_B_2"]);
+}
+
+#[test]
+fn a_table_with_no_headings_row_is_headed_by_the_place_of_each_column() {
+    // A workbook range and a text file, with every row as data.
+    let dir = Dir::new();
+    let mut s = blank_session();
+    let range = with(&book(&dir), json!({"selection": "Data!A2:B4", "headers": false}));
+    let file = with(&csv(&dir, "plain.csv", "1,Ann\n2,Bo\n"), json!({"headers": false}));
+    for params in [range, file] {
+        let preview = run(&mut s, "data.preview", params.clone());
+        assert_eq!(column_words(&preview, "heading"), ["F1", "F2"]);
+        let set = imported(&mut s, params);
+        assert_eq!(column_words(&set, "identity"), ["F1", "F2"]);
+        assert_eq!(column_words(&set, "display_name"), ["F1", "F2"]);
+        assert_eq!(column_words(&set, "field_name"), ["_VisDM_F1", "_VisDM_F2"]);
+    }
+}
+
+#[test]
+fn the_widest_table_with_no_headings_row_is_headed_to_its_last_column_and_a_wider_one_is_refused() {
+    let dir = Dir::new();
+    let mut s = blank_session();
+    let wide = |columns: u32| (1..=columns).map(|n| n.to_string()).collect::<Vec<_>>().join(",") + "\n";
+    let params = |name: &str, columns: u32| with(&csv(&dir, name, &wide(columns)), json!({"headers": false}));
+    let set = imported(&mut s, params("wide.csv", 256));
+    assert_eq!((column_words(&set, "identity")[255].as_str(), column_words(&set, "field_name")[255].as_str()), ("F256", "_VisDM_F256"));
+    let why = refused(&mut s, "data.import", params("wider.csv", 300));
+    assert!(why.contains("the table has 300 columns; DiaCraft reads at most 256"), "{why}");
+}
+
+#[test]
+fn a_refresh_finds_the_columns_of_a_data_set_headed_column_1_by_their_places_and_keeps_their_names() {
+    // A data set made of a table with no headings row whose columns were headed `Column <n>`, keeping the first and the third.
+    let dir = Dir::new();
+    let mut s = blank_session();
+    let path = dir.write("old.csv", b"1,Ann,12\n2,Bo,20\n");
+    let columns = [("Column 1", "_VisDM_Column1"), ("Column 3", "_VisDM_Column3")].map(|(identity, field)| Column::new(identity, field));
+    let source = Source {
+        kind: SourceKind::Csv,
+        path: path.as_str().into(),
+        selection: None,
+        named_range: false,
+        headers: false,
+        delimiter: Some(','),
+        encoding: Some("utf-8".into()),
+        columns_kept: Some(vec!["Column 1".into(), "Column 3".into()]),
+        rows_left_out: Vec::new(),
+    };
+    let new = NewDataSet {
+        name: "old".to_owned(),
+        source: Some(source),
+        columns: columns.to_vec(),
+        rows: vec![vec![Some("1".into()), Some("12".into())]],
+        key: Key::RowOrder,
+        time_refreshed: None,
+    };
+    let id = s.edit("Import Data", |d| Ok(Arc::make_mut(&mut d.data_sets).add(new).unwrap())).unwrap();
+
+    let answer = run(&mut s, "data.refresh", json!({"sets": [id], "trust": true}));
+    let result = &answer["results"][0];
+    assert_eq!((&result["status"], &result["notes"]), (&json!("completed"), &Value::Null), "{answer}");
+    let set = model(&s, id);
+    let held: Vec<(&str, &str, &str)> = set.columns().iter().map(|c| (&*c.identity, &*c.display_name, &*c.field_name)).collect();
+    assert_eq!(held, [("Column 1", "Column 1", "_VisDM_Column1"), ("Column 3", "Column 3", "_VisDM_Column3")]);
+    let rows: Vec<Vec<Option<&str>>> = set.rows().iter().map(|r| r.values.iter().map(|v| v.as_deref()).collect()).collect();
+    assert_eq!(rows, [[Some("1"), Some("12")], [Some("2"), Some("20")]]);
 }
 
 #[test]

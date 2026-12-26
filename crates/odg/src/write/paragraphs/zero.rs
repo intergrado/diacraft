@@ -208,6 +208,18 @@ pub(crate) fn land(
     landed: &mut Vec<Landed>,
     plain: &mut Vec<&'static str>,
 ) -> Result<usize, &'static str> {
+    land_but_links(block, anchors, steps, landed, plain)?;
+    links::land_links(block, anchors, steps, landed)
+}
+
+/// [`land`], but for the links, whose places in the new text whoever calls it knows.
+pub(crate) fn land_but_links(
+    block: &Block<'_>,
+    anchors: &HashMap<usize, Vec<Zero>>,
+    steps: &mut u64,
+    landed: &mut Vec<Landed>,
+    plain: &mut Vec<&'static str>,
+) -> Result<(), &'static str> {
     let old: Vec<&str> = block.old.iter().map(|(_, s)| *s).collect();
     let new: Vec<&str> = block.new.iter().map(|(_, s)| *s).collect();
     let map = Mapping::of(&old, &new);
@@ -225,8 +237,7 @@ pub(crate) fn land(
     };
     let (old_at, new_at) = (starts(&old)?, starts(&new)?);
     let paired = pair_refreshed(block, anchors, &map, (&old_at, &new_at), steps)?;
-    land_block(block, anchors, &map, (&old_at, &new_at), &paired, steps, (&mut *landed, plain))?;
-    links::land_links(block, anchors, steps, landed)
+    land_block(block, anchors, &map, (&old_at, &new_at), &paired, steps, (landed, plain))
 }
 
 /// Carries the elements of one block's old paragraphs over to the new side, in the order they stood in, but for the ends of links.

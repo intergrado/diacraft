@@ -13,6 +13,9 @@ use diacraft_doc::Theme;
 const NS_A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const NS_VT: &str = "http://schemas.microsoft.com/office/visio/2012/theme"; // brand-ok: a namespace the format defines
 
+/// The `schemeGUID` of the composed theme's schemes.
+const SCHEME_GUID: &str = "{11111111-1111-1111-1111-111111111111}";
+
 /// The XML of a theme part, in pieces a test can swap.
 #[derive(Clone, Debug)]
 pub struct ThemeXml {
@@ -121,6 +124,11 @@ impl ThemeXml {
     pub fn colour_copy_part(&self, colours: u32) -> Arc<Theme> {
         let xml = self.xml().replacen(&scheme_id(self.scheme), &scheme_id(colours), 1);
         Arc::new(diacraft_vsdx::read_theme_part("copy.xml", xml.as_bytes()))
+    }
+
+    /// The part with `guid` as the `schemeGUID` of its schemes.
+    pub fn part_with_guid(&self, guid: &str) -> Arc<Theme> {
+        Arc::new(diacraft_vsdx::read_theme_part("guid.xml", self.xml().replace(SCHEME_GUID, guid).as_bytes()))
     }
 
     /// The part read as the reader reads a theme part of a package, named the first theme part of a package.
@@ -317,7 +325,7 @@ fn ext(uri: &str, body: &str) -> String {
 }
 
 fn scheme_id(scheme: u32) -> String {
-    format!("<vt:schemeID schemeEnum=\"{scheme}\" schemeGUID=\"{{11111111-1111-1111-1111-111111111111}}\"/>")
+    format!("<vt:schemeID schemeEnum=\"{scheme}\" schemeGUID=\"{SCHEME_GUID}\"/>")
 }
 
 fn lists(fills: &[String], lines: &[String], effects: &[String]) -> String {

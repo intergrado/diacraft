@@ -314,14 +314,14 @@ pub fn page_breaks_held(doc: &Document) -> Option<bool> {
     doc.window_flags().and_then(|flags| flags.page_breaks).or_else(|| doc.page_breaks_in_data())
 }
 
-/// Whether the Page Breaks box of `doc` goes into its drawing window: **the drawing came from a VSDX file** (its model holds the package's own rows, not a
-/// windows part alone), whose window is the box's place in that format, or **its drawing window holds a value for the box already** (a part a VSDX
+/// Whether the Page Breaks box of `doc` goes into its drawing window: **the drawing came from a VSDX file** (its model holds the package's own rows, not only a
+/// windows part and the objects that a paste brought), whose window is the box's place in that format, or **its drawing window holds a value for the box already** (a part a VSDX
 /// file gave a drawing saved since as another format, or one a new drawing's VSDX save wrote), which is read first and so is the one to change. Not for a drawing whose
 /// file's windows part is held as bytes, which has no place for it. Every other drawing (a new one, an `.odg`, a flat `.fodg`, a `.diacraft` of no VSDX file) keeps the
 /// box in DiaCraft's own data: a flat drawing keeps that data and not a windows part.
 fn page_breaks_in_window(doc: &Document) -> bool {
     let Some(held) = doc.vsdx.as_deref() else { return false };
-    !windows_held_as_bytes(doc) && (!held.holds_windows_alone() || doc.window_flags().is_some_and(|flags| flags.page_breaks.is_some()))
+    !windows_held_as_bytes(doc) && (!held.is_of_no_package() || doc.window_flags().is_some_and(|flags| flags.page_breaks.is_some()))
 }
 
 /// Whether `doc` shows its page breaks (ours): **off for a drawing that holds nothing**. The specification states no default for the desktop application

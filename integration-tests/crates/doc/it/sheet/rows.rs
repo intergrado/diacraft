@@ -181,6 +181,9 @@ fn twenty_thousand_writes_that_each_make_a_row_ahead_of_the_last_of_50_000_do_no
     }
     let tables = diacraft_doc::work::row_tables_built();
     assert!(tables <= 1, "{tables} tables of the rows built by 20,050 writes that put a row among the last");
+    // A write looks at the rows behind its place, at most 51 here, and at no more of the 50,000 held.
+    let looks = diacraft_doc::work::row_looks();
+    assert!(looks <= 20_050 * 10, "{looks} looks for 20,050 rows");
     let rows = &sheet.sections[0].rows;
     assert_eq!(rows.len(), 50_000 + 20_050);
     let ixs: Vec<u32> = rows.iter().map(|r| r.ix.unwrap()).collect();
@@ -214,4 +217,44 @@ fn a_row_made_ahead_of_two_rows_with_one_key_leaves_the_first_of_them_the_one_fo
     assert_eq!(x_of(&sheet, 38).as_deref(), Some("first"));
     assert_eq!(x_of(&sheet, 4_000_000_000).as_deref(), Some("last"));
     assert_eq!(x_of(&sheet, 36).as_deref(), Some("1"));
+}
+
+/// In a section whose rows are out of order a row made among the last moves the places of the rows behind it and no others, and a key that two of those hold still finds the first.
+#[test]
+fn a_row_made_among_the_last_of_rows_out_of_order_moves_only_the_places_behind_it() {
+    let mut section = Section::new("Geometry", Some(0));
+    let mut rows: Vec<Arc<Row>> = [1, 0].into_iter().chain(2..5_000).map(|i| Arc::new(row(i, "1"))).collect();
+    rows.extend([Arc::new(row(5_001, "first")), Arc::new(row(5_001, "second")), Arc::new(row(4_000_000_000, "last"))]);
+    section.rows = rows.into_iter().collect();
+    let mut sheet = Sheet::default();
+    sheet.sections.push(Arc::new(section));
+    assert_eq!(x_of(&sheet, 5_001).as_deref(), Some("first"), "the table is built here");
+    diacraft_doc::work::reset();
+    let addr = CellAddr { section: Some(SectionKey::new("Geometry", Some(0))), row: Some(RowKey::Ix(5_000)), cell: CellName::new("X") };
+    sheet.set_cell(&addr, Cell::constant(Value::from_text("new"))).unwrap();
+    // The scan that finds the place and the three rows behind it, and not each of the 5,000 places the table holds.
+    let looks = diacraft_doc::work::row_looks();
+    assert!(looks <= 10, "{looks} looks for one row");
+    for (ix, value) in [(5_000, "new"), (5_001, "first"), (4_000_000_000, "last"), (0, "1"), (1, "1"), (4_999, "1")] {
+        assert_eq!(x_of(&sheet, ix).as_deref(), Some(value), "row {ix}");
+    }
+    assert_eq!(diacraft_doc::work::row_tables_built(), 0, "the table is kept");
+}
+
+/// A named row after rows that stand in order ends their halving: every row is still found by its key.
+#[test]
+fn a_named_row_written_after_rows_in_order_leaves_each_found_by_its_key() {
+    let mut section = Section::new("Connection", None);
+    section.rows = (0..40u32).map(|i| Arc::new(row(i, "1"))).collect();
+    let mut sheet = Sheet::default();
+    sheet.sections.push(Arc::new(section));
+    assert_eq!(x_of(&sheet, 39).as_deref(), Some("1"));
+    let addr = CellAddr { section: Some(SectionKey::new("Connection", None)), row: Some(RowKey::name("Left")), cell: CellName::new("X") };
+    sheet.set_cell(&addr, Cell::constant(Value::from_text("named"))).unwrap();
+    let named = sheet.sections[0].row(&RowKey::name("Left")).and_then(|r| r.cells.get("X")?.value.as_ref()).map(Value::text);
+    assert_eq!(named, Some("named"));
+    for ix in [0, 20, 39] {
+        assert_eq!(x_of(&sheet, ix).as_deref(), Some("1"), "row {ix}");
+    }
+    assert_eq!(x_of(&sheet, 40), None);
 }

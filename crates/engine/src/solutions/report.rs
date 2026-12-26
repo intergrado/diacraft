@@ -5,13 +5,15 @@
 //!
 //! `defs.rs` holds the ten definitions (provisional), `scan.rs` one bounded scan of a page, `inventory.rs` the
 //! rules of Inventory, which counts the shapes of a page by the name of their master (part E),
-//! `table.rs` the table a run places and `export.rs` the report written to a CSV file. Not built: definitions
+//! `table.rs` the table a run places, `export.rs` the report written to a CSV file and `people.rs` the people of
+//! an org chart written as a workbook or CSV (`orgchart.export`). Not built: definitions
 //! a person makes, changes, removes or browses for, a report written to a workbook, a web page or XML, and subtotals, grouping and sorting a person
 //! chooses.
 
 mod defs;
 mod export;
 mod inventory;
+mod people;
 mod scan;
 mod table;
 
@@ -19,10 +21,11 @@ pub use defs::{
     ASSET_REPORT, Column, DOOR_SCHEDULE, EQUIPMENT_LIST, INSTRUMENT_LIST, INVENTORY, MOVE_REPORT, Match, PIPELINE_LIST, REPORTS, Report, Rows,
     SPACE_REPORT, Section, Source, VALVE_LIST, WINDOW_SCHEDULE, find,
 };
-pub use export::{Exported, Limits, MAX_EXPORT_BYTES, Scope, export};
+pub use export::{Exported, Limits, MAX_EXPORT_BYTES, Scope, export, is_values_cut_note, values_cut_note};
 pub use inventory::kind_name;
 pub use scan::{MAX_CELL_CHARS, MAX_REPORT_COLUMNS, MAX_REPORT_ROWS, MAX_REPORT_SHAPES, REPORT_ROW, Scanned, plain, scan};
 pub use table::{Layout, MAX_LINES, Placed, layout, place};
 
 pub(crate) use export::nothing_matched as nothing_exported;
+pub(crate) use people::{Form as PeopleForm, people};
 pub(crate) use scan::nothing_matched;

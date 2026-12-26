@@ -66,3 +66,15 @@ fn a_panic_while_drawing_a_sheet_puts_the_paper_and_print_flags_back() {
     assert_eq!(renderer.paper(), paper, "the paper stays as the caller set it");
     assert!(renderer.print, "the print flag stays as the caller set it");
 }
+
+#[test]
+fn a_picture_is_a_sheet_as_large_as_its_part_of_the_page_with_the_parts_top_left_at_its_corner() {
+    // The part is given by two corners in any order: from (1, 5) down to (3, 2), 2 inches wide and 3 high.
+    let sheet = Sheet::picture(4, Rect::new(3.0, 5.0, 1.0, 2.0), None);
+    assert_eq!((sheet.page, sheet.width, sheet.height), (4, 2.0, 3.0));
+    assert_eq!(sheet.area, Some(Rect::new(1.0, 2.0, 3.0, 5.0)));
+    assert_eq!(sheet.printable, Rect::new(0.0, 0.0, 2.0, 3.0), "no margins");
+    assert_eq!(sheet.to_sheet * kurbo::Point::new(1.0, 5.0), kurbo::Point::new(0.0, 0.0), "the top left corner of the part");
+    assert_eq!(sheet.to_sheet * kurbo::Point::new(3.0, 2.0), kurbo::Point::new(2.0, 3.0), "and its lower right one");
+    assert!(sheet.shapes.is_none());
+}

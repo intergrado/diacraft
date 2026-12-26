@@ -1,0 +1,119 @@
+# Lines of the panes area whose literals are not looked up on purpose (`cargo xtask i18n`). An entry is `path :: whole line`; one that covers no line is an error.
+
+# The reasons of a refused command: a program reads them, and the messages are translated elsewhere.
+crates/ui-egui/src/sheet.rs :: let not_there = |what: String| bad(id, format!("no {what} in this sheet"));
+crates/ui-egui/src/sheet/rows/facts.rs :: let section = self.table("select a cell or a row of a section of rows first")?;
+crates/ui-egui/src/sheet/rows/facts.rs :: let section = self.table("select a row first: a press on its number selects it")?;
+crates/ui-egui/src/sheet/rows.rs :: info.display.map_or_else(|| format!("{} rows cannot be added or deleted here", info.label), rows_refusal)
+crates/ui-egui/src/sheet/edit.rs :: pub(crate) const TOO_LONG: &str = "This formula is longer than 65,536 characters: it is kept as it is and cannot be edited here.";
+
+# Names of sections and rows of a ShapeSheet, which the code compares or gives to the engine.
+crates/ui-egui/src/sheet.rs :: let geometry = info.key.as_ref().is_some_and(|k| k.name.as_str() == "Geometry");
+crates/ui-egui/src/sheet/cards.rs :: let labels: &[&str] = if entry.element == Some("Geometry") { &["Geometry", "Ellipse", "Infinite Line"] } else { &[entry.label] };
+crates/ui-egui/src/sheet/pairs/visual.rs :: if group == "Shape Transform" && cells == 10 && columns == 3 {
+crates/ui-egui/src/sheet/rows.rs :: let geometry = info.key.as_ref().is_some_and(|k| k.name.as_str() == "Geometry");
+crates/ui-egui/src/sheet/rows.rs :: .filter(|t| matches!(t.as_str(), "Ellipse" | "InfiniteLine"));
+crates/ui-egui/src/sheet/rows.rs :: let geometry = section.starts_with("Geometry");
+crates/ui-egui/src/sheet/rows/add.rs :: Add::Data => "Prop",
+crates/ui-egui/src/sheet/rows/add.rs :: Add::Link => "Hyperlink",
+crates/ui-egui/src/sheet/rows/add.rs :: Add::Action => "Actions",
+crates/ui-egui/src/sheet/rows/add.rs :: Add::Data => "Shape Data",
+crates/ui-egui/src/sheet/rows/add.rs :: Add::Link => "Hyperlinks",
+crates/ui-egui/src/sheet/rows/add.rs :: Add::Action => "Actions",
+
+# A formula's value and words of the engine that the code compares.
+crates/ui-egui/src/sheet/edit.rs :: if cell.origin != Origin::Local || cell.formula == "No Formula" {
+crates/ui-egui/src/sheet/edit.rs :: if formula == "No Formula" { String::new() } else { formula.to_owned() }
+crates/ui-egui/src/sheet/edit.rs :: if !words.starts_with("the formula has an error") {
+
+# Error values of a cell, which are matched; what they mean is looked up.
+crates/ui-egui/src/sheet/cell.rs :: "#DIV/0!" => tl!("Division by zero"),
+crates/ui-egui/src/sheet/cell.rs :: "#VALUE!" => tl!("Wrong type of argument or operand"),
+crates/ui-egui/src/sheet/cell.rs :: "#REF!" => tl!("The referenced cell does not exist"),
+crates/ui-egui/src/sheet/cell.rs :: "#NUM!" => tl!("Invalid number"),
+crates/ui-egui/src/sheet/cell.rs :: "#DIM!" => tl!("Power outside the allowed range"),
+
+# Text measured for a row's height, never shown.
+crates/ui-egui/src/sheet/cell.rs :: let row = ui.fonts_mut(|f| f.layout_no_wrap("Hg".to_owned(), font(), ink).size().y);
+
+# The keys of the menu's elements, beside the labels that are looked up.
+crates/ui-egui/src/sheet/menu.rs :: let mut rows = vec![run(n_!("Insert Row"), "Insert Row", "window.sheetInsertRow", json!({"at": "before"}), insert.clone())];
+crates/ui-egui/src/sheet/menu.rs :: rows.push(run(n_!("Insert Row After"), "Insert Row After", "window.sheetInsertRow", json!({"at": "after"}), insert));
+crates/ui-egui/src/sheet/menu.rs :: rows.push(run(n_!("Delete Row"), "Delete Row", "window.sheetDeleteRow", json!({}), self.sheet_op_verdict(Op::DeleteRow)));
+crates/ui-egui/src/sheet/menu.rs :: rows.push(run(n_!("Insert Section..."), "Insert Section", "window.sheetInsertSection", json!({}), may_insert));
+crates/ui-egui/src/sheet/menu.rs :: rows.push(run(n_!("Delete Section"), "Delete Section", "window.sheetDeleteSection", json!({}), self.sheet_op_verdict(Op::DeleteSection)));
+
+# The reasons of a refused command: a program reads them, and the messages are translated elsewhere.
+crates/ui-egui/src/panes/data_graphic_fields.rs :: const NO_FIELD: &str = "choose a field in Data Graphic Fields";
+crates/ui-egui/src/panes/data_graphic_fields.rs :: const NO_SHAPE: &str = "select a shape that shows the field";
+crates/ui-egui/src/panes/data_graphic_fields.rs :: None => format!("the page has no data field called `{}`", diacraft_engine::shown(label, 64)),
+crates/ui-egui/src/panes/external_data/row_menu.rs :: const NOT_LISTED: &str = "This table is not in the Refresh Data list.";
+
+# The universal name of a shape with no name of its own.
+crates/ui-egui/src/panes/external_data/row_menu.rs :: .unwrap_or_else(|| format!("Sheet.{shape}"));
+
+# The name of a step of Undo, sent to a command as it is; it is looked up where it is shown.
+crates/ui-egui/src/panes/external_data/source_properties.rs :: const STEP: &str = "Data Properties";
+
+# A spare name a rename passes through, which the command writes in the drawing.
+crates/ui-egui/src/panes/external_data/column_settings.rs :: let aside = format!("Column {spare} (renaming)");
+
+# Unit symbols after a number.
+crates/ui-egui/src/panes/effect_fields/measure.rs :: Measure::Points => format!("{} pt", number_text(value)),
+crates/ui-egui/src/panes/effect_fields/measure.rs :: Measure::Degrees => format!("{} deg", number_text(value)),
+crates/ui-egui/src/panes/format_fx.rs :: field(self, ui, tl!("Blur"), "pane.format.shadow.blur", shadow.as_ref().map(|s| format!("{} pt", number_text(s.blur))));
+crates/ui-egui/src/panes/format_fx.rs :: field(self, ui, tl!("Angle"), "pane.format.shadow.angle", shadow.as_ref().map(|s| format!("{} deg", number_text(s.angle))));
+crates/ui-egui/src/panes/format_fx.rs :: field(self, ui, tl!("Distance"), "pane.format.shadow.distance", shadow.as_ref().map(|s| format!("{} pt", number_text(s.distance))));
+crates/ui-egui/src/panes/format_shape.rs :: Mix::One(thousandths) => Some(format!("{} pt", number_text(thousandths as f64 / 1000.0))),
+
+# The subject of a command's refusal.
+crates/ui-egui/src/panes/format_shape.rs :: let value = percent(if n.ends_with("position") { "A position" } else { "Transparency" })?;
+
+# A value `format.options` takes.
+crates/ui-egui/src/panes/format_shape/format_tab.rs :: if name.eq_ignore_ascii_case("Size & Properties") {
+
+# Preset measures, which stay as they are.
+crates/ui-egui/src/panes/rounding_presets.rs :: Preset { label: "1/16 in", inches: 0.0625 },
+crates/ui-egui/src/panes/rounding_presets.rs :: Preset { label: "1/8 in", inches: 0.125 },
+crates/ui-egui/src/panes/rounding_presets.rs :: Preset { label: "1/4 in", inches: 0.25 },
+crates/ui-egui/src/panes/rounding_presets.rs :: Preset { label: "3/8 in", inches: 0.375 },
+crates/ui-egui/src/panes/rounding_presets.rs :: Preset { label: "1/2 in", inches: 0.5 },
+crates/ui-egui/src/panes/rounding_presets.rs :: Preset { label: "1 mm", inches: 0.039370 },
+crates/ui-egui/src/panes/rounding_presets.rs :: Preset { label: "2 mm", inches: 0.078740 },
+crates/ui-egui/src/panes/rounding_presets.rs :: Preset { label: "4 mm", inches: 0.157480 },
+crates/ui-egui/src/panes/rounding_presets.rs :: Preset { label: "6 mm", inches: 0.236220 },
+crates/ui-egui/src/panes/rounding_presets.rs :: Preset { label: "10 mm", inches: 0.393701 },
+
+# Never drawn: the search results have no title row.
+crates/ui-egui/src/stencils.rs :: name: "Search Results".to_owned(),
+
+# Names of shapes.
+crates/ui-egui/src/stencils.rs :: "basic" => &[(Base::Star, "Star"), (Base::Cross, "Cross"), (Base::Arrow, "Arrow"), (Base::Cylinder, "Cylinder")],
+
+# The undo label of a scratch session that draws a tile.
+crates/ui-egui/src/stencils.rs :: session.edit("Tile", |doc| diacraft_engine::draw::drop_shape(doc, page, spec, 5.0, 4.0).map_err(|e| e.into_engine("shape.drop"))).ok()?.id
+
+# The reason of a command's refusal.
+crates/ui-egui/src/stencils/shapes_window.rs :: const NO_MASTER_SELECTED: &str = "no master is selected in the Shapes window";
+crates/ui-egui/src/stencils/stencil_files.rs :: _ if self.ui.stencils.picker.is_none() && !self.has_file_host() => "there is no file dialog in this build: give a `path`".to_owned(),
+crates/ui-egui/src/stencils/stencil_files.rs :: None => "a stencil file is being chosen".to_owned(),
+crates/ui-egui/src/stencils/stencil_reads.rs :: EngineError::Failed { cmd: "stencil.open".to_owned(), msg: "the reading stopped without an answer".to_owned() }
+
+# Cache keys.
+crates/ui-egui/src/stencils/shapes_window.rs :: .chain(stencils.awaited().iter().map(|a| format!("awaited {}", a.id())))
+crates/ui-egui/src/stencils/shapes_window.rs :: .chain(std::iter::once(format!("changes {}", stencils.changes())))
+
+# The `stencil_notes` answer of an open. The status bar shows the same strings, which are not looked up yet.
+
+# The window state keeps English: the pane draws the looked-up form.
+crates/ui-egui/src/panes/alt_text.rs :: "{} shapes are selected: alt text is written to at most {MAX_SHAPES} shapes in one undo step, so select fewer shapes.",
+crates/ui-egui/src/panes/issues.rs :: if n == 1 { "1 issue".to_owned() } else { format!("{n} issues") }
+crates/ui-egui/src/panes/issues.rs :: let tail = if listed.ignored == 0 { counted(shown) } else { format!("{}, {} ignored", counted(shown), listed.ignored) };
+crates/ui-egui/src/panes/issues.rs :: Some(when) => format!("Last checked {}: {tail}", checked_when(when)),
+crates/ui-egui/src/panes/issues.rs :: None => format!("Not checked yet: {tail}"),
+
+# The name a sheet with no name has.
+crates/ui-egui/src/panes/explorer/commands.rs :: let name = name_of(shape).map_or_else(|| format!("Sheet.{id}"), |n| diacraft_engine::shown(n, 48));
+crates/ui-egui/src/panes/explorer/tree.rs :: Node::Shape { id, .. } => tree.shape_of(doc, line).map(|s| name_of(s).map_or_else(|| format!("Sheet.{id}"), str::to_owned)),
+crates/ui-egui/src/panes/explorer/tree.rs :: .map(|s| nonempty(s.name.as_deref(), s.name_u.as_deref()).map_or_else(|| format!("Style.{id}"), str::to_owned)),
+crates/ui-egui/src/panes/explorer/tree.rs :: doc.master(id).map(|m| nonempty(m.name.as_deref(), m.name_u.as_deref()).map_or_else(|| format!("Master.{id}"), str::to_owned))

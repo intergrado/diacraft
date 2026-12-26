@@ -1,12 +1,6 @@
 //! Bounded scene JSON recognition, without a retained JSON value tree.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss,
-    reason = "the writer's numbers, colour channels and seeds are bounded"
-)]
 
 pub mod write;
 
@@ -51,20 +45,24 @@ pub fn sniff(bytes: &[u8]) -> Option<Form> {
     // A recognized discriminator owns a damaged tail too; inspect supplies its refusal.
     let _ = json::object(bytes, |key, range| {
         if key == "type" {
-            let raw = bytes.get(range).ok_or_else(ImportError::malformed)?;
-            if raw.len() <= 128 {
-                let kind: String = serde_json::from_slice(raw).map_err(|_| ImportError::malformed())?;
-                form = match kind.as_str() {
-                    "excalidraw" => Some(Form::Scene),
-                    // The second is what the source editor's programming interface writes.
-                    "excalidraw/clipboard" | "excalidraw-api/clipboard" => Some(Form::Clipboard),
-                    _ => form,
-                };
-            }
+            form = bytes.get(range).and_then(form_of).or(form);
         }
         Ok(())
     });
     form
+}
+
+/// The form a `type` names, and none for a value that names no scene.
+fn form_of(raw: &[u8]) -> Option<Form> {
+    if raw.len() > 128 {
+        return None;
+    }
+    match serde_json::from_slice::<String>(raw).ok()?.as_str() {
+        "excalidraw" => Some(Form::Scene),
+        // The second is what the source editor's programming interface writes.
+        "excalidraw/clipboard" | "excalidraw-api/clipboard" => Some(Form::Clipboard),
+        _ => None,
+    }
 }
 
 /// Validates bounded syntax and the supported envelope without constructing a drawing.
@@ -78,25 +76,13 @@ fn inspect_counted(bytes: &[u8], limits: &Limits, work: &mut ReadWork) -> Result
     }
     let bytes = json::clean(bytes);
     json::preflight(bytes, limits, work)?;
-    let mut seen = std::collections::BTreeSet::new();
-    // `elements` may be left out or `null` (an empty drawing); the source editor reads no `version` either.
-    let mut elements_ok = true;
-    json::object(bytes, |key, range| {
-        if !matches!(key, "type" | "elements" | "appState" | "files") {
-            return Ok(());
-        }
-        if !seen.insert(key.to_owned()) {
-            return Err(ImportError::malformed());
-        }
-        let raw = bytes.get(range).ok_or_else(ImportError::malformed)?;
-        if key == "elements" {
-            elements_ok = raw.first() == Some(&b'[') || raw == b"null";
-        }
-        Ok(())
-    })?;
+    // A key written twice counts as the source editor's parser counts it: the last value is the one.
+    let root = scene::last_keys::LastKeys::of(scene::last_keys::ROOT, bytes)?;
     let form =
         sniff(bytes).ok_or_else(|| ImportError::new(ErrorKind::NotMine, "scenejson_not_a_scene", "the JSON is not a supported scene envelope"))?;
-    if !elements_ok {
+    // `elements` may be left out or `null` (an empty drawing); the source editor reads no `version` either. A last `type` that names no scene is a file the editor cannot open.
+    let elements_ok = root.value(bytes, "elements").is_none_or(|raw| raw.first() == Some(&b'[') || raw == b"null");
+    if !elements_ok || root.value(bytes, "type").and_then(form_of).is_none() {
         return Err(ImportError::malformed());
     }
     Ok(form)
@@ -119,7 +105,11 @@ pub fn read_counted(bytes: &[u8], limits: &Limits, work: &mut ReadWork) -> Resul
         budget.report.form = inspect_counted(bytes, limits, &mut budget.report.work)?;
         let scene = scene::decode(json::clean(bytes), &mut budget)?;
         work::indexes(&scene, &mut budget)?;
-        let media = model::images::decode_referenced(json::clean(bytes), &scene, &mut budget)?;
+        let mut repeated = scene.repeated;
+        let media = model::images::decode_referenced(json::clean(bytes), &scene, &mut repeated, &mut budget)?;
+        if repeated {
+            budget.note("key_repeated", "the root")?;
+        }
         model::build(scene, media, &mut budget)
     })();
     *work = budget.report.work.clone();

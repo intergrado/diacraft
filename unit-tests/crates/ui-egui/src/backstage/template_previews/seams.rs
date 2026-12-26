@@ -6,3 +6,8 @@ use super::table;
 pub fn all() -> impl Iterator<Item = (&'static str, &'static [u8])> {
     table::PREVIEWS.iter().map(|(template, _, png)| (*template, *png))
 }
+
+/// The file of every picture, as `cargo xtask site --web` writes it.
+pub fn file() -> Vec<u8> {
+    super::file()
+}

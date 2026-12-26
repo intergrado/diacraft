@@ -5,10 +5,14 @@
 //! DiaCraft id that no earlier shape on the page carries. Every drawing shape element is numbered, those kept without being modelled included,
 //! so that the numbers of the others do not move when a later reader models more. A new shape takes an `ID` above the page's high-water mark
 //! ([`ShapeIndex::next_id`]).
+mod file_route;
+mod fingerprint;
+mod held_page;
+mod page_read;
 mod page_shapes;
 mod read_cost;
-mod saved_page;
 
+pub use held_page::HeldPage;
 pub use page_shapes::PageShapes;
 pub use read_cost::ReadCost;
 pub use read_cost::{ITEM_BYTES, TREE_NODE_BYTES};
@@ -16,11 +20,15 @@ pub use read_cost::{ITEM_BYTES, TREE_NODE_BYTES};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::Document;
+use diacraft_doc::{Document, Page};
 
+use crate::Unrouted;
 use crate::ext::connects::{KeptGlue, KeptRow};
+use crate::figures::Weight;
+pub(crate) use file_route::FileRoute;
+pub(crate) use fingerprint::Fingerprint;
+pub(crate) use page_read::PageRead;
 pub(crate) use page_shapes::{GivenAlt, MasterLink};
-pub(crate) use saved_page::SavedPage;
 
 use crate::write::elements::groups::GroupGlue;
 
@@ -33,14 +41,6 @@ pub enum PageSource {
     MasterPage(usize),
 }
 
-/// What a save knew of the parts it made, for a later save to find out that the index it is given is the one that goes with the bytes: the checksum
-/// and the size each of `content.xml` and `styles.xml` has in the package's directory.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Fingerprint {
-    pub content: (u32, u64),
-    pub styles: (u32, u64),
-}
-
 /// Where each page's shapes came from: for each page of the document, in the order of `Document::pages`, where it came from ([`PageSource`]), the
 /// ordinal of each shape's element by `ID`, the ordinals of the elements that are no shape of the drawing, and the high-water mark, which counts every number
 /// and every DiaCraft id the page holds. An element that is no shape of the drawing (a marker of an earlier build) has none in the model, so a writer keeps its bytes; it is not a deleted
@@ -49,7 +49,7 @@ pub(crate) struct Fingerprint {
 pub struct ShapeIndex {
     pages: Vec<PageShapes>,
     cost: ReadCost,
-    /// The parts of the package a save made this index for; none for an index a read made.
+    /// The parts of the file that this index goes with: the one that was read, or the one the last save made. None for an index made with no file.
     fingerprint: Option<Fingerprint>,
     /// The connections that DiaCraft's data in the file keeps, as the last save had them: those of the pages the save made or changed go with [`PageShapes::saved`].
     kept_glue: Arc<KeptGlue>,
@@ -74,12 +74,12 @@ impl ShapeIndex {
         ShapeIndex { pages, cost, fingerprint: None, kept_glue: Arc::default() }
     }
 
-    /// The parts of the package the save that made this index wrote, when one did.
+    /// The parts of the file that the read or the save that made this index had, when one did.
     pub(crate) fn fingerprint(&self) -> Option<&Fingerprint> {
         self.fingerprint.as_ref()
     }
 
-    /// Notes the parts of the package this index goes with.
+    /// Notes the parts of the file this index goes with.
     pub(crate) fn with_fingerprint(mut self, fingerprint: Fingerprint) -> ShapeIndex {
         self.fingerprint = Some(fingerprint);
         self
@@ -118,6 +118,14 @@ impl ShapeIndex {
         self.pages.get_mut(page).map(PageShapes::take_given_alt).unwrap_or_default()
     }
 
+    /// Takes out the connectors of the pages whose element holds no path, in the order of the pages.
+    pub(crate) fn take_unrouted(&mut self) -> Vec<Unrouted> {
+        let of_page = |(page, entry): (usize, &mut PageShapes)| {
+            entry.take_unrouted().into_iter().map(move |(id, skew)| Unrouted { page, id, skew }).collect::<Vec<_>>()
+        };
+        self.pages.iter_mut().enumerate().flat_map(of_page).collect()
+    }
+
     /// The groups of the file whose `draw:glue-point` elements are their own connection points, by the `ID` of the page and of the group.
     pub(crate) fn groups_with_own_glue(&self) -> HashSet<(u32, u32)> {
         let of_page =
@@ -132,6 +140,23 @@ impl ShapeIndex {
     /// The shapes of the page at `page` in `Document::pages`.
     pub fn page(&self, page: usize) -> Option<&PageShapes> {
         self.pages.get(page)
+    }
+
+    /// The entries of the pages, in the order of the document's.
+    pub(crate) fn entries(&self) -> &[PageShapes] {
+        &self.pages
+    }
+
+    /// Weighs the entries of the pages, each as [`PageShapes::weigh`] does, and the connections that are kept beside them.
+    pub(crate) fn weigh(&self, weight: &mut Weight) {
+        weight.places(&self.pages);
+        self.pages.iter().for_each(|entry| entry.weigh(weight));
+        weight.held_once(&self.kept_glue, |weight, glue| glue.weigh(weight));
+    }
+
+    /// The entries of the pages, to change them.
+    pub(crate) fn pages_mut(&mut self) -> &mut [PageShapes] {
+        &mut self.pages
     }
 
     /// The index with its entries in the order of the pages of a model whose `ID`s are `ids`: the entry of each page, found by the `ID` the index recorded for it, and an
@@ -170,20 +195,80 @@ impl ShapeIndex {
     /// **Holds the pages of `doc` as the pages the save was given**, in place of the ones the entries were made with: the model writer splices a copy of its caller's
     /// drawing with what DiaCraft's document file carries taken out of its pages (a VSDX page's relationship, part name, attributes and elements), and its caller saves **its own** drawing next, which
     /// a read of the file gives back whole. Held as the copy, every page of a VSDX drawing saved as an `.odg` was "not that page" to the next save, which wrote it again as a new page, with no edit made.
-    /// Each entry that holds a page takes the page of `doc` at its place when that page has the entry's `ID`; any other entry is left as it is. One look at each entry, and no copy.
+    /// Each entry that holds a page as saved takes the page of `doc` at its place when that page has the entry's `ID`; any other entry is left as it is. One look at each entry, and no copy.
     pub(crate) fn hold_pages_of(&mut self, doc: &Document) {
         for (entry, page) in self.pages.iter_mut().zip(doc.pages.iter()) {
-            if entry.saved.is_some() && entry.page_id == Some(page.id) {
-                entry.saved = Some(SavedPage(Arc::clone(page)));
+            if entry.saved().is_some() && entry.page_id == Some(page.id) {
+                entry.held_page = Some(HeldPage::AsSaved(Arc::clone(page)));
             }
         }
+    }
+
+    /// Notes the shapes `groups`, each by the `ID` of its page and its own, as groups without their members whose element is the plain shape they draw ([`PageShapes::was_a_group`]): the element does not
+    /// say it, so whoever wrote the file does. A group the file holds as a `draw:g`, or not at all, is left as it is. One look at each group and each page.
+    pub fn note_once_groups(&mut self, groups: impl IntoIterator<Item = (u32, u32)>) {
+        let mut of_page: HashMap<u32, Vec<u32>> = HashMap::new();
+        for (page, group) in groups {
+            of_page.entry(page).or_default().push(group);
+        }
+        if of_page.is_empty() {
+            return;
+        }
+        for page in &mut self.pages {
+            for group in page.page_id.and_then(|id| of_page.get(&id)).into_iter().flatten() {
+                page.note_once_group(*group);
+            }
+        }
+    }
+
+    /// **Holds the pages of `doc` as the reader gives them**, each with the entry at its place: `doc` is the drawing that this index is made with, and nothing has changed it since it was read. The
+    /// pages are the drawing's own, and none is copied.
+    pub(crate) fn hold_as_read(&mut self, doc: &Document) {
+        for (entry, page) in self.pages.iter_mut().zip(doc.pages.iter()) {
+            entry.held_page = Some(HeldPage::AsRead(Arc::clone(page)));
+        }
+    }
+
+    /// Lets `complete` work out the values of `doc` that a read has not the means for (a width that needs fonts), **as a part of the read and not as an edit**: `doc` is the drawing that this index is
+    /// made with, and nothing else has changed it since it was read. The pages held as read are the drawing's own while it runs and after it, so that none is copied.
+    pub fn complete_the_read(&mut self, doc: &mut Document, complete: impl FnOnce(&mut Document)) {
+        let held = self.pages.iter().any(|entry| matches!(entry.held_page(), Some(HeldPage::AsRead(_))));
+        self.let_go_of_pages_as_read();
+        complete(doc);
+        if held {
+            self.hold_as_read(doc);
+        }
+    }
+
+    /// **Holds the pages of `doc` as the file reads, routed**: `doc` is the drawing that this index was made with, whose connectors with no path in the file ([`crate::ReadReport::unrouted`]) the caller has
+    /// given their routes. A save compares its drawing with these pages, so a route that comes of the file alone is no edit. Only a page that is held as it was read takes the page of `doc` at its place.
+    pub fn hold_routed(&mut self, doc: &Document) {
+        for (entry, page) in self.pages.iter_mut().zip(doc.pages.iter()) {
+            if entry.page_id == Some(page.id) && matches!(entry.held_page, Some(HeldPage::AsRead(_))) {
+                entry.held_page = Some(HeldPage::AsRead(Arc::clone(page)));
+            }
+        }
+    }
+
+    /// Lets go of the pages held as read, where the index goes on with other bytes than those that were read.
+    pub(crate) fn let_go_of_pages_as_read(&mut self) {
+        for entry in &mut self.pages {
+            if entry.saved().is_none() {
+                entry.held_page = None;
+            }
+        }
+    }
+
+    /// The pages that the index holds beside the drawing ([`PageShapes::held_page`]), in the order of its entries: memory that a caller counts where its drawing no longer shares it.
+    pub fn held_pages(&self) -> impl Iterator<Item = &Arc<Page>> {
+        self.pages.iter().filter_map(|entry| entry.held_page().map(HeldPage::page))
     }
 
     /// **Holds other shapes than the ones the save was given**: `next` says, for the `ID` of a page and a shape of its top level, the shape that the caller saves next in its place. The caller gave the
     /// writer copies that hold more ([`WriteOptions::style_looks`](crate::write::WriteOptions::style_looks)). Everything else of a page is left as the writer holds it.
     pub fn hold_shapes(&mut self, next: impl Fn(u32, &Arc<diacraft_doc::Shape>) -> Option<Arc<diacraft_doc::Shape>>) {
         for entry in &mut self.pages {
-            let (Some(id), Some(SavedPage(page))) = (entry.page_id, entry.saved.as_mut()) else { continue };
+            let (Some(id), Some(HeldPage::AsSaved(page))) = (entry.page_id, entry.held_page.as_mut()) else { continue };
             let others: Vec<_> = page.shapes.iter().enumerate().filter_map(|(at, shape)| Some((at, next(id, shape)?))).collect();
             if others.is_empty() {
                 continue;

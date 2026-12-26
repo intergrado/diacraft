@@ -291,7 +291,7 @@ fn a_doubling_is_one_undo_step_that_undo_and_redo_take_back_and_do_again() {
 
 #[test]
 fn every_edge_of_the_rectangle_gets_one_point_in_the_middle_of_each_portion_and_halves_back_to_four() {
-    // No `edge`: every edge. Rows 4 to 11, generation 1, each way out the side's own.
+    // No `edge`: every edge. Rows 4 to 11, generation 1, each facing into the shape from its side.
     let mut s = blank_session();
     let id = rect(&mut s, 2.0, 1.0);
     let answer = act(&mut s, id, "double", json!({}));
@@ -300,7 +300,7 @@ fn every_edge_of_the_rectangle_gets_one_point_in_the_middle_of_each_portion_and_
     let p = points(&s, id);
     assert_places("V5", &places(&s, id)[4..], &[(0.5, 0.0), (1.5, 0.0), (2.0, 0.25), (2.0, 0.75), (1.5, 1.0), (0.5, 1.0), (0.0, 0.75), (0.0, 0.25)]);
     let dirs: Vec<(f64, f64)> = p[4..].iter().map(|q| q.dir).collect();
-    assert_eq!(dirs, [(0.0, -1.0), (0.0, -1.0), (1.0, 0.0), (1.0, 0.0), (0.0, 1.0), (0.0, 1.0), (-1.0, 0.0), (-1.0, 0.0)]);
+    assert_eq!(dirs, [(0.0, 1.0), (0.0, 1.0), (-1.0, 0.0), (-1.0, 0.0), (0.0, -1.0), (0.0, -1.0), (1.0, 0.0), (1.0, 0.0)]);
     assert!(p[4..].iter().all(|q| q.kind == 0.0));
     assert_eq!(marker(&s, id), (4..12).map(|ix| (ix, 1)).collect::<Vec<_>>());
     act(&mut s, id, "halve", json!({}));
@@ -320,7 +320,7 @@ fn an_empty_open_edge_gets_one_point_in_its_middle_and_halves_to_none() {
     let p = points(&s, 1);
     assert_eq!(p.len(), 1);
     assert!(near(p[0].x, 1.0) && near(p[0].y, 1.0), "{p:?}");
-    assert_eq!(p[0].dir, (0.0, 1.0), "the outward normal: there were no points");
+    assert_eq!(p[0].dir, (0.0, -1.0), "straight into the shape: there were no points");
     assert_eq!(marker(&s, 1), [(0, 1)]);
     act(&mut s, 1, "halve", json!({"edge": 2}));
     assert!(points(&s, 1).is_empty());
@@ -348,7 +348,7 @@ fn an_empty_closed_curve_gets_two_points_then_four_then_eight_and_halves_back_to
     assert_eq!(edge_of(&first, 0, 0), json!({"edge": 0, "kind": "closed", "before": 0, "after": 2, "generation": 1}));
     assert_places("0 -> 2", &places(&s, 1), &[(2.0, 1.0), (0.0, 1.0)]);
     let p = points(&s, 1);
-    assert_eq!((p[0].dir, p[1].dir), ((1.0, 0.0), (-1.0, 0.0)), "the outward normals of a counterclockwise curve");
+    assert_eq!((p[0].dir, p[1].dir), ((-1.0, 0.0), (1.0, 0.0)), "straight into a counterclockwise curve");
     assert_eq!(p[0].x_formula.as_deref(), Some("PNTX(POINTALONGPATH(Geometry1.Path,0,0,1))"));
     assert_eq!(p[1].y_formula.as_deref(), Some("PNTY(POINTALONGPATH(Geometry1.Path,0.5,0,1))"));
     assert_eq!(marker(&s, 1), [(0, 1), (1, 1)]);
@@ -356,7 +356,7 @@ fn an_empty_closed_curve_gets_two_points_then_four_then_eight_and_halves_back_to
     act(&mut s, 1, "double", json!({}));
     assert_places("2 -> 4", &places(&s, 1)[2..], &[(1.0, 2.0), (1.0, 0.0)]);
     let way = points(&s, 1)[2].dir;
-    assert!(near(way.0, 0.0) && near(way.1, 1.0), "{way:?}");
+    assert!(near(way.0, 0.0) && near(way.1, -1.0), "{way:?}");
     assert_eq!(marker(&s, 1), [(0, 1), (1, 1), (2, 2), (3, 2)]);
 
     act(&mut s, 1, "double", json!({}));
@@ -417,8 +417,8 @@ fn a_diamonds_every_edge_gets_one_point_in_its_middle_and_its_corner_points_are_
     assert_eq!(points(&s, 1)[..4], old[..]);
     let way = points(&s, 1)[4].dir;
     assert!(
-        near(way.0, std::f64::consts::FRAC_1_SQRT_2) && near(way.1, -std::f64::consts::FRAC_1_SQRT_2),
-        "the outward normal of the first side, unit length: {way:?}"
+        near(way.0, -std::f64::consts::FRAC_1_SQRT_2) && near(way.1, std::f64::consts::FRAC_1_SQRT_2),
+        "straight into the shape from the first side, unit length: {way:?}"
     );
     assert_eq!(query(&mut s, 1)["other"], json!([0, 1, 2, 3]));
     act(&mut s, 1, "halve", json!({}));
@@ -427,15 +427,15 @@ fn a_diamonds_every_edge_gets_one_point_in_its_middle_and_its_corner_points_are_
 
 #[test]
 fn a_clockwise_run_has_its_outward_normal_on_the_other_side_of_the_way_it_goes() {
-    // A rectangle drawn clockwise from (0, 0): up, right, down, back. Its top (edge 1) runs from (0, 1) to (2, 1) and still leaves upward; its left side (edge 0) leaves left.
+    // A rectangle drawn clockwise from (0, 0): up, right, down, back. A point of its top (edge 1), which runs from (0, 1) to (2, 1), still faces down into it, and one of its left side (edge 0) right.
     let s = polygon(base(1, 2.0, 1.0), 0, &[(0.0, 0.0), (0.0, 1.0), (2.0, 1.0), (2.0, 0.0)]);
     let mut s = session_with(page_of(vec![s]));
     act(&mut s, 1, "double", json!({"edge": 1}));
     let p = points(&s, 1);
     assert!(near(p[0].x, 1.0) && near(p[0].y, 1.0), "{p:?}");
-    assert_eq!(p[0].dir, (0.0, 1.0));
+    assert_eq!(p[0].dir, (0.0, -1.0));
     act(&mut s, 1, "double", json!({"edge": 0}));
-    assert_eq!(points(&s, 1)[1].dir, (-1.0, 0.0));
+    assert_eq!(points(&s, 1)[1].dir, (1.0, 0.0));
 }
 
 #[test]
@@ -522,11 +522,11 @@ fn the_minimum_is_measured_on_the_paper() {
     assert_eq!(counts, [1, 3]);
     let words = refused(&mut s, &params(1, "double", json!({})));
     assert!(words.contains("2.5 mm apart"), "{words}");
-    // A page scale that is no scale is read as 1:1 and the answer says so once.
-    let page = PageBuilder::new().cell("PageScale", "0").cell("DrawingScale", "100").shape(edge_with_points(1, 1.0, &[]));
+    // A cell of the page's scale that is no number is read as one inch and the answer says so once: the drawing scale of 100 still counts, so 1000 drawing inches are 10 on paper.
+    let page = PageBuilder::new().cell("PageScale", "0").cell("DrawingScale", "100").shape(edge_with_points(1, 1000.0, &[]));
     let mut s = session_with(DocBuilder::new().page(1, page).build());
     let answer = act(&mut s, 1, "double", json!({}));
-    assert!(answer["scale_note"].as_str().is_some_and(|n| n.contains("1:1")), "{answer}");
+    assert!(answer["scale_note"].as_str().is_some_and(|n| n.contains("read as one inch")), "{answer}");
 }
 
 #[test]
@@ -935,8 +935,8 @@ fn a_resize_after_a_doubling_keeps_straight_points_at_their_shares() {
 }
 
 #[test]
-fn the_ways_out_and_the_types_follow_the_edges_points_or_its_normal() {
-    // The Circle with four points whose ways out differ gives the new ones its outward normals at 45 degrees; with all four ways out nought, nought.
+fn the_directions_and_the_types_follow_the_edges_points_or_its_normal() {
+    // The Circle with four points whose directions differ (out of it, as in 0.3.0) gives the new ones straight into it at 45 degrees; with all four nought, nought.
     let circle_with = |id: u32, dirs: [(f64, f64); 4], kinds: [f64; 4]| {
         let mut s = circle(id);
         for (i, (place, dir)) in [(2.0, 1.0), (1.0, 2.0), (0.0, 1.0), (1.0, 0.0)].into_iter().zip(dirs).enumerate() {
@@ -962,7 +962,7 @@ fn the_ways_out_and_the_types_follow_the_edges_points_or_its_normal() {
     act(&mut s, 1, "double", json!({}));
     let r = std::f64::consts::FRAC_1_SQRT_2;
     let dirs: Vec<(f64, f64)> = points(&s, 1)[4..].iter().map(|p| p.dir).collect();
-    for (got, want) in dirs.iter().zip([(r, r), (-r, r), (-r, -r), (r, -r)]) {
+    for (got, want) in dirs.iter().zip([(-r, -r), (r, -r), (r, r), (-r, r)]) {
         // The circle is drawn by 15 cubics, whose tangents are those of the circle to some 1E-5.
         assert!((got.0 - want.0).abs() < 1.0e-4 && (got.1 - want.1).abs() < 1.0e-4, "{dirs:?}");
     }
@@ -971,7 +971,7 @@ fn the_ways_out_and_the_types_follow_the_edges_points_or_its_normal() {
     // Points of Type 0 and 2 give new points Type 0 (the types disagree).
     act(&mut s, 3, "double", json!({}));
     assert!(points(&s, 3)[4..].iter().all(|p| p.kind == 0.0));
-    // An open run that encloses nothing gives no way out.
+    // An open run that encloses nothing gives no direction.
     let open = at(at(at(base(4, 1.0, 1.0), 0, 1, "MoveTo", 0.0, 0.0), 0, 2, "LineTo", 1.0, 0.0), 0, 3, "LineTo", 1.0, 1.0)
         .set(CellAddr::in_section("Geometry", Some(0), "NoFill"), Cell::constant(CellValue::from_text("1")));
     let mut t = session_with(page_of(vec![open]));

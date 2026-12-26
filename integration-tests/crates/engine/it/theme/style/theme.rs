@@ -22,11 +22,11 @@ const TIDEPOOL_2: &str = "2B5FA8";
 
 /// Id, length and FNV-1a 64 of each catalogue part.
 const PINNED_PARTS: [(&str, usize, u64); 5] = [
-    ("tidepool", 12_930, 4_413_476_521_249_403_051),
-    ("fernwood", 12_881, 2_658_207_113_389_765_937),
-    ("cinderglow", 12_899, 16_632_947_856_847_429_426),
-    ("inkstone", 12_369, 9_705_122_065_794_906_715),
-    ("plumline", 12_943, 12_021_026_767_050_560_431),
+    ("tidepool", 12_961, 636_188_326_152_701_439),
+    ("fernwood", 12_912, 7_026_577_476_891_864_411),
+    ("cinderglow", 12_930, 15_400_907_371_744_430_249),
+    ("inkstone", 12_400, 13_550_292_460_476_384_027),
+    ("plumline", 12_974, 13_274_178_925_539_586_427),
 ];
 
 /// A scratch folder under `TMPDIR`, removed on drop.

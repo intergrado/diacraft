@@ -100,9 +100,6 @@ const MAX_ROWS: usize = 1_024;
 /// Closer than this to the box the picture's own crop is no crop.
 const SAME: f64 = 1.0e-6;
 
-/// The words that begin why a shape that is no picture is not turned into a group ((B)).
-const PLAIN_ONLY: &str = "Convert to Group takes plain shapes drawn on the page";
-
 /// A picture or a plain shape that became a group.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Converted {
@@ -197,22 +194,25 @@ impl Skip {
 
     /// A shape that is no picture and cannot be turned into a group, with the case `why`.
     fn not_picture(name: &str, why: &str) -> Skip {
-        Skip { refuses: Some(format!("{PLAIN_ONLY}; {why}")), ..Skip::new(format!("{name} is not a picture")) }
+        Skip {
+            refuses: Some(format!(crate::said!("Convert to Group takes plain shapes drawn on the page; {why}"), why = why)),
+            ..Skip::new(format!(crate::said!("{name} is not a picture"), name = name))
+        }
     }
 }
 
 /// Why the shape at `at`, which holds no picture, is not turned into a group: `None` for a plain shape, what the reference application was read to convert.
 fn not_plain(reader: &Reader<'_>, shape: &Shape, at: &ShapeRef, name: &str) -> Option<String> {
     if shape.kind == ShapeType::Group || !shape.children.is_empty() {
-        Some(format!("{name} is a group already"))
+        Some(format!(crate::said!("{name} is a group already"), name = name))
     } else if shape.kind == ShapeType::Guide {
         Some(format!("{name} is a guide"))
     } else if shape.kind != ShapeType::Shape || shape.foreign.is_some() {
-        Some(format!("{name} is an object, not a plain shape"))
+        Some(format!(crate::said!("{name} is an object, not a plain shape"), name = name))
     } else if at.path.len() > 1 {
-        Some(format!("{name} is in a group"))
+        Some(format!(crate::said!("{name} is in a group"), name = name))
     } else if reader.is_one_d(&SheetRef::Shape(at.clone())) && is_connector(reader, &SheetRef::Shape(at.clone())) {
-        Some(format!("{name} is a connector"))
+        Some(format!(crate::said!("{name} is a connector"), name = name))
     } else {
         None
     }
@@ -352,9 +352,9 @@ fn cannot(name: &str, why: &ReadError) -> Problem {
                 Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
                 _ => kinds.join(", "),
             };
-            format!("its SVG uses {list}, which has no editable form, so it stays a picture")
+            format!(crate::said!("its SVG uses {list}, which has no editable form, so it stays a picture"), list = list)
         }
-        ReadError::Empty => "its SVG draws nothing".to_owned(),
+        ReadError::Empty => crate::said!("its SVG draws nothing").to_owned(),
         why => why.to_string(),
     };
     unconverted(name, &words)
@@ -390,7 +390,7 @@ fn read_one(doc: &Document, page: u32, id: u32, at: ShapeRef, wanted: &Wanted, s
     let image = (given("ImgWidth", width), given("ImgHeight", height));
     let offset = (number(&reader, &at, "ImgOffsetX"), number(&reader, &at, "ImgOffsetY"));
     if !(image.0 > 0.0 && image.1 > 0.0 && offset.0.is_finite() && offset.1.is_finite()) {
-        return Err(unconverted(&name, "it has no size"));
+        return Err(unconverted(&name, crate::said!("it has no size")));
     }
     let cropped = offset.0 < -SAME || offset.1 < -SAME || offset.0 + image.0 > width + SAME || offset.1 + image.1 > height + SAME;
     // Drawing units to a paper inch: line weights and text are on paper, and the box is in drawing units.
@@ -402,7 +402,8 @@ fn read_one(doc: &Document, page: u32, id: u32, at: ShapeRef, wanted: &Wanted, s
             metafile::Refusal::Budget(problem) => problem,
         })?,
     };
-    let gone = wanted.object.map(|object| format!("the {object} in {name} is gone: its picture became shapes"));
+    let gone =
+        wanted.object.map(|object| format!(crate::said!("the {object} in {name} is gone: its picture became shapes"), object = object, name = name));
     Ok(Read { id, at, made, gone, offset, cropped })
 }
 
@@ -416,7 +417,7 @@ fn svg_shapes(media: &diacraft_doc::Media, name: &str, place: Place, spent: &mut
     let (sx, sy) = (image.0 / first.size.0, image.1 / first.size.1);
     let (px, py) = (sx / k, sy / k);
     if !(sx.is_finite() && sy.is_finite() && sx > 0.0 && sy > 0.0 && px > 0.0 && py > 0.0) {
-        return Err(unconverted(name, "its size is not one its SVG can be laid on"));
+        return Err(unconverted(name, crate::said!("its size is not one its SVG can be laid on")));
     }
     let close = |a: f64| (a - 1.0).abs() < 1.0e-9;
     let selection = if close(sx) && close(sy) && close(px) && close(py) {

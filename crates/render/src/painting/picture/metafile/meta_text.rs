@@ -1,19 +1,54 @@
 //! Room, glyph lookup, placement and painting of a metafile's text items.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
-use diacraft_fonts::{Face, FontStyle};
+use diacraft_fonts::{FontStyle, Resolved, ShapeParams};
 use diacraft_metafile as mf;
 use kurbo::{Affine, BezPath, Point};
 
 use crate::frames::limits::WORK_PER_GLYPH;
 use crate::painting::target::Target;
 
-use super::{Drawing, EMBOLDEN, Frame, MAX_GLYPHS_PER_PICTURE, TextInk, rgba};
+use super::{Drawing, EMBOLDEN, Frame, MAX_GLYPHS_PER_PICTURE, TextInk, leaning, rgba};
+
+/// One character of a metafile's text as glyphs of one face: its own glyph, or those a letter is built from.
+pub(super) struct Letter {
+    /// The face, with what is made up for it.
+    pub own: Resolved,
+    /// Each glyph and its place from the character's origin, in font units, y up.
+    glyphs: Vec<(u32, f64, f64)>,
+    /// The character's advance, in font units.
+    pub advance: f64,
+}
+
+impl Letter {
+    /// `c` in the face of `own`, which has it or builds it: the shaper places the parts of a letter that is built.
+    pub(super) fn of(own: Resolved, c: char) -> Letter {
+        let face = &own.face;
+        if face.draws(c) {
+            let gid = face.glyph_for(c);
+            let advance = face.advance(gid);
+            return Letter { own, glyphs: vec![(gid, 0.0, 0.0)], advance };
+        }
+        let mut pen = 0.0;
+        let glyphs = face
+            .shape(c.encode_utf8(&mut [0; 4]), &ShapeParams::default())
+            .iter()
+            .map(|g| {
+                let place = (g.gid, pen + f64::from(g.x_offset), f64::from(g.y_offset));
+                pen += f64::from(g.x_advance);
+                place
+            })
+            .collect();
+        Letter { own, glyphs, advance: pen }
+    }
+}
 
 impl<T: Target> Frame<'_, '_, '_, T> {
-    pub(super) fn text_room(&mut self, t: &mf::TextItem, drawing: &mut Drawing, who: &dyn Fn() -> String) -> Option<(Face, bool, bool, Vec<char>)> {
+    /// The text's own face, with what is made up for it, and its characters; `None` when the text is not drawn.
+    pub(super) fn text_room(&mut self, t: &mf::TextItem, drawing: &mut Drawing, who: &dyn Fn() -> String) -> Option<(Resolved, Vec<char>)> {
         if self.limits.text_time.is_some_and(|limit| self.text_time > limit) {
             drawing.report.note(mf::Detail::CapReached, || "the time for text ran out".to_owned());
             return None;
@@ -24,8 +59,7 @@ impl<T: Target> Frame<'_, '_, '_, T> {
             return None;
         }
         let resolved = self.fonts.resolve(&t.font.family, FontStyle { bold: t.font.bold, italic: t.font.italic });
-        let face = resolved.face.clone();
-        if face.is_null() {
+        if resolved.face.is_null() {
             return None;
         }
         let chars: Vec<char> = t.text.chars().collect();
@@ -44,14 +78,21 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         }
         self.text_chars += chars.len();
         drawing.glyphs += chars.len();
-        Some((face, resolved.synthetic_italic, resolved.synthetic_bold, chars))
+        Some((resolved, chars))
     }
 
-    pub(super) fn glyphs_of(&self, face: &Face, symbol: bool, chars: &[char], started: Duration, drawing: &mut Drawing) -> Vec<Option<(Face, u32)>> {
-        let mut found: HashMap<char, Option<(Face, u32)>> = HashMap::new();
+    pub(super) fn glyphs_of(
+        &self,
+        own: &Resolved,
+        font: &mf::Font,
+        chars: &[char],
+        started: Duration,
+        drawing: &mut Drawing,
+    ) -> Vec<Option<Arc<Letter>>> {
+        let mut found: HashMap<char, Option<Arc<Letter>>> = HashMap::new();
         // Finding a face for letters the family lacks searches the database: the clock is looked at as it goes, and what is not found in time
         // is not drawn.
-        let mut glyphs: Vec<Option<(Face, u32)>> = Vec::with_capacity(chars.len());
+        let mut glyphs: Vec<Option<Arc<Letter>>> = Vec::with_capacity(chars.len());
         let mut out_of_time = false;
         for (i, c) in chars.iter().enumerate() {
             if !out_of_time
@@ -61,7 +102,7 @@ impl<T: Target> Frame<'_, '_, '_, T> {
                 out_of_time = true;
                 drawing.report.note(mf::Detail::CapReached, || "the time for text ran out while letters were looked for".to_owned());
             }
-            glyphs.push(if c.is_control() || out_of_time { None } else { self.meta_glyph(face, *c, symbol, &mut found) });
+            glyphs.push(if c.is_control() || out_of_time { None } else { self.meta_glyph(own, font, *c, &mut found) });
         }
         glyphs
     }
@@ -70,21 +111,26 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         if let Some(bg) = ink.t.background {
             self.meta_fill(&band(ink, -ink.descent, ink.ascent), rgba(bg), drawing);
         }
-        let mut combined = BezPath::new();
+        // The letters drawn as their face has them, and those of a face that lacks the bold the text asks for, which are thickened.
+        let (mut plain, mut thickened) = (BezPath::new(), BezPath::new());
         for ((g, o), _) in ink.glyphs.iter().zip(ink.origins.iter()).zip(ink.chars.iter()) {
-            let Some((gface, gid)) = g else { continue };
-            let Some(outline) = self.caches.outline(gface, *gid) else { continue };
-            let gu = gface.units_per_em().max(1.0);
-            let place = ink.to_paper * Affine::new([ink.right[0] / gu, ink.right[1] / gu, ink.up[0] / gu, ink.up[1] / gu, o[0], o[1]]);
-            combined.extend((place * (*outline).clone()).elements().iter().copied());
-        }
-        if !combined.is_empty() {
-            let embolden = ink.synthetic_bold;
-            self.meta_fill(&combined, ink.color, drawing);
-            if embolden {
-                let width = ink.em * ink.to_paper.determinant().abs().sqrt() * EMBOLDEN;
-                self.meta_outline(&combined, width, ink.color, drawing);
+            let Some(letter) = g else { continue };
+            let gu = letter.own.face.units_per_em().max(1.0);
+            let up = leaning(ink.upright, ink.right, letter.own.synthetic_italic);
+            let place = ink.to_paper * Affine::new([ink.right[0] / gu, ink.right[1] / gu, up[0] / gu, up[1] / gu, o[0], o[1]]);
+            let into = if letter.own.synthetic_bold { &mut thickened } else { &mut plain };
+            for &(gid, x, y) in &letter.glyphs {
+                let Some(outline) = self.caches.outline(&letter.own.face, gid) else { continue };
+                into.extend((place * Affine::translate((x, y)) * (*outline).clone()).elements().iter().copied());
             }
+        }
+        if !plain.is_empty() {
+            self.meta_fill(&plain, ink.color, drawing);
+        }
+        if !thickened.is_empty() {
+            self.meta_fill(&thickened, ink.color, drawing);
+            let width = ink.em * ink.to_paper.determinant().abs().sqrt() * EMBOLDEN;
+            self.meta_outline(&thickened, width, ink.color, drawing);
         }
     }
 
@@ -92,7 +138,7 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         // Underline and strike-out are bands the face recommends, or a plain one.
         if ink.t.font.underline {
             let u = ink.face.underline().unwrap_or(diacraft_fonts::Stroke { top: -0.1, thickness: 0.05 });
-            self.meta_fill(&band(ink, u.top - u.thickness, u.top), ink.color, drawing);
+            self.meta_fill(&band(ink, u.top - u.thickness, u.top), ink.t.underline_color.map_or(ink.color, rgba), drawing);
         }
         if ink.t.font.strike_out {
             let s = ink.face.strikeout().unwrap_or(diacraft_fonts::Stroke { top: 0.3, thickness: 0.05 });
@@ -121,7 +167,27 @@ pub(super) fn origins_of(placement: &mf::Placement, right: [f64; 2], shares: &[f
                 })
                 .collect()
         }
+        mf::Placement::Fitted { origin, end } => {
+            let k = stretch(*origin, *end, right, shares.iter().sum());
+            let mut x = 0.0;
+            shares
+                .iter()
+                .map(|a| {
+                    let p = [origin[0] + right[0] * x * k, origin[1] + right[1] * x * k];
+                    x += a;
+                    p
+                })
+                .collect()
+        }
     }
+}
+
+/// How much the natural distances of a fitted text are stretched so that it ends at `end`: `total` ems of `right` become the way from
+/// `origin`. A difference under 3.5% is left alone, as the writer of such a picture leaves it.
+fn stretch(origin: [f64; 2], end: [f64; 2], right: [f64; 2], total: f64) -> f64 {
+    let natural = right[0].hypot(right[1]) * total;
+    let k = (end[0] - origin[0]).hypot(end[1] - origin[1]) / natural;
+    if k.is_finite() && (k - 1.0).abs() >= 0.035 { k } else { 1.0 }
 }
 
 fn band(ink: &TextInk<'_>, lo: f64, hi: f64) -> BezPath {

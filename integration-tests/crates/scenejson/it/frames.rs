@@ -71,14 +71,42 @@ fn background_uses_a_background_page() {
     assert_eq!(back.shapes.get(0).unwrap().sheet.cells.get("FillForegnd").unwrap().value.as_ref().unwrap().text(), "#123456");
 }
 #[test]
-fn frame_cycles_refuse() {
+fn a_ring_of_frames_loses_the_reference_that_closes_it() {
     let mut a = frame();
     a["frameId"] = json!("b");
     let mut z = frame();
     z["id"] = json!("b");
     z["frameId"] = json!("frame");
-    let e = read(&encoded(&[a, z]), &Limits::default()).err().unwrap();
-    assert!(e.to_string().contains("cycle"));
+    let r = read(&encoded(&[a.clone(), z.clone()]), &Limits::default()).unwrap();
+    assert_eq!(r.doc.pages.get(0).unwrap().shapes.len(), 2);
+    assert_eq!(r.report.notes["scenejson_frame_membership_unresolved"].count, 1);
+    // The second frame's reference closes the ring: the file reads as if it named no frame.
+    z.as_object_mut().unwrap().remove("frameId");
+    assert_eq!(r.doc, read(&encoded(&[a, z]), &Limits::default()).unwrap().doc);
+}
+#[test]
+fn a_frame_in_itself_loses_the_reference() {
+    let mut a = frame();
+    a["frameId"] = json!("frame");
+    let r = read(&encoded(&[a, child()]), &Limits::default()).unwrap();
+    assert_eq!(r.report.notes["scenejson_frame_membership_unresolved"].count, 1);
+    assert_eq!(r.doc.pages.get(0).unwrap().shapes.len(), 1);
+}
+#[test]
+fn frames_past_the_depth_limit_still_refuse() {
+    let chain: Vec<Value> = (0..4)
+        .map(|i| {
+            let mut f = frame();
+            f["id"] = json!(format!("f{i}"));
+            if i > 0 {
+                f["frameId"] = json!(format!("f{}", i - 1));
+            }
+            f
+        })
+        .collect();
+    let limits = Limits { max_group_depth: 3, ..Default::default() };
+    let e = read(&encoded(&chain), &limits).err().unwrap();
+    assert!(e.words.contains("depth"), "{e}");
 }
 #[test]
 fn bitmap_opacity_difference_is_disclosed() {

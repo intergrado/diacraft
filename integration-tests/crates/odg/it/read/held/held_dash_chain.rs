@@ -61,7 +61,9 @@ fn line_held(doc: &Document) -> Vec<(Option<String>, Option<String>)> {
     let shape = doc.pages.iter().flat_map(|p| p.shapes.iter()).next().expect("a shape");
     let slot = shape.ext.get().expect("the shape's odf data");
     let get = |h: &diacraft_doc::Held, name: &str| h.attrs.iter().find(|(k, _)| *k == name).map(|(_, v)| v.to_owned());
-    slot.odf.held.iter().filter(|h| h.group == HeldGroup::Line).map(|h| (get(h, "draw:stroke"), get(h, "draw:stroke-dash"))).collect()
+    // What of the line is held beside the cells for its stroke and dash (not that the file named no cap).
+    let line = slot.odf.held.iter().filter(|h| h.group == HeldGroup::Line).map(|h| (get(h, "draw:stroke"), get(h, "draw:stroke-dash")));
+    line.filter(|(stroke, dash)| stroke.is_some() || dash.is_some()).collect()
 }
 
 /// The `LinePattern` cell of the first shape, as the reader made it.
@@ -122,7 +124,7 @@ fn a_style_that_names_its_own_dash_beside_the_stroke_still_has_the_dash_written_
 #[test]
 fn a_style_whose_dash_of_diacraft_the_cells_say_again_holds_neither_the_dash_nor_the_stroke() {
     // The line's own style names DiaCraft's dash 4 (a round cap): the cells say it (`LinePattern` 4 and no flat cap), so nothing is held and the cells write it.
-    let d = drawing(OWN_4, LOOK, r#" draw:stroke="dash" draw:stroke-dash="DiaCraft_20_dash_20_4""#);
+    let d = drawing(OWN_4, LOOK, r#" draw:stroke="dash" draw:stroke-dash="DiaCraft_20_dash_20_4" svg:stroke-linecap="round""#);
     let doc = model_of(&d);
     assert_eq!(line_held(&doc), [], "nothing of the line is held");
     let (content, _) = written(&doc);
@@ -157,7 +159,8 @@ fn a_dash_of_diacraft_the_cells_cannot_say_again_is_held_as_the_file_wrote_it() 
 fn a_pattern_set_after_the_read_is_written_as_a_dash_of_ours_over_the_dash_the_style_named() {
     // The stroke's stamp is stale once `LinePattern` is the person's: the dash the style named beside it goes, and the dash of the pattern is written.
     for own in [r#" draw:stroke="dash""#, r#" draw:stroke="dash" draw:stroke-dash="Pebble""#] {
-        let mut doc = model_of(&drawing(PEBBLE, &format!(r#" draw:stroke="solid" draw:stroke-dash="Pebble"{LOOK}"#), own));
+        let parent = format!(r#" draw:stroke="solid" draw:stroke-dash="Pebble" svg:stroke-linecap="round"{LOOK}"#);
+        let mut doc = model_of(&drawing(PEBBLE, &parent, own));
         let read_as = pattern_cell(&doc);
         set_pattern(&mut doc, Cell::constant(Value::from_number(9.0).unwrap()));
         let (content, styles) = written(&doc);

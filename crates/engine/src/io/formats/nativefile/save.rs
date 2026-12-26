@@ -7,14 +7,15 @@
 //! (`diacraft_native::write`). The package's own write counts what it makes; **the model and the codec's trees are counted here, once**, and the
 //! write is given `Limits::for_save` of what the process leaves. A refusal for memory names that budget, the one the save was held against.
 
-use diacraft_doc::Document;
 use diacraft_doc::stamp::Stamp;
+use diacraft_doc::{COUNTED_ID_LIMIT, Document};
 use diacraft_native::{Ledger, NativeError, Previous, State, WriteOptions};
 
 use super::NativeState;
+use crate::HeldMemory;
 use crate::error::{NotMade, failed};
 use crate::file::OpenFile;
-use crate::{HeldMemory, Session};
+use crate::session::saving::SaveInputs;
 
 /// The most shapes the first page may hold for a save to make its picture. **A preview is a picture of at most 256 pixels for a file manager**: a page of thousands of shapes is a grey
 /// blur at that size, and the render is a pass over every shape (83 ms for 20,000 shapes, a third of an edited save of them, measured). A page past this has no
@@ -42,14 +43,15 @@ pub(crate) fn written_by() -> String {
 }
 
 /// The ledger the session keeps for `doc`: for each page, the highest `ID` the session has given a shape on it, and the highest the file it saved from or last saved to holds
-/// (`Session::id_floor`). The write raises each mark to the highest `ID` the page holds now, and writes no row for a page the drawing lacks.
-pub(crate) fn ledger_of(s: &Session, doc: &Document) -> Ledger {
+/// (`Session::id_floor`). The write raises each mark to the highest `ID` the page holds now, and writes no row for a page the drawing lacks. The mark of a page with no room for new `ID`s is
+/// [`COUNTED_ID_LIMIT`], the last that is no stray's: a reopened page has no room either.
+pub(crate) fn ledger_of(s: &SaveInputs, doc: &Document) -> Ledger {
     // A save preview uses this same writer. Let each baseline page's temporary index go as soon as its floor is known.
     Ledger(
         doc.pages
             .iter()
             .filter_map(|page| {
-                let mark = s.id_floor_with(page.id, &mut crate::draw::page_index::PageIndex::default());
+                let mark = s.id_floor(page.id, &mut crate::draw::page_index::PageIndex::default()).min(COUNTED_ID_LIMIT);
                 (mark > 0).then_some((page.id, mark))
             })
             .collect(),
@@ -95,13 +97,16 @@ fn preview_wanted(doc: &Document) -> bool {
 /// model (`save_tree_items`).
 pub(crate) fn save(
     cmd: &str,
-    s: &Session,
+    s: &SaveInputs,
     doc: &Document,
     source: Option<&OpenFile>,
     kind: diacraft_native::Kind,
     edited: bool,
     restamp: Option<Option<Stamp>>,
 ) -> Result<Saved, NotMade> {
+    // The comments as a file is written with them: nothing a deletion took from them; the drawing in the session keeps the whole list.
+    let written_copy = crate::draw::comments::as_written(doc);
+    let doc: &Document = &written_copy;
     let held = s.held_memory();
     // **`Limits::for_save`**: the figure the process holds in all, the model once, less the codec's own room for the tree of the child in hand, the
     // tables of its check and the bytes of a part, is what the package itself may take; a process that leaves no room is refused here, in words, before anything is made.
@@ -119,7 +124,7 @@ pub(crate) fn save(
     let unchanged = !edited && previous.as_ref().is_some_and(|p| p.decoded.has_preview() || kind == diacraft_native::Kind::Stencil);
     // A save that records a new modified time writes a document part that is not the one read, and the writer keeps no picture for that: the one the file has is handed over, and nothing
     // is rendered.
-    let timed = s.document().is_some_and(|held| held.props.modified != doc.props.modified);
+    let timed = s.document().props.modified != doc.props.modified;
     let mut warnings: Vec<String> = Vec::new();
     let preview = if unchanged || kind == diacraft_native::Kind::Stencil || !preview_wanted(doc) {
         previous

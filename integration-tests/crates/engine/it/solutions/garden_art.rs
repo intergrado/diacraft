@@ -10,9 +10,11 @@
 mod icon;
 mod make;
 mod outline;
+mod own;
 mod plant;
 mod seam;
 mod source;
+mod walk;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -23,6 +25,7 @@ use serde_json::{Value, json};
 
 use crate::run;
 use crate::support::native_common::Dir;
+use walk::{doubled, filled, filled_both_sides, units};
 
 /// The most bytes of each file (the plan's table), of the five crop files together, and of the six together. The five hold the 250 crops of
 /// one file of 1,739,598 bytes, so together they may be at most 5 percent more than it.
@@ -40,11 +43,11 @@ const TOTAL_LIMIT: u64 = 1_885_000;
 
 /// The SHA-256 of each file of `assets/stencils/`: a change of a file is seen, and the clipart is the file the art builder makes, byte for byte.
 const DIGESTS: [(&str, &str); 6] = [
-    ("crops-flowers", "75bd705b48457530e81f67ad73890602070dcd824eea4c4f9500a19d5cbe985b"),
-    ("crops-field-fibre", "9d12083ca1279809019d218632a04e5b4a3bf0c8b455c1bae1d2414dd098fbaa"),
-    ("crops-kitchen-garden", "6818cc20b9fe8ea2cb58e02ef56f2119af8b6f4b6cb3ee78d2d2bfb262238f04"),
-    ("crops-vegetables", "a2f72abdaf8e6ab59ac201ae1f96dbed3e90cf478cb6de500b4d771ab07d8525"),
-    ("crops-fruit", "916e29b178121dacfcb8698610dfdd68989a6bd115586dfb03f39b022e7fb7be"),
+    ("crops-flowers", "a8933f213f6eb6157f7b8360ca7c18b19e6e8504623c76f660a572cc51e84485"),
+    ("crops-field-fibre", "ad79ee585767206e9df6a8b1166ce6bb1ca3fd7670f4fdea649b3ac7a45c2534"),
+    ("crops-kitchen-garden", "03eebafffd1077a44306c4e31849f005881b4b70099538514af58d9c19edb4ec"),
+    ("crops-vegetables", "94fd517de6e952bae94372c238f87269bf86445bf423d83c6ffa9ae48b6f93cf"),
+    ("crops-fruit", "aeaf9976e986777e5d21ead6b7e5b40af3f471e0427aede877b6d521ada4cdb1"),
     ("residential-electrical-clipart", "4ac11c086638bc8965d7291e7525d0ac1f07f049a0de315b32e949e38093ea3c"),
 ];
 
@@ -61,9 +64,6 @@ const PROMPTS: [&str; 5] = [
 
 /// A crop's name with its icon's pixels, downloaded and as the file holds them.
 type IconPair = (String, Vec<[u8; 4]>, Vec<[u8; 4]>);
-
-/// A segment of a path, its ends in order.
-type Segment = ((i64, i64), (i64, i64));
 
 /// The names of the six files.
 fn files() -> Vec<String> {
@@ -218,7 +218,8 @@ fn every_crop_of_the_source_index_but_the_three_is_in_one_stencil() {
         }
         let master = by_name.get(&row.name).unwrap_or_else(|| panic!("{}: no master", row.name));
         let comment = cell(top(master), "Comment");
-        assert!(comment.contains(&row.svg) && comment.ends_with("CC0-1.0"), "{}: the comment names its SVG and the licence: {comment}", row.name);
+        let is_said = if own::is_drawn(&row.name) { comment == own::COMMENT } else { comment.contains(&row.svg) && comment.ends_with("CC0-1.0") };
+        assert!(is_said, "{}: the comment names its SVG and the licence, or DiaCraft's own drawing: {comment}", row.name);
         assert!(paths.insert(row.svg.as_str()), "{}: the SVG path twice", row.svg);
         let theirs = downloaded(&source, &row.name);
         for (what, guid) in [("UniqueID", master.unique_id.as_deref()), ("BaseID", master.raw.get("BaseID"))] {
@@ -265,8 +266,10 @@ fn no_crop_shows_a_seam() {
     let source = source::read().unwrap_or_else(|e| panic!("{e}"));
     let crops = committed_crops();
     assert_eq!(crops.len(), 250);
+    // A picture of DiaCraft's own is no picture of the download.
     let results: Vec<(String, seam::Difference)> = crops
         .values()
+        .filter(|master| master.name.as_deref().is_none_or(|name| !own::is_drawn(name)))
         .map(|master| {
             let label = master.name.as_deref().unwrap_or("");
             let theirs = downloaded(&source, label);
@@ -328,7 +331,8 @@ fn check_plant(master: &Master, variety: &str, comment: &str) {
     let ids: Vec<u32> = members.iter().map(|m| m.id).collect();
     assert_eq!(ids, (6..6 + members.len() as u32).collect::<Vec<_>>(), "{name}: the IDs");
     check_footprint(members[0], &name);
-    check_art(&members[1..members.len() - 1], &name);
+    let check = if own::is_drawn(&name) { own::check } else { check_art };
+    check(&members[1..members.len() - 1], &name);
     check_dates(members[members.len() - 1], &name);
     check_icon(master, &name);
 }
@@ -354,7 +358,6 @@ fn check_group(group: &Shape, name: &str, variety: &str, comment: &str) {
 }
 
 fn check_data(group: &Shape, name: &str, variety: &str) {
-    // Shape Data, in order.
     let data = section(group, "Property");
     let rows: Vec<_> = data.rows.iter().collect();
     let wanted = expected_data(variety);
@@ -368,6 +371,7 @@ fn check_data(group: &Shape, name: &str, variety: &str) {
         assert_eq!(row_value(row, "Format"), format, "{name}.{row_name}: Format");
         assert_eq!(row_value(row, "Value"), value, "{name}.{row_name}: Value");
         assert_eq!(row_unit(row, "Value"), unit, "{name}.{row_name}: unit");
+        assert!(["Label", "Prompt", "Format", "SortKey"].iter().all(|n| row_unit(row, n).is_empty()), "{name}.{row_name}: a unit on the four");
         assert_eq!(row_value(row, "SortKey"), format!("{:04}", index + 1), "{name}.{row_name}: SortKey");
         assert_eq!(row_value(row, "Verify"), "1", "{name}.{row_name}: Verify");
         assert_eq!(row_value(row, "Invisible"), "0", "{name}.{row_name}: Invisible");
@@ -481,6 +485,9 @@ fn check_icon(master: &Master, name: &str) {
 fn every_plant_holds_the_rows_the_garden_rules_read() {
     let source = source::read().unwrap_or_else(|e| panic!("{e}"));
     let comment_of = |variety: &str| {
+        if own::is_drawn(variety) {
+            return own::COMMENT.to_owned();
+        }
         let m = source.crops.masters.iter().find(|m| m.name.as_deref() == Some(variety)).unwrap_or_else(|| panic!("{variety}: not in the download"));
         cell(top(m), "Comment").to_owned()
     };
@@ -570,7 +577,9 @@ fn painted_shares(member: &Shape) -> Vec<(f64, f64)> {
     for section in member.sheet.sections.iter().filter(|s| s.name.as_str() == "Geometry") {
         for row in section.rows.iter() {
             match row.row_type.as_deref() {
-                Some("RelMoveTo") => points.push((row_value(row, "X").parse().unwrap(), row_value(row, "Y").parse().unwrap())),
+                Some("RelMoveTo" | "RelLineTo" | "RelCubBezTo") => {
+                    points.push((row_value(row, "X").parse().unwrap(), row_value(row, "Y").parse().unwrap()))
+                }
                 Some("PolylineTo") => {
                     let text = row_value(row, "A").strip_prefix("POLYLINE(0,0,").and_then(|t| t.strip_suffix(')')).expect("a constant of shares");
                     let numbers: Vec<f64> = text.split(',').map(|n| n.parse().unwrap()).collect();
@@ -939,7 +948,7 @@ fn bridge_exports() {
             .into_iter()
             .map(|(colour, rings)| outline::Area { colour, sections: rings })
             .collect();
-        let unbridged = plant::master((**master).clone(), &plant::Plant { variety: name, comment: "", areas: &areas }).unwrap();
+        let unbridged = plant::master((**master).clone(), &plant::Plant { variety: name, comment: "", art: plant::Art::Areas(&areas) }).unwrap();
         let unbridged = top(&unbridged).clone();
         for (tag, shape) in [("bridged", top(master).clone()), ("split", unbridged)] {
             let mut drawing = diacraft_doc::Document::new_blank();
@@ -974,53 +983,6 @@ fn bridge_exports() {
             }
         }
     }
-}
-/// The points of `ring` in units of the fourth decimal, so that the geometry below is exact.
-#[expect(clippy::cast_possible_truncation, reason = "a path point lies within a few dozen units, so its ten-thousandths fit i64")]
-fn units(ring: &[(f64, f64)]) -> Vec<(i64, i64)> {
-    ring.iter().map(|(x, y)| ((x * 10_000.0).round() as i64, (y * 10_000.0).round() as i64)).collect()
-}
-
-/// The segments of a closed path that are walked twice (its bridges), as the path holds them, with the number of times each is walked.
-fn doubled(path: &[(i64, i64)]) -> Vec<(Segment, usize)> {
-    let mut walked: BTreeMap<Segment, usize> = BTreeMap::new();
-    for (i, a) in path.iter().enumerate() {
-        let b = path[(i + 1) % path.len()];
-        if *a != b {
-            *walked.entry((*a, b)).or_insert(0) += 1;
-        }
-    }
-    let mut out: Vec<(Segment, usize)> = Vec::new();
-    let mut seen: BTreeSet<Segment> = BTreeSet::new();
-    for (i, a) in path.iter().enumerate() {
-        let b = path[(i + 1) % path.len()];
-        if *a == b {
-            continue;
-        }
-        let (there, back) = ((*a, b), (b, *a));
-        let (Some(&forward), Some(&reverse)) = (walked.get(&there), walked.get(&back)) else { continue };
-        // Report each bridge once, as the path first takes it, so that a segment walked twice the same way is no bridge.
-        let pair = if there <= back { there } else { back };
-        if seen.insert(pair) {
-            out.push((there, forward + reverse));
-        }
-    }
-    out
-}
-/// Whether the odd-crossings rule fills the point, in floating units.
-#[expect(clippy::cast_precision_loss, reason = "a path point is a small coordinate, exact in f64")]
-fn filled(p: (f64, f64), path: &[(i64, i64)]) -> bool {
-    let ring: Vec<(f64, f64)> = path.iter().map(|&(x, y)| (x as f64, y as f64)).collect();
-    inside(p, &ring)
-}
-/// Whether both sides of the segment, a thousandth of a unit off its middle, are filled.
-#[expect(clippy::cast_precision_loss, reason = "a path point is a small coordinate, exact in f64")]
-fn filled_both_sides(a: (i64, i64), b: (i64, i64), path: &[(i64, i64)]) -> bool {
-    let (dx, dy) = ((b.0 - a.0) as f64, (b.1 - a.1) as f64);
-    let length = (dx * dx + dy * dy).sqrt();
-    let middle = ((a.0 + b.0) as f64 / 2.0, (a.1 + b.1) as f64 / 2.0);
-    let off = |side: f64| (middle.0 - side * dy / length * 1e-3, middle.1 + side * dx / length * 1e-3);
-    filled(off(1.0), path) && filled(off(-1.0), path)
 }
 
 fn square(x0: f64, y0: f64, x1: f64, y1: f64) -> outline::Ring {
@@ -1060,7 +1022,8 @@ fn holes_join_the_outline_through_the_filled_area_only() {
 fn no_bridge_of_the_files_leaves_the_filled_area() {
     let crops = committed_crops();
     let mut bridges = 0;
-    for master in crops.values() {
+    // DiaCraft's own drawings are lines and areas of a few rows, with no ring to join.
+    for master in crops.values().filter(|master| master.name.as_deref().is_none_or(|name| !own::is_drawn(name))) {
         let label = master.name.as_deref().unwrap_or("");
         for member in art_members(master) {
             for part in member.sheet.sections.iter().filter(|s| s.name.as_str() == "Geometry") {

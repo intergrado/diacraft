@@ -1,6 +1,14 @@
 //! Seams of the file reader that the tests reach: the caps a write is held to and how many files a save has made in memory in the calling thread.
 
+use super::content_digest::COMPARED;
 use super::{DRAWIO_CAPS, FileLimits, SAVES_MADE, SCENE_LIMITS};
+
+/// How many bytes of files saves have compared with what the session holds in the calling thread: a save reads the file once to compare it, and not at all where the size or time differ, with `force`, or
+/// onto another file.
+#[must_use]
+pub fn bytes_compared() -> u64 {
+    COMPARED.with(std::cell::Cell::get)
+}
 
 /// How many files a save, or `file.check_compatibility`, has made in memory in the calling thread. The writer runs once for each, and the save does not make its file twice.
 #[must_use]

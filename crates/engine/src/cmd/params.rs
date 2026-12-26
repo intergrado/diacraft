@@ -12,7 +12,7 @@ use crate::draw::{self, End};
 use crate::error::{EngineError, Result, bad, failed, shown};
 use crate::formatting::Rgb;
 
-/// Most shape ids one command takes: as many as the window reads of a page, so that a command takes a whole selection ([`draw::MAX_SHAPES_NAMED`]).
+/// Most shape ids one command takes: as many as Select All takes of a page, so that a command takes a whole selection ([`draw::MAX_SHAPES_NAMED`]).
 pub(super) const MAX_IDS: usize = draw::MAX_SHAPES_NAMED;
 
 /// Refuses a key of `map` that `keys` does not name, as ``{what} has an unknown key `{key}`; {takes}``. An entry of a list and a nested object hold only the keys that are named,
@@ -89,7 +89,7 @@ pub(super) fn optional_bool(p: &Value, key: &str, cmd: &str) -> Result<Option<bo
 /// A colour as `#RRGGBB`, if `p` gives one.
 pub(super) fn optional_colour(p: &Value, key: &str, cmd: &str) -> Result<Option<Rgb>> {
     let Some(text) = super::optional_text(p, key, cmd)? else { return Ok(None) };
-    Rgb::parse(text).map(Some).ok_or_else(|| bad(cmd, format!("`{key}` must be a colour like #3C78D8; not `{}`", shown(text))))
+    Rgb::parse(text).map(Some).ok_or_else(|| bad(cmd, format!("`{key}` must be a color like #3C78D8; not `{}`", shown(text))))
 }
 
 /// The name of the undo step `p` gives as `label`, or `default` when it gives none: text that passes the rule for names.
@@ -115,11 +115,16 @@ pub(super) fn optional_range(p: &Value, cmd: &str) -> Result<Option<(usize, usiz
 
 /// The shape ids `p` gives for `key`: a non-empty array of whole numbers, at most [`MAX_IDS`].
 pub(super) fn required_ids(p: &Value, key: &str, cmd: &str) -> Result<Vec<u32>> {
+    required_ids_up_to(p, key, cmd, MAX_IDS)
+}
+
+/// [`required_ids`] for a command with a bound of its own, `most` shapes.
+pub(super) fn required_ids_up_to(p: &Value, key: &str, cmd: &str, most: usize) -> Result<Vec<u32>> {
     let Some(Value::Array(items)) = p.get(key) else {
         return Err(bad(cmd, format!("`{key}` must be an array of shape ids")));
     };
-    if items.is_empty() || items.len() > MAX_IDS {
-        return Err(bad(cmd, format!("`{key}` must hold between 1 and {MAX_IDS} shape ids")));
+    if items.is_empty() || items.len() > most {
+        return Err(bad(cmd, format!("`{key}` must hold between 1 and {most} shape ids")));
     }
     items.iter().map(|v| whole_of(v, key, cmd)).collect()
 }
@@ -160,7 +165,7 @@ pub(super) fn page_or_first(s: &Session, p: &Value, cmd: &str) -> Result<u32> {
     }
 }
 
-/// An end of a connector: `{id, point?}` for a shape, `{id, x, y}` for a place on a connector or a line, or `{x, y}` for a place (paper inches, turned into drawing units by `k`).
+/// An end of a connector: `{id, point?}` for a shape (with no `point` the whole of it), `{id, x, y}` for a place on a connector or a line, or `{x, y}` for a place (paper inches, turned into drawing units by `k`).
 pub(super) fn end_of(p: &Value, key: &str, cmd: &str, k: f64) -> Result<End> {
     let Some(Value::Object(map)) = p.get(key) else {
         return Err(bad(

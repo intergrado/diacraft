@@ -14,11 +14,12 @@ mod said;
 pub use row_action::RowAction;
 pub use said::Said;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use diacraft_engine::prefs::RecentStore;
 use diacraft_engine::prefs::recent::{RecentEntry, name_text};
 use diacraft_engine::shown;
+use diacraft_i18n::{filled, n_, reason, text, tl, tn};
 use egui::{Align2, Context, CornerRadius, Frame, Id, Key, Margin, Modifiers, Order, Pos2, Response, Sense, Stroke, Ui, pos2, vec2};
 
 use crate::app::DiacraftApp;
@@ -33,7 +34,7 @@ pub(crate) const DEFAULT_RECENT_COUNT: u32 = 50;
 const _: () = assert!(DEFAULT_RECENT_COUNT <= MOST_RECENT_COUNT, "the default is a number the box takes");
 
 /// What Home's Recent tab says while the Options number is 0 (DiaCraft's words until RQ6 answers).
-pub(crate) const RECENT_OFF: &str = "The list of recent drawings is turned off in Options.";
+pub(crate) const RECENT_OFF: &str = n_!("The list of recent drawings is turned off in Options.");
 
 /// The most recent drawings the title-bar search lists.
 pub(crate) const SEARCH_ROWS: usize = 5;
@@ -89,13 +90,18 @@ pub(crate) struct RecentMenu {
 impl RecentMenu {
     /// The drawing on view is a copy of the file called `name`, or (`None`) is no copy.
     pub(crate) fn named_copy(&mut self, name: Option<String>) {
-        self.copy_of = name.map(|name| format!("Copy of {name}"));
+        self.copy_of = name.map(|name| filled(tl!("Copy of {name}"), &[("name", &name)]));
+    }
+
+    /// Swaps the name of the drawing on view with `parked`, that of a drawing that comes in its place: either is none for a drawing that is no copy.
+    pub(crate) fn swap_copy_name(&mut self, parked: &mut Option<String>) {
+        std::mem::swap(&mut self.copy_of, parked);
     }
 
     /// The drawing on view is a recovery copy of the drawing called `name`, and is named `<name> (Recovered)` until it has a file of its own.
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn named_recovered(&mut self, name: &str) {
-        self.copy_of = Some(format!("{} (Recovered)", diacraft_engine::shown(name, 48)));
+        // i18n: {name}: the name of the drawing a recovery copy was made of.
+        self.copy_of = Some(filled(tl!("{name} (Recovered)"), &[("name", &diacraft_engine::shown(name, 48))]));
     }
 
     /// The name of the drawing on view when it is a copy of a file.
@@ -177,7 +183,7 @@ impl DiacraftApp {
     /// A row of the menu, named `recent.menu.<key>` in `ui.elements`: → whether it was chosen.
     fn recent_menu_row(&mut self, ui: &mut Ui, t: &Tokens, action: RowAction, verdict: &Result<(), String>) -> bool {
         let enabled = verdict.is_ok();
-        let label = action.label();
+        let label = text(action.label());
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), if enabled { Sense::click() } else { Sense::hover() });
         crate::window::widgets::name_button(&resp, enabled, label);
         crate::window::widgets::paint_button_bg(ui, rect, &resp, enabled, false, t, 3);
@@ -185,7 +191,7 @@ impl DiacraftApp {
         ui.painter().text(pos2(rect.left() + 12.0, rect.center().y), Align2::LEFT_CENTER, label, theme::font(size::LABEL), colour);
         self.note(format!("recent.menu.{}", action.key()), rect, enabled);
         if let Err(why) = verdict {
-            resp.clone().menu_tip(format!("{label} ({why})"));
+            resp.clone().menu_tip(format!("{label} ({})", reason(why)));
         }
         resp.clicked() && enabled
     }
@@ -213,26 +219,18 @@ impl DiacraftApp {
         }
     }
 
-    /// **Open a copy**: opens the file at `path` as a new drawing that has no file, named "Copy of plan.vsdx", after the question about unsaved changes. It is refused, in words, while
-    /// the window holds that very file with changes that are not saved (the copy would not be what the person sees). `Err` holds the words of a refusal.
+    /// **Open a copy**: opens the file at `path` as a new drawing that has no file, named "Copy of plan.vsdx", in a tab of its own. It is refused, in words, while
+    /// the window holds that very file, in any tab, with changes that are not saved (the copy would not be what the person sees). `Err` holds the words of a refusal.
     pub fn open_copy(&mut self, ctx: &Context, path: &Path) -> Result<(), String> {
-        let own = self.session.drawing_path().is_some_and(|own| crate::host::system_bin::same_path(own, path));
-        if own && self.drawing_has_unsaved_work() {
-            let words = format!(
-                "A copy of {} was not opened: the drawing open in this window is that file, and it has changes that are not saved. Save it or undo them first.",
-                crate::files::file_open::name_of(path)
+        if self.drawing_of_file(path).is_some_and(|open| self.has_changes(open)) {
+            let words = tl!(
+                // i18n: {name}: a file's name.
+                "A copy of {name} was not opened: the drawing open in this window is that file, and it has changes that are not saved. Save it or undo them first."
             );
-            return Err(words);
+            return Err(filled(words, &[("name", &crate::files::file_open::name_of(path))]));
         }
         self.ask_then(ctx, crate::files::save::Then::OpenCopy(path.to_path_buf()));
         Ok(())
-    }
-
-    /// Reads the copy on a thread, as `open_path` reads a file (the question about unsaved changes was asked).
-    pub(crate) fn open_copy_now(&mut self, ctx: &Context, path: PathBuf) {
-        if let Err(message) = self.start_open(ctx, path, None, crate::files::file_open::OpenKind::Copy { edit_template: false }) {
-            self.set_notice(&message);
-        }
     }
 
     /// Whether the question of Clear non-favorite items is on the screen.
@@ -244,7 +242,7 @@ impl DiacraftApp {
     pub(crate) fn row_action_verdict(&self, action: RowAction) -> Result<(), String> {
         match action {
             RowAction::Open | RowAction::OpenCopy if self.opening_now().is_some() => Err("a file is being opened".to_owned()),
-            RowAction::Clear if !self.has_clearable_rows() => Err("every drawing on the list is a favourite".to_owned()),
+            RowAction::Clear if !self.has_clearable_rows() => Err("every drawing on the list is a favorite".to_owned()),
             RowAction::Delete if !self.has_system_bin() => Err(format!("there is no {} to move the file to", self.bin_name())),
             _ => Ok(()),
         }
@@ -255,8 +253,8 @@ impl DiacraftApp {
         self.recent_store().is_some_and(has_clearable)
     }
 
-    /// Runs `action` of a row's menu for the drawing at `path`, as a person's choice: the questions of Clear and Delete file are asked, and Open and Open a copy ask
-    /// about unsaved changes first. What it did is said in `DiacraftApp::recent_said` and the status bar.
+    /// Runs `action` of a row's menu for the drawing at `path`, as a person's choice: the questions of Clear and Delete file are asked, and Open and Open a copy
+    /// open a tab. What it did is said in `DiacraftApp::recent_said` and the status bar.
     pub fn run_row_action(&mut self, ctx: &Context, path: &str, action: RowAction) {
         self.recent_menu.said = None;
         self.forget_bin_outcome();
@@ -270,7 +268,8 @@ impl DiacraftApp {
             }
             RowAction::CopyPath => {
                 ctx.copy_text(path.to_owned());
-                self.say_row(Said::Done(format!("The path of {} is on the clipboard.", shown(&name_text(path), SHOWN_NAME))));
+                let name = shown(&name_text(path), SHOWN_NAME);
+                self.say_row(Said::Done(filled(tl!("The path of {name} is on the clipboard."), &[("name", &name)])));
             }
             RowAction::Clear => {
                 self.recent_menu.clearing = true;
@@ -283,7 +282,7 @@ impl DiacraftApp {
                 let said = self
                     .with_recent_store(|store| change_list(store, path, action))
                     .flatten()
-                    .unwrap_or_else(|| Said::Refused("DiaCraft keeps no list of recent drawings in this window.".to_owned()));
+                    .unwrap_or_else(|| Said::Refused(tl!("DiaCraft keeps no list of recent drawings in this window.").to_owned()));
                 self.say_row(said);
             }
         }
@@ -327,14 +326,14 @@ impl DiacraftApp {
                                 label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &words));
                             });
                             let (rect, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
-                            crate::window::widgets::name_button(&resp, true, "Dismiss message");
+                            crate::window::widgets::name_button(&resp, true, tl!("Dismiss message"));
                             crate::window::widgets::paint_button_bg(ui, rect, &resp, true, false, &t, 4);
                             let c = rect.center();
                             let ink = Stroke::new(1.4, t.text);
                             ui.painter().line_segment([c + vec2(-4.0, -4.0), c + vec2(4.0, 4.0)], ink);
                             ui.painter().line_segment([c + vec2(-4.0, 4.0), c + vec2(4.0, -4.0)], ink);
                             drawn.push(("recent.message.dismiss", rect));
-                            dismissed = resp.menu_tip("Dismiss").clicked();
+                            dismissed = resp.menu_tip(tl!("Dismiss")).clicked();
                         });
                     });
                 drawn.push(("recent.message", shown.response.rect));
@@ -358,34 +357,37 @@ impl DiacraftApp {
     pub(crate) fn forget_binned(&mut self, path: &Path) {
         let Some(text) = path.to_str() else { return };
         if let Some(Err(e)) = self.with_recent_store(|store| store.remove(text)) {
-            self.set_notice(&format!("The file is gone, and its row could not be taken off the list: {e}."));
+            let said = e.to_string();
+            let why = reason(&said);
+            self.set_notice(&filled(tl!("The file is gone, and its row could not be taken off the list: {why}."), &[("why", &why)]));
         }
     }
 
-    /// The question of Clear non-favorite items (the words are DiaCraft's until RQ5 answers): "Clear the recent drawings that are not favourites?", with **Clear** and
+    /// The question of Clear non-favorite items (the words are DiaCraft's until RQ5 answers): "Clear the recent drawings that are not favorites?", with **Clear** and
     /// **Cancel**. Cancel has the keyboard when it appears, and Escape is Cancel. Clear empties the recent rows and keeps the favourites; it cannot be undone.
     pub(crate) fn clear_question(&mut self, ctx: &Context, t: Tokens) {
         if !self.recent_menu.clearing {
             return;
         }
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let fresh = std::mem::take(&mut self.recent_menu.fresh);
         let (mut cleared, mut cancelled) = (false, false);
         let mut drawn: Vec<(&'static str, egui::Rect)> = Vec::new();
-        const HEADING: &str = "Clear the recent drawings that are not favourites?";
-        const DETAIL: &str = "The files are not deleted, and your favourites stay. This cannot be undone.";
-        let modal = egui::Modal::new(Id::unique("card_clear_recent")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        const HEADING: &str = n_!("Clear the recent drawings that are not favorites?");
+        const DETAIL: &str = n_!("The files are not deleted, and your favorites stay. This cannot be undone.");
+        let (heading, detail) = (text(HEADING), text(DETAIL));
+        let modal = crate::modal(ctx, Id::unique("card_clear_recent")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_max_width((screen.width() - 80.0).clamp(220.0, 420.0));
-            let label = ui.add(egui::Label::new(egui::RichText::new(HEADING).font(theme::font(size::TAB + 1.0)).color(t.text)).wrap());
-            label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, HEADING));
-            ui.add(egui::Label::new(egui::RichText::new(DETAIL).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
+            let label = ui.add(egui::Label::new(egui::RichText::new(heading).font(theme::font(size::TAB + 1.0)).color(t.text)).wrap());
+            label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, heading));
+            ui.add(egui::Label::new(egui::RichText::new(detail).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
             ui.add_space(10.0);
             ui.horizontal_wrapped(|ui| {
                 crate::window::widgets::dialog_help(ui, "card_clear_recent", None);
-                let clear = ui.add(egui::Button::new(egui::RichText::new("Clear").font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
+                let clear = ui.add(egui::Button::new(egui::RichText::new(tl!("Clear")).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                 cleared = clear.clicked();
                 drawn.push(("recent.clear.clear", clear.rect));
-                let cancel = ui.add(egui::Button::new(egui::RichText::new("Cancel").font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
+                let cancel = ui.add(egui::Button::new(egui::RichText::new(tl!("Cancel")).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                 if fresh {
                     cancel.request_focus();
                 }
@@ -407,7 +409,7 @@ impl DiacraftApp {
             let said = self
                 .with_recent_store(|store| change_list(store, "", RowAction::Clear))
                 .flatten()
-                .unwrap_or_else(|| Said::Refused("DiaCraft keeps no list of recent drawings in this window.".to_owned()));
+                .unwrap_or_else(|| Said::Refused(tl!("DiaCraft keeps no list of recent drawings in this window.").to_owned()));
             self.say_row(said);
         }
     }
@@ -442,24 +444,30 @@ fn paint_star(painter: &egui::Painter, centre: Pos2, r: f32, fill: egui::Color32
 /// is answered. **The files are never touched**: only the list changes. The other actions are the window's and leave the list alone (`None`).
 pub(crate) fn change_list(store: &mut RecentStore, path: &str, action: RowAction) -> Option<Said> {
     let name = shown(&name_text(path), SHOWN_NAME);
+    let done = |sentence: &str| Said::Done(filled(sentence, &[("name", &name)]));
+    let refused = |sentence: &str, why: &str| Said::Refused(filled(sentence, &[("name", &name), ("why", &reason(why))]));
     let said = match action {
         RowAction::AddFavorite => match store.set_favorite(path, true) {
-            Ok(_) => Said::Done(format!("{name} was added to Favorites.")),
-            Err(e) => Said::Refused(format!("{name} was not added to Favorites: {e}.")),
+            // i18n: {name}: a drawing's file name. {why}: why it was not done, as the program said it.
+            Ok(_) => done(tl!("{name} was added to Favorites.")),
+            Err(e) => refused(tl!("{name} was not added to Favorites: {why}."), &e.to_string()),
         },
         RowAction::RemoveFavorite => match store.set_favorite(path, false) {
-            Ok(_) => Said::Done(format!("{name} was removed from Favorites. It stays on the list of recent drawings while it is recent.")),
-            Err(e) => Said::Refused(format!("{name} was not removed from Favorites: {e}.")),
+            Ok(_) => done(tl!("{name} was removed from Favorites. It stays on the list of recent drawings while it is recent.")),
+            Err(e) => refused(tl!("{name} was not removed from Favorites: {why}."), &e.to_string()),
         },
         RowAction::Remove => match store.remove(path) {
-            Ok(_) => Said::Done(format!("{name} was removed from the list. The file was not deleted.")),
-            Err(e) => Said::Refused(format!("{name} was not removed from the list: {e}.")),
+            Ok(_) => done(tl!("{name} was removed from the list. The file was not deleted.")),
+            Err(e) => refused(tl!("{name} was not removed from the list: {why}."), &e.to_string()),
         },
         RowAction::Clear => match store.clear() {
-            Ok(0) => Said::Done("There were no recent drawings to clear: every drawing on the list is a favourite.".to_owned()),
-            Ok(1) => Said::Done("1 recent drawing was cleared from the list. The file was not deleted, and the favourites stay.".to_owned()),
-            Ok(n) => Said::Done(format!("{n} recent drawings were cleared from the list. The files were not deleted, and the favourites stay.")),
-            Err(e) => Said::Refused(format!("The list was not cleared: {e}.")),
+            Ok(0) => done(tl!("There were no recent drawings to clear: every drawing on the list is a favorite.")),
+            Ok(n) => Said::Done(tn!(
+                u64::try_from(n).unwrap_or(u64::MAX),
+                "{n} recent drawing was cleared from the list. The file was not deleted, and the favorites stay.",
+                "{n} recent drawings were cleared from the list. The files were not deleted, and the favorites stay."
+            )),
+            Err(e) => refused(tl!("The list was not cleared: {why}."), &e.to_string()),
         },
         RowAction::Open | RowAction::OpenCopy | RowAction::CopyPath | RowAction::Delete => return None,
     };

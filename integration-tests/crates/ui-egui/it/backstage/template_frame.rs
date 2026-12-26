@@ -4,11 +4,14 @@
 //! The window is driven from its real entry point (the File tab, then New in the rail), and what is checked is what the frame painted: the geometry of the shapes,
 //! and the colours the frame's triangles put at points of the design.
 
+use diacraft_engine::doc::TextPart;
 use diacraft_engine::template;
+use diacraft_i18n::{Catalogs, install};
 use diacraft_ui_egui::{template_art, template_previews};
 use egui::epaint::{ClippedPrimitive, ClippedShape, ColorMode, PathShape, Primitive, RectShape, Vertex};
 use egui::{Color32, Key, Modifiers, Pos2, Rect, Shape, StrokeKind, Vec2, pos2, vec2};
 use egui_kittest::kittest::{By, NodeT, Queryable};
+use serde_json::json;
 
 use crate::edit::text::editing::{edit_window, key};
 use crate::support::{Rest, Window, press, run_command};
@@ -36,6 +39,12 @@ const BOARD: [(&str, template_art::Subject); 8] = [
     ("raised bed", template_art::Subject::RaisedBed),
     ("electrical panel", template_art::Subject::ElectricalPanel),
 ];
+
+// ---- the window's language ----------------------------------------------------------------------------------------------------------------
+
+/// The text of the row for Leave Request, and its translation.
+const LEAVE_TEXT: &str =
+    "A BPMN process with two pools: an employee asks for days off, the manager answers, and HR decides when no answer comes in 3 days.";
 
 /// The subjects the board shows. A template shows one, or the plain picture of its category.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -776,6 +785,11 @@ fn the_registered_templates_show_the_subjects_the_design_names() {
         ("uml_component", None),
         ("uml_deployment", None),
         ("bpmn_diagram", Some(S::Flowchart)),
+        ("bpmn_purchase_request", Some(S::Flowchart)),
+        ("bpmn_employee_onboarding", Some(S::Flowchart)),
+        ("bpmn_help_desk_ticket", Some(S::Flowchart)),
+        ("bpmn_leave_request", Some(S::Flowchart)),
+        ("bpmn_customer_complaint", Some(S::Flowchart)),
         ("c4_diagram", None),
         ("basic_network", Some(S::Network)),
         ("floor_plan", Some(S::FloorPlan)),
@@ -788,5 +802,95 @@ fn the_registered_templates_show_the_subjects_the_design_names() {
     for (id, subject) in want {
         let spec = template::registered().iter().find(|t| t.id == id).unwrap_or_else(|| panic!("{id} is no registered template"));
         assert_eq!(subject_for(spec.id, spec.category), subject, "{id}");
+    }
+}
+
+/// A made language `de` whose catalog holds the rows of a tile, its text and its category, and of a text of a process.
+fn german_templates() {
+    let rows = format!(
+        "template\tBasic Flowchart\tEinfaches Flussdiagramm\n\
+         template\tFlowchart\tFlussdiagramm\n\
+         template.bpmn_leave_request\tLeave Request\tUrlaubsantrag\n\
+         template.bpmn_leave_request\t{LEAVE_TEXT}\tEin BPMN-Prozess für Urlaubstage.\n\
+         template.bpmn_leave_request\tSend the request\tDen Antrag senden\n"
+    );
+    install(Catalogs::from_owned("de", &rows));
+}
+
+/// The words the last frame painted, one string for each text.
+fn painted_texts(w: &Window) -> Vec<String> {
+    fn walk(shape: &Shape, out: &mut Vec<String>) {
+        match shape {
+            Shape::Text(t) => out.push(t.galley.job.text.clone()),
+            Shape::Vec(inner) => inner.iter().for_each(|s| walk(s, out)),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    for clipped in &w.output().shapes {
+        walk(&clipped.shape, &mut found);
+    }
+    found
+}
+
+/// The texts of the shapes of the first page of the window's drawing.
+fn drawing_texts(w: &Window) -> Vec<String> {
+    let doc = w.state().session().document().expect("a drawing");
+    let page = doc.pages.get(0).expect("a page");
+    page.shapes
+        .iter()
+        .filter_map(|shape| shape.text.as_ref())
+        .map(|text| text.parts.iter().filter_map(|part| if let TextPart::Chars(c) = part { Some(&**c) } else { None }).collect())
+        .collect()
+}
+
+#[test]
+fn the_new_page_shows_tiles_texts_and_categories_in_the_window_language() {
+    german_templates();
+    let mut w = file_new(ALL_TILES);
+    run_command(&mut w, "window.displayLanguage", json!({"code": "de"}));
+    press(&mut w, "backstage.heading.Templates");
+    w.rest();
+    let leave = element(&w, "backstage.tile.template.bpmn_leave_request");
+    text_top(&w, leave, "Urlaubsantrag");
+    text_top(&w, leave, "Flussdiagramm");
+    text_top(&w, element(&w, "backstage.tile.template.basic_flowchart"), "Einfaches Flussdiagramm");
+    press(&mut w, "backstage.tile.template.bpmn_leave_request");
+    w.rest();
+    let shown = painted_texts(&w);
+    for words in ["Urlaubsantrag", "Ein BPMN-Prozess für Urlaubstage.", "Flussdiagramm"] {
+        assert!(shown.iter().any(|t| t == words), "{words} is not on the detail: {shown:?}");
+    }
+}
+
+#[test]
+fn the_search_of_the_new_page_finds_a_template_by_its_english_name_and_by_the_shown_one() {
+    german_templates();
+    for query in ["urlaub", "leave request"] {
+        let mut w = file_new(ALL_TILES);
+        run_command(&mut w, "window.displayLanguage", json!({"code": "de"}));
+        press(&mut w, "backstage.template.search");
+        w.input_mut().events.push(egui::Event::Text(query.to_owned()));
+        w.rest();
+        let found: Vec<String> =
+            w.state().elements().iter().filter_map(|e| e.name.strip_prefix("backstage.tile.template.").map(str::to_owned)).collect();
+        assert_eq!(found, ["bpmn_leave_request"], "{query}");
+    }
+}
+
+#[test]
+fn the_window_makes_the_drawing_of_a_template_in_the_language_it_shows() {
+    german_templates();
+    for (language, want) in [("de", "Den Antrag senden"), ("en", "Send the request")] {
+        let mut w = file_new(ALL_TILES);
+        run_command(&mut w, "window.displayLanguage", json!({"code": language}));
+        press(&mut w, "backstage.heading.Templates");
+        w.rest();
+        press(&mut w, "backstage.tile.template.bpmn_leave_request");
+        w.rest();
+        press(&mut w, "backstage.detail.create");
+        w.rest();
+        let texts = drawing_texts(&w);
+        assert!(texts.iter().any(|t| t == want), "{language}: {texts:?}");
     }
 }

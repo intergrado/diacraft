@@ -343,3 +343,22 @@ fn a_huge_coordinate_and_a_long_path_give_a_finite_answer_in_counted_work() {
     assert!(offset_work(&bend, 1) > offset_work(&polyline(&[(0.0, 0.0), (4.0, 0.0)]), 1));
     assert_eq!(offset_work(&bend, 0), 0);
 }
+
+/// A writer of SVG or PDF keeps the pattern of a line and a viewer draws it, so no mark or gap may be of no length: a viewer paints a dot
+/// for one under a round cap, and the window paints none (`for_stroker` takes it out of what it strokes).
+#[test]
+fn no_pattern_or_dash_style_makes_a_mark_or_a_gap_of_no_length() {
+    let mut patterns = 0;
+    for (cap, weight, hairline) in [(0_u8, 0.05, 0.0), (1, 0.05, 0.0), (2, 0.05, 0.0), (0, 0.05, 0.2), (2, 0.01, 0.2), (0, 0.0, 0.0), (1, 0.0, 0.0)] {
+        let widths = Widths::of(weight, hairline);
+        let plans = (0..=30)
+            .filter(|n| pattern_list(*n).is_some())
+            .map(|n| plan(widths, n, cap, 20.0, 96.0))
+            .chain(crate::painting::line::dash_styles::DASH_STYLES.iter().map(|style| plan_style(widths, style, cap, 20.0, 96.0)));
+        for plan in plans {
+            assert!(plan.stroke.dash_pattern.iter().all(|d| *d > 0.0), "cap {cap}, weight {weight}: {:?}", plan.stroke.dash_pattern);
+            patterns += usize::from(!plan.stroke.dash_pattern.is_empty());
+        }
+    }
+    assert!(patterns > 200, "the dashes were laid out: {patterns}");
+}

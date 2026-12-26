@@ -22,26 +22,26 @@ fn rect_of(w: &Window, name: &str) -> Rect {
     w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect
 }
 
-fn is_enabled(w: &Window, name: &str) -> bool {
+pub(crate) fn is_enabled(w: &Window, name: &str) -> bool {
     w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).enabled
 }
 
-fn click_on(w: &mut Window, name: &str) {
+pub(crate) fn click_on(w: &mut Window, name: &str) {
     let at = rect_of(w, name).center();
     click(w, at);
     w.rest();
 }
 
-fn open(w: &mut Window, pane: &str) {
+pub(crate) fn open(w: &mut Window, pane: &str) {
     run_command(w, "window.pane", json!({"pane": pane, "shown": true}));
 }
 
-fn undo(w: &mut Window) {
+pub(crate) fn undo(w: &mut Window) {
     run_command(w, "edit.undo", json!({}));
 }
 
 /// Types `text` in the field `name` and ends it with Enter: one value, as a person types it.
-fn type_in(w: &mut Window, name: &str, text: &str) {
+pub(crate) fn type_in(w: &mut Window, name: &str, text: &str) {
     click_on(w, name);
     key(w, Key::A, ctrl());
     type_text(w, text);
@@ -49,7 +49,7 @@ fn type_in(w: &mut Window, name: &str, text: &str) {
 }
 
 /// The text the field `name` showed in the last frame.
-fn shown_in(w: &Window, name: &str) -> String {
+pub(crate) fn shown_in(w: &Window, name: &str) -> String {
     w.state().pane_field_text(name).unwrap_or_else(|| panic!("{name} was not drawn")).to_owned()
 }
 
@@ -311,10 +311,10 @@ fn a_typed_size_applies_to_every_shape_selected_and_a_line_among_them_makes_it_q
     assert!(!is_enabled(&w, "pane.size.width") && !is_enabled(&w, "pane.size.height"), "a line is sized by its ends");
 }
 
-/// The nine places of Pin Pos: a press moves the pin on the shape and the shape stays where it is on the page; X and Y then count from the new pin, and a size
-/// typed keeps it.
+/// The nine places of Pin Pos: a press moves the shape so that the place chosen is where the pin was, and X and Y show the same numbers; a size typed keeps the
+/// pin.
 #[test]
-fn pin_pos_moves_the_pin_on_the_shape_and_the_shape_stays_put() {
+fn pin_pos_moves_the_shape_and_x_and_y_stay_as_they_were() {
     let (mut w, id) = window_with_a_shape();
     open(&mut w, "size_position");
     assert_eq!(shown_in(&w, "pane.size.x"), "4 in");
@@ -325,13 +325,11 @@ fn pin_pos_moves_the_pin_on_the_shape_and_the_shape_stays_put() {
     let before = w.state().session().revision();
     click_on(&mut w, "pane.size.pin.bottom-left");
     assert!(w.state().session().revision() > before, "one command");
+    // 1.5 by 1 in with its pin at (4, 5): the lower-left corner is where the pin was.
     let after = frame_of(&w, id);
-    assert!(
-        near(after.0, frame.0) && near(after.1, frame.1) && near(after.2, frame.2) && near(after.3, frame.3),
-        "the shape did not move: {frame:?} {after:?}"
-    );
-    assert_eq!(shown_in(&w, "pane.size.x"), "3.25 in", "X is now the corner's");
-    assert_eq!(shown_in(&w, "pane.size.y"), "4.5 in");
+    assert!(near(after.0, 4.0) && near(after.1, 5.0) && near(after.2, frame.2) && near(after.3, frame.3), "{frame:?} {after:?}");
+    assert_eq!((shown_in(&w, "pane.size.x"), shown_in(&w, "pane.size.y")), ("4 in".to_owned(), "5 in".to_owned()), "PinX and PinY stay");
+    assert_eq!(w.state().session().history().and_then(|h| h.next_undo_label()), Some("Size & Position 2-D"));
     // A press on the place the pin is at sends nothing.
     let rev = w.state().session().revision();
     click_on(&mut w, "pane.size.pin.bottom-left");
@@ -339,15 +337,14 @@ fn pin_pos_moves_the_pin_on_the_shape_and_the_shape_stays_put() {
     // The pin stays when the size is typed: the left edge does not move.
     type_in(&mut w, "pane.size.width", "3");
     let sized = frame_of(&w, id);
-    assert!(near(sized.0, frame.0) && near(sized.2, 3.0), "{sized:?}");
+    assert!(near(sized.0, after.0) && near(sized.2, 3.0), "{sized:?}");
     // And X now moves the corner.
     type_in(&mut w, "pane.size.x", "6");
     assert!(near(frame_of(&w, id).0, 6.0));
     undo(&mut w);
     undo(&mut w);
     undo(&mut w);
-    assert!(near(frame_of(&w, id).0, frame.0) && near(frame_of(&w, id).2, frame.2));
-    assert_eq!(shown_in(&w, "pane.size.x"), "4 in", "the pin is back at the middle");
+    assert!(near(frame_of(&w, id).0, frame.0) && near(frame_of(&w, id).2, frame.2), "the pin is at the middle again");
 }
 
 /// A line shows Begin X, Begin Y, End X, End Y, Length and Angle; a typed end moves that end only, a typed length keeps the direction, and the angle turns it.
@@ -504,19 +501,19 @@ fn dragging_a_corner_of_the_view_rectangle_zooms_about_its_middle() {
     assert!(w.state().zoom() <= 30.99 && w.state().zoom() >= 0.01);
 }
 
-/// The slider sets the zoom as the status bar's does: 10% to 400%, in two halves meeting at 100% in its middle (this pane's own slider
-/// was not observed).
+/// The slider has ten zooms, the top the largest and the bottom the whole page; a press goes to the nearest one, and the top
+/// reached in one move from the whole page is 400%, not 1173%.
 #[test]
 fn the_slider_in_pan_and_zoom_sets_the_zoom() {
     let mut w = zoomed_window();
     let slider = rect_of(&w, "pane.pan_zoom.slider");
-    click(&mut w, egui::pos2(slider.center().x, slider.center().y));
+    click(&mut w, egui::pos2(slider.center().x, slider.bottom() - 2.0));
     w.rest();
-    assert!((w.state().zoom() - 1.0).abs() < 0.03, "half way along is 100%: {}", w.state().zoom());
+    assert!(w.state().zoom() < 2.0, "the bottom shows the whole page: {}", w.state().zoom());
     let slider = rect_of(&w, "pane.pan_zoom.slider");
-    click(&mut w, egui::pos2(slider.left() + 7.0, slider.center().y));
+    click(&mut w, egui::pos2(slider.center().x, slider.top() + 2.0));
     w.rest();
-    assert!((w.state().zoom() - 0.10).abs() < 0.01, "{}", w.state().zoom());
+    assert!((w.state().zoom() - 4.0).abs() < 1e-9, "{}", w.state().zoom());
 }
 
 // ---- Drawing Explorer --------------------------------------------------------------------------------------------------------------------
@@ -718,6 +715,7 @@ fn the_font_and_paragraph_launchers_and_f11_open_the_text_dialog_and_ok_sends_on
     let revision = w.state().session().revision();
     click_on(&mut w, "textdialog.bold");
     click_on(&mut w, "textdialog.underline");
+    click_on(&mut w, "textdialog.underline.item.single");
     assert_eq!(w.state().session().revision(), revision, "nothing is sent until OK");
     click_on(&mut w, "textdialog.ok");
     assert!(w.state().window_state()["textDialog"].is_null(), "OK closes it");
@@ -726,7 +724,6 @@ fn the_font_and_paragraph_launchers_and_f11_open_the_text_dialog_and_ok_sends_on
     assert!(after["bold"] == json!(true) && after["underline"] == json!(true), "{after}");
     undo(&mut w);
     assert_eq!(look(&mut w, id)["bold"], json!(false), "one undo step");
-    // Cancel.
     press(&mut w, "ribbon.Home.ParagraphDialog");
     assert_eq!(w.state().window_state()["textDialog"], json!("Paragraph"));
     let revision = w.state().session().revision();
@@ -734,7 +731,6 @@ fn the_font_and_paragraph_launchers_and_f11_open_the_text_dialog_and_ok_sends_on
     click_on(&mut w, "textdialog.cancel");
     assert!(w.state().window_state()["textDialog"].is_null());
     assert_eq!(w.state().session().revision(), revision, "Cancel sends nothing");
-    // F11.
     key(&mut w, Key::F11, Modifiers::NONE);
     assert_eq!(w.state().window_state()["textDialog"], json!("Font"));
     click_on(&mut w, "textdialog.tab.Text Block");
@@ -1088,7 +1084,7 @@ fn a_selection_over_what_one_command_takes_is_not_half_applied() {
 // ---- the Text dialog on characters selected in an open text box ------------------------------------------------------------------
 
 /// Opens the label's text box (F2) and selects the characters `from..to`.
-fn select_chars(w: &mut Window, from: usize, to: usize) {
+pub(crate) fn select_chars(w: &mut Window, from: usize, to: usize) {
     click_at(w, 3.0, 6.0);
     key(w, Key::F2, Modifiers::NONE);
     key(w, Key::ArrowUp, Modifiers::NONE);
@@ -1103,7 +1099,7 @@ fn select_chars(w: &mut Window, from: usize, to: usize) {
 }
 
 /// `shape.formatting` of the characters `a..b` of the label (shape 1).
-fn range_look(w: &mut Window, a: usize, b: usize) -> Value {
+pub(crate) fn range_look(w: &mut Window, a: usize, b: usize) -> Value {
     let page = page_id(w);
     w.state_mut().execute("shape.formatting", &json!({"ids": [1], "page": page, "start": a, "end": b})).unwrap()["shapes"][0].clone()
 }
@@ -1120,6 +1116,7 @@ fn the_text_dialog_formats_the_characters_selected_in_the_open_box() {
     key(&mut w, Key::F11, Modifiers::NONE);
     assert_eq!(w.state().window_state()["textDialog"], json!("Font"));
     click_on(&mut w, "textdialog.underline");
+    click_on(&mut w, "textdialog.underline.item.single");
     click_on(&mut w, "textdialog.ok");
     assert!(w.state().window_state()["textDialog"].is_null(), "OK closes the dialog");
     assert!(w.state().window_state()["editingText"].as_bool().unwrap(), "and the box stays open");

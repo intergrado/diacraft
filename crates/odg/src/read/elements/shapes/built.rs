@@ -1,11 +1,12 @@
 //! A shape read: the shape, its `draw:z-index`, and the box it takes up on the page.
 
 use crate::ext::line_place::LinePlace;
-use crate::index::PageShapes;
+use crate::index::{FileRoute, PageShapes};
 use crate::read::elements::shapes::Bounds;
 use crate::read::elements::shapes::MemberPositions;
 use crate::read::elements::shapes::frame_shows::EndCells;
 use crate::read::elements::shapes::turned;
+use crate::report::Skew;
 use diacraft_doc::Shape;
 
 /// A shape read: the shape, its `draw:z-index`, and the box it takes up on the page.
@@ -15,8 +16,16 @@ pub(crate) struct Built {
     pub bounds: Bounds,
     /// The shape's own style carried tier 2, which was put over what the markup gave.
     pub tier2: bool,
+    /// A connector whose element holds no path and whose rows DiaCraft's data does not say either.
+    pub(super) unrouted: bool,
+    /// The skew such a connector's element says.
+    pub(super) skew: Option<Box<Skew>>,
+    /// The route that the path of a connector draws, where the rows of DiaCraft's data beside it have a line jump.
+    pub(super) file_route: Option<Box<FileRoute>>,
     /// The shape's link to a master and the rows its carried `User` section was given for the title and the description of its element, whose texts may be the master's.
     pub given_alt: Option<(crate::index::MasterLink, Vec<&'static str>)>,
+    /// DiaCraft's data says that the words, or those of the group whose face this is, are its master's.
+    pub(super) master_words: bool,
     pub(super) positions: Option<Box<MemberPositions>>,
     /// The points the shape takes up on the page where the box's corners are not them ([`turned::leaf_corners`], a turned group's place): what the box of a turned group round it is made of.
     pub(super) corners: Option<Box<turned::Corners>>,
@@ -26,6 +35,8 @@ pub(crate) struct Built {
     pub(super) line_place: Option<LinePlace>,
     /// The angle a group holds in the group round it, from its entry, where the reader gives the same turn as another number: put on it once the group has measured it ([`turned::put_own_turn`]).
     pub(super) own_turn: Option<f64>,
+    /// Nothing in the markup says where the shape is: a group with nothing in it, whose entry holds its frame in the frame of the group round it.
+    pub(super) nowhere: bool,
     /// The markup shears the shape's frame.
     pub(super) sheared: bool,
     /// The keys of the tier-2 items that were stale (their native outputs changed) and were left out (tier 3).

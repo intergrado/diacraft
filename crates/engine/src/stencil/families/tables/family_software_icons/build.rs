@@ -11,12 +11,14 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellAddr, RowKey, Shape, ShapeList, ShapeType, Sheet, Value};
 
 use super::Kind;
+use super::group::BODY_FILL;
 use super::masters::FLYOUT;
+use crate::stencil::art::{self, Drawing};
 use crate::stencil::build::put_cell as set;
 use crate::stencil::family_icons::art::Glyph;
 use crate::stencil::family_icons::build::{Fit, sections};
 use crate::stencil::group_master::{Factor, drop_factor};
-use crate::stencil::{number_text, put};
+use crate::stencil::{length, number_text, put};
 
 /// The line colour of the Software folder's masters and of the Wireframe folder's, with no theme (#595959; #606771).
 const SOFTWARE_LINE: &str = "THEMEVAL(\"LineColor\",RGB(89,89,89))";
@@ -76,6 +78,34 @@ pub(super) fn finish(glyph: &Glyph, kind: Kind, below: Option<f64>, grouped: boo
         set(sheet, &direct("LinePattern"), plain(1.0));
         set(sheet, &direct("LineColor"), formula(line));
     }
+    dress(sheet, kind, below);
+    match members {
+        // One shape holds its own words.
+        None if kind == Kind::Icon => label_cells(sheet, drop_factor(Factor::Shape)),
+        None => {}
+        Some(members) => *shape = Shape { kind: ShapeType::Group, children: ShapeList::from_vec(members), ..shape.clone() },
+    }
+}
+
+/// Makes the master's `shape` a group whose members draw `drawing`, in the line and the body fill of the grouped masters, dressed for `kind`.
+pub(super) fn finish_drawing(drawing: &Drawing, kind: Kind, below: Option<f64>, shape: &mut Shape) {
+    let sheet = Arc::make_mut(&mut shape.sheet);
+    sheet.remove_sections(|s| s.name.as_str() == "Geometry");
+    let line = if kind == Kind::Wireframe { WIREFRAME_LINE } else { SOFTWARE_LINE };
+    for (name, cell) in [("LineColor", formula(line)), ("FillForegnd", formula(BODY_FILL)), ("LineCap", plain(0.0))] {
+        set(sheet, &CellAddr::direct(name), cell);
+    }
+    if let Some(weight) = drawing.weight {
+        set(sheet, &CellAddr::direct("LineWeight"), length(weight));
+    }
+    dress(sheet, kind, below);
+    art::over(drawing, 0, shape);
+}
+
+/// The locks, the menu and the words of a master of `kind`. The shape holds its own words, a group too: it is the text edit target, so typing on it stays on it,
+/// and no part holds a text block. A Wireframe master's caption reads the shape's own Reposition Text handle and angle; a cursor's text is the whole shape,
+/// as its default block is.
+fn dress(sheet: &mut Sheet, kind: Kind, below: Option<f64>) {
     set(sheet, &CellAddr::direct("LockAspect"), plain(1.0));
     let menu = shape_has_menu(sheet);
     if kind == Kind::Cursor {
@@ -84,23 +114,8 @@ pub(super) fn finish(glyph: &Glyph, kind: Kind, below: Option<f64>, grouped: boo
     if kind == Kind::Wireframe {
         handle_cells(sheet, below.unwrap_or(0.0));
         set(sheet, &CellAddr::direct("LockGroup"), plain(1.0));
+        caption_cells(sheet, drop_factor(Factor::Shape));
     }
-    let Some(members) = members else {
-        // One shape holds its own words.
-        match kind {
-            Kind::Icon => label_cells(sheet, drop_factor(Factor::Shape)),
-            Kind::Wireframe => caption_cells(sheet, drop_factor(Factor::Shape)),
-            Kind::Cursor => {}
-        }
-        return;
-    };
-    // The group holds its own words: it is the text edit target, so typing on it stays on it, and no part holds a text block. A Wireframe master's
-    // caption reads the group's own Reposition Text handle and angle; a cursor's text is the whole shape, as its default block is.
-    match kind {
-        Kind::Wireframe => caption_cells(sheet, drop_factor(Factor::Shape)),
-        Kind::Cursor | Kind::Icon => {}
-    }
-    *shape = Shape { kind: ShapeType::Group, children: ShapeList::from_vec(members), ..shape.clone() };
 }
 
 /// `ObjType` as the master's spec states it (M12).

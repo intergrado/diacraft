@@ -10,6 +10,8 @@ pub(in crate::read::elements::shapes) struct Carried {
     pub flip_x: bool,
     pub flip_y: bool,
     pub geometry: bool,
+    /// The shape is a line that the file has as the outline it draws, and its data stands: its turn and its flips are the data's, as the page shows them.
+    pub segment: bool,
 }
 
 impl Carried {
@@ -20,6 +22,7 @@ impl Carried {
             flip_x: tier2.cells.contains_key("FlipX"),
             flip_y: tier2.cells.contains_key("FlipY"),
             geometry,
+            segment: false,
         }
     }
 }

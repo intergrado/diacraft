@@ -1,4 +1,5 @@
 use super::*;
+use diacraft_testkit::fixtures::stencil_box_steps;
 
 /// [`super::move_leg`] on a page with no scale and no wider Connector to shape, where a jog goes out a quarter inch.
 fn move_leg(points: &[P], leg: usize, to: f64) -> Option<Vec<P>> {
@@ -259,13 +260,16 @@ fn drawn_and_ends(s: &crate::Session, id: u32) -> (Vec<P>, P, P) {
 #[test]
 fn an_end_glued_to_a_connector_stays_on_its_line_when_a_leg_is_moved_by_hand() {
     use serde_json::json;
-    let mut s = session_with(&[
-        ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[1, 1], [2, 2]]})),
-        ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[6, 6], [7, 7]]})),
-        ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[1, 8], [2, 9]]})),
-        ("connector.add", json!({"from": {"id": 1, "point": 3}, "to": {"id": 2, "point": 2}})),
-        ("connector.add", json!({"from": {"id": 3}, "to": {"id": 4, "x": 4, "y": 1.5}})),
-    ]);
+    let steps = [
+        &stencil_box_steps(1, [[1.0, 1.0], [2.0, 2.0]])[..],
+        &stencil_box_steps(2, [[6.0, 6.0], [7.0, 7.0]]),
+        &[
+            ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[1, 8], [2, 9]]})),
+            ("connector.add", json!({"from": {"id": 1, "point": 1}, "to": {"id": 2, "point": 0}})),
+            ("connector.add", json!({"from": {"id": 3}, "to": {"id": 4, "x": 4, "y": 1.5}})),
+        ],
+    ];
+    let mut s = session_with(&steps.concat());
     let off_the_line = |s: &crate::Session| {
         let (line, _, _) = drawn_and_ends(s, 4);
         let (_, _, end) = drawn_and_ends(s, 5);

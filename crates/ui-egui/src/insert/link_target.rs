@@ -15,6 +15,7 @@ pub(crate) use target_picker::{TargetPicker, zoom_of};
 
 use zoom::Zoom;
 
+use diacraft_i18n::{nc_, tl};
 use egui::{Context, Id, Key, Modifiers, RichText, TextEdit, Ui, vec2};
 
 use crate::app::DiacraftApp;
@@ -25,8 +26,8 @@ use crate::window::theme::{self, Tokens, size};
 /// Both are decided here and nowhere else.
 const ZOOM_LIST: [Zoom; 9] = [
     Zoom::Default,
-    Zoom::NotRead("Page"),
-    Zoom::NotRead("Width"),
+    Zoom::NotRead(nc_!("dialog.hyperlink", "Page")),
+    Zoom::NotRead(nc_!("dialog.hyperlink", "Width")),
     Zoom::Percent(50),
     Zoom::Percent(75),
     Zoom::Percent(100),
@@ -69,15 +70,15 @@ impl DiacraftApp {
             ctx.request_repaint();
             return None;
         }
-        let width = (ctx.content_rect().width() - 80.0).clamp(240.0, 340.0);
+        let width = (crate::dialog_room(ctx).width() - 80.0).clamp(240.0, 340.0);
         let (mut ok, mut cancel) = (false, false);
         // Asked before the lists are drawn: Escape closes an open list and is not the dialog's.
         let list_open = egui::Popup::is_any_open(ctx);
         let typing = ctx.text_edit_focused();
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("hyperlink_target_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("hyperlink_target_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Hyperlink").font(theme::font(size::TAB + 1.0)).color(t.text));
+            ui.label(RichText::new(tl!("Hyperlink")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(8.0);
             page_list(ui, &t, picker, pages, &mut seen);
             if shape_box(ui, &t, &mut picker.shape, &mut seen) {
@@ -87,7 +88,7 @@ impl DiacraftApp {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "hyperlink_target", None);
-                for (label, key) in [("OK", "link_target.ok"), ("Cancel", "link_target.cancel")] {
+                for (label, key) in [(tl!("OK"), "link_target.ok"), (tl!("Cancel"), "link_target.cancel")] {
                     let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                     seen.push((key.to_owned(), b.rect, true));
                     if b.clicked() {
@@ -103,7 +104,7 @@ impl DiacraftApp {
         if !list_open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             cancel = true;
         }
-        if !typing && !list_open && crate::window::widgets::take_default_enter(ctx) {
+        if !typing && crate::window::widgets::take_default_enter(ctx, list_open) {
             ok = true;
         }
         if cancel {
@@ -123,7 +124,7 @@ fn words(t: &Tokens, text: &str) -> RichText {
 
 /// The Page list: the drawing's pages in order.
 fn page_list(ui: &mut Ui, t: &Tokens, picker: &mut TargetPicker, pages: &[String], seen: &mut Vec<(String, egui::Rect, bool)>) {
-    heading(ui, t, "Page");
+    heading(ui, t, tl!("Page"));
     let shown = pages.get(picker.page).map_or("", String::as_str);
     let combo = egui::ComboBox::from_id_salt("link_target_page").selected_text(words(t, shown)).width(ui.available_width()).height(280.0);
     let list = combo.show_ui(ui, |ui| {
@@ -135,17 +136,17 @@ fn page_list(ui: &mut Ui, t: &Tokens, picker: &mut TargetPicker, pages: &[String
             }
         }
     });
-    list.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Page"));
+    list.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Page")));
     seen.push(("link_target.page".to_owned(), list.response.rect, true));
     ui.add_space(4.0);
 }
 
 /// The Shape box. → whether Enter ended the typing in it, which is OK.
 fn shape_box(ui: &mut Ui, t: &Tokens, shape: &mut String, seen: &mut Vec<(String, egui::Rect, bool)>) -> bool {
-    heading(ui, t, "Shape");
+    heading(ui, t, tl!("Shape"));
     let edit = ui
         .add(TextEdit::singleline(shape).font(theme::font(size::LABEL)).text_color(t.text).desired_width(ui.available_width()).char_limit(MAX_CHARS));
-    let edit = edit.accessible_name("Shape");
+    let edit = edit.accessible_name(tl!("Shape"));
     seen.push(("link_target.shape".to_owned(), edit.rect, true));
     ui.add_space(4.0);
     edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))
@@ -153,12 +154,12 @@ fn shape_box(ui: &mut Ui, t: &Tokens, shape: &mut String, seen: &mut Vec<(String
 
 /// The Zoom list ([`ZOOM_LIST`]); a link's own percentage that is not in it is what the list shows until another is chosen.
 fn zoom_list(ui: &mut Ui, t: &Tokens, picker: &mut TargetPicker, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    heading(ui, t, "Zoom");
+    heading(ui, t, tl!("Zoom"));
     let combo =
-        egui::ComboBox::from_id_salt("link_target_zoom").selected_text(words(t, &picker.zoom.label())).width(ui.available_width()).height(280.0);
+        egui::ComboBox::from_id_salt("link_target_zoom").selected_text(words(t, &picker.zoom.shown())).width(ui.available_width()).height(280.0);
     let list = combo.show_ui(ui, |ui| {
         for (at, zoom) in ZOOM_LIST.into_iter().enumerate() {
-            let item = ui.add_enabled(zoom.available(), egui::Button::selectable(zoom == picker.zoom, words(t, &zoom.label())));
+            let item = ui.add_enabled(zoom.available(), egui::Button::selectable(zoom == picker.zoom, words(t, &zoom.shown())));
             seen.push((format!("link_target.zoom.item.{at}"), item.rect, zoom.available()));
             if item.clicked() {
                 picker.zoom = zoom;
@@ -166,7 +167,7 @@ fn zoom_list(ui: &mut Ui, t: &Tokens, picker: &mut TargetPicker, seen: &mut Vec<
             }
         }
     });
-    list.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Zoom"));
+    list.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Zoom")));
     seen.push(("link_target.zoom".to_owned(), list.response.rect, true));
 }
 

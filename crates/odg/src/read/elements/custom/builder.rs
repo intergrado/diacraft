@@ -42,6 +42,8 @@ pub(super) struct Builder<'x, 'r, 'a> {
     pub(super) set_from: usize,
     pub(super) set_no_fill: bool,
     pub(super) set_no_line: bool,
+    /// The shade of the set's last letter of LibreOffice's.
+    pub(super) set_shade: Option<i8>,
     pub(super) pen: Pt,
 }
 
@@ -53,6 +55,9 @@ pub(super) struct Sec {
     ellipse: Option<(Pt, Pt)>,
     pub(super) no_fill: bool,
     pub(super) no_line: bool,
+    /// Where its set begins in `done`, and the shade a letter gives the set.
+    pub(super) set: usize,
+    pub(super) shade: Option<i8>,
 }
 
 /// How an arc's move-or-line prologue starts.
@@ -85,7 +90,7 @@ impl Builder<'_, '_, '_> {
             return Err(OdgError::TooComplex { what: "subpaths in one shape", max: diacraft_doc::MAX_SECTIONS_PER_SHEET as u64 }.into());
         }
         self.r.take_items(cost::SECTION)?;
-        let mut sec = Sec { rows: Vec::new(), start: at.clone(), ellipse: None, no_fill: false, no_line: false };
+        let mut sec = Sec { rows: Vec::new(), start: at.clone(), ellipse: None, no_fill: false, no_line: false, set: 0, shade: None };
         let cells = vec![("X", self.abs(Axis::X, &at.0)), ("Y", self.abs(Axis::Y, &at.1))];
         self.push_row_to(&mut sec, "MoveTo", cells)?;
         self.pen = at;
@@ -263,13 +268,15 @@ impl Builder<'_, '_, '_> {
         Ok(())
     }
 
-    /// Ends the current set of subpaths: its flags go on its sections (`F` not filled, `S` not stroked, both not shown).
+    /// Ends the current set of subpaths: its flags go on its sections (`F` not filled, `S` not stroked, both not shown), and its shade.
     pub(super) fn end_set(&mut self) -> Result<(), PathFault> {
         self.close_section()?;
-        let (fill, line) = (self.set_no_fill, self.set_no_line);
+        let (fill, line, shade) = (self.set_no_fill, self.set_no_line, self.set_shade.take());
         for sec in self.done.iter_mut().skip(self.set_from) {
             sec.no_fill = fill;
             sec.no_line = line;
+            sec.set = self.set_from;
+            sec.shade = shade;
         }
         self.set_from = self.done.len();
         self.set_no_fill = false;

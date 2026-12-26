@@ -36,7 +36,7 @@ pub struct Written {
     /// The file that was read holds a data list DiaCraft could not read, and this save left it out of the file it made. A caller that saves over that file refuses the save.
     pub unread_data_left_out: bool,
     /// **The drawing a save wrote, where the writer gave it forms of its own**: the caller's with the masters' shapes numbered from 5 where they were numbered under 4 and, for a save into
-    /// a file, the page names the program that opens the file keeps, the language cells as the files hold them and the unit of a text cell. It is what a check of the file compares the
+    /// a file, the page names the program that opens the file keeps, the language cells as the files hold them, the unit of a text cell and a cell of another page named in full. It is what a check of the file compares the
     /// file with. `None` when the writer wrote the drawing as it was given (a file written from the model alone has a caller that asks for the other forms before it writes).
     pub as_written: Option<Document>,
 }

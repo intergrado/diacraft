@@ -44,7 +44,8 @@ fn one_move_on_a_page_of_500_shapes_and_300_connectors_with_auto_size_off_and_on
     // The hook with the page not growing is a read of two cells: it adds no step of the recalculation, and a move still costs a part of the page.
     assert_eq!(on.1, off.1, "the hook works nothing out when the page does not grow");
     assert!(on.1 * 3 < whole, "a move took {} steps with Auto Size on, the whole page {whole}", on.1);
-    assert_eq!(cell(&s, "PageWidth"), "100", "the shapes are inside the page, so it did not grow");
+    // Turned on, Auto Size took the two sheets of 10.5 at the right that hold nothing off the 100 inches. No move changed the page after that.
+    assert_eq!(cell(&s, "PageWidth"), "79", "the shapes are inside the page, so it did not grow");
     assert_eq!(check_session(&s), Ok(()));
 }
 

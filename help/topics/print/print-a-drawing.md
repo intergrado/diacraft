@@ -17,9 +17,11 @@ The list under Settings chooses what the print holds:
 | Print Current Page | The page on view. |
 | Current View | The part of the page on view that the window shows. Zoom in on the drawing first to print a part of a page. |
 | Print Selection | The shapes selected, at their places on the page, with no background page. A shape in a group prints with its group. |
-| Custom Print | The pages from the number in Pages to the number in to, counted along the page tabs from 1. |
+| Custom Print | The pages from the first box of **Pages** to the second, counted along the page tabs from 1. |
 
-Print Selection is greyed when nothing is selected. Pages and to are both 1 when the view opens. Changing either one chooses Custom Print. Raising Pages past to raises to with it, and neither goes past the number of pages the drawing has.
+Print Selection is grayed when nothing is selected. Both boxes of **Pages** hold 1 when the view opens. Changing either one chooses Custom Print. When the first number passes the second, the second goes up with it, and neither goes past the number of pages the drawing has.
+
+In the browser version, Save as PDF and the preview of handwritten words wait for the handwriting face. See [Write the labels by hand](topic:hand-drawn#handwritten-labels).
 
 The preview follows the choice at once. Use the arrows under it, or [Page Down](key:PageDown) and [Page Up](key:PageUp), to see each sheet.
 
@@ -42,23 +44,23 @@ Use **Insert Field** beside a box to add the sheet number, the number of sheets 
 - A drawing that has no file prints the name Save would give it, such as Drawing1.diacraft.
 - Type two ampersands to print a single ampersand. An ampersand followed by a letter that is not a field, or at the end of the text, prints nothing.
 
-Set the shared font, size and colour. The two margins are distances in inches from the top and bottom edges of the sheet to the text, a quarter of an inch in a new drawing. The text prints over the drawing and moves neither the margins nor the page.
+Set the shared font, size and color. The two margins are distances in inches from the top and bottom edges of the sheet to the text, a quarter of an inch in a new drawing. The text prints over the drawing and moves neither the margins nor the page.
 
 These settings belong to the whole drawing. They appear on every printed sheet and in the print preview, not on the drawing canvas. **OK** keeps the changes; **Cancel** leaves them alone.
 
 ## How a page lands on paper {#sheets}
 
-At 100 %, a page no larger than its paper prints on one sheet, from the paper's top left corner, or centred on the paper when the page says so. Nothing is cut at the margins, but a printer cannot print right to the edges of its paper, so keep what matters a little way in.
+At 100 %, a page no larger than its paper prints on one sheet, from the paper's top left corner, or centered on the paper when the page says so. Nothing is cut at the margins, but a printer cannot print right to the edges of its paper, so keep what matters a little way in.
 
-A larger page prints on several sheets, left to right and then down. Each sheet holds the paper's full length of the page, and the next one starts that length less the two margins further along. So neighbouring sheets repeat a band as wide as the margins, which helps you tape them together.
+A larger page prints on several sheets, left to right and then down. Each sheet shows a part of the page as long as the paper. The next sheet starts further along, by that length less the two margins. So neighboring sheets repeat a band as wide as the margins, which helps you tape them together.
 
 An empty sheet prints too. A page fitted to a number of sheets is scaled to fill the inside of those sheets' margins.
 
 When the page and its paper are held different ways, such as a landscape page on portrait paper, the Print view says so under the sheet count. It gives the number of sheets this takes. Page Setup... turns the paper.
 
-## Greyed controls {#not-yet}
+## Grayed controls {#not-yet}
 
-These are shown but greyed, and their tips say why:
+These are shown but grayed, and their tips say why:
 
 - **Add Printer...** in the Printer list: DiaCraft does not add printers. Add one in the system's settings, then choose Refresh.
 - **Print to File** in the Printer list: not available yet. Save as PDF writes what a printer would be given.

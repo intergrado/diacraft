@@ -15,6 +15,7 @@ use diacraft_sheetxml::model::{Added, Released, grown, held_bytes_of};
 
 use crate::error::{Result, failed, shown};
 use crate::history::History;
+use crate::odgfile::OdgState;
 
 /// How many bytes of characters an edit may add to a drawing that is past the figure beyond what it takes away, and still not make it larger (a hundredth of the figure): the strings of
 /// the cells change length (a number written with more digits, a unit that was one shared string and is now a string for each cell), and the drawing is not made larger by them. An edit
@@ -29,6 +30,8 @@ const DOUBT_MOST: u64 = 4 << 20;
 /// The count a session keeps of the model it holds ([module](self)). Every allocation is charged the same price on the way in and on the way out, so
 /// the kept count is the count of the documents whole whenever each allocation added was met once; [`Held::drifted`] says when one may have been met
 /// twice (a shape moved to another place of its list is the same allocation in two places, and the walk meets it as new).
+///
+/// **While a command runs**, the steps that were cut for their bytes are still held by the copy of the history it put aside, and the count leaves them out: it is exact when the command ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Held {
     /// The bytes held, at the least, as far as the count is exact: the allocations the session's documents hold between them, once each, by [`held_bytes_of`]'s prices.
@@ -68,6 +71,8 @@ pub(crate) struct Edit<'a> {
     /// held in the list of that). **It shares what is equal with the drawing that was saved** (`diacraft_sheetxml::model::hold_once`), so it is let go of with the others to see what an edit takes away: a shape
     /// that the edit replaces is held by it still, and the walk is of what it does not share.
     pub baseline: Option<&'a Arc<Document>>,
+    /// What the session keeps of the `.odg` the drawing stands on: it holds pages of the drawing as it was read or saved, which are let go of with the others to see what an edit takes away.
+    pub odg: Option<&'a OdgState>,
     /// The redo steps that the running command's snapshot holds (`Session::shadow`): held until the command ends, whatever the history does, so that what letting go of them frees is not
     /// taken from the count now, and the count is marked as one that may be more than what is held.
     pub command: &'a [&'a Arc<Document>],
@@ -235,19 +240,25 @@ pub(crate) fn plan(most: u64, e: &Edit<'_>) -> Result<Plan> {
         && let Some(why) = enlarges(e, added)
     {
         // The drawing alone is past the figure, and the edit makes it larger. (An edit that does not is made: a drawing another program's file made is edited.)
+        let most = most >> 20;
         let words = match why {
-            Larger::Structure => {
-                "of shapes, sheets and sections, with the undo steps that make room for it let go of: the shapes that share a sheet or a section each get a copy of what the edit changes"
-            }
-            Larger::Characters => {
-                "with the text of the cells, the formulas and the texts of the shapes that it adds (a value is a copy of its text in each cell that has it), the undo steps that make room for it let go of: \
-                 a shorter text, or fewer cells that hold it, fits"
-            }
+            Larger::Structure => format!(
+                crate::said!(
+                    // i18n: A step is one step of the undo history: what one Undo takes back.
+                    "the edit would make the drawing hold more than {most} MiB of shapes, sheets and sections, with the undo steps that make room for it let go of: the shapes that share a sheet or a section each get a copy of what the edit changes. Nothing was changed"
+                ),
+                most = &most
+            ),
+            Larger::Characters => format!(
+                crate::said!(
+                    // i18n: A step is one step of the undo history: what one Undo takes back.
+                    "the edit would make the drawing hold more than {most} MiB with the text of the cells, the formulas and the texts of the shapes that it adds (a value is a copy of its text in each cell that has it), the undo steps that make room for it let go of: \
+                 a shorter text, or fewer cells that hold it, fits. Nothing was changed"
+                ),
+                most = &most
+            ),
         };
-        return Err(failed(
-            &shown(e.label),
-            format!("the edit would make the drawing hold more than {} MiB {words}. Nothing was changed", most >> 20),
-        ));
+        return Err(failed(&shown(e.label), words));
     }
     Ok(Plan { held: Held { bytes, drifted, slack }, added, drop_undo, forced })
 }
@@ -271,6 +282,9 @@ pub(super) fn enlarges(e: &Edit<'_>, added: Added) -> Option<Larger> {
         }
         seen.push(doc);
         gone.release(doc);
+    }
+    for page in e.odg.into_iter().flat_map(OdgState::page_references) {
+        gone.release_page(page);
     }
     let freed = gone.release(e.before);
     let structure = added.bytes.saturating_sub(added.chars).saturating_sub(added.doubt_bytes);

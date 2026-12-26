@@ -25,6 +25,7 @@ const NOT_INSIDE_A_RUN: &[&str] = &[
 
 /// What the commands that save the drawing say of a stencil.
 const STENCIL_SAVE_WORDS: &str =
+    // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
     "A stencil is saved with stencil.save, or with stencil.save_as to give it another file: file.save and file.save_as save the drawing.";
 
 /// What the commands that change the drawing's pages say of a stencil.

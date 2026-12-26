@@ -4,11 +4,12 @@ use crate::draw::paper::{Orientation, size_preset};
 use crate::error::Result;
 use crate::template::{self, PageSpec, Start, TemplateSpec};
 use crate::{Session, stencil, theme};
+use diacraft_i18n::Lang;
 use serde_json::{Value, json};
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![cmd!(query "template.list", "Templates", ["File", "New"], None,
-        "query: text, optional, at most 128 characters. Each word must start a word of the template's name, category, ID, description or keywords, ignoring case and accents. Omit it or use empty text for the full catalogue.",
+        "query: text, optional, at most 128 characters. Each word must start a word of the template's name, category, ID, description or keywords, ignoring case and accents, in English or in the language asked for. Omit it or use empty text for the full catalogue; language: text, optional, a code the window offers (en for English). It adds shown, the name in that language, beside each name",
         always, list)]
 }
 
@@ -38,7 +39,7 @@ fn start_json(start: &Start) -> Value {
     json!({ "units":start.units.word(), "page":page_json(&start.page), "pages":start.pages().map(page_json).collect::<Vec<_>>(), "theme":theme, "stencils":stencils })
 }
 
-fn template_json(t: &TemplateSpec, units: stencil::Units) -> Value {
+fn template_json(t: &TemplateSpec, units: stencil::Units, language: Option<Lang>) -> Value {
     let mut entry = start_json(t.start(units));
     entry["id"] = json!(t.id);
     entry["name"] = json!(t.name);
@@ -49,7 +50,17 @@ fn template_json(t: &TemplateSpec, units: stencil::Units) -> Value {
     // The kinds of the template that File > New lists, the first its own drawing (`file.new {variant}`): only where there are some.
     let choices = template::variants_of(t.id);
     if !choices.is_empty() {
-        entry["variant_choices"] = json!(choices.iter().map(|v| json!({"id": v.id, "name": v.name})).collect::<Vec<_>>());
+        entry["variant_choices"] = json!(choices.iter().map(|v| choice_json(t.id, v, language)).collect::<Vec<_>>());
+    }
+    template::add_shown(&mut entry, language);
+    entry
+}
+
+/// A kind of the template `id`, with `shown` beside its name in `language`.
+fn choice_json(id: &str, choice: &template::TemplateVariant, language: Option<Lang>) -> Value {
+    let mut entry = json!({"id": choice.id, "name": choice.name});
+    if let Some(lang) = language {
+        entry["shown"] = json!(template::shown_name(lang, id, choice.name));
     }
     entry
 }
@@ -57,7 +68,8 @@ fn template_json(t: &TemplateSpec, units: stencil::Units) -> Value {
 fn list(_: &mut Session, params: &Value) -> Result<Value> {
     const ID: &str = "template.list";
     let query = optional_text(params, "query", ID)?.unwrap_or_default();
-    let templates = template::search(query)
+    let language = template::requested_language(ID, optional_text(params, "language", ID)?)?;
+    let templates = template::search_in(query, language.unwrap_or(Lang::EN))
         .ok_or_else(|| crate::error::bad(ID, format!("`query` must hold at most {} characters", template::MAX_SEARCH_CHARS)))?;
     let units = template::system_units();
     let mut categories = Vec::new();
@@ -67,5 +79,7 @@ fn list(_: &mut Session, params: &Value) -> Result<Value> {
         }
     }
     let featured: Vec<_> = template::FEATURED.iter().filter(|id| templates.iter().any(|t| t.id == **id)).collect();
-    Ok(json!({ "templates": templates.iter().map(|t| template_json(t,units)).collect::<Vec<_>>(), "categories":categories, "featured":featured }))
+    Ok(
+        json!({ "templates": templates.iter().map(|t| template_json(t,units,language)).collect::<Vec<_>>(), "categories":categories, "featured":featured }),
+    )
 }

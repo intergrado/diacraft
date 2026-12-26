@@ -13,9 +13,9 @@ An agent can do everything a person can, through the command line and an MCP ser
 - A window laid out like a diagramming app: ribbon, Shapes window, rulers and grid, page tabs, status bar and File view.
 - Drawing by hand: drop shapes, move and resize them, join them with connectors, type labels, colour them, and turn, flip, align and reorder them.
 - The ShapeSheet window, alt text with an accessibility check, and shape operations such as Union, Fragment and Fit Curve.
-- The ribbon, the mini toolbar and the right-click menu in Brazilian Portuguese, Danish, French, German, Italian, Spanish or Swedish, and a spelling check.
+- The whole window in Brazilian Portuguese, Danish, French, German, Italian, Japanese, Simplified Chinese, Spanish or Swedish, and a spelling check. Help and the [website](https://diacraft.dev) also come in Brazilian Portuguese, French, German and Spanish.
 - A command engine, a control channel, the command line (`diacraft-cli`) and an MCP server.
-- [The stencil list](docs/stencils.md): <!-- generated: stencils count -->275 built-in stencils with 6,883 masters, and the 95 templates of File, New. Another 97 masters do not show in a stencil, such as parts and forms that come with another master and masters kept so older drawings open.<!-- end generated -->
+- [The stencil list](docs/stencils.md): <!-- generated: stencils count -->276 built-in stencils with 6,903 masters, and the 101 templates of File, New. Another 97 masters do not show in a stencil, such as parts and forms that come with another master and masters kept so older drawings open.<!-- end generated -->
 
 ## File formats
 
@@ -26,16 +26,20 @@ OpenDocument drawings and templates (`.odg`, `.otg`, `.fodg`) and `.diacraft` fi
 - opens Excalidraw drawings (`.excalidraw`, and scene and clipboard `.json`) as editable shapes ([mapping](docs/scene-json-import.md));
 - pastes a scene copied in Excalidraw, and saves a page as an Excalidraw scene, alone or inside a PNG or SVG picture;
 - opens legacy XML drawings, stencils and templates (`.vdx`, `.vsx`, `.vtx`) as new drawings and stencils;
-- opens Graphviz DOT (`.dot`, `.gv`), GraphML (`.graphml`), BPMN 2.0 (`.bpmn`) and Mermaid flowcharts (`.mmd`, `.mermaid`) as new drawings, and pastes Mermaid text as shapes;
+- opens Graphviz DOT (`.dot`, `.gv`), GraphML (`.graphml`), BPMN 2.0 (`.bpmn`) and XPDL (`.xpdl`) files as drawings;
+- opens Mermaid flowcharts, sequence diagrams and class diagrams (`.mmd`, `.mermaid`) as drawings, and pastes Mermaid text as shapes;
+- saves a drawing's BPMN shapes and flows as a BPMN 2.0 process model (`.bpmn`), and asks before it removes what another tool put into one;
 - opens an SVG or SVGZ file as a new drawing that holds one picture, or adds it to a drawing by Insert, a drop or a copied file;
 - turns such a picture, or an EMF or WMF picture, into a group of shapes with Convert to Group;
-- exports a page as PNG, SVG or PDF, every page as one web page, or the pages as the slides of a presentation (`.pptx`).
+- exports a page or the shapes selected as PNG, JPG, GIF, TIFF, BMP, SVG, EMF, WMF or PDF;
+- exports every page as one web page or as the slides of a presentation (`.pptx`);
+- writes the documentation of a BPMN process as a web page, a PDF or a Word document (`.docx`).
 
 [`docs/file-format-parity.md`](docs/file-format-parity.md) says what each format keeps and leaves out.
 
 ## Status
 
-**0.3.0 is an early release.** Many of the window's controls are drawn but do nothing. [`ROADMAP.md`](ROADMAP.md) says what comes next, and the [changelog](https://diacraft.dev/changelog) what each release brought.
+**0.3.1 is an early release.** Many of the window's controls are drawn but do nothing. [`ROADMAP.md`](ROADMAP.md) says what comes next, and the [changelog](https://diacraft.dev/changelog) what each release brought.
 
 ## Install
 

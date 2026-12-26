@@ -1,0 +1,38 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `my-shapes`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	My Shapes	Minhas formas
+summary	The stencils you keep for yourself: where they are on each system and in the browser, Favorites, adding masters to them, and opening and saving them.	Os estênceis que você guarda para si: onde eles ficam em cada sistema e no navegador, Favorites, como adicionar mestres a eles e como abri-los e salvá-los.
+keywords	my shapes, favorites, my stencils, personal stencils, add to my shapes, stencil folder, documents folder, browser storage, open from my shapes, save as my shapes, new stencil, masters	minhas formas, favoritos, meus estênceis, estênceis pessoais, adicionar a minhas formas, pasta de estênceis, pasta documentos, armazenamento do navegador, abrir de minhas formas, salvar em minhas formas, novo estêncil, mestres
+para	My Shapes holds the stencils you make and keep for yourself. Each one is a stencil file. You add masters to it from any stencil or from your drawing, and open it like any other stencil.	Minhas formas contém os estênceis que você cria e guarda para si. Cada um é um arquivo de estêncil. Você adiciona mestres a ele de qualquer estêncil ou do seu desenho e o abre como qualquer outro estêncil.
+para	My Shapes is reached by commands from the command line and from agents. **My Shapes** in More Shapes and **Add to My Shapes** on a master's menu are grayed.	O acesso a Minhas formas é por comandos, na linha de comando e pelos agentes. **Minhas formas**, em Mais formas, e **Adicionar a Minhas formas**, no menu de um mestre, estão esmaecidos.
+heading	Where the files are	Onde ficam os arquivos
+para	On the desktop, My Shapes is a folder called **My Shapes**. DiaCraft makes the folder when you first save a stencil there.	No computador, Minhas formas é uma pasta chamada **My Shapes**. O DiaCraft cria a pasta quando você salva um estêncil nela pela primeira vez.
+cell	Where	Onde
+cell	The folder	A pasta
+cell	Windows, macOS and Linux	Windows, macOS e Linux
+cell	`DiaCraft/My Shapes` in your Documents folder	`DiaCraft/My Shapes` na sua pasta Documentos
+cell	Settings in a folder you chose (`DIACRAFT_CONFIG_DIR`, portable mode)	Configurações em uma pasta escolhida por você (`DIACRAFT_CONFIG_DIR`, modo portátil)
+cell	`My Shapes` in that folder	`My Shapes` nessa pasta
+cell	`DIACRAFT_NO_PREFS` set, or no Documents folder found	`DIACRAFT_NO_PREFS` definida, ou nenhuma pasta Documentos encontrada
+cell	none: My Shapes lasts until you close DiaCraft	nenhuma: Minhas formas dura até você fechar o DiaCraft
+para	When DiaCraft cannot find your Documents folder, it says so once. Your stencils then last for this run only.	Quando o DiaCraft não encontra a sua pasta Documentos, ele avisa uma vez. Os seus estênceis duram então só enquanto o programa está aberto.
+para	In the browser version, My Shapes is kept in the browser's own storage for this site, up to 2 MiB. See [Files in the browser version](topic:files-in-the-browser#my-shapes).	Na versão web, Minhas formas fica no armazenamento que o navegador reserva para este site, até 2 MiB. Veja [Arquivos na versão web](topic:files-in-the-browser#my-shapes).
+heading	The names	Os nomes
+para	A file of My Shapes has a plain name of at most 128 bytes. It ends in `.diacraft-stencil`, `.vssx` or `.vssm`. It holds no folder separator, no control character and no `..`.	Um arquivo de Minhas formas tem um nome simples de no máximo 128 bytes. Ele termina em `.diacraft-stencil`, `.vssx` ou `.vssm`. Não contém separador de pastas, caractere de controle nem `..`.
+para	A stencil you make is saved as `.diacraft-stencil` unless you choose another type.	Um estêncil que você cria é salvo como `.diacraft-stencil`, a menos que você escolha outro tipo.
+heading	Favorites	Favorites
+para	**Favorites** is the stencil that comes first in the list. [Add to My Shapes](cmd:master.add_to_my_shapes) makes it the first time you add a master to it. Favorites may be of any of the three types: DiaCraft uses the one that is there.	**Favorites** é o estêncil que vem primeiro na lista. [Adicionar a Minhas formas](cmd:master.add_to_my_shapes) o cria na primeira vez que você adiciona um mestre a ele. Favorites pode ser de qualquer um dos três tipos: o DiaCraft usa o que existir.
+heading	Add masters	Adicionar mestres
+para	[Add to My Shapes](cmd:master.add_to_my_shapes) copies masters from the Document Stencil, a stencil that comes with DiaCraft, a stencil file or a stencil you are editing.	[Adicionar a Minhas formas](cmd:master.add_to_my_shapes) copia mestres do Estêncil do documento, de um estêncil que vem com o DiaCraft, de um arquivo de estêncil ou de um estêncil que você está editando.
+item	Choose **Favorites**, a stencil of My Shapes, or a new stencil with a name you give.	Escolha **Favorites**, um estêncil de Minhas formas ou um novo estêncil com um nome que você dá.
+item	Every master is added as a copy of its own. A name the stencil holds already gets `.1`, `.2` and so on.	Cada mestre é adicionado como uma cópia independente. Um nome que o estêncil já contém recebe `.1`, `.2` e assim por diante.
+item	A stencil you are editing takes the masters unsaved, in one undo step. Save it to keep them.	Um estêncil que você está editando recebe os mestres sem ser salvo, em uma só etapa de desfazer. Salve-o para mantê-los.
+item	Any other stencil is changed and written at once. A stencil that is open to read only shows the new masters.	Qualquer outro estêncil é alterado e gravado na hora. Um estêncil aberto só para leitura mostra os novos mestres.
+item	A stencil holds at most 4,096 masters. If a master cannot be copied, nothing is added.	Um estêncil contém no máximo 4.096 mestres. Se um mestre não pode ser copiado, nada é adicionado.
+heading	Open and save	Abrir e salvar
+para	[My Shapes](cmd:stencil.my_shapes) lists the stencil files, Favorites first and then by name. A list shows at most 256 files and counts the rest.	[Minhas formas](cmd:stencil.my_shapes) lista os arquivos de estêncil, Favorites primeiro e depois por nome. Uma lista mostra no máximo 256 arquivos e conta os demais.
+para	[Open Stencil](cmd:stencil.open) opens one of them. [Edit Stencil](cmd:stencil.edit) and [Save Stencil](cmd:stencil.save) write it back to the same file. [Save Stencil As](cmd:stencil.save_as) with a My Shapes name makes a new file there. See [The Document Stencil and master names](topic:edit-stencils) for how a stencil is edited.	[Abrir estêncil](cmd:stencil.open) abre um deles. [Editar estêncil](cmd:stencil.edit) e [Salvar estêncil](cmd:stencil.save) o gravam de volta no mesmo arquivo. [Salvar estêncil como](cmd:stencil.save_as) com um nome de Minhas formas cria um novo arquivo ali. Veja [O Estêncil do documento e os nomes dos mestres](topic:edit-stencils) para saber como um estêncil é editado.
+heading	Scripts and agents	Scripts e agentes
+para	The command line and the MCP server use the same folder as the window. Set `DIACRAFT_NO_PREFS` to keep My Shapes in memory for one run. An agent kept to the folders you granted reaches My Shapes only when its folder is inside one of them.	A linha de comando e o servidor MCP usam a mesma pasta que a janela. Defina `DIACRAFT_NO_PREFS` para manter Minhas formas na memória durante uma execução. Um agente restrito às pastas que você liberou só acessa Minhas formas quando a pasta está dentro de uma delas.

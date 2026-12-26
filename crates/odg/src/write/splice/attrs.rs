@@ -8,11 +8,15 @@
 
 use diacraft_container::xml_scan::{AttrSpan, TagParts, tag_attributes};
 
-use super::super::markup::scan::{DRAW_URI, SVG_URI, Scopes};
+use super::super::markup::scan::{DRAW_URI, LOEXT_PREFIX, SVG_URI, Scopes};
 use super::super::{WriteError, WriteWork};
 use super::{Splicer, escape_value, escaped_len};
-use crate::read::values::names::Ns;
+use crate::read::values::names::{DRAWOOO_URI, LOEXT_URI, Ns};
 use crate::write::elements::own::owns;
+
+/// The one attribute of LibreOffice's extension that the writer sets, adds and takes out on a tag of the file: `loext:opacity` of the letters. An attribute of
+/// [`Ns::Other`] is one of that extension and of no other foreign namespace.
+pub(crate) const OPACITY: &str = "opacity";
 
 /// The attributes of a start tag.
 pub(crate) struct TagEdit<'a> {
@@ -60,7 +64,13 @@ impl<'a> TagEdit<'a> {
                 return false;
             }
             match name.split_once(':') {
-                Some((prefix, l)) => l == local && scopes.ns_of_prefix(self.scope, prefix, work) == ns,
+                Some((prefix, l)) => {
+                    // Of the foreign namespaces only LibreOffice's extension is one the writer looks for, told apart from the rest.
+                    l == local && {
+                        let (found, apart) = scopes.ns_of_prefix_exact(self.scope, prefix, work);
+                        found == ns && (ns != Ns::Other || apart)
+                    }
+                }
                 None => ns == Ns::None && name == local,
             }
         })?;
@@ -172,6 +182,7 @@ impl<'a> TagEdit<'a> {
         // By the namespace the attribute was found in, and, for one that was not looked for, by the conventional prefix it is written under.
         let found = self.found.borrow().iter().find(|(i, _)| *i == at).map(|(_, ns)| *ns);
         let prefix = match found {
+            Some(Ns::Other) => Some(LOEXT_PREFIX),
             Some(ns) => conventional(ns).map(|(p, _)| p),
             None => name.split_once(':').map(|(p, _)| p).filter(|p| ["svg", "draw", "fo", "style", "text", "dr3d"].contains(p)),
         };
@@ -194,6 +205,15 @@ impl<'a> TagEdit<'a> {
         Ok(())
     }
 
+    /// Adds the attribute `local`, valued `text`, which the tag has not, before the one at `at`, in that one's namespace and under its prefix. It is not noted as written on a shape element: the tag is
+    /// that of a style.
+    pub(crate) fn add_before(&self, splicer: &mut Splicer<'_>, at: usize, local: &str, text: &str) -> Result<(), WriteError> {
+        let next = self.spans.get(at).ok_or(WriteError::Mismatch("an attribute that is not on the tag"))?;
+        let (prefix, _) = self.name(next).split_once(':').ok_or(WriteError::Mismatch("an attribute of no namespace"))?;
+        splicer.insert(next.lead, format!(" {prefix}:{local}=\"{}\"", escape_value(text, b'"')));
+        Ok(())
+    }
+
     /// Adds the attribute `local` of the namespace `ns` (the drawing's or the SVG one), valued `text`, after the tag's last attribute, under the
     /// least prefix the scope binds to ODF's own namespace, or under a prefix declared on the tag for it when there is none.
     pub(crate) fn add(
@@ -205,7 +225,10 @@ impl<'a> TagEdit<'a> {
         local: &str,
         text: &str,
     ) -> Result<(), WriteError> {
-        let (conventional_prefix, uri) = conventional(ns).ok_or(WriteError::Mismatch("a namespace the writer does not write attributes of"))?;
+        let loext = ns == Ns::Other && local == OPACITY;
+        let (conventional_prefix, uri) = conventional(ns)
+            .or_else(|| loext.then_some((LOEXT_PREFIX, LOEXT_URI)))
+            .ok_or(WriteError::Mismatch("a namespace the writer does not write attributes of"))?;
         let table_owns = if ns == Ns::Diacraft { crate::ext::names::owned(local) } else { owns(&format!("{conventional_prefix}:{local}")).is_some() };
         if !table_owns {
             return Err(WriteError::Mismatch("an attribute the ownership table does not own"));
@@ -216,6 +239,8 @@ impl<'a> TagEdit<'a> {
         }
         let prefix = match self.declared.iter().find(|(u, _)| *u == uri) {
             Some((_, p)) => p.clone(),
+            // The part's root declares the extension, not the tag.
+            None if loext => scopes.loext_for(self.scope, work),
             None => match scopes.prefix_for(self.scope, uri, work) {
                 Some(p) => p,
                 None => {
@@ -268,6 +293,7 @@ fn conventional(ns: Ns) -> Option<(&'static str, &'static str)> {
         Ns::Style => Some(("style", super::super::markup::scan::STYLE_URI)),
         Ns::Text => Some(("text", super::super::markup::scan::TEXT_URI)),
         Ns::Dr3d => Some(("dr3d", super::super::markup::scan::DR3D_URI)),
+        Ns::Drawooo => Some(("drawooo", DRAWOOO_URI)),
         Ns::Diacraft => Some((crate::ext::names::PREFIX, super::super::markup::scan::DIACRAFT_URI)),
         _ => None,
     }

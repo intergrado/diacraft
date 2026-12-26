@@ -10,6 +10,7 @@ pub(crate) mod images;
 mod labels;
 pub(crate) mod price;
 mod shapes;
+mod sketch;
 mod styles;
 mod text;
 

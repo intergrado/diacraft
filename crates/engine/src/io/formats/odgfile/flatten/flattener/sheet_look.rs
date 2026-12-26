@@ -1,8 +1,9 @@
 //! What a copy takes besides its fill and line: the look of its text block, and the line ends of a shape that is not 1-D.
 
+mod look_of_a_figure;
 mod rest_of_styles;
 
-use diacraft_doc::{Cell, CellAddr, CellName, Shape, Sheet, SheetRef, Source, Value};
+use diacraft_doc::{Cell, CellAddr, Shape, Sheet, SheetRef, Source, Value};
 
 use super::{ARROW_CELLS, Flattener, MARGINS, Work};
 use crate::formatting::LookVal;
@@ -85,20 +86,6 @@ impl Flattener<'_, '_, '_> {
         Ok(())
     }
 
-    /// The second color of the figure of a group, and how far it is seen through, for a pattern that is drawn in two colors: the figure has no link that gives them.
-    pub(super) fn second_color(&self, at: &SheetRef, sheet: &mut Sheet, work: &mut Work) -> Result<(), String> {
-        let pattern = sheet.cells.get("FillPattern").and_then(|cell| cell.value.as_ref()).and_then(Value::number);
-        if pattern.is_none_or(|pattern| pattern == 0.0 || pattern == 1.0) {
-            return Ok(());
-        }
-        for (name, cell) in [("FillBkgnd", self.colour(at, "FillBkgnd", work)?), ("FillBkgndTrans", self.number(at, "FillBkgndTrans", work)?)] {
-            if let Some(cell) = cell {
-                sheet.cells.insert(CellName::new(name), cell);
-            }
-        }
-        Ok(())
-    }
-
     /// Whether the cell is stated for the copy: a shape that is not 1-D takes the root style's too, a 1-D one only what itself or a style sheet other than the root holds.
     fn states(&self, at: &SheetRef, one_d: bool, name: &str) -> bool {
         !one_d
@@ -119,9 +106,12 @@ fn hold_own(shape: &Shape, name: &str, sheet: &mut Sheet) -> Result<(), String> 
     sheet.set_cell(&CellAddr::direct(name), own.clone()).map(drop).map_err(|why| why.to_string())
 }
 
-/// Whether an outline of `sheet` has a run that does not come back to where it began, by the values of its rows: such a run has two ends.
+/// Whether an outline of `sheet` has a run that does not come back to where it began, by the values of its rows: such a run has two ends. **The rows whose places are shares of the size of the shape**
+/// (`RelMoveTo`, `RelLineTo` and the other `Rel` types) are taken as the lengths they come to, for an outline may hold them beside rows of lengths.
 fn has_an_open_run(sheet: &Sheet, work: &mut Work) -> Result<bool, String> {
     let apart = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() > SAME_POINT || (a.1 - b.1).abs() > SAME_POINT;
+    let side = |name: &str| sheet.cells.get(name).and_then(|cell| cell.value.as_ref()).and_then(Value::number).unwrap_or(0.0);
+    let (width, height) = (side("Width"), side("Height"));
     for section in sheet.sections.iter().filter(|section| section.name.as_str() == "Geometry" && !section.del) {
         // Where the run in hand began, and where it is.
         let mut run: Option<((f64, f64), (f64, f64))> = None;
@@ -129,6 +119,7 @@ fn has_an_open_run(sheet: &Sheet, work: &mut Work) -> Result<bool, String> {
             work.tick(1)?;
             let number = |name: &str| row.cells.get(name).and_then(|cell| cell.value.as_ref()).and_then(Value::number);
             let (Some(kind), Some(x), Some(y)) = (row.row_type.as_deref(), number("X"), number("Y")) else { continue };
+            let (x, y) = if kind.starts_with("Rel") { (x * width, y * height) } else { (x, y) };
             match kind {
                 "MoveTo" | "RelMoveTo" => {
                     if run.is_some_and(|(from, to)| apart(from, to)) {
@@ -146,3 +137,7 @@ fn has_an_open_run(sheet: &Sheet, work: &mut Work) -> Result<bool, String> {
     }
     Ok(false)
 }
+
+#[cfg(test)]
+#[path = "../../../../../../../../unit-tests/crates/engine/src/io/formats/odgfile/flatten/flattener/sheet_look/tests.rs"]
+mod tests;

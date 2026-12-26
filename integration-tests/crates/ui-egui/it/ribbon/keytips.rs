@@ -28,7 +28,7 @@ const CTRL_ALT: Modifiers = Modifiers { alt: true, ctrl: true, shift: false, mac
 pub(crate) const FIRST: &[&str] = &["F", "H", "N", "JI", "G", "A", "P", "R", "W", "E", "1", "2", "3", "Q", "ZP", "ZR", "ZS"];
 
 /// The File view's boxes: its rail's entries and the account in the title bar, G.
-pub(crate) const FILE_VIEW: &[&str] = &["H", "N", "O", "I", "S", "A", "P", "E", "D", "B", "T", "G"];
+pub(crate) const FILE_VIEW: &[&str] = &["H", "N", "O", "I", "S", "A", "P", "E", "C", "D", "B", "T", "G"];
 
 /// The Home tab's keys, each with the control it stands on.
 pub(crate) static HOME: LazyLock<Vec<(&'static str, &'static str)>> = LazyLock::new(|| {
@@ -397,20 +397,26 @@ fn the_right_end_keys_zp_zr_zs_are_greyed_and_do_nothing() {
     assert!(keys_shown(&narrow).contains(&"ZR".to_owned()), "{:?}", keys_shown(&narrow));
 }
 
-/// 2's box is greyed (the undo list is not built) and does nothing; Q's is not, and goes to Search; Developer on adds L.
+/// 2's box is greyed while there is nothing to undo; Q's is not, and goes to Search; Developer on adds L.
 #[test]
-fn the_toolbars_2_is_greyed_q_goes_to_search_and_developer_adds_l() {
+fn the_toolbars_2_waits_for_a_step_q_goes_to_search_and_developer_adds_l() {
+    let mut empty = linux_window(WIDE);
+    alt_tap(&mut empty);
+    assert!(greyed(&empty, "2"), "nothing to undo");
     let (mut w, ids) = with_shapes();
     alt_tap(&mut w);
-    assert!(greyed(&w, "2"), "Undo has no list yet");
+    assert!(!greyed(&w, "2"), "there is a step to undo");
     assert!(!greyed(&w, "Q"), "Search is built");
     assert!(!greyed(&w, "H") && !greyed(&w, "F"));
     assert_eq!(!greyed(&w, "1"), w.state().element("qat.Save").unwrap().enabled);
     let revision = w.state().session().revision();
     typed(&mut w, Key::Num2, "2");
-    assert_eq!(w.state().session().revision(), revision, "2 undid nothing");
+    assert_eq!(w.state().session().revision(), revision, "2 opens the list and undoes nothing");
     assert_eq!(shape_ids(&w), ids);
-    assert_first_level(&w, "after 2");
+    assert_none(&w, "after 2");
+    assert_eq!(w.state().window_state()["undoList"]["marked"], 1);
+    typed(&mut w, Key::Escape, "");
+    alt_tap(&mut w);
     // Q opens Search with its box active, types nothing into it and takes the boxes away.
     typed(&mut w, Key::Q, "q");
     assert_none(&w, "after Q");

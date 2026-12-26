@@ -7,6 +7,10 @@
 //! inverted; a cell this does not map is refused in words), and a face is named by the `style:font-face` that declares it (the number 0 is the
 //! document's own face). The cells of a bullet make the paragraph an item of a `text:list` with an automatic list style ([`ListSpec`]), and
 //! [`plan`] sets the paragraphs beside each other in linear time.
+mod above;
+mod automatic;
+mod coloured_styles;
+mod opacity;
 mod paragraph_views;
 mod plan_steps;
 mod props;
@@ -20,16 +24,23 @@ use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
 use std::sync::Arc;
 
-use diacraft_doc::{Row, Sheet, Text, TextPart};
+use diacraft_doc::{Row, Shape, Sheet, Text, TextPart, empty_text_as_read};
 use diacraft_fonts::script::FontSlot;
 
 use crate::read::values::names::Ns;
 use crate::write::styling::stylemap::{CellVal, Op, Val};
+pub(crate) use above::{Above, names_no_face, says_no_face_where_none_was_read, says_none_over_another, says_none_over_row};
+pub(crate) use automatic::{ATTRIBUTE as AUTOMATIC_ATTRIBUTE, is_automatic};
+pub(crate) use coloured_styles::ColouredStyles;
+pub(crate) use opacity::said_in_full;
 pub(crate) use props::Props;
 pub(crate) use rows::Rows;
-pub(crate) use said_rows::{rides_anew, said_by_styles, shown_otherwise};
-pub(crate) use unsaid::row_holds_unsaid;
+pub(crate) use said_rows::{SaidSheets, rides_anew, said_by_styles, shown_otherwise};
+pub(crate) use unsaid::{has_no_attribute, row_holds_unsaid};
 pub(crate) use view::View;
+
+/// The group of the attribute that hides a run's words (`text:display="none"`).
+const DISPLAY: &str = "Display";
 
 /// The most paragraphs a retext holds: the views of the two texts are a record for each, and the text may be as long as [`super::text::MOST_EDITED_TEXT`].
 pub(crate) const MOST_PARAGRAPHS: usize = 2_000_000;
@@ -151,9 +162,11 @@ pub(crate) fn owned(id: &str) -> &'static [(Ns, &'static str)] {
         "Overline" => &[(Ns::Style, "text-overline-style"), (Ns::Style, "text-overline-color"), (Ns::Style, "text-overline-width")],
         "Case" => &[(Ns::Fo, "text-transform")],
         "Pos" => &[(Ns::Style, "text-position")],
-        "Color" => &[(Ns::Fo, "color")],
+        automatic::ID => &[(Ns::Fo, "color"), (Ns::Style, AUTOMATIC_ATTRIBUTE)],
+        opacity::ID => &[(Ns::Other, "opacity")],
         "Letterspace" => &[(Ns::Fo, "letter-spacing")],
         "FontScale" => &[(Ns::Style, "text-scale")],
+        DISPLAY => &[(Ns::Text, "display")],
         "LangLatin" => &[(Ns::Fo, "language"), (Ns::Fo, "script"), (Ns::Fo, "country"), (Ns::Style, "rfc-language-tag")],
         "LangAsian" => {
             &[(Ns::Style, "language-asian"), (Ns::Style, "script-asian"), (Ns::Style, "country-asian"), (Ns::Style, "rfc-language-tag-asian")]
@@ -294,7 +307,7 @@ fn value(cell: &diacraft_doc::Cell) -> Result<CellVal, &'static str> {
 fn worked_out(cell: &diacraft_doc::Cell) -> Result<CellVal, &'static str> {
     if matches!(cell.formula, diacraft_doc::FormulaSlot::Local(_) | diacraft_doc::FormulaSlot::Inherit) {
         let held = cell.value.as_ref().ok_or(WORDS_FORMULA)?;
-        return Ok(CellVal { text: held.text().to_owned(), number: held.number(), unit: cell.unit.as_deref().map(str::to_owned) });
+        return Ok(CellVal::showing(cell, held));
     }
     value(cell)
 }
@@ -321,13 +334,19 @@ pub(crate) fn shown_props(row: &Row, palette: &dyn Fn(i64) -> Option<String>, sl
 }
 
 /// The cells of a row as the values they are written as, in the row's order, and the key of the row they make (each cell's name, value and unit). A cell that holds a formula is
-/// taken as the value it was worked out to when `formulas_as_values`, else refused.
-fn row_cells(row: &Row, formulas_as_values: bool) -> Result<RowCells<'_>, &'static str> {
+/// taken as the value it was worked out to when `formulas_as_values`, else refused. **A cell that no attribute says** ([`has_no_attribute`]) is left out of them then, and is in the key: the rows ride in
+/// DiaCraft's data, which has it.
+fn row_cells(row: &Row, paragraph: bool, formulas_as_values: bool) -> Result<RowCells<'_>, &'static str> {
     let mut key = String::new();
     let mut cells: Vec<(&str, CellVal)> = Vec::new();
     for (name, cell) in &row.cells {
+        if formulas_as_values && has_no_attribute(name.as_str(), cell, paragraph) {
+            let value = cell.value.as_ref().map_or("", |value| value.text());
+            key.push_str(&format!("{}~{value}|{};", name.as_str(), cell.unit.as_deref().unwrap_or("")));
+            continue;
+        }
         let v = if formulas_as_values { worked_out(cell)? } else { value(cell)? };
-        key.push_str(&format!("{}={}|{};", name.as_str(), v.text, v.unit.as_deref().unwrap_or("")));
+        key.push_str(&format!("{}={};", name.as_str(), v.signature()));
         cells.push((name.as_str(), v));
     }
     Ok((key, cells))
@@ -341,7 +360,7 @@ fn row_props_with(
     script: Option<FontSlot>,
     formulas_as_values: bool,
 ) -> Result<Option<Arc<Props>>, &'static str> {
-    let (mut key, cells) = row_cells(row, formulas_as_values)?;
+    let (mut key, cells) = row_cells(row, paragraph, formulas_as_values)?;
     if cells.is_empty() {
         return Ok(None);
     }
@@ -367,6 +386,11 @@ pub(crate) fn with_groups(props: Option<&Props>, said: Vec<Part>) -> Arc<Props> 
     }
     parts.extend(said);
     finish(key, parts, false, None)
+}
+
+/// The group of a run whose words another program hid ([`crate::ext::hidden_runs`]).
+pub(crate) fn hidden_part() -> Part {
+    Part { id: DISPLAY, sig: "none".to_owned(), ops: vec![text(2, Ns::Text, "display", "none")], faces: Vec::new() }
 }
 
 /// A row's `Props`: the attributes and faces of its groups, in the order of the groups.
@@ -434,7 +458,7 @@ pub(crate) fn row_keys(sheet: &Sheet, steps: &mut u64) -> std::collections::Hash
             let mut key = String::new();
             for (name, cell) in &row.cells {
                 match CellVal::of(cell) {
-                    Ok(v) => key.push_str(&format!("{}={}|{};", name.as_str(), v.text, v.unit.as_deref().unwrap_or(""))),
+                    Ok(v) => key.push_str(&format!("{}={};", name.as_str(), v.signature())),
                     Err(_) => key.push_str(&format!("{}=?;", name.as_str())),
                 }
             }
@@ -442,11 +466,6 @@ pub(crate) fn row_keys(sheet: &Sheet, steps: &mut u64) -> std::collections::Hash
         }
     }
     out
-}
-
-/// Whether the text shows no character, or there is none.
-pub(crate) fn shows_no_character(text: Option<&Arc<Text>>) -> bool {
-    text.is_none_or(|text| text.parts.iter().filter_map(shown_by).all(str::is_empty))
 }
 
 /// The paragraphs of a text with the rows of each, for a model whose rows are `characters` and `paragraphs`: `Err` in words for a text the writer does not
@@ -463,9 +482,20 @@ pub(crate) fn views(
     paragraph_views::views(text, characters, paragraphs, steps)
 }
 
+/// [`views`] of the text of `shape` with the rows of `sheet`, its own with the cells that a style says ([`said_by_styles`]): a cell that holds a formula is taken as its value, and the formula rides in
+/// DiaCraft's data (`own::sheet_change`). **The empty paragraph that a shape with no text keeps is on the rows it says**, while the shape has them as they were read.
+pub(crate) fn views_of(shape: &Shape, sheet: &Sheet, palette: &dyn Fn(i64) -> Option<String>, steps: &mut u64) -> Result<Vec<View>, &'static str> {
+    let mut characters = Rows::of_values(sheet, false, palette, steps);
+    let mut paragraphs = Rows::of_values(sheet, true, palette, steps);
+    if empty_text_as_read(shape) == Some(true) {
+        return Ok(vec![View { pp: paragraphs.props(0)?, typed_on: characters.props(0)?, ..View::default() }]);
+    }
+    views(shape.text.as_ref(), &mut characters, &mut paragraphs, steps)
+}
+
 /// The characters a part of a text shows: its own, or those of a field. `None` for a marker and for what the text holds whole of the file.
 pub(crate) fn shown_by(part: &TextPart) -> Option<&str> {
-    if let TextPart::Chars(shown) | TextPart::Fld { text: shown, .. } = part { Some(shown) } else { None }
+    if let TextPart::Chars(shown) | TextPart::Hidden(shown) | TextPart::Fld { text: shown, .. } = part { Some(shown) } else { None }
 }
 
 /// The bits of a hash the buckets of a list of `places` places are made from: a bucket for about each place (the number of bits it takes to write the count), one at the

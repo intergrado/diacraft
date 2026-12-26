@@ -40,11 +40,12 @@ What the server should send
   files at the root with a 16-digit hash in their names): a new version of the editor has new names for them. The other files are asked about on each visit.
 
 What it sends
-  No drawing and no usage data, to any address. Once it has loaded, the editor makes no request except for a few files of its own folder (the picture on the
-  Home page, the list of licences, the help topics, a few illustrations, the translation of the language it shows, the English spelling dictionaries when it
-  checks text, and the file of a stencil in stencils/ the first time a stencil other than the basic ones is opened). It sends nothing with those requests. A
-  drawing you open is read by the page on your computer, and a file you save is made on your computer and handed to your browser. Settings are in your
-  browser's local storage, for the address of the page.
+  No drawing and no usage data, to any address. Once it has loaded, the editor makes no request except for a few files of its own folder. They are the
+  picture on the Home page, the list of licences, the help topics, the pictures of the templates and a few illustrations, the list of the stencils' shapes,
+  the translation of the language it shows, the typefaces for handwriting, Chinese and Japanese, and the English spelling dictionaries when it checks text.
+  The file of a stencil in stencils/ is asked for the first time that stencil is opened. The editor sends nothing with those requests. A drawing you open is
+  read by the page on your computer, and a file you save is made on your computer and handed to your browser. Your settings, your own stencils and recovery
+  copies of drawings with unsaved changes are in your browser's storage, for the address of the page.
 
 Updating
   Replace the whole folder with the one of a later version. Do not mix the files of two versions.

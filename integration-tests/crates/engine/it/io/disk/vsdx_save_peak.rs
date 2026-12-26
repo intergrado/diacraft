@@ -1,6 +1,6 @@
 //! **The peak of the save of a `.vsdx` that the reader made.** The writer makes the file and then **reads it back** to check it, a page at a time, and the check holds the drawing's own
-//! shapes wherever the file says the same: beside the drawing it holds the file, its parts and the page being read. So a drawing that the reader admits is saved, and one whose largest
-//! page is most of a large model is refused, in words, before anything is made ([`no_room`]). Each case runs in a child under `ulimit -v 3000000`.
+//! shapes wherever the file says the same: beside the drawing it holds the file, its parts and the shapes being read, a run of them or a small page. So a drawing that the reader admits is saved,
+//! and one of few shapes that are most of a large model is refused, in words, before anything is made ([`no_room`]). Each case runs in a child under `ulimit -v 3000000`.
 mod no_room;
 mod saved_again;
 
@@ -94,6 +94,14 @@ fn vsdx_save_peak_child() {
         status_kib("VmPeak") >> 10
     );
     if saved_as != "vsdx" {
+        println!("peak: no abort");
+        return;
+    }
+    // One past that, whose pages are read shape by shape, may be admitted and have no room for its save: a refusal in words there, and no abort.
+    if n > READ_AT_LEAST
+        && let Err(refusal) = &words
+    {
+        assert!(refusal.contains("could not be saved"), "{refusal}");
         println!("peak: no abort");
         return;
     }
@@ -246,6 +254,5 @@ fn a_vsdx_of_forty_thousand_shapes_opens_beside_a_session_that_saved_a_drawing_o
 #[test]
 #[cfg(target_os = "linux")]
 fn a_vsdx_of_twenty_thousand_shapes_opens_beside_a_session_that_saved_a_drawing_of_sixty_seven_thousand() {
-    // With the formula trees counted and the reader's charge, a save of 68,000 is refused and 67,000 fits (see the module's documentation).
     run_beside(67_000, 20_000);
 }

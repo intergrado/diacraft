@@ -10,16 +10,20 @@
 
 mod format_state;
 mod format_tab;
+mod pattern_samples;
 
 pub use format_state::FormatState;
 pub(crate) use format_tab::FormatTab;
+use pattern_samples::SAMPLE_W;
 
+use diacraft_i18n::{filled, tc, tl, tn};
 use diacraft_units::Unit;
 use egui::{Align2, CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::json;
 
 use crate::app::DiacraftApp;
 use crate::canvas::page_drawing::PageSettings;
+use crate::commands::refusal::refusal_words;
 use crate::features::format::Mix;
 use crate::features::format_fx::PaintKind;
 use crate::help::ScreenTips as _;
@@ -34,13 +38,12 @@ use crate::panes::step_buttons::Step;
 use crate::ribbon::controls::{Cx, menu_row, menu_width};
 use crate::ribbon::spec::{self, BEGIN_ARROW_ITEMS, Ctl, DASH_ITEMS, END_ARROW_ITEMS};
 use crate::stencils::{MasterInfo, PatternUse};
+use crate::window::i18n::ribbon_label;
 use crate::window::theme::{self, Tokens, size};
+use crate::window::widgets::menu_scroll::{self, Keys};
 use crate::window::widgets::{self, label_colour};
 use diacraft_engine::formatting::GradientTarget;
 use diacraft_engine::line_styles::{dash_style, end_design};
-
-/// The width of the sample of a line pattern's row in the dash list: about what the dashes' own samples take, so the names line up.
-const PATTERN_SAMPLE_W: f32 = 84.0;
 
 /// The most a weight may be (points) and a rounding (paper inches): the engine's own bounds (`cmd/format.rs`).
 const MAX_WEIGHT_POINTS: f64 = 1_000.0;
@@ -107,12 +110,13 @@ impl DiacraftApp {
             self.ui.panes.format.solid_line = rgb.hex();
         }
         ui.horizontal_wrapped(|ui| {
-            for (tab, label, name) in [
-                (FormatTab::FillLine, "Fill & Line", "pane.format.tab.fill_line"),
-                (FormatTab::Effects, "Effects", "pane.format.tab.effects"),
-                (FormatTab::AltText, "Alt Text", "pane.format.tab.alt_text"),
+            for (tab, name) in [
+                (FormatTab::FillLine, "pane.format.tab.fill_line"),
+                (FormatTab::Effects, "pane.format.tab.effects"),
+                (FormatTab::AltText, "pane.format.tab.alt_text"),
             ] {
                 let selected = self.ui.panes.format.tab == tab;
+                let label = ribbon_label(tab.name());
                 let r = ui.add(egui::Button::selectable(selected, egui::RichText::new(label).font(theme::font(size::LABEL)).color(t.text)));
                 self.note(name, r.rect, true);
                 if r.clicked() {
@@ -126,7 +130,8 @@ impl DiacraftApp {
         let enabled = selected && self.command_enabled("format.shape").is_ok();
         // (The Alt Text tab says in its own words what it needs.)
         if !selected && self.ui.panes.format.tab != FormatTab::AltText {
-            ui.add(egui::Label::new(egui::RichText::new("Select a shape to format it.").font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
+            let words = tl!("Select a shape to format it.");
+            ui.add(egui::Label::new(egui::RichText::new(words).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
             ui.add_space(4.0);
         }
         match self.ui.panes.format.tab {
@@ -141,7 +146,7 @@ impl DiacraftApp {
         let reveal = self.ui.panes.format.folds.reveal.take();
         for section in FillLineSection::ALL {
             let open = self.ui.panes.format.folds.is_open(section);
-            let heading = heading_row(ui, t, section.name(), open);
+            let heading = heading_row(ui, t, ribbon_label(section.name()), open);
             self.note(format!("pane.format.{}.heading", section.name().to_ascii_lowercase()), heading.rect, true);
             if heading.clicked() {
                 self.ui.panes.format.folds.toggle(section);
@@ -166,17 +171,17 @@ impl DiacraftApp {
         let kind = self.fill_kind_mix();
         let is = |k: PaintKind| matches!(kind, Mix::One(now) if now == k);
         let mut send: Option<(&str, serde_json::Value)> = None;
-        if self.pane_radio(ui, t, "No fill", "pane.format.fill.none", is(PaintKind::None), enabled) && !is(PaintKind::None) {
+        if self.pane_radio(ui, t, tl!("No fill"), "pane.format.fill.none", is(PaintKind::None), enabled) && !is(PaintKind::None) {
             send = Some(("format.shape", json!({"fill": "none"})));
         }
-        if self.pane_radio(ui, t, "Solid fill", "pane.format.fill.solid", is(PaintKind::Solid), enabled) && !is(PaintKind::Solid) {
+        if self.pane_radio(ui, t, tl!("Solid fill"), "pane.format.fill.solid", is(PaintKind::Solid), enabled) && !is(PaintKind::Solid) {
             // A pattern or a legacy gradient that the shape has is put away too: the colour alone would leave it.
             send = Some(("format.shape", json!({"fill": self.ui.panes.format.solid_fill.clone(), "fill_pattern": 1})));
         }
-        if self.pane_radio(ui, t, "Gradient fill", "pane.format.fill.gradient", is(PaintKind::Gradient), enabled) && !is(PaintKind::Gradient) {
+        if self.pane_radio(ui, t, tl!("Gradient fill"), "pane.format.fill.gradient", is(PaintKind::Gradient), enabled) && !is(PaintKind::Gradient) {
             send = Some(("format.gradient", json!({"on": true})));
         }
-        if self.pane_radio(ui, t, "Pattern fill", "pane.format.fill.pattern", is(PaintKind::Pattern), enabled) && !is(PaintKind::Pattern) {
+        if self.pane_radio(ui, t, tl!("Pattern fill"), "pane.format.fill.pattern", is(PaintKind::Pattern), enabled) && !is(PaintKind::Pattern) {
             let fx = &self.ui.panes.format.fx;
             let ink = if matches!(kind, Mix::One(PaintKind::None)) || !matches!(self.fill_mix(), Mix::One(Some(_))) {
                 self.ui.panes.format.solid_fill.clone()
@@ -197,13 +202,13 @@ impl DiacraftApp {
         let kind = self.line_kind_mix();
         let is = |k: PaintKind| matches!(kind, Mix::One(now) if now == k);
         let mut send: Option<(&str, serde_json::Value)> = None;
-        if self.pane_radio(ui, t, "No line", "pane.format.line.none", is(PaintKind::None), enabled) && !is(PaintKind::None) {
+        if self.pane_radio(ui, t, tl!("No line"), "pane.format.line.none", is(PaintKind::None), enabled) && !is(PaintKind::None) {
             send = Some(("format.shape", json!({"line": "none"})));
         }
-        if self.pane_radio(ui, t, "Solid line", "pane.format.line.solid", is(PaintKind::Solid), enabled) && !is(PaintKind::Solid) {
+        if self.pane_radio(ui, t, tl!("Solid line"), "pane.format.line.solid", is(PaintKind::Solid), enabled) && !is(PaintKind::Solid) {
             send = Some(("format.shape", json!({"line": self.ui.panes.format.solid_line.clone()})));
         }
-        if self.pane_radio(ui, t, "Gradient line", "pane.format.line.gradient", is(PaintKind::Gradient), enabled) && !is(PaintKind::Gradient) {
+        if self.pane_radio(ui, t, tl!("Gradient line"), "pane.format.line.gradient", is(PaintKind::Gradient), enabled) && !is(PaintKind::Gradient) {
             send = Some(("format.gradient", json!({"target": "line", "on": true})));
         }
         if let Some((command, params)) = send {
@@ -223,7 +228,7 @@ impl DiacraftApp {
             ui,
             t,
             ListButton {
-                label: "Dash type",
+                label: tl!("Dash type"),
                 name: "pane.format.line.dash",
                 items: (DASH_ITEMS, &patterns),
                 enabled: drawn,
@@ -238,7 +243,7 @@ impl DiacraftApp {
             ui,
             t,
             ListButton {
-                label: "Begin Arrow type",
+                label: tl!("Begin Arrow type"),
                 name: "pane.format.line.begin_arrow",
                 items: (BEGIN_ARROW_ITEMS, &[]),
                 enabled: drawn,
@@ -246,10 +251,11 @@ impl DiacraftApp {
             },
         );
         self.arrow_size(ui, t, drawn, true);
+        let label = tl!("End Arrow type");
         self.list_button(
             ui,
             t,
-            ListButton { label: "End Arrow type", name: "pane.format.line.end_arrow", items: (END_ARROW_ITEMS, &[]), enabled: drawn, current: end },
+            ListButton { label, name: "pane.format.line.end_arrow", items: (END_ARROW_ITEMS, &[]), enabled: drawn, current: end },
         );
         self.arrow_size(ui, t, drawn, false);
     }
@@ -274,9 +280,14 @@ impl DiacraftApp {
         // A typed value is one command for every shape, and a command takes at most MAX_SHAPES: with more the box is quiet, as Size & Position's are.
         let count = self.selection().len();
         let (enabled, why) = if count > MAX_SHAPES {
-            (false, format!("{count} shapes are selected: one command takes at most {MAX_SHAPES}, so a weight is not typed. Select fewer shapes."))
+            let words = tn!(
+                count as u64,
+                "{n} shape is selected: one command takes at most {most}, so a weight is not typed. Select fewer shapes.",
+                "{n} shapes are selected: one command takes at most {most}, so a weight is not typed. Select fewer shapes."
+            );
+            (false, words.replace("{most}", &MAX_SHAPES.to_string()))
         } else {
-            (enabled, "The line has no weight to set".to_owned())
+            (enabled, tl!("The line has no weight to set").to_owned())
         };
         let weight = self.weight_mix();
         let shown = match weight {
@@ -285,11 +296,12 @@ impl DiacraftApp {
         };
         let shapes = self.format_target();
         let target = shapes.as_ref().map(|(page, ids)| Target { page: *page, ids });
-        self.pane_field(ui, t, Field { label: "Width", name: "pane.format.line.weight", shown, enabled, why_not: Some(&why), target });
+        let label = tc!("ribbon", "Width");
+        self.pane_field(ui, t, Field { label, name: "pane.format.line.weight", shown, enabled, why_not: Some(&why), target });
         if let Mix::One(thousandths) = weight {
             let points = thousandths as f64 / 1000.0;
             let live = (enabled && points - WEIGHT_STEP > 0.0, enabled);
-            match self.step_buttons(ui, "pane.format.line.weight", live, ("Thinner line", "Thicker line")) {
+            match self.step_buttons(ui, "pane.format.line.weight", live, (tl!("Thinner line"), tl!("Thicker line"))) {
                 Some(Step::Down) => self.pane_format(json!({"weight": points - WEIGHT_STEP})),
                 Some(Step::Up) => self.pane_format(json!({"weight": points + WEIGHT_STEP})),
                 None => {}
@@ -301,9 +313,14 @@ impl DiacraftApp {
     fn rounding_row(&mut self, ui: &mut Ui, t: &Tokens, enabled: bool) {
         let count = self.selection().len();
         let (enabled, why) = if count > MAX_SHAPES {
-            (false, format!("{count} shapes are selected: one command takes at most {MAX_SHAPES}, so a rounding is not typed. Select fewer shapes."))
+            let words = tn!(
+                count as u64,
+                "{n} shape is selected: one command takes at most {most}, so a rounding is not typed. Select fewer shapes.",
+                "{n} shapes are selected: one command takes at most {most}, so a rounding is not typed. Select fewer shapes."
+            );
+            (false, words.replace("{most}", &MAX_SHAPES.to_string()))
         } else {
-            (enabled, "Nothing is selected".to_owned())
+            (enabled, tl!("Nothing is selected").to_owned())
         };
         let Some(page) = self.current_page() else { return };
         let Some(settings) = self.page_settings_now(page) else { return };
@@ -315,7 +332,8 @@ impl DiacraftApp {
         };
         let shapes = self.format_target();
         let target = shapes.as_ref().map(|(page, ids)| Target { page: *page, ids });
-        self.pane_field(ui, t, Field { label: "Rounding size", name: "pane.format.line.rounding", shown, enabled, why_not: Some(&why), target });
+        let label = tl!("Rounding size");
+        self.pane_field(ui, t, Field { label, name: "pane.format.line.rounding", shown, enabled, why_not: Some(&why), target });
     }
 
     /// The shapes a weight or a rounding box shows, and their page: what a value typed in it is for.
@@ -333,7 +351,7 @@ impl DiacraftApp {
         let sent = match params {
             // A stop's number was sent already, by the window command.
             Ok(("", _)) => Ok(()),
-            Ok((command, params)) => self.execute(command, &params).map(|_| ()).map_err(|e| e.to_string()),
+            Ok((command, params)) => self.execute(command, &params).map(|_| ()).map_err(|e| refusal_words(&e)),
             Err(words) => Err(words),
         };
         match sent {
@@ -347,7 +365,14 @@ impl DiacraftApp {
         let Typed { name, text, page, ids } = typed;
         let unit = settings.ruler_unit;
         let percent = |what: &str| -> Result<f64, String> {
-            let n: f64 = text.trim().trim_end_matches('%').trim().parse().map_err(|_| format!("{what} is a number from 0 to 100 percent."))?;
+            let n: f64 = text.trim().trim_end_matches('%').trim().parse().map_err(|_| {
+                let words = diacraft_engine::said!(
+                    // i18n: what = Transparency | A position
+                    "{what} is a number from 0 to 100 percent."
+                );
+                filled(words, &[("what", what)])
+            })?;
+            // i18n: what = Transparency | A position
             if (0.0..=100.0).contains(&n) { Ok(n) } else { Err(format!("{what} is from 0 to 100 percent.")) }
         };
         if ids.len() > MAX_SHAPES {
@@ -363,6 +388,7 @@ impl DiacraftApp {
         let points = |what: &str, most: f64| -> Result<f64, String> {
             let inches = parse_length(text, Unit::Point)?;
             let p = (Unit::Point.from_internal(inches) * 1000.0).round() / 1000.0;
+            // i18n: what = A blur | A distance
             if !(0.0..=most).contains(&p) { Err(format!("{what} is from 0 to {} pt.", number_text(most))) } else { Ok(p) }
         };
         let target = |n: &str| if n.contains(".line.") { "line" } else { "fill" };
@@ -415,6 +441,7 @@ impl DiacraftApp {
             "pane.format.shadow.angle" => Ok(("shape.shadow", at(json!({"angle": crate::panes::measure::parse_angle(text)?})))),
             n => match typed_effect(n, text).or_else(|| typed_3d(n, text)) {
                 Some(done) => done.map(|(command, params)| (command, at(params))),
+                // i18n: A field is a value in a text that is worked out, such as a date or a page number.
                 None => Err("That field takes no value.".to_owned()),
             },
         }
@@ -427,28 +454,28 @@ impl DiacraftApp {
         if self.selection_here() != Some((page, ids.to_vec())) {
             return Err("The shapes the box showed are not selected any more.".to_owned());
         }
-        self.execute("format.gradient", &json!({"target": target, key: value})).map(|_| ()).map_err(|e| e.to_string())
+        self.execute("format.gradient", &json!({"target": target, key: value})).map(|_| ()).map_err(|e| refusal_words(&e))
     }
 
     /// The dash type's name for the selection, or nothing when the shapes differ.
     fn pattern_label(&self) -> Option<&'static str> {
         // One of DiaCraft's styles is named, and not the built-in pattern that stands in for it.
         if let Mix::One(Some(id)) = self.dash_style_mix() {
-            return dash_style(id).map(|s| s.name);
+            return dash_style(id).map(|s| ribbon_label(s.name));
         }
         match self.pattern_mix() {
-            Mix::One(n) => DASH_ITEMS.iter().find(|i| i.sample == spec::Sample::Dash(u8::try_from(n).unwrap_or(0))).map(|i| i.label),
+            Mix::One(n) => DASH_ITEMS.iter().find(|i| i.sample == spec::Sample::Dash(u8::try_from(n).unwrap_or(0))).map(Ctl::caption),
             _ => None,
         }
     }
 
     fn arrow_label(&self, begin: bool) -> Option<&'static str> {
         if let Mix::One(Some(id)) = if begin { self.begin_marker_mix() } else { self.end_marker_mix() } {
-            return end_design(id).map(|d| d.name);
+            return end_design(id).map(|d| ribbon_label(d.name));
         }
         let (mix, items) = if begin { (self.begin_arrow_mix(), BEGIN_ARROW_ITEMS) } else { (self.end_arrow_mix(), END_ARROW_ITEMS) };
         match mix {
-            Mix::One(n) => items.iter().find(|i| i.sample == spec::Sample::Arrow { number: u8::try_from(n).unwrap_or(0), begin }).map(|i| i.label),
+            Mix::One(n) => items.iter().find(|i| i.sample == spec::Sample::Arrow { number: u8::try_from(n).unwrap_or(0), begin }).map(Ctl::caption),
             _ => None,
         }
     }
@@ -478,7 +505,8 @@ impl DiacraftApp {
             if enabled {
                 egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| {
                     ui.set_width(menu_width(ui, items, false));
-                    egui::ScrollArea::vertical().max_height(300.0).auto_shrink([true, true]).show(ui, |ui| {
+                    let area = egui::ScrollArea::vertical().max_height(300.0).auto_shrink([true, true]);
+                    menu_scroll::list(ui, "line_list", Keys::Own, area, |ui| {
                         for item in items {
                             menu_row(self, ui, cx, item);
                         }
@@ -496,17 +524,23 @@ impl DiacraftApp {
         let width = ui.available_width().max(160.0);
         let (rect, resp) = ui.allocate_exact_size(vec2(width, 24.0), Sense::click());
         widgets::name_toggle(&resp, true, marked, &master.name);
-        let art = self.art_of(ui.ctx(), master);
+        let marks = self.ui.panes.format.samples.of(&master.id);
+        let art = if marks.is_none() { Some(self.art_of(ui.ctx(), master)) } else { None };
         let painter = ui.painter();
         if resp.hovered() || marked {
             painter.rect_filled(rect, CornerRadius::same(2), if marked { t.accent_soft } else { t.hover });
         }
-        // The sample is the master's figure laid four times along the width the dashes' samples take, as the pattern runs along a line.
-        let sample = Rect::from_min_size(pos2(rect.left() + 6.0, rect.top() + 3.0), vec2(PATTERN_SAMPLE_W, 18.0));
-        let step = PATTERN_SAMPLE_W / 4.0;
-        for k in 0..4 {
-            let copy = Rect::from_min_size(pos2(sample.left() + step * k as f32, sample.top()), vec2(step, sample.height()));
-            crate::stencils::shapes_window::paint_art(painter, copy, &art, t, true);
+        // A line of dashes shows its marks, at the scale of all of them. Of any other pattern the sample is the master's figure laid four times along it, as the pattern runs along a line.
+        let sample = Rect::from_min_size(pos2(rect.left() + 6.0, rect.top() + 3.0), vec2(SAMPLE_W, 18.0));
+        if let Some(marks) = &marks {
+            pattern_samples::paint(painter, sample, marks, t.icon_ink);
+        }
+        if let Some(art) = &art {
+            let step = SAMPLE_W / 4.0;
+            for k in 0..4 {
+                let copy = Rect::from_min_size(pos2(sample.left() + step * k as f32, sample.top()), vec2(step, sample.height()));
+                crate::stencils::shapes_window::paint_art(painter, copy, art, t, true);
+            }
         }
         painter.text(pos2(sample.right() + 10.0, rect.center().y), Align2::LEFT_CENTER, &master.name, theme::font(size::LABEL), t.text);
         self.note(format!("{list}.master.{}", master.id), rect, true);

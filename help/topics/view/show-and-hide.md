@@ -21,20 +21,26 @@ The arrow at the lower right of the group, [Ruler & Grid](ctl:RulerAndGridDialog
 
 A guide is a line across the drawing area that shapes snap and glue to, so that you can line them up.
 
-A side or the middle of a shape lands on it, and so does a connection point that the shape has of its own. Bring the point near the guide and the shape lands with the point on it, and goes with the guide when you move it.
+A side or the middle of a shape lands on it and is glued to it, so the shape goes with the guide when you move it. A connection point of the shape lands on the guide too, and does not glue the shape: move the guide, and the shape stays.
+
+A shape that you drag goes to a guide in reach before it goes to another shape.
 
 A side or a middle wins when it is as near as a point.
 
 1. Point at the top ruler for a horizontal guide, or the left ruler for a vertical one.
 2. Drag onto the page and let go where the guide should be.
 
+A drag from a ruler with Ctrl held, or Command on a Mac, makes no guide: it [moves the ruler's zero](topic:use-the-grid#zero).
+
 The new guide is selected. Drag a guide to move it: the shapes glued to it move with it. Select a guide and press [Delete](key:Delete) to remove it. Each of these is one step.
+
+A selected guide also moves with the arrow keys, as a shape does: one tick of the ruler, or one screen point with Shift. An upright guide moves left and right, a level one up and down, and a guide point both ways. With shapes selected too, the arrow keys move the shapes and the guides stay.
 
 A shape glued to a removed guide stays where it is, no longer held, and one Undo brings the guide and the hold back. Dragging a guide out with the Guides box off shows the guides again.
 
 ## Place a guide point {#guide-points}
 
-A guide point is a small cross that shapes snap to in both directions at once. Bring the centre, a corner or the middle of a side of a shape near it, and the shape lands on it. A shape that lands on a guide point is glued to it and moves with it.
+A guide point is a small cross that shapes snap to in both directions at once. Bring the center, a corner or the middle of a side of a shape near it, and the shape lands on it. A shape that lands on a guide point is glued to it and moves with it.
 
 1. Point at the corner where the two rulers meet.
 2. Drag onto the page. Two crossed lines follow the pointer.
@@ -62,4 +68,4 @@ Each of these is one step. When the page has several guides, Select by Type sele
 - [Pan & Zoom](ctl:PanAndZoomWindow): the whole page, with a frame round the part in view. See [Zoom and move around the page](topic:zoom-and-pan#pan-zoom).
 - [Size & Position](ctl:SizeAndPositionWindow): the place, size and angle of the shapes selected, which you can type.
 
-The panes open at the right of the drawing area. See [The DiaCraft window](topic:the-window#panes) for how they stack and share a space. **Navigation** is greyed, and its tip says "Not available yet".
+The panes open at the right of the drawing area. See [The DiaCraft window](topic:the-window#panes) for how they stack and share a space. **Navigation** is grayed, and its tip says "Not available yet".

@@ -41,7 +41,7 @@ fn the_kinds_of_route_by_edge_style_curved_and_loop() {
         let limits = crate::Limits::default();
         let mut reading = crate::Reading::new(&limits);
         let style = crate::style::StyleCache::new().resolve(Some(style), crate::style::CellKind::Connector, &mut reading).unwrap();
-        kind_of(&style, same, way)
+        kind_of(&style, same, way, false)
     };
     assert_eq!(kinds("", false, 0), Kind::Straight);
     assert_eq!(kinds("edgeStyle=orthogonalEdgeStyle;", false, 0), Kind::RightAngle);
@@ -75,6 +75,17 @@ fn a_curved_route_takes_the_control_points_and_knots_of_its_legs() {
     assert_eq!(control_points(&messy), control_points(&[(0.0, 0.0), (3.0, 0.0), (3.0, 4.0)]));
     assert_eq!(control_points(&[(1.0, 1.0), (1.0, 1.0)]), [(1.0, 1.0), (1.0, 1.0)]);
     assert_eq!(control_points(&[]), []);
+}
+
+#[test]
+fn a_curved_route_of_three_legs_back_to_its_begin_has_a_last_knot_above_zero() {
+    let mut b = crate::model::Builder::new(&mut diacraft_doc::Document::empty(), &crate::Limits::default());
+    let local = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 0.0)];
+    let made = rows(&mut b.forms(), &local, true, false).unwrap();
+    assert_eq!(made.iter().map(|row| row.row_type.as_deref()).collect::<Vec<_>>(), [Some("MoveTo"), Some("NURBSTo")]);
+    let nurbs = made[1].cells.get("E").and_then(|cell| cell.value.as_ref()).map(Value::text).unwrap();
+    let last_knot = nurbs.strip_prefix("NURBS(").and_then(|rest| rest.split(',').next()).and_then(|number| number.parse::<f64>().ok()).unwrap();
+    assert!(last_knot > 0.0, "{nurbs}");
 }
 
 /// The control points to the last bit, the knots to a trillionth: a knot is made of `hypot` and a root, whose last bit is another with another version of the C library.

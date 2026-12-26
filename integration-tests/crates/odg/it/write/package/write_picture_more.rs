@@ -68,11 +68,11 @@ fn a_picture_is_typed_by_its_own_bytes_and_not_by_the_name_or_type_the_model_giv
     }
 }
 
-/// A picture whose bytes are in none of the formats the reader holds is refused in words, and nothing is written (the model keeps it). Near misses of each
-/// signature, a TIFF and nothing at all are such; one of them among drawable pictures refuses the whole save.
+/// A picture whose bytes are in none of the formats the reader holds is written with the bytes it has, under the type and the ending its own file gave it: writing needs no drawing. Near
+/// misses of each signature and nothing at all are such, and one of them stands beside a drawable picture.
 #[test]
-fn a_picture_whose_type_cannot_be_told_is_refused_in_words_and_nothing_is_written() {
-    let tiff = [b'I', b'I', 42, 0, 8, 0, 0, 0];
+fn a_picture_whose_type_cannot_be_told_is_written_with_the_bytes_it_has() {
+    let unknown = b"a picture of no kind".to_vec();
     let near: Vec<(&str, Vec<u8>)> = vec![
         ("nothing", Vec::new()),
         ("GIF without its 8", b"GIF".to_vec()),
@@ -83,35 +83,39 @@ fn a_picture_whose_type_cannot_be_told_is_refused_in_words_and_nothing_is_writte
         ("an EMF signature misspelt", of_type(b" EME", 40, 60)),
         ("a Windows metafile's key misspelt", vec![0xD7, 0xCD, 0xC6, 0x9B, 0, 0, 0, 0]),
         ("a root that is not SVG's", b"<picture/>".to_vec()),
-        ("a TIFF", tiff.to_vec()),
+        ("a TIFF's signature misspelt", vec![b'I', b'I', 43, 0, 8, 0, 0, 0]),
     ];
     for (what, bytes) in &near {
         let mut o = three();
         let id = o.index.next_id(0).unwrap();
         push_shape(&mut o.doc, picture(id, "Picture.1", (2.0, 8.0, 3.0, 2.0), bytes));
-        let (class, words) = refusal(save(&o.doc, &o.bytes, &o.index));
-        assert_eq!(class, "write_unsupported", "{what}");
-        assert!(words.contains("format the reader does not draw"), "{what}: {words}");
+        let saved = save(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{what}: {e}"));
+        // (The picture of these tests is called `pic.png`, an ending that its bytes are not.)
+        assert_eq!(pictures_of(&saved.bytes), ["Pictures/image1.bin"], "{what}");
+        assert_eq!(&part_bytes(&saved.bytes, "Pictures/image1.bin"), bytes, "{what}");
+        let (back, _) = read(&saved.bytes, &Limits::default()).unwrap();
+        assert_eq!(shown(named(&back, "Picture.1")).map(|(bytes, _)| bytes).as_ref(), Some(bytes), "{what}");
+        assert!(!save(&o.doc, &saved.bytes, &saved.index).unwrap().edited, "{what}: a second save is no edit");
     }
-    // One of them beside a good one: the good one is not written alone.
+    // One of them beside a good one.
     let mut o = three();
     let id = o.index.next_id(0).unwrap();
     push_shape(&mut o.doc, picture(id, "Good", (2.0, 8.0, 3.0, 2.0), &small_png()));
-    push_shape(&mut o.doc, picture(id + 1, "Bad", (6.0, 8.0, 3.0, 2.0), &tiff));
-    assert_eq!(refusal(save(&o.doc, &o.bytes, &o.index)).0, "write_unsupported");
-    // Nothing of the model changed by the refusal: the same model saved without the bad one is written.
-    let page = Arc::make_mut(o.doc.pages.get_mut(0).unwrap());
-    let kept: Vec<_> = page.shapes.iter().filter(|s| s.name_u.as_deref() != Some("Bad")).cloned().collect();
-    page.shapes = diacraft_doc::SharedVec::from_vec(kept);
+    push_shape(&mut o.doc, picture(id + 1, "Bad", (6.0, 8.0, 3.0, 2.0), &unknown));
     let saved = save(&o.doc, &o.bytes, &o.index).unwrap();
-    assert_eq!(pictures_of(&saved.bytes), ["Pictures/image1.png"]);
+    assert_eq!(pictures_of(&saved.bytes), ["Pictures/image1.png", "Pictures/image2.bin"]);
 }
 
-/// An SVG or a WebP picture is written beside the PNG that stands for it; a model that holds no stand-in (the engine makes one
-/// before a save) is refused in words, so that no frame is written with an image a consumer without SVG or WebP cannot draw and none besides.
+/// An SVG, a WebP or a TIFF picture is written beside the PNG that stands for it; a model that holds no stand-in (the engine makes one
+/// before a save) is refused in words, so that no frame is written with an image a consumer without these formats cannot draw and none besides.
 #[test]
-fn an_svg_or_a_webp_picture_with_no_stand_in_is_refused_in_words() {
-    for (what, bytes) in [("an SVG", b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>".to_vec()), ("a WebP", b"RIFF\x04\0\0\0WEBP".to_vec())] {
+fn an_svg_a_webp_or_a_tiff_picture_with_no_stand_in_is_refused_in_words() {
+    let cases = [
+        ("an SVG", b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>".to_vec()),
+        ("a WebP", b"RIFF\x04\0\0\0WEBP".to_vec()),
+        ("a TIFF", b"II*\0\x08\0\0\0".to_vec()),
+    ];
+    for (what, bytes) in cases {
         let mut o = three();
         let id = o.index.next_id(0).unwrap();
         push_shape(&mut o.doc, picture(id, "Picture.1", (2.0, 8.0, 3.0, 2.0), &bytes));

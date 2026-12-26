@@ -17,6 +17,23 @@ fn of_the_file(style: Option<StyleEdit>) -> Option<StyleEdit> {
     (!style.is_empty()).then_some(style)
 }
 
+/// The gradient that the cells and the stops of `sheet` itself say.
+fn own_gradient(sheet: &Sheet) -> Option<Fill> {
+    fill_of(sheet).filter(Fill::is_gradient)
+}
+
+/// **The pattern taken out of a shape takes nothing of a gradient that its own cells still say**: the gradient stays the fill of the markup, which is read with a pattern of 1, and the data says that the shape `now` holds none.
+fn without_a_pattern(now: &Sheet, style: Option<StyleEdit>, delta: &mut Option<own::Tier2Delta>) -> Option<StyleEdit> {
+    let mut edit = style?;
+    let taken = edit.changes.iter().position(|(cell, value)| *cell == "FillPattern" && value.is_none());
+    if let (Some(at), Some(fill)) = (taken, own_gradient(now)) {
+        edit.changes.remove(at);
+        (edit.fx, edit.fx_off, edit.fill_kind) = (Some(fill), None, None);
+        own::carry(delta.get_or_insert_default(), &CellName::new("FillPattern"), None);
+    }
+    Some(edit)
+}
+
 /// The style edit with the gradient the shape shows now, where its own cells do not say that gradient or did not when the file was read. The cells the markup says otherwise ride in DiaCraft's data
 /// (`delta`). An edit that changes nothing of the gradient is given back as it is.
 pub(super) fn followed(pair: &Pair<'_>, style: Option<StyleEdit>, delta: &mut Option<own::Tier2Delta>, work: &mut WriteWork) -> Option<StyleEdit> {
@@ -27,13 +44,14 @@ pub(super) fn followed(pair: &Pair<'_>, style: Option<StyleEdit>, delta: &mut Op
         if b.sheet.cells.contains_key(SWITCH) && !d.sheet.cells.contains_key(SWITCH) && !pair.is_group() {
             delta.get_or_insert_default().plain_fill = true;
         }
-        return style;
+        return if pair.is_group() { style } else { without_a_pattern(&d.sheet, style, delta) };
     }
-    let own_gradient = |sheet: &Sheet| fill_of(sheet).filter(Fill::is_gradient);
     match now {
         Some(fill) => {
             let said = |edit: &StyleEdit| edit.fx_off.is_some() || edit.changes.iter().any(|(c, _)| matches!(*c, "FillPattern" | SWITCH));
-            if before.or_else(|| own_gradient(&b.sheet)) == Some(fill) && !style.as_ref().is_some_and(said) {
+            // (A switch that is off is none to a plain fill, and no change of it is an edit; the markup of a gradient gives one that is on, so that the data has to say it.)
+            let switched = d.sheet.cells.contains_key(SWITCH) && !b.sheet.cells.contains_key(SWITCH);
+            if before.or_else(|| own_gradient(&b.sheet)) == Some(fill) && !switched && !style.as_ref().is_some_and(said) {
                 return of_the_file(style);
             }
             let mut edit = style.unwrap_or_default();
@@ -52,7 +70,7 @@ pub(super) fn followed(pair: &Pair<'_>, style: Option<StyleEdit>, delta: &mut Op
             Some(edit)
         }
         // The gradient is the shape's own now, which the edit of its cells says.
-        None if own_gradient(&d.sheet).is_some() => style,
+        None if own_gradient(&d.sheet).is_some() => without_a_pattern(&d.sheet, style, delta),
         None => {
             let own_pattern = d.sheet.cell("FillPattern").and_then(|c| c.value.as_ref()).and_then(Value::number);
             let pattern = own_pattern.or_else(|| pair.fill_number("FillPattern", &mut work.cells_compared));

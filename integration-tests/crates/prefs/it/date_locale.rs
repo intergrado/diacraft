@@ -1,5 +1,5 @@
-//! The locale dates are written in: on Linux and the other Unix systems `LC_ALL`, then `LC_TIME`, then the system's own locale; `C` and `POSIX` are no
-//! locale. The date picker takes its first day of the week from it (`diacraft_doc::lang::first_weekday`).
+//! The locale dates are written in: on Linux and the other Unix systems `LC_ALL`, then `LC_TIME`, then `LANG`, then the system's own locale; `C` and
+//! `POSIX` are no locale. The date picker takes its first day of the week from it (`diacraft_doc::lang::first_weekday`).
 
 use diacraft_prefs::LocaleSource;
 
@@ -23,6 +23,25 @@ fn lc_time_names_the_locale_of_dates_before_the_systems_own() {
 fn lc_all_comes_before_lc_time() {
     let found = system("en_US.UTF-8").date_tag_with(variables(&[("LC_ALL", "de_DE.UTF-8"), ("LC_TIME", "en_GB.UTF-8")]));
     assert_eq!(found.as_deref(), Some("de-DE"));
+}
+
+#[test]
+fn lang_names_the_locale_of_dates_before_the_language_of_the_texts() {
+    // `LANG=en_GB.UTF-8` with `LANGUAGE=en_US`: `sys-locale` reads `LANGUAGE` first, which names the language of the texts and not of the dates.
+    let found = system("en_US").date_tag_with(variables(&[("LANG", "en_GB.UTF-8")]));
+    assert_eq!(found.as_deref(), Some("en-GB"));
+}
+
+#[test]
+fn lc_time_comes_before_lang() {
+    let found = system("en_US.UTF-8").date_tag_with(variables(&[("LC_TIME", "de_DE.UTF-8"), ("LANG", "en_GB.UTF-8")]));
+    assert_eq!(found.as_deref(), Some("de-DE"));
+}
+
+#[test]
+fn lang_of_the_c_locale_is_no_locale() {
+    let found = system("en_GB.UTF-8").date_tag_with(variables(&[("LANG", "C")]));
+    assert_eq!(found, None);
 }
 
 #[test]

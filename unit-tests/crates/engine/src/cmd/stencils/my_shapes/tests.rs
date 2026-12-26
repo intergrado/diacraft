@@ -74,6 +74,21 @@ fn a_copy_keeps_the_name_of_the_master_it_came_from_in_its_answer_and_is_refused
 }
 
 #[test]
+fn a_copy_whose_patterns_would_take_the_stencil_past_the_most_is_refused() {
+    let mut picked = source_of("rectangle");
+    let mut pattern = diacraft_doc::Master { id: 900, name_u: Some(std::sync::Arc::from("Dots")), ..diacraft_doc::Master::default() };
+    pattern.name = pattern.name_u.clone();
+    picked.doc.add_master(pattern).unwrap();
+    let cell = diacraft_doc::Cell::with_formula("USE(\"Dots\")", Some(diacraft_doc::Value::from_text("254")));
+    let master = std::sync::Arc::make_mut(picked.doc.masters.get_mut(picked.position).unwrap());
+    let shape = std::sync::Arc::make_mut(master.shapes.get_mut(0).unwrap());
+    std::sync::Arc::make_mut(&mut shape.sheet).cells.insert(diacraft_doc::CellName::new("FillPattern"), cell);
+    let mut target = stencil::editable::blank("test", Units::Us).unwrap();
+    let words = add_copy_within(&mut Copying::of_picked(), &mut target, &picked, "Mine", 1).unwrap_err();
+    assert_eq!(words, "Mine holds 1 masters, the most a stencil may hold here.");
+}
+
+#[test]
 fn a_position_that_is_no_master_is_refused_in_words() {
     let picked = Picked { position: 99, ..source_of("rectangle") };
     let mut target = stencil::editable::blank("test", Units::Us).unwrap();

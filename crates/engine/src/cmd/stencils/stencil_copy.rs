@@ -100,11 +100,12 @@ fn work_session(s: &Session, page: u32) -> Result<Session> {
     from.colors = Arc::clone(&doc.colors);
     from.fonts = Arc::clone(&doc.fonts);
     from.sheet = Arc::clone(&doc.sheet);
+    from.stand_ins = doc.stand_ins.clone();
     from.pages.push(Arc::new(empty));
     let mut work = Session::working_copy_on(s.budget().clone());
     work.replace_document(ID, from)?;
     work.set_apply_theme_to_new_shapes(s.apply_theme_to_new_shapes());
-    work.pin_clock(s.now());
+    work.pin_clock_of(s);
     Ok(work)
 }
 

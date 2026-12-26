@@ -1,5 +1,6 @@
 //! The frame of a floating window: its shadow, outline and edges, drawn over the drawing, in a place held whole inside the program's window.
 
+use diacraft_i18n::{context_text, tl};
 use egui::{Area, Context, Id, Order, Rect, Sense, Shadow, Stroke, StrokeKind, Ui, UiBuilder, Vec2};
 
 use super::{Edges, Place, Window};
@@ -23,7 +24,7 @@ pub fn show(ctx: &Context, t: &Tokens, window: Window, place: Place, content: im
     let mut now = place;
     Area::new(id).order(Order::Middle).fixed_pos(place.pos).constrain(false).show(ctx, |ui| {
         let (_, back) = ui.allocate_exact_size(place.size, Sense::click_and_drag());
-        widgets::name_button(&back, true, &format!("{} window", window.title()));
+        widgets::name_button(&back, true, &tl!("{title} window").replace("{title}", context_text("ribbon", window.title())));
         let shadow = Shadow { offset: [0, 2], blur: 10, spread: 0, color: t.page_shadow };
         ui.painter().add(shadow.as_shape(rect, 4.0));
         ui.painter().rect(rect, 4.0, t.panel_fill, Stroke::new(1.0, t.separator), StrokeKind::Outside);

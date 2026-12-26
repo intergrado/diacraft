@@ -12,6 +12,7 @@ use std::sync::Arc;
 use diacraft_doc::{Document, Master, Shape};
 
 use crate::draw::remap::renamed;
+use crate::stencil::store::taken_names::without_copy_number;
 
 /// The most characters of a master's name an instance's name takes.
 const MOST_CHARS: usize = 200;
@@ -71,9 +72,10 @@ pub(crate) fn base_name(master: &str) -> String {
     if clean.trim().is_empty() { "Shape".to_owned() } else { clean }
 }
 
-/// The [`base_name`] of a master of the drawing: of its `Name`, else its `NameU`.
+/// The [`base_name`] of a master of the drawing: of its `Name`, else its `NameU`; a built-in master's without the number a free name put after it.
 pub(crate) fn of_master(master: &Master) -> String {
-    base_name(master.name.as_deref().or(master.name_u.as_deref()).unwrap_or(""))
+    let name = master.name.as_deref().or(master.name_u.as_deref()).unwrap_or("");
+    base_name(without_copy_number(master, name))
 }
 
 /// Whether a shape of page `page` has exactly the `Name` `name`, the shape `except` and what is in it apart.

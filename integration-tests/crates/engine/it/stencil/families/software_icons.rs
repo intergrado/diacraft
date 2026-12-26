@@ -13,11 +13,13 @@ use diacraft_doc::{CellAddr, Document, Owner, Resolver, RowKey, SectionKey, Shap
 use diacraft_engine::Session;
 use diacraft_engine::draw::{connection_points, shape_frame, shown_text_view};
 use diacraft_engine::stencil::work;
+use diacraft_engine::test_support::free_names::called;
 use serde_json::{Value, json};
 
 use crate::snapshot;
 use crate::stencil::model::stencil_meta::every_item;
 use crate::stencil::store::stencil_open::Dir;
+use crate::support::typing;
 use vectors::{KEYS, LAYERS, MENUS, POINTS, SIZES, STENCILS};
 
 const MM: f64 = 25.4;
@@ -31,6 +33,9 @@ const SAMPLES: [(&str, &str); 6] = [
     ("wireframe-web-media-icons.album", "wireframe-web-media-icons.webcam"),
     ("wireframe-cursors-gestures.swipe-left", "wireframe-cursors-gestures.pinch-and-zoom"),
 ];
+
+/// The masters whose picture is a file of `assets/stencil-art/`.
+const HAS_A_DRAWING: [&str; 3] = ["ui-cursors.background", "wireframe-cursors-gestures.background", "wireframe-cursors-gestures.double-tap"];
 
 fn run(s: &mut Session, command: &str, params: Value) -> Value {
     s.execute(command, &params).unwrap_or_else(|e| panic!("{command} {params}: {e}"))
@@ -249,7 +254,7 @@ fn sv1_a_drawing_that_names_the_reference_master_drops_diacrafts() {
         let doc = s.document().unwrap();
         let at = doc.find_shape(Owner::Page(page(&s)), shape).unwrap();
         let master = doc.shape(&at).unwrap().master.unwrap();
-        assert_eq!(doc.master(master).unwrap().name.as_deref(), Some(*name), "{reference} is {id}");
+        assert!(called(doc, master, name), "{reference} is {id}: {:?}", doc.master(master).unwrap().name);
     }
 }
 
@@ -464,9 +469,9 @@ fn each_master_draws_its_picture_as_editable_relative_rows_inside_its_box_with_i
                 let key = &geometry(doc, p, part)[k];
                 let no_fill = cell(doc, p, part, &CellAddr::in_section("Geometry", key.ix, "NoFill"));
                 let no_line = cell(doc, p, part, &CellAddr::in_section("Geometry", key.ix, "NoLine"));
-                // An outline, or a group's body: filled and drawn with no line.
+                // An outline, or a group's body: filled and drawn with no line. A layer of DiaCraft's own drawings may be both.
                 assert!(
-                    no_fill == Some(1.0) || (grouped(master) && no_fill == Some(0.0) && no_line == Some(1.0)),
+                    no_fill == Some(1.0) || (grouped(master) && no_fill == Some(0.0) && (no_line == Some(1.0) || HAS_A_DRAWING.contains(master))),
                     "{master}: {no_fill:?} {no_line:?}"
                 );
             }
@@ -478,7 +483,9 @@ fn each_master_draws_its_picture_as_editable_relative_rows_inside_its_box_with_i
             }
             let weight = direct(doc, p, part, "LineWeight");
             assert!(weight > 0.0 && weight < w.max(h) / 5.0, "{master}: the stroke is {weight} in");
-            assert_eq!(direct(doc, p, part, "LineCap"), 0.0, "{master}: round ends");
+            // A layer of a drawing holds no cell of its own for it: a line's ends are round by default.
+            let cap = cell(doc, p, part, &CellAddr::direct("LineCap"));
+            assert!(cap == Some(0.0) || cap.is_none() && HAS_A_DRAWING.contains(master), "{master}: round ends, not {cap:?}");
         }
         assert_eq!(direct(doc, p, id, "LockAspect"), 1.0, "{master}: the aspect is kept");
         let shown = shown_text_view(doc, p, id).map(|v| v.chars).unwrap_or_default();
@@ -544,7 +551,7 @@ fn a_wireframe_master_hangs_its_caption_from_the_reposition_text_handle_below_it
     let list = handles["handles"].as_array().unwrap();
     assert_eq!(list.len(), 1, "{handles}");
     let h = &list[0];
-    assert_eq!(h["tip"], "Reposition Text");
+    assert_eq!(h["tip"], "Move the label");
     assert_eq!((h["x_behavior"].as_u64(), h["y_behavior"].as_u64(), h["can_glue"].as_bool()), (Some(7), Some(2), Some(true)), "{h}");
     let doc = s.document().unwrap();
     let (w, hgt) = (direct(doc, p, id, "Width"), direct(doc, p, id, "Height"));
@@ -664,8 +671,9 @@ fn typing_on_a_dropped_wireframe_picture_puts_the_words_on_the_group() {
             let held = doc.shape(&doc.find_shape(Owner::Page(p), part).unwrap()).unwrap();
             assert!(held.sheet.cell("TxtWidth").is_none(), "{master}: the part holds no text block");
         }
-        run(&mut s, "shape.set_text", json!({ "id": id, "text": "Words" }));
-        assert_eq!(shown_text_view(s.document().unwrap(), p, id).unwrap().chars, "Words", "{master}");
+        // A cursor locks its words: nobody can type on it, and the call is refused. The Wireframe picture takes them.
+        let typed = typing::type_unless_locked(&mut s, p, id, "Words");
+        assert_eq!(typed, master.starts_with("wireframe-"), "{master}: which picture takes words");
     }
 }
 

@@ -34,7 +34,16 @@ pub fn read(bytes: &[u8], limits: &Limits) -> Result<(Document, ReadReport), Odg
 
 /// As [`read`], and the report is given whether or not the drawing was read: a refused file reports what the reader knew when it refused it.
 pub fn read_partial(bytes: &[u8], limits: &Limits) -> (Result<Document, OdgError>, ReadReport) {
-    let drawn = crate::paper::as_drawn(bytes, limits, |bytes| read_unscaled_partial(bytes, limits));
+    drawn(bytes, limits, |bytes| read_unscaled_partial(bytes, limits))
+}
+
+/// What `read` gives of the file in `bytes`, whose places and sizes it is given in the lengths of the drawing whatever the file's scale is.
+pub(super) fn drawn(
+    bytes: &[u8],
+    limits: &Limits,
+    read: impl FnOnce(&[u8]) -> (Result<Document, OdgError>, ReadReport),
+) -> (Result<Document, OdgError>, ReadReport) {
+    let drawn = crate::paper::as_drawn(bytes, limits, read);
     let (result, mut report) = drawn.read;
     let events = &mut report.work.package.xml_events;
     *events = events.saturating_add(drawn.work.xml_events);
@@ -45,5 +54,12 @@ pub fn read_partial(bytes: &[u8], limits: &Limits) -> (Result<Document, OdgError
             report.warnings.push("the drawing's scale cannot be applied to its places and sizes, which are read as they are written".to_owned());
         }
     }
+    // The elements a save wrote for members that an instance leaves to its master are no shapes of the drawing.
+    let result = result.map(|mut doc| {
+        crate::members::from_master::take_out(&mut doc, &mut report.index);
+        // The last step: the index holds each page as the caller is given it, and nothing changes the drawing between the two.
+        report.index.hold_as_read(&doc);
+        doc
+    });
     (result, report)
 }

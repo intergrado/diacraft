@@ -6,7 +6,7 @@ use std::sync::Arc;
 use diacraft_doc::{Document, Master, Shape, ShapeList};
 
 use super::super::definition::{Definition, Item, ItemType, Position};
-use super::super::{callout, place};
+use super::super::{callout, place, settings};
 use super::{
     COLOR_ITEM_PREFIX, Frame, HORIZONTAL_ROW, Held, ITEM_ID_ROW, Plan, Rows, colour_suffix, constant, in_our_form, is_border, new_member, only_top,
     set_user, suffixes_of, used_suffixes,
@@ -83,6 +83,19 @@ pub(super) fn member_owns(definition: &Definition) -> Vec<bool> {
     definition.items.iter().filter(|i| i.kind != ItemType::ColorByValue).map(|i| !i.use_default_position).collect()
 }
 
+/// How far an offset moves item `i`, in inches of paper: as far as a file says on the member it had, while its style stays, else on the master of its style, `style_top`, and else by the units
+/// of the drawing.
+fn offset_amount(doc: &Document, plan: &Plan<'_>, i: usize, old_members: &[Arc<Shape>], style_top: &Shape) -> f64 {
+    let former = match plan.was(i) {
+        Some((was, Held::Member(at))) if plan.definition.items.get(i).is_some_and(|now| now.style == was.style) => old_members.get(*at),
+        _ => None,
+    };
+    former
+        .and_then(|member| place::offset::own_amount(member))
+        .or_else(|| place::offset::own_amount(style_top))
+        .unwrap_or_else(|| settings::offset_amount(Units::of_drawing(Some(doc))))
+}
+
 /// An own position a file gave by the member's place alone stays as read until the item is edited.
 pub(super) fn build_members(
     doc: &Document,
@@ -131,7 +144,9 @@ pub(super) fn build_members(
                 let wide = callout::follows_shape(item).then(|| {
                     place::callout_width(&format!("Sheet.{top_id}!Width"), frame.size.0, position, callout::least_width(Units::of_drawing(Some(doc))))
                 });
-                new_member(doc, (style_top, style_name), item, wide.as_ref(), former, used, next_id)?
+                let mut made = new_member(doc, (style_top, style_name), item, wide.as_ref(), former, used, next_id)?;
+                place::offset::put(&mut made, None, item, offset_amount(doc, plan, i, old_members, style_top), 1.0)?;
+                made
             }
         };
         members.push((position, shape));

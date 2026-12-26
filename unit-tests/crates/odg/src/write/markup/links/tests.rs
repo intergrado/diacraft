@@ -53,7 +53,7 @@ fn change(deleted: Vec<u32>, now: Option<Vec<u32>>) -> PageDiff {
         kept_frames: Default::default(),
         faces: Vec::new(),
         glued_to_groups: Vec::new(),
-        target_flips: Default::default(),
+        target_poses: Default::default(),
         width: 0.0,
         renumber: Vec::new(),
         layer_flags: Vec::new(),

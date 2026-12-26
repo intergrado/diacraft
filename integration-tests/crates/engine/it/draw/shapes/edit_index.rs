@@ -175,11 +175,12 @@ fn drops_in_one_edit(n: usize, counted: &[usize]) -> Vec<(u64, u64)> {
 #[test]
 #[expect(clippy::cast_precision_loss, reason = "a page of at most five hundred positions is exact in f64")]
 fn a_drop_asks_the_formulas_of_what_it_adds_and_no_others_however_many_shapes_the_page_holds() {
-    let within = drops_in_one_edit(500, &[50, 500]);
-    let (fiftieth, last) = (within[0], within[1]);
+    let within = drops_in_one_edit(500, &[1, 50, 500]);
+    let (first, fiftieth, last) = (within[0], within[1], within[2]);
     assert_eq!(fiftieth.0, last.0, "formulas asked by the 50th and the 500th drop of one edit");
-    // A walk of a page of 500 positions asks about 8,500 formulas: the drop asks those of the position it adds (a hundred, its members' with the ones they inherit), fewer than one a position.
-    assert!(last.0 > 0 && last.0 < 500, "the drop asks the formulas of the position it adds: {last:?}");
+    // A walk of a page of 500 positions asks about 8,500 formulas. The first drop asks those that a position takes from its master, and what they read is held for every position after it.
+    assert!(first.0 > 0 && last.0 < first.0, "the last drop asks fewer formulas than the first, which asks the master's: {first:?} {last:?}");
+    assert!(last.1 > 0, "the last drop works cells out: {last:?}");
     assert!(last.1 <= fiftieth.1 + 64, "the steps of the 500th drop of one edit, {}, against the 50th's, {}", last.1, fiftieth.1);
     // A drop that is an edit of its own, after one that made the session's index.
     let command = |n: usize| {

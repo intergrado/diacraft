@@ -24,7 +24,11 @@ pub(in crate::stencil) fn draw(sys: &Sys, p: &mut Pen) {
             p.member(member_in("Door", vec![rect(0.0, 0.0, 1.0, 1.0)], (0.42, 0.0, 0.58, 0.35)));
             p.member(member_in("Window", vec![rect(0.0, 0.0, 1.0, 1.0)], (0.62, 0.3, 0.78, 0.45)));
         }
-        "conceptual-web-site.main-object" => p.path(rounded_box()),
+        "conceptual-web-site.main-object" => {
+            p.path(rounded_box());
+            // Three times the outline of a web page, which tells the two apart.
+            p.line_points(3.0 * 0.75);
+        }
         "conceptual-web-site.group" => {
             let band = 6.0;
             p.path(rect(0.0, 0.0, 1.0, 1.0));

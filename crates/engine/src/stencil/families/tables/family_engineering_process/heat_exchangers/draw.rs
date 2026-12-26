@@ -11,9 +11,11 @@ pub(in crate::stencil) fn figure(id: &str) -> &'static str {
         }
         "pe-heat-exchangers.tube-bundle-1" => "R 0 0 1 1; M .05 .25 L .95 .25; M .05 .5 L .95 .5; M .05 .75 L .95 .75",
         "pe-heat-exchangers.tube-bundle-2" => {
-            "M 0 .25 L .8 .25; M 0 .75 L .8 .75; {User.UTubes=1}M .8 .15 L .8 .85 L .9 .85 L .9 .15 Z; {User.UTubes<>1}M .8 .25 A .8 .75 1 .5"
+            "M 0 .25 L .8 .25; M 0 .75 L .8 .75; {User.UTubes=1}M .8 .15 L .8 .85 L .9 .85 L .9 .15 Z; {User.UTubes<>1}M .8 .25 A .8 .75 1 .5; M 0 .5 L .8 .5; M .9 .5 L 1 .5; M .5 .75 L .5 1; M .5 .25 L .5 0"
         }
-        "pe-heat-exchangers.double-pipe-type" => "M 0 .167 L .85 .167 A .85 .833 1 .5 L 0 .833; M 0 .3 L .85 .3 A .85 .7 .93 .5 L 0 .7",
+        "pe-heat-exchangers.double-pipe-type" => {
+            "M 0 .167 L .85 .167 A .85 .833 1 .5 L 0 .833; M 0 .3 L .85 .3 A .85 .7 .93 .5 L 0 .7; M 0 .5 L .85 .5"
+        }
         "pe-heat-exchangers.plate-type" => "R 0 0 1 1; M .2 .1 L .2 .9; M .35 .1 L .35 .9; M .5 .1 L .5 .9; M .65 .1 L .65 .9; M .8 .1 L .8 .9",
         "pe-heat-exchangers.finned-tube" => {
             "R 0 0 1 1; M .05 .5 L .95 .5; M .2 .3 L .2 .7; M .35 .3 L .35 .7; M .5 .3 L .5 .7; M .65 .3 L .65 .7; M .8 .3 L .8 .7"
@@ -35,7 +37,7 @@ pub(in crate::stencil) fn figure(id: &str) -> &'static str {
             "M .1 0 L .9 0 A .9 1 1 .5 L .1 1 A .1 0 0 .5 Z; M .25 .5 L .33 .75 L .41 .25 L .49 .75 L .57 .25 L .65 .75 L .73 .25 L .75 .5"
         }
         "pe-heat-exchangers.air-cooling-evaporator" => {
-            "R .15 0 .85 1; M .25 .5 L .33 .7 L .41 .3 L .49 .7 L .57 .3 L .65 .7 L .73 .3 L .75 .5; M 0 .2 L .12 .2; M .06 .26 L .12 .2 L .06 .14; M .88 .8 L 1 .8; M .94 .86 L 1 .8 L .94 .74"
+            "R .15 0 .85 1; M .25 .5 L .33 .7 L .41 .3 L .49 .7 L .57 .3 L .65 .7 L .73 .3 L .75 .5; M 0 .2 L .12 .2; M .06 .26 L .12 .2 L .06 .14; M .88 .8 L 1 .8; M .94 .86 L 1 .8 L .94 .74; M 0 .5 L .15 .5; M .85 .5 L 1 .5"
         }
         "pe-heat-exchangers.refrigerators" => {
             "R 0 0 1 1; M .25 .5 L .33 .7 L .41 .3 L .49 .7 L .57 .3 L .65 .7 L .73 .3 L .75 .5; M .85 .8 L .95 .8; M .9 .75 L .9 .85"
@@ -49,7 +51,7 @@ pub(in crate::stencil) fn figure(id: &str) -> &'static str {
         "pe-heat-exchangers.automatic-stoker" => {
             "R 0 0 1 .5; G .55 .5 .9 1 .3 1 .45 .5; M .05 .25 L .15 .35 L .25 .15 L .35 .35 L .45 .15 L .55 .35 L .65 .15 L .75 .35 L .85 .25"
         }
-        "pe-heat-exchangers.cooling-tower-1" => "M .1 0 L .9 0 A .85 1 .75 .5 L .15 1 A .1 0 .25 .5 Z",
+        "pe-heat-exchangers.cooling-tower-1" => "M .1 0 L .9 0 A .85 1 .75 .5 L .15 1 A .1 0 .25 .5 Z; M .25 .5 L 0 .5; M .75 .5 L 1 .5",
         "pe-heat-exchangers.cooling-tower-2" => "R 0 0 1 .85; M .2 .85 L .2 1 L .8 1 L .8 .85; M .35 .93 L .65 .93",
         "pe-heat-exchangers.cooling-tower" => {
             "R 0 0 1 1; M 0 .2 L .1 .3; M 0 .35 L .1 .45; M 1 .2 L .9 .3; M 1 .35 L .9 .45; M .25 .8 L .75 .8; M .35 .8 L .3 .65; M .5 .8 L .5 .65; M .65 .8 L .7 .65"

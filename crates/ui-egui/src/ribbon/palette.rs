@@ -11,13 +11,13 @@
 use std::sync::Arc;
 
 use diacraft_engine::formatting::Rgb;
-use diacraft_i18n::tc;
+use diacraft_i18n::{context_text, nc_, tc};
 use egui::{Align2, CornerRadius, Painter, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
-use super::controls::{Cx, MINI_TAB, chosen};
+use super::controls::{Cx, chosen};
 use super::pickers::{colour_of, paint_bar};
-use super::spec::{Caption, Ctl, Palette};
+use super::spec::{Caption, Ctl, Kind, Palette};
 use crate::app::DiacraftApp;
 use crate::features::format::Mix;
 use crate::help::ScreenTips as _;
@@ -36,6 +36,20 @@ const PAD: f32 = 4.0;
 pub const WIDTH: f32 = COLUMNS as f32 * (SWATCH + GAP) + GAP + 2.0 * PAD;
 /// The height of a row of the menu that is not a swatch (Use Default, No Fill, More Colors...).
 const ROW: f32 = 24.0;
+
+/// The names of the ten standard colours, so that the list of translated words has them. A test holds them equal to the engine's.
+const COLOUR_NAMES: [&str; 10] = [
+    nc_!("color.name", "Dark Red"),
+    nc_!("color.name", "Red"),
+    nc_!("color.name", "Orange"),
+    nc_!("color.name", "Yellow"),
+    nc_!("color.name", "Light Green"),
+    nc_!("color.name", "Green"),
+    nc_!("color.name", "Light Blue"),
+    nc_!("color.name", "Blue"),
+    nc_!("color.name", "Dark Blue"),
+    nc_!("color.name", "Purple"),
+];
 
 /// A swatch of the page's theme palette, as the window reads it.
 #[derive(Clone, Debug, PartialEq)]
@@ -235,7 +249,21 @@ pub(crate) fn colour_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl,
     };
     let key = palette.key;
     let picked = colour_menu_rows(app, ui, cx, palette, enabled, current_rgb);
-    apply_colour_menu_pick(app, ui, cx, key, command, picked);
+    remember_for_split(app, cx.tab, ctl, key, picked.as_ref());
+    apply_colour_menu_pick(app, ui, key, command, picked);
+}
+
+/// A pick from a split button's palette is what its left part gives from now (`split_colour.rs`); a menu's pick is not.
+fn remember_for_split(app: &mut DiacraftApp, tab: &str, ctl: &Ctl, key: &'static str, picked: Option<&Pick>) {
+    if ctl.kind != Kind::Split {
+        return;
+    }
+    match picked {
+        Some(Pick::Word(word)) => app.split_picked(tab, key, word.clone()),
+        Some(Pick::Recent(rgb)) => app.split_picked(tab, key, rgb.hex()),
+        Some(Pick::More) => app.split_picks_from_dialog(tab, key),
+        None => {}
+    }
 }
 
 /// Draws the palette's rows and returns what was pressed.
@@ -303,22 +331,13 @@ fn colour_menu_rows(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, palette: Palette
     picked
 }
 
-/// Applies a palette pick: the mini toolbar's left part follows it, and the command runs with it.
-fn apply_colour_menu_pick(app: &mut DiacraftApp, ui: &Ui, cx: Cx, key: &'static str, command: &str, picked: Option<Pick>) {
-    // A pick from the mini toolbar's palette is what its left part gives from now (`mini_toolbar/text.rs`).
-    if cx.tab == MINI_TAB {
-        match &picked {
-            Some(Pick::Word(word)) => app.mini_picked(key, word.clone()),
-            Some(Pick::Recent(rgb)) => app.mini_picked(key, rgb.hex()),
-            Some(Pick::More) => app.mini_picks_from_dialog(key),
-            None => {}
-        }
-    }
+/// Applies a palette pick: the command runs with it.
+fn apply_colour_menu_pick(app: &mut DiacraftApp, ui: &Ui, key: &'static str, command: &str, picked: Option<Pick>) {
     match picked {
         None => {}
         Some(Pick::More) => {
             if let Err(e) = app.execute("window.colorsDialog", &json!({ "target": key })) {
-                app.set_notice(&e.to_string());
+                app.say_failure(&e);
             }
             chosen(app, ui);
         }
@@ -529,6 +548,11 @@ fn fixed_row(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, call: SectionCall<'_>, 
     chosen_colour
 }
 
+/// A standard colour's name as the tip of its square shows it.
+fn colour_name(name: &str) -> &str {
+    if COLOUR_NAMES.contains(&name) { context_text("color.name", name) } else { name }
+}
+
 /// The Standard Colors section. A press sends the colour and is no Recent Color (it is always on the menu).
 fn standard_colours(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, call: SectionCall<'_>) {
     heading(ui, cx, tc!("ribbon", "Standard Colors"));
@@ -537,7 +561,8 @@ fn standard_colours(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, call: SectionCal
         Some(v) => v.standard.clone(),
         None => diacraft_engine::theme::STANDARD_COLOURS.iter().map(|(n, c)| ((*n).to_owned(), *c)).collect(),
     };
-    fixed_row(app, ui, cx, call, "standard", &colours);
+    let named: Vec<(String, Rgb)> = colours.iter().map(|(name, c)| (colour_name(name).to_owned(), *c)).collect();
+    fixed_row(app, ui, cx, call, "standard", &named);
 }
 
 /// The Recent Colors section: the colours chosen from More Colors and the ones chosen from here, newest first.

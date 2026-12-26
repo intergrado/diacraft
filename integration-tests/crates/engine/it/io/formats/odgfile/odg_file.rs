@@ -2,13 +2,15 @@
 //! write them, and the session keeps the file it wrote with the index the writer gave, so that a drawing saved twice is no edit the second time. The drawings are built by hand from the standard (`odg_build.rs`); what is read back is read by the `odg` crate's reader.
 
 use diacraft_doc::Document;
-use diacraft_engine::{EngineError, Session};
+use diacraft_engine::{EngineError, Session, stencil::MasterSpec};
+use diacraft_testkit_base::parts::Part;
 use serde_json::{Value, json};
 
 use crate::support::odg_build::{
     Dir, Drawing, content_of, frame_of, glued, id_of, names_of, open_drawing, part_bytes, part_of, read_back, rect, rect_on, same_frame,
 };
 use crate::{check_session, run};
+use diacraft_engine::draw::worked::Worked;
 
 /// The cells that place the label of a line, which `connector.add` and each new route give a connector, as `diacraft:cells` lists them.
 const LABEL_CELLS: [&str; 7] = ["TextBkgnd", "TxtHeight", "TxtLocPinX", "TxtLocPinY", "TxtPinX", "TxtPinY", "TxtWidth"];
@@ -166,7 +168,14 @@ pub fn number(doc: &Document, page: usize, at: usize, cell: &str) -> f64 {
 /// The drawing a session holds and the drawing the file it saved holds, compared the way a person would: the same shapes in the same order with the
 /// same frames, looks and texts, and the same glue and ends of connectors.
 pub fn assert_reopens_as_saved(dir: &Dir, s: &mut Session, name: &str, page: usize) {
-    assert_reopens_with_text(dir, s, name, page, text_at);
+    assert_reopens_with_text(dir, s, name, page, kept_at);
+}
+
+/// The text of the shape at `at` that a file keeps: a plain shape's own ([`text_at`]), and what a group shows ([`shown_at`]). A group whose words are its master's (the title of a team frame, over
+/// the members that draw it) reads back with them as its own.
+fn kept_at(s: &Session, page: usize, at: usize) -> String {
+    let is_group = s.document().unwrap().pages.get(page).unwrap().shapes.get(at).is_some_and(|shape| !shape.children.is_empty());
+    if is_group { shown_at(s, page, at) } else { text_at(s, page, at) }
 }
 
 /// The text the shape at `at` of page `page` shows: its own, and when it holds none its master's (`shown_parts_with`). An `.odg` writes the text a shape shows as its own, so a shape
@@ -175,7 +184,7 @@ pub fn shown_at(s: &Session, page: usize, at: usize) -> String {
     let doc = s.document().unwrap();
     let (page_id, id) = (doc.pages.get(page).unwrap().id, doc.pages.get(page).unwrap().shapes.get(at).unwrap().id);
     let shape = doc.find_shape(diacraft_doc::Owner::Page(page_id), id).unwrap();
-    diacraft_engine::draw::shown_parts_with(&diacraft_doc::Resolver::new(doc), &shape)
+    diacraft_engine::draw::shown_parts_with(&Worked::new(doc), &shape)
         .iter()
         .filter_map(|part| match part {
             diacraft_doc::TextPart::Chars(c) => Some(c.to_string()),
@@ -220,12 +229,27 @@ pub fn assert_reopens_with_text(dir: &Dir, s: &mut Session, name: &str, page: us
     check_session(&again).unwrap();
 }
 
+/// The parts that say another drawing in the package `after` than in `before`, each with the text of the two from a little before their first difference.
+fn first_differences(before: &[u8], after: &[u8]) -> Vec<String> {
+    let parts = ["content.xml", "styles.xml", "DiaCraft/document.xml"];
+    let text = |bytes: &[u8], name: &str| String::from_utf8_lossy(&part_bytes(bytes, name).unwrap_or_default()).into_owned();
+    let texts = parts.map(|name| (name, text(before, name), text(after, name)));
+    let differ = texts.iter().filter(|(_, was, is)| was != is);
+    differ
+        .map(|(name, was, is)| {
+            let at = was.chars().zip(is.chars()).take_while(|(a, b)| a == b).count();
+            let near = |text: &str| text.chars().skip(at.saturating_sub(300)).take(600).collect::<String>();
+            format!("{name} was {} and is {}", near(was), near(is))
+        })
+        .collect()
+}
+
 /// A second save of the same drawing through the session is no edit and writes the same bytes, and so is the third.
 #[track_caller]
 pub fn assert_saves_again_as_no_edit(dir: &Dir, s: &mut Session, name: &str) {
     let before = dir.read(name);
     let again = save_loose(s);
-    assert_eq!(again["edited"], false, "the second save of the same drawing is no edit: {again}");
+    assert_eq!(again["edited"], false, "the second save of the same drawing is no edit: {again}, {:#?}", first_differences(&before, &dir.read(name)));
     assert_eq!(dir.read(name), before, "and the file is the same bytes");
     assert_eq!(again["warning_count"], 0, "and says nothing: {again}");
     let third = save_loose(s);
@@ -503,43 +527,49 @@ fn a_connector_of_the_file_follows_a_shape_that_is_moved_and_saves_again_as_no_e
     assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
 }
 
+/// The masters of the stencils of the first batches (those a new session has open) that drop as shapes of their own, each with the id of its stencil. The second batch's stencils are
+/// closed by default and have their own checks (`stencils2_<stencil>.rs`), which report the masters an `.odg` shows other programs as a rectangle.
+fn masters_of_the_open_stencils() -> impl Iterator<Item = (&'static str, &'static MasterSpec)> {
+    let stencils = diacraft_engine::stencil::stencils().iter().filter(|st| st.default_open);
+    stencils.flat_map(|stencil| stencil.masters().iter().filter(|m| !m.makes_structure()).map(move |master| (stencil.id, master)))
+}
+
 /// Every master of the built-in stencils of the first batches that drops as a shape of its own, dropped on its own and saved: all ninety-one are written (the six of the Organization Chart Shapes among them) (ten of the original thirty natively, twenty by DiaCraft's
 /// extension, and the twenty of the stencil libraries), saved, read back and saved again with no edit; and the drop
 /// warns of nothing. (`odg_stencils.rs` compares each with the session's by what it draws and where it connects.)
-#[test]
-fn each_master_of_the_built_in_stencils_is_saved_and_the_drop_of_none_warns() {
-    let mut count = 0;
-    let mut written = Vec::new();
-    // The seven stencils of the first batches. The second batch's stencils are closed by default and have their own checks (`stencils2_<stencil>.rs`), which report the masters an `.odg` shows other programs as a rectangle.
-    for stencil in diacraft_engine::stencil::stencils().iter().filter(|st| st.default_open) {
-        for master in stencil.masters().iter().filter(|m| !m.makes_structure()) {
-            count += 1;
-            let dir = Dir::new();
-            let mut s = open_drawing(&dir, &four());
-            let dropped = run(&mut s, "shape.drop", json!({ "master": master.id, "stencil": stencil.id, "page": 0, "x": 4.0, "y": 2.0 }));
-            let key = format!("{}/{}", stencil.id, master.id);
-            assert!(dropped.get("warnings").is_none(), "{key}: the drop of a shape the save writes warns of nothing: {dropped}");
-            match s.execute("file.save", &json!({})) {
-                Ok(saved) => {
-                    assert_eq!(saved["edited"], true, "{key}");
-                    assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
-                    assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
-                    written.push(key);
-                }
-                Err(other) => panic!("{key}: {other:?}"),
+fn each_master_of_the_built_in_stencils_is_saved_and_the_drop_of_none_warns(part: Part) {
+    for (stencil, master) in part.of(masters_of_the_open_stencils()) {
+        let dir = Dir::new();
+        let mut s = open_drawing(&dir, &four());
+        let dropped = run(&mut s, "shape.drop", json!({ "master": master.id, "stencil": stencil, "page": 0, "x": 4.0, "y": 2.0 }));
+        let key = format!("{stencil}/{}", master.id);
+        assert!(dropped.get("warnings").is_none(), "{key}: the drop of a shape the save writes warns of nothing: {dropped}");
+        match s.execute("file.save", &json!({})) {
+            Ok(saved) => {
+                assert_eq!(saved["edited"], true, "{key}");
+                assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
+                assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
             }
+            Err(other) => panic!("{key}: {other:?}"),
         }
     }
+}
+diacraft_testkit_base::in_parts!(each_master_of_the_built_in_stencils_is_saved_and_the_drop_of_none_warns: part_1, part_2, part_3, part_4);
+
+/// What the sweep above shares out: the masters it holds, each once, so that each of them is written.
+#[test]
+fn the_open_stencils_hold_a_hundred_and_fifty_seven_masters_that_drop_on_their_own() {
+    let keys: Vec<String> = masters_of_the_open_stencils().map(|(stencil, master)| format!("{stencil}/{}", master.id)).collect();
     // The Cross-Functional stencil's four lanes and separators make or join a structure and are left out; its three hidden parts drop as shapes of their own.
     // Basic Shapes holds 58 and Decorative Shapes 19 (the turned Horizontal Scroll among them, written). The Outline family's 15 masters.
-    assert_eq!((count, written.len()), (157, 157), "a hundred and fifty-seven masters, all written");
-    assert_eq!(written.iter().filter(|key| key.starts_with("cross-functional/")).count(), 3, "{written:?}");
-    assert_eq!(written.iter().filter(|key| key.starts_with("orgchart/")).count(), 15, "{written:?}");
-    assert_eq!(written.iter().filter(|key| key.starts_with("basic/")).count(), 58, "{written:?}");
-    assert_eq!(written.iter().filter(|key| key.starts_with("flowchart/")).count(), 23, "{written:?}");
-    assert_eq!(written.iter().filter(|key| key.starts_with("decorative/")).count(), 19, "{written:?}");
-    assert_eq!(written.iter().filter(|key| key.starts_with("arrows/")).count(), 35, "{written:?}");
-    assert_eq!(written.iter().filter(|key| key.starts_with("gane-sarson/")).count(), 4, "{written:?}");
+    assert_eq!(keys.len(), 157, "a hundred and fifty-seven masters");
+    assert_eq!(keys.iter().filter(|key| key.starts_with("cross-functional/")).count(), 3, "{keys:?}");
+    assert_eq!(keys.iter().filter(|key| key.starts_with("orgchart/")).count(), 15, "{keys:?}");
+    assert_eq!(keys.iter().filter(|key| key.starts_with("basic/")).count(), 58, "{keys:?}");
+    assert_eq!(keys.iter().filter(|key| key.starts_with("flowchart/")).count(), 23, "{keys:?}");
+    assert_eq!(keys.iter().filter(|key| key.starts_with("decorative/")).count(), 19, "{keys:?}");
+    assert_eq!(keys.iter().filter(|key| key.starts_with("arrows/")).count(), 35, "{keys:?}");
+    assert_eq!(keys.iter().filter(|key| key.starts_with("gane-sarson/")).count(), 4, "{keys:?}");
 }
 
 /// What the engine drops and draws is saved as the file's own markup and the links to the masters of the shapes, and nothing else of DiaCraft's extension:
@@ -547,8 +577,8 @@ fn each_master_of_the_built_in_stencils_is_saved_and_the_drop_of_none_warns() {
 /// to. (A master whose connection points or outline are not the plain ones is the other thing: the extension carries them.) **The connector carries one removal and its
 /// outline**: `connector.add` gives it no connection points, and the reader gives every shape four; and its outline holds `NoFill` 1, which the reader gives a
 /// segment's outline nowhere. **And its two cells that make it one the VSDX application routes** (`ObjType` 2 and `GlueType` 2, which an `.odg` cannot say), **`ShapeSplittable` 1**
-/// (a connector DiaCraft makes may be split), **the two cells of its route as 0**, for it follows its page and the reader takes its `draw:type` for a route of its own, **and the cells that place the
-/// label it does not have yet**.
+/// (a connector DiaCraft makes may be split), **the two cells of its route as 0**, for it follows its page and the reader takes its `draw:type` for a route of its own, **the cells that place the
+/// label it does not have yet, and the four cells and two triggers of its ends**: each end is glued to the whole of a shape, and the file's glue says no formula of such an end.
 #[test]
 fn what_the_engine_drops_and_draws_is_saved_with_the_links_to_its_masters_and_nothing_else_in_diacrafts_namespace() {
     let dir = Dir::new();
@@ -559,8 +589,8 @@ fn what_the_engine_drops_and_draws_is_saved_with_the_links_to_its_masters_and_no
     let saved = save(&mut s);
     assert_eq!(saved["edited"], true, "{saved}");
     let content = content_of(&dir.read("a.odg"));
-    // What the connector's glue names keeps its `ID`, and nothing else is carried: no cell but the connector's two routable ones, its `ShapeSplittable`, the two of its route (0, the page's) and the place
-    // of its label, no section but the connector's outline, and no removal but its connection points.
+    // What the connector's glue names keeps its `ID`, and nothing else is carried: no cell but the connector's two routable ones, its `ShapeSplittable`, the two of its route (0, the page's), the place
+    // of its label and the glue of its ends, no section but the connector's outline, and no removal but its connection points.
     const ROUTABLE: [&str; 5] = [
         r#"&lt;Cell N=&quot;GlueType&quot; V=&quot;2&quot;/>"#,
         r#"&lt;Cell N=&quot;ShapeSplittable&quot; V=&quot;1&quot;/>"#,
@@ -579,8 +609,10 @@ fn what_the_engine_drops_and_draws_is_saved_with_the_links_to_its_masters_and_no
     let mut names: Vec<&str> =
         carried.flat_map(|cells| cells.split("&lt;Cell N=&quot;").skip(1)).filter_map(|cell| cell.split("&quot;").next()).collect();
     names.sort_unstable();
+    let of_the_ends = ["BeginX", "BeginY", "EndX", "EndY", "BegTrigger", "EndTrigger"];
     let mut expected: Vec<&str> =
-        [&LABEL_CELLS[..], &["GlueType", "ShapeSplittable", "ConLineRouteExt", "ShapeRouteStyle", "ObjType", "ObjType", "ObjType"]].concat();
+        [&LABEL_CELLS[..], &of_the_ends, &["GlueType", "ShapeSplittable", "ConLineRouteExt", "ShapeRouteStyle", "ObjType", "ObjType", "ObjType"]]
+            .concat();
     expected.sort_unstable();
     assert_eq!(names, expected, "the cells of the three shapes, and no other: {content}");
     for carried in ["diacraft:name=", "diacraft:text="] {

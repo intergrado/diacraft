@@ -8,7 +8,7 @@ use std::sync::Arc;
 use diacraft_doc::{RawNode, TextPart};
 use diacraft_opc::{Limits, Package};
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
-use diacraft_vsdx::{WriteOptions, write_with};
+use diacraft_vsdx::WriteOptions;
 
 use crate::read_ok;
 
@@ -27,7 +27,7 @@ fn held_odf_and_native_markup_is_not_written_into_a_vsdx_text() {
         TextPart::Chars(Arc::from("b")),
     ];
     let doc = DocBuilder::new().page(1, PageBuilder::new().shape(ShapeBuilder::new(1).text_parts(parts))).build();
-    let written = write_with(&doc, None, &WriteOptions { now: Some(1_700_000_000), ..WriteOptions::default() }).unwrap();
+    let written = super::part_out::both_ways(&doc, &WriteOptions { now: Some(1_700_000_000), ..WriteOptions::default() }).unwrap();
 
     // No part that says what the drawing is holds either marker, and the VSDX one is there: the markup of the other format is not written into a text. It rides in DiaCraft's own parts,
     // which a program that does not know them ignores.

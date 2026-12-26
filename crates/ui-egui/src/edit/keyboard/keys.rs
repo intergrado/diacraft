@@ -4,11 +4,15 @@
 //! stand aside while a text box or any other text field has the keyboard, and while a menu is open or the card of a folded ribbon group is
 //! (`DiacraftApp::menu_open`): Escape closes the menu or the card first, and the arrows, F2 and typing do nothing to the shapes meanwhile.
 
+use diacraft_engine::draw::{MAX_SHAPES_NAMED, protect};
+use diacraft_i18n::{filled, tn};
 use egui::{Context, Event, Key, Modifiers};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
 use crate::edit::{Cx, Tool, inch};
+use crate::stencils::Kind;
+use crate::stencils::shapes_window::shown_results;
 
 /// The arrow keys and the way each moves a shape: (key, x, y), y up.
 const ARROWS: [(Key, f64, f64); 4] =
@@ -23,13 +27,20 @@ impl DiacraftApp {
         self.ui.edit.tile.as_ref().map(|drag| drag.master.key())
     }
 
+    /// Calls off a tile's drag whose master the pane no longer shows: narrowed out by name, or one a search's results hold behind More results (or not at all).
     pub(crate) fn cancel_hidden_tile_drag(&mut self) {
         let visible = self.ui.edit.tile.as_ref().is_none_or(|drag| {
+            let key = drag.master.key();
             self.ui.stencils.list.as_ref().and_then(|list| list.iter().find(|s| Some(&s.id) == self.ui.stencils.filter_stencil.as_ref())).is_some_and(
-                |stencil| {
+                |stencil| match &self.ui.stencils.search {
                     // The search results are not narrowed by name: the words in the box are what was searched for.
-                    let query = if stencil.kind == crate::stencils::Kind::Search { String::new() } else { self.ui.stencils.filter.to_lowercase() };
-                    stencil.masters.iter().any(|m| m.key() == drag.master.key() && m.name.to_lowercase().contains(&query))
+                    Some(found) if stencil.kind == Kind::Search => {
+                        shown_results(stencil, &found.more).iter().any(|part| part.masters.iter().any(|m| m.key() == key))
+                    }
+                    _ => {
+                        let query = self.ui.stencils.filter.to_lowercase();
+                        stencil.masters.iter().any(|m| m.key() == key && m.name.to_lowercase().contains(&query))
+                    }
                 },
             )
         });
@@ -58,16 +69,21 @@ impl DiacraftApp {
             || self.is_modal_open()
             || ctx.egui_wants_keyboard_input()
             || self.pane_keys_held()
+            || self.find_keys_held(ctx)
             || self.comment_keys_held(ctx)
             || self.shape_filter_keys_held()
             || self.sheet_keys_held()
             || self.explorer_keys_held(ctx)
             || self.help_keys_held()
             || self.external_data_keys_held()
+            || self.simulation_results_keys_held()
     }
 
-    /// Runs the keys that act on the drawing, once per frame.
+    /// Runs the keys that act on the drawing, once per frame, before anything is drawn.
     pub(crate) fn run_edit_keys(&mut self, ctx: &Context) {
+        // Asked here, and not where Escape is read: egui closes a popup on Escape while it is drawn and leaves the key, so by the time the open text is drawn
+        // the ribbon's menu is gone from its memory (`edit/typing/text.rs`).
+        self.ui.menu_was_open = self.menu_open(ctx);
         if self.keyboard_taken(ctx) {
             return;
         }
@@ -82,6 +98,8 @@ impl DiacraftApp {
         }
         // The vertex editor's keys, which the window took before egui read them (`points.rs`).
         self.points_keys();
+        // Tab and Enter from shape to shape, taken before egui read them as well (`shape_focus.rs`).
+        self.shape_focus_keys();
         // With the mini toolbar open Escape is the strip's: it closes it and leaves the selection (`mini_toolbar.rs`). The other keys stay the drawing's, unless a control of the strip has the focus.
         if self.wants_escape()
             && !self.mini_open(ctx)
@@ -91,6 +109,12 @@ impl DiacraftApp {
             self.escape();
         }
         if self.ui.edit.selection.is_empty() {
+            // Guides selected alone take the arrow keys, and no other key below.
+            if !self.ui.edit.guides.is_empty() {
+                for (way, fine) in arrow_presses(ctx) {
+                    self.nudge(page, way, fine);
+                }
+            }
             return;
         }
         self.ensure_scene(page);
@@ -121,10 +145,11 @@ impl DiacraftApp {
             || edit.tile.is_some()
             || edit.ruler.is_some()
             || !edit.guides.is_empty()
+            || edit.focus_walk.focus().is_some()
     }
 
     /// Escape: it undoes the innermost thing that is on. A drag (a guide out of a ruler too), then the Format Painter, then a tool that is not the Pointer Tool,
-    /// then the selection (a guide's too).
+    /// then the selection (a guide's too) and with it the focus of the shape walk.
     pub(crate) fn escape(&mut self) {
         // The pin that shows goes with every Escape (`pin.rs`).
         self.ui.edit.pin.hide();
@@ -134,7 +159,12 @@ impl DiacraftApp {
         if self.ui.edit.auto.close_flyout() {
             return;
         }
-        if self.ui.edit.tile.take().is_some() || self.cancel_gesture() || self.ui.edit.ruler.take().is_some() {
+        if self.ui.edit.tile.is_some() {
+            // The place it would have taken goes with it, and the bar and the ghost that show it.
+            self.ui.edit.call_off_drag();
+            return;
+        }
+        if self.cancel_gesture() || self.ui.edit.ruler.take().is_some() {
             return;
         }
         // A vertex the Pencil has selected, or the handles of an arc it shows, are cleared before the tool is left.
@@ -146,10 +176,12 @@ impl DiacraftApp {
             return;
         }
         if self.ui.edit.tool != Tool::Pointer {
+            self.end_join_master();
             self.set_tool(Tool::Pointer);
         } else {
             self.ui.edit.selection.clear();
             self.ui.edit.guides.clear();
+            self.ui.edit.focus_walk.end();
         }
     }
 
@@ -163,6 +195,11 @@ impl DiacraftApp {
     /// shares the reader's work, or does it); **after a press the page is asked for again** for the revision the press made, so that the next press, if it comes
     /// after the reader is done, finds it ready.
     fn nudge(&mut self, page: u32, (x, y): (f64, f64), fine: bool) {
+        // With only guides selected the guides move (`guide_keys.rs`); with shapes selected too the shapes move and the guides stay.
+        if self.ui.edit.selection.is_empty() {
+            self.nudge_guides(page, (x, y), fine);
+            return;
+        }
         // Shift with an arrow key on a connector whose ends are both glued moves a leg of its route, a screen point (`legs.rs`).
         if fine && self.nudge_leg(page, (x, y)) {
             return;
@@ -173,10 +210,8 @@ impl DiacraftApp {
             return;
         }
         // `keys` names the undo step Move Objects.
-        // The ruler along the axis the key moves on; a press never moves less than a millionth of an inch, the least the engine takes.
-        let step =
-            if fine { cx.reach(1.0) } else { crate::canvas::grid::ruler_tick(&cx.settings, cx.view.scale(), x != 0.0).unwrap_or(0.125).max(1.0e-6) };
-        let mut params = json!({"ids": ids, "dx": inch(x * step), "dy": inch(y * step), "page": page, "keys": true});
+        let step = key_step(&cx, x != 0.0, fine);
+        let mut params = json!({"ids": ids, "dx": inch(x * step), "dy": inch(y * step), "page": page, "keys": true, "zoom": cx.view.scale()});
         let snapped = !fine && ids.len() <= diacraft_engine::snap::MAX_SNAPPED_SHAPES;
         if snapped {
             let mut snap = self.snap_param(&cx);
@@ -188,9 +223,12 @@ impl DiacraftApp {
             }
             self.make_ready_for_move(page, &ids);
         }
+        // An arrow key that moves an attached event off its activity takes it off, and says so.
+        let were_attached = self.attached_among(page, &ids);
         if let Some(answer) = self.run_edit("shape.move", &params) {
             self.noted_snap(&answer);
             self.keep_preview(page, &ids);
+            self.say_if_let_go(page, &were_attached);
         }
         // Where the reader has a thread the next press can find the page ready; inline, the work would be done here for a press that may never come.
         if snapped && !self.ui.edit.reader.is_inline() {
@@ -223,7 +261,7 @@ impl DiacraftApp {
         if !self.ui.edit.guides.is_empty() {
             let shapes = self.ui.edit.selection.clone();
             let ids: Vec<u32> = shapes.iter().chain(self.ui.edit.guides.iter()).copied().collect();
-            if let Some(answer) = self.run_edit("shape.delete", &json!({"ids": ids, "page": page})) {
+            if let Some(answer) = self.run_delete(page, &ids) {
                 self.ui.edit.after_removal(page, &answer, &shapes);
                 self.ui.edit.guides.clear();
                 self.ui.edit.gesture = None;
@@ -235,21 +273,52 @@ impl DiacraftApp {
         if ids.is_empty() {
             return;
         }
-        let params = json!({"ids": ids, "page": page});
-        if let Some(answer) = self.run_edit("shape.delete", &params) {
+        if let Some(answer) = self.run_delete(page, &ids) {
             self.ui.edit.after_removal(page, &answer, &ids);
             self.ui.edit.gesture = None;
             self.ui.edit.after = None;
         }
     }
 
-    /// Selects every shape of the page (Select All).
+    /// `shape.delete` of `ids` on `page`, as [`Self::run_edit`] runs it, except that a delete that removes nothing because every shape named is locked against deletion
+    /// says nothing: a program is told why, the window is not.
+    fn run_delete(&mut self, page: u32, ids: &[u32]) -> Option<Value> {
+        match self.execute("shape.delete", &json!({"ids": ids, "page": page})) {
+            Ok(answer) => Some(answer),
+            Err(e) => {
+                if !self.delete_lock_keeps_all(page, ids) {
+                    self.say_failure(&e);
+                }
+                None
+            }
+        }
+    }
+
+    /// Whether a delete of `ids` on `page` removes nothing for the lock against deletion alone, as the engine says.
+    fn delete_lock_keeps_all(&self, page: u32, ids: &[u32]) -> bool {
+        let kept = self.session.document().and_then(|doc| protect::deletable(doc, page, ids).ok());
+        kept.is_some_and(|split| split.taken().is_empty() && protect::kept_for_delete_lock(&split.passed))
+    }
+
+    /// Selects every shape of the page (Select All): of a page with more than a command takes, the first of them, and the window says how many it left out.
     pub(crate) fn select_all(&mut self) {
         let Some(page) = self.current_page() else { return };
         self.ensure_scene(page);
-        let all: Vec<u32> = self.ui.edit.scene.as_ref().map(|s| s.selectable_ids()).unwrap_or_default();
+        let (mut all, unread) = self.ui.edit.scene.as_ref().map(|scene| (scene.selectable_ids(), scene.unread)).unwrap_or_default();
+        let left_out = all.len().saturating_sub(MAX_SHAPES_NAMED).saturating_add(unread);
+        all.truncate(MAX_SHAPES_NAMED);
         self.set_selection(page, all);
+        self.ui.change_note = (left_out > 0).then(|| left_out_words(left_out));
     }
+}
+
+/// How far one press of an arrow key goes, in inches: with Shift one screen point, else one tick of the ruler along the axis the key moves on; never less than a millionth of an inch,
+/// the least the engine takes.
+pub(super) fn key_step(cx: &Cx, horizontal: bool, fine: bool) -> f64 {
+    if fine {
+        return cx.reach(1.0);
+    }
+    crate::canvas::grid::ruler_tick(&cx.settings, cx.view.scale(), horizontal).unwrap_or(0.125).max(1.0e-6)
 }
 
 /// The Alt and Alt+Shift presses of the arrow keys in the frame in the order they came, taken from the input: the key and whether Shift was held. Those past
@@ -313,3 +382,18 @@ fn typed_text(ctx: &Context) -> Option<String> {
         })
     })
 }
+
+/// What the notice says when Select All left `left_out` shapes of the page out.
+fn left_out_words(left_out: usize) -> String {
+    // i18n: A notice after Select All. {most}: the most shapes a command takes; {left}: how many more shapes the page has.
+    let form = tn!(
+        u64::try_from(left_out).unwrap_or(u64::MAX),
+        "The first {most} shapes of the page are selected, as many as a command takes; {left} is left out.",
+        "The first {most} shapes of the page are selected, as many as a command takes; {left} are left out."
+    );
+    filled(&form, &[("most", &MAX_SHAPES_NAMED.to_string()), ("left", &left_out.to_string())])
+}
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/ui-egui/src/edit/keyboard/keys/tests.rs"]
+mod tests;

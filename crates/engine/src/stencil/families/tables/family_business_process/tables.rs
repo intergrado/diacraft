@@ -86,7 +86,7 @@ static DRESS_EVENT_EPC: Dress = Dress {
 };
 static MORE_EVENT_EPC: More = More { dress: Some(&DRESS_EVENT_EPC), hidden: false, brings: &[] };
 static POINTS_EVENT_EPC: [Point; 4] =
-    [pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(1.0), fh(0.5), 1.0, 0.0)];
+    [pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0)];
 pub(super) static CATALOG_FUNCTION_EPC: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 13.5)) },
     layers: &["Flowchart"],
@@ -103,7 +103,7 @@ static DRESS_FUNCTION_EPC: Dress = Dress {
 };
 static MORE_FUNCTION_EPC: More = More { dress: Some(&DRESS_FUNCTION_EPC), hidden: false, brings: &[] };
 static POINTS_FUNCTION_EPC: [Point; 4] =
-    [pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(1.0), fh(0.5), 1.0, 0.0)];
+    [pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0)];
 pub(super) static CATALOG_PROCESS_PATH_EPC: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 13.5)) },
     layers: &["Flowchart"],
@@ -135,7 +135,7 @@ static DRESS_XOR_EPC: Dress = Dress {
 };
 static MORE_XOR_EPC: More = More { dress: Some(&DRESS_XOR_EPC), hidden: false, brings: &[] };
 static POINTS_XOR_EPC: [Point; 4] =
-    [pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.0), fh(0.5), -1.0, 0.0)];
+    [pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(0.0), fh(0.5), 0.0, 0.0)];
 pub(super) static CATALOG_OR_EPC: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 10.0)) },
     layers: &["Flowchart"],
@@ -177,7 +177,7 @@ static DRESS_ORGANIZATIONAL_UNIT_EPC: Dress =
     Dress { line_weight_pt: Some(0.24), chars: &[CharRow { size_pt: 8.0, style: 0, color: None }], locks: &[("LockAspect", 1.0)], ..Dress::NONE };
 static MORE_ORGANIZATIONAL_UNIT_EPC: More = More { dress: Some(&DRESS_ORGANIZATIONAL_UNIT_EPC), hidden: false, brings: &[] };
 static POINTS_ORGANIZATIONAL_UNIT_EPC: [Point; 4] =
-    [pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.0), fh(0.5), -1.0, 0.0)];
+    [pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.0), fh(0.5), 0.0, 0.0)];
 pub(super) static CATALOG_INFORMATION_MATERIAL_EPC: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 13.5)) },
     layers: &["Flowchart"],
@@ -228,7 +228,7 @@ pub(super) static CATALOG_PROCESS_GROUP_EPC: Catalog = Catalog {
 static DRESS_PROCESS_GROUP_EPC: Dress =
     Dress { line_weight_pt: Some(2.16), chars: &[CharRow { size_pt: 8.0, style: 0, color: None }], locks: &[("LockAspect", 1.0)], ..Dress::NONE };
 static MORE_PROCESS_GROUP_EPC: More = More { dress: Some(&DRESS_PROCESS_GROUP_EPC), hidden: false, brings: &[] };
-static POINTS_PROCESS_GROUP_EPC: [Point; 2] = [pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.125), fh(0.5), -1.0, 0.0)];
+static POINTS_PROCESS_GROUP_EPC: [Point; 2] = [pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.125), fh(0.5), 0.0, 0.0)];
 pub(super) static CATALOG_AND_GATE_FTA: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 10.0)) },
     layers: &["Flowchart"],
@@ -245,7 +245,7 @@ static DRESS_AND_GATE_FTA: Dress = Dress {
 };
 static MORE_AND_GATE_FTA: More = More { dress: Some(&DRESS_AND_GATE_FTA), hidden: false, brings: &[] };
 static POINTS_AND_GATE_FTA: [Point; 4] =
-    [pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(0.25), fh(0.0), 0.0, -1.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.75), fh(0.0), 0.0, -1.0)];
+    [pc(fw(0.5), fh(1.0), 0.0, -1.0), pc(fw(0.25), fh(0.0), 0.0, 1.0), pc(fw(0.5), fh(0.0), 0.0, 1.0), pc(fw(0.75), fh(0.0), 0.0, 1.0)];
 pub(super) static CATALOG_OR_GATE_FTA: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 10.0)) },
     layers: &["Flowchart"],
@@ -262,10 +262,10 @@ static DRESS_OR_GATE_FTA: Dress = Dress {
 };
 static MORE_OR_GATE_FTA: More = More { dress: Some(&DRESS_OR_GATE_FTA), hidden: false, brings: &[] };
 static POINTS_OR_GATE_FTA: [Point; 4] = [
-    pc(fw(0.5), fh(1.0), -0.104528, 0.994522),
-    pc(fw(0.5), fh(0.0833), 0.0, -1.0),
-    pc(fw(0.75), fh(0.063), -0.156434, -0.987688),
-    pc(fw(0.25), fh(0.0626), 0.156434, -0.987688),
+    pc(fw(0.5), fh(1.0), 0.104528, -0.994522),
+    pc(fw(0.5), fh(0.0833), 0.0, 1.0),
+    pc(fw(0.75), fh(0.063), 0.156434, 0.987688),
+    pc(fw(0.25), fh(0.0626), -0.156434, 0.987688),
 ];
 pub(super) static CATALOG_PRIORITY_AND_GATE_FTA: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 10.0)) },
@@ -298,7 +298,7 @@ static DRESS_EXCLUSIVE_OR_GATE_FTA: Dress = Dress {
 };
 static MORE_EXCLUSIVE_OR_GATE_FTA: More = More { dress: Some(&DRESS_EXCLUSIVE_OR_GATE_FTA), hidden: false, brings: &[] };
 static POINTS_EXCLUSIVE_OR_GATE_FTA: [Point; 3] =
-    [pc(fw(0.5), fh(1.0), -0.104528, 0.994522), pc(fw(0.25), fh(0.0), 0.0, -1.0), pc(fw(0.75), fh(0.0), 0.156434, -0.987688)];
+    [pc(fw(0.5), fh(1.0), 0.104528, -0.994522), pc(fw(0.25), fh(0.0), 0.0, 1.0), pc(fw(0.75), fh(0.0), -0.156434, 0.987688)];
 pub(super) static CATALOG_INHIBIT_GATE_FTA: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 13.0)) },
     layers: &["Flowchart"],
@@ -315,10 +315,10 @@ static DRESS_INHIBIT_GATE_FTA: Dress = Dress {
 };
 static MORE_INHIBIT_GATE_FTA: More = More { dress: Some(&DRESS_INHIBIT_GATE_FTA), hidden: false, brings: &[] };
 static POINTS_INHIBIT_GATE_FTA: [Point; 4] = [
-    pc(fw(0.5), fh(1.0), 0.559193, 0.829038),
-    pc(fw(0.5), fh(0.0), 0.559193, -0.829038),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
+    pc(fw(0.5), fh(1.0), -0.559193, -0.829038),
+    pc(fw(0.5), fh(0.0), -0.559193, 0.829038),
+    pc(fw(0.0), fh(0.5), 1.0, 0.0),
+    pc(fw(1.0), fh(0.5), -1.0, 0.0),
 ];
 pub(super) static CATALOG_VOTING_GATE_FTA: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 10.0)) },
@@ -346,7 +346,7 @@ pub(super) static CATALOG_EVENT_FTA: Catalog = Catalog {
 static DRESS_EVENT_FTA: Dress =
     Dress { line_weight_pt: Some(0.24), chars: &[CharRow { size_pt: 8.0, style: 0, color: None }], obj_type: Some(1), ..Dress::NONE };
 static MORE_EVENT_FTA: More = More { dress: Some(&DRESS_EVENT_FTA), hidden: false, brings: &[] };
-static POINTS_EVENT_FTA: [Point; 2] = [pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(0.5), fh(0.0), 0.0, -1.0)];
+static POINTS_EVENT_FTA: [Point; 2] = [pc(fw(0.5), fh(1.0), 0.0, -1.0), pc(fw(0.5), fh(0.0), 0.0, 1.0)];
 pub(super) static CATALOG_BASIC_EVENT_FTA: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 20.0)) },
     layers: &["Flowchart"],
@@ -362,7 +362,7 @@ static DRESS_BASIC_EVENT_FTA: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_BASIC_EVENT_FTA: More = More { dress: Some(&DRESS_BASIC_EVENT_FTA), hidden: false, brings: &[] };
-static POINTS_BASIC_EVENT_FTA: [Point; 1] = [pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+static POINTS_BASIC_EVENT_FTA: [Point; 1] = [pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 pub(super) static CATALOG_UNDEVELOPED_EVENT_FTA: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 15.0)) },
     layers: &["Flowchart"],
@@ -378,7 +378,7 @@ static DRESS_UNDEVELOPED_EVENT_FTA: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_UNDEVELOPED_EVENT_FTA: More = More { dress: Some(&DRESS_UNDEVELOPED_EVENT_FTA), hidden: false, brings: &[] };
-static POINTS_UNDEVELOPED_EVENT_FTA: [Point; 1] = [pc(fw(0.5), fh(1.0), 0.615661, 0.788011)];
+static POINTS_UNDEVELOPED_EVENT_FTA: [Point; 1] = [pc(fw(0.5), fh(1.0), -0.615661, -0.788011)];
 pub(super) static CATALOG_HOUSE_EVENT_FTA: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(17.0, 20.0)) },
     layers: &["Flowchart"],
@@ -394,7 +394,7 @@ static DRESS_HOUSE_EVENT_FTA: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_HOUSE_EVENT_FTA: More = More { dress: Some(&DRESS_HOUSE_EVENT_FTA), hidden: false, brings: &[] };
-static POINTS_HOUSE_EVENT_FTA: [Point; 1] = [pc(fw(0.5), fh(1.0), 0.656059, 0.75471)];
+static POINTS_HOUSE_EVENT_FTA: [Point; 1] = [pc(fw(0.5), fh(1.0), -0.656059, -0.75471)];
 pub(super) static CATALOG_CONDITIONAL_EVENT_FTA: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 13.0)) },
     layers: &["Flowchart"],
@@ -406,10 +406,10 @@ static DRESS_CONDITIONAL_EVENT_FTA: Dress =
     Dress { line_weight_pt: Some(0.24), chars: &[CharRow { size_pt: 8.0, style: 0, color: None }], obj_type: Some(1), ..Dress::NONE };
 static MORE_CONDITIONAL_EVENT_FTA: More = More { dress: Some(&DRESS_CONDITIONAL_EVENT_FTA), hidden: false, brings: &[] };
 static POINTS_CONDITIONAL_EVENT_FTA: [Point; 4] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.5), fh(0.0), 0.034899, -0.999391),
-    pc(fw(0.0), fh(0.5), -0.999391, 0.034899),
-    pc(fw(1.0), fh(0.5), 0.99863, 0.052336),
+    pc(fw(0.5), fh(1.0), 0.0, -1.0),
+    pc(fw(0.5), fh(0.0), -0.034899, 0.999391),
+    pc(fw(0.0), fh(0.5), 0.999391, -0.034899),
+    pc(fw(1.0), fh(0.5), -0.99863, -0.052336),
 ];
 pub(super) static CATALOG_TRANSFER_SYMBOL_FTA: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 17.5)) },
@@ -427,12 +427,12 @@ static DRESS_TRANSFER_SYMBOL_FTA: Dress = Dress {
 };
 static MORE_TRANSFER_SYMBOL_FTA: More = More { dress: Some(&DRESS_TRANSFER_SYMBOL_FTA), hidden: false, brings: &[] };
 static POINTS_TRANSFER_SYMBOL_FTA: [Point; 6] = [
-    pc(fw(0.5), fh(1.0), -0.965926, 0.258819),
-    pc(fw(1.0), fh(0.0), 0.0, -1.0),
-    pc(fw(0.0), fh(0.0), 0.0, -1.0),
-    pc(fw(0.25), fh(0.5), -0.99863, 0.052336),
-    pc(fw(0.75), fh(0.5), -0.965926, 0.258819),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
+    pc(fw(0.5), fh(1.0), 0.965926, -0.258819),
+    pc(fw(1.0), fh(0.0), 0.0, 1.0),
+    pc(fw(0.0), fh(0.0), 0.0, 1.0),
+    pc(fw(0.25), fh(0.5), 0.99863, -0.052336),
+    pc(fw(0.75), fh(0.5), 0.965926, -0.258819),
+    pc(fw(0.5), fh(0.0), 0.0, 1.0),
 ];
 static USER_EFFECT_CAE: [UserRow; 3] = [
     UserRow { name: "Scale", value: UserValue::Formula("1") },
@@ -592,7 +592,7 @@ static MORE_SECONDARY_CAUSE_6_CAE: More = More { dress: Some(&DRESS_SECONDARY_CA
 static DATA_TAGGED_PROCESS_AUD: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "0.0000", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "0.0000", prompt: "" },
-    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "0.0000", prompt: "" },
+    FieldDef { row: "Resources", label: "Resources", kind: FieldKind::String, value: "", prompt: "" },
 ];
 static ACTIONS_TAGGED_PROCESS_AUD: [ActionRow; 2] = [
     ActionRow::new("Row_1", "Untagged").does(Behaviour::Toggle { cell: Local::User("Untagged") }),
@@ -619,7 +619,7 @@ static DRESS_TAGGED_PROCESS_AUD: Dress = Dress {
 };
 static MORE_TAGGED_PROCESS_AUD: More = More { dress: Some(&DRESS_TAGGED_PROCESS_AUD), hidden: false, brings: &[] };
 static POINTS_TAGGED_PROCESS_AUD: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 static ACTIONS_DIVIDED_PROCESS_AUD: [ActionRow; 1] = [ActionRow::new("Row_1", "%Properties").runs("DOCMD(1312)")];
 static USER_DIVIDED_PROCESS_AUD: [UserRow; 1] = [UserRow { name: "AntiScale", value: UserValue::Formula("1") }];
 pub(super) static CATALOG_DIVIDED_PROCESS_AUD: Catalog = Catalog {
@@ -641,7 +641,7 @@ static DRESS_DIVIDED_PROCESS_AUD: Dress = Dress {
 };
 static MORE_DIVIDED_PROCESS_AUD: More = More { dress: Some(&DRESS_DIVIDED_PROCESS_AUD), hidden: false, brings: &[] };
 static POINTS_DIVIDED_PROCESS_AUD: [Point; 4] =
-    [pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 static ACTIONS_LINED_SHADED_PROCESS_AUD: [ActionRow; 4] = [
     ActionRow::new("Row_1", "Line Only").checked().does(Behaviour::Choose { cell: Local::User("Shading"), value: Literal::Number(1.0) }),
     ActionRow::new("Row_2", "Gray Shading").does(Behaviour::Choose { cell: Local::User("Shading"), value: Literal::Number(2.0) }),
@@ -689,14 +689,14 @@ static DRESS_MULTI_PROC_DOC_AUD: Dress = Dress {
 };
 static MORE_MULTI_PROC_DOC_AUD: More = More { dress: Some(&DRESS_MULTI_PROC_DOC_AUD), hidden: false, brings: &[] };
 static POINTS_MULTI_PROC_DOC_AUD: [Point; 8] = [
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.4233), 0.0, 1.0),
-    pc(fw(0.5), fh(1.8467), -1.0, 0.0),
-    pc(fw(1.254), fh(0.5), 1.0, 0.0),
-    pc(fw(1.508), fh(0.5), 0.0, -1.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.4233), 0.0, 0.0),
+    pc(fw(0.5), fh(1.8467), 0.0, 0.0),
+    pc(fw(1.254), fh(0.5), 0.0, 0.0),
+    pc(fw(1.508), fh(0.5), 0.0, 0.0),
 ];
 pub(super) static CATALOG_EVENT_AUD: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
@@ -717,7 +717,7 @@ static DRESS_EVENT_AUD: Dress = Dress {
 };
 static MORE_EVENT_AUD: More = More { dress: Some(&DRESS_EVENT_AUD), hidden: false, brings: &[] };
 static POINTS_EVENT_AUD: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 pub(super) static CATALOG_DIVIDED_EVENT_AUD: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
     data: &DATA_TAGGED_PROCESS_AUD,
@@ -755,7 +755,7 @@ static DRESS_DECISION_AUD: Dress = Dress {
 };
 static MORE_DECISION_AUD: More = More { dress: Some(&DRESS_DECISION_AUD), hidden: false, brings: &[] };
 static POINTS_DECISION_AUD: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(0.5), fh(0.0), 0.0, -1.0)];
+    [pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0)];
 pub(super) static CATALOG_TERMINATOR_AUD: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 10.0)) },
     data: &DATA_TAGGED_PROCESS_AUD,
@@ -794,7 +794,7 @@ static DRESS_TAGGED_DOCUMENT_AUD: Dress = Dress {
 };
 static MORE_TAGGED_DOCUMENT_AUD: More = More { dress: Some(&DRESS_TAGGED_DOCUMENT_AUD), hidden: false, brings: &[] };
 static POINTS_TAGGED_DOCUMENT_AUD: [Point; 4] =
-    [pc(fw(0.5), fh(0.125), 0.0, -1.0), pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.0), fh(0.5), -1.0, 0.0)];
+    [pc(fw(0.5), fh(0.125), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.0), fh(0.5), 0.0, 0.0)];
 pub(super) static CATALOG_LINED_DOCUMENT_AUD: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
     data: &DATA_TAGGED_PROCESS_AUD,
@@ -813,7 +813,7 @@ static DRESS_LINED_DOCUMENT_AUD: Dress = Dress {
 };
 static MORE_LINED_DOCUMENT_AUD: More = More { dress: Some(&DRESS_LINED_DOCUMENT_AUD), hidden: false, brings: &[] };
 static POINTS_LINED_DOCUMENT_AUD: [Point; 4] =
-    [pc(fw(0.5), fh(0.1389), 0.0, -1.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(0.5), fh(0.1389), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 pub(super) static CATALOG_MULTI_DOCUMENT_AUD: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
     data: &DATA_TAGGED_PROCESS_AUD,
@@ -834,14 +834,14 @@ static DRESS_MULTI_DOCUMENT_AUD: Dress = Dress {
 };
 static MORE_MULTI_DOCUMENT_AUD: More = More { dress: Some(&DRESS_MULTI_DOCUMENT_AUD), hidden: false, brings: &[] };
 static POINTS_MULTI_DOCUMENT_AUD: [Point; 8] = [
-    pc(fw(1.3333), fh(0.75), 0.0, 1.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(0.5), fh(0.125), 0.0, -1.0),
-    pc(fw(0.5), fh(1.4233), 0.0, 1.0),
-    pc(fw(0.5), fh(1.8467), -1.0, 0.0),
-    pc(fw(1.254), fh(0.5), 1.0, 0.0),
+    pc(fw(1.3333), fh(0.75), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.125), 0.0, 0.0),
+    pc(fw(0.5), fh(1.4233), 0.0, 0.0),
+    pc(fw(0.5), fh(1.8467), 0.0, 0.0),
+    pc(fw(1.254), fh(0.5), 0.0, 0.0),
 ];
 pub(super) static CATALOG_I_O_AUD: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
@@ -880,7 +880,7 @@ static DRESS_MANUAL_INPUT_AUD: Dress = Dress {
 };
 static MORE_MANUAL_INPUT_AUD: More = More { dress: Some(&DRESS_MANUAL_INPUT_AUD), hidden: false, brings: &[] };
 static POINTS_MANUAL_INPUT_AUD: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.5), fh(0.75), 0.0, 1.0)];
+    [pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(0.5), fh(0.75), 0.0, 0.0)];
 pub(super) static CATALOG_MANUAL_OPERATION_AUD: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
     data: &DATA_TAGGED_PROCESS_AUD,
@@ -900,7 +900,7 @@ static DRESS_MANUAL_OPERATION_AUD: Dress = Dress {
 };
 static MORE_MANUAL_OPERATION_AUD: More = More { dress: Some(&DRESS_MANUAL_OPERATION_AUD), hidden: false, brings: &[] };
 static POINTS_MANUAL_OPERATION_AUD: [Point; 4] =
-    [pc(fw(0.125), fh(0.5), -1.0, 0.0), pc(fw(0.875), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(0.125), fh(0.5), 0.0, 0.0), pc(fw(0.875), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 pub(super) static CATALOG_DISPLAY_AUD: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
     data: &DATA_TAGGED_PROCESS_AUD,
@@ -954,7 +954,7 @@ static DRESS_DATABASE_AUD: Dress = Dress {
 };
 static MORE_DATABASE_AUD: More = More { dress: Some(&DRESS_DATABASE_AUD), hidden: false, brings: &[] };
 static POINTS_DATABASE_AUD: [Point; 4] =
-    [pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 pub(super) static CATALOG_DISK_STORAGE_AUD: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
     data: &DATA_TAGGED_PROCESS_AUD,
@@ -1009,7 +1009,7 @@ static DRESS_MANUAL_FILE_AUD: Dress = Dress {
 };
 static MORE_MANUAL_FILE_AUD: More = More { dress: Some(&DRESS_MANUAL_FILE_AUD), hidden: false, brings: &[] };
 static POINTS_MANUAL_FILE_AUD: [Point; 4] =
-    [pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(0.25), fh(0.5), -1.0, 0.0), pc(fw(0.75), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0)];
+    [pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(0.25), fh(0.5), 0.0, 0.0), pc(fw(0.75), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0)];
 pub(super) static CATALOG_DISKETTE_1_AUD: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 10.0)) },
     data: &DATA_TAGGED_PROCESS_AUD,
@@ -1029,7 +1029,7 @@ static DRESS_DISKETTE_1_AUD: Dress = Dress {
 };
 static MORE_DISKETTE_1_AUD: More = More { dress: Some(&DRESS_DISKETTE_1_AUD), hidden: false, brings: &[] };
 static POINTS_DISKETTE_1_AUD: [Point; 4] =
-    [pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(0.0), fh(0.5), -1.0, 0.0)];
+    [pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(0.0), fh(0.5), 0.0, 0.0)];
 pub(super) static CATALOG_DISKETTE_2_AUD: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 15.0)) },
     data: &DATA_TAGGED_PROCESS_AUD,
@@ -1179,6 +1179,8 @@ static DRESS_OFF_PAGE_REFERENCE_AUD: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_OFF_PAGE_REFERENCE_AUD: More = More { dress: Some(&DRESS_OFF_PAGE_REFERENCE_AUD), hidden: false, brings: &[] };
+static POINTS_OFF_PAGE_REFERENCE_AUD: [Point; 4] =
+    [pc(fw(0.5), fh(1.0), 0.0, -1.0), pc(fw(1.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 1.0), pc(fw(0.0), fh(0.5), 1.0, 0.0)];
 pub(super) static CATALOG_TITLE_BLOCK_AUD: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(100.0, 12.5)) },
     user: &USER_MULTI_PROC_DOC_AUD,
@@ -1322,7 +1324,7 @@ static DRESS_CONFIGURATION_MANAGEMENT_DATABASE_ITS: Dress = Dress {
 };
 static MORE_CONFIGURATION_MANAGEMENT_DATABASE_ITS: More =
     More { dress: Some(&DRESS_CONFIGURATION_MANAGEMENT_DATABASE_ITS), hidden: false, brings: &[] };
-static POINTS_CONFIGURATION_MANAGEMENT_DATABASE_ITS: [Point; 1] = [pc(fw(0.5), fh(0.5), -1.0, 0.0)];
+static POINTS_CONFIGURATION_MANAGEMENT_DATABASE_ITS: [Point; 1] = [pc(fw(0.5), fh(0.5), 0.0, 0.0)];
 pub(super) static CATALOG_KNOWLEDGE_BASE_ITS: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 30.0)) },
     user: &USER_PERSON_ITS,
@@ -1480,7 +1482,7 @@ static DRESS_DOCUMENT_PIF: Dress = Dress {
 };
 static MORE_DOCUMENT_PIF: More = More { dress: Some(&DRESS_DOCUMENT_PIF), hidden: false, brings: &[] };
 static POINTS_DOCUMENT_PIF: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(0.5), fh(0.125), 0.0, -1.0)];
+    [pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(0.5), fh(0.125), 0.0, 0.0)];
 pub(super) static CATALOG_DATA_PIF: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
     data: &DATA_START_END_PIF,
@@ -1518,11 +1520,11 @@ static DRESS_DATABASE_PIF: Dress = Dress {
 };
 static MORE_DATABASE_PIF: More = More { dress: Some(&DRESS_DATABASE_PIF), hidden: false, brings: &[] };
 static POINTS_DATABASE_PIF: [Point; 5] = [
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(1.075), fh(0.5), 1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(1.075), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
 ];
 pub(super) static CATALOG_EXTERNAL_DATA_PIF: Catalog = Catalog {
     sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.75 }, metric: mm(25.0, 15.0) },
@@ -1543,7 +1545,7 @@ static DRESS_EXTERNAL_DATA_PIF: Dress = Dress {
 };
 static MORE_EXTERNAL_DATA_PIF: More = More { dress: Some(&DRESS_EXTERNAL_DATA_PIF), hidden: false, brings: &[] };
 static POINTS_EXTERNAL_DATA_PIF: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.925), fh(0.5), 1.0, 0.0)];
+    [pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(0.925), fh(0.5), 0.0, 0.0)];
 pub(super) static CATALOG_CUSTOM_1_PIF: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
     data: &DATA_START_END_PIF,
@@ -1563,7 +1565,7 @@ static DRESS_CUSTOM_1_PIF: Dress = Dress {
 };
 static MORE_CUSTOM_1_PIF: More = More { dress: Some(&DRESS_CUSTOM_1_PIF), hidden: false, brings: &[] };
 static POINTS_CUSTOM_1_PIF: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.5), fh(0.8), 0.0, 1.0)];
+    [pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(0.5), fh(0.8), 0.0, 0.0)];
 pub(super) static CATALOG_CUSTOM_2_PIF: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
     data: &DATA_START_END_PIF,
@@ -1583,7 +1585,7 @@ static DRESS_CUSTOM_2_PIF: Dress = Dress {
 };
 static MORE_CUSTOM_2_PIF: More = More { dress: Some(&DRESS_CUSTOM_2_PIF), hidden: false, brings: &[] };
 static POINTS_CUSTOM_2_PIF: [Point; 4] =
-    [pc(fw(0.12), fh(0.5), -1.0, 0.0), pc(fw(0.88), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(0.12), fh(0.5), 0.0, 0.0), pc(fw(0.88), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 pub(super) static CATALOG_CUSTOM_3_PIF: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
     data: &DATA_START_END_PIF,
@@ -2328,14 +2330,14 @@ static DRESS_OPERATION_TQM: Dress = Dress {
 };
 static MORE_OPERATION_TQM: More = More { dress: Some(&DRESS_OPERATION_TQM), hidden: false, brings: &[] };
 static POINTS_OPERATION_TQM: [Point; 8] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.8536), fh(0.8536), 1.0, 0.0),
-    pc(fw(0.8536), fh(0.1464), 1.0, 0.0),
-    pc(fw(0.1464), fh(0.8536), 0.0, 1.0),
-    pc(fw(0.1464), fh(0.1464), -1.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.8536), fh(0.8536), 0.0, 0.0),
+    pc(fw(0.8536), fh(0.1464), 0.0, 0.0),
+    pc(fw(0.1464), fh(0.8536), 0.0, 0.0),
+    pc(fw(0.1464), fh(0.1464), 0.0, 0.0),
 ];
 pub(super) static CATALOG_OPERATION_INSPECTION_TQM: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 15.0)) },
@@ -2391,7 +2393,7 @@ static DRESS_TRANSPORTATION_TQM: Dress = Dress {
 };
 static MORE_TRANSPORTATION_TQM: More = More { dress: Some(&DRESS_TRANSPORTATION_TQM), hidden: false, brings: &[] };
 static POINTS_TRANSPORTATION_TQM: [Point; 4] =
-    [pc(fw(0.5), fh(0.75), 0.0, 1.0), pc(fw(0.5), fh(0.25), 0.0, -1.0), pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(1.0), fh(0.5), 1.0, 0.0)];
+    [pc(fw(0.5), fh(0.75), 0.0, 0.0), pc(fw(0.5), fh(0.25), 0.0, 0.0), pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0)];
 pub(super) static CATALOG_STORAGE_TQM: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 15.0)) },
     data: &DATA_TAGGED_PROCESS_AUD,
@@ -2411,7 +2413,7 @@ static DRESS_STORAGE_TQM: Dress = Dress {
 };
 static MORE_STORAGE_TQM: More = More { dress: Some(&DRESS_STORAGE_TQM), hidden: false, brings: &[] };
 static POINTS_STORAGE_TQM: [Point; 4] =
-    [pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.75), fh(0.5), 1.0, 0.0), pc(fw(0.25), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(0.75), fh(0.5), 0.0, 0.0), pc(fw(0.25), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 pub(super) static CATALOG_INBOUND_GOODS_TQM: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 15.0)) },
     data: &DATA_TAGGED_PROCESS_AUD,
@@ -2430,6 +2432,8 @@ static DRESS_INBOUND_GOODS_TQM: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_INBOUND_GOODS_TQM: More = More { dress: Some(&DRESS_INBOUND_GOODS_TQM), hidden: false, brings: &[] };
+static POINTS_INBOUND_GOODS_TQM: [Point; 4] =
+    [pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(0.25), fh(0.26), 0.0, 0.0), pc(fw(0.75), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(0.185), 0.0, 0.0)];
 pub(super) static CATALOG_DELAY_TQM: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
     data: &DATA_TAGGED_PROCESS_AUD,
@@ -2486,14 +2490,14 @@ static DRESS_CONNECTED_ISSUES_TQM: Dress = Dress {
 };
 static MORE_CONNECTED_ISSUES_TQM: More = More { dress: Some(&DRESS_CONNECTED_ISSUES_TQM), hidden: false, brings: &[] };
 static POINTS_CONNECTED_ISSUES_TQM: [Point; 8] = [
-    pc(fw(0.1), fh(0.1), -1.0, 0.0),
-    pc(fw(0.9), fh(0.1), 1.0, 0.0),
-    pc(fw(0.9), fh(0.9), 1.0, 0.0),
-    pc(fw(0.1), fh(0.9), 0.0, 1.0),
-    pc(fw(0.5), fh(0.3), 0.0, -1.0),
-    pc(fw(0.7), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.7), 0.0, 1.0),
-    pc(fw(0.3), fh(0.5), -1.0, 0.0),
+    pc(fw(0.1), fh(0.339), 0.0, 0.0),
+    pc(fw(0.9), fh(0.339), 0.0, 0.0),
+    pc(fw(0.9), fh(0.661), 0.0, 0.0),
+    pc(fw(0.1), fh(0.661), 0.0, 0.0),
+    pc(fw(0.5), fh(0.45), 0.0, 0.0),
+    pc(fw(0.7), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.55), 0.0, 0.0),
+    pc(fw(0.3), fh(0.5), 0.0, 0.0),
 ];
 pub(super) static CATALOG_PROCEDURE_TQM: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
@@ -2532,7 +2536,7 @@ static DRESS_ORGANIZATION_FUNCTION_TQM: Dress = Dress {
 };
 static MORE_ORGANIZATION_FUNCTION_TQM: More = More { dress: Some(&DRESS_ORGANIZATION_FUNCTION_TQM), hidden: false, brings: &[] };
 static POINTS_ORGANIZATION_FUNCTION_TQM: [Point; 4] =
-    [pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.0), fh(0.5), -1.0, 0.0)];
+    [pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.0), fh(0.5), 0.0, 0.0)];
 pub(super) static CATALOG_2_PART_FUNCTION_TQM: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
     data: &DATA_TAGGED_PROCESS_AUD,
@@ -2683,14 +2687,14 @@ static DRESS_MULTI_IN_OUT_DECISION_TQM: Dress = Dress {
 };
 static MORE_MULTI_IN_OUT_DECISION_TQM: More = More { dress: Some(&DRESS_MULTI_IN_OUT_DECISION_TQM), hidden: false, brings: &[] };
 static POINTS_MULTI_IN_OUT_DECISION_TQM: [Point; 8] = [
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.25), -1.0, 0.0),
-    pc(fw(0.0), fh(0.0), -1.0, 0.0),
-    pc(fw(0.0), fh(0.75), -1.0, 0.0),
-    pc(fw(0.0), fh(1.0), -1.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.25), 0.0, 0.0),
+    pc(fw(0.0), fh(0.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.75), 0.0, 0.0),
+    pc(fw(0.0), fh(1.0), 0.0, 0.0),
 ];
 pub(super) static CATALOG_SYSTEM_DATABASE_TQM: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 15.0)) },
@@ -2747,14 +2751,14 @@ static DRESS_SYSTEM_FUNCTION_TQM: Dress = Dress {
 };
 static MORE_SYSTEM_FUNCTION_TQM: More = More { dress: Some(&DRESS_SYSTEM_FUNCTION_TQM), hidden: false, brings: &[] };
 static POINTS_SYSTEM_FUNCTION_TQM: [Point; 8] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.8307), fh(0.875), 0.0, 1.0),
-    pc(fw(0.8307), fh(0.125), 0.0, -1.0),
-    pc(fw(0.1693), fh(0.875), 0.0, 1.0),
-    pc(fw(0.1693), fh(0.125), 0.0, -1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.8307), fh(0.875), 0.0, 0.0),
+    pc(fw(0.8307), fh(0.125), 0.0, 0.0),
+    pc(fw(0.1693), fh(0.875), 0.0, 0.0),
+    pc(fw(0.1693), fh(0.125), 0.0, 0.0),
 ];
 static ACTIONS_FABRICATION_TQM: [ActionRow; 2] = [
     ActionRow::new("Row_1", "White Fill").does(Behaviour::Toggle { cell: Local::User("WhiteFill") }),
@@ -2875,22 +2879,22 @@ static DRESS_SELECTABLE_PROCESS_TQM: Dress = Dress {
 };
 static MORE_SELECTABLE_PROCESS_TQM: More = More { dress: Some(&DRESS_SELECTABLE_PROCESS_TQM), hidden: false, brings: &[] };
 static POINTS_SELECTABLE_PROCESS_TQM: [Point; 16] = [
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(0.1), fh(1.0), 0.0, 1.0),
-    pc(fw(0.1), fh(0.0), 0.0, -1.0),
-    pc(fw(0.2), fh(0.5), -1.0, 0.0),
-    pc(fw(0.3667), fh(1.0), 0.0, 1.0),
-    pc(fw(0.3167), fh(0.5), -1.0, 0.0),
-    pc(fw(0.4167), fh(0.5), -1.0, 0.0),
-    pc(fw(0.3667), fh(0.0), 0.0, -1.0),
-    pc(fw(0.6333), fh(0.0), 0.0, -1.0),
-    pc(fw(0.6833), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5833), fh(0.5), 1.0, 0.0),
-    pc(fw(0.6333), fh(1.0), 0.0, 1.0),
-    pc(fw(0.9), fh(0.0), 0.0, -1.0),
-    pc(fw(0.9), fh(1.0), 0.0, 1.0),
-    pc(fw(0.8), fh(0.5), 1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.1), fh(1.0), 0.0, 0.0),
+    pc(fw(0.1), fh(0.0), 0.0, 0.0),
+    pc(fw(0.2), fh(0.5), 0.0, 0.0),
+    pc(fw(0.3667), fh(1.0), 0.0, 0.0),
+    pc(fw(0.3167), fh(0.5), 0.0, 0.0),
+    pc(fw(0.4167), fh(0.5), 0.0, 0.0),
+    pc(fw(0.3667), fh(0.0), 0.0, 0.0),
+    pc(fw(0.6333), fh(0.0), 0.0, 0.0),
+    pc(fw(0.6833), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5833), fh(0.5), 0.0, 0.0),
+    pc(fw(0.6333), fh(1.0), 0.0, 0.0),
+    pc(fw(0.9), fh(0.0), 0.0, 0.0),
+    pc(fw(0.9), fh(1.0), 0.0, 0.0),
+    pc(fw(0.8), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
 ];
 pub(super) static CATALOG_WORK_FLOW_LOOP_1_TQM: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 15.0)) },
@@ -2912,14 +2916,14 @@ static DRESS_WORK_FLOW_LOOP_1_TQM: Dress = Dress {
 };
 static MORE_WORK_FLOW_LOOP_1_TQM: More = More { dress: Some(&DRESS_WORK_FLOW_LOOP_1_TQM), hidden: false, brings: &[] };
 static POINTS_WORK_FLOW_LOOP_1_TQM: [Point; 8] = [
-    pc(fw(0.1667), fh(0.125), 0.0, -1.0),
-    pc(fw(0.8333), fh(0.125), 0.0, -1.0),
-    pc(fw(0.8333), fh(0.875), 0.0, 1.0),
-    pc(fw(0.1667), fh(0.875), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
+    pc(fw(0.1667), fh(0.125), 0.0, 0.0),
+    pc(fw(0.8333), fh(0.125), 0.0, 0.0),
+    pc(fw(0.8333), fh(0.875), 0.0, 0.0),
+    pc(fw(0.1667), fh(0.875), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
 ];
 pub(super) static CATALOG_WORK_FLOW_LOOP_2_TQM: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 15.0)) },
@@ -2942,14 +2946,14 @@ static DRESS_WORK_FLOW_LOOP_2_TQM: Dress = Dress {
 };
 static MORE_WORK_FLOW_LOOP_2_TQM: More = More { dress: Some(&DRESS_WORK_FLOW_LOOP_2_TQM), hidden: false, brings: &[] };
 static POINTS_WORK_FLOW_LOOP_2_TQM: [Point; 8] = [
-    pc(fw(0.1467), fh(0.145), 0.0, -1.0),
-    pc(fw(0.8531), fh(0.1445), 0.0, -1.0),
-    pc(fw(0.8536), fh(0.8528), 1.0, 0.0),
-    pc(fw(0.1455), fh(0.8516), -1.0, 0.0),
-    pc(fw(0.4999), fh(0.0002), 0.0, -1.0),
-    pc(fw(0.9998), fh(0.5001), 1.0, 0.0),
-    pc(fw(0.4999), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5001), -1.0, 0.0),
+    pc(fw(0.1467), fh(0.145), 0.0, 0.0),
+    pc(fw(0.853), fh(0.564), 0.0, 0.0),
+    pc(fw(0.8536), fh(0.8528), 0.0, 0.0),
+    pc(fw(0.146), fh(0.75), 0.0, 0.0),
+    pc(fw(0.4999), fh(0.0002), 0.0, 0.0),
+    pc(fw(0.767), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.75), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5001), 0.0, 0.0),
 ];
 pub(super) static CATALOG_FEEDBACK_ARROW_TQM: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 10.0)) },
@@ -3243,13 +3247,13 @@ static DRESS_TEXT_BLOCK_8PT_TQM: Dress = Dress {
 };
 static MORE_TEXT_BLOCK_8PT_TQM: More = More { dress: Some(&DRESS_TEXT_BLOCK_8PT_TQM), hidden: false, brings: &[] };
 static DATA_PROCESS_VSM: [FieldDef; 7] = [
-    FieldDef { row: "CycleTime", label: "Cycle Time", kind: FieldKind::String, value: "0.0000", prompt: "" },
-    FieldDef { row: "ChgTime", label: "Changeover Time", kind: FieldKind::String, value: "0.0000", prompt: "" },
-    FieldDef { row: "Uptime", label: "Uptime %", kind: FieldKind::String, value: "0.0000", prompt: "" },
-    FieldDef { row: "BatchSize", label: "Batch Size", kind: FieldKind::String, value: "0.0000", prompt: "" },
-    FieldDef { row: "Cap", label: "Capacity", kind: FieldKind::String, value: "0.0000", prompt: "" },
-    FieldDef { row: "ScrapRate", label: "Scrap Rate", kind: FieldKind::String, value: "0.0000", prompt: "" },
-    FieldDef { row: "Variations", label: "Variations", kind: FieldKind::String, value: "0.0000", prompt: "" },
+    FieldDef { row: "CycleTime", label: "Cycle Time", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ChgTime", label: "Changeover Time", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Uptime", label: "Uptime %", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "BatchSize", label: "Batch Size", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Cap", label: "Capacity", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ScrapRate", label: "Scrap Rate", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Variations", label: "Variations", kind: FieldKind::String, value: "", prompt: "" },
 ];
 static ACTIONS_PROCESS_VSM: [ActionRow; 2] = [
     ActionRow::new("Row_1", "Hide Operator").does(Behaviour::Toggle { cell: Local::User("HideOperator") }),
@@ -3282,7 +3286,7 @@ static DRESS_PROCESS_VSM: Dress = Dress {
 };
 static MORE_PROCESS_VSM: More = More { dress: Some(&DRESS_PROCESS_VSM), hidden: false, brings: &[] };
 static POINTS_PROCESS_VSM: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0)];
+    [pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0)];
 static USER_CUSTOMER_SUPPLIER_VSM: [UserRow; 2] = [
     UserRow { name: "peaks", value: UserValue::Formula("5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "minHeight", value: UserValue::Formula("11.4911 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
@@ -3302,7 +3306,7 @@ static DRESS_CUSTOMER_SUPPLIER_VSM: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_CUSTOMER_SUPPLIER_VSM: More = More { dress: Some(&DRESS_CUSTOMER_SUPPLIER_VSM), hidden: false, brings: &[] };
-static POINTS_CUSTOMER_SUPPLIER_VSM: [Point; 3] = [pc(fw(0.0), fh(0.4), -1.0, 0.0), pc(fw(1.0), fh(0.4), 1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0)];
+static POINTS_CUSTOMER_SUPPLIER_VSM: [Point; 3] = [pc(fw(0.0), fh(0.4), 0.0, 0.0), pc(fw(1.0), fh(0.4), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0)];
 static USER_PRODUCTION_CONTROL_VSM: [UserRow; 4] = [
     UserRow { name: "iconHidden", value: UserValue::Formula("FALSE") },
     UserRow { name: "iconHeight", value: UserValue::Formula("1 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
@@ -3325,12 +3329,12 @@ static DRESS_PRODUCTION_CONTROL_VSM: Dress = Dress {
 };
 static MORE_PRODUCTION_CONTROL_VSM: More = More { dress: Some(&DRESS_PRODUCTION_CONTROL_VSM), hidden: false, brings: &[] };
 static POINTS_PRODUCTION_CONTROL_VSM: [Point; 6] = [
-    pc(fw(0.0), fh(0.48), -1.0, 0.0),
-    pc(fw(1.0), fh(0.48), 1.0, 0.0),
-    pc(fw(0.8), fh(0.0), 0.0, -1.0),
-    pc(fw(0.6), fh(0.0), 0.0, -1.0),
-    pc(fw(0.4), fh(0.0), 0.0, -1.0),
-    pc(fw(0.2), fh(0.0), 0.0, -1.0),
+    pc(fw(0.0), fh(0.48), 0.0, 0.0),
+    pc(fw(1.0), fh(0.48), 0.0, 0.0),
+    pc(fw(0.8), fh(0.0), 0.0, 0.0),
+    pc(fw(0.6), fh(0.0), 0.0, 0.0),
+    pc(fw(0.4), fh(0.0), 0.0, 0.0),
+    pc(fw(0.2), fh(0.0), 0.0, 0.0),
 ];
 pub(super) static CATALOG_DATA_TABLE_VSM: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 25.0)) },
@@ -3341,6 +3345,8 @@ pub(super) static CATALOG_DATA_TABLE_VSM: Catalog = Catalog {
 };
 static DRESS_DATA_TABLE_VSM: Dress = Dress { line_weight_pt: Some(0.24), chars: &[CharRow { size_pt: 8.0, style: 0, color: None }], ..Dress::NONE };
 static MORE_DATA_TABLE_VSM: More = More { dress: Some(&DRESS_DATA_TABLE_VSM), hidden: false, brings: &[] };
+static POINTS_DATA_TABLE_VSM: [Point; 4] =
+    [pc(fw(0.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, -1.0), pc(fw(1.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 1.0)];
 pub(super) static CATALOG_VSM_VSM: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(12.7, 3.175)) },
     points: Points::Observed(0),
@@ -3367,13 +3373,13 @@ static DRESS_INVENTORY_VSM: Dress = Dress {
 };
 static MORE_INVENTORY_VSM: More = More { dress: Some(&DRESS_INVENTORY_VSM), hidden: false, brings: &[] };
 static POINTS_INVENTORY_VSM: [Point; 7] = [
-    pc(fw(0.5), fh(0.5), -1.0, 0.0),
-    pc(fw(0.0), fh(0.0), -1.0, 0.0),
-    pc(fw(0.25), fh(0.5), -1.0, 0.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.75), fh(0.5), 1.0, 0.0),
-    pc(fw(1.0), fh(0.0), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
+    pc(fw(0.5), fh(0.5), 0.0, 0.0),
+    pc(fw(0.0), fh(0.0), 0.0, 0.0),
+    pc(fw(0.25), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.75), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
 ];
 pub(super) static CATALOG_PUSH_ARROW_VSM: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(40.0, 0.0)) },
@@ -3424,6 +3430,8 @@ pub(super) static CATALOG_SUPERMARKET_VSM: Catalog = Catalog {
 };
 static DRESS_SUPERMARKET_VSM: Dress = Dress { line_weight_pt: Some(1.2), chars: &[CharRow { size_pt: 8.0, style: 0, color: None }], ..Dress::NONE };
 static MORE_SUPERMARKET_VSM: More = More { dress: Some(&DRESS_SUPERMARKET_VSM), hidden: false, brings: &[] };
+static POINTS_SUPERMARKET_VSM: [Point; 4] =
+    [pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, -1.0), pc(fw(1.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 1.0)];
 pub(super) static CATALOG_SAFETY_BUFFER_STOCK_VSM: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(12.5, 25.0)) },
     points: Points::Observed(4),
@@ -3638,7 +3646,7 @@ pub(super) static CATALOG_BATCH_KANBAN_VSM: Catalog = Catalog {
 static DRESS_BATCH_KANBAN_VSM: Dress = Dress { line_weight_pt: Some(0.75), chars: &[CharRow { size_pt: 8.0, style: 0, color: None }], ..Dress::NONE };
 static MORE_BATCH_KANBAN_VSM: More = More { dress: Some(&DRESS_BATCH_KANBAN_VSM), hidden: false, brings: &[] };
 static POINTS_BATCH_KANBAN_VSM: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(1.2), 0.0, 1.0), pc(fw(1.1), fh(0.5), 1.0, 0.0), pc(fw(0.5417), fh(0.0), 0.0, -1.0)];
+    [pc(fw(0.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(1.2), 0.0, -1.0), pc(fw(1.1), fh(0.5), -1.0, 0.0), pc(fw(0.5417), fh(0.0), 0.0, 1.0)];
 pub(super) static CATALOG_BATCH_WITHDRAWAL_KANBAN_VSM: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 10.0)) },
     user: &USER_BATCH_KANBAN_VSM,
@@ -3650,7 +3658,7 @@ static DRESS_BATCH_WITHDRAWAL_KANBAN_VSM: Dress =
     Dress { line_weight_pt: Some(0.75), chars: &[CharRow { size_pt: 8.0, style: 0, color: None }], ..Dress::NONE };
 static MORE_BATCH_WITHDRAWAL_KANBAN_VSM: More = More { dress: Some(&DRESS_BATCH_WITHDRAWAL_KANBAN_VSM), hidden: false, brings: &[] };
 static POINTS_BATCH_WITHDRAWAL_KANBAN_VSM: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(1.2), 0.0, 1.0), pc(fw(1.1), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0)];
+    [pc(fw(0.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(1.2), 0.0, -1.0), pc(fw(1.1), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 1.0)];
 pub(super) static CATALOG_SIGNAL_KANBAN_VSM: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 12.5)) },
     user: &USER_INVENTORY_VSM,
@@ -3662,12 +3670,12 @@ static DRESS_SIGNAL_KANBAN_VSM: Dress =
     Dress { line_weight_pt: Some(0.75), chars: &[CharRow { size_pt: 8.0, style: 0, color: None }], locks: &[("LockAspect", 1.0)], ..Dress::NONE };
 static MORE_SIGNAL_KANBAN_VSM: More = More { dress: Some(&DRESS_SIGNAL_KANBAN_VSM), hidden: false, brings: &[] };
 static POINTS_SIGNAL_KANBAN_VSM: [Point; 6] = [
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.25), fh(0.5), -1.0, 0.0),
-    pc(fw(0.0), fh(1.0), -1.0, 0.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(1.0), fh(1.0), 1.0, 0.0),
-    pc(fw(0.75), fh(0.5), 1.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.25), fh(0.5), 0.0, 0.0),
+    pc(fw(0.0), fh(1.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(1.0), fh(1.0), 0.0, 0.0),
+    pc(fw(0.75), fh(0.5), 0.0, 0.0),
 ];
 pub(super) static CATALOG_KANBAN_POST_VSM: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 22.5)) },
@@ -3678,6 +3686,7 @@ pub(super) static CATALOG_KANBAN_POST_VSM: Catalog = Catalog {
 };
 static DRESS_KANBAN_POST_VSM: Dress = Dress { line_weight_pt: Some(1.2), chars: &[CharRow { size_pt: 8.0, style: 0, color: None }], ..Dress::NONE };
 static MORE_KANBAN_POST_VSM: More = More { dress: Some(&DRESS_KANBAN_POST_VSM), hidden: false, brings: &[] };
+static POINTS_KANBAN_POST_VSM: [Point; 2] = [pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 1.0)];
 static USER_TIMELINE_SEGMENT_VSM: [UserRow; 6] = [
     UserRow { name: "xTxt1", value: UserValue::Formula("17.5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "xTxt2", value: UserValue::Formula("52.5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
@@ -3701,7 +3710,7 @@ static DRESS_TIMELINE_SEGMENT_VSM: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_TIMELINE_SEGMENT_VSM: More = More { dress: Some(&DRESS_TIMELINE_SEGMENT_VSM), hidden: false, brings: &[] };
-static POINTS_TIMELINE_SEGMENT_VSM: [Point; 2] = [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(1.0), fh(0.5), 1.0, 0.0)];
+static POINTS_TIMELINE_SEGMENT_VSM: [Point; 2] = [pc(fw(0.0), fh(0.5), 1.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0)];
 static USER_TIMELINE_TOTAL_VSM: [UserRow; 1] =
     [UserRow { name: "boxW", value: UserValue::Formula("31.75 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") }];
 pub(super) static CATALOG_TIMELINE_TOTAL_VSM: Catalog = Catalog {
@@ -3714,7 +3723,7 @@ pub(super) static CATALOG_TIMELINE_TOTAL_VSM: Catalog = Catalog {
 static DRESS_TIMELINE_TOTAL_VSM: Dress =
     Dress { line_weight_pt: Some(2.16), chars: &[CharRow { size_pt: 8.0, style: 0, color: None }], obj_type: Some(8), ..Dress::NONE };
 static MORE_TIMELINE_TOTAL_VSM: More = More { dress: Some(&DRESS_TIMELINE_TOTAL_VSM), hidden: false, brings: &[] };
-static POINTS_TIMELINE_TOTAL_VSM: [Point; 1] = [pc(fw(0.0), fh(0.5), 0.0, -1.0)];
+static POINTS_TIMELINE_TOTAL_VSM: [Point; 1] = [pc(fw(0.0), fh(0.5), 0.0, 1.0)];
 pub(super) static CATALOG_KAIZEN_BURST_VSM: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(45.0, 20.0)) },
     points: Points::Observed(0),
@@ -3750,7 +3759,7 @@ static DRESS_ACCOUNTS_PAYABLE_WFD: Dress =
     Dress { line_weight_pt: Some(0.24), data: &DATA_TAGGED_PROCESS_AUD, locks: &[("LockGroup", 1.0)], obj_type: Some(9), ..Dress::NONE };
 static MORE_ACCOUNTS_PAYABLE_WFD: More = More { dress: Some(&DRESS_ACCOUNTS_PAYABLE_WFD), hidden: false, brings: &[] };
 static POINTS_ACCOUNTS_PAYABLE_WFD: [Point; 4] =
-    [pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 pub(super) static CATALOG_ACCOUNTS_RECEIVABLE_WFD: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 10.0)) },
     data: &DATA_TAGGED_PROCESS_AUD,
@@ -4404,11 +4413,11 @@ static DRESS_PIVOT_TITLE_DRL: Dress = Dress {
 };
 static MORE_PIVOT_TITLE_DRL: More = More { dress: Some(&DRESS_PIVOT_TITLE_DRL), hidden: true, brings: &[] };
 static POINTS_PIVOT_TITLE_DRL: [Point; 5] = [
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(0.5), fh(0.5), 0.0, -1.0),
+    pc(fw(0.5), fh(0.0), 0.0, 1.0),
+    pc(fw(1.0), fh(0.5), -1.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, -1.0),
+    pc(fw(0.0), fh(0.5), 1.0, 0.0),
+    pc(fw(0.5), fh(0.5), 0.0, 1.0),
 ];
 static USER_PIVOT_INFO_DRL: [UserRow; 14] = [
     UserRow { name: "visDDRootShape", value: UserValue::Formula("-1") },
@@ -5192,7 +5201,7 @@ pub(super) static AUDIT: [MasterSpec; 31] = [
         width: 15.0 / 25.4,
         height: 15.0 / 25.4,
         outline: Outline::Paths { paths: &figures::OFF_PAGE, text: TextBox::FULL },
-        points: &POINTS_XOR_EPC,
+        points: &POINTS_OFF_PAGE_REFERENCE_AUD,
     },
     MasterSpec {
         identity: (452, 30),
@@ -5466,7 +5475,7 @@ pub(super) static PROCESS_IMPROVEMENT: [MasterSpec; 15] = [
         width: 12.0 / 25.4,
         height: 12.0 / 25.4,
         outline: Outline::Paths { paths: &figures::OFF_PAGE, text: TextBox::FULL },
-        points: &POINTS_XOR_EPC,
+        points: &POINTS_OFF_PAGE_REFERENCE_AUD,
     },
     MasterSpec {
         identity: (454, 15),
@@ -5680,7 +5689,7 @@ pub(super) static TQM: [MasterSpec; 52] = [
         width: 15.0 / 25.4,
         height: 15.0 / 25.4,
         outline: Outline::Paths { paths: &figures::INBOUND, text: TextBox::FULL },
-        points: &POINTS_MANUAL_FILE_AUD,
+        points: &POINTS_INBOUND_GOODS_TQM,
     },
     MasterSpec {
         identity: (456, 7),
@@ -5940,7 +5949,7 @@ pub(super) static TQM: [MasterSpec; 52] = [
         width: 15.0 / 25.4,
         height: 15.0 / 25.4,
         outline: Outline::Paths { paths: &figures::OFF_PAGE, text: TextBox::FULL },
-        points: &POINTS_XOR_EPC,
+        points: &POINTS_OFF_PAGE_REFERENCE_AUD,
     },
     MasterSpec {
         identity: (456, 33),
@@ -5959,7 +5968,7 @@ pub(super) static TQM: [MasterSpec; 52] = [
         name: names::in_table(&NAMES, "tqm.x-function-horiz"),
         width: 150.0 / 25.4,
         height: 130.0 / 25.4,
-        outline: Outline::Paths { paths: &figures::CROSS_FUNCTION, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &figures::CROSS_FUNCTION_ACROSS, text: TextBox::FULL },
         points: &[],
     },
     MasterSpec {
@@ -6182,7 +6191,7 @@ pub(super) static VALUE_STREAM: [MasterSpec; 30] = [
         width: 30.0 / 25.4,
         height: 25.0 / 25.4,
         outline: Outline::Paths { paths: &figures::DATA_TABLE, text: TextBox::FULL },
-        points: &POINTS_PROCESS_VSM,
+        points: &POINTS_DATA_TABLE_VSM,
     },
     MasterSpec {
         identity: (457, 5),
@@ -6242,7 +6251,7 @@ pub(super) static VALUE_STREAM: [MasterSpec; 30] = [
         width: 12.5 / 25.4,
         height: 30.0 / 25.4,
         outline: Outline::Paths { paths: &figures::SUPERMARKET, text: TextBox::FULL },
-        points: &POINTS_PROCESS_VSM,
+        points: &POINTS_SUPERMARKET_VSM,
     },
     MasterSpec {
         identity: (457, 11),
@@ -6362,7 +6371,7 @@ pub(super) static VALUE_STREAM: [MasterSpec; 30] = [
         width: 20.0 / 25.4,
         height: 10.0 / 25.4,
         outline: Outline::Paths { paths: &figures::KANBAN, text: TextBox::FULL },
-        points: &POINTS_PROCESS_VSM,
+        points: &POINTS_DATA_TABLE_VSM,
     },
     MasterSpec {
         identity: (457, 23),
@@ -6372,7 +6381,7 @@ pub(super) static VALUE_STREAM: [MasterSpec; 30] = [
         width: 20.0 / 25.4,
         height: 10.0 / 25.4,
         outline: Outline::Paths { paths: &figures::WITHDRAWAL, text: TextBox::FULL },
-        points: &POINTS_PROCESS_VSM,
+        points: &POINTS_DATA_TABLE_VSM,
     },
     MasterSpec {
         identity: (457, 24),
@@ -6412,7 +6421,7 @@ pub(super) static VALUE_STREAM: [MasterSpec; 30] = [
         width: 25.0 / 25.4,
         height: 22.5 / 25.4,
         outline: Outline::Paths { paths: &figures::KANBAN_POST, text: TextBox::FULL },
-        points: &POINTS_EVENT_FTA,
+        points: &POINTS_KANBAN_POST_VSM,
     },
     MasterSpec {
         identity: (457, 28),
@@ -6864,7 +6873,7 @@ pub(super) static WORK_FLOW_DIAGRAM: [MasterSpec; 42] = [
         width: 12.5 / 25.4,
         height: 12.5 / 25.4,
         outline: Outline::Paths { paths: &figures::OFF_PAGE, text: TextBox::FULL },
-        points: &POINTS_XOR_EPC,
+        points: &POINTS_OFF_PAGE_REFERENCE_AUD,
     },
 ];
 pub(super) static DRILL_DOWN: [MasterSpec; 5] = [
@@ -8428,10 +8437,10 @@ pub(super) static EXTRAS: [Extra; 243] = [
         handles: &[Handle {
             row: "Row_1",
             x: 0.0,
-            y: 0.2,
+            y: 0.8,
             y_inches: false,
             xcon: 1,
-            ycon: 2,
+            ycon: 4,
             glue: true,
             tip: "Moves the dividing line inside the shape",
         }],

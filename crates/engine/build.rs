@@ -1,5 +1,9 @@
-//! Packs the stencil index: the files `stencil-index/*.tsv` that `cargo xtask stencils` writes, each checked with the reader the engine uses
+//! Packs what the engine embeds deflated: the stencil index, and the tables of the stencils that [`TABLES`] names.
+//!
+//! The index is the files `stencil-index/*.tsv` that `cargo xtask stencils` writes, each checked with the reader the engine uses
 //! (`src/stencil/catalogue/index/format.rs`, compiled here by its path), joined in the order `_catalogue.tsv` gives (`packing.rs`) and deflated into `$OUT_DIR/stencil-index.bin`.
+//! `stencil-index-first.bin` is the pack of their first lines, which the browser's program holds in its place, and `stencil-index-mark.rs` the mark of the whole one,
+//! by which that program knows the file the page fetches.
 //!
 //! A file that is missing, one the order does not name and one that cannot be read (a merge conflict) stop the build, with the command that writes the index again. A build with the
 //! `stencil-tables` feature, which the generator is built with, warns instead and packs nothing, so that the generator can be built to write the index.
@@ -19,6 +23,14 @@ use std::path::{Path, PathBuf};
 
 const FOLDER: &str = "stencil-index";
 const COMMAND: &str = "run `cargo xtask stencils` and commit what it writes";
+/// The tables that `src/stencil/packed.rs` reads, each with its name in `$OUT_DIR`.
+const TABLES: [(&str, &str); 5] = [
+    ("src/stencil/families/tables/family_general/tips.tsv", "handle-tips.bin"),
+    ("src/stencil/families/tables/family_cloud/import_keys.tsv", "cloud-import-keys.bin"),
+    ("src/stencil/former_identities.tsv", "former-identities.bin"),
+    ("src/stencil/subject_words.tsv", "subject-words.bin"),
+    ("src/stencil/bundled_identities.tsv", "bundled-identities.bin"),
+];
 
 fn read(folder: &Path, name: &str) -> Result<String, String> {
     std::fs::read_to_string(folder.join(name)).map_err(|e| format!("{FOLDER}/{name}: {e}"))
@@ -49,14 +61,24 @@ fn files(folder: &Path) -> Result<Vec<(String, String)>, String> {
     Ok(found)
 }
 
-fn packed(folder: &Path) -> Result<Vec<u8>, String> {
-    let pack = packing::pack(&files(folder)?);
+fn deflated(text: &str) -> Result<Vec<u8>, String> {
     let mut out = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::best());
-    out.write_all(pack.as_bytes()).and_then(|()| out.finish()).map_err(|e| format!("the pack could not be written: {e}"))
+    out.write_all(text.as_bytes()).and_then(|()| out.finish()).map_err(|e| format!("the pack could not be written: {e}"))
+}
+
+/// Writes `bytes` to the file `name` of the build folder.
+fn put(out: &Path, name: &str, bytes: &[u8]) {
+    let path = out.join(name);
+    if let Err(e) = std::fs::write(&path, bytes) {
+        println!("cargo::error=writing {}: {e}", path.display());
+    }
 }
 
 fn main() {
     println!("cargo::rerun-if-changed={FOLDER}");
+    for (table, _) in TABLES {
+        println!("cargo::rerun-if-changed={table}");
+    }
     println!("cargo::rerun-if-changed=src/stencil/catalogue/index/format.rs");
     println!("cargo::rerun-if-changed=src/stencil/catalogue/index/packing.rs");
     println!("cargo::rerun-if-changed=build.rs");
@@ -65,8 +87,15 @@ fn main() {
         println!("cargo::error=OUT_DIR is not set");
         return;
     };
+    let out = PathBuf::from(out);
+    for (table, name) in TABLES {
+        match std::fs::read_to_string(table).map_err(|e| e.to_string()).and_then(|text| deflated(&text)) {
+            Ok(bytes) => put(&out, name, &bytes),
+            Err(why) => println!("cargo::error={table}: {why}"),
+        }
+    }
     let generating = std::env::var_os("CARGO_FEATURE_STENCIL_TABLES").is_some();
-    let bytes = packed(Path::new(FOLDER)).unwrap_or_else(|why| {
+    let found = files(Path::new(FOLDER)).unwrap_or_else(|why| {
         // A newline would end the line early and let the rest be read as another directive.
         let why = why.replace(['\n', '\r'], " ");
         if generating {
@@ -76,8 +105,12 @@ fn main() {
         }
         Vec::new()
     });
-    let out = PathBuf::from(out).join("stencil-index.bin");
-    if let Err(e) = std::fs::write(&out, bytes) {
-        println!("cargo::error=writing {}: {e}", out.display());
+    let whole = packing::pack(&found);
+    for (name, pack) in [("stencil-index.bin", &whole), ("stencil-index-first.bin", &packing::pack(&packing::first_lines(&found)))] {
+        match deflated(pack) {
+            Ok(bytes) => put(&out, name, &bytes),
+            Err(why) => println!("cargo::error={name}: {why}"),
+        }
     }
+    put(&out, "stencil-index-mark.rs", format!("{}_u64", packing::mark(whole.as_bytes())).as_bytes());
 }

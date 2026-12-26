@@ -17,6 +17,8 @@ pub struct DragHolds {
     pub(super) held: HashMap<u32, [P; 2]>,
     /// Whether every shape the drag moves is held all along x (and y): no ghost moves on that axis.
     pub(super) all: (bool, bool),
+    /// The shapes that go along with the ones the drag moves and are not among them ([`DragHolds::along`]).
+    pub(super) along: Vec<u32>,
 }
 
 impl DragHolds {
@@ -26,6 +28,12 @@ impl DragHolds {
             Some([x, y]) => (x.0 * delta.0 + y.0 * delta.1, x.1 * delta.0 + y.1 * delta.1),
             None => delta,
         }
+    }
+
+    /// The shapes that go along with those the drag moves and that it does not name: what stands on a timeline, and the parts of a Gantt chart whose frame is dragged.
+    /// Each goes where [`DragHolds::gone`] says.
+    pub fn along(&self) -> &[u32] {
+        &self.along
     }
 
     /// The shapes a lock holds in a drag that has gone `delta` (on the page), each with how far it goes, in the order of their `ID`s, at most [`MAX_LISTED`]: the shapes whose

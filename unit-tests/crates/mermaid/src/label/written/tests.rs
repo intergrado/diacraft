@@ -9,9 +9,9 @@ use crate::notes::{Notes, class};
 #[test]
 fn another_name_stays_as_it_is_written_and_is_counted() {
     let mut notes = Notes::default();
-    assert_eq!(Written::plain("#copy; #x41; #copy;").shown("A", &mut notes), "#copy; #x41; #copy;");
+    assert_eq!(Written::plain("#copy; #x41; #nosuch; #x41;").shown("A", &mut notes), "\u{a9} #x41; #nosuch; #x41;");
     let noted = notes.get(class::ENTITY_UNKNOWN).unwrap();
-    assert_eq!((noted.count, noted.cases.join(" ")), (3, "#copy; #x41;".to_owned()));
+    assert_eq!((noted.count, noted.cases.join(" ")), (3, "#x41; #nosuch;".to_owned()));
 }
 
 #[test]

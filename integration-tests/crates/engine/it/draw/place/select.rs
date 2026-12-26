@@ -675,10 +675,11 @@ fn an_instance_with_no_list_of_its_own_is_on_no_layer_for_the_selections_as_for_
     assert_eq!(answer["locked"], 1, "{answer}");
 }
 
+/// The list is four times the most a list may be (16 KiB), which its length alone says: a longer one would prove no more, and every edit of the drawing weighs the text it holds.
 #[test]
-fn a_layer_list_of_a_megabyte_that_every_shape_holds_is_not_read_for_any_of_them() {
+fn a_layer_list_past_the_cap_that_every_shape_holds_is_not_read_for_any_of_them() {
     let (count, cap) = (76_000u32, u64::try_from(diacraft_engine::draw::MAX_SELECT_TYPE_SHAPES).unwrap());
-    let mut s = holding(count, 1 << 20);
+    let mut s = holding(count, 1 << 16);
     // The yardstick: what the page costs to read with a layer list that is short.
     let answer = run(&mut s, "select.by_type", json!({"layers": ["Pipes"]}));
     assert_eq!(ids(&answer, "ids"), Vec::<u32>::new());

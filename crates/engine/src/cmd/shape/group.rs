@@ -39,8 +39,9 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             ["Home", "Arrange"],
             Some("Cmd+Shift+U"),
             "ids: array of whole numbers, the shapes to ungroup. Each one that holds members is taken apart, one level, and its members take its place and draw \
-             where they did. A shape with no members is left alone, and an ungroup that finds only such shapes, one of them a group with no members, is refused in \
-             words. A shape whose only members are its data graphic's is left as it is, with nothing taken apart, and makes one undo step named Ungroup. One that \
+             where they did. A group with no members is made a plain shape again, with the same id and nothing else changed, counts as a group taken apart, is listed in \
+             ids and makes the undo step Ungroup. Any other shape with no members is left alone. A shape whose only members are its data graphic's is left as it is, with \
+             nothing taken apart, and makes one undo step named Ungroup. One that \
              holds members of its own besides the graphic's is taken apart with them. The members of its graphic stay shapes of the page, each an instance of its \
              style's master that shows what it showed and is on the Data Graphic layer. The shape's Shape Data and its graphic go with it, and the step is named \
              Ungroup. A group with LockGroup, and a group inside one, is not taken apart and is listed in the answer's locked, with says, the words of why. An \
@@ -200,12 +201,12 @@ fn ungroup(s: &mut Session, p: &Value) -> Result<Value> {
         (free, passed)
     };
     // A shape whose only members are its data graphic's takes nothing apart, and still makes one undo step, named "Ungroup". One that holds members of its own besides them is
-    // taken apart in a step of the same name; a call that names none with a data graphic makes the step "Ungroup shapes".
+    // taken apart in a step of the same name, and so is a call that makes a group with no members a plain shape; any other makes the step "Ungroup shapes".
     let (takes_nothing_apart, label) = {
         let doc = s.document_or(ID)?;
         let nothing = draw::ungroup_takes_nothing_apart(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
-        let graphic = draw::ungroup_names_a_graphic(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
-        (nothing, if graphic { undo_label::UNGROUP } else { undo_label::UNGROUP_SHAPES })
+        let ungroup_named = draw::ungroup_is_named_ungroup(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
+        (nothing, if ungroup_named { undo_label::UNGROUP } else { undo_label::UNGROUP_SHAPES })
     };
     let take = |doc: &mut Document| -> Result<(Value, bool)> {
         let taken = draw::ungroup_shapes(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;

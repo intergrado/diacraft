@@ -726,8 +726,7 @@ fn kelp_clip_ink_lantern_weathered_sail_and_quay_badge_keep_their_silhouettes() 
     let bottom: Vec<f64> = points.iter().filter(|p| near(p.1, 0.0)).map(|p| p.0).collect();
     let span = |v: &[f64]| v.iter().copied().fold(f64::NEG_INFINITY, f64::max) - v.iter().copied().fold(f64::INFINITY, f64::min);
     assert!(span(&top) < span(&bottom) && near(span(&bottom), w), "narrower at the top: {top:?} {bottom:?}");
-    // The side points sit on the slanted sides, so the connectors of a hanging layout meet the card. The positions' points are: 0 `Top`, 1 `Left`, 2 `Right`, 3 `Bottom`,
-    // 4 `Float`.
+    // Side points lie on the slanted sides, so hanging connectors meet cards. The points: 0 `Top`, 1 `Left`, 2 `Right`, 3 `Bottom`, 4 `Float`.
     let left = row_number(d, id, "Connection", None, LEFT, "X");
     let right = row_number(d, id, "Connection", None, RIGHT, "X");
     assert!(left > 0.0 && left < w * 0.25 && near(right, w - left), "{left} {right} {w}");
@@ -1104,8 +1103,7 @@ fn a_styled_chart_with_a_picture_is_kept_by_a_diacraft_and_a_vsdx_save_and_can_b
     }
 }
 
-#[test]
-fn an_odg_of_a_styled_chart_keeps_the_family_the_people_and_the_links_and_says_what_it_cannot() {
+fn an_odg_of_a_styled_chart_keeps_the_family_the_people_and_the_links_and_says_what_it_cannot(part: diacraft_testkit_base::parts::Part) {
     // A group position's picture is on its frame member, which holds no text, so a styled chart with a picture is written, its family kept. (
     // refusal stands for the single form only: `orgchart_files.rs`.)
     let dir = Dir::new();
@@ -1116,7 +1114,7 @@ fn an_odg_of_a_styled_chart_keeps_the_family_the_people_and_the_links_and_says_w
     let path = dir.path("pic.odg");
     saved_clean(&run(&mut s, "file.save_as", json!({ "path": path })));
     assert_eq!(run(&mut opened(&path), "orgchart.info", json!({}))["style"], "tide-ledger");
-    for (style, _) in FAMILIES {
+    for (style, _) in part.of(FAMILIES) {
         let dir = Dir::new();
         let mut s = blank_session();
         s.pin_clock(Some(PINNED));
@@ -1167,7 +1165,7 @@ fn an_odg_of_a_styled_chart_keeps_the_family_the_people_and_the_links_and_says_w
             }
             Err(e) => {
                 assert!(!SAVED_INTO_AN_ODG.contains(&style), "{style}: {e}");
-                assert!(e.to_string().contains("saving does not yet write this change"), "{style}: {e}");
+                assert!(diacraft_odg::Say::ALL.iter().any(|say| e.to_string().contains(say.words())), "{style}: {e}");
                 assert_eq!(dir.read("plain.odg"), bytes, "{style}: nothing was written");
             }
         }
@@ -1177,6 +1175,7 @@ fn an_odg_of_a_styled_chart_keeps_the_family_the_people_and_the_links_and_says_w
         check_session(&opened_plain).unwrap();
     }
 }
+diacraft_testkit_base::in_parts!(an_odg_of_a_styled_chart_keeps_the_family_the_people_and_the_links_and_says_what_it_cannot: part_1, part_2, part_3, part_4);
 
 #[test]
 fn a_tall_chart_read_again_from_any_file_takes_the_default_and_another_family_where_it_stands() {

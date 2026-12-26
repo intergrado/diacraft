@@ -1,0 +1,387 @@
+# The Simplified Chinese terms of DiaCraft's window, each with the reason for its choice. The style note is in docs/translating.md.
+# A row is: the English term, the Chinese term, the reason, separated by tabs.
+# Original AI-assisted work written for DiaCraft: the terms were chosen from the meaning of the English text and from everyday usage on the mainland.
+# No other program's translated interface, help or documentation, no vendor's list of terms or style guide, no translation memory and no translation
+# service was used. Every Chinese character is one of GB 2312, the everyday set.
+shape	形状	The everyday word for a figure in a drawing. It makes short compounds: 形状数据, 形状样式, 形状名称.
+master	母版	The printers' word for the original that copies are made from.
+stencil	形状库	A plain description: a store (库) of ready shapes to draw from. The words for a mold or a cut-out sheet do not say that. A template is a 模板.
+drawing	绘图	What the person makes and saves. Where the English text says document, it is 文档. 图纸 would read as a building plan or a sheet of paper. The Draw tab, for drawing by hand with a pen, is 手绘.
+diagram	图示	The picture as a whole: 检查图示, 旋转图示. Kept apart from 图表, a chart.
+chart	图表	The everyday word for a chart of figures.
+flowchart	流程图	The everyday word.
+cross-functional flowchart	泳道流程图	The name people use: a flowchart drawn in 泳道. Short enough for the name of a tab.
+swimlane	泳道	The Chinese picture for the same thing, a lane of a pool.
+lane	泳道	The English short form of swimlane. 道 alone is no word for it, so both are 泳道: 泳道标签.
+org chart	组织结构图	The everyday name, also in textbooks.
+subordinate	下属	The everyday word for the people placed under a position.
+position type	职位类型	The position of an org chart is a job (职位). A place on the page is 位置.
+connector	连接线	Says what it is: the line that joins two shapes.
+connection point	连接点	The point a 连接线 is tied to.
+glue	粘合	The plain verb for the same picture as the English. 粘贴 is paste.
+snap	吸附	To be pulled to a thing, as by a magnet: what the grid does to a shape that is moved. 对齐 is kept for align.
+align	对齐	The everyday word in drawing and text programs.
+arrange	排列	Covers order, position and layout of shapes.
+re-layout	重新布局	Lays the shapes out again.
+layout	布局	The everyday word for how things are placed.
+routing	走线	How a line is led from one shape to another. The everyday word for how wires run.
+reroute	重新走线	From 走线: the line is led again.
+line jump	跨线	The hop one line makes over another, as in 跨线桥, the bridge that carries a road over railroad lines.
+page	页面	The everyday word for a page on the screen. A count and a number take 页: 3页, 第3页.
+background page	背景页	A page that lies behind another.
+page setup	页面设置	The page and what is done to it. 设置 is also the word for settings.
+page break	分页线	On a drawing it is a line: where one sheet of paper ends and the next begins. 分页符 is a character in a text.
+orientation	朝向	How a page or a swimlane lies. 方向 is direction, the button beside it on the tab of the 泳道流程图.
+portrait	纵向	The everyday word for a page that is taller than wide.
+landscape	横向	The everyday word for a page that is wider than tall.
+margin	边距	The room along the edge of a page, a text or a container.
+layer	图层	The everyday word in drawing and photo programs.
+group (verb)	组合	The everyday verb for putting parts together into one. The thing is a 组合 too: 添加到组合.
+ungroup	取消组合	Undoes a 组合.
+container	容器	The everyday word for a thing that holds others.
+heading (of a container)	标题	The line of text at the top of a box.
+membership	成员	The shapes that belong to a container are its 成员. The group of commands is named by them.
+disband	解散	The container goes, its shapes stay. The everyday word for ending a chat group and leaving its people.
+callout	标注	A note tied to a shape: the drawn callout of the Insert tab, in any of its forms. 批注 is a comment.
+legend	图例	The key that explains a data graphic. The everyday word on maps.
+theme	主题	The everyday word for a ready look of a program or a document.
+Design (the tab)	设计	Where the look of the drawing is worked out. Also 设计模式 and ShapeSheet设计.
+design (a ready decorative look)	款式	One of several ready looks to pick from, as with clothes. Kept apart from 设计, the tab, and 样式, a style.
+variant	变体	A changed form of the same theme.
+style	样式	The everyday word: 快速样式, 形状样式, 容器样式.
+embellishment	装饰程度	How much ornament a theme adds, from low to high (低, 中, 高).
+effect	效果	The everyday word.
+fill	填充	What fills a shape.
+line	线条	The outline of a shape and a drawn line. The tool that draws a straight line is 直线.
+weight (of a line)	粗细	The everyday word for how thick a line is.
+thickness (of a pen)	粗细	Chinese has one everyday word for how thick a line or the stroke of a pen is.
+dash	短划	The stroke of a broken line; a long one is 长划. Close is 密 and wide is 疏, for how near the strokes stand. A broken line, and the menu Dashes, is 虚线.
+dot	点	The everyday word.
+arrow	箭头	The everyday word. The ends of a line are 起点箭头 and 终点箭头.
+crossbar	横杠	A short stroke across the line.
+open head	开口箭头	An arrow head drawn as two strokes, open at the back.
+hollow	空心	Drawn as an outline, not filled. It stands before the name: 空心菱形.
+disc	圆点	A filled circle at the end of a line. 点 alone is the dot of a broken line.
+diamond	菱形	The everyday word for the four-cornered figure on its point.
+gradient	渐变	The everyday word for one color running into another.
+pattern	图案	The everyday word.
+grid	网格	The lines shapes snap to, and a fill pattern of upright and level crossing lines (细网格).
+lattice	斜格	A fill pattern of slanted crossing lines. The word says diagonal by itself. Kept apart from 网格.
+speckle	斑点	Small irregular dots.
+transparency	透明度	How much shows through a color. The everyday word.
+opaque	不透明	A color that covers what lies under it.
+clear	全透明	Nothing of the color is seen.
+shadow	阴影	The everyday word.
+offset	偏移	A shadow or an outline moved to one side.
+reflection	倒影	The mirrored picture under a shape, as on water.
+glow	光晕	A rim of light around a shape.
+soft edges	柔边	Edges that fade out.
+bevel	倒角	An edge cut at a slant. The word of the workshop and of 3D programs.
+3-D rotation	3D旋转	Everyday Chinese writes 3D in Latin characters, as in 3D打印.
+rotate	旋转	The everyday word.
+flip	翻转	To mirror a shape.
+bring to front	移到最前面	Where the shape goes, said plainly. 层 is not used, since it means a layer.
+bring forward	前移一步	One step.
+send to back	移到最后面	The opposite of 移到最前面.
+send backward	后移一步	One step.
+clipboard	剪贴板	The everyday word.
+cut	剪切	The everyday word.
+copy	复制	The everyday word.
+paste	粘贴	The everyday word. Insert is 插入.
+paste special	粘贴为	"Paste as": the person chooses the form the content is pasted in.
+duplicate	创建副本	Makes a second one in one step. 复制 is copy, which only puts it on the clipboard.
+format painter	格式刷	A brush that carries a format to another shape. The everyday word in the text programs of every maker.
+font	字体	The everyday word.
+bold	粗体	The everyday word.
+italic	斜体	The everyday word.
+small caps	小型大写字母	Capital letters at the height of small ones.
+bullet	项目符号	The mark before a list item. The everyday word in text programs.
+indent	缩进	The everyday word in text programs.
+justify	两端对齐	Says what it does: both ends of each line are aligned.
+text box	文本框	The everyday word.
+text block	文本区	The area of a shape that holds its text. Kept apart from 文本框, a shape that is drawn for a text.
+field	字段	A value that DiaCraft writes into a text, and a field of the shape data.
+symbol	符号	A character such as the copyright sign.
+icon	图标	The everyday word for a small picture. Kept apart from 符号, which is a character.
+picture	图片	The everyday word.
+stock image	图库图片	A picture from a picture library (图库).
+decorative	装饰性	One word for the ornamental line ends, dashes and callouts.
+ScreenTip	悬停提示	A plain description: the tip that shows while the pointer rests on a shape.
+link	链接	The everyday word, also for the group of links. A hyperlink is a 超链接.
+link (data to shapes)	关联	To tie a row of data to a shape. 链接 would read as a web address.
+data graphic	数据图形	A graphic that shows the data of a shape.
+data bar	数据条	A bar that shows a value.
+shape data	形状数据	The data a shape holds.
+refresh	刷新	The everyday word.
+import	导入	The everyday word.
+export	导出	The everyday word.
+subprocess	子流程	A part of a process (流程), drawn on a page of its own.
+rule set	规则集	A set of rules a diagram is checked by.
+issue	问题	What a check of the diagram finds.
+proofing	校对	The everyday word for reading a text through for mistakes, with spelling and its dictionaries.
+spelling	拼写	The everyday word.
+dictionary	词典	The everyday word.
+preferred (language)	首选	The language that comes first.
+display language	界面语言	The language the window is shown in. 界面 is the everyday word for what a program shows.
+editing language	编辑语言	A language texts are written and checked in.
+regional format	区域格式	How dates and numbers are written in a region.
+comment	批注	A remark written on a drawing, as on a paper under review. 评论 is what people post on the web.
+pane	面板	A part of the window with controls: 批注面板. The everyday word in drawing programs.
+window	窗口	The everyday word.
+ribbon	命令栏	A plain description: the bar (栏) that holds the commands. The word another program made for its own ribbon is not used.
+tab	选项卡	The everyday word for a page of a dialog or of the 命令栏. A tab that holds an open drawing is a 标签页, as in a browser.
+Quick Access Toolbar	快捷工具栏	A bar for quick reach of chosen commands. 快捷 as in 快捷键, a shortcut key.
+mini toolbar	迷你工具栏	A small bar of buttons beside the selection.
+ruler	标尺	The everyday word in drawing programs.
+guide	参考线	The everyday word in drawing programs for a line shapes are set against.
+zoom	缩放	The everyday word.
+pan	平移	To move the view sideways, up or down.
+full screen	全屏	The everyday word.
+macro	宏	The everyday word.
+add-in	插件	The everyday word for a program that is added to another. The Add-Ons menu holds tools of DiaCraft: 附加工具.
+control (of a form)	控件	A button or a box placed on the page. The everyday word in programming.
+event	事件	The everyday word in programming.
+formula	公式	The everyday word.
+section (of a ShapeSheet)	区段	A part of the sheet. The names of the sections stay English.
+row	行	The everyday word. A column is a 列.
+precedent	上游单元格	A cell a formula reads: the value comes down from there, as in a river. 引用单元格 is not used, since it can mean the cell that reads and the cell that is read.
+dependent	下游单元格	A cell that reads this one. The other end of 上游单元格.
+ink	笔迹	What is drawn by hand with a pen. The everyday word for the trace of a pen.
+pen	画笔	The everyday word for a pen in a drawing program. The pencil tool is 铅笔.
+union	合并	The shapes become one. Combine, which leaves a hole where they overlap, is 挖空合并, never 组合.
+join	拼接	Lines whose ends meet become one shape. 连接 is kept for connectors.
+fragment	拆分	The shapes are cut into their parts.
+intersect	取交集	Keeps what the shapes have in common. 交集 is the word from school.
+subtract	减去	One shape is taken away from another.
+trim	修剪	Lines are cut where they cross.
+alignment box	对齐框	The frame a shape is aligned by.
+default	默认	The everyday word.
+custom	自定义	Made by the person, not shipped with DiaCraft.
+built-in	内置	Shipped with DiaCraft.
+recent	最近使用	The colors used last.
+options	选项	The everyday word.
+settings	设置	The everyday word.
+solid (a line)	实线	A line with no dashes. The opposite of 虚线.
+solid (a fill)	纯色	A fill of one color with no pattern.
+center (the command)	居中	The command that centers the paragraphs of a text.
+center (a place)	中间	The place between left and right in a list of places.
+callout (of a data graphic)	文本标签	The text a data graphic writes beside a shape is a label. 标注 is the drawn callout of the Insert tab.
+custom dictionary	自定义词典	A dictionary the person keeps.
+word list	单词表	The words of one custom dictionary.
+suggestion	建议	A word the spelling check offers.
+repeated word	重复单词	A word written twice in a row.
+AutoCorrect	自动纠错	A plain description of what it does; the name another program gave the feature is not taken.
+distribute	分布	The everyday word in drawing programs for spreading shapes evenly.
+gap	间距	The room between two shapes.
+edge	边缘	The side of a shape. 边距 is a margin.
+array (of shapes)	阵列	Copies of a shape in rows and columns. 网格 is the grid.
+right-click menu	右键菜单	The everyday word for the menu a right click opens.
+file chooser	文件选择窗口	The system's window in which a file is chosen.
+general (a page of Options)	常规	What fits no other page.
+save (a page of Options)	保存	The verb names the page, as it names a command. Chinese has one form for both.
+advanced (a page of Options)	高级	The settings few people change: the everyday word in a list of settings.
+Trust Center	信任设置	A plain description: the settings in which a person says what is trusted.
+layer view	图层视图	A view (视图) of the layers. A compound of two words of the window.
+master window	母版窗口	The window in which one master is changed.
+phase	阶段	A part of the time a process takes, drawn across the swimlanes. The line that parts two of them is a 分隔线.
+simulation	模拟	A trial run of a process. 仿真 is a word of engineers.
+workbook	工作簿	A file of worksheets (工作表). The everyday word in the spreadsheet programs of every maker.
+repair	修复	To make a damaged file readable again: 打开并修复.
+calendar (a sheet of days)	日历	A sheet of days: a calendar on the page, and the days a date is picked from.
+calendar (of a date)	历法	The way of counting years that a date is written in, such as 公历. 日历 would read as a sheet of days.
+home (the tab)	开始	Where work on a drawing begins. The everyday name of the first tab in the office programs of every maker.
+hand-drawn (look)	手绘风格	The look (风格) of a drawing made by hand. 手绘 alone is the Draw tab.
+sketch	草图	What a rough drawing by hand is called.
+paper (behind a sketch)	纸纹	What is seen: the grain of paper behind the drawing. 纸张 is the paper of the printer.
+template	模板	The everyday word for a drawing that another is started from.
+sample	示例	A finished drawing or value that shows how it is done.
+object	对象	A thing in a drawing that another program made, and the general word in programming.
+process	流程	The everyday word for steps that follow each other: 流程图, 子流程.
+task	任务	The everyday word for a piece of work.
+activity (BPMN)	活动	A task or a sub-process together.
+event (BPMN)	事件	Something that happens in a process. The same word as for the events of a program.
+boundary event	边界事件	An event that sits on the outline, the border, of an activity.
+gateway	网关	The word people who draw processes in Chinese use for the point where paths part and meet.
+sequence flow	顺序流	The order in which the steps follow. A compound of two known words.
+message flow	消息流	A compound of two known words. 消息 is a message.
+pool	泳池	The frame of one participant: the pool whose lanes are the 泳道.
+participant	参与者	The everyday word for who takes part.
+collapsed (sub-process)	折叠	Only the box of the subprocess shows. The opposite is 展开.
+start event, end event	开始事件, 结束事件	The everyday words for beginning and end.
+token (of a simulation)	令牌	The piece that is passed on through the process, as a pass is handed from one to the next.
+simulation run	运行	One passage of the simulation from start to end: 第{n}次运行.
+scenario	方案	One set of numbers a simulation is tried with. A person compares 方案 with each other.
+resource	资源	The everyday word in planning.
+role	角色	The part a person has in a process.
+entity	实体	A person, a department or a firm that takes a role.
+backup	备份	The everyday word for a copy kept in case something goes wrong. A safety copy is a 备份 too.
+recovery	恢复	To get unsaved work back: 恢复副本, 恢复绘图.
+unsaved	未保存	The state 未 with the verb.
+discard	放弃	To give up changes. The everyday word.
+overwrite	覆盖	The everyday word for writing over a file.
+background (of a page)	背景	The everyday word.
+foreground page	前景页	The counterpart of 背景页.
+drawing scale	绘图比例	比例 is how large a thing is drawn: 1:50.
+sheet (of paper)	纸张	The paper in the printer. A count is 张: 3张纸.
+print preview	打印预览	The everyday word.
+printer	打印机	The everyday word.
+header	页眉	The everyday word in text programs.
+footer	页脚	The everyday word in text programs.
+cell	单元格	The everyday word for a box of a sheet that holds a value or a formula.
+data row	数据行	A row of a table that can be tied to a shape.
+data source	数据源	Where the data comes from.
+data set (of rows)	数据集	The rows imported in one go.
+recordset	记录集	A set of records from a database.
+data set (of shape data)	数据字段集	A set of fields that is given to a shape as a whole.
+database	数据库	The everyday word.
+table	表格	The everyday word. A table of a database is a 表.
+key (of a table)	键	The column that tells the rows apart. The word of databases.
+report	报表	A table that lists shapes and their data. 报告 is a written report.
+schedule (a list of parts)	明细表	A table that lists doors or windows one by one, as on a building plan.
+status bar	状态栏	The bar at the foot of the window.
+page tab	页面标签	The tabs of the pages below the drawing. 选项卡 is a page of a dialog.
+title bar	标题栏	The bar at the top of the window.
+button	按钮	The everyday word.
+check box	复选框	The everyday word.
+list	列表	The everyday word.
+box (that takes a text or a number)	框	The everyday word: 搜索框, 输入框.
+slider	滑块	The everyday word.
+dialog	对话框	The everyday word.
+menu	菜单	The everyday word.
+submenu	子菜单	A menu within a menu.
+card (of the window)	提示卡	A small sheet over the drawing that says something or asks something. 卡 is the word for a card.
+tip	提示	The words that show over a control.
+gallery	样式库	A set of ready looks to pick from. 库 is a store.
+tile	图块	One small picture of a 样式库.
+pointer	指针	What the mouse moves: 鼠标指针.
+cursor (of a text)	光标	Where the next character goes. The everyday word.
+selection	所选内容	What is selected. 所选形状 are the shapes selected.
+handle	手柄	A small mark on a shape that is dragged. The word for the part of a thing that the hand holds.
+control handle	控制点	The yellow point that changes one feature of a shape.
+vertex	顶点	The point where two segments meet. The word of geometry.
+segment	线段	A piece of an outline or a connector.
+path	路径	The way a pen takes along a shape, and the way through the folders to a file. Chinese has one word for both.
+outline	轮廓	The line around a shape.
+bend (of a connector)	拐点	The place where a line turns.
+primary shape	主形状	The shape selected first, which the others follow.
+pin	定位点	The point of a shape that its position is measured at. 图钉 is a pin to stick with.
+resize	调整大小	The everyday words.
+crop	裁剪	The everyday word for pictures.
+lock	锁定	The everyday word.
+protection	保护	The everyday word.
+inherited	继承	A value that comes from the master or the style.
+instance	实例	One copy of a master on a page. The word of programming.
+document stencil	文档形状库	The 形状库 that every drawing carries.
+quick shapes	常用形状	The first shapes of a stencil, near at hand.
+wall	墙	The everyday word.
+room	房间	The everyday word.
+space (of a building)	空间	An area of a floor plan, with walls or without.
+duct	风管	The word of the building trade for a channel that leads air.
+pipe	管道	The everyday word.
+pipeline	管线	A pipe with its number and what flows in it. Kept apart from 管道, a piece of pipe.
+valve	阀门	The everyday word.
+instrument	仪表	A thing that measures in a plant.
+timeline	时间线	The everyday word for a line of dates.
+Gantt chart	甘特图	The established name.
+milestone	里程碑	The everyday word in planning.
+predecessor (of a task)	前置任务	The task that must be done before.
+duration	工期	The time a task of a plan takes. Elsewhere 时长.
+mind map	思维导图	The everyday word.
+network	网络	The everyday word in computing.
+floor plan	平面图	The everyday word.
+wireframe	线框图	The everyday word among people who design programs.
+use case	用例	The established word in software design.
+package	包	The everyday word in software design.
+file name extension	扩展名	The everyday word.
+folder	文件夹	The everyday word.
+version	版本	The everyday word.
+license	许可证	The everyday word for the text that grants a use.
+screenshot	截图	The everyday word.
+undo	撤销	The everyday word.
+redo	重做	The everyday word.
+refuse (a command)	拒绝	DiaCraft does not carry out what was asked, and says why.
+skip	跳过	The everyday word.
+rounding (of corners)	圆角	A corner that is round.
+line end	线端	The arrow or mark at either end of a line.
+cap (of a line)	端头	The shape in which the stroke itself ends: round, flat or square.
+begin point, end point	起点, 终点	The two ends of a line, as in 起点箭头 and 终点箭头.
+angle	角度	The everyday word.
+unit	单位	The everyday word: 度量单位.
+decimal places	小数位数	The everyday word.
+blur	模糊	The everyday word.
+brightness	亮度	The everyday word.
+contrast	对比度	The everyday word.
+contour (3-D)	轮廓线	A line drawn around a raised shape. 轮廓 is the outline itself.
+depth	深度	The everyday word.
+lighting	光照	How light falls on a raised shape.
+material (of a surface)	材质	What a surface seems to be made of.
+tab stop	制表位	The word in text programs.
+case (of letters)	大小写	The everyday word.
+superscript	上标	The everyday word in text programs.
+subscript	下标	The everyday word in text programs.
+hyphenation	断字	A word broken at the end of a line.
+accessibility	无障碍	The word people in China use for what makes a thing usable by everybody, as in 无障碍通道.
+alternative text	替代文本	The text that stands for a picture.
+screen reader	读屏软件	What people who use one call it: a program that reads the screen.
+handwriting	手写	The everyday word.
+stroke	笔画	What one movement of a pen draws.
+eraser	橡皮擦	The everyday word.
+loop	循环	The everyday word.
+argument, parameter	参数	One word for both, as in mathematics.
+command line	命令行	The everyday word.
+standard output	标准输出	The everyday word in computing.
+entry	条目	One line of a list.
+supervisor, manager (org chart)	上级	The position above another one. The opposite is 下属.
+assistant (org chart)	助理	The everyday word in an office.
+vacancy (org chart)	空缺职位	A position with nobody in it.
+employee	员工	The everyday word.
+position (org chart)	职位	A job in the chart. A place on the page is 位置.
+KeyTips	按键提示	A plain description: the small letters that say which key reaches a control.
+shortcut key	快捷键	The everyday word.
+right-to-left	从右到左	How a script is written.
+input method	输入法	The everyday word for the program one types Chinese with.
+gradient stop	色标	A mark on the bar of a 渐变 that holds a color (色). The word in web design.
+guide point	参考点	A point shapes are set against, as a 参考线 is a line.
+Drawing Explorer	绘图结构	A plain description: the tree that shows what a drawing is made of. In the same way 母版结构 for the Master Explorer and 样式结构 for the Style Explorer.
+File view	文件页	The page over the whole window that the tab 文件 opens.
+document	文档	What a file holds. Kept apart from 绘图 only where the English text says document.
+documentation (BPMN)	文档说明	The text that explains a step of a process. 说明 alone is a description.
+scheme (of a theme)	方案	A ready choice of connectors, effects or colors.
+color set	颜色组	The colors that belong together in a theme.
+tint	色调	A lighter or a darker form of a color.
+enclosure (electrical)	箱体	The box that holds the breakers of a 配电箱.
+stand-in font	替代字体	The font that is used in place of one that is not there.
+built-in artwork	图像	A picture the program brings.
+screen point, screen pixel	屏幕坐标, 屏幕像素	Where a thing is on the screen, and the dot it is made of.
+clear (a check box)	清除	To take the check mark away. The opposite is 勾选.
+greyed	变灰	A control that cannot be used is shown grey.
+kept drawing, kept version	保留	The state of a drawing closed without saving, held for some days.
+warm-up	预热时间	The first part of a run, of which nothing is counted.
+utilization	利用率	The share of the time that a person or a tool is busy.
+replications	重复次数	How many times a simulation is run.
+seed	随机种子	The number random numbers are made from.
+collated, uncollated	逐份打印, 逐页打印	Whether whole copies come out one after another, or each sheet as many times as asked.
+breaker (electrical)	断路器	The device that opens a circuit by itself. The everyday 空气开关 names only one kind of it.
+filler (of a panelboard)	填充件	The plain piece that fills an empty place in the panel.
+raised bed	高床	The gardeners' word for a bed built up above the ground.
+planting key	种植图例	It lists what stands where, as the legend of a map does, so it takes the word for a legend: 图例.
+favorite, favorites	收藏	What a person keeps at hand. It is the everyday word in browsers and shops, as a noun and as a verb.
+contact sheet	一览图	Many small pictures on one sheet, seen at one glance. The photographers' own word means little to other people.
+trigger (of an event)	触发器	What sets the event off. The verb is 触发.
+bi-level	二值	The picture has two values and nothing between them: black and white.
+halftone	半色调	The printers' word for grays made of dots.
+interlaced	隔行扫描	The picture is stored in passes that skip rows.
+step (of Undo and Redo)	an act: the verb first	The name stands after 撤销 and 重做, so a noun gets its verb: 更改页面朝向, 设置线条粗细, 应用主题.
+publish	发布	Makes a file that others read. It is kept apart from 导出, which makes any file.
+slide	幻灯片	The everyday word for a page of a presentation.
+clip (of a metafile)	剪裁区域	The area outside of which nothing is drawn. 裁剪 is cropping, which a person does to a picture.
+manifest	清单	The list of the files inside a package.
+relationship (of a package)	关系	The plain word: which part belongs to which.
+namespace	命名空间	The everyday word of XML.
+compressed metafile	压缩的图元文件	With 的, since 压缩 before a noun reads as the act of compressing.
+archive (a ZIP)	压缩包	The everyday word for a file that holds others.
+points (a unit)	磅	The word for the unit of type and of line width. A point of a line is a 点.
+pica	派卡	The sound of the English word, as printers write it.
+cicero	西塞罗	The sound of the name, as printers write it.
+didot	迪多点	The sound of the name with 点, the unit.
+month (its name)	1月 to 12月	A figure, so that a day and a year join it as the style note writes a date: 12月30日, 2026年3月.

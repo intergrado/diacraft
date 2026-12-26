@@ -16,10 +16,10 @@
 # loader) and every file the loader names (`manifest.json`: the glue, the parts of the program, the data) are answered 200 from the folder, with the types a browser needs (script files as
 # JavaScript); nothing is asked of the root of the site or of any path outside the folder, and no request is answered with anything but 200 (or 304 for a file the browser asks about
 # again); and (with the browser) the program starts and draws, and says no refusal in words.
-# The data (`manifest.json`, "assets": pictures, the licence list, the help topics, the translation catalogs `.tsv` and the English dictionaries `.aff` and `.dic`): each is of a kind the
-# check knows, has the size and the SHA-256 the manifest gives, and, for a catalog or a dictionary, is a file its reader takes. The dictionaries are all four pairs or none
+# The data (`manifest.json`, "assets": pictures, the licence list, the help topics, the translation catalogs `.tsv`, the English dictionaries `.aff` and `.dic` and the faces `.otf` and `.ttf`): each is of a kind the
+# check knows, has the size and the SHA-256 the manifest gives, and, for a catalog, a dictionary or a face, is a file its reader takes. The dictionaries are all four pairs or none
 # (`assets::english_dictionaries`, as `cargo xtask site --web` holds it). The program reads each of them as bytes, whatever type the server sends (`assets/web.rs`); this server sends
-# `.tsv` as text/tab-separated-values, which a host with the system's type table does too, and `.aff` and `.dic` as text/plain, where such a host has no type and sends
+# `.tsv` as text/tab-separated-values, `.otf` as font/otf and `.ttf` as font/ttf, which a host with the system's type table does too, and `.aff` and `.dic` as text/plain, where such a host has no type and sends
 # application/octet-stream.
 # The stencil files: the zip's `stencils/` holds exactly the files the stencil index names, by count, size and SHA-256 (packaging/stencils.sh; the repository's
 # index, or the folder DIACRAFT_STENCIL_INDEX names); the smallest of them is answered 200 from the folder with the bytes the index gives; and one that is not on the server is answered 404, which
@@ -73,6 +73,9 @@ fail() {
     echo "web-smoke: FAILED: $*" >&2
     failures=$((failures + 1))
 }
+
+# What python prints, with the line ends of Unix: on Windows each line ends with a carriage return too, which would be a part of every name read here.
+py() { python3 -I "$@" | tr -d '\r'; }
 
 server_pid=""
 browser_pid=""
@@ -133,7 +136,7 @@ digest_of() { # digest_of FILE
     fi
 }
 # The manifest the loader reads: the glue and the parts of the program, and the data (FILE TAB SIZE TAB SHA-256).
-files=$(python3 -I -c '
+files=$(py -c '
 import json, sys
 m = json.load(open(sys.argv[1]))
 print(m["glue"])
@@ -141,13 +144,13 @@ for part in m["module"]["parts"]:
     print(part["file"])
 ' "$app/manifest.json") || die "manifest.json is not the loader's list of files"
 [ -n "$files" ] || die "manifest.json names no file"
-assets=$(python3 -I -c '
+assets=$(py -c '
 import json, sys
 for entry in json.load(open(sys.argv[1])).get("assets", {}).values():
     print("%s\t%d\t%s" % (entry["file"], entry["bytes"], entry["sha256"]))
 ' "$app/manifest.json") || die "manifest.json is not the loader's list of files"
 # The English dictionaries the manifest names: all of the four pairs, none, or the ones it lacks.
-dictionaries=$(python3 -I -c '
+dictionaries=$(py -c '
 import json, sys
 assets = json.load(open(sys.argv[1])).get("assets", {})
 wanted = ["dict-%s-%s" % (english, kind) for english in ("en-us", "en-gb", "en-ca", "en-au") for kind in ("aff", "dic")]
@@ -167,7 +170,8 @@ import functools, http.server, sys
 root, wasm_type, logfile = sys.argv[1:4]
 TYPES = {".js": "text/javascript", ".mjs": "text/javascript", ".wasm": wasm_type, ".json": "application/json", ".webmanifest": "application/manifest+json",
          ".html": "text/html; charset=utf-8", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".txt": "text/plain; charset=utf-8",
-         ".md": "text/markdown; charset=utf-8", ".tsv": "text/tab-separated-values; charset=utf-8", ".aff": "text/plain; charset=utf-8", ".dic": "text/plain; charset=utf-8"}
+         ".md": "text/markdown; charset=utf-8", ".tsv": "text/tab-separated-values; charset=utf-8", ".aff": "text/plain; charset=utf-8", ".dic": "text/plain; charset=utf-8", ".otf": "font/otf", ".ttf": "font/ttf",
+         ".bin": "application/octet-stream"}
 class Handler(http.server.SimpleHTTPRequestHandler):
     def guess_type(self, path):
         for extension, kind in TYPES.items():
@@ -186,7 +190,7 @@ server.serve_forever()
 server_pid=$!
 port=""
 for _ in $(seq 1 50); do
-    port=$(sed -n 1p "$work/log/port.txt" 2>/dev/null || true)
+    port=$(sed -n 1p "$work/log/port.txt" 2>/dev/null | tr -d '\r' || true)
     [ -n "$port" ] && break
     kill -0 "$server_pid" 2>/dev/null || die "the file server did not start: $(cat "$work/log/server.err")"
     sleep 0.2
@@ -221,11 +225,14 @@ asset_type() { # asset_type FILE
     *.md) echo text/markdown ;;
     *.tsv) echo text/tab-separated-values ;;
     *.aff | *.dic) echo text/plain ;;
+    *.otf) echo font/otf ;;
+    *.ttf) echo font/ttf ;;
+    assets/template-previews-*.bin) echo application/octet-stream ;;
     esac
 }
-# Why the reader of a catalog or a dictionary would not take the bytes, in words; nothing when it would. A file of another kind has no such reader.
+# Why the reader of a catalog, a dictionary, a face or the template pictures would not take the bytes, in words; nothing when it would. A file of another kind has no such reader.
 reader_refuses() { # reader_refuses FILE SAVED
-    python3 -I - "${1##*.}" "$2" <<'PY'
+    py - "${1##*.}" "$2" <<'PY'
 import sys
 
 kind, path = sys.argv[1:3]
@@ -261,6 +268,45 @@ elif kind == "dic":
         refuse("its first line is not the word count of a Hunspell .dic file")
     if not words.strip():
         refuse("it holds no word after the count line")
+elif kind == "otf":
+    # The window reads the face before it hands it to egui: an OpenType font, here with its outlines in CFF.
+    if not data.startswith(b"OTTO"):
+        refuse("it is not an OpenType font")
+elif kind == "ttf":
+    # The window reads the handwriting face before it draws with it: a TrueType font, by the version its file starts with.
+    if not data.startswith(b"\x00\x01\x00\x00"):
+        refuse("it is not a TrueType font")
+elif kind == "bin":
+    # The template pictures reader (`template_previews/pack.rs`): its heading, picture lines, empty line, and every picture inside the file and beginning with the PNG signature.
+    heading = b"diacraft-previews 1\n"
+    if not data.startswith(heading):
+        refuse("it does not start with diacraft-previews 1")
+    rest = data[len(heading):]
+    pictures = []
+    while True:
+        end = rest.find(b"\n")
+        if end < 0:
+            refuse("its header has no empty line")
+        line = rest[:end]
+        rest = rest[end + 1:]
+        if not line:
+            break
+        if len(pictures) >= 1024:
+            refuse("its header names more than 1024 pictures")
+        try:
+            fields = line.decode("utf-8").split("\t")
+        except UnicodeDecodeError:
+            refuse("its header line is not UTF-8")
+        if len(fields) != 3 or not fields[1].isascii() or not fields[1].isdigit() or not fields[2].isascii() or not fields[2].isdigit():
+            refuse("its header line is not a template, an offset and a length separated by tabs")
+        pictures.append((fields[0], int(fields[1]), int(fields[2])))
+    for template, offset, length in pictures:
+        if offset > len(rest):
+            refuse("the picture of %s starts past the end of the file" % template)
+        if offset + length > len(rest):
+            refuse("the picture of %s ends past the end of the file" % template)
+        if not rest.startswith(b"\x89PNG\r\n\x1a\n", offset):
+            refuse("the picture of %s does not start with the bytes of a PNG" % template)
 elif kind == "aff":
     # The reader (craft-proof, `hunspell::decode`) reads the file by its `SET` line, and as UTF-8 where there is none. The Englishes the web version holds are UTF-8.
     named = next((words[1] for words in (line.split() for line in data.split(b"\n")) if len(words) > 1 and words[0] == b"SET"), b"UTF-8")
@@ -313,7 +359,7 @@ $assets
 EOF
 # The page's own files: each relative href and src of index.html is fetched from the folder, as the browser asks for it. An address with a scheme, one that starts with // (another
 # server's), data: (the file is in the page) and # (a place in the page) is not a file of the folder.
-page_files=$(python3 -I - "$app/index.html" <<'PY'
+page_files=$(py - "$app/index.html" <<'PY'
 import html.parser, sys
 
 class Page(html.parser.HTMLParser):

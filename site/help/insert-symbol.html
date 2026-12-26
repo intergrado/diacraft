@@ -6,6 +6,12 @@
   <title>Insert a symbol into text · DiaCraft</title>
   <meta name="description" content="Put a symbol such as a copyright sign, a currency sign, an arrow or a Greek letter into a shape's text with DiaCraft's Symbol menu or More Symbols dialog." />
   <link rel="canonical" href="https://diacraft.dev/help/insert-symbol" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/insert-symbol" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/insert-symbol" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/insert-symbol" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/insert-symbol" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/insert-symbol" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/insert-symbol" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Insert a symbol into text · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Insert a symbol into text · DiaCraft" />
   <meta name="twitter:description" content="Put a symbol such as a copyright sign, a currency sign, an arrow or a Greek letter into a shape's text with DiaCraft's Symbol menu or More Symbols dialog." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -77,7 +88,7 @@
             <li>With a shape's text open for typing, the symbol goes where the caret is. Characters you selected in the text are replaced by it, and the text stays open after it.</li>
             <li>With one shape selected and its text not open, the symbol goes at the end of its text.</li>
           </ul>
-          <p>With neither, <strong>Symbol</strong> is greyed. Each symbol you insert is one step that Undo (Ctrl+Z, or ⌘Z on a Mac) takes back.</p>
+          <p>With neither, <strong>Symbol</strong> is grayed. It is grayed too for a shape whose text is locked, and its tip says so. Each symbol you insert is one step that Undo (Ctrl+Z, or ⌘Z on a Mac) takes back.</p>
         </section>
         <section id="menu">
           <h2>The Symbol menu</h2>
@@ -85,14 +96,47 @@
         </section>
         <section id="dialog">
           <h2>The More Symbols dialog</h2>
-          <p>Choose More Symbols at the foot of the menu. The dialog, titled <strong>Symbol</strong>, has:</p>
+          <p>Choose More Symbols at the foot of the menu. The dialog, titled <strong>Symbol</strong>, has two tabs: <strong>Symbols</strong>, which shows every character of a font, and <a href="#special">Special Characters</a>. It opens on <strong>Symbols</strong>.</p>
           <ul>
-            <li><strong>Set</strong>: Common, Currency, Arrows, Math, Greek and Shapes.</li>
-            <li><strong>Characters</strong>: a grid of the set's characters. Rest the pointer on one to see its code, such as U+00A9.</li>
-            <li>The character you chose, shown larger with its code.</li>
+            <li><strong>Font</strong>: the list opens on the font of the text where the symbol goes. Type in the box at its head to narrow it by name, and press Enter to take the first font found.</li>
+            <li><strong>Subset</strong>: the sets Common, Currency, Arrows, Math, Greek and Shapes, and then the Unicode blocks the font has a character in, such as Basic Latin or Number Forms.</li>
+            <li>The grid: the characters of the subset. A block shows what the font draws. A set shows all of its characters, and one the font lacks is drawn by another font, as on the page. Rest the pointer on a character to see its code, such as U+00A9.</li>
+            <li>The character you chose, shown larger, and <strong>Character code</strong>.</li>
           </ul>
-          <p>Choose <strong>Insert</strong>, or double-click the character: it goes into the text and the dialog closes. <strong>Close</strong> or Esc (⎋ on a Mac) closes the dialog with nothing inserted. <strong>Insert</strong> is greyed until you choose a character.</p>
-          <p>Every character of the sets is one DiaCraft's own fonts can draw, so none shows as an empty box.</p>
+          <p>A click chooses a character. With the grid active, the arrow keys, Home, End, Page Up and Page Down move the choice.</p>
+          <p>Choose <strong>Insert</strong>, press Enter (↩ on a Mac) or double-click the character: it goes into the text and the dialog closes. When the font you chose is not the text's own, the character keeps that font, if the font has it. <strong>Close</strong> or Esc (⎋ on a Mac) closes the dialog with nothing inserted. <strong>Insert</strong> is grayed until you choose a character.</p>
+        </section>
+        <section id="code">
+          <h2>Go to a character code</h2>
+          <p>Type a code in <strong>Character code</strong>, in hexadecimal, with or without <code>U+</code>, and press Enter. The dialog shows the Unicode block of the character and chooses it. When the code leads nowhere, the grid stays and a line says why:</p>
+          <ul>
+            <li>the code is no number;</li>
+            <li>it is past the last character;</li>
+            <li>it is half of a surrogate pair;</li>
+            <li>the font does not have the character;</li>
+            <li>the character has nothing to show, as a space has.</li>
+          </ul>
+        </section>
+        <section id="recent">
+          <h2>Recently used symbols</h2>
+          <p>Under <strong>Character code</strong>, the row <strong>Recently used symbols:</strong> holds the last sixteen characters you put in, newest first, from the Symbol menu, from this dialog or from Special Characters. It is kept with your settings, so it is there after you close DiaCraft.</p>
+          <p>A click chooses the character. When the font on view has it, the grid goes to it, as when you type its code. When the font lacks it, the grid stays and the character goes in with the font of the text. A double-click puts it in.</p>
+        </section>
+        <section id="special">
+          <h2>Special characters</h2>
+          <p>The tab <strong>Special Characters</strong> lists characters that are hard to find or that look like others, each with its name and code:</p>
+          <ul>
+            <li>Em dash, En dash, Nonbreaking hyphen and Optional hyphen, also called a soft hyphen;</li>
+            <li>Em space, En space, Thin space and Nonbreaking space;</li>
+            <li>Ellipsis, and the opening and closing single and double quotation marks;</li>
+            <li>Copyright, Registered, Trade mark, Section and Paragraph.</li>
+          </ul>
+          <p>A thin box stands for a character that shows nothing.</p>
+          <p>Click a row, or move with the arrow keys, Home and End, and choose <strong>Insert</strong>, press Enter (↩ on a Mac) or double-click. The character goes in with the font of the text, whichever font the tab <strong>Symbols</strong> shows.</p>
+        </section>
+        <section id="browser">
+          <h2>In a browser</h2>
+          <p>The web version cannot read the fonts of your computer. The Font list there holds the fonts built into DiaCraft.</p>
         </section>
       </article>
       <aside class="rail">
@@ -102,6 +146,10 @@
             <li><a href="#where"><span>Where the symbol goes</span></a></li>
             <li><a href="#menu"><span>The Symbol menu</span></a></li>
             <li><a href="#dialog"><span>The More Symbols dialog</span></a></li>
+            <li><a href="#code"><span>Go to a character code</span></a></li>
+            <li><a href="#recent"><span>Recently used symbols</span></a></li>
+            <li><a href="#special"><span>Special characters</span></a></li>
+            <li><a href="#browser"><span>In a browser</span></a></li>
           </ol>
         </nav>
       </aside>
@@ -122,7 +170,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -130,6 +178,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/insert-symbol.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/insert-symbol.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/insert-symbol.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/insert-symbol.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/insert-symbol.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

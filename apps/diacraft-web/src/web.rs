@@ -31,6 +31,8 @@ pub(crate) enum FetchError {
 /// Starts the app on the page's canvas. Returns at once: the runner starts in the background, and when it has
 /// started the loading text goes. Nothing it can meet is fatal to the page: a failure is shown on it.
 pub fn start() {
+    // Before the runner's hook, which keeps and calls this one: a panic's words reach the card of a stopped program.
+    crate::stopped::web::install();
     // `Err` only when a logger is installed already, and that one then takes the messages below.
     let _ = eframe::WebLogger::init(log::LevelFilter::Info);
     let Some(canvas) = canvas() else {
@@ -46,7 +48,8 @@ pub fn start() {
 /// Starts the app on `canvas` and returns once the runner has started (the browser's events keep the app going from
 /// there), or once it has failed to start and the page says why.
 async fn run(canvas: HtmlCanvasElement) {
-    let started = eframe::WebRunner::new()
+    let runner = eframe::WebRunner::new();
+    let started = runner
         .start(
             canvas,
             eframe::WebOptions::default(),
@@ -73,11 +76,16 @@ async fn run(canvas: HtmlCanvasElement) {
                 // The stencils the person keeps are the page's `localStorage` too, within a budget of 2 MiB of their own.
                 let my_shapes = crate::my_shapes::BrowserStore::new(crate::prefs::web::LocalStorage);
                 let app = page::with_my_shapes_in_browser(app, std::sync::Arc::new(my_shapes));
+                // The recovery copies are the browser's own database: nothing is there before a drawing has changes to keep.
+                let app = page::with_recovery_in_browser(app, crate::recovery_store::web::install(&cc.egui_ctx));
                 let app = page::with_languages(app, diacraft_i18n::system_languages(), &address_query());
-                // The catalog of the language the window starts in is fetched while the graphics start, as the splash picture is.
+                // The catalog of the language the window starts in is fetched while the graphics start, as the splash picture is, and with it the face of its letters where it needs one.
                 let code = app.display_language_code();
-                if let Some(asset) = diacraft_ui_egui::Asset::catalog(code).filter(|_| !diacraft_i18n::has_rows(code)) {
-                    crate::assets::web::begin(asset);
+                if let Some(catalog) = diacraft_ui_egui::Asset::catalog(code).filter(|_| !diacraft_i18n::has_rows(code)) {
+                    let face = diacraft_ui_egui::HanFace::of_language(code).map(diacraft_ui_egui::Asset::Face);
+                    for asset in face.into_iter().chain([catalog]) {
+                        crate::assets::web::begin(asset);
+                    }
                 }
                 // A phone's keyboard rises only for a focus made inside the touch that asks for it.
                 if let Some(canvas) = self::canvas() {
@@ -89,6 +97,7 @@ async fn run(canvas: HtmlCanvasElement) {
         .await;
     match started {
         Ok(()) => {
+            crate::page::web::watch_leaving(&runner);
             if let Some(loading) = element(LOADING_ID) {
                 loading.remove();
             }

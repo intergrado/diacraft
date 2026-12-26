@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use diacraft_doc::{Document, Sheet};
 
 use crate::pages::follow::each_shape;
-use crate::pages::plain_languages::{Place, sheet_mut};
+use crate::pages::place::{Place, sheet_mut};
 
 /// What [`string_units`] made: the drawing, and how many of its sheets were given the unit on a cell.
 #[derive(Debug)]

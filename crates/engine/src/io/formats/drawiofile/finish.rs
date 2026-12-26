@@ -1,17 +1,18 @@
 //! The finish of an import: what the engine does to a drawing the reader made before it becomes the session's, so that it is a drawing the engine
 //! edits like one made in DiaCraft and every cell holds what the evaluator gives (`docs/commands/file.md`
 //!
-//! **Every page is worked out once**, within one budget of the evaluator's steps, an edit's ([`Budget::DEFAULT_STEPS`]), and a page past it keeps the
-//! reader's values ([`Finished::values_left`]). **The right-angle connectors the reader lists** (`Report::to_route`) are routed as `connector.reset`
+//! **Every page is worked out once** (`room::work_out`), within one budget of the evaluator's steps, an edit's ([`Budget::DEFAULT_STEPS`]), and a page past it
+//! keeps the reader's values ([`Finished::values_left`]). **The right-angle connectors the reader lists** (`Report::to_route`) are routed as `connector.reset`
 //! routes one, at most [`MAX_ROUTED_PER_EDIT`] in the order of the file, and the routing's own finish (`draw::settle`) works out the
 //! cells that read the routes. **The turned labels** (`Report::label_turns`) are laid along the lines, and **a connector on a connector**
 //! (`Report::on_connectors`) is taken after the one it is on, a link of a chain at a time up to `MOST_LINKS`, a page with such connectors
-//! twice (for one not listed). A page whose routing the engine refuses is left as the reader made it.
+//! twice (for one not listed). A page whose routing the engine refuses is left as the reader made it. Last, the drawing keeps the numbers its file gives the connectors
+//! (`Report::lines`), beside the cells they have now, for a save that writes them again (M-OUT-BACK).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use diacraft_calc::{Budget, Scope, commit_in};
-use diacraft_doc::Document;
+use diacraft_calc::Budget;
+use diacraft_doc::{Document, FileLines};
 use diacraft_mxfile::{Report, ToRoute};
 
 use crate::calc_index::{InUse, KeptIndex};
@@ -63,12 +64,8 @@ pub fn finish_within(doc: &mut Document, report: &Report, steps: u64) -> Finishe
             continue;
         }
         let budget = Budget { steps: left, bytes: Budget::DEFAULT_BYTES };
-        let done = commit_in(doc, &budget, crate::measure::eval_options(), Scope::Page(*id));
+        let done = super::room::work_out(doc, *id, &budget);
         left = left.saturating_sub(done.stats.steps);
-        if super::room::observe(doc).is_err() {
-            spent = true;
-            break;
-        }
         if done.budget_exhausted || done.memory_exhausted {
             spent = true;
             values_left = values_left.saturating_add(1);
@@ -78,6 +75,8 @@ pub fn finish_within(doc: &mut Document, report: &Report, steps: u64) -> Finishe
     if !spent {
         lay_labels(doc, report, &pages, &mut left);
     }
+    let lines = FileLines::of(doc, report.lines.iter().map(|read| (read.page, read.id, read.line.clone())));
+    doc.file_lines = lines;
     let listed = u64::try_from(report.to_route.len()).unwrap_or(u64::MAX);
     Finished { routed, left_unrouted: listed.saturating_sub(routed), values_left, steps: steps.saturating_sub(left) }
 }

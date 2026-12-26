@@ -4,7 +4,7 @@
 //! It docks below the drawing area (`dock.rs`) or as [`Pane::ExternalData`] of the right-hand dock, and its header menu (`menu.rs`)
 //! moves it. The drawing holds its view (`data.view`): the tabs' order, the tab in front and each data set's arrangement. The window
 //! reads them every frame and keeps no copy, since `data.view` moves no revision and a copy kept for a revision would go stale. Any import opens
-//! it ([`DiacraftApp::external_data_follow_imports`]). Its parts: the grid (`grid.rs`), Arrange by (`sort.rs`), Show
+//! it ([`DiacraftApp::external_data_follow_imports`]). Its parts: the grid (`grid.rs`) and its keyboard (`grid_keys.rs`), Arrange by (`sort.rs`), Show
 //! Linked Row (`linked.rs`), dragging rows out (`drag.rs`), Column Settings (`column_settings.rs`) and Types and Units
 //! (`types_units.rs`).
 
@@ -12,11 +12,13 @@ mod column_settings;
 mod currency_names;
 mod data_dock;
 mod data_source;
-mod dock;
+pub(crate) mod dock;
 mod drag;
-mod grid;
+pub(crate) mod grid;
+mod grid_keys;
 mod linked;
 mod menu;
+mod refusal;
 mod row_menu;
 mod sort;
 mod source_properties;
@@ -27,6 +29,7 @@ use std::sync::Arc;
 
 use diacraft_engine::doc::Document;
 use diacraft_engine::doc::data_sets::DataSet;
+use diacraft_i18n::{n_, nc_, text};
 use egui::text::LayoutJob;
 use egui::{Color32, Context, Galley, Rect, Ui, UiBuilder, pos2, vec2};
 use serde_json::{Value, json};
@@ -46,9 +49,9 @@ const HEADINGS_H: f32 = 22.0;
 const SHOWN_CHARS: usize = 512;
 
 /// The window's title.
-const TITLE: &str = "External Data";
+const TITLE: &str = nc_!("ribbon", "External Data");
 /// The one button the window shows for a drawing with no data set. It sends `window.quickImport`: what the reference's button opens was not read.
-const QUICK_LINK_WORDS: &str = "Quick Link Data to Shapes...";
+const QUICK_LINK_WORDS: &str = n_!("Quick Link Data to Shapes...");
 
 /// What the window keeps of the External Data window.
 #[derive(Default)]
@@ -69,6 +72,8 @@ pub(crate) struct ExternalDataState {
     menu: Option<row_menu::Menu>,
     /// How many menus of the grid have been opened, which names the next one.
     menus: u32,
+    /// Whether the menu that opens has its first live entry chosen: the keyboard opened it.
+    menu_first: bool,
     /// The name being typed in a tab (`data_source.rs`), while the editor is open.
     rename: Option<data_source::Rename>,
     /// Source Properties (`source_properties.rs`), while it is open.
@@ -78,6 +83,11 @@ pub(crate) struct ExternalDataState {
 }
 
 impl ExternalDataState {
+    /// Gives the state of the drawing that comes to the front, `to`, what is the person's: where the window docks and whether it shows there, as the panes at the right stay open.
+    pub(crate) fn hand_over(&mut self, to: &mut ExternalDataState) {
+        (to.dock, to.below) = (self.dock, self.below);
+    }
+
     /// Closes the menu and the dialogs of a drawing that is no longer on view: they are about its data sets.
     fn forget_dialogs(&mut self) {
         self.columns = None;
@@ -271,8 +281,13 @@ impl DiacraftApp {
         }
         let row = Rect::from_min_max(pos2(area.left(), (area.bottom() - tabs::TABS_H).max(area.top())), area.max);
         let list = Rect::from_min_max(area.min, pos2(area.right(), row.top()));
-        self.external_data_grid(ui, t, list, set);
-        if let Some(chosen) = self.external_data_tabs(ui, t, row, &sets, set.id()) {
+        let drawn = self.external_data_grid(ui, t, list, set);
+        let chosen = self.external_data_tabs(ui, t, row, &sets, set.id());
+        // Made after the tabs, so that the grid's stop of the Tab key comes after theirs.
+        if drawn {
+            self.external_data_focus_stop(ui, list, set);
+        }
+        if let Some(chosen) = chosen {
             // `data.view` fails only for a data set that is not there, and a tab's is.
             let _ = self.execute("data.view", &json!({ "active": chosen }));
             ui.ctx().request_repaint();
@@ -283,17 +298,18 @@ impl DiacraftApp {
     /// and it sends `window.quickImport`.
     fn external_data_empty(&mut self, ui: &mut Ui, t: &Tokens, area: Rect) {
         let live = self.command_enabled("window.quickImport").is_ok();
-        let width = widgets::text_width(ui, QUICK_LINK_WORDS, &theme::font(size::LABEL)) + 18.0;
+        let words = text(QUICK_LINK_WORDS);
+        let width = widgets::text_width(ui, words, &theme::font(size::LABEL)) + 18.0;
         let room = Rect::from_center_size(area.center(), vec2(width, 24.0));
         let mut inner = ui.new_child(UiBuilder::new().max_rect(room));
         inner.set_clip_rect(area);
-        let resp = comments_ui::text_button(&mut inner, t, QUICK_LINK_WORDS, live);
+        let resp = comments_ui::text_button(&mut inner, t, words, live);
         self.note("externaldata.empty.quick_link", resp.rect, live);
         if live
             && resp.clicked()
             && let Err(e) = self.execute("window.quickImport", &json!({}))
         {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 }

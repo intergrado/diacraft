@@ -3,7 +3,7 @@
 //! the state of exactly those characters (gap U19). Through `Session::execute`, as the control channel's `engine.execute` and MCP's `command_run` call it.
 //!
 //! The values are those a file holds: sizes of 8, 11 and 12 points as inches on paper, a `Style` that is a bit set (1 bold, 2 italic, 4 underline) and
-//! not a single flag, colours as `#rrggbb`.
+//! not a single flag, the double lines in cells of their own, colours as `#rrggbb`.
 
 use std::sync::Arc;
 
@@ -20,11 +20,12 @@ const TWELVE: &str = "0.1666666666666667";
 const ELEVEN: &str = "0.1527777777777778";
 const EIGHT: &str = "0.1111111111111111";
 
-/// Calibri, 12 points, bold and underlined (`Style` 5), not struck, black.
-const BASE: Look = Look { font: "Calibri", size: TWELVE, style: "5", strike: "0", color: "#000000" };
+/// Calibri, 12 points, bold and underlined (`Style` 5), not struck, no double line, on the baseline, black.
+const BASE: Look = Look { font: "Calibri", size: TWELVE, style: "5", strike: "0", dbl_underline: "0", dbl_strike: "0", pos: "0", color: "#000000" };
 
 /// The properties of the answer that a range is about, in the order the reply lists them.
-const PROPS: [&str; 8] = ["font", "size", "bold", "italic", "underline", "strike", "color", "align"];
+const PROPS: [&str; 11] =
+    ["font", "size", "bold", "italic", "underline", "double_underline", "strike", "double_strike", "color", "align", "position"];
 
 /// The cells of one `Character` row.
 #[derive(Clone, Copy)]
@@ -33,6 +34,9 @@ struct Look {
     size: &'static str,
     style: &'static str,
     strike: &'static str,
+    dbl_underline: &'static str,
+    dbl_strike: &'static str,
+    pos: &'static str,
     color: &'static str,
 }
 
@@ -49,7 +53,17 @@ fn fld(ix: u32, text: &str) -> TextPart {
 fn shape_of(parts: Vec<TextPart>, looks: &[Look], aligns: &[&str]) -> ShapeBuilder {
     let mut shape = ShapeBuilder::new(1).text_parts(parts);
     for (ix, look) in (0_u32..).zip(looks) {
-        for (name, value) in [("Font", look.font), ("Size", look.size), ("Style", look.style), ("Strikethru", look.strike), ("Color", look.color)] {
+        let cells = [
+            ("Font", look.font),
+            ("Size", look.size),
+            ("Style", look.style),
+            ("Strikethru", look.strike),
+            ("DblUnderline", look.dbl_underline),
+            ("DoubleStrikethrough", look.dbl_strike),
+            ("Pos", look.pos),
+            ("Color", look.color),
+        ];
+        for (name, value) in cells {
             shape = shape.row_cell("Character", None, RowKey::Ix(ix), name, value);
         }
     }
@@ -108,8 +122,8 @@ fn none_mixed(answer: &Value) {
 
 fn expected(font: &str, size: f64, style: u32, strike: bool, color: &str, align: &str) -> Value {
     json!({
-        "font": font, "size": size, "bold": style & 1 != 0, "italic": style & 2 != 0, "underline": style & 4 != 0, "strike": strike,
-        "color": color, "align": align
+        "font": font, "size": size, "bold": style & 1 != 0, "italic": style & 2 != 0, "underline": style & 4 != 0,
+        "double_underline": false, "strike": strike, "double_strike": false, "color": color, "align": align, "position": "normal"
     })
 }
 
@@ -143,7 +157,7 @@ fn five_runs() -> Session {
     let looks = [
         BASE,
         BASE,
-        Look { font: "Arial", size: EIGHT, style: "6", strike: "1", color: "#336699" },
+        Look { font: "Arial", size: EIGHT, style: "6", strike: "1", color: "#336699", ..BASE },
         Look { size: ELEVEN, style: "0", ..BASE },
         Look { style: "4", ..BASE },
     ];
@@ -209,7 +223,7 @@ fn runs_that_differ_make_the_properties_they_differ_in_mixed_and_the_rest_one_va
 fn each_property_alone_can_be_the_one_that_is_mixed() {
     let parts = vec![TextPart::Cp(0), chars("ab"), TextPart::Cp(1), chars("cd")];
     // The base is bold and underlined (5), so a bit that differs is the only thing that does.
-    let cases: [(&str, Look, Look); 7] = [
+    let cases: [(&str, Look, Look); 10] = [
         ("font", BASE, Look { font: "Arial", ..BASE }),
         ("size", BASE, Look { size: ELEVEN, ..BASE }),
         ("bold", Look { style: "4", ..BASE }, BASE),
@@ -217,6 +231,9 @@ fn each_property_alone_can_be_the_one_that_is_mixed() {
         ("underline", Look { style: "1", ..BASE }, BASE),
         ("strike", BASE, Look { strike: "1", ..BASE }),
         ("color", BASE, Look { color: "#336699", ..BASE }),
+        ("double_underline", Look { style: "1", ..BASE }, Look { style: "1", dbl_underline: "1", ..BASE }),
+        ("double_strike", BASE, Look { dbl_strike: "1", ..BASE }),
+        ("position", BASE, Look { pos: "1", ..BASE }),
     ];
     for (name, first, second) in cases {
         let mut s = session_of(shape_of(parts.clone(), &[first, second], &["1"]));
@@ -274,7 +291,7 @@ fn a_run_whose_row_holds_no_cell_reads_what_it_inherits_and_agrees_with_one_that
     none_mixed(&a);
     assert_eq!(
         state(&a),
-        json!({"font": crate::formatting::look::face_query::shown_default(), "size": 12.0, "bold": false, "italic": false, "underline": false, "strike": false, "color": "#000000", "align": "center"})
+        json!({"font": crate::formatting::look::face_query::shown_default(), "size": 12.0, "bold": false, "italic": false, "underline": false, "double_underline": false, "strike": false, "double_strike": false, "color": "#000000", "align": "center", "position": "normal"})
     );
     assert_eq!(mixed(&ask(&mut s, 0, 6)), ["bold"]);
 }
@@ -395,12 +412,14 @@ fn a_range_reads_what_text_format_would_change() {
     // The runs a range reads are those `text.format` writes to: after a format of any property over a range, the same range answers the new value and
     // is not mixed in it. Ranges that cut runs, cover them whole, cross a field and cross a paragraph.
     let ranges = [(1, 3), (0, 4), (5, 9), (2, 14), (13, 19), (0, 19), (16, 19), (4, 12)];
-    let changes: [(Value, &str, Value); 8] = [
+    let changes: [(Value, &str, Value); 10] = [
         (json!({"bold": true}), "bold", json!(true)),
         (json!({"bold": false}), "bold", json!(false)),
         (json!({"italic": true}), "italic", json!(true)),
         (json!({"underline": false}), "underline", json!(false)),
         (json!({"strike": true}), "strike", json!(true)),
+        (json!({"double_underline": true}), "double_underline", json!(true)),
+        (json!({"double_strike": true}), "double_strike", json!(true)),
         (json!({"size": 11}), "size", json!(11.0)),
         (json!({"font": "Arial"}), "font", json!("Arial")),
         (json!({"color": "#336699"}), "color", json!("#336699")),

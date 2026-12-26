@@ -20,6 +20,12 @@ impl PrintService for SystemPrint {
         craft_print::printer_queues().into_iter().map(|p| PrinterInfo { name: p.name, label: p.description, default: p.default }).collect()
     }
 
+    fn resolution(&self) -> Option<f64> {
+        // The default printer's own driver options: read from its file and `lpoptions` on macOS and Linux; Windows lists none.
+        let default = craft_print::printer_queues().into_iter().find(|p| p.default)?;
+        density_of(&craft_print::printer_options(&default.name))
+    }
+
     fn submit(&self, pdf: &[u8], job: &PrintJob, cancel: &PrintCancel) -> Result<String, String> {
         let token = craft_print::Cancel::new();
         let held = token.clone();
@@ -64,6 +70,15 @@ pub fn spooler_job(job: &PrintJob) -> craft_print::Job {
         // Windows: the pages go to the driver as XPS, vectors kept.
         windows_route: craft_print::WindowsRoute::Xps,
     }
+}
+
+/// The density a printer's driver says, in pixels to the inch: the default of its `Resolution` option (`600dpi`, or `1200x600dpi`, of which the
+/// first is across). `None` for a driver that says none, or a number that is no density.
+pub fn density_of(options: &[craft_print::PrinterOption]) -> Option<f64> {
+    let said = &options.iter().find(|option| option.key.eq_ignore_ascii_case("Resolution"))?.default;
+    let sides = said.strip_suffix("dpi")?;
+    let across = sides.split(['x', 'X']).next()?.parse::<u16>().ok()?;
+    (across > 0).then(|| f64::from(across))
 }
 
 #[cfg(test)]

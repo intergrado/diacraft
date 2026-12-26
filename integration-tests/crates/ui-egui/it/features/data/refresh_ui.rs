@@ -3,6 +3,7 @@
 //! The pointer is given to egui as a person's would be, and what is checked is the document the commands changed and what the window drew. The files are real ones in a scratch folder.
 //! All values are invented.
 
+mod boxes;
 mod change_source;
 
 use std::sync::Arc;
@@ -822,9 +823,14 @@ fn in_the_browser_refresh_asks_the_browser_for_the_file_and_the_clock_and_open_a
 
 /// Refresh Data, open on a drawing with a data set.
 pub fn refresh_data_open() -> Window {
+    refresh_data_with_its_file().0
+}
+
+/// Refresh Data, open on a drawing with a data set, and the folder of the file it was read from: the file is there as long as the folder is kept.
+pub fn refresh_data_with_its_file() -> (Window, TempDir) {
     let mut c = trusted_costs();
     c.cmd("window.refreshData", json!({}));
-    c.w
+    (c.w, c.dir)
 }
 
 /// Configure Refresh, open on a drawing with a data set.

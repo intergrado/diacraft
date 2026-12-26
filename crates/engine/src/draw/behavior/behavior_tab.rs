@@ -257,7 +257,13 @@ pub(in crate::draw) fn refuse(id: u32, kind: Kind, field: Field) -> Problem {
         Kind::Box => "a two-dimensional shape with no members",
         Kind::Group => "a group",
     };
-    Problem::bad(format!("shape {id} is {what}: `{}` is for {}", field.word(), field.is_for()))
+    Problem::bad(format!(
+        // i18n: what = a connector or a line | a two-dimensional shape with no members | a group
+        // i18n: is_for = a two-dimensional shape | a connector or a line | a group | a shape that is no guide
+        "shape {id} is {what}: `{}` is for {}",
+        field.word(),
+        field.is_for()
+    ))
 }
 
 /// The writes that bring the cells of the shape at `at` to what `change` asks, leaving out each that reads it already. The caller has checked that every box fits.

@@ -1,7 +1,7 @@
-//! What the read that made a model cost, in the units a save's memory estimate is made of: a save holds the caller's model while it reads the file again to compare it with, so it must know what the model weighs without reading the file to find out.
+//! What the read that made a model cost, in the units a save's memory estimate is made of: a save holds the drawing while it reads the file again, so it must know what the drawing weighs without reading the file to find out.
 
 /// Bytes of memory the model costs for each item the reader counts: **the reader's own figure** (`read::ITEM_BYTES`, the bytes an item stands for).
-/// It is the engine's hold of an open drawing in the process's ledger ([`ReadCost::model_bytes`]) and, twice over, the save's memory gate ([`ReadCost::save_bytes`]).
+/// It is the engine's hold of an open drawing in the process's ledger ([`ReadCost::model_bytes`]) and part of the save's memory gate ([`ReadCost::save_bytes`]).
 /// It was 54, the most a kind was measured at by the growth of the process's resident size (40 to 54), which misses a vector's room that nothing has touched.
 /// Counted (`integration-tests/crates/odg/it/read/memory_counted.rs`, what the model and its index keep, byte by byte and allocation by allocation), by the law the
 /// memory tests hold a model to (its bytes, an eighth of them and 24 for each allocation), a connector needed 64.1 bytes an item and a common style
@@ -15,7 +15,7 @@ pub const ITEM_BYTES: u64 = 64;
 pub const TREE_NODE_BYTES: u64 = 210;
 
 /// What the read that made a model cost, in the units a save's memory estimate is made of: a save holds the
-/// caller's model while it reads the file again to compare it with, so it must know what the model weighs without reading the file to find
+/// drawing while it reads the file again, so it must know what the drawing weighs without reading the file to find
 /// out. The reader sets it on the index it gives, and a save carries it to the index it gives. It is an estimate, in bytes of the memory a
 /// read holds ([`ReadCost::model_bytes`] kept, [`ReadCost::transient_bytes`] while it reads), and no more than that.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -24,8 +24,7 @@ pub struct ReadCost {
     pub items: u64,
     /// Bytes of pictures the model holds.
     pub media_bytes: u64,
-    /// Items of all the trees the read parsed, summed as far as the read's counts say (elements, attributes and events), and held to the reader's cap on one tree. A read holds
-    /// one tree at a time, so where a file has more than one tree of size this is more than its largest: two trees of half the cap give the cap.
+    /// The most items of parsed trees that the read held at once ([`crate::ReadWork::tree_nodes`]): the tree of DiaCraft's document file, that of one part of the drawing, and that of the data of one shape.
     pub tree_nodes: u64,
     /// Bytes of the package the read inflated.
     pub inflated_bytes: u64,
@@ -36,6 +35,8 @@ pub struct ReadCost {
     pub shape_items: u64,
     /// The most of those that one child of a page cost: a top-level shape, a group with all its members ([`crate::ReadWork::largest_shape_items`]).
     pub largest_shape_items: u64,
+    /// The most items that the read held beside the model and gave back ([`crate::ReadWork::most_items_given_back`]).
+    pub most_items_given_back: u64,
     /// What the model held that `shape_items` and `largest_shape_items` were counted for: where [`ReadCost::figures`] says another, the drawing has changed and they are not known.
     pub shape_figures: crate::figures::Figures,
 }
@@ -46,14 +47,23 @@ impl ReadCost {
         self.items.saturating_mul(ITEM_BYTES).saturating_add(self.media_bytes)
     }
 
-    /// What a read holds beside the model while it runs: the tree it parses and the parts it inflated.
+    /// What a read holds beside the model while it runs: the trees it parses, as many as it holds at once, the parts it inflated, and what it makes to judge and lets go of.
     pub fn transient_bytes(&self) -> u64 {
-        self.tree_nodes.saturating_mul(TREE_NODE_BYTES).saturating_add(self.inflated_bytes)
+        let judged = self.most_items_given_back.saturating_mul(ITEM_BYTES);
+        self.tree_nodes.saturating_mul(TREE_NODE_BYTES).saturating_add(self.inflated_bytes).saturating_add(judged)
     }
 
-    /// The peak of a save: the caller's model, the model of the file read again, and what that read holds beside it.
+    /// What every save holds at the least: the drawing, and what the read of the file again holds beside a model. What it holds of the file's own model comes on top: little for a drawing whose index
+    /// holds its pages, and as much as the drawing for any other.
     pub fn save_bytes(&self) -> u64 {
-        self.model_bytes().saturating_mul(2).saturating_add(self.transient_bytes())
+        self.model_bytes().saturating_add(self.transient_bytes())
+    }
+
+    /// The cost of the drawing that a save just wrote, where this is that of the file it went into, the drawing has grown by `grown` bytes since and `figures` are its own: the next save counts from the
+    /// drawing that this one saved. The growth is taken for the shapes', which it nearly always is.
+    pub(crate) fn of_drawing_saved(self, grown: u64, figures: crate::figures::Figures) -> ReadCost {
+        let items = grown / ITEM_BYTES;
+        ReadCost { items: self.items.saturating_add(items), shape_items: self.shape_items.saturating_add(items), figures, ..self }
     }
 
     /// What a read of the file's package data holds at the most ([`crate::read_package_data`]): what every read holds beside the model ([`ReadCost::transient_bytes`]), the pictures once, whose

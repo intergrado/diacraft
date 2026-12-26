@@ -137,14 +137,14 @@ fn the_box_ticked_on_a_selection_writes_the_selected_connectors_and_leaves_the_p
         assert_eq!(
             own(s, &wires),
             vec![[2.0, 1.0], [0.0, 0.0], [16.0, 1.0]],
-            "the connector between the selected shapes takes the style and appearance; the others keep theirs"
+            "the selected connector takes the style and appearance; the others keep theirs"
         );
         assert_eq!(page_route(s), (Some(6.0), Some(0.0)), "the page's cells stay as they were");
     });
 }
 
 #[test]
-fn a_selection_of_the_shapes_without_the_connector_named_still_styles_the_connector_between_them() {
+fn a_selection_of_the_shapes_without_the_connector_named_routes_the_connector_between_them_and_keeps_its_style() {
     let (mut s, shapes, wires) = three();
     let params = json!({
         "connector_style": "straight",
@@ -152,12 +152,9 @@ fn a_selection_of_the_shapes_without_the_connector_named_still_styles_the_connec
         "apply_routing": true,
         "ids": [shapes[0], shapes[1]],
     });
+    let before = own(&s, &wires);
     one_step(&mut s, params, |s| {
-        assert_eq!(
-            own(s, &wires),
-            vec![[2.0, 1.0], [0.0, 0.0], [0.0, 0.0]],
-            "only the connector with both ends on the selected shapes takes the style"
-        );
+        assert_eq!(own(s, &wires), before, "no connector is selected: none takes the style");
         assert_eq!(page_route(s), (Some(6.0), Some(0.0)), "the page's cells stay as they were");
     });
 }
@@ -189,7 +186,7 @@ fn straight_writes_line_route_ext_1_only_where_the_page_reads_another() {
     assert_eq!(own(&s, &wires), vec![[0.0, 0.0]; 3], "and no connector holds a cell of its own");
 }
 
-/// Shape A and shape B beside it, joined from the far side of each, the connector protected as `locks` says, then laid out left to right. → where its ends were glued, and are.
+/// Shape A and shape B beside it, joined from the far side of each, the connector protected as `locks` says, then laid out left to right: from where the layout would not have glued it. → where its ends were glued, and are.
 fn laid_out(locks: Value) -> (Glued, Glued) {
     let mut s = blank_session();
     let (a, b) = (drop_shape(&mut s, "rectangle", 2.0, 4.0), drop_shape(&mut s, "rectangle", 8.0, 4.0));
@@ -207,10 +204,9 @@ fn laid_out(locks: Value) -> (Glued, Glued) {
 }
 
 #[test]
-fn a_layout_keeps_the_glue_of_an_end_that_is_protected_and_glues_the_other_again() {
-    let (drawn, free) = laid_out(json!({}));
-    assert!(drawn[0] != free[0] && drawn[1] != free[1], "the layout glues both ends again: {drawn:?} {free:?}");
-    assert_eq!(laid_out(json!({"begin": true})).1, [drawn[0], free[1]], "a protected begin");
-    assert_eq!(laid_out(json!({"end": true})).1, [free[0], drawn[1]], "a protected end");
-    assert_eq!(laid_out(json!({"begin": true, "end": true})).1, drawn, "both");
+fn a_layout_glues_no_end_again_protected_or_not() {
+    for locks in [json!({}), json!({"begin": true}), json!({"end": true}), json!({"begin": true, "end": true})] {
+        let (drawn, after) = laid_out(locks.clone());
+        assert_eq!(after, drawn, "{locks}");
+    }
 }

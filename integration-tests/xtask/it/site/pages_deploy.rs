@@ -2,9 +2,18 @@
 //! sends each to its Pages project with one tool (`wrangler`, installed from a lock), and the places that name that tool's version. Nothing here installs or runs the tool or reaches
 //! Cloudflare; these are the names and numbers that several files each hold.
 
-/// The condition of the job that deploys: a pushed tag (`publish`; a run by hand on a branch has none) that is not a pre-release (`v0.2.0-rc1` is the rehearsal that
-/// `docs/releasing.md` offers, and it must not replace the live sites).
-const FOR_A_RELEASE_TAG: &str = "needs.plan.outputs.publish == 'true' && needs.plan.outputs.prerelease == 'false'";
+/// The terms of the condition of the job that deploys, all of which must hold. A pushed tag (`publish`; a run by hand on a branch has none) that is not a pre-release (`v0.2.0-rc1`
+/// is the rehearsal that `docs/releasing.md` offers, and it must not replace the live sites); the plan, the site and the builds for Linux and Windows done; and not cancelled: a run that a
+/// person cancels deploys nothing. `macos` and `checksums` are not asked: a release with no Mac runner still puts the sites live.
+const DEPLOY_WHEN: [&str; 7] = [
+    "!cancelled()",
+    "needs.linux.result == 'success'",
+    "needs.plan.outputs.prerelease == 'false'",
+    "needs.plan.outputs.publish == 'true'",
+    "needs.plan.result == 'success'",
+    "needs.site.result == 'success'",
+    "needs.windows.result == 'success'",
+];
 
 const CHECKOUT: &str = "Check out the repository, which holds the lock of wrangler";
 const PAGES: &str = "Deploy the pages to Cloudflare Pages";
@@ -77,11 +86,26 @@ fn value(text: &str, key: &str) -> String {
     line[prefix.len()..].trim().trim_matches('"').to_owned()
 }
 
+/// The terms of the job's condition (`a && b`, in `${{ }}` or not), sorted. An `||` would let one of them be left out, so there is none.
+fn condition_terms() -> Vec<String> {
+    let condition = value(&header("deploy"), "if");
+    // A leading `!` is YAML's tag mark, so such a condition is written in `${{ }}`.
+    assert!(!condition.starts_with('!'), "a condition that starts with `!` needs ${{{{ }}}}: {condition}");
+    let inside = condition.strip_prefix("${{").and_then(|c| c.strip_suffix("}}")).unwrap_or(&condition);
+    assert!(!inside.contains("||"), "every term must hold: {condition}");
+    let mut terms: Vec<String> = inside.split("&&").map(|term| term.trim().to_owned()).collect();
+    terms.sort_unstable();
+    terms
+}
+
 /// The owner's ruling (2026-11-24): the tag deploys diacraft.dev (the pages) and diacraft.app (the web app) together with the downloads. Each folder goes to the project of
 /// its own site, on the production branch the projects have, and a run by hand on a branch or a pre-release tag deploys nothing.
 #[test]
 fn a_pushed_release_tag_deploys_the_pages_to_diacraft_site_and_the_app_to_diacraft_app_and_nothing_else_does() {
-    assert_eq!(value(&header("deploy"), "if"), FOR_A_RELEASE_TAG, "the deploy job runs only for a pushed tag that is not a pre-release");
+    let terms = condition_terms();
+    for term in ["needs.plan.outputs.publish == 'true'", "needs.plan.outputs.prerelease == 'false'"] {
+        assert!(terms.iter().any(|t| t == term), "the deploy job runs only for a pushed tag that is not a pre-release: {terms:?}");
+    }
     for (name, folder, project) in [(PAGES, "site-dist", "diacraft-site"), (APP, "app-dist", "diacraft-app")] {
         let run = value(&step("deploy", name), "run");
         assert!(run.starts_with(&format!("wrangler pages deploy {folder} --project-name {project} --branch main ")), "{name}: {run}");
@@ -94,10 +118,11 @@ fn a_pushed_release_tag_deploys_the_pages_to_diacraft_site_and_the_app_to_diacra
     assert_eq!(value(&header("deploy"), "NAME"), "${{ needs.plan.outputs.name }}", "the deployment's message names the tag");
 }
 
-/// The owner's ruling (2026-11-24): the deploy waits for every build. The job needs the plan, the site, the three builds and the checksums, and it has no status function in its
-/// condition, so GitHub's own `success()` applies: one job that failed, was cancelled or was skipped leaves the sites as they are.
+/// The deploy waits for every build (the owner, 2026-11-24): the job needs the plan, the site, the three builds and the checksums, so it runs last, and not as soon as the site is
+/// built (the pages' download buttons name files that answer only when the draft is published). A macOS runner that does not come ends that job, and `checksums` after it, without a
+/// success: the condition asks for the other four results by name and says `!cancelled()`, which keeps GitHub's own `success()` from applying.
 #[test]
-fn the_deploy_job_waits_for_the_site_the_three_builds_and_the_checksums_and_runs_only_when_they_all_succeed() {
+fn the_deploy_job_waits_for_every_job_and_asks_the_plan_the_site_linux_and_windows_to_have_succeeded() {
     let needs = value(&header("deploy"), "needs");
     let mut needed: Vec<&str> = needs.trim_matches(|c| c == '[' || c == ']').split(',').map(str::trim).collect();
     needed.sort_unstable();
@@ -105,10 +130,8 @@ fn the_deploy_job_waits_for_the_site_the_three_builds_and_the_checksums_and_runs
     for name in &needed {
         job(name); // each is a job of the workflow
     }
-    let condition = value(&header("deploy"), "if");
-    for status in ["always()", "failure()", "cancelled()", "success()"] {
-        assert!(!condition.contains(status), "`{status}` in the condition changes when the job runs: {condition}");
-    }
+    // Exactly these terms: `always()` would deploy a run that a person cancelled, and `macos` and `checksums` are not asked.
+    assert_eq!(condition_terms(), DEPLOY_WHEN);
     // The site job only builds: nothing of the deploy is left in it.
     let site = job("site");
     assert!(

@@ -264,10 +264,10 @@ fn the_fields_the_odg_mapping_has_no_element_for_are_their_text_and_the_save_say
     assert_checked_clean(&saved);
     let xml = part_of(&dir.read("others.odg"), "content.xml");
     assert_eq!(fields_in(&xml), [0, 0, 0, 0, 0], "{xml}");
-    // One warning for each shape, in the words the save has always had for a field that has no element.
+    // One warning for each shape, that its fields are plain text for other programs.
     let said: Vec<&str> = saved["warnings"].as_array().unwrap().iter().filter_map(|w| w.as_str()).collect();
     assert_eq!(said.len(), others.len(), "{said:?}");
-    assert!(said.iter().all(|w| w.contains("has no element in an .odg") && w.contains("plain text")), "{said:?}");
+    assert!(said.iter().all(|w| w.contains("plain text for other programs")), "{said:?}");
     // They come back as the rows they were.
     let back = open_file(&dir, "others.odg");
     assert_eq!(rows_of(doc(&back)).len(), others.len(), "{:?}", rows_of(doc(&back)));

@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use diacraft_engine::Session;
+use diacraft_engine::file::seams::bytes_compared;
 use diacraft_engine::file_access::{self, AutomationRoots};
 use diacraft_engine::prefs::my_shapes::NAME_WORDS;
 use diacraft_engine::prefs::{DesktopStore, MemoryStore, MyShapesError, MyShapesFile, MyShapesName, MyShapesStore};
@@ -375,6 +376,57 @@ fn v_h6_a_file_changed_in_the_store_is_not_replaced_without_force() {
     // The file as that save left it is what the next one compares with.
     run(&mut s, "master.rename", json!({"stencil": id, "master": "Task", "name": "Step"}));
     run(&mut s, "stencil.save", json!({"stencil": id}));
+}
+
+/// A file of the store that something else wrote with other bytes and as many of them is refused as a longer one is, and one that is as it was is compared whole and saved. Catches a store compared by the
+/// size of its files alone.
+#[test]
+fn a_file_changed_in_the_store_to_the_same_length_is_not_replaced_without_force() {
+    let (mut s, store) = session_with(&[("Pipes.vssx", stencil_with_a_vendor_part())]);
+    let id = run(&mut s, "stencil.open", json!({"my_shapes": "Pipes.vssx"}))["id"].as_str().unwrap().to_owned();
+    run(&mut s, "stencil.edit", json!({"stencil": id}));
+    run(&mut s, "master.rename", json!({"stencil": id, "master": "Process", "name": "Task"}));
+    let mut theirs = bytes_of(&store, "Pipes.vssx");
+    let middle = theirs.len() / 2;
+    theirs[middle] ^= 1;
+    store.write(&name("Pipes.vssx"), &theirs).unwrap();
+    let words = refusal(&mut s, "stencil.save", json!({"stencil": id}));
+    assert!(words.contains("changed by something else"), "{words}");
+    assert_eq!(bytes_of(&store, "Pipes.vssx"), theirs, "the file is untouched");
+    run(&mut s, "stencil.save", json!({"stencil": id, "force": true}));
+    assert_eq!(masters_in(&store, "Pipes.vssx"), ["Task", "Decision", "Link"]);
+    // The file that is as that save left it is compared whole, once, and saved.
+    run(&mut s, "master.rename", json!({"stencil": id, "master": "Task", "name": "Step"}));
+    let length = bytes_of(&store, "Pipes.vssx").len() as u64;
+    let before = bytes_compared();
+    run(&mut s, "stencil.save", json!({"stencil": id}));
+    assert_eq!(bytes_compared() - before, length);
+}
+
+/// A stencil of a folder store is a file of the disk: one written again with other bytes, as many of them, and the old time is refused. Catches a folder compared by size and time alone.
+#[test]
+fn a_file_of_a_folder_store_changed_with_the_same_size_and_time_is_not_replaced_without_force() {
+    let scratch = Dir::new();
+    let folder = PathBuf::from(scratch.path("My Shapes"));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("Pipes.vssx");
+    std::fs::write(&file, stencil_with_a_vendor_part()).unwrap();
+    let mut s = blank_session();
+    s.set_my_shapes_store(Arc::new(DesktopStore::new(folder.clone())));
+    let id = run(&mut s, "stencil.open", json!({"my_shapes": "Pipes.vssx"}))["id"].as_str().unwrap().to_owned();
+    run(&mut s, "stencil.edit", json!({"stencil": id}));
+    run(&mut s, "master.rename", json!({"stencil": id, "master": "Process", "name": "Task"}));
+    let old = std::fs::metadata(&file).unwrap();
+    let mut theirs = std::fs::read(&file).unwrap();
+    let middle = theirs.len() / 2;
+    theirs[middle] ^= 1;
+    std::fs::write(&file, &theirs).unwrap();
+    std::fs::OpenOptions::new().write(true).open(&file).unwrap().set_modified(old.modified().unwrap()).unwrap();
+    let words = refusal(&mut s, "stencil.save", json!({"stencil": id}));
+    assert!(words.contains("changed by something else"), "{words}");
+    assert_eq!(std::fs::read(&file).unwrap(), theirs, "the file is untouched");
+    run(&mut s, "stencil.save", json!({"stencil": id, "force": true}));
+    assert_ne!(std::fs::read(&file).unwrap(), theirs);
 }
 
 /// A new stencil saved to My Shapes by `stencil.save_as {my_shapes}` is a file of the store, titled by its name; a later `stencil.save` writes through the store again; the type is

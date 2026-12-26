@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 98.43 98.43">
+  <path class="outline" d="M 4 43 L 12 32 H 86 L 95 43 V 47 H 4 Z" fill="white" stroke="black" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 7 47 H 92 V 77 H 7 Z" fill="white" stroke="black" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 1 79 H 97 M 12 32 V 15 H 41 V 32" fill="none" stroke="black" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 14.6 26.2 V 20.8 L 16.6 24.4 L 18.6 20.8 V 26.2 M 20.4 23.5 A 2.1 2.7 0 1 1 24.6 23.5 A 2.1 2.7 0 1 1 20.4 23.5 M 26.1 20.8 H 29.7 M 27.9 20.8 V 26.2 M 34.1 20.8 H 31.5 V 26.2 H 34.1 M 31.5 23.5 H 33.7 M 35.9 20.8 V 26.2 H 38.4" fill="none" stroke="black" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 11 54 H 20 V 77 H 11 Z" fill="white" stroke="black" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 23 55 H 33 V 65 H 23 Z" fill="white" stroke="black" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 39 54 H 48 V 77 H 39 Z" fill="white" stroke="black" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 51 55 H 61 V 65 H 51 Z" fill="white" stroke="black" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 67 54 H 76 V 77 H 67 Z" fill="white" stroke="black" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 79 55 H 89 V 65 H 79 Z" fill="white" stroke="black" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

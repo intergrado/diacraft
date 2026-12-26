@@ -4,9 +4,12 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use diacraft_engine::file_access::ScopeHandle;
+use diacraft_engine::said;
+use diacraft_i18n::filled;
 use egui::Context;
 
 use super::Delivery;
+use super::name_note::said_of_download;
 use crate::app::DiacraftApp;
 
 /// How long the window waits for the host to say that it has handed over the drawing's own file. A download starts at once and a write to the file the person chose takes a moment, so 30 seconds is far
@@ -37,14 +40,15 @@ impl DiacraftApp {
                 return;
             }
             Ok(Err(why)) => diacraft_engine::shown(&why, 160),
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => "the browser gave no answer".to_owned(),
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => said!("the browser gave no answer").to_owned(),
             Err(std::sync::mpsc::TryRecvError::Empty) if self.clock.now().saturating_sub(since) >= SAVE_PATIENCE => {
                 // The host's receiver is let go with `delivery`: an answer that comes later has nobody to go to, and the drawing is saved again by asking again. The host is told as well, because
                 // the answer it waits for may be the person's, to a question of the browser's that blocks its tab: the file is not written whenever that comes.
                 if let Some(host) = &self.hosting.host {
                     host.give_up(&path);
                 }
-                format!("the browser did not confirm the save within {} seconds", SAVE_PATIENCE.as_secs())
+                let waited = said!("the browser did not confirm the save within {seconds} seconds");
+                filled(waited, &[("seconds", &SAVE_PATIENCE.as_secs().to_string())])
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => {
                 self.hosting.save_delivery = Some(SaveDelivery { delivery, scope, since, path, stencil });
@@ -92,7 +96,8 @@ impl DiacraftApp {
     fn start_delivery(&mut self, ctx: &Context, path: &Path, head: &str, tail: &str, stencil: Option<String>) {
         let Some(host) = &self.hosting.host else { return };
         let rx = host.deliver(ctx, path);
-        let delivery = Delivery { head: head.to_owned(), tail: tail.to_owned(), rx };
+        let (name, renamed) = (super::delivery_file_name(path), said_of_download(path));
+        let delivery = Delivery { name, head: head.to_owned(), tail: tail.to_owned(), renamed, rx };
         self.hosting.save_delivery =
             Some(SaveDelivery { delivery, scope: ScopeHandle::capture(), since: self.clock.now(), path: path.to_path_buf(), stencil });
         ctx.request_repaint();

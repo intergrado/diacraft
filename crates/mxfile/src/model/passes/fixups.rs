@@ -25,8 +25,6 @@ pub(in crate::model) enum What {
     Link(Box<str>),
     /// The page count that its field of this `IX` shows.
     PageCount(u32),
-    /// The reader already counted this label as too long before its page counts were known.
-    LabelCutReported,
 }
 
 /// A shape of a page, and what it waits for.
@@ -43,7 +41,7 @@ pub(in crate::model) struct Fixup {
 pub(in crate::model) fn bytes(what: &What) -> usize {
     let held = match what {
         What::Link(id) => id.len(),
-        What::PageCount(_) | What::LabelCutReported => 0,
+        What::PageCount(_) => 0,
     };
     std::mem::size_of::<Fixup>().saturating_add(held)
 }
@@ -143,7 +141,7 @@ pub(in crate::model) fn cut_label(parts: &mut [TextPart], reading: &mut Reading<
     let mut room = reading.limits.max_label_bytes;
     let mut cut = false;
     for part in parts {
-        let (TextPart::Fld { text, .. } | TextPart::Chars(text)) = part else { continue };
+        let (TextPart::Fld { text, .. } | TextPart::Chars(text) | TextPart::Hidden(text)) = part else { continue };
         let kept = contents::lookup::cut(text, room);
         room -= kept.len();
         if kept.len() < text.len() {
@@ -172,6 +170,7 @@ fn page(
     }
     let Some(here) = doc.pages.get(at) else { return Ok(()) };
     let page_name = here.name.to_string();
+    let page_id = here.id;
     // The `ID`s not found yet: a shape is looked for in a set, once, and not in the list of what was found (a list that is walked for each shape found is the square of them).
     let mut left: HashSet<u32> = wanted.keys().copied().collect();
     let found = paths(here, reading, left.len(), |shape| left.remove(&shape.id))?;
@@ -180,13 +179,11 @@ fn page(
         reading.charge(Unit::ModelItems, u64::try_from(places.len()).unwrap_or(u64::MAX))?;
         let Some(shape) = doc.pages.get_mut(at).and_then(|page| shape_at(Arc::make_mut(page), &path)) else { continue };
         let mut counts = HashSet::new();
-        let mut cut_reported = false;
         for fixup in places.iter().filter_map(|k| group.get(*k)) {
             match &fixup.what {
                 What::PageCount(ix) => {
                     counts.insert(*ix);
                 }
-                What::LabelCutReported => cut_reported = true,
                 What::Link(target) => {
                     let sub_address =
                         names.get(&**target).map(|name| refs.entry(Arc::clone(name)).or_insert_with(|| contents::data::page_ref_cell(name)).clone());
@@ -196,7 +193,7 @@ fn page(
                 }
             }
         }
-        if !counts.is_empty() && set_count(shape, &counts, count, reading)? && !cut_reported {
+        if !counts.is_empty() && set_count(shape, &counts, count, reading)? && reading.first_cut(Some((page_id, id))) {
             reading.note_lazy(crate::html::warn::LABEL_TOO_LONG, || crate::report::page_case(&page_name, &id.to_string()));
         }
     }

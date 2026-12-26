@@ -5,8 +5,10 @@
 //! The model keeps that as the file did: [`FormulaSlot::Inherit`] and the value, with no copy of the source's formula
 //! text anywhere. [`Cell::origin`] says which of the cases a cell is.
 
+mod automatic;
 mod formula_slot;
 
+pub use automatic::AUTOMATIC_COLOUR;
 pub use formula_slot::{FormulaSlot, INHERIT_MARKER, NO_FORMULA_MARKER};
 
 use std::sync::Arc;
@@ -152,6 +154,19 @@ impl Cell {
         match &self.formula {
             FormulaSlot::Local(f) => matches!(&f.ast, Ok(Expr::Call(call)) if call.is("GUARD")),
             _ => false,
+        }
+    }
+
+    /// The text of a cell that holds a constant: its value when it has no formula, or a formula that is a text alone, as a person may type it. `None` for a formula that does more and for one that
+    /// is inherited.
+    pub fn constant_text(&self) -> Option<&str> {
+        match &self.formula {
+            FormulaSlot::Absent => self.value.as_ref().map(Value::text),
+            FormulaSlot::Local(formula) => match &formula.ast {
+                Ok(Expr::Str(text)) => Some(text),
+                _ => None,
+            },
+            FormulaSlot::Inherit | FormulaSlot::NoFormula => None,
         }
     }
 

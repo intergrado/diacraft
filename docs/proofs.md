@@ -7,42 +7,46 @@ The table lists the crates with Kani harnesses and the `#[kani::proof]` attribut
 <!-- generated: proofs -->
 | Crate | Harnesses |
 | --- | ---: |
-| apps/diacraft-cli | 1 |
+| apps/diacraft-cli | 8 |
 | apps/diacraft-web | 1 |
-| crates/bpmn | 3 |
+| crates/bpmn | 18 |
 | crates/calc | 55 |
 | crates/color | 8 |
 | crates/container | 28 |
 | crates/data | 9 |
-| crates/doc | 35 |
+| crates/doc | 40 |
 | crates/dot | 8 |
 | crates/emf | 25 |
-| crates/engine | 235 |
+| crates/engine | 258 |
 | crates/fonts | 4 |
 | crates/formula | 2 |
 | crates/geom | 43 |
 | crates/graphml | 1 |
 | crates/help | 1 |
+| crates/i18n | 6 |
 | crates/layout | 4 |
 | crates/mermaid | 8 |
 | crates/metafile | 44 |
 | crates/mxfile | 37 |
 | crates/native | 8 |
-| crates/odg | 79 |
+| crates/odg | 92 |
 | crates/pdf | 10 |
+| crates/picture | 11 |
 | crates/pptx | 6 |
-| crates/render | 43 |
-| crates/route | 24 |
-| crates/scenejson | 29 |
+| crates/prefs | 3 |
+| crates/render | 55 |
+| crates/route | 26 |
+| crates/scenejson | 31 |
 | crates/sheetxml | 26 |
+| crates/sim | 6 |
 | crates/svg | 1 |
 | crates/text | 2 |
-| crates/ui-egui | 69 |
+| crates/ui-egui | 80 |
 | crates/units | 6 |
 | crates/vdx | 7 |
-| crates/vsdx | 10 |
+| crates/vsdx | 19 |
 | xtask | 4 |
-| **Total** | **876** |
+| **Total** | **1001** |
 <!-- end generated -->
 
 ## Where harnesses live
@@ -105,6 +109,7 @@ What makes a proof time out, run out of memory or fail without a fault in the co
 **Numbers**
 
 - **Symbolic floats and a second circuit.** A harness that computes `a * b` itself to compare with the code's `a * b` makes the solver show two multipliers equal, and it times out. State the answer from the classes of the operands instead. Keep a harness to one to three symbolic floats and at most one division.
+- **A quotient and the product that checks it.** For any 64-bit whole shared among any number `n`, `part * n <= whole` took 400 seconds to more than 600 with `n` up to 255. Give each harness one side that is small or known: any whole among 0 to 15 parts, a whole of 32 bits among 255, the real wholes among 4,095.
 - **A choice of operand kind.** `if kani::any() { a } else { b }` followed by a float operation times out, where one call for each kind takes seconds.
 - **A division of 128 bits.** A quotient such as `part * room / wanted` over every memory does not finish. Split the range into harnesses that each finish.
 - **A number drawn wider than its range.** `kani::assume` of a small range leaves the solver every bit of the type. Draw a column's letters as `usize::from(kani::any::<u16>())`, not as any `usize`.
@@ -119,6 +124,7 @@ What makes a proof time out, run out of memory or fail without a fault in the co
 - **A loop that ends by a division.** A loop whose count is the input's is bounded easily; one whose count follows from a quotient is not.
 - **A list of a symbolic length made in the code.** Give such code a slice of fixed length, one harness for each length.
 - **The drop of a type that holds itself.** A page or an XML node is dropped by glue that calls itself, unrolled at every level. One `diacraft_doc::Page::new` and its drop ran past 180 seconds.
+- **Two arrays compared.** `==` of two `[usize; 4]` is a `memcmp`, a loop over 32 bytes, also inside an enum or a cover. A tuple is compared field by field.
 - **A walk of a graph on an explicit stack.** Three nested loops over definitions and references ran past 300 seconds at three nodes. Unit tests hold such walks.
 - **One memory for every harness of a run.** When the cap kills `kani-driver` itself, the run ends with `No exit code?`. `cargo xtask kani` then proves each harness without a result alone.
 
@@ -126,8 +132,9 @@ What makes a proof time out, run out of memory or fail without a fault in the co
 
 - **The standard library's futex.** Making an `EvalCtx` or a `SheetReader`, each of which makes a hash map, reaches the foreign function `syscall`, which Kani does not support. The harness fails at once, whatever it asserts.
 - **A thread-local whose value must be dropped.** A harness that can reach one, even on a path never taken, crashes Kani 0.68 at its compilation (`intrinsics.rs`, `catch_unwind`). Keep the value in a `ManuallyDrop` that its owner drops, as `Stage` in `crates/engine/src/io/disk/memory/turn.rs`.
-- **The standard hash map.** Inserting two keys into a `HashMap` and reading one back did not finish in 300 seconds.
-- **A text searched for a character.** `str::split_once` and `find` of a character scan the text a word at a time (`memchr`). A check of the same characters byte by byte takes seconds.
+- **The standard hash map.** One insert into an empty `HashMap` or `HashSet` with known keys did not finish in 300 seconds, with a stand-in for its seeds. Making an empty one takes 4 seconds. Its methods take no stand-in, because they name the unstable type of the allocator.
+- **A stand-in for a generic method.** Kani refuses a free function in place of `LocalKey::with` ("Expected type `F`", "but found `F`"). An associated function of a type with the same parameter passes.
+- **A text searched for a character.** `str::split_once` and `find` of a character scan the text a word at a time (`memchr`). A check of the same characters byte by byte takes seconds. `split` at a list of characters passed 200 seconds on a text of two bytes, where `as_bytes().split` took 77.
 - **A search of a text for a text.** `str::contains` with the two-way searcher is out of reach even where one byte is symbolic.
 - **A text through `trim`.** `str::trim` reads Unicode's table of blanks at each end, which costs tens of seconds for each length.
 - **A text made by `str::from_utf8`.** Its length is unknown to the solver, so a `Vec` of that capacity has a symbolic size. Work on the bytes of a fixed array.
@@ -164,8 +171,13 @@ Each function below did not finish within 600 seconds and 20 GB, or took more th
 | `sheetxml` | `as_version_1_0`, the cells map's law for every `usize` | A byte-level `stamped_rest(&[u8])`, and a closed form for each level. |
 | `container` | The ZIP directory's extra-field walks, `row_extra_kept`, `local_extra_kept` | Smaller lengths: 12 bytes take about 290 seconds. |
 | `route` | `state_index` and `Search::unpack` for line counts up to 2^16, `forced_bends` with the real table, `bucket_of`'s order | Smaller forms. |
-| `engine` | `point_holds`, `band_of` beyond the eight scales, `turned_about`, `band_boxes`, `Shading::light`, `share_of`, `pins`, `first_met`, `legend` `lay_out`, `Definition::move_item`, `theme_of_rgb` and `rgb_of`, `open_range_formula`, `shown`, `layout::arrange` with a label, the colour channels, the Headings' move | Concrete and stubbed forms pass; `shown` and `arrange` take over the 200 seconds a kept harness may. |
+| `engine` | `point_holds`, `band_of` beyond the eight scales, `turned_about`, `band_boxes`, `Shading::light`, `share_of`, `pins`, `first_met`, `legend` `lay_out`, `Definition::move_item`, `theme_of_rgb` and `rgb_of`, `open_range_formula`, `shown`, `layout::arrange` with a label, the colour channels, the Headings' move, the process graph's `walk_up` and its `by_begin` for several flows | Concrete and stubbed forms pass; `shown` and `arrange` take over the 200 seconds a kept harness may. What the walk does with one holder is proved, and unit tests go over every small table. |
 | `ui-egui` | The key-tip placer on a grid, the Shape Data columns' bound, 2- and 3-letter addresses, `middle_cut`, `slug`, `trimmed`, the External Data sort, `in_list_order` | Byte-level steps without a `String`. Kani 0.68 compares symbolic `bool`s and a `String` inside an enum wrongly. |
+| `vsdx`, with a hash map | The walks of `pages::text_rows` and of `let_go::parts_let_go` | What is decided for one row of letters and for one relationship is proved. Which shapes and parts the walks reach is held by unit tests: a graph of three nodes, given as places in a fixed array, is the next step. |
 | `odg` | `rows_left`, `in_a_frame_of_its_own`, the texts of `KeptRow::attrs` | The rows to keep as places, before a section is copied; the test of one cell from its two numbers and formulas, without the maps of cells. |
 | `doc` | `read_here` and `count_read_here` for a count past 65,535 | A digit at a time: the counts of five digits alone take about 115 seconds. |
 | `color` | The saturation and the sector of `hsl_sectors` for every number from 0 to 1 | Channels in steps of a 256th, which are proved: a division of two symbolic floats does not finish. |
+| `bpmn` | `Form::says_the_same`, for the search of the blanks round a value | A walk of the blanks over bytes. The sign and the digits behind it are proved. |
+| `picture` | `pack` of a whole row in PackBits, `interlace` of more than eight rows | One header of a row is proved for every row. An order of rows that is computed and not listed. |
+| `sim` | `Ticks::of` of two numbers in their order | None: it compares two float products. A property test holds it. |
+| `prefs` | `shown_chars` of a character that may be any, also of one kind or one length alone | Two characters of five kinds each are proved, one a variation selector. A step that takes the piece and its width, without a `String` of a symbolic length. |

@@ -25,11 +25,11 @@ const fn line(end: u8, pattern: u8, weight_pt: f64) -> ConnectorLook {
 }
 
 static POINTS_OOL_01: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OOL_01: Catalog = Catalog {
     sizes: Sizes::Variants { us: Size { width: 1.625, height: 0.875 }, metric: mm(41.275, 22.225) },
@@ -43,11 +43,11 @@ static CATALOG_OOL_01: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OOL_02: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OOL_02: Catalog = Catalog {
     sizes: Sizes::Variants { us: Size { width: 1.625, height: 0.875 }, metric: mm(41.275, 22.225) },
@@ -61,11 +61,11 @@ static CATALOG_OOL_02: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OOL_03: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OOL_03: Catalog = Catalog {
     sizes: Sizes::Variants { us: Size { width: 1.625, height: 0.875 }, metric: mm(41.275, 22.225) },
@@ -79,11 +79,11 @@ static CATALOG_OOL_03: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OOL_04: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OOL_04: Catalog = Catalog {
     sizes: Sizes::Variants { us: Size { width: 1.625, height: 0.875 }, metric: mm(41.275, 22.225) },
@@ -97,11 +97,11 @@ static CATALOG_OOL_04: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OOL_05: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OOL_05: Catalog = Catalog {
     sizes: Sizes::Variants { us: Size { width: 1.625, height: 0.875 }, metric: mm(41.275, 22.225) },
@@ -115,11 +115,11 @@ static CATALOG_OOL_05: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OOL_06: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OOL_06: Catalog = Catalog {
     sizes: Sizes::Variants { us: Size { width: 1.625, height: 0.875 }, metric: mm(41.275, 22.225) },
@@ -133,11 +133,11 @@ static CATALOG_OOL_06: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OOL_07: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OOL_07: Catalog = Catalog {
     sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.25 }, metric: mm(25.4, 6.35) },
@@ -151,7 +151,7 @@ static CATALOG_OOL_07: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OOL_08: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 static CATALOG_OOL_08: Catalog = Catalog {
     sizes: Sizes::Variants { us: Size { width: 3.0, height: 3.0 }, metric: mm(75.0, 75.0) },
     data: &data::THEME,
@@ -200,11 +200,11 @@ static CATALOG_OOL_15: Catalog =
     Catalog { sizes: Sizes::Own, data: &[], actions: &[], points: Points::Observed(0), unknown: &["the size in the US file"], ..Catalog::NONE };
 
 static POINTS_OSH_01: [Point; 5] = [
-    pc(fw(0.6364), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.6364), fh(0.0), 0.0, -1.0),
-    pc(fw(0.6364), fh(1.0), 0.0, 1.0),
+    pc(fw(0.6364), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.6364), fh(0.0), 0.0, 0.0),
+    pc(fw(0.6364), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSH_01: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(34.925, 22.225)) },
@@ -219,11 +219,11 @@ static CATALOG_OSH_01: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSH_02: [Point; 5] = [
-    pc(fw(0.65), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.65), fh(0.0), 0.0, -1.0),
-    pc(fw(0.65), fh(1.0), 0.0, 1.0),
+    pc(fw(0.65), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.65), fh(0.0), 0.0, 0.0),
+    pc(fw(0.65), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSH_02: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(31.75, 22.225)) },
@@ -238,11 +238,11 @@ static CATALOG_OSH_02: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSH_03: [Point; 5] = [
-    pc(fw(0.6757), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.6757), fh(0.0), 0.0, -1.0),
-    pc(fw(0.6757), fh(1.0), 0.0, 1.0),
+    pc(fw(0.6757), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.6757), fh(0.0), 0.0, 0.0),
+    pc(fw(0.6757), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSH_03: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(29.369, 22.225)) },
@@ -257,11 +257,11 @@ static CATALOG_OSH_03: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSH_04: [Point; 5] = [
-    pc(fw(0.6757), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.6757), fh(0.0), 0.0, -1.0),
-    pc(fw(0.6757), fh(1.0), 0.0, 1.0),
+    pc(fw(0.6757), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.6757), fh(0.0), 0.0, 0.0),
+    pc(fw(0.6757), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSH_04: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(29.369, 22.225)) },
@@ -276,11 +276,11 @@ static CATALOG_OSH_04: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSH_05: [Point; 5] = [
-    pc(fw(0.7333), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.7333), fh(0.0), 0.0, -1.0),
-    pc(fw(0.7333), fh(1.0), 0.0, 1.0),
+    pc(fw(0.7333), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.7333), fh(0.0), 0.0, 0.0),
+    pc(fw(0.7333), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSH_05: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(23.813, 22.225)) },
@@ -295,11 +295,11 @@ static CATALOG_OSH_05: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSH_06: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSH_06: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(9.525, 22.225)) },
@@ -314,11 +314,11 @@ static CATALOG_OSH_06: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSH_07: [Point; 5] = [
-    pc(fw(0.625), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.625), fh(0.0), 0.0, -1.0),
-    pc(fw(0.625), fh(1.0), 0.0, 1.0),
+    pc(fw(0.625), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.625), fh(0.0), 0.0, 0.0),
+    pc(fw(0.625), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSH_07: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.4, 6.35)) },
@@ -333,7 +333,7 @@ static CATALOG_OSH_07: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSH_08: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 static CATALOG_OSH_08: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(75.0, 75.0)) },
     data: &data::THEME,
@@ -382,11 +382,11 @@ static CATALOG_OSH_15: Catalog =
     Catalog { sizes: Sizes::Own, data: &[], actions: &[], points: Points::Observed(0), unknown: &["the size in the US file"], ..Catalog::NONE };
 
 static POINTS_ORD_01: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_ORD_01: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(44.45, 44.45)) },
@@ -401,11 +401,11 @@ static CATALOG_ORD_01: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_ORD_02: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_ORD_02: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(37.612, 37.612)) },
@@ -420,11 +420,11 @@ static CATALOG_ORD_02: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_ORD_03: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_ORD_03: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(34.192, 34.192)) },
@@ -439,11 +439,11 @@ static CATALOG_ORD_03: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_ORD_04: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_ORD_04: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(34.192, 34.192)) },
@@ -458,11 +458,11 @@ static CATALOG_ORD_04: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_ORD_05: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_ORD_05: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(30.773, 30.773)) },
@@ -477,11 +477,11 @@ static CATALOG_ORD_05: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_ORD_06: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_ORD_06: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(30.773, 30.773)) },
@@ -496,11 +496,11 @@ static CATALOG_ORD_06: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_ORD_07: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_ORD_07: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(27.354, 6.838)) },
@@ -515,7 +515,7 @@ static CATALOG_ORD_07: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_ORD_08: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 static CATALOG_ORD_08: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(75.0, 75.0)) },
     data: &data::THEME,
@@ -564,11 +564,11 @@ static CATALOG_ORD_15: Catalog =
     Catalog { sizes: Sizes::Own, data: &[], actions: &[], points: Points::Observed(0), unknown: &["the size in the US file"], ..Catalog::NONE };
 
 static POINTS_OTB_01: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OTB_01: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(50.8, 19.05)) },
@@ -583,11 +583,11 @@ static CATALOG_OTB_01: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OTB_02: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OTB_02: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(47.625, 19.05)) },
@@ -602,11 +602,11 @@ static CATALOG_OTB_02: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OTB_03: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OTB_03: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(44.45, 19.05)) },
@@ -621,11 +621,11 @@ static CATALOG_OTB_03: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OTB_04: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OTB_04: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(44.45, 19.05)) },
@@ -640,11 +640,11 @@ static CATALOG_OTB_04: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OTB_05: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OTB_05: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(44.45, 19.05)) },
@@ -659,11 +659,11 @@ static CATALOG_OTB_05: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OTB_06: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OTB_06: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 15.875)) },
@@ -678,11 +678,11 @@ static CATALOG_OTB_06: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OTB_07: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OTB_07: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.4, 6.35)) },
@@ -697,7 +697,7 @@ static CATALOG_OTB_07: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OTB_08: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 static CATALOG_OTB_08: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(75.0, 75.0)) },
     data: &data::THEME,
@@ -746,11 +746,11 @@ static CATALOG_OTB_15: Catalog =
     Catalog { sizes: Sizes::Own, data: &[], actions: &[], points: Points::Observed(0), unknown: &["the size in the US file"], ..Catalog::NONE };
 
 static POINTS_OST_01: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OST_01: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(38.1, 38.1)) },
@@ -765,11 +765,11 @@ static CATALOG_OST_01: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OST_02: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OST_02: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(34.925, 34.925)) },
@@ -784,11 +784,11 @@ static CATALOG_OST_02: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OST_03: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OST_03: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -803,11 +803,11 @@ static CATALOG_OST_03: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OST_04: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OST_04: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -822,11 +822,11 @@ static CATALOG_OST_04: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OST_05: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OST_05: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 19.05)) },
@@ -841,11 +841,11 @@ static CATALOG_OST_05: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OST_06: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OST_06: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(34.925, 15.875)) },
@@ -860,11 +860,11 @@ static CATALOG_OST_06: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OST_07: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OST_07: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.4, 6.35)) },
@@ -879,7 +879,7 @@ static CATALOG_OST_07: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OST_08: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 static CATALOG_OST_08: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(75.0, 75.0)) },
     data: &data::THEME,
@@ -928,11 +928,11 @@ static CATALOG_OST_15: Catalog =
     Catalog { sizes: Sizes::Own, data: &[], actions: &[], points: Points::Observed(0), unknown: &["the size in the US file"], ..Catalog::NONE };
 
 static POINTS_ORS_01: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_ORS_01: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -948,11 +948,11 @@ static CATALOG_ORS_01: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_ORS_02: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_ORS_02: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -967,11 +967,11 @@ static CATALOG_ORS_02: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_ORS_03: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_ORS_03: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -987,11 +987,11 @@ static CATALOG_ORS_03: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_ORS_04: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_ORS_04: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -1007,11 +1007,11 @@ static CATALOG_ORS_04: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_ORS_05: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_ORS_05: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -1027,11 +1027,11 @@ static CATALOG_ORS_05: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_ORS_06: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_ORS_06: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.4, 15.875)) },
@@ -1047,11 +1047,11 @@ static CATALOG_ORS_06: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_ORS_07: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_ORS_07: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.4, 6.35)) },
@@ -1067,7 +1067,7 @@ static CATALOG_ORS_07: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_ORS_08: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 static CATALOG_ORS_08: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(75.0, 75.0)) },
     data: &data::THEME,
@@ -1116,11 +1116,11 @@ static CATALOG_ORS_15: Catalog =
     Catalog { sizes: Sizes::Own, data: &[], actions: &[], points: Points::Observed(0), unknown: &["the size in the US file"], ..Catalog::NONE };
 
 static POINTS_OSP_01: [Point; 5] = [
-    pc(fw(0.5), fh(0.865), 0.0, 1.0),
-    pc(fw(0.064), fh(0.5), -1.0, 0.0),
-    pc(fw(0.947), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(0.865), 0.0, 1.0),
+    pc(fw(0.5), fh(0.865), 0.0, 0.0),
+    pc(fw(0.064), fh(0.5), 0.0, 0.0),
+    pc(fw(0.947), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(0.865), 0.0, 0.0),
 ];
 static CATALOG_OSP_01: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(82.55, 50.8)) },
@@ -1135,11 +1135,11 @@ static CATALOG_OSP_01: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSP_02: [Point; 5] = [
-    pc(fw(0.5), fh(0.783), 0.0, 1.0),
-    pc(fw(0.026), fh(0.5), -1.0, 0.0),
-    pc(fw(0.901), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(0.783), 0.0, 1.0),
+    pc(fw(0.5), fh(0.783), 0.0, 0.0),
+    pc(fw(0.026), fh(0.5), 0.0, 0.0),
+    pc(fw(0.901), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(0.783), 0.0, 0.0),
 ];
 static CATALOG_OSP_02: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(70.0, 45.0)) },
@@ -1154,11 +1154,11 @@ static CATALOG_OSP_02: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSP_03: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.049), fh(0.5), -1.0, 0.0),
-    pc(fw(0.84), fh(0.707), 0.0, 1.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.049), fh(0.5), 0.0, 0.0),
+    pc(fw(0.84), fh(0.707), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSP_03: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(65.0, 40.0)) },
@@ -1173,11 +1173,11 @@ static CATALOG_OSP_03: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSP_04: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.16), fh(0.27), 0.0, 1.0),
-    pc(fw(0.9865), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.16), fh(0.27), 0.0, 0.0),
+    pc(fw(0.9865), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSP_04: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(65.0, 40.0)) },
@@ -1192,11 +1192,11 @@ static CATALOG_OSP_04: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSP_05: [Point; 5] = [
-    pc(fw(0.5), fh(0.891), 0.0, 1.0),
-    pc(fw(0.23), fh(0.5), 0.0, 1.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(0.891), 0.0, 1.0),
+    pc(fw(0.5), fh(0.891), 0.0, 0.0),
+    pc(fw(0.23), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(0.891), 0.0, 0.0),
 ];
 static CATALOG_OSP_05: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(65.0, 30.0)) },
@@ -1211,11 +1211,11 @@ static CATALOG_OSP_05: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSP_06: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(0.76), fh(0.5), 0.0, 1.0),
-    pc(fw(0.5), fh(0.11), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.76), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.11), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSP_06: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(50.0, 25.0)) },
@@ -1230,11 +1230,11 @@ static CATALOG_OSP_06: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSP_07: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSP_07: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 6.0)) },
@@ -1249,7 +1249,7 @@ static CATALOG_OSP_07: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSP_08: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 static CATALOG_OSP_08: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(75.0, 75.0)) },
     data: &data::THEME,
@@ -1298,11 +1298,11 @@ static CATALOG_OSP_15: Catalog =
     Catalog { sizes: Sizes::Own, data: &[], actions: &[], points: Points::Observed(0), unknown: &["the size in the US file"], ..Catalog::NONE };
 
 static POINTS_OSB_01: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSB_01: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -1317,11 +1317,11 @@ static CATALOG_OSB_01: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSB_02: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSB_02: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -1336,11 +1336,11 @@ static CATALOG_OSB_02: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSB_03: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSB_03: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -1355,11 +1355,11 @@ static CATALOG_OSB_03: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSB_04: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSB_04: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -1374,11 +1374,11 @@ static CATALOG_OSB_04: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSB_05: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSB_05: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -1393,11 +1393,11 @@ static CATALOG_OSB_05: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSB_06: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSB_06: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -1412,11 +1412,11 @@ static CATALOG_OSB_06: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSB_07: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSB_07: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.4, 6.35)) },
@@ -1431,7 +1431,7 @@ static CATALOG_OSB_07: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSB_08: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 static CATALOG_OSB_08: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(75.0, 75.0)) },
     data: &data::THEME,
@@ -1480,11 +1480,11 @@ static CATALOG_OSB_15: Catalog =
     Catalog { sizes: Sizes::Own, data: &[], actions: &[], points: Points::Observed(0), unknown: &["the size in the US file"], ..Catalog::NONE };
 
 static POINTS_OUL_01: [Point; 5] = [
-    pc(fw(0.5), fh(1.0571), 0.0, 1.0),
-    pc(fw(0.0035), fh(0.5), -1.0, 0.0),
-    pc(fw(0.9858), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.16), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0571), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0571), 0.0, 0.0),
+    pc(fw(0.0035), fh(0.5), 0.0, 0.0),
+    pc(fw(0.9858), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.16), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0571), 0.0, 0.0),
 ];
 static CATALOG_OUL_01: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -1499,11 +1499,11 @@ static CATALOG_OUL_01: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OUL_02: [Point; 5] = [
-    pc(fw(0.5), fh(0.8777), 0.0, 1.0),
-    pc(fw(-0.0308), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0308), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.1303), 0.0, -1.0),
-    pc(fw(0.5), fh(0.8777), 0.0, 1.0),
+    pc(fw(0.5), fh(0.8777), 0.0, 0.0),
+    pc(fw(-0.0308), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0308), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.1303), 0.0, 0.0),
+    pc(fw(0.5), fh(0.8777), 0.0, 0.0),
 ];
 static CATALOG_OUL_02: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -1518,11 +1518,11 @@ static CATALOG_OUL_02: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OUL_03: [Point; 5] = [
-    pc(fw(0.42), fh(1.0503), 0.0, 1.0),
-    pc(fw(0.1097), fh(0.5), 0.0, 1.0),
-    pc(fw(0.8352), fh(0.5), 0.0, 1.0),
-    pc(fw(0.5), fh(-0.0571), 0.0, -1.0),
-    pc(fw(0.42), fh(1.0503), 0.0, 1.0),
+    pc(fw(0.42), fh(1.0503), 0.0, 0.0),
+    pc(fw(0.1097), fh(0.5), 0.0, 0.0),
+    pc(fw(0.8352), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(-0.0571), 0.0, 0.0),
+    pc(fw(0.42), fh(1.0503), 0.0, 0.0),
 ];
 static CATALOG_OUL_03: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -1537,11 +1537,11 @@ static CATALOG_OUL_03: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OUL_04: [Point; 5] = [
-    pc(fw(0.5), fh(1.0571), 0.0, 1.0),
-    pc(fw(0.1097), fh(0.5), 0.0, 1.0),
-    pc(fw(0.8352), fh(0.5), 0.0, 1.0),
-    pc(fw(0.42), fh(-0.0514), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0571), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0571), 0.0, 0.0),
+    pc(fw(0.1097), fh(0.5), 0.0, 0.0),
+    pc(fw(0.8352), fh(0.5), 0.0, 0.0),
+    pc(fw(0.42), fh(-0.0514), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0571), 0.0, 0.0),
 ];
 static CATALOG_OUL_04: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -1556,11 +1556,11 @@ static CATALOG_OUL_04: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OUL_05: [Point; 5] = [
-    pc(fw(0.5), fh(1.0667), 0.0, 1.0),
-    pc(fw(-0.04), fh(0.5), -1.0, 0.0),
-    pc(fw(1.04), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0743), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0667), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0667), 0.0, 0.0),
+    pc(fw(-0.04), fh(0.5), 0.0, 0.0),
+    pc(fw(1.04), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0743), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0667), 0.0, 0.0),
 ];
 static CATALOG_OUL_05: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(31.75, 19.05)) },
@@ -1575,11 +1575,11 @@ static CATALOG_OUL_05: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OUL_06: [Point; 5] = [
-    pc(fw(0.5), fh(1.1), 0.0, 1.0),
-    pc(fw(-0.05), fh(0.5), -1.0, 0.0),
-    pc(fw(1.05), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(-0.1), 0.0, -1.0),
-    pc(fw(0.5), fh(1.1), 0.0, 1.0),
+    pc(fw(0.5), fh(1.1), 0.0, 0.0),
+    pc(fw(-0.05), fh(0.5), 0.0, 0.0),
+    pc(fw(1.05), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(-0.1), 0.0, 0.0),
+    pc(fw(0.5), fh(1.1), 0.0, 0.0),
 ];
 static CATALOG_OUL_06: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.4, 12.7)) },
@@ -1594,11 +1594,11 @@ static CATALOG_OUL_06: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OUL_07: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OUL_07: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.4, 6.35)) },
@@ -1613,7 +1613,7 @@ static CATALOG_OUL_07: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OUL_08: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 static CATALOG_OUL_08: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(75.0, 75.0)) },
     data: &data::THEME,
@@ -1662,11 +1662,11 @@ static CATALOG_OUL_15: Catalog =
     Catalog { sizes: Sizes::Own, data: &[], actions: &[], points: Points::Observed(0), unknown: &["the size in the US file"], ..Catalog::NONE };
 
 static POINTS_OSL_01: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSL_01: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -1681,11 +1681,11 @@ static CATALOG_OSL_01: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSL_02: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSL_02: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -1700,11 +1700,11 @@ static CATALOG_OSL_02: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSL_03: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSL_03: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -1719,11 +1719,11 @@ static CATALOG_OSL_03: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSL_04: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSL_04: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -1738,11 +1738,11 @@ static CATALOG_OSL_04: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSL_05: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSL_05: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -1757,11 +1757,11 @@ static CATALOG_OSL_05: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSL_06: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSL_06: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(41.275, 22.225)) },
@@ -1776,11 +1776,11 @@ static CATALOG_OSL_06: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSL_07: [Point; 5] = [
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
+    pc(fw(0.0), fh(0.5), 0.0, 0.0),
+    pc(fw(1.0), fh(0.5), 0.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, 0.0),
 ];
 static CATALOG_OSL_07: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.4, 6.35)) },
@@ -1795,7 +1795,7 @@ static CATALOG_OSL_07: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OSL_08: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(0.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 static CATALOG_OSL_08: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(75.0, 75.0)) },
     data: &data::THEME,
@@ -1844,7 +1844,7 @@ static CATALOG_OSL_15: Catalog =
     Catalog { sizes: Sizes::Own, data: &[], actions: &[], points: Points::Observed(0), unknown: &["the size in the US file"], ..Catalog::NONE };
 
 static POINTS_OCP_01: [Point; 4] =
-    [pc(fw(-0.0058), fh(0.5), -1.0, 0.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(-0.0058), fh(0.5), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 static CATALOG_OCP_01: Catalog = Catalog {
     sizes: Sizes::Variants { us: Size { width: 2.0, height: 0.5 }, metric: mm(48.001, 11.579) },
     data: &[],
@@ -1854,7 +1854,7 @@ static CATALOG_OCP_01: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OCP_02: [Point; 4] =
-    [pc(fw(-0.0058), fh(0.5), -1.0, 0.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(-0.0058), fh(0.5), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 static CATALOG_OCP_02: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(48.001, 11.579)) },
     data: &[],
@@ -1864,7 +1864,7 @@ static CATALOG_OCP_02: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OCP_03: [Point; 4] =
-    [pc(fw(-0.0058), fh(0.5), -1.0, 0.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(-0.0058), fh(0.5), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 static CATALOG_OCP_03: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(48.001, 11.579)) },
     data: &[],
@@ -1874,7 +1874,7 @@ static CATALOG_OCP_03: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OCP_04: [Point; 4] =
-    [pc(fw(-0.0058), fh(0.5), -1.0, 0.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(-0.0058), fh(0.5), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 static CATALOG_OCP_04: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(48.001, 11.579)) },
     data: &[],
@@ -1884,7 +1884,7 @@ static CATALOG_OCP_04: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OCP_05: [Point; 4] =
-    [pc(fw(-0.0058), fh(0.5), -1.0, 0.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(-0.0058), fh(0.5), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 static CATALOG_OCP_05: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(48.001, 11.579)) },
     data: &[],
@@ -1894,7 +1894,7 @@ static CATALOG_OCP_05: Catalog = Catalog {
     ..Catalog::NONE
 };
 static POINTS_OCP_06: [Point; 4] =
-    [pc(fw(-0.0058), fh(0.5), -1.0, 0.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.5), fh(1.0), 0.0, 1.0)];
+    [pc(fw(-0.0058), fh(0.5), 0.0, 0.0), pc(fw(1.0), fh(0.5), 0.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 0.0), pc(fw(0.5), fh(1.0), 0.0, 0.0)];
 static CATALOG_OCP_06: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(48.001, 11.579)) },
     data: &[],

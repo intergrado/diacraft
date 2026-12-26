@@ -13,13 +13,22 @@ fn an_error_is_told_by_its_kind_and_nothing_of_its_message_is_used() {
         (EngineError::BadParams { cmd: cmd.clone(), msg: msg.clone() }, "bad_params", None),
         (EngineError::Failed { cmd: cmd.clone(), msg: msg.clone() }, "failed", None),
         (EngineError::PastSteps { cmd: cmd.clone(), msg: msg.clone() }, "failed", None),
-        (EngineError::CannotOpen { cmd: cmd.clone(), problem: OpenProblem::Damaged, msg: msg.clone() }, "cannot_open", Some("damaged")),
-        (EngineError::CannotOpen { cmd: cmd.clone(), problem: OpenProblem::TooBig, msg: msg.clone() }, "cannot_open", Some("too_big")),
+        (
+            EngineError::CannotOpen { cmd: cmd.clone(), problem: OpenProblem::Damaged, refusal: None, msg: msg.clone() },
+            "cannot_open",
+            Some("damaged"),
+        ),
+        (EngineError::CannotOpen { cmd: cmd.clone(), problem: OpenProblem::TooBig, refusal: None, msg: msg.clone() }, "cannot_open", Some("too_big")),
         (EngineError::ChangedOnDisk { cmd: cmd.clone(), msg: msg.clone() }, "changed_on_disk", None),
         (EngineError::MacrosNotAllowed { cmd: cmd.clone(), msg: msg.clone() }, "macros_not_allowed", None),
         (EngineError::StencilUnavailable { cmd: cmd.clone(), stencil: "arrows".to_owned(), msg: msg.clone() }, "stencil_unavailable", None),
         (EngineError::NotLoaded { cmd: cmd.clone(), stencil: "arrows".to_owned(), msg: msg.clone() }, "not_loaded", None),
         (EngineError::Internal { cmd: cmd.clone(), msg: msg.clone() }, "internal", None),
+        (
+            EngineError::FlowForbidden { cmd: cmd.clone(), reason: "into_start", kind: "sequence", from: Some(1), to: Some(2), msg: msg.clone() },
+            "flow_forbidden",
+            None,
+        ),
     ] {
         assert_eq!(engine_error(&error), (word, problem));
     }

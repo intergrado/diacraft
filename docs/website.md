@@ -2,7 +2,7 @@
 
 The public website is two sites, each its own Cloudflare Pages project. **The pages**, the contents of `site/`, are `https://diacraft.dev`. **The web app** is `https://diacraft.app`, built by `cargo xtask site --web` ([The web app](web-app.md)). Each page holds its text, navigation and download links as HTML. The home page loads one optional script, to look up the latest release.
 
-**Preview.** Serve the pages from the repository root with `python3 -m http.server --bind 127.0.0.1 --directory site 8000`, and visit `http://127.0.0.1:8000/`. To preview both sites, build them with the app's local address: `cargo xtask site --web --app-url http://127.0.0.1:8101/`. Then serve `dist/site` on port 8100 and `dist/app` on port 8101. A plain file server applies neither `_headers` file.
+**Preview.** Serve the pages from the repository root with `python3 -m http.server --bind 127.0.0.1 --directory site 8000`, and visit `http://127.0.0.1:8000/`. To preview both sites, build them with the app's local address: `cargo xtask site --web --app-url http://127.0.0.1:8101/`. Then serve `dist/site` on port 8100 and `dist/app` on port 8101. A plain file server applies neither `_headers` file. The pictures of the stencils' shapes are only in the folders `site --web` makes.
 
 ## Prepare a release
 
@@ -45,6 +45,14 @@ cargo xtask site --release
 
 Keep those changes with the settings. `--release` also refuses the draft domain, the draft repository and an empty file name. The ordinary check accepts the draft settings, and checks that every generated value matches them.
 
+**The day of a release** stands in the changelog, on the home page and in the catalogs of both pages in every language, each time as the language writes a day. One command writes it everywhere, and then the pages:
+
+```sh
+cargo xtask site --day 2026-12-27
+```
+
+The place of the day is `@DATE@` until the first run. A second run changes the day to another. The command refuses a catalog whose translation does not say the day, and a language whose months are not in `xtask/src/site/release_day.rs`. It then writes nothing.
+
 **Download links.** Each download link is the file itself, in the release of the version in `[workspace.package]` of `Cargo.toml`: `https://github.com/<repository>/releases/download/v<version>/<file>`. A click starts the download, with no page between and no script. After `cargo xtask version set`, the pages are stale until `cargo xtask site --write` runs, and `cargo xtask site` says so.
 
 **The link check** (`xtask/src/site/downloads.rs`) holds every file name of `site.json` to the files the workflow's checksums job lists. It holds every download link to the folder of the release of the version. A download added in a later release (`DOWNLOAD_SINCE` in `xtask/src/release/version.rs`) links the release page in pages made for an earlier one.
@@ -81,14 +89,42 @@ Each page has its own title, description, canonical address and `og:*` tags, wri
 
 **GitHub referrals.** The pages send `Referrer-Policy: no-referrer`. Links to the official repository's pages get `referrerpolicy="strict-origin"`, so GitHub sees `https://diacraft.dev/` as the referrer.
 
+## Languages
+
+The pages are written in English. A language has pages of its own when `i18n/languages.toml` says `site = "published"` for it, with its `name` in itself and `og_locale`, the language and region that social cards name. Brazilian Portuguese, French, German and Spanish are published. With none, the tool writes the English pages alone. A language written from right to left is refused.
+
+**What a translator gives,** in `i18n/site/<code>/`: `index.tsv` for the home page, which every published language needs; one `<page>.tsv` for each further page it translates, such as `guides/getting-started.tsv`; and `common.tsv` for what the pages share.
+
+A file is a catalog like the window's ([Translating](translating.md)): tab-separated context, English and translation, and `#` comments. A row of a page has an empty context. Inline markup is a numbered placeholder (`{a1}…{/a1}`, `{code1}`), which the translation holds once each and nests as the page does, in the order its sentence needs. `{{` and `}}` are a brace. A row that breaks these rules is refused with its file and line.
+
+`common.tsv` also has four rows with the context `site`, the words the tool writes itself: "Translated with AI; corrections welcome", "Languages", "The English page has changed since this translation." and "Older versions are listed in English."
+
+**Help pages and guides** of a published language are made by `cargo xtask help --write` from the English topic and `i18n/help/<code>/<topic id>.tsv`, as the program translates it. A topic with no catalog has no page in the language, and links to it go to the English page.
+
+The frame words ("On this page", "Overview", the names of the tables, a stencil picture's text and the like) come from the rows of `common.tsv` with the context `help`, and the names of the window's controls from the window's catalog. A page that shows some English says that the English page has changed. `cargo xtask i18n release` holds the catalogs to the topics ([Translating](translating.md#help-and-the-website)).
+
+**What `cargo xtask site --write` makes** (`xtask/src/site/languages.rs`): `site/<code>/<page>.html`, the English page with its words replaced. The pieces are the text of the page, its title, the descriptions of the result and the card, `alt`, `title` and `aria-label`. Code, `pre`, `kbd`, `samp`, drawings, `translate="no"` and the address of the app are never pieces. The trademark notice stays English and is marked so.
+
+A link goes to the language's page where there is one, and otherwise to the English page with `hreflang="en"`. Each version of a page names every version of it (`hreflang`, `og:locale`, the sitemap's alternates), with English as `x-default`, and every page gets a switcher above the notice. A page of a language says that AI translated it and links the translation guide.
+
+**What is missing shows English.** A page with such pieces says that the English page has changed, and the tool names the pieces and the rows that translate nothing. That is no error. A changelog section older than the current one with any untranslated piece stays English whole, its headings included. It is marked, with one sentence that says so. A heading that it shares with another section does not make it translated.
+
+A release is different: `cargo xtask site --release` refuses while a published language lacks a piece of the Features page or of the current changelog section.
+
+The check of the site runs over the folders of the languages as over every page. A translated title is at most 60 width units and a description 140 to 160, a full-width character counting two. A page of a language whose catalog is gone is named, to be deleted. A missing address under `/<code>/` gets the English page that is not found: Pages looks up the tree for a `404.html`, and a language has none.
+
+**Names and the export.** A page of a language may hold the names its English page may hold, and the export lets it through when it lets the English page through.
+
+**A language with characters that the fonts lack:** the check of the site refuses its pages until the subsets are made again with them, or the characters are on the list of those no typeface draws ("Fonts").
+
 ## Deploy to Cloudflare Pages
 
-The release workflow's `deploy` job deploys the two sites together with the downloads, only when every build has succeeded. It deploys the folders the `site` job built, not through Cloudflare's Git integration:
+The release workflow's `deploy` job deploys the two sites together with the downloads, when the site and the Linux and Windows builds have succeeded. It deploys the folders the `site` job built, not through Cloudflare's Git integration:
 
 - Cloudflare's build image has neither Rust nor the time for the app's build.
 - A Pages project has one `_headers` file and one set of domains, and the two sites need different policies. The app's allows WebAssembly and connects to its own address only; the pages' connects to GitHub's API.
 
-**What the workflow does.** `deploy` runs last, for a pushed tag that is not a pre-release. A tag with a suffix (`v0.2.0-rc1`), or a run by hand on a branch, builds both folders and deploys nothing. The job runs only when the plan, the `site` job, the three system jobs and the checksums all succeeded. It downloads the artifacts `diacraft-site-<tag>` and `diacraft-app-<tag>`, then:
+**What the workflow does.** `deploy` runs last, for a pushed tag that is not a pre-release. A tag with a suffix (`v0.2.0-rc1`), or a run by hand on a branch, builds both folders and deploys nothing. The job waits for the plan, the `site` job, the three system jobs and the checksums. It runs when the plan, the `site` job, Linux and Windows succeeded, even without the macOS files ([Releasing](releasing.md), "When GitHub has no macOS runner"). A cancelled run deploys nothing. It downloads the artifacts `diacraft-site-<tag>` and `diacraft-app-<tag>`, then:
 
 1. **Installs wrangler** at 4.172.0 from the lock in `packaging/cloudflare`: `npm ci --prefix packaging/cloudflare --ignore-scripts --engine-strict`. Every package has a SHA-512 in the lock, and no install script runs.
 2. **Deploys the pages:** `wrangler pages deploy site-dist --project-name diacraft-site --branch main`.
@@ -108,7 +144,10 @@ The release workflow's `deploy` job deploys the two sites together with the down
 
 **To deploy from a computer,** install wrangler as the workflow does, with the two secrets in the environment. Run `cargo xtask site --web --out dist/site --app-out dist/app`. Then run `packaging/cloudflare/node_modules/.bin/wrangler pages deploy dist/site --project-name diacraft-site --branch main`, and the same for `dist/app` and `diacraft-app`.
 
-**Deploying between releases.** `.github/workflows/deploy-site.yml`, "Deploy the website", is run by hand on `main` only. It builds the two sites as the `site` job does, never builds a download, and deploys with the same wrangler, projects and secrets. It shares the concurrency group `deploy-site` with the release workflow, so the two never deploy at once. Its download links still point at the release in `Cargo.toml`.
+**Deploying between releases.** `.github/workflows/deploy-site.yml`, "Deploy the website", is run by hand on `main` only. It builds the two sites as the `site` job does, never builds a download, and deploys with the same wrangler, projects and secrets. It shares the concurrency group `deploy-site` with the release workflow, so the two never deploy at once. Its download links point at the release in the `Cargo.toml` of the commit it builds.
+
+- **With no input** it builds the head of `main`, and the web app's About says `dev-<commit>`.
+- **With the input `tag`** (`gh workflow run deploy-site.yml -R intergrado/diacraft --ref main -f tag=v<version>`) it builds the commit of that tag, so that the About says the version, and names that commit in the deployment. The tag is `vMAJOR.MINOR.PATCH` with no suffix, its commit is on `main`, and `Cargo.toml` there has its version. Anything else stops the run before a build. The tools, the pins and the lock of wrangler are `main`'s, so an older tag that needs another version of a tool fails at its build.
 
 **Addresses without `.html`.** Pages serves extensionless addresses and the top-level `404.html` for a missing file. Links keep `.html` so the pages work on a plain file server, at the cost of one 308 a click. Neither site needs redirect rules, runtime services or Pages Functions. [Cloudflare Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/) · [Serving Pages](https://developers.cloudflare.com/pages/configuration/serving-pages/) · [Custom domains](https://developers.cloudflare.com/pages/configuration/custom-domains/) · [Headers](https://developers.cloudflare.com/pages/configuration/headers/) · [Limits](https://developers.cloudflare.com/pages/platform/limits/)
 
@@ -146,13 +185,27 @@ The browser build, its loading, size budget, headers, caching, files, settings a
 - `site --write` makes the canonical address, social tags, structured data, and repository and app links.
 - A guide takes its place, route and "Next guide" from the first list of `help/topics/guides/guides.md`.
 - A `ctl:`, `cmd:` or `key:` link reads as the control's or command's name and its keys on each system.
+- A `stencil:` link reads as its text alone, with no link. Where its section shows that stencil's shapes, the link is left out: the page's closing link opens the web app.
+- The shapes of a stencil (`![...](stencil:id)`) are a picture, `/shapes/<id>.png`, and under it the shapes' names in words, both from the committed stencil index.
 - A picture `site:name` is `assets/hashed/name.<hash>.webp`, or its `-light` and `-dark` pair.
 
-The lines of a guide topic that name the product are in `PRODUCT_USES` and in the export's allowlist. The Keyboard shortcuts and All commands topics, and other languages, have no pages.
+The lines of a guide topic that name the product are in `PRODUCT_USES` and in the export's allowlist. The Keyboard shortcuts and All commands topics have no pages. A published language has the pages of the topics it has a catalog for ("Languages").
+
+## Pictures of the stencils' shapes
+
+The pages about the stencils (`site/help/stencils-*.html`) show a picture of each stencil's shapes. The pictures are not in the repository.
+
+- `cargo xtask stencils --sheets <DIR>` draws them, one PNG of at most 30,000 bytes for each stencil that shows a shape, and at most 8 MB in all. The same stencils give the same bytes on every run and machine. A picture past its limit is drawn with smaller tiles.
+- `cargo xtask site --web` copies them into the pages' folder as `shapes/<id>.png` and gives each page the size of the picture there is. It takes them from `sheets/` of the folder `--stencils` names, or draws them. It fails on a picture a page names and the folder lacks, and on a picture no page names.
+- The release and the hand deploy draw them in the job `stencils`, into `stencil-files/sheets`.
+- `cargo xtask site` needs no picture: it counts each one a page names at 30,000 bytes, and refuses a name that is no stencil with a shape.
+- The names have no hash, so a browser asks for them again on each visit, as for `site/screenshots/`.
+
+A topic of a folder holds at most eleven stencils, so that a page with its pictures stays within the page weight.
 
 ## Check a change
 
-Run `cargo test -p xtask`, `cargo xtask site`, `cargo xtask help check`, `cargo xtask assets` and `cargo xtask brands`. Then, as the change needs:
+Run `cargo test -p xtask`, `cargo xtask site`, `cargo xtask help check`, `cargo xtask assets` and `cargo xtask brands`. `cargo xtask site` refuses a British spelling in a page written by hand ([How DiaCraft writes](writing-style.md)). Then, as the change needs:
 
 - After a change to the checklist's scores, `parity-matrix.toml` or a page's words: `cargo xtask site --write`, keeping what it changes.
 - After a change to the web app: `cargo xtask site --web`, and open the two folders with a server that applies `_headers`.
@@ -169,7 +222,7 @@ Run `cargo test -p xtask`, `cargo xtask site`, `cargo xtask help check`, `cargo 
 - A page may name the product of the VSDX types anywhere (`SITE_PAGE_NAMES`), and the export lets each page through by a `free` entry of its allowlist.
 - The product's name is refused in the site's other files and in file names, so the page about its files is `vsdx-editor.html`.
 
-**Page weight.** Each page and the files it loads, both colour schemes' pictures and the fonts included, must total at most 1,000,000 bytes. `cargo xtask site` adds up each page's files and fails for a page past the limit, naming its total.
+**Page weight.** Each page and the files it loads, both colour schemes' pictures, the pictures of stencils' shapes and the fonts included, must total at most 1,000,000 bytes. `cargo xtask site` adds up each page's files and fails for a page past the limit, naming its total.
 
 **Measuring a page.** Lighthouse (`npx lighthouse`) gives a page's SEO, accessibility and best-practices scores. Run it on the folders `cargo xtask site --web` made, served as Pages serves them: each `_headers` applied, a 308 from `.html`, and compressed text. A plain file server gives other scores. Run each page more than once, since its performance moves with the machine.
 
@@ -179,19 +232,21 @@ Pictures in `site/assets/hashed/` carry the first twelve hex digits of their SHA
 
 **Icons and cover.** The favicon set and the octopus of the closing band come from the octopus icon master, and the band's colour (`--art-teal`) is the picture's own. The social picture and the cover come from the cover master ([branding](branding.md)). The octopus is the master at 720 × 720 (`magick … -filter Lanczos -resize 720x720 -strip`, then `cwebp -q 70 -m 6 -sharp_yuv`).
 
-**Desktop captures.** An optimized build driven over its control channel ([control protocol](control-protocol.md)), with only DiaCraft's own content. Each is WebP at quality 84 (`cwebp -q 84 -m 6 -sharp_yuv`, libwebp 1.6.0).
+**Desktop captures.** An optimized build driven over its control channel ([control protocol](control-protocol.md)), with only DiaCraft's own content. Each is WebP at quality 75 (`cwebp -q 75 -m 6 -sharp_yuv`, libwebp 1.6.0), the narrow cuts at 86.
 
-- `data-in-a-drawing-light` and `-dark`, the home page's first picture: six steps of a parcel line linked to an invented CSV file, each with a data graphic, with the Data tab and External Data window open (1656 × 1035 pixels, of `beded15906`).
-- `swimlanes-light` and `-dark`, the flowcharts page's: `review.diacraft`, the Cross-Functional Flowchart template in its theme Fernwood with six Basic Flowchart shapes, at 88 % (1656 × 1035 pixels, of `beded15906`).
-- `review-process-light` and `-dark`, the home page's plate: a Basic Flowchart drawing over a background page with a title block, the Cinderglow theme and the Design tab (1656 × 1035 pixels, of `beded15906`). The plate's pins (`.pin-1` to `.pin-4` in `styles.css`) are placed in percent of it, so a new capture needs them placed again.
-- `two-steps-light` and `-dark`, the getting-started guide's: the blank drawing of a new window after the guide's three steps (1426 × 874 pixels, of `beded15906`). Under 46rem the page shows `two-steps-detail-*`, cut with `-crop 640x400+506+300` at quality 86.
+- `data-in-a-drawing-light` and `-dark`, the home page's first picture: six steps of a parcel line linked to an invented CSV file, each with a data graphic, with the Data tab and External Data window open. Three drawings stand in tabs: `parcel-line.diacraft`, `review.vsdx` and a draw.io diagram (1656 × 1035 pixels).
+- `swimlanes-light` and `-dark`, the flowcharts page's: `review.diacraft`, the Cross-Functional Flowchart template in its theme Fernwood with six Basic Flowchart shapes, at 88 % (1656 × 1035 pixels).
+- `review-process-light` and `-dark`, the home page's plate: a Basic Flowchart drawing over a background page with a title block, the Cinderglow theme and the Design tab (1656 × 1035 pixels). The plate's pins (`.pin-1` to `.pin-4` in `styles.css`) are placed in percent of it, so a new capture needs them checked.
+- `two-steps-light` and `-dark`, the getting-started guide's: the blank drawing of a new window after the guide's three steps (1426 × 874 pixels). Under 46rem the page shows `two-steps-detail-*`, cut with `-crop 640x400+506+300` at quality 86.
+- `process-simulation-light` and `-dark`, the flowcharts page's: the template Purchase Request in the theme Tidepool after a run of the level Resource analysis, with one clerk for two tasks. The Shapes window is folded away, the drawing stands at 118 % on the lanes Manager and Purchasing, and the results show the waiting columns (1656 × 1035 pixels).
+- `org-chart-pictures-light` and `-dark`, the org charts page's: seven positions of invented people, each with a portrait that Multiple Pictures put there. The portraits are shapes drawn by the recipe and exported as PNG files (1656 × 1035 pixels).
 
 **To make a capture again,** use the steps in [`website-pictures/`](website-pictures/):
 
-1. Make the drawing: `diacraft-cli run --commands swimlanes.jsonl`, or `review-process.jsonl`. `two-steps` has no file of its own.
-2. Start `diacraft --control <port> <drawing>` with `DIACRAFT_NO_PREFS=1`, `DIACRAFT_NO_SPLASH=1` and `LC_ALL=en_US.UTF-8`, which sets the units of a new drawing. On Linux also unset `WAYLAND_DISPLAY`. Take a port nothing listens on.
+1. Make the drawings in one folder: `diacraft-cli run --commands <name>.jsonl`. `data-in-a-drawing.jsonl` reads `station-status.csv` from that folder, and `org-chart-pictures.jsonl` writes its portraits into it. The home page's picture and the simulation also need `review.vsdx` (Save As of the drawing of `swimlanes.jsonl`) and `network.drawio` (`network.jsonl`). `two-steps` has no file of its own.
+2. Start `diacraft --control <port> <drawing>` with `DIACRAFT_NO_PREFS=1`, `DIACRAFT_NO_SPLASH=1` and `LC_ALL=en_US.UTF-8`, which sets the units of a new drawing. On Linux also unset `WAYLAND_DISPLAY`. Take a port nothing listens on. Start in the folder of the drawings, so that the tab steps find them.
 3. Ask for the size with `ui.resize`, in points, until a `ui.screenshot` has the size in pixels above.
-4. Send each line of `<name>.window.jsonl` as an `engine.execute`. The lines after `{"each_theme":true}` run again after each `window.theme`, light and then dark. Then take the `ui.screenshot` of that theme, again and again until two in a row are the same: a window that another one covers draws the page a frame or two late.
+4. Send each line of `<name>.window.jsonl`: `command` as an `engine.execute`, `method` as that method, `sleep` as a wait in seconds. After a `ui.*` method, take `ui.screenshot` pictures: a window that another one covers draws a frame only when it is asked, and a list scrolls over several frames. The lines after `{"each_theme":true}` run again after each `window.theme`, light and then dark. Then take the `ui.screenshot` of that theme, again and again until two in a row are the same: a window that another one covers draws the page a frame or two late.
 5. Look at both pictures at full size, then close the window with `app.quit`.
 
 **Stable screenshots** (`site/screenshots/0.2.7/`): four captures of the released 0.2.7 Linux AppImage (SHA-256 beginning `e21c4dd67206`) in both schemes at quality 90, `data-in-a-drawing`, `cross-functional-flowchart`, `org-chart` and `hand-drawn-network`. Their names hold no hash, so a catalogue outside the site can link them. No page shows them, and they are not kept for a year. A later release adds a folder beside this one.
@@ -202,30 +257,45 @@ Pictures in `site/assets/hashed/` carry the first twelve hex digits of their SHA
 
 **Exports.** Drawings exported by `diacraft-cli export <file> --out <picture>.png --dpi 192 --transparent`, cut to their shapes and written as WebP. The stylesheet gives each its paper (`--sheet`), so one picture serves both schemes.
 
-- `sheet-org-chart` and `sheet-integration`: made by `diacraft-cli run --commands` with the steps in [`website-pictures/`](website-pictures/), `org-chart.jsonl` and `integration-architecture.jsonl`. Cut with `magick <picture>.png -trim +repage -bordercolor none -border 28 -filter Lanczos -resize '1280x>' -strip`, then `cwebp -near_lossless 60 -z 9`. The steps draw the same two diagrams again, in the look of the version that runs them. They take the theme off the chart, so that names and titles have one face, and give the shapes of the architecture one Quick Style. The people in the chart are made up.
-- `sheet-two-steps`, the agents guide's: the drawing its request describes, made by `diacraft-cli run` with `file.new`, `shape.drop`, `shape.set_text`, `connector.add` and `file.save_as`. Cut with `-crop 1454x434+329+599 -resize 66%`.
-- `sheet-diacraft`, `sheet-vsdx` and `sheet-odg`, the home page's Formats: one drawing from three files. `swimlanes.jsonl` made `review.diacraft`, Save As wrote `review.vsdx`, and `diacraft-cli convert review.vsdx --out review.odg` made the third. Their three exports were the same, byte for byte (SHA-256 beginning `9153cd9a4676`), as the caption says. Each sheet is one phase (`-crop 704x1444+48+94`, `640x1444+752+94`, `704x1444+1392+94`, then `-filter Lanczos -resize 75%`).
+- `sheet-org-chart`, `sheet-integration` and `sheet-drain-waste-vent`: made by `diacraft-cli run --commands` with the steps in [`website-pictures/`](website-pictures/), `org-chart.jsonl`, `integration-architecture.jsonl` and `drain-waste-vent.jsonl`. Cut with `magick <picture>.png -trim +repage -bordercolor none -border 28 -filter Lanczos -resize '1280x>' -strip`, then `cwebp -near_lossless 60 -z 9`. The steps draw the same two diagrams again, in the look of the version that runs them. They take the theme off the chart, so that names and titles have one face, and give the shapes of the architecture one Quick Style. The people in the chart are made up.
+- `drain-waste-vent.jsonl` drops each part on the free end of the one before it, so that DiaCraft joins them. Its drop points are those ends, read from the program.
+- `sheet-hand-drawn`, the Features page's: `review-process.jsonl` and then `hand-drawn.jsonl`, which takes the title block away, draws the drawing by hand on Sketch Paper and writes the labels by hand. Cut as the sheets above.
+- `sheet-sequence`, the architecture page's: `sequence.jsonl` opens `order-status.mmd`, a Mermaid sequence diagram. Cut as the sheets above.
+- `sheet-two-steps`, the agents guide's: the drawing its request describes, made by `diacraft-cli run` with `file.new`, `shape.drop`, `shape.set_text`, `connector.add` and `file.save_as`. Made on a page of 11 by 8.5 inches, and cut with `-crop 1454x434+329+599 -resize 66%`.
+- `sheet-diacraft`, `sheet-vsdx` and `sheet-odg`, the home page's Formats: one drawing from three files. `swimlanes.jsonl` made `review.diacraft`, Save As wrote `review.vsdx`, and `diacraft-cli convert review.vsdx --out review.odg` made the third. Their three exports were the same, byte for byte (SHA-256 beginning `03312d19b942`), as the caption says. Each sheet is one phase (`-crop 704x1444+48+94`, `640x1444+752+94`, `704x1444+1392+94`, then `-filter Lanczos -resize 75%`).
 
 **Transcripts.** The command-line guide shows what `diacraft-cli` printed for `review.vsdx`, and what `export` said of a `.gif` name and a missing file. The native format guide's list is `unzip -Z1` of a real `.diacraft` file. The home page's terminal is `diacraft-cli` on the same files.
 
 ## Fonts
 
-The site has two typefaces of its own, both under the SIL Open Font License 1.1 with no Reserved Font Name. **Besley** (version 2.001) sets text and headings, and **Martian Mono** (version 1.000) labels, navigation and code. They are the owner's exception for the website to the rule that no font is in the repository: the programs bundle neither, and NOTICE names both. They are three subset WOFF2 files in `site/assets/hashed/`, 81,576 bytes together, kept for a year.
+The site has two typefaces of its own, both under the SIL Open Font License 1.1 with no Reserved Font Name. **Besley** (version 2.001) sets text and headings, and **Martian Mono** (version 1.000) labels, navigation and code. They are the owner's exception for the website to the rule that no font is in the repository: the programs bundle neither, and NOTICE names both. They are three subset WOFF2 files in `site/assets/hashed/`, 83,040 bytes together, kept for a year.
 
 `styles.css` loads them with `font-display: swap`, and every page preloads the upright Besley. The guides' index also preloads the italic and Martian Mono, because its first section is on a phone's first screen. Each has a row in [ATTRIBUTION.md](../ATTRIBUTION.md), and the licence texts are [`Besley-OFL.txt`](licenses/fonts/Besley-OFL.txt) and [`MartianMono-OFL.txt`](licenses/fonts/MartianMono-OFL.txt). The site check accepts a font only as a `.woff2` in `assets/hashed/`, with `font-src 'self'` in the policy.
 
 The sources are the variable fonts of `ofl/besley` (commit `c13390277dfb`) and `ofl/martianmono` (commit `c8bba5c4a691`) of the Google Fonts repository. Their SHA-256 begin `71f352d8859c7876` (`Besley[wght].ttf`), `de502a1ab6b06a63` (`Besley-Italic[wght].ttf`) and `c3467843ec1c2574` (`MartianMono[wdth,wght].ttf`). To make the files again (fontTools 4.68.0 with Brotli 1.2.1):
 
 ```sh
-U="U+0020-007E,U+00A0-00FF,U+2013,U+2014,U+2018,U+2019,U+201C,U+201D,U+2022,U+2026,U+2212,U+2039,U+203A,U+2032,U+2033"
+U="U+0020-007E,U+00A0-00FF,U+0152-0153,U+2013,U+2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+20AC,U+2212,U+2039,U+203A,U+2032,U+2033"
 fonttools varLib.instancer "Besley[wght].ttf" wght=400:700 -o besley-roman.ttf
 fonttools varLib.instancer "Besley-Italic[wght].ttf" wght=400:600 -o besley-italic.ttf
 fonttools varLib.instancer "MartianMono[wdth,wght].ttf" wdth=85 wght=400:700 -o martian-mono.ttf
 for f in besley-roman besley-italic; do pyftsubset $f.ttf --unicodes="$U" --layout-features='kern,liga,calt,onum,tnum,ss01' --name-IDs='*' --name-languages='*' --flavor=woff2 --output-file=$f.woff2; done
-pyftsubset martian-mono.ttf --unicodes="$U,U+2190-2193,U+2116" --layout-features='kern,calt,case,ccmp' --name-IDs='*' --name-languages='*' --flavor=woff2 --output-file=martian-mono.woff2
+pyftsubset martian-mono.ttf --unicodes="$U,U+2116,U+2122,U+2190-2193" --layout-features='kern,calt,case,ccmp' --name-IDs='*' --name-languages='*' --flavor=woff2 --output-file=martian-mono.woff2
 ```
 
-Neither face has the arrows the links need, so the stylesheet draws them (`.arrow`). Arrow characters inside a sentence fall back to a system face.
+**The characters.** The subsets hold Latin-1 and the marks that the pages and the catalogs of `i18n/site/` and `i18n/help/` use: `œ` and `Œ`, the low quotation marks `‚` and `„`, the euro sign and, in Martian Mono, `™` and the plain arrows. `cargo xtask site` reads the text of every page and refuses a character that a subset lacks and that is not on the list of `xtask/src/site/glyphs.rs`, where each has its reason:
+
+| Characters | Why a reader's own face draws them |
+|---|---|
+| `←` `↑` `→` `↓` | Besley has no arrow; Martian Mono has these four |
+| `↖` to `↙`, `↩` to `⇧`, `⌘` to `⌦`, `⎋` | The glyphs of the keys of a keyboard and of a Mac: no typeface of the site has them |
+| `™` | Besley has none; Martian Mono has it |
+| narrow no-break space (U+202F), `✔` | No typeface of the site has them |
+| the characters of the names 日本語 and 简体中文 | A visitor's own typeface draws them |
+
+A rebuilt subset takes a new hashed name; write it, with the characters it holds, into `glyphs.rs`.
+
+Neither face has the arrows the links need, so the stylesheet draws them (`.arrow`).
 
 ## Design
 
@@ -252,7 +322,7 @@ Neither face has the arrows the links need, so the stylesheet draws them (`.arro
 | Field of a row | What it holds |
 |---|---|
 | `area`, `id`, `feature` | The area's key, a stable lower-case id, and the row's name as the page shows it. |
-| `checklist` | The checklist rows the row covers, by Feature name. Every one of the 978 checklist rows is in exactly one row. |
+| `checklist` | The checklist rows the row covers, by Feature name. Every one of the 979 checklist rows is in exactly one row. |
 | `diacraft` | `{ rule = "checklist" }`, or `{ rule = "manual", value, source, note }` for a row no checklist row covers. |
 | `reference` | `value`, `edition`, `source` (a key of `[sources]`) and `note`. |
 | `[row.libreoffice]`, `[row.drawio]` | `value`, `basis`, `sources` (addresses), `read` (the date) and `note`: what the sources show and what they do not. |
@@ -308,7 +378,7 @@ What each page says rests on the docs below. A page says "open, edit and convert
 | Home: the video | The overview of 0.2.6 as published on YouTube: its title, its length (4:52), its day (9 December 2026) and its chapters. The channel holds a clip for each chapter, the Short of the 0.2.3 tour, and the UML, BPMN and C4 deep dives. |
 | Home: automation | The transcript in "Images", `convert` and `export` in the [CLI guide](cli.md), and the [MCP server's](mcp.md) launch modes and tools. |
 | The product's files (`vsdx-editor.html`) | The VSDX and older-format rows of [File format parity](file-format-parity.md), the status bar's mark in [UI parity](ui-parity.md), the download cards, [platform parity](hardware-parity.md), the browser page, the [CLI](cli.md), the privacy page and the README. Its table uses DiaCraft's own terms. |
-| Flowcharts (`flowcharts.html`) | The template catalogue (`crates/engine/src/template/catalogue.rs`), the flowchart stencil's 23 masters, [UI parity](ui-parity.md), [Re-Layout Page](commands/diagrams.md#re-layout-page) and [Auto Space](commands/diagrams.md#auto-space) in the diagram commands, the BPMN Diagram template's row in [parity evidence](parity-evidence.md), and Check Diagram's help topic `check-diagram`. |
+| Flowcharts (`flowcharts.html`) | The template catalogue (`crates/engine/src/template/catalogue.rs`), the flowchart stencil's 23 masters, [UI parity](ui-parity.md), [Re-Layout Page](commands/diagrams.md#re-layout-page) and [Auto Space](commands/diagrams.md#auto-space) in the diagram commands, the BPMN Diagram template's row in [parity evidence](parity-evidence.md), and the help topics `check-diagram`, `business-process-diagrams`, `sub-process-pages`, `process-simulation`, `process-documentation` and `save-process-models`. |
 | Architecture diagrams (`architecture-diagrams.html`) | The stencil catalogue and [the stencil list](stencils.md#counts), its [Network](stencils.md#network), [Software and Database](stencils.md#software-and-database) and [Flowchart](stencils.md#flowchart) sections (C4, UML, the database notations and BPMN), and [UI parity](ui-parity.md). It names ArchiMate as a notation with no stencil, and says no drawing is checked against a notation. |
 | Org charts (`org-charts.html`) | The Organization Chart template and the org chart stencils (`crates/engine/src/stencil/families/drawn/orgchart.rs`), the help topic `start-from-template`, [The Organization Chart](commands/diagrams.md#the-organization-chart) in the diagram commands, and the Org Chart tab in [UI parity](ui-parity.md). |
 | The guides' index | The guides themselves and the home page's route of them. |
@@ -316,10 +386,10 @@ What each page says rests on the docs below. A page says "open, edit and convert
 | File formats and native format | The VSDX and OpenDocument rows of [File format parity](file-format-parity.md), the pairs in [CLI, convert](cli.md#convert), sections 1 to 3 of the [native format](diacraft-format.md), [Scene JSON import](scene-json-import.md), and the help topic `open-scene-json`. |
 | Command line and AI agents | [CLI export and convert](cli.md#export), its exit statuses, completions and manual pages, the [MCP server](mcp.md) and its folders, and the [control protocol](control-protocol.md). |
 | The web app and its page | [The web app](web-app.md): its sizes, requests, storage and files; the File and Print views of the browser build. The page says the editor asks its own site for a few files the first time they are shown. |
-| Privacy | The control server's loopback bind, the MCP client's TCP connection, the licence links of the splash screen, the recovery copies (help topic `reopen-drawings`), and Feedback (help topic `get-help`). Its browser paragraph says what [The web app](web-app.md#settings-in-the-browser) says. |
+| Privacy | The control server's loopback bind, the hand-over of files between starts ([One window for the files](architecture.md#one-window-for-the-files)), the MCP client's TCP connection, the licence links of the splash screen, the recovery copies (help topic `reopen-drawings`), and Feedback (help topic `get-help`). Its browser paragraph says what [The web app](web-app.md#settings-in-the-browser) says. |
 | Downloads, changelog and licensing | The packaging in `packaging/`, the CI jobs, [platform parity](hardware-parity.md), [releasing](releasing.md) (the downloads, what each installer does, the unsigned downloads and the file associations) and the [roadmap](../ROADMAP.md#milestones). The [MIT licence](../LICENSE-MIT), [Apache licence](../LICENSE-APACHE) and [notices](../NOTICE) cover the rest. |
 | Release notes | Each release's notes say what a person can use, as its docs say it. Specifications, designs, research and work no shipped feature uses are left out. The notes name the product of the VSDX types only in the footer's notice. |
 | Feature comparison | "The feature comparison page" above. The page claims nothing of another tool beyond its cell's sources. |
-| Features (`features.html`) | What works in the release, area by area, and only what ships: the D and P rows of the [checklist](parity-checklist.md), [UI parity](ui-parity.md), [the command pages](commands/README.md), [File format parity](file-format-parity.md), the [CLI](cli.md), the [MCP server](mcp.md) and [releasing](releasing.md). It has sixteen short sections, each linking its help pages. |
+| Features (`features.html`) | What works in the release, area by area, and only what ships: the D and P rows of the [checklist](parity-checklist.md), [UI parity](ui-parity.md), [the command pages](commands/README.md), [File format parity](file-format-parity.md), the [CLI](cli.md), the [MCP server](mcp.md) and [releasing](releasing.md). It has eighteen short sections, each linking its help pages. |
 
 MailCraft was a reference for page order and guide length, read on 2026-11-22. Its repository declares MIT OR Apache-2.0. DiaCraft's HTML, CSS, scripts, copy and images were made independently. [MailCraft](https://mailcraft.dev/) · [Repository licence statement](https://github.com/ZIDAN44/mailcraft/blob/95fa79c895614e4dfccfed79b1df53d69bc1a211/README.md#license-and-credits)

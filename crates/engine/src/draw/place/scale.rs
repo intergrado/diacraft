@@ -5,16 +5,19 @@
 //! is sized along its own axes by the lengths the stretch gives them and keeps its angle and flips, its pin following as
 //! [`crate::draw::shapes::resize_shape`] works it out; a connector carries its free ends, and what is glued is routed again by
 //! [`crate::draw::settle::settle`]. A group's members follow by their ties, a member held as numbers is carried by the stretch of the
-//! group's frame ([`scale_members`]), and then fits the group to them. A shape the size locks hold is sized along its free axis, or
-//! left alone and listed, as a line with a locked end is. The members of a turned or flipped group are refused.
+//! group's frame ([`scale_members`]), keeping its size where its `ResizeMode` asks, and then fits the group to them.
+//! A shape the size locks hold is sized along its free axis, or left alone and listed, as a line with a locked end is. The members of a
+//! turned or flipped group are refused.
 
-use diacraft_doc::{CellAddr, Document, FormulaSlot, ShapeRef, SheetRef};
+use diacraft_doc::{CellAddr, Document, FormulaSlot, Owner, Resolver, ShapeRef, SheetRef};
 
 use crate::draw::arrange::{Rect, SAME_PLACE, Write, apply, joint_box, outermost, plan_line, refuse_turned_groups, targets};
+use crate::draw::behavior_tab::Resize;
 use crate::draw::group::MAX_GROUP_DEPTH;
 use crate::draw::pen::oned::write_planned;
 use crate::draw::protect::{self, Lock};
 use crate::draw::read::{Pose, Reader};
+use crate::draw::refit::given;
 use crate::draw::route::P;
 use crate::draw::settle::settle;
 use crate::draw::shapes::evaluate_number;
@@ -67,6 +70,21 @@ struct Sized {
     group: bool,
 }
 
+/// A member that is a group, to be carried once the numbers round it are written.
+struct Inner {
+    at: ShapeRef,
+    was: (f64, f64),
+    keeps: bool,
+}
+
+/// What a stretch makes of one member.
+struct Member {
+    one_d: bool,
+    keeps: bool,
+    /// Its size is a number that the stretch would have changed and `ResizeMode` keeps.
+    holds_back: bool,
+}
+
 /// The factor that takes a length of `old` to `new`: `None` when `old` is too short to stretch (under a billionth) or either is not a number.
 pub(crate) fn factor(old: f64, new: f64) -> Option<f64> {
     (old.is_finite() && new.is_finite() && old.abs() >= MIN_EXTENT).then(|| new / old)
@@ -77,6 +95,26 @@ pub(crate) fn factor(old: f64, new: f64) -> Option<f64> {
 pub(crate) fn size_factors(angle: f64, sx: f64, sy: f64) -> (f64, f64) {
     let (s, c) = angle.sin_cos();
     (((sx * c).powi(2) + (sy * s).powi(2)).sqrt(), ((sx * s).powi(2) + (sy * c).powi(2)).sqrt())
+}
+
+/// Whether a member of a group keeps its size when the group is resized: the member's own `ResizeMode`, `mode`, says alone. 1 (Reposition only)
+/// keeps it. 0 (the group's setting), 2 (Scale with group) and any other number scale it: the `ResizeMode` of a group says nothing of its members.
+pub fn keeps_size(mode: f64) -> bool {
+    Resize::from_number(mode) == Resize::Reposition
+}
+
+/// The factors by which a two-dimensional member's own width and height are scaled when its group is stretched by (`sx`, `sy`): 1 on both for one that
+/// keeps its size ([`keeps_size`]), else the lengths the stretch gives its two axes, turned by `angle` radians. Its pin goes by the stretch whatever this is.
+pub fn member_factors(keeps: bool, angle: f64, (sx, sy): (f64, f64)) -> (f64, f64) {
+    if keeps { (1.0, 1.0) } else { size_factors(angle, sx, sy) }
+}
+
+/// Whether a member's cell `name` holds a formula, its own or its master's: a stretch of its group does not write it, and it follows the group only if the formula does.
+pub fn holds_formula(resolver: &Resolver<'_>, sheet: &SheetRef, name: &str) -> bool {
+    resolver
+        .resolve(sheet, &CellAddr::direct(name))
+        .and_then(|found| found.formula.cell)
+        .is_some_and(|cell| matches!(cell.formula, FormulaSlot::Local(_)))
 }
 
 /// The place a coordinate `v` goes to when the stretch takes the old low edge `old_low` to `new_low` and scales by `scale` (the map of one page axis).
@@ -273,22 +311,37 @@ fn carry_group_members(doc: &mut Document, sized: &[Sized]) -> Result<Vec<u32>, 
 /// The words that refuse a resize of shapes that are all locked against sizing.
 fn locked_problem(locked: &[u32]) -> Problem {
     let named: Vec<String> = locked.iter().map(u32::to_string).collect();
-    Problem::failed(format!(
-        "{} locked against sizing (`LockWidth` with `LockHeight`, or either with `LockAspect`, or either on a connector): shape {}; clear a lock to size {}",
-        if locked.len() == 1 { "the shape is" } else { "the shapes are" },
-        named.join(", "),
-        if locked.len() == 1 { "it" } else { "them" }
-    ))
+    let shape = named.join(", ");
+    Problem::failed(if locked.len() == 1 {
+        format!(
+            crate::said!(
+                "the shape is locked against sizing (`LockWidth` with `LockHeight`, or either with `LockAspect`, or either on a connector): shape {shape}; clear a lock to size it"
+            ),
+            shape = shape
+        )
+    } else {
+        format!(
+            crate::said!(
+                "the shapes are locked against sizing (`LockWidth` with `LockHeight`, or either with `LockAspect`, or either on a connector): shape {shape}; clear a lock to size them"
+            ),
+            shape = shape
+        )
+    })
 }
 
 /// The factor of one page axis: the new length over the old, or the words that say the shapes have none along it.
 fn stretch(old: f64, new: f64, what: &str) -> Result<f64, Problem> {
-    factor(old, new).ok_or_else(|| Problem::failed(format!("the shapes' joint box has no {what} to stretch: it is a line along the other axis")))
+    factor(old, new).ok_or_else(|| {
+        Problem::failed(format!(
+            // i18n: what = width | height
+            "the shapes' joint box has no {what} to stretch: it is a line along the other axis"
+        ))
+    })
 }
 
 /// Carries the members of the group at `group`, whose size goes from `old` to `new` (`Width`, `Height`), by the stretch of its own frame, within
 /// `left` members for the whole command. A group with no size along an axis has nothing to stretch along it.
-pub(in crate::draw) fn scale_members_of(
+pub(crate) fn scale_members_of(
     doc: &mut Document,
     group: &ShapeRef,
     old: (f64, f64),
@@ -297,15 +350,16 @@ pub(in crate::draw) fn scale_members_of(
     lines: &mut Vec<u32>,
 ) -> Result<(), Problem> {
     match (factor(old.0, new.0), factor(old.1, new.1)) {
-        (Some(sx), Some(sy)) => scale_members(doc, group, (sx, sy), left, lines, 0),
+        (Some(sx), Some(sy)) => scale_members(doc, group, (sx, sy), left, lines, 0).map(|_| ()),
         _ => Ok(()),
     }
 }
 
 /// Writes the numbers the members of `group` hold, stretched by (`sx`, `sy`): a member's `PinX`, `PinY`, `Width`, `Height`, a local
 /// pin held as a number and the ends of a line, while a cell that holds a tie follows by its formula and one that holds any other formula is data and
-/// is left as it is. Members that are groups are carried by the factors their own size comes to, once the numbers of this level are written (a tie to
-/// this group follows its new size).
+/// is left as it is. A member that keeps its size ([`keeps_size`]) has its pin written alone. Members that are groups are carried by the factors their own
+/// size comes to, once the numbers of this level are written (a tie to this group follows its new size). → whether a member at any depth kept a size the
+/// stretch would have changed: the group then has the size the person gave ([`given`]).
 fn scale_members(
     doc: &mut Document,
     group: &ShapeRef,
@@ -313,15 +367,16 @@ fn scale_members(
     left: &mut usize,
     lines: &mut Vec<u32>,
     depth: usize,
-) -> Result<(), Problem> {
+) -> Result<bool, Problem> {
     if depth > MAX_GROUP_DEPTH {
         return Err(Problem::failed("a group inside this many groups is not resized"));
     }
     let mut writes: Vec<(SheetRef, &'static str, f64)> = Vec::new();
-    let mut inner: Vec<(ShapeRef, (f64, f64))> = Vec::new();
+    let mut inner: Vec<Inner> = Vec::new();
+    let mut kept = false;
     {
         let reader = Reader::new(doc);
-        let Some(shape) = doc.shape(group) else { return Ok(()) };
+        let Some(shape) = doc.shape(group) else { return Ok(false) };
         for (index, child) in shape.children.iter().enumerate() {
             if child.del {
                 continue;
@@ -334,41 +389,67 @@ fn scale_members(
             path.push(step);
             let at = ShapeRef { owner: group.owner, path };
             let sheet = SheetRef::Shape(at.clone());
-            // The number a cell holds when it holds no formula of its own: a formula is data, and a tie to the group follows the group.
-            let constant = |name: &str| -> Option<f64> {
-                let found = reader.resolver().resolve(&sheet, &CellAddr::direct(name))?;
-                if found.formula.cell.is_some_and(|cell| matches!(cell.formula, FormulaSlot::Local(_))) {
-                    return None;
-                }
-                found.value.cell.and_then(|cell| cell.value.as_ref()).and_then(|value| value.number()).filter(|n| n.is_finite())
-            };
-            let factors: [(&'static str, f64); 6] = if reader.is_one_d(&sheet) {
+            let member = plan_member(&reader, &sheet, (sx, sy), &mut writes);
+            kept |= member.holds_back;
+            if member.one_d {
                 // A line carried by the stretch has its route made again with the rest of the edit.
                 lines.push(child.id);
-                [("BeginX", sx), ("BeginY", sy), ("EndX", sx), ("EndY", sy), ("PinX", sx), ("PinY", sy)]
-            } else {
-                let (lx, ly) = size_factors(reader.number(&sheet, "Angle"), sx, sy);
-                [("PinX", sx), ("PinY", sy), ("Width", lx), ("Height", ly), ("LocPinX", lx), ("LocPinY", ly)]
-            };
-            for (name, by) in factors {
-                if let Some(value) = constant(name) {
-                    writes.push((sheet.clone(), name, value * by));
-                }
-            }
-            if !child.children.is_empty() && !reader.is_one_d(&sheet) {
-                inner.push((at, (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"))));
+            } else if !child.children.is_empty() {
+                let was = (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"));
+                inner.push(Inner { at, was, keeps: member.keeps });
             }
         }
     }
     write_planned(doc, writes)?;
-    for (at, (w, h)) in inner {
+    for Inner { at, was: (w, h), keeps } in inner {
         let sheet = SheetRef::Shape(at.clone());
         let (w2, h2) = (evaluate_number(doc, &sheet, "Width").unwrap_or(w), evaluate_number(doc, &sheet, "Height").unwrap_or(h));
+        // A group that kept its size, and whose size no formula changed, has members that stand as they did.
+        if keeps && (w - w2).abs() <= SAME_PLACE && (h - h2).abs() <= SAME_PLACE {
+            continue;
+        }
         if let (Some(fx), Some(fy)) = (factor(w, w2), factor(h, h2)) {
-            scale_members(doc, &at, (fx, fy), left, lines, depth + 1)?;
+            kept |= scale_members(doc, &at, (fx, fy), left, lines, depth + 1)?;
         }
     }
-    Ok(())
+    if kept && let (Owner::Page(page), Some(shape)) = (group.owner, doc.shape(group)) {
+        given::note(page, shape.id);
+    }
+    Ok(kept)
+}
+
+/// Plans in `writes` the numbers of the member at `sheet` that a stretch by (`sx`, `sy`) writes. A line's ends are carried whatever its mode says, and a number a cell
+/// holds only when it holds no formula of its own: a formula is data.
+fn plan_member(reader: &Reader<'_>, sheet: &SheetRef, (sx, sy): (f64, f64), writes: &mut Vec<(SheetRef, &'static str, f64)>) -> Member {
+    let constant = |name: &str| -> Option<f64> {
+        if holds_formula(reader.resolver(), sheet, name) {
+            return None;
+        }
+        let found = reader.resolver().resolve(sheet, &CellAddr::direct(name))?;
+        found.value.cell.and_then(|cell| cell.value.as_ref()).and_then(|value| value.number()).filter(|n| n.is_finite())
+    };
+    let one_d = reader.is_one_d(sheet);
+    let keeps = !one_d && keeps_size(reader.number(sheet, "ResizeMode"));
+    let mut holds_back = false;
+    let factors: Vec<(&'static str, f64)> = if one_d {
+        vec![("BeginX", sx), ("BeginY", sy), ("EndX", sx), ("EndY", sy), ("PinX", sx), ("PinY", sy)]
+    } else {
+        let angle = reader.number(sheet, "Angle");
+        if keeps {
+            let (lx, ly) = size_factors(angle, sx, sy);
+            holds_back = [("Width", lx), ("Height", ly)].into_iter().any(|(name, by)| (by - 1.0).abs() > 1.0e-12 && constant(name).is_some());
+            vec![("PinX", sx), ("PinY", sy)]
+        } else {
+            let (lx, ly) = member_factors(keeps, angle, (sx, sy));
+            vec![("PinX", sx), ("PinY", sy), ("Width", lx), ("Height", ly), ("LocPinX", lx), ("LocPinY", ly)]
+        }
+    };
+    for (name, by) in factors {
+        if let Some(value) = constant(name) {
+            writes.push((sheet.clone(), name, value * by));
+        }
+    }
+    Member { one_d, keeps, holds_back }
 }
 
 #[cfg(test)]

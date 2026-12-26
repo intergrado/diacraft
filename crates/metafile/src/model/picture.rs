@@ -1,8 +1,9 @@
 //! A parsed metafile.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
-use super::{Path, Report, Seg};
+use super::{Boundary, BoundaryPaint, Path, Report, Seg};
 
 /// How a line ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +30,8 @@ pub enum Paint {
     /// Colours outward from `center`: the unit circle of `basis` (columns: the images of (1, 0) and (0, 1)) is the ellipse where the
     /// last stop is reached.
     Radial(Arc<RadialPaint>),
+    /// Colours from the centre of a boundary of any shape to the colour of each of its points.
+    Boundary(Arc<BoundaryPaint>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -104,6 +107,9 @@ pub enum Placement {
     /// Letters one after another from `origin`, advanced by the font's own widths, and placed by `h_align`: the reference point is at the
     /// start (`Left`), the middle (`Center`) or the end (`Right`) of the text.
     Flow { origin: [f64; 2], h_align: HAlign },
+    /// Letters one after another from `origin`, their natural distances scaled so that the text ends at `end`. The letters keep their
+    /// shape.
+    Fitted { origin: [f64; 2], end: [f64; 2] },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,6 +157,8 @@ pub struct TextItem {
     pub v_align: VAlign,
     /// The colour behind the letters, when the background mode is opaque.
     pub background: Option<[u8; 4]>,
+    /// The colour of the underline, when it is not the colour of the letters.
+    pub underline_color: Option<[u8; 4]>,
 }
 
 /// What an item draws.
@@ -190,6 +198,8 @@ pub enum Kind {
     /// The EMF+ records drew it.
     EmfPlus,
     Wmf,
+    /// A StarView metafile.
+    Svm,
 }
 
 /// A parsed metafile.
@@ -210,9 +220,16 @@ impl Picture {
     pub fn cost(&self) -> u64 {
         let mut bytes = (self.items.len() as u64).saturating_mul(64);
         let seg = std::mem::size_of::<Seg>() as u64;
+        // A boundary is counted once, however many items its brush fills.
+        let mut counted: HashSet<*const Boundary> = HashSet::new();
         for item in &self.items {
             bytes = bytes.saturating_add(match &item.drawn {
-                Drawn::Path(p) => (p.path.segs.len() as u64).saturating_mul(seg).saturating_add(128),
+                Drawn::Path(p) => {
+                    let paints = p.fill.as_ref().map(|f| &f.paint).into_iter().chain(p.stroke.as_ref().map(|s| &s.paint));
+                    let boundaries = paints.filter_map(|paint| if let Paint::Boundary(b) = paint { Some(&b.boundary) } else { None });
+                    let held = boundaries.filter(|b| counted.insert(Arc::as_ptr(b))).map(|b| b.bytes()).fold(0, u64::saturating_add);
+                    (p.path.segs.len() as u64).saturating_mul(seg).saturating_add(128).saturating_add(held)
+                }
                 Drawn::Bitmap(b) => match &b.image {
                     Image::Rgba { data, .. } => data.len() as u64,
                     Image::Encoded(data) => data.len() as u64,

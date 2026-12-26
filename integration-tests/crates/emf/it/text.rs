@@ -42,7 +42,8 @@ pub(crate) fn laid(face: &Face, text: &str, xs: &[f64], last: f64) -> Laid {
             y: 0.0,
             advance: xs.get(i + 1).map_or(last, |n| n - xs[i]),
             chars: i..i + 1,
-            drawn: Some(c),
+            drawn: diacraft_text::Drawn::Letter(c),
+            rtl: false,
         })
         .collect();
     Laid { text: text.to_owned(), byte_at, glyphs }
@@ -59,6 +60,7 @@ pub(crate) fn run<'a>(face: &'a Face, l: &'a Laid, to_paper: Affine) -> TextRun<
         to_paper,
         embolden: 0.0,
         slant: 0.0,
+        by_hand: false,
     }
 }
 
@@ -189,6 +191,45 @@ fn v5_runs_a_font_cannot_say_are_outlines() {
     .unwrap();
     assert!(!t.wants_text());
     assert!(!t.text_run(&run(&f, &l, at)));
+}
+
+/// A letter that is not one glyph of its own parts its run: the letters beside it are text, and it is outlines (of each part).
+#[test]
+fn a_letter_that_is_not_one_glyph_parts_its_run() {
+    let f = face("Quillsans", "Gis\u{302}pP");
+    let at = Affine::translate((0.25, 0.25));
+    let stretches = |l: &Laid| target(2.0, 0.5).text_stretches(&run(&f, l, at));
+    // `Ĝ` of a `G` and its raised accent, then "is".
+    let mut built = laid(&f, "\u{11C}is", &[0.0, 0.10, 0.18], 0.12);
+    built.glyphs[0].gid = f.glyph_for('G');
+    built.glyphs[0].drawn = diacraft_text::Drawn::Cluster("\u{11C}".into());
+    let mut accent = built.glyphs[0].clone();
+    (accent.gid, accent.y, accent.drawn) = (f.glyph_for('\u{302}'), 0.1, diacraft_text::Drawn::Rest);
+    built.glyphs.insert(1, accent);
+    let parts = stretches(&built);
+    assert_eq!(parts.iter().map(|part| (part.start, part.end)).collect::<Vec<_>>(), [(2, 4)]);
+    let mut t = target(2.0, 0.5);
+    assert!(t.text_run(&run(&f, &built, at).part(parts[0].clone())));
+    let item = text_item(&t.finish().unwrap());
+    assert_eq!(item.text, "is");
+    // Letters that read right to left do not make a run of text each.
+    let mut rtl = laid(&f, "is\u{11C}isG", &[0.0, 0.10, 0.18, 0.25, 0.30, 0.35], 0.12);
+    rtl.glyphs[3..].iter_mut().for_each(|g| g.rtl = true);
+    assert_eq!(stretches(&rtl).iter().map(|part| (part.start, part.end)).collect::<Vec<_>>(), [(0, 2)]);
+    // The capital of a stored small letter: the run is outlines whole, not the pieces of its word.
+    let mut capital = laid(&f, "\u{11C}ip", &[0.0, 0.10, 0.18], 0.12);
+    (capital.glyphs[2].gid, capital.glyphs[2].drawn) = (f.glyph_for('P'), diacraft_text::Drawn::Letter('P'));
+    assert_eq!(stretches(&capital), run(&f, &capital, at).whole());
+}
+
+/// The words of a handwritten page are outlines: another computer does not have the face (`hand-drawn.md`).
+#[test]
+fn a_handwritten_run_has_no_stretch_of_text() {
+    let (f, l) = v5();
+    let at = Affine::translate((0.25, 0.25));
+    let plain = run(&f, &l, at);
+    assert_eq!(target(2.0, 0.5).text_stretches(&plain), plain.whole());
+    assert_eq!(target(2.0, 0.5).text_stretches(&TextRun { by_hand: true, ..plain }), []);
 }
 
 /// A run turned a quarter counterclockwise has an escapement of 900 and the same advances.
@@ -754,5 +795,20 @@ fn every_file_of_a_generated_scene_holds_the_text_map() {
             check_the_text_map(&bytes);
             check_the_text_bounds(&bytes);
         }
+    }
+}
+
+/// A line cut at a soft hyphen ends in a hyphen, and the record says a hyphen: some readers show nothing for the soft hyphen itself, and many faces draw it by a glyph of its own.
+#[test]
+fn the_mark_of_a_soft_hyphen_is_written_as_the_hyphen_it_draws() {
+    for letters in ["ab-", "ab-\u{AD}"] {
+        let f = face("Quillsans", letters);
+        let mut l = laid(&f, "ab\u{AD}", &[0.0, 0.10, 0.20], 0.10);
+        (l.glyphs[2].gid, l.glyphs[2].drawn) = (f.glyph_for('-'), diacraft_text::Drawn::Letter('-'));
+        let run = run(&f, &l, Affine::translate((0.25, 0.25)));
+        let mut t = target(2.0, 0.5);
+        assert_eq!(t.text_stretches(&run), run.whole(), "{letters:?}");
+        assert!(t.text_run(&run), "{letters:?}: the line is text");
+        assert_eq!(text_item(&t.finish().unwrap()).text, "ab-", "{letters:?}");
     }
 }

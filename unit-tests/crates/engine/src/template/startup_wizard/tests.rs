@@ -52,7 +52,7 @@ fn wizard_host_refuses_unavailable_or_unrelated_builders_before_replacement() {
 #[test]
 fn a_wizard_given_as_null_is_no_completed_wizard() {
     let progress = std::sync::Arc::new(Progress::default());
-    let error = match Prepared::create(json!({"template":"organization_chart_wizard","wizard":null}), progress) {
+    let error = match Prepared::create(json!({"template":"organization_chart_wizard","wizard":null}), progress, true) {
         Ok(_) => panic!("a null wizard is no completed wizard"),
         Err(error) => error.to_string(),
     };
@@ -66,17 +66,17 @@ fn wizard_host_stop_allows_the_site_builder_to_return_its_partial_drawing() {
     let progress = std::sync::Arc::new(Progress::default());
     progress.request_stop();
     assert!(!progress.stop_requested());
-    let ready = Prepared::create(json!({"template":"organization_chart_wizard","wizard":{"empty":true}}), progress.clone()).unwrap();
-    ready.session.report_wizard_progress("Scanning documents", true);
+    let ready = Prepared::create(json!({"template":"organization_chart_wizard","wizard":{"empty":true}}), progress.clone(), true).unwrap();
+    progress.report("Scanning documents", true);
     assert_eq!(progress.status(), ("Scanning documents".to_owned(), true));
     progress.request_stop();
-    assert!(ready.session.wizard_stop_requested());
+    assert!(progress.stop_requested());
     assert!(!ready.session.wizard_cancelled());
     let mut target = crate::Session::new();
     target.accept_wizard(ready).unwrap();
     assert_eq!(target.stencils().open_builtins(), ["orgchart"]);
     progress.cancel();
-    assert!(Prepared::create(json!({"template":"organization_chart_wizard","wizard":{"empty":true}}), progress).is_err());
+    assert!(Prepared::create(json!({"template":"organization_chart_wizard","wizard":{"empty":true}}), progress, true).is_err());
 }
 
 #[test]
@@ -84,7 +84,7 @@ fn wizard_host_cancelled_result_keeps_the_active_session_and_its_history() {
     use std::sync::Arc;
     let params = json!({"template":"organization_chart_wizard","wizard":{"empty":true}});
     let stop = Arc::new(Progress::default());
-    let prepared = Prepared::create(params.clone(), Arc::clone(&stop)).unwrap();
+    let prepared = Prepared::create(params.clone(), Arc::clone(&stop), true).unwrap();
     let mut active = crate::Session::new();
     active.execute("file.new", &json!({})).unwrap();
     active.execute("page.rename", &json!({"id":1,"name":"Keep"})).unwrap();
@@ -92,7 +92,7 @@ fn wizard_host_cancelled_result_keeps_the_active_session_and_its_history() {
     let journal = active.journal().to_vec();
     stop.cancel();
     assert!(active.accept_wizard(prepared).is_err());
-    assert!(Prepared::create(params, stop).is_err());
+    assert!(Prepared::create(params, stop, true).is_err());
     assert_eq!(active.journal(), journal);
     assert_eq!(active.document(), Some(&old));
     assert_eq!(active.history().unwrap().undo_len(), 1);

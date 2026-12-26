@@ -191,7 +191,7 @@ fn the_notices_of_the_desktop_list_the_packs_before_their_end() {
         assert!(text.contains(&format!("  {}: {}", pack.locale, pack.licence)), "{}", pack.locale);
     }
     assert!(!read("THIRD-PARTY-LICENSES-WEB.txt").contains(section), "the web build carries no pack");
-    let end = format!("{}\nEnd of the third-party licences.\n", "=".repeat(80));
+    let end = format!("{}\nEnd of the third-party licenses.\n", "=".repeat(80));
     let made = packs::with_packs(&format!("top\n{end}"), 6, &table).unwrap();
     assert!(made.starts_with("top\n") && made.ends_with(&end) && made.contains("6. The spelling dictionaries"), "{made}");
     let after_words = packs::with_packs(&format!("top\n6. The English word lists\n{end}"), 7, &table).unwrap();

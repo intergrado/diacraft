@@ -19,9 +19,9 @@ pub(super) const MAX_PARTS: usize = 16;
 pub(super) const MAX_MODULE: u64 = 64 * 1024 * 1024;
 
 /// The most the module may be in all: room over what it is (docs/web-app.md, "Size and budget"), so that growth is seen when it happens. The limit of a file (25 MiB) is not what it
-/// is held to, since the module is in parts: the cost is the time a visitor waits. **32 MiB** (33,554,432 bytes), the next whole MiB above the module of the 0.3.0 release
-/// candidate (32,764,502 bytes, 31.25 MiB, measured 2026-12-23). At each release candidate it is set to the next whole MiB above the candidate's module.
-pub(super) const MODULE_BUDGET: u64 = 32 * 1024 * 1024;
+/// is held to, since the module is in parts: the cost is the time a visitor waits. **39 MiB** (40,894,464 bytes), the owner's ruling of 2026-12-25 for 0.3.1, whose features
+/// stay in the module. At each release candidate it is set to the next whole MiB above the candidate's module.
+pub(super) const MODULE_BUDGET: u64 = 39 * 1024 * 1024;
 
 /// The most bytes of manifest anything reads.
 pub(super) const MAX_MANIFEST: u64 = 64 * 1024;
@@ -35,7 +35,7 @@ pub(super) const LOADER_SOURCE: &str = "apps/diacraft-web/loader.js";
 /// The assets, as (key in the manifest, the file in the repository, the stem and the extension of its name in the site, the most bytes the program takes of it). The keys and limits
 /// are `diacraft_ui_egui::Asset`'s (`key` and `limit`); a test of the web crate holds them to this table. The files of the `dict-` rows are not in the repository but in a
 /// checkout of the language data ([`DICTIONARY_PREFIX`]); the catalogs of the interface languages are rows made of their list ([`rows`]).
-pub(super) const ASSETS: [(&str, &str, &str, &str, u64); 17] = [
+pub(super) const ASSETS: [(&str, &str, &str, &str, u64); 22] = [
     ("splash", "assets/branding/diacraft-splash.png", "diacraft-splash", "png", 1 << 20),
     ("cover", "assets/branding/diacraft-cover.png", "diacraft-cover", "png", 8 << 20),
     ("licenses", "THIRD-PARTY-LICENSES-WEB.txt", "third-party-licenses-web", "txt", 2 << 20),
@@ -55,16 +55,34 @@ pub(super) const ASSETS: [(&str, &str, &str, &str, u64); 17] = [
     ("dict-en-ca-dic", "language-data/en-ca/spelling.dic", "dict-en-ca", "dic", 4 << 20),
     ("dict-en-au-aff", "language-data/en-au/spelling.aff", "dict-en-au", "aff", 64 << 10),
     ("dict-en-au-dic", "language-data/en-au/spelling.dic", "dict-en-au", "dic", 4 << 20),
+    // The Japanese and Chinese faces, cut to their national sets: the window asks for the one its language needs with the catalog.
+    ("face-ja", "crates/fonts/faces/cjk/NotoSansJP-Regular-cut.otf", "noto-sans-jp", "otf", 2 << 20),
+    ("face-zh-hans", "crates/fonts/faces/cjk/NotoSansSC-Regular-cut.otf", "noto-sans-sc", "otf", 2 << 20),
+    // The handwriting face, unchanged: the window asks for it when a drawing needs it.
+    ("face-handwriting", "crates/fonts/faces/handwriting/Caveat-Regular.ttf", "caveat", "ttf", 1 << 20),
+    // The pictures of the templates on the New screen, packed into one file (`previews::file`): the web module carries none.
+    ("template-previews", "crates/ui-egui/previews", "template-previews", "bin", 1 << 20),
+    // The rows of the stencils' masters, the stencil index as one text (`stencil_rows::file`): the window asks for it once it has drawn.
+    ("stencil-masters", "crates/engine/stencil-index", "stencil-masters", "txt", 4 << 20),
 ];
 
 /// What the key of a dictionary's row starts with: all of them are served, or, from a build made without the language data, none.
 pub(super) const DICTIONARY_PREFIX: &str = "dict-";
 
-/// The most bytes the program takes of a catalog (`diacraft_ui_egui::Asset::limit`).
-pub(super) const CATALOG_LIMIT: u64 = 512 << 10;
+/// The most bytes the program takes of a catalog, which `diacraft_ui_egui::Asset::limit` gives too.
+pub(super) const CATALOG_LIMIT: u64 = diacraft_i18n::limits::MAX_CATALOG_BYTES as u64;
 
 /// The key of the row of [`ASSETS`] that is made from the help tree and not copied.
 const HELP_KEY: &str = "help-en";
+
+/// The key of the row of [`ASSETS`] that is packed from a folder of pictures.
+const PREVIEWS_KEY: &str = "template-previews";
+
+/// The key of the row of [`ASSETS`] that is packed from the stencil index.
+const ROWS_KEY: &str = "stencil-masters";
+
+/// The most bytes the program takes of the help file of a language (`diacraft_help::MAX_BUNDLE_BYTES`).
+const HELP_LIMIT: u64 = diacraft_help::MAX_BUNDLE_BYTES as u64;
 
 /// The copyright lines of licences that name a vendor as a holder, whole, as the licence texts of the crates in the web module have them. Every other line of the licence
 /// list is held to the names the rest of the site is ([`licence_names`]).
@@ -95,7 +113,8 @@ impl Row {
     }
 }
 
-/// Every asset of the site: the table's and a catalog for each language the programs are offered in (the web module carries no catalog).
+/// Every asset of the site: the table's, a catalog for each language the programs are offered in (the web module carries no catalog) and the help file of each language
+/// with translated Help.
 pub(super) fn rows() -> Vec<Row> {
     let listed = ASSETS.iter().map(|&(key, source, stem, extension, limit)| Row { key, source: source.to_owned(), stem, extension, limit });
     let catalogs = diacraft_i18n::CATALOG_ASSETS.iter().map(|&(code, key)| Row {
@@ -105,7 +124,14 @@ pub(super) fn rows() -> Vec<Row> {
         extension: "tsv",
         limit: CATALOG_LIMIT,
     });
-    listed.chain(catalogs).collect()
+    let help = diacraft_i18n::HELP_ASSETS.iter().filter(|(_, _, translated)| *translated).map(|&(code, key, _)| Row {
+        key,
+        source: format!("{}/{code}", diacraft_help::host::CATALOG_TREE),
+        stem: key,
+        extension: "md",
+        limit: HELP_LIMIT,
+    });
+    listed.chain(catalogs).chain(help).collect()
 }
 
 /// The topics of the help tree of `root` packed into one file the way the program reads it back (`diacraft_help::catalog::pack`), in the order of their ids.
@@ -130,6 +156,54 @@ fn help_pack(root: &Path, limit: u64) -> Result<Vec<u8>, String> {
         return Err(format!("help/topics: {} bytes packed, and the program takes at most {limit}", packed.len()));
     }
     Ok(packed)
+}
+
+/// The help file of the language `code` (`help-<code>`): the topics of the help tree of `root` translated with the catalogs of `i18n/help/<code>/` and packed
+/// ([`diacraft_help::web_pack`]). A topic that cannot be read, a tree with none, a catalog that cannot be read and a file over `limit` are errors.
+pub(super) fn language_help_pack(root: &Path, code: &str, limit: u64) -> Result<Vec<u8>, String> {
+    let tree = xtask::pages::help::check::read_tree(root)?;
+    if let Some(why) = tree.unreadable.first() {
+        return Err(why.clone());
+    }
+    if tree.topics.is_empty() {
+        return Err("help/topics: no topic".to_owned());
+    }
+    let catalogs = help_catalogs(root, code)?;
+    let topics: Vec<(&str, &str)> = tree.topics.iter().map(|(path, text)| (path.as_str(), text.as_str())).collect();
+    let listed: Vec<(&str, &str, &str)> = catalogs.iter().map(|(id, text)| (code, id.as_str(), text.as_str())).collect();
+    let bundle = diacraft_help::from_parts(&diacraft_help::Parts { topics: &topics, catalogs: &listed, ..diacraft_help::Parts::default() });
+    let packed = diacraft_help::web_pack::web_pack(&bundle, code).into_bytes();
+    if packed.len() as u64 > limit {
+        return Err(format!("help-{code}: {} bytes packed, and the program takes at most {limit}", packed.len()));
+    }
+    Ok(packed)
+}
+
+/// The catalogs of the Help of the language `code`: the topic id of each file of `i18n/help/<code>/` and its text, in the order of the ids.
+fn help_catalogs(root: &Path, code: &str) -> Result<Vec<(String, String)>, String> {
+    let folder = root.join(diacraft_help::host::CATALOG_TREE).join(code);
+    if !folder.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut files = Vec::new();
+    for entry in folder.read_dir().map_err(|e| format!("{}: {e}", folder.display()))? {
+        let path = entry.map_err(|e| format!("{}: {e}", folder.display()))?.path();
+        if path.extension().is_some_and(|e| e == "tsv") {
+            files.push(path);
+        }
+    }
+    if files.len() > diacraft_help::MAX_TOPICS {
+        return Err(format!("{}: more than {} catalogs", folder.display(), diacraft_help::MAX_TOPICS));
+    }
+    files.sort();
+    let mut out = Vec::new();
+    for path in files {
+        let id = path.file_stem().and_then(|stem| stem.to_str()).ok_or_else(|| format!("{}: a name that is not UTF-8", path.display()))?;
+        let bytes = read_bounded(&path, diacraft_help::MAX_CATALOG_BYTES as u64)?;
+        let text = String::from_utf8(bytes).map_err(|_| format!("{}: not UTF-8", path.display()))?;
+        out.push((id.to_owned(), text));
+    }
+    Ok(out)
 }
 
 /// The first sixteen hexadecimal digits of a digest: what a file's name carries.
@@ -245,10 +319,19 @@ pub(super) fn finish(root: &Path, app: &Path, html: &str, language_data: Option<
     preloads(html, &files)
 }
 
-/// The bytes of `row`: the packed help, a file of the language data for a dictionary (`None` without the data), or a file of the repository.
+/// The bytes of `row`: the packed help, pictures or stencil index, a file of the language data for a dictionary (`None` without the data), or a file of the repository.
 fn asset_bytes(root: &Path, language_data: Option<&Path>, row: &Row) -> Result<Option<Vec<u8>>, String> {
     if row.key == HELP_KEY {
         return help_pack(root, row.limit).map(Some);
+    }
+    if row.key == PREVIEWS_KEY {
+        return super::previews::file(&root.join(&row.source), row.limit).map(Some);
+    }
+    if row.key == ROWS_KEY {
+        return super::stencil_rows::file(&root.join(&row.source), row.limit).map(Some);
+    }
+    if let Some((code, ..)) = diacraft_i18n::HELP_ASSETS.iter().find(|(_, key, _)| *key == row.key) {
+        return language_help_pack(root, code, row.limit).map(Some);
     }
     let folder = if row.is_dictionary() { language_data } else { Some(root) };
     folder.map(|folder| read_bounded(&folder.join(&row.source), row.limit)).transpose()
@@ -512,4 +595,4 @@ fn check_preloads(page: &str, parts: &[String]) -> Result<(), String> {
 
 #[cfg(test)]
 #[path = "../../../unit-tests/xtask/src/site/parts/tests.rs"]
-mod tests;
+pub(crate) mod tests;

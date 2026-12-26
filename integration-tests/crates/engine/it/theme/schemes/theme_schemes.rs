@@ -169,18 +169,18 @@ const WANT: [Want; 12] = [
 
 /// Id, length and FNV-1a 64 of the part of each scheme: what a drawing saved with a scheme holds lists of.
 const PINNED_PARTS: [(&str, usize, u64); 12] = [
-    ("moonhalo", 9_952, 7_784_220_187_321_952_059),
-    ("barkprint", 9_773, 13_510_433_035_915_217_993),
-    ("mistpane", 9_785, 10_729_553_533_269_562_391),
-    ("thistledown", 9_906, 15_223_453_075_192_936_260),
-    ("fenlight", 9_504, 14_356_131_444_182_063_709),
-    ("brookpebble", 10_742, 4_891_205_649_768_505_881),
-    ("riverglass", 9_685, 10_853_447_467_878_935_682),
-    ("fogmeadow", 9_495, 4_550_149_806_006_924_499),
-    ("switchback", 8_710, 12_268_487_068_171_221_919),
-    ("honeydusk", 10_054, 16_930_082_449_307_070_643),
-    ("pewtermark", 11_334, 574_040_719_299_706_344),
-    ("dewbead", 11_145, 9_290_096_331_808_761_197),
+    ("moonhalo", 9_983, 8_209_638_349_398_226_934),
+    ("barkprint", 9_804, 4_112_277_091_209_918_232),
+    ("mistpane", 9_816, 10_764_854_906_519_276_850),
+    ("thistledown", 9_937, 9_627_740_315_963_535_647),
+    ("fenlight", 9_535, 14_249_475_884_544_842_092),
+    ("brookpebble", 10_773, 15_111_491_178_254_338_920),
+    ("riverglass", 9_716, 11_766_170_677_899_616_073),
+    ("fogmeadow", 9_526, 12_731_651_125_795_848_238),
+    ("switchback", 8_741, 3_158_503_637_917_634_714),
+    ("honeydusk", 10_085, 3_776_339_801_389_459_022),
+    ("pewtermark", 11_365, 4_753_714_940_100_233_155),
+    ("dewbead", 11_176, 9_634_649_058_205_245_372),
 ];
 
 const EMU_PER_INCH: f64 = 914_400.0;
@@ -500,10 +500,11 @@ fn each_scheme_has_the_lists_of_a_theme_and_names_no_colour_of_its_own() {
         for n in [1, 2, 3, 5] {
             assert_eq!(e.line_ex[n].unwrap().pattern, Some(1), "{} line {n}", w.id);
         }
-        // The fonts are the themes' own: the shape's colour twice, the theme's dark colour for the words on a plain colour, then its light one.
+        // The fonts are the themes' own: the shape's colour twice, the theme's dark colour for the words on a plain colour, its light one, black (the dark one with a shade of 0) and
+        // the light one.
         let fonts: Vec<String> = e.fonts.iter().flatten().filter_map(|f| f.colour.as_ref()).map(colour).collect();
-        assert_eq!(fonts, ["ph", "ph", "dk1", "lt1", "lt1", "lt1"], "{}", w.id);
-        // No colour is a fixed one but black: the placeholder, `lt1` or black, and `dk1` in that third font alone.
+        assert_eq!(fonts, ["ph", "ph", "dk1", "lt1", "dk1 sh0", "lt1"], "{}", w.id);
+        // No colour is a fixed one but black: the placeholder, `lt1` or black, and `dk1` in the third and fifth fonts alone.
         let text: Vec<String> = [&e.effect, &e.connector]
             .iter()
             .flat_map(|l| {

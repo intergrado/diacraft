@@ -1,11 +1,14 @@
 use diacraft_container::Work;
+use diacraft_doc::{RawAttrs, RawElement, RawNode};
 
 use super::*;
-use crate::ext::fingerprint::Fp;
+use crate::ext::fingerprint::{Fp, kept_outline_fp};
 use crate::limits::Limits;
 
 const HEAD: &str =
     r#"xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0""#;
+const DRAW: &str = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+const SVG: &str = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
 
 /// The fingerprint of the outline of the root element of `xml` as `kind` reads it.
 fn fp(xml: &str, kind: OutlineKind) -> Option<Fp> {
@@ -143,4 +146,120 @@ fn the_bytes_a_custom_outline_hashes_are_charged_before_they_are() {
         assert_eq!(grown, 64, "{what}: the bytes are 64 items' worth");
     }
     assert!(base > 0);
+}
+
+/// **A shadow is judged by what the shape's own style says of it**, an attribute that the style above it says as well among it, and by what a read leaves of that for the shape: DiaCraft's data that a
+/// save stamped with either holds, and none that was stamped with another shadow.
+#[test]
+fn a_shadow_that_the_style_above_says_as_well_is_judged_by_what_the_shapes_own_style_says() {
+    let sheet = |cells: &[(&str, &str)]| {
+        let mut sheet = Sheet::default();
+        for (name, value) in cells {
+            sheet.cells.insert(diacraft_doc::CellName::new(name), Cell::constant(diacraft_doc::Value::from_text(value)));
+        }
+        sheet
+    };
+    let own = sheet(&[
+        ("ShdwPattern", "0"),
+        ("ShdwForegnd", "#808080"),
+        ("ShdwForegndTrans", "0.6"),
+        ("ShapeShdwOffsetX", "0.1"),
+        ("ShapeShdwOffsetY", "-0.1"),
+    ]);
+    let left = sheet(&[("ShapeShdwOffsetX", "0.1")]);
+    let other = sheet(&[("ShdwPattern", "1"), ("ShdwForegnd", "#112233"), ("ShdwForegndTrans", "0.3"), ("ShapeShdwOffsetX", "0.2")]);
+    let mut local = Out::default();
+    local.said.shadow = Some(own.clone());
+    for name in crate::ext::fingerprint::SHADOW_CELLS {
+        let said = said_of(name, &left, &local);
+        assert_eq!(said.own, shadow_fp(name, &own), "{name}");
+        assert!(said.holds(shadow_fp(name, &own)) && said.holds(shadow_fp(name, &left)), "{name}");
+        assert!(!said.holds(shadow_fp(name, &other)), "{name}");
+        // A style with no data of DiaCraft's is not asked for what it says itself.
+        assert_eq!(said_of(name, &left, &Out::default()).own, shadow_fp(name, &left), "{name}");
+    }
+}
+
+/// What the place where an element is written binds: the usual prefixes, and `d` and `s` for the same namespaces.
+fn bound(prefix: &str) -> Option<String> {
+    match prefix {
+        "draw" | "d" => Some(DRAW.to_owned()),
+        "svg" | "s" => Some(SVG.to_owned()),
+        "other" => Some("urn:example:other".to_owned()),
+        _ => None,
+    }
+}
+
+/// The outline that the writer says of the geometry element `text`, and the one that the reader makes of a shape that holds it.
+fn both(text: &str) -> (Option<Fp>, Option<Fp>) {
+    let limits = Limits::default();
+    let shape = format!(
+        r#"<draw:custom-shape xmlns:draw="{DRAW}" xmlns:d="{DRAW}" xmlns:svg="{SVG}" xmlns:s="{SVG}" xmlns:other="urn:example:other">{text}</draw:custom-shape>"#
+    );
+    let tree = diacraft_container::xml::parse_counted(shape.as_bytes(), &limits.container.xml, &mut Work::default()).unwrap();
+    let mut names = Names::default();
+    let mark = names.enter(&tree);
+    let mut r = Reader::new(&limits);
+    let read = outline_of(&mut r, &mut names, &tree, OutlineKind::Custom).unwrap().map(|parts| parts.whole);
+    names.leave(mark);
+    let held = diacraft_sheetxml::passthrough::raw_element(tree.elements().next().unwrap());
+    (kept_outline_fp(&held, bound, &mut 0), read)
+}
+
+/// The stamp of DiaCraft's data and the reader's judgement of it are of one outline, whatever the element says and however it names it.
+#[test]
+fn a_geometry_element_written_as_it_was_has_the_outline_that_the_reader_finds() {
+    let equations = r#"<draw:equation draw:name="f0" draw:formula="$0 +1"/><draw:equation draw:formula="?f0 *2" draw:name="f1"/>"#;
+    let handle = r#"<draw:handle draw:handle-position="$0 top" other:more="1" plain="2" draw:handle-range-x-minimum="0"/>"#;
+    for text in [
+        r#"<draw:enhanced-geometry/>"#.to_owned(),
+        r#"<draw:enhanced-geometry svg:viewBox="0 0 10 10" draw:type="rectangle" draw:enhanced-path="M 0 0 L 10 0 Z N"/>"#.to_owned(),
+        r#"<draw:enhanced-geometry svg:viewBox=" 0 0  10 10" draw:modifiers="5400" draw:mirror-horizontal="true" draw:enhanced-path="M 0 0 Z N"/>"#.to_owned(),
+        format!(r#"<draw:enhanced-geometry svg:viewBox="0 0 10 10" draw:enhanced-path="M 0 0 Z N">{equations}{handle}{handle}</draw:enhanced-geometry>"#),
+        // Another prefix for the same namespace, one that the element declares itself, and one that a child declares.
+        r#"<d:enhanced-geometry s:viewBox="0 0 10 10" d:enhanced-path="M 0 0 Z N"/>"#.to_owned(),
+        format!(r#"<g:enhanced-geometry xmlns:g="{DRAW}" xmlns:v="{SVG}" v:viewBox="0 0 10 10" g:enhanced-path="M 0 0 Z N"><g:handle g:handle-position="1 2"/></g:enhanced-geometry>"#),
+        format!(r#"<draw:enhanced-geometry draw:enhanced-path="M 0 0 Z N"><h:equation xmlns:h="{DRAW}" h:name="f" h:formula="1"/></draw:enhanced-geometry>"#),
+        // The same words in another namespace are no part of it, and of an attribute said under two prefixes the first is.
+        r#"<draw:enhanced-geometry other:enhanced-path="M 1 1 Z N" enhanced-path="M 2 2 Z N"><other:equation draw:name="f"/></draw:enhanced-geometry>"#.to_owned(),
+        r#"<draw:enhanced-geometry draw:type="rectangle" d:type="ellipse"/>"#.to_owned(),
+    ] {
+        let (written, read) = both(&text);
+        assert!(read.is_some(), "{text}");
+        assert_eq!(written, read, "{text}");
+    }
+}
+
+/// An outline with a name of no known namespace is not guessed.
+#[test]
+fn a_geometry_element_with_a_name_of_no_known_namespace_has_no_outline() {
+    let of = |attrs: &[(&str, &str)]| {
+        let el = RawElement { name: "draw:enhanced-geometry".into(), attrs: RawAttrs::from_pairs(attrs.iter().copied()), children: Vec::new() };
+        kept_outline_fp(&el, bound, &mut 0)
+    };
+    assert!(of(&[("draw:type", "rectangle")]).is_some());
+    assert_eq!(of(&[("draw:type", "rectangle"), ("unknown:type", "ellipse")]), None);
+}
+
+/// However many names a kept element has, the place where it is written is asked once for each prefix, and each attribute and each node is counted.
+#[test]
+fn the_outline_of_a_kept_element_asks_for_each_prefix_once() {
+    let many = 500;
+    let declarations = (0..many).map(|n| (format!("xmlns:p{n}"), "urn:example:other".to_owned()));
+    let attributes = (0..many).map(|n| (format!("p{n}:more"), "1".to_owned())).chain((0..many).map(|n| (format!("draw:more{n}"), "1".to_owned())));
+    let handle = RawElement { name: "draw:handle".into(), attrs: RawAttrs::from_pairs([("draw:handle-position", "1 2")]), children: Vec::new() };
+    let el = RawElement {
+        name: "draw:enhanced-geometry".into(),
+        attrs: RawAttrs::from_pairs(declarations.chain(attributes)),
+        children: vec![RawNode::Element(handle); many],
+    };
+    let asked = std::cell::RefCell::new(Vec::new());
+    let mut steps = 0;
+    let uri_of = |prefix: &str| {
+        asked.borrow_mut().push(prefix.to_owned());
+        bound(prefix)
+    };
+    assert!(kept_outline_fp(&el, uri_of, &mut steps).is_some());
+    assert_eq!(*asked.borrow(), ["draw"]);
+    assert_eq!(steps, 5 * many);
 }

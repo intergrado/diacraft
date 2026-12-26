@@ -14,13 +14,17 @@ pub mod render_worker;
 pub mod snap_reader;
 pub mod view;
 
+pub(crate) mod drawing_node;
 mod magnifier;
 mod page_resize;
 pub(crate) mod presentation;
 pub(crate) mod preview_worker;
+pub(crate) mod ruler_marks;
+pub(crate) mod selection_words;
 pub(crate) mod touch;
 
-use egui::{Align2, CursorIcon, Frame, PointerButton, Rect, Sense, Ui, vec2};
+use diacraft_i18n::tl;
+use egui::{Align2, CursorIcon, Frame, PointerButton, Rect, Sense, Ui, pos2, vec2};
 
 use crate::app::DiacraftApp;
 use crate::ribbon::mini_toolbar::MenuNow;
@@ -49,7 +53,8 @@ impl DiacraftApp {
             let Some(page) = self.current_page() else {
                 let (rect, resp) = ui.allocate_exact_size(vec2(bounds.width(), bounds.height()), Sense::hover());
                 self.ui.page_resize_label = None;
-                let message = "No drawing open. Choose File, then New.";
+                // i18n: What the drawing area says with no drawing. "File" and "New" are the tab and the command of those names.
+                let message = tl!("No drawing open. Choose File, then New.");
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, message));
                 ui.painter().text(rect.center(), Align2::CENTER_CENTER, message, theme::font(size::TAB), t.text_dim);
                 return;
@@ -66,12 +71,13 @@ impl DiacraftApp {
             if view.fitted && !resizing {
                 view = View::fit_page(area, settings.size);
             }
-            let response = ui.interact(area, ui.scope_id().with("canvas"), Sense::click_and_drag());
+            let response = ui.interact(self.pressed_part(ui, area), ui.scope_id().with("canvas"), Sense::click_and_drag());
             self.note("canvas", area, true);
             if !resizing {
                 self.canvas_input(ui, &response, area, &mut view);
                 self.ui.touch.canvas_drawn(area, ui.ctx().cumulative_pass_nr());
                 self.touch_view(page, area, &mut view);
+                self.keyboard_while_resting(ui.ctx());
             }
             // Ctrl+Shift belongs to the magnifier; Ctrl on a paper edge belongs to the page only with the Pointer Tool.
             let magnifying = !resizing && self.magnifier_input(ui, &t, &response, page, area, &mut view);
@@ -90,7 +96,7 @@ impl DiacraftApp {
             if !magnifying && !resize.captured {
                 self.touch_act(ui.ctx(), &cx);
                 self.edit_canvas(ui, &response, &cx);
-                // The menu a right click opens: Cut, Copy, Paste (at the click), Duplicate, a Group submenu, Container, Hyperlink..., Add Comment and the rest (`ribbon/spec.rs`, `CANVAS_MENU`); a click on no shape opens the short `EMPTY_CANVAS_MENU`.
+                // The menu a right click opens: Cut, Copy, Paste (at the click), Duplicate, a Group submenu, Container, Hyperlink..., Add Comment and the rest (`ribbon/spec/canvas_menus.rs`, `CANVAS_MENU`); a click on no shape opens the short `EMPTY_CANVAS_MENU`.
                 // Shift+F10 and the Menu key open the same menu, at the shape selected (`edit/keyboard/keyboard_menu.rs`).
                 // The mini toolbar of shapes opens with the menu a right click opens and stands beside it (`mini_toolbar.rs`).
                 let popup = self.drawing_menu_popup(&response);
@@ -113,7 +119,22 @@ impl DiacraftApp {
                 Some(preview) => self.paint_page_resize(ui, area, &t, preview),
                 None => self.ui.page_resize_label = None,
             }
+            self.tell_of_the_drawing(ui, &response, page);
         });
+    }
+
+    /// The part of the drawing `area` that takes the pointer: all but the reach of the handles by which the panels beside it are made wider. Those panels are drawn before the drawing, so
+    /// the drawing would take the half of a handle that lies over it.
+    fn pressed_part(&self, ui: &Ui, area: Rect) -> Rect {
+        let reach = handle_reach(ui);
+        let left = if !self.ui.show_rulers && self.shapes_window_has_a_handle() { reach } else { 0.0 };
+        let right = if area.right() + 1.0 < ui.ctx().content_rect().right() { reach } else { 0.0 };
+        Rect::from_min_max(area.min + vec2(left, 0.0), pos2(area.right() - right, area.bottom()))
+    }
+
+    /// Whether the Shapes window ends at the drawing with a handle to drag: folded to its strip or floating, it has none there.
+    pub(crate) fn shapes_window_has_a_handle(&self) -> bool {
+        !self.ui.shapes_collapsed && !self.ui.panes.floats.is_floating(crate::window::inner_window::Window::Shapes)
     }
 
     /// The page the drawing area draws, with its view and settings: the page on view, or, while shapes being moved rest over another page's tab, that page (`page_tabs.rs`), which is only
@@ -181,9 +202,7 @@ impl DiacraftApp {
         let max_side = ui.ctx().input(|i| i.max_texture_side) as f32;
         let want = picture::Want { page, page_rect: frame.rect, scale: frame.scale, area, ppp: ui.ctx().pixels_per_point(), max_side };
         if let Some(failure) = self.update_picture(ui.ctx(), &want) {
-            self.set_notice(&format!(
-                "internal error while drawing the page: {failure} (the window carries on with the picture it had; please report this bug)"
-            ));
+            self.say_drawing_failed(&failure);
         }
         // A theme or variant under the pointer is shown in place of the page's picture (`theme_preview.rs`); the page's own picture is not touched.
         let previewing = self.update_theme_preview(ui.ctx(), &want);
@@ -214,6 +233,7 @@ impl DiacraftApp {
         }
         if self.ui.show_rulers {
             grid::paint_rulers(&painter, t, view, bounds, area, &frame, settings);
+            self.paint_ruler_marks(&painter, t.accent, view, area);
             report.rulers = true;
         }
         self.ui.report = report;
@@ -270,6 +290,11 @@ impl DiacraftApp {
             "caughtPanics": {"framesLost": p.frames_lost, "shapesLost": p.shapes_lost},
         })
     }
+}
+
+/// How far the handle of a panel beside the drawing reaches over the drawing, in points, with one point to spare.
+pub(crate) fn handle_reach(ui: &Ui) -> f32 {
+    ui.style().interaction.resize_grab_radius_side + 1.0
 }
 
 /// The wheel's turns with Ctrl (Command on a Mac) held this frame, in their units: egui makes them a zoom and not a scroll, and the ladder takes

@@ -1,4 +1,4 @@
-//! What a session holds, read by the tests: the kept readers and routing scenes, the doubt of the model's count, the reads of the snap, the journal and the wizard's Stop.
+//! What a session holds, read by the tests: the kept readers and routing scenes, the doubt of the model's count, the reads of the snap and the journal.
 
 use super::Session;
 use crate::journal::Journal;
@@ -38,11 +38,5 @@ impl Session {
     /// The journal itself, with what it holds in memory.
     pub fn journal_log(&self) -> &Journal {
         &self.journal
-    }
-
-    /// Whether the person asked a running builder to finish with its partial diagram.
-    #[cfg(test)]
-    pub(crate) fn wizard_stop_requested(&self) -> bool {
-        self.wizard_progress.as_ref().is_some_and(|progress| progress.stop_requested())
     }
 }

@@ -1,7 +1,13 @@
 use super::*;
+use crate::draw::find::Options;
 use crate::visits::MARKUP_VISITS;
-use diacraft_doc::{RawAttrs, RawElement};
+use diacraft_doc::{Owner, RawAttrs, RawElement};
 use diacraft_testkit::build::{DocBuilder, MasterBuilder, PageBuilder, ShapeBuilder};
+
+/// The boxes of a plain search: case, width and Kana matched.
+fn exact() -> Options {
+    Options { match_case: true, match_width: true, match_kana: true, whole_words: false }
+}
 
 fn chars(s: &str) -> TextPart {
     TextPart::Chars(Arc::from(s))
@@ -23,7 +29,7 @@ fn inherited_markup_stops_at_the_first_child_list_that_will_not_fit() {
         .page(1, PageBuilder::new().shape(ShapeBuilder::new(1).master(1)))
         .build();
     let before = doc.clone();
-    let pattern = Pattern::parse("a", true, false).unwrap();
+    let pattern = Pattern::parse("a", exact()).unwrap();
     let base = PLACE_BYTES + MATCH_BYTES + 2 + std::mem::size_of_val(parts.as_slice()) as u64;
     let node = size_of::<RawNode>() as u64;
 
@@ -62,11 +68,11 @@ fn owned_parts_and_their_markup_count_for_each_planned_rewrite() {
         .page(1, PageBuilder::new().shape(ShapeBuilder::new(1).text_parts(parts.clone())).shape(ShapeBuilder::new(2).text_parts(parts.clone())))
         .build();
     let before = doc.clone();
-    let field = Pattern::parse("q", true, false).unwrap();
+    let field = Pattern::parse("q", exact()).unwrap();
     let left = replace_with_budget(&mut doc, &Scope::All, &field, "b", Within::TEXT, None, 0).unwrap();
     assert_eq!((left.replaced, left.skipped_total), (0, 2), "a field-only match makes no copy");
     assert_eq!(doc, before);
-    let pattern = Pattern::parse("a", true, false).unwrap();
+    let pattern = Pattern::parse("a", exact()).unwrap();
     let per_shape = PLACE_BYTES + MATCH_BYTES + 3 + std::mem::size_of_val(parts.as_slice()) as u64 + 2 * size_of::<RawNode>() as u64;
     let fits = 2 * per_shape;
     let refused = replace_with_budget(&mut doc, &Scope::All, &pattern, "b", Within::TEXT, None, fits - 1).unwrap_err();
@@ -209,7 +215,7 @@ fn a_replace_all_gives_each_name_once_at_each_level_of_each_page() {
         .page(1, PageBuilder::new().shape(named(1, "Gate1")).shape(named(2, "1Gate")).shape(group))
         .page(2, PageBuilder::new().shape(named(1, "1Gate")))
         .build();
-    let pattern = Pattern::parse("1", true, false).unwrap();
+    let pattern = Pattern::parse("1", exact()).unwrap();
     let names = Within { name: true, text: false, data: false, user: false };
     let done = replace(&mut doc, &Scope::All, &pattern, "", names, None).unwrap();
     assert_eq!((done.replaced, done.shapes, done.skipped_total), (3, 3, 2), "{done:?}");

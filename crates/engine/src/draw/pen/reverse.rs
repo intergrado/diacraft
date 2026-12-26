@@ -11,7 +11,8 @@ use super::freeform::nurbs_row;
 use crate::draw::shapeops::CRow;
 
 /// The segments `rows` of a stroke that begins at `from`, as a path that begins where the stroke ends and runs back to `from`: a `Move` to the far end, then each segment turned round, the last
-/// first. A line keeps its two points, an arc keeps its curve with the bow taken to the other side of the way round, and the curve of the Freeform tool is its chain of cubics turned round.
+/// first. A line keeps its two points, an arc keeps its curve (a bow is taken to the other side of the way round, an elliptical arc keeps its control point), and the curve of the Freeform
+/// tool is its chain of cubics turned round.
 /// `None` for no segment, a row that is no segment, or a curve that is not the Freeform tool's.
 pub(super) fn turned(from: Point, rows: &[CRow]) -> Option<Vec<CRow>> {
     let mut pens = Vec::with_capacity(rows.len());
@@ -26,6 +27,8 @@ pub(super) fn turned(from: Point, rows: &[CRow]) -> Option<Vec<CRow>> {
         out.push(match row {
             CRow::Line(_) => CRow::Line(back),
             CRow::Arc { bow, .. } => CRow::Arc { to: back, bow: -bow },
+            // The same curve through the same control point, run the other way.
+            CRow::EllipticalArc { mid, angle, ratio, .. } => CRow::EllipticalArc { to: back, mid: *mid, angle: *angle, ratio: *ratio },
             CRow::Nurbs { .. } => nurbs_back(back, row)?,
             _ => return None,
         });

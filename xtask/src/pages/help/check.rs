@@ -1,11 +1,12 @@
 //! `cargo xtask help check`: every file of the help tree held to the rules of the format.
 //!
-//! The topics are read by `diacraft_help::parse`, the very code the program reads them with, so a topic that passes is a topic the Help pane can
-//! draw. [`check`] says what holds the tree together. What a control or a command is comes from the source code, by text ([`Known::scan`]), so this
-//! tool needs none of the window's or the engine's code.
+//! The topics are read by `diacraft_help::parse`, the very code the program reads them with, so a topic that passes is a topic the Help pane can draw. [`check`] says what holds the tree
+//! together. What a control or a command is comes from the source code, by text ([`Known::scan`]), so this tool needs none of the window's or the engine's code.
 
 mod ids;
 mod known;
+mod length;
+mod stencils;
 
 pub use known::Known;
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,6 +16,7 @@ use std::path::Path;
 use diacraft_help::tables::{Map, MapTarget, Place, Sections, Tips};
 use diacraft_help::{Problem, Topic, header, host, parse};
 
+use crate::pages::docs_check::style::spelling;
 use crate::release::brands;
 use ids::Ids;
 
@@ -41,6 +43,8 @@ pub struct Tree {
     pub sections: Option<String>,
     /// `help/published.txt`.
     pub published: Option<String>,
+    /// The list of long topics, xtask/src/pages/help/check/long-topics.txt.
+    pub long: Option<String>,
     /// Every file of the tree with its text, for the check of names.
     pub texts: Vec<(String, String)>,
     /// What could not be read (a file too large, not text, a link, a folder too deep or too many files), as `path: why`.
@@ -66,6 +70,7 @@ pub fn run(root: &Path) -> Result<(), String> {
     let tree = read_tree(root)?;
     let mut found = check(&tree, &known, &read_site(root)?);
     found.extend(crate::pages::help::whatsnew::stale(root)?);
+    found.extend(crate::pages::help::translated::problems(root)?);
     if found.is_empty() {
         let rows = |t: &Option<String>| t.as_deref().map_or(0, |t| t.lines().filter(|l| !l.is_empty() && !l.starts_with('#')).count());
         println!(
@@ -121,6 +126,8 @@ pub fn read_tree(root: &Path) -> Result<Tree, String> {
     }
     tree.topics.sort();
     tree.texts.sort();
+    // A tree without the file has no long topic.
+    tree.long = std::fs::read_to_string(root.join(length::LONG_TOPICS)).ok();
     Ok(tree)
 }
 
@@ -182,7 +189,8 @@ fn stem(path: &str) -> &str {
 /// - ids are unique and named by their file, and none that was published is lost (a topic that lists it in `aliases` holds it);
 /// - every link goes somewhere that exists, and every topic is in a section or unlisted;
 /// - the three tables name only topics, controls, commands and places that exist;
-/// - the web prefixes the program allows are the site's, and the words follow the rules about names (`cargo xtask brands`).
+/// - the web prefixes the program allows are the site's, and the words follow the rules about names (`cargo xtask brands`);
+/// - the spelling is American ([`spelling`]).
 pub fn check(tree: &Tree, known: &Known, site: &SiteInfo) -> Vec<String> {
     let mut out: Vec<String> = tree.unreadable.clone();
     let mut topics: Vec<(String, Topic)> = Vec::new();
@@ -200,6 +208,9 @@ pub fn check(tree: &Tree, known: &Known, site: &SiteInfo) -> Vec<String> {
             }
         };
         out.extend(parsed.problems.iter().map(|p| describe(path, p)));
+        if parsed.topic.header.english_title.is_some() || !parsed.topic.header.english_keywords.is_empty() {
+            out.push(format!("{path}: `english_title` and `english_keywords` are written by the web build's help file alone"));
+        }
         check_bare_targets(path, text, &mut out);
         let id = parsed.topic.header.id.clone();
         if stem(path) != id {
@@ -214,6 +225,8 @@ pub fn check(tree: &Tree, known: &Known, site: &SiteInfo) -> Vec<String> {
         topics.push((path.clone(), parsed.topic));
     }
     out.extend(missing_files(tree));
+    ids::check_titles(&topics, &mut out);
+    length::check(tree, &topics, &mut out);
     let aliases = check_aliases(tree, &topics, &by_id, &mut out);
     let ids = Ids { topics: &topics, by_id: &by_id, aliases };
     check_links(&ids, known, &mut out);
@@ -223,6 +236,11 @@ pub fn check(tree: &Tree, known: &Known, site: &SiteInfo) -> Vec<String> {
     check_map(tree, &ids, known, &mut out);
     check_site(site, &mut out);
     check_names(tree, &mut out);
+    out.extend(
+        tree.texts
+            .iter()
+            .flat_map(|(path, text)| spelling::help::british(path, text, &known.names).into_iter().map(move |b| spelling::describe(path, &b))),
+    );
     out
 }
 
@@ -309,8 +327,25 @@ fn check_links(ids: &Ids<'_>, known: &Known, out: &mut Vec<String>) {
                         out.push(at(format!("`cmd:{id}` is no registered command")));
                     }
                 }
+                Target::Stencil(id) => {
+                    if known.stencils.as_ref().is_some_and(|set| !set.contains(id)) {
+                        out.push(at(format!("`stencil:{id}` is no built-in stencil a person can open")));
+                    }
+                }
                 Target::Key(_) | Target::Web(_) => {}
             }
+        }
+        check_shapes(path, topic, known, out);
+    }
+}
+
+/// The stencil whose shapes a topic draws is one a person can open.
+fn check_shapes(path: &str, topic: &Topic, known: &Known, out: &mut Vec<String>) {
+    for block in &topic.doc.blocks {
+        if let diacraft_help::Block::Shapes { stencil, line, .. } = block
+            && known.stencils.as_ref().is_some_and(|set| !set.contains(stencil))
+        {
+            out.push(format!("{path}:{line}: `stencil:{stencil}` is no built-in stencil a person can open"));
         }
     }
 }
@@ -372,8 +407,7 @@ fn scan_bare_targets(path: &str, line_no: usize, line: &str, out: &mut Vec<Strin
     }
 }
 
-/// Whether the bytes after a target's prefix are the start of a target and not of a word that merely follows one: a target starts a word and holds no white
-/// space after its prefix.
+/// Whether the bytes after a target's prefix are the start of a target and not of a word that merely follows one: a target starts a word and holds no white space after its prefix.
 fn starts_a_target(bytes: &[u8], at: usize, after: usize) -> bool {
     let before = at == 0 || !bytes.get(at.saturating_sub(1)).is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_');
     let first = bytes.get(after).copied();

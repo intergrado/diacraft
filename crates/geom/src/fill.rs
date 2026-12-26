@@ -65,7 +65,7 @@ pub fn combined_fill<'a>(sections: impl IntoIterator<Item = (&'a BezPath, Sectio
 /// subpaths are closed, as the rings of this crate are. A point that is not a number is in no path, and a path that holds a point that is not a number fills
 /// nothing: kurbo's `winding` asserts that its input is a number (a panic in a debug build), and WebAssembly has no guard to catch one.
 ///
-/// The program does not ask it: the tests of this crate, of the SVG reader and of the engine's shape operations do, to say which points a built fill holds.
+/// The renderer asks it which members lie under the words of their group. The tests of this crate, of the SVG reader and of the engine's shape operations ask it which points a built fill holds.
 pub fn even_odd_contains(path: &BezPath, point: Point) -> bool {
     point.is_finite() && path.is_finite() && path.winding(point) % 2 != 0
 }

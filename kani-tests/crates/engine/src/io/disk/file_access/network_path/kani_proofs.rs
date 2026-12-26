@@ -4,6 +4,9 @@
 //! (<https://learn.microsoft.com/en-us/dotnet/standard/io/file-path-formats>, read 2026-12-23): a path that begins with two separators is a UNC path, or a device path when `?` or `.` follows;
 //! `/` is read as `\`; the first part after the prefix of a device path names the volume or the drive, and `UNC` there leads to the network. `\??\` is the same place in the names of the system
 //! itself. [`Reading::of`] says that by places in the bytes, and calls none of the functions it is compared with.
+//!
+//! **The paths of three parts are proved in two steps**, for the whole takes the solver too long: read behind one form of the prefix, and every mix of slashes in a prefix hands over the same rest
+//! ([`the_rest`]).
 
 use super::{Prefix, network_or_device};
 
@@ -191,6 +194,22 @@ fn any_verbatim_prefix() -> [u8; 4] {
     [any_separator(), if kani::any() { b'?' } else { any_separator() }, b'?', any_separator()]
 }
 
+/// In place of [`super::after_verbatim_prefix`]: the rest itself in the place of a server, with a share of no name, which no share has.
+#[expect(dead_code, reason = "the stub's stand-in for `after_verbatim_prefix`: only `kani::stub` names it")]
+fn the_rest(rest: &str) -> Option<Prefix<'_>> {
+    Some(Prefix::Share { server: rest, share: "" })
+}
+
+/// Whether [`network_or_device`] hands over all of `text` behind the 4 bytes of its prefix, where [`the_rest`] stands in.
+fn hands_over_the_rest(text: &str) -> bool {
+    match network_or_device(text) {
+        Some(Prefix::Share { server, share }) => {
+            share.is_empty() & (server.as_ptr() == text.as_ptr().wrapping_add(4)) & (server.len() == text.len() - 4)
+        }
+        _ => false,
+    }
+}
+
 /// No text at all is a path of this machine.
 #[kani::proof]
 #[kani::unwind(2)]
@@ -250,11 +269,28 @@ const fn three_parts<const N: usize>(head: &[u8]) -> [[u8; N]; 8] {
     all
 }
 
-/// `raw` as texts, read by the compiler: a proof that reads them itself spends its time there.
-const fn texts<const N: usize>(raw: &'static [[u8; N]; 8]) -> [&'static str; 8] {
-    let mut all = [""; 8];
+/// Each path of `paths` behind every mix of slashes in a verbatim prefix and in the one of the system's own names: twelve forms of 4 bytes.
+const fn every_prefix<const N: usize>(paths: [[u8; N]; 8]) -> [[u8; N]; 96] {
+    const SLASHES: [u8; 2] = [b'\\', b'/'];
+    const SECOND: [u8; 3] = [b'\\', b'/', b'?'];
+    let mut all = [[0; N]; 96];
     let mut n = 0;
-    while n < 8 {
+    while n < 96 {
+        let form = n / 8;
+        all[n] = paths[n % 8];
+        all[n][0] = SLASHES[form & 1];
+        all[n][1] = SECOND[form / 4];
+        all[n][3] = SLASHES[(form >> 1) & 1];
+        n += 1;
+    }
+    all
+}
+
+/// `raw` as texts, read by the compiler: a proof that reads them itself spends its time there.
+const fn texts<const N: usize, const M: usize>(raw: &'static [[u8; N]; M]) -> [&'static str; M] {
+    let mut all = [""; M];
+    let mut n = 0;
+    while n < M {
         all[n] = match std::str::from_utf8(&raw[n]) {
             Ok(text) => text,
             Err(_) => panic!("a path that is no text"),
@@ -277,7 +313,36 @@ fn three_parts_are_read_as_windows_does(texts: &[&str; 8], plain: Place) -> (boo
     (with_dots, unusual)
 }
 
-/// A path of a drive with three parts, letters and dots in **every** order. (The prefix in every mix of slashes is in the shorter paths.)
+/// **Every** mix of slashes in a prefix hands over all that stands behind it in a text of 15 bytes, **any** ASCII ones: so the paths of the next harness are read alike behind each. (What stands there
+/// is not looked at before, so letters past ASCII change nothing.)
+#[kani::proof]
+#[kani::unwind(17)]
+#[kani::stub(super::after_verbatim_prefix, the_rest)]
+fn every_prefix_hands_over_the_rest_of_a_path_of_a_drive_with_three_parts() {
+    let mut raw: [u8; 15] = kani::any();
+    kani::assume(raw.is_ascii());
+    let p = any_verbatim_prefix();
+    [raw[0], raw[1], raw[2], raw[3]] = p;
+    let Ok(text) = std::str::from_utf8(&raw) else { return };
+    assert!(hands_over_the_rest(text), "a prefix is not told, or not all behind it is looked at");
+    kani::cover!((p[0] == b'/') & (p[1] == b'\\') & (p[3] == b'/'), "a prefix in mixed slashes");
+    kani::cover!(p[1] == b'?', "the prefix of the system's own names");
+}
+
+/// **Every** mix of slashes in a prefix hands over all that stands behind it in the paths of a share with three parts.
+#[kani::proof]
+#[kani::unwind(98)]
+#[kani::stub(super::after_verbatim_prefix, the_rest)]
+fn every_prefix_hands_over_the_rest_of_a_path_of_a_share_with_three_parts() {
+    const TEXTS: [&str; 96] = texts(&every_prefix(three_parts::<20>(b"/\\?/UNC\\s/h")));
+    let mut n = 0;
+    while n < 96 {
+        assert!(hands_over_the_rest(TEXTS[n]), "a prefix is not told, or not all behind it is looked at");
+        n += 1;
+    }
+}
+
+/// A path of a drive with three parts, letters and dots in **every** order. (Behind one form of the prefix: every form hands over the same rest, by the harness of that name.)
 #[kani::proof]
 #[kani::unwind(18)]
 fn a_path_of_a_drive_with_three_parts_is_read_as_windows_reads_it() {
@@ -301,7 +366,7 @@ fn a_share_behind_a_verbatim_prefix_is_told_by_its_names() {
     kani::cover!(read == Some(Place::Device), "no share is named");
 }
 
-/// A path of a share with three parts, letters and dots in **every** order. (The prefix in every mix of slashes is in the shorter paths.)
+/// A path of a share with three parts, letters and dots in **every** order. (Behind one form of the prefix: every form hands over the same rest, by the harness of that name.)
 #[kani::proof]
 #[kani::unwind(23)]
 fn a_path_of_a_share_with_three_parts_is_read_as_windows_reads_it() {

@@ -1,13 +1,14 @@
 //! The memory the engine holds beside the drawing an `.odg` save is given, **measured**, never priced by a ratio (`docs/commands/file.md`
-//!). The writer's gate (`diacraft_odg::write`, `Limits::max_write_memory`) counts the model, the file read again, the package and what the
-//! model has grown by; it cannot see what the engine holds beside them: the undo and redo steps, the pages the last save was given, the shapes it
-//! flattened and the copies this save makes.
+//!). The writer's gate (`diacraft_odg::write`, `Limits::max_write_memory`) counts the drawing, what the save reads of the file, the package and what the
+//! model has grown by; it cannot see what the engine holds beside them: the undo and redo steps, the pages held with the file's index (as the
+//! file was read, and as the last save had them), the shapes that save flattened and the copies this save makes.
 //!
 //! **What is counted.** What a version of the drawing holds that nothing nearer holds: the chunks of shape lists, the shapes and the pages it reaches
 //! that the drawing and the versions counted before it do not (the pointers are the identity, so a shared allocation is counted once), the parts of
-//! the document's package, and the members of a group as the shapes of a page are. Each shape new to the walk is priced by what it holds (`shape_bytes`).
-//! The walk looks at nothing that is shared, and stops as soon as the sum passes the memory a save may hold ([`held_beside`]).
+//! the document's package, and the members of a group as the shapes of a page are. Each shape new to the walk is priced by what it holds, and an outline of a
+//! master that many of them hold is priced once (`Sizer::shape_once`). The walk looks at nothing that is shared, and stops as soon as the sum passes the memory a save may hold ([`held_beside`]).
 
+mod kept_element;
 mod sizer;
 mod unshared;
 
@@ -18,7 +19,7 @@ use std::mem::size_of;
 use std::sync::Arc;
 use unshared::Unshared;
 
-use diacraft_doc::{Connect, Document, Page, Shape, ShapeList};
+use diacraft_doc::{Connect, Document, Page, Shape, ShapeDataSets, ShapeList};
 
 use crate::history::History;
 
@@ -42,6 +43,7 @@ struct Seen {
     shapes: HashSet<usize>,
     part_chunks: HashSet<usize>,
     parts: HashSet<usize>,
+    shape_data_sets: HashSet<usize>,
     connects: Vec<diacraft_doc::Connects>,
 }
 
@@ -87,7 +89,7 @@ impl Walk {
                         continue;
                     }
                     if price {
-                        let bytes = self.sizer.shape(shape);
+                        let bytes = self.sizer.shape_once(shape);
                         self.add(bytes);
                     } else {
                         self.sizer.share_shape(shape);
@@ -147,6 +149,9 @@ impl Walk {
     }
 
     fn document(&mut self, doc: &Document, price: bool) {
+        if self.seen.shape_data_sets.insert(Arc::as_ptr(&doc.shape_data_sets) as usize) && price {
+            self.add(doc.shape_data_sets.unshared_bytes(&ShapeDataSets::default()));
+        }
         self.parts(doc, price);
         if self.over() {
             return;
@@ -163,13 +168,13 @@ impl Walk {
 /// What the engine holds beside what the save is given: **`given` is the drawing the writer is handed** (the copy, with the shapes flattened, or the model itself
 /// when no shape needed it), whose shapes the writer's gate already counts, so the walk marks them and counts none of them. What is then priced is what the engine
 /// holds that `given` does not: the `model` when it is not the drawing given (the shapes the copy replaced are still in it), the undo and redo steps of `history`,
-/// the `saved` pages the writer's index holds and the `kept` shapes (the model's shapes the last save flattened). The sum, or the sum so far when it is past `stop`
+/// the `pages` held with the file's index (`OdgState::held_pages`) and the `kept` shapes (the model's shapes the last save flattened). The sum, or the sum so far when it is past `stop`
 /// (the walk ends there: it is already over). `steps` gets what the walk went through.
 pub(crate) fn held_beside(
     given: &Document,
     model: &Arc<Document>,
     history: Option<&History>,
-    saved: &[Arc<Page>],
+    pages: &[Arc<Page>],
     kept: &[Arc<Shape>],
     stop: u64,
     steps: &mut u64,
@@ -191,7 +196,7 @@ pub(crate) fn held_beside(
         }
     }
     if !walk.over() {
-        for page in saved {
+        for page in pages {
             walk.page(page, true);
         }
     }
@@ -201,7 +206,7 @@ pub(crate) fn held_beside(
         }
         walk.steps = walk.steps.saturating_add(1);
         if walk.seen.shapes.insert(Arc::as_ptr(shape) as usize) {
-            let bytes = walk.sizer.shape(shape);
+            let bytes = walk.sizer.shape_once(shape);
             walk.add(bytes);
             if !shape.children.is_empty() {
                 walk.list(&shape.children, true);
@@ -219,8 +224,8 @@ pub(crate) fn held_beside(
 /// holds (less the formulas the new one holds still), a shape that is gone costs what it and its members hold, and a list that changed length is paired by `ID`.
 /// **What else is priced** (at the structural caps a page's sheet alone is 0.76 MB, which a `page.size` leaves behind in each step): the **page's
 /// sheet** and the **document's sheet** when an edit replaced them (the cells they hold, and the sections the new sheet does not share), the **style list**, the
-/// **masters**, the **themes** (their bytes), the colour and font tables, the title, the properties and the parts of the package (their bytes), each when a step
-/// replaced or took it away. **Not priced:** the elements the model keeps as they were read, and the VSDX header: no command rewrites them.
+/// **masters**, the **themes** (their bytes), the colour and font tables, the title, the properties, the parts of the package (their bytes) and **DiaCraft's own data** (the simulation is in
+/// it), each when a step replaced or took it away. **Not priced:** the other elements the model keeps as they were read, and the VSDX header: no command rewrites them.
 /// **What it costs:** a look at the chunks of the lists the edit changed and at each shape in a chunk that is not shared, no more than the edit wrote; a list of
 /// styles, masters or themes that was replaced is looked at whole once (65,536 pointers at the most). When the step let go of a picture or a part, the shapes of
 /// the next version are walked once, until each of those buffers is found.

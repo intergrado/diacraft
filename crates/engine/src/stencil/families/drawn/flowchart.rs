@@ -112,38 +112,36 @@ const MAIN_UNKNOWN: [&str; 6] = [
     "default values of the shape data rows",
     "prompts of the shape data rows",
     "when the two resize rows show, and what Resize with Text does",
-    "the US file's size",
+    "the US file's cells",
     "what each control handle's drag does",
     "the theme's colours",
 ];
 
-const OTHER_UNKNOWN: [&str; 3] = ["the US file's size", "double-click and link behaviour", "the theme's colours"];
+const OTHER_UNKNOWN: [&str; 3] = ["the US file's cells", "double-click and link behaviour", "the theme's colours"];
 
-/// The two sizes of Process and Decision: 1 by 0.75 inch in the US file and 25 by 15 mm in the metric one.
-const US_AND_METRIC: Sizes = Sizes::Variants { us: Size { width: 1.0, height: 0.75 }, metric: mm(25.0, 15.0) };
+/// The two sizes of most of the spec's masters: 1 by 0.75 inch on a US page and 25 by 15 mm on a metric one.
+const US_AND_METRIC: Sizes = two_sizes((1.0, 0.75), (25.0, 15.0));
 
 /// The catalogue of the masters of this stencil, by identity.
 pub(in crate::stencil) static CATALOGS: [((u16, u16), &Catalog); 14] = [
     ((2, 1), &main_catalog(US_AND_METRIC, &DEFAULT_SIZE, 4)),
     ((2, 2), &main_catalog(US_AND_METRIC, &DEFAULT_SIZE, 4)),
-    ((2, 3), &main_catalog(metric_only(25.0, 10.0), &DEFAULT_SIZE, 4)),
-    ((2, 4), &main_catalog(metric_only(25.0, 15.0), &DEFAULT_SIZE, 4)),
-    ((2, 5), &main_catalog(metric_only(25.0, 15.0), &DEFAULT_SIZE, 4)),
-    ((2, 7), &main_catalog(metric_only(25.0, 15.0), &DEFAULT_SIZE_ANTI, 4)),
-    ((2, 11), &reference_catalog(metric_only(9.0, 9.0), &PROPERTIES, &[])),
-    ((2, 12), &reference_catalog(metric_only(12.0, 12.0), &OFF_PAGE_ACTIONS, &OFF_PAGE_USER)),
-    ((2, 13), &main_catalog(metric_only(25.0, 15.0), &DEFAULT_SIZE, 5)),
-    ((2, 19), &main_catalog(metric_only(25.0, 15.0), &DEFAULT_SIZE, 4)),
-    ((2, 20), &main_catalog(metric_only(25.0, 15.0), &DEFAULT_SIZE_ANTI, 4)),
-    ((2, 21), &main_catalog(metric_only(25.0, 15.0), &DEFAULT_SIZE_ANTI, 4)),
-    ((2, 22), &main_catalog(metric_only(25.0, 15.0), &DEFAULT_SIZE, 4)),
-    ((2, 23), &main_catalog(metric_only(25.0, 15.0), &DEFAULT_SIZE_ANTI, 4)),
+    ((2, 3), &main_catalog(two_sizes((1.0, 0.375), (25.0, 10.0)), &DEFAULT_SIZE, 4)),
+    ((2, 4), &main_catalog(US_AND_METRIC, &DEFAULT_SIZE, 4)),
+    ((2, 5), &main_catalog(US_AND_METRIC, &DEFAULT_SIZE, 4)),
+    ((2, 7), &main_catalog(US_AND_METRIC, &DEFAULT_SIZE_ANTI, 4)),
+    ((2, 11), &reference_catalog(two_sizes((0.375, 0.375), (9.0, 9.0)), &PROPERTIES, &[])),
+    ((2, 12), &reference_catalog(two_sizes((0.5, 0.5), (12.0, 12.0)), &OFF_PAGE_ACTIONS, &OFF_PAGE_USER)),
+    ((2, 13), &main_catalog(US_AND_METRIC, &DEFAULT_SIZE, 5)),
+    ((2, 19), &main_catalog(US_AND_METRIC, &DEFAULT_SIZE, 4)),
+    ((2, 20), &main_catalog(US_AND_METRIC, &DEFAULT_SIZE_ANTI, 4)),
+    ((2, 21), &main_catalog(US_AND_METRIC, &DEFAULT_SIZE_ANTI, 4)),
+    ((2, 22), &main_catalog(US_AND_METRIC, &DEFAULT_SIZE, 4)),
+    ((2, 23), &main_catalog(US_AND_METRIC, &DEFAULT_SIZE_ANTI, 4)),
 ];
 
 /// 8 pt text.
 const EIGHT_POINT: [CharRow; 1] = [CharRow { size_pt: 8.0, style: 0, color: None }];
-
-const SMALL: (f64, f64) = inches(25.0, 15.0);
 
 /// The right and the top of the box.
 const W: Co = fw(1.0);
@@ -197,8 +195,8 @@ pub(in crate::stencil) static FLOWCHART: [MasterSpec; 23] = [
         more: &TERMINATOR,
         id: "terminator",
         name: crate::stencil::names::master("terminator"),
-        width: inches(25.0, 10.0).0,
-        height: inches(25.0, 10.0).1,
+        width: 1.0,
+        height: 0.375,
         outline: Outline::Paths {
             // A stadium: straight top and bottom, and a half circle of radius half the height at each end.
             paths: &[solid(&[mv(CAP, Z), ln(CAP_AT_RIGHT, Z), arc((CAP_AT_RIGHT, H), (W, y(0.5))), ln(CAP, H), arc((CAP, Z), (Z, y(0.5)))])],
@@ -211,8 +209,8 @@ pub(in crate::stencil) static FLOWCHART: [MasterSpec; 23] = [
         more: &DATA,
         id: "data",
         name: crate::stencil::names::master("data"),
-        width: SMALL.0,
-        height: SMALL.1,
+        width: 1.0,
+        height: 0.75,
         outline: Outline::Paths {
             // A parallelogram leaning right, the slant a quarter of the height.
             paths: &[solid(&[mv(Z, Z), ln(mix(1.0, -0.25), Z), ln(W, H), ln(SLANT, H), ln(Z, Z)])],
@@ -225,8 +223,8 @@ pub(in crate::stencil) static FLOWCHART: [MasterSpec; 23] = [
         more: &DOCUMENT,
         id: "document",
         name: crate::stencil::names::master("document"),
-        width: SMALL.0,
-        height: SMALL.1,
+        width: 1.0,
+        height: 0.75,
         outline: Outline::Paths { paths: &[figures::DOCUMENT], text: figures::UPPER_TEXT },
         points: &figures::DOCUMENT_POINTS,
     },
@@ -270,15 +268,15 @@ pub(in crate::stencil) static FLOWCHART: [MasterSpec; 23] = [
             ],
             text: text(0.0, 0.16, 0.86, 0.68),
         },
-        points: &[pc(x(0.5), H, 0.0, 1.0), pc(Z, y(0.46), -1.0, 0.0), pc(x(0.43), y(0.08), 0.0, -1.0), pc(W, y(0.62), 1.0, 0.0)],
+        points: &[pc(x(0.5), H, 0.0, -1.0), pc(Z, y(0.46), 1.0, 0.0), pc(x(0.43), y(0.08), 0.0, 1.0), pc(W, y(0.62), -1.0, 0.0)],
     },
     MasterSpec {
         identity: (2, 7),
         more: &SUBPROCESS,
         id: "predefined_process",
         name: crate::stencil::names::master("predefined_process"),
-        width: SMALL.0,
-        height: SMALL.1,
+        width: 1.0,
+        height: 0.75,
         outline: Outline::Paths {
             // A rectangle with a line near each end, which the control handle moves (the family's finisher writes the lines' places).
             paths: &[BOX, open(&[mv(x(0.12), Z), ln(x(0.12), H), mv(x(0.88), Z), ln(x(0.88), H)])],
@@ -298,7 +296,7 @@ pub(in crate::stencil) static FLOWCHART: [MasterSpec; 23] = [
             paths: &[solid(&[mv(Z, Z), ln(W, Z), ln(W, H), ln(Z, y(0.8)), ln(Z, Z)])],
             text: text(0.0, 0.0, 1.0, 0.8),
         },
-        points: &[pc(x(0.5), y(0.9), 0.0, 1.0), pc(Z, y(0.4), -1.0, 0.0), pc(x(0.5), Z, 0.0, -1.0), pc(W, y(0.5), 1.0, 0.0)],
+        points: &[pc(x(0.5), y(0.9), 0.0, -1.0), pc(Z, y(0.4), 1.0, 0.0), pc(x(0.5), Z, 0.0, 1.0), pc(W, y(0.5), -1.0, 0.0)],
     },
     MasterSpec {
         identity: (2, 9),
@@ -312,7 +310,7 @@ pub(in crate::stencil) static FLOWCHART: [MasterSpec; 23] = [
             paths: &[solid(&[mv(Z, H), ln(W, H), ln(mix(1.0, -0.25), Z), ln(SLANT, Z), ln(Z, H)])],
             text: text(0.14, 0.0, 0.72, 1.0),
         },
-        points: &[pc(x(0.5), H, 0.0, 1.0), pc(y(0.125), y(0.5), -1.0, 0.0), pc(x(0.5), Z, 0.0, -1.0), pc(mix(1.0, -0.125), y(0.5), 1.0, 0.0)],
+        points: &[pc(x(0.5), H, 0.0, -1.0), pc(y(0.125), y(0.5), 1.0, 0.0), pc(x(0.5), Z, 0.0, 1.0), pc(mix(1.0, -0.125), y(0.5), -1.0, 0.0)],
     },
     MasterSpec {
         identity: (2, 10),
@@ -341,8 +339,8 @@ pub(in crate::stencil) static FLOWCHART: [MasterSpec; 23] = [
         more: &ON_PAGE,
         id: "on_page_reference",
         name: crate::stencil::names::master("on_page_reference"),
-        width: inches(9.0, 9.0).0,
-        height: inches(9.0, 9.0).1,
+        width: 0.375,
+        height: 0.375,
         outline: Outline::Paths { paths: &[OVAL], text: TextBox::FULL },
         points: &figures::ON_PAGE_POINTS,
     },
@@ -351,8 +349,8 @@ pub(in crate::stencil) static FLOWCHART: [MasterSpec; 23] = [
         more: &OFF_PAGE,
         id: "off_page_reference",
         name: crate::stencil::names::master("off_page_reference"),
-        width: inches(12.0, 12.0).0,
-        height: inches(12.0, 12.0).1,
+        width: 0.5,
+        height: 0.5,
         outline: Outline::Paths { paths: &figures::OFF_PAGE_PATHS, text: figures::UPPER_TEXT },
         points: &figures::OFF_PAGE_POINTS,
     },
@@ -361,8 +359,8 @@ pub(in crate::stencil) static FLOWCHART: [MasterSpec; 23] = [
         more: &DATABASE,
         id: "database",
         name: crate::stencil::names::master("database"),
-        width: SMALL.0,
-        height: SMALL.1,
+        width: 1.0,
+        height: 0.75,
         outline: Outline::Paths { paths: &[figures::DATABASE_BODY, figures::DATABASE_RIM], text: figures::BODY_TEXT },
         points: &figures::DATABASE_POINTS,
     },
@@ -392,7 +390,7 @@ pub(in crate::stencil) static FLOWCHART: [MasterSpec; 23] = [
             paths: &[solid(&[mv(Z, Z), ln(CAP_AT_RIGHT, Z), arc((CAP_AT_RIGHT, H), (W, y(0.5))), ln(Z, H), ln(Z, Z)])],
             text: text(0.0, 0.0, 0.75, 1.0),
         },
-        points: &[pc(mix(0.5, -0.25), H, 0.0, 1.0), pc(Z, y(0.5), -1.0, 0.0), pc(mix(0.5, -0.25), Z, 0.0, -1.0), pc(W, y(0.5), 1.0, 0.0)],
+        points: &[pc(mix(0.5, -0.25), H, 0.0, -1.0), pc(Z, y(0.5), 1.0, 0.0), pc(mix(0.5, -0.25), Z, 0.0, 1.0), pc(W, y(0.5), -1.0, 0.0)],
     },
     MasterSpec {
         identity: (2, 16),
@@ -406,7 +404,7 @@ pub(in crate::stencil) static FLOWCHART: [MasterSpec; 23] = [
             paths: &[solid(&[mv(Z, y(0.5)), ln(y(0.3), H), ln(CAP_AT_RIGHT, H), arc((CAP_AT_RIGHT, Z), (W, y(0.5))), ln(y(0.3), Z), ln(Z, y(0.5))])],
             text: text(0.15, 0.0, 0.7, 1.0),
         },
-        points: &[pc(mix(0.5, -0.1), H, 0.0, 1.0), pc(Z, y(0.5), -1.0, 0.0), pc(mix(0.5, -0.1), Z, 0.0, -1.0), pc(W, y(0.5), 1.0, 0.0)],
+        points: &[pc(mix(0.5, -0.1), H, 0.0, -1.0), pc(Z, y(0.5), 1.0, 0.0), pc(mix(0.5, -0.1), Z, 0.0, 1.0), pc(W, y(0.5), -1.0, 0.0)],
     },
     MasterSpec {
         identity: (2, 17),
@@ -449,8 +447,8 @@ pub(in crate::stencil) static FLOWCHART: [MasterSpec; 23] = [
         more: &EXTERNAL_DATA,
         id: "external_data",
         name: crate::stencil::names::in_table(&crate::stencil::family_flowchart::basic::NAMES, "external_data"),
-        width: SMALL.0,
-        height: SMALL.1,
+        width: 1.0,
+        height: 0.75,
         outline: Outline::Paths { paths: &[figures::EXTERNAL], text: figures::BODY_TEXT },
         points: &figures::EXTERNAL_POINTS,
     },
@@ -459,8 +457,8 @@ pub(in crate::stencil) static FLOWCHART: [MasterSpec; 23] = [
         more: &CUSTOM,
         id: "custom_1",
         name: crate::stencil::names::in_table(&crate::stencil::family_flowchart::basic::NAMES, "custom_1"),
-        width: SMALL.0,
-        height: SMALL.1,
+        width: 1.0,
+        height: 0.75,
         outline: Outline::Paths { paths: &[figures::DIP], text: figures::LOW_TEXT },
         points: &figures::DIP_POINTS,
     },
@@ -469,8 +467,8 @@ pub(in crate::stencil) static FLOWCHART: [MasterSpec; 23] = [
         more: &CUSTOM,
         id: "custom_2",
         name: crate::stencil::names::in_table(&crate::stencil::family_flowchart::basic::NAMES, "custom_2"),
-        width: SMALL.0,
-        height: SMALL.1,
+        width: 1.0,
+        height: 0.75,
         outline: Outline::Paths { paths: &[figures::WAIST], text: figures::NARROW_TEXT },
         points: &figures::WAIST_POINTS,
     },
@@ -479,8 +477,8 @@ pub(in crate::stencil) static FLOWCHART: [MasterSpec; 23] = [
         more: &CUSTOM,
         id: "custom_3",
         name: crate::stencil::names::in_table(&crate::stencil::family_flowchart::basic::NAMES, "custom_3"),
-        width: SMALL.0,
-        height: SMALL.1,
+        width: 1.0,
+        height: 0.75,
         outline: Outline::Paths { paths: &[figures::CUT], text: figures::CUT_TEXT },
         points: &figures::SIDE_POINTS,
     },
@@ -489,8 +487,8 @@ pub(in crate::stencil) static FLOWCHART: [MasterSpec; 23] = [
         more: &CUSTOM,
         id: "custom_4",
         name: crate::stencil::names::in_table(&crate::stencil::family_flowchart::basic::NAMES, "custom_4"),
-        width: SMALL.0,
-        height: SMALL.1,
+        width: 1.0,
+        height: 0.75,
         outline: Outline::Paths { paths: &figures::BAND_PATHS, text: figures::NARROW_TEXT },
         points: &figures::SIDE_POINTS,
     },
@@ -501,9 +499,9 @@ const fn form_choice(row: &'static str, menu: &'static str, value: f64) -> Actio
     ActionRow::new(row, menu).does(Behaviour::Choose { cell: Local::User("ShapeAppearance"), value: Literal::Number(value) })
 }
 
-/// The size observed in the metric file, of a master whose US size is not known.
-const fn metric_only(width_mm: f64, height_mm: f64) -> Sizes {
-    Sizes::Observed { us: None, metric: Some(mm(width_mm, height_mm)) }
+/// The variants of a master with a size of its own on each page: `us` in inches on a US page, `metric` in millimetres on a metric one.
+const fn two_sizes(us: (f64, f64), metric: (f64, f64)) -> Sizes {
+    Sizes::Variants { us: Size { width: us.0, height: us.1 }, metric: mm(metric.0, metric.1) }
 }
 
 /// What the catalogue holds of one of the twelve main masters.
@@ -523,12 +521,6 @@ const fn main_catalog(sizes: Sizes, user: &'static [UserRow], points: u16) -> Ca
 /// What the catalogue holds of the two references.
 const fn reference_catalog(sizes: Sizes, actions: &'static [ActionRow], user: &'static [UserRow]) -> Catalog {
     Catalog { sizes, data: &[], actions, user, layers: &REFERENCE_LAYERS, points: Points::Observed(4), unknown: &OTHER_UNKNOWN, ..Catalog::NONE }
-}
-
-/// The metric size of a master whose US size is not known, in inches: what a drop gives on any page.
-const fn inches(width_mm: f64, height_mm: f64) -> (f64, f64) {
-    let size = mm(width_mm, height_mm);
-    (size.width, size.height)
 }
 
 /// A share of `Width`, used as an x.

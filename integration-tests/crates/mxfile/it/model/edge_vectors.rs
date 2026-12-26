@@ -181,7 +181,7 @@ pub(crate) fn route(c: &Shape) -> Vec<(f64, f64)> {
         .collect()
 }
 
-fn near(got: (f64, f64), want: (f64, f64), what: &str) {
+pub(crate) fn near(got: (f64, f64), want: (f64, f64), what: &str) {
     assert!((got.0 - want.0).abs() < 1e-4 && (got.1 - want.1).abs() < 1e-4, "{what}: {got:?} is not {want:?}");
 }
 
@@ -320,7 +320,7 @@ fn v11_a_floating_end_lies_where_the_line_to_the_other_end_crosses_the_outline_a
 }
 
 /// The begin of a connector from shape `a` (at (200, 200), `w` by `h`, with `style`) to a free end at `to`, floating at the begin.
-fn floating_begin(style: &str, w: f64, h: f64, to: (f64, f64)) -> (f64, f64) {
+pub(crate) fn floating_begin(style: &str, w: f64, h: f64, to: (f64, f64)) -> (f64, f64) {
     let cells = format!("{}{}", vtx("a", "1", style, 200.0, 200.0, w, h), edge("e", "", "a", "", &pt("targetPoint", to.0, to.1)));
     let read = read_cells(&cells);
     begin(&only_connector(&read))
@@ -437,7 +437,7 @@ fn m_edge_r2_a_fixed_end_is_the_box_point_with_its_offset_moved_out_to_the_outli
     assert_eq!(rows.len(), 5);
     close(rows[4].x, 1.0, "the added row's X");
     close(rows[4].y, 0.5 - (20.0 + 5.0 / 6.0) / 100.0, "the added row's Y, up from the bottom");
-    assert_eq!((rows[4].dir, rows[4].kind), ((1.0, 0.0), 0.0), "it leaves by the side it is on");
+    assert_eq!((rows[4].dir, rows[4].kind), ((-1.0, 0.0), 0.0), "it faces into the shape from the side it is on");
 }
 
 #[test]
@@ -457,7 +457,7 @@ fn m_edge_r2_a_fixed_end_on_a_turned_shape_is_the_row_the_turn_puts_it_at() {
 }
 
 #[test]
-fn v15_fixed_ends_are_glued_to_a_row_or_to_a_row_the_reader_adds_with_the_outward_direction() {
+fn v15_fixed_ends_are_glued_to_a_row_or_to_a_row_the_reader_adds_with_the_direction_into_the_shape() {
     let cells = format!(
         "{}{}{}",
         vtx("a", "1", "", 0.0, 0.0, 100.0, 50.0),
@@ -476,7 +476,7 @@ fn v15_fixed_ends_are_glued_to_a_row_or_to_a_row_the_reader_adds_with_the_outwar
     assert_eq!(rows.iter().map(|r| r.ix).collect::<Vec<_>>(), [0, 1, 2, 3, 4]);
     assert_eq!((rows[4].x_formula.clone(), rows[4].x), (None, 0.0), "X is the constant 0");
     assert_eq!((rows[4].y_formula.as_deref(), rows[4].y), (Some("Height"), 0.5), "Y is the top: Height");
-    assert_eq!(rows[4].dir, (0.0, 1.0), "a corner is on the top side first: the outward normal is up");
+    assert_eq!(rows[4].dir, (0.0, -1.0), "a corner is on the top side first: into the shape is down");
     let s = S(&c);
     assert_eq!(s.f("EndX").as_deref(), Some("PAR(PNT(Sheet.2!Connections.X5,Sheet.2!Connections.Y5))"));
     // With no `exitX` the source is floating, whole-shape glued.
@@ -526,7 +526,7 @@ fn a_point_the_reader_adds_leaves_by_the_side_it_is_nearest_and_two_ends_at_one_
     let a = &top(&read)[0];
     let rows = connection(a);
     assert_eq!(rows.len(), 7, "three new points: (0.9, 0.5) once for two ends, (0.5, 0.2) and (0.1, 0.5): {rows:?}");
-    assert_eq!((rows[4].dir, rows[5].dir, rows[6].dir), ((1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)), "right, top and left");
+    assert_eq!([4, 5, 6].map(|n| rows[n].dir), [(-1.0, 0.0), (0.0, -1.0), (1.0, 0.0)], "in from the right, the top and the left");
     let ids: Vec<u32> = connectors(&read).iter().map(|c| c.id).collect();
     let parts: Vec<u32> = ids.iter().map(|id| glue_of(&read, *id)[0].4).collect();
     assert_eq!(parts, [104, 104, 105, 106], "the two ends at one place are glued to one row");
@@ -848,10 +848,10 @@ fn m_edge_r4_every_shape_gets_the_four_standard_rows_in_the_order_of_the_basic_s
     let rows = connection(&only(&read));
     assert_eq!(rows.iter().map(|r| r.ix).collect::<Vec<_>>(), [0, 1, 2, 3]);
     let want = [
-        (Some("Width*0.5"), 0.5, Some("Height"), 0.5, (0.0, 1.0)),
-        (None, 0.0, Some("Height*0.5"), 0.25, (-1.0, 0.0)),
-        (Some("Width*0.5"), 0.5, None, 0.0, (0.0, -1.0)),
-        (Some("Width"), 1.0, Some("Height*0.5"), 0.25, (1.0, 0.0)),
+        (Some("Width*0.5"), 0.5, Some("Height"), 0.5, (0.0, -1.0)),
+        (None, 0.0, Some("Height*0.5"), 0.25, (1.0, 0.0)),
+        (Some("Width*0.5"), 0.5, None, 0.0, (0.0, 1.0)),
+        (Some("Width"), 1.0, Some("Height*0.5"), 0.25, (-1.0, 0.0)),
     ];
     for (row, (xf, x, yf, y, dir)) in rows.iter().zip(want) {
         assert_eq!((row.x_formula.as_deref(), row.y_formula.as_deref(), row.dir, row.kind), (xf, yf, dir, 0.0), "row {}", row.ix);

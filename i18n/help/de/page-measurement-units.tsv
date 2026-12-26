@@ -1,0 +1,41 @@
+# DiaCraft's Help in German: the topic `page-measurement-units`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Choose the units a page measures in	Maßeinheiten einer Seite wählen
+summary	Show a page's rulers, sizes and positions in inches, feet and inches, millimeters, points, days or another of twenty units, without changing its scale.	Lineale, Größen und Positionen einer Seite in Zoll, Fuß und Zoll, Millimetern, Punkt, Tagen oder einer anderen von zwanzig Einheiten anzeigen, ohne ihren Maßstab zu ändern.
+keywords	units, measurement units, measure, inches, feet, millimeters, metric, points, picas, ciceros, didots, weeks, days, hours, ruler, size and position, timeline, gantt	Einheiten, Maßeinheiten, messen, Zoll, Fuß, Millimeter, Zentimeter, Meter, metrisch, Punkt, Pica, Cicero, Didot, Wochen, Tage, Stunden, Lineal, Größe und Position, Zeitachse, Gantt
+para	Each page has measurement units. The rulers count in them, the Size & Position pane shows and takes lengths in them, and so do the labels of the snap marks and the status bar. Choosing other units changes how lengths read. It changes no shape and not the drawing scale.	Jede Seite hat Maßeinheiten. Die Lineale zählen darin, der Bereich „Größe und Position“ zeigt und liest Längen darin, und auch die Beschriftungen der Einrastmarken und die Statusleiste verwenden sie. Andere Einheiten ändern nur, wie Längen angegeben werden. Weder eine Form noch der Zeichnungsmaßstab ändert sich.
+heading	Choose the units	Maßeinheiten wählen
+item	Show the page.	Zeigen Sie die Seite an.
+item	Open Page Setup on its Page Properties tab: on the Design tab choose the Page Setup group's launcher, or use [window.pageSetup](cmd:window.pageSetup).	Öffnen Sie „Seite einrichten“ mit der Registerkarte „Seiteneigenschaften“: Klicken Sie auf der Registerkarte „Entwurf“ auf den kleinen Pfeil in der Ecke der Gruppe „Seite einrichten“, oder verwenden Sie [window.pageSetup](cmd:window.pageSetup).
+item	Open the Measurement units list and choose a unit.	Öffnen Sie die Liste „Maßeinheiten“ und wählen Sie eine Einheit.
+item	Choose OK. Choose Cancel, or press [Esc](key:Escape), to keep the units the page has.	Wählen Sie „OK“. Mit „Abbrechen“ oder [Esc](key:Escape) behält die Seite ihre Einheiten.
+para	The change is one step that [Ctrl+Z](key:Cmd+Z) takes back. A script sets the units with [page.units](cmd:page.units), which takes a unit's name or its code.	Die Änderung ist ein Schritt, den [Strg+Z](key:Cmd+Z) zurücknimmt. Ein Skript legt die Einheiten mit [page.units](cmd:page.units) fest, das den Namen oder den Code einer Einheit akzeptiert.
+heading	The twenty units	Zwanzig Einheiten
+cell	Units	Einheiten
+cell	Shown as	Anzeige
+cell	Inches, Inches (decimal)	Zoll, Zoll (dezimal)
+cell	`2.5 in`	`2.5 in`
+cell	Feet and Inches	Fuß und Zoll
+cell	`3 ft. 6 in.`	`3 ft. 6 in.`
+cell	Feet (decimal), Yards	Fuß (dezimal), Yard
+cell	`1.5 ft`, `0.5 yd`	`1.5 ft`, `0.5 yd`
+cell	Miles, Miles (decimal)	Meilen, Meilen (dezimal)
+cell	`0.5 mi`	`0.5 mi`
+cell	Millimeters, Centimeters, Meters, Kilometers	Millimeter, Zentimeter, Meter, Kilometer
+cell	`25.4 mm`, `2.54 cm`, `1 m`, `1 km`	`25.4 mm`, `2.54 cm`, `1 m`, `1 km`
+cell	Picas, Points, Ciceros, Didots	Pica, Punkt, Cicero, Didot-Punkt
+cell	`6 p`, `72 pt`, `2 c`, `10 d`	`6 p`, `72 pt`, `2 c`, `10 d`
+cell	Weeks, Days, Hours, Minutes, Seconds	Wochen, Tage, Stunden, Minuten, Sekunden
+cell	`2 ew.`, `1.5 ed.`, `24 eh.`, `720 em.`, `30 es.`	`2 ew.`, `1.5 ed.`, `24 eh.`, `720 em.`, `30 es.`
+para	The grid of a page in Inches or Miles is divided in halves, and its rulers count in eighths; in the decimal forms both count in tenths. A new US drawing, and every US template, is in Inches. A drawing you open keeps the units it was saved with.	Das Raster einer Seite in „Zoll“ oder „Meilen“ ist in Hälften geteilt, und ihre Lineale zählen in Achteln; bei den dezimalen Formen zählen beide in Zehnteln. Eine neue US-Zeichnung und alle US-Vorlagen sind in „Zoll“. Eine Zeichnung, die Sie öffnen, behält die Einheiten, mit denen sie gespeichert wurde.
+heading	Typing a length	Länge eingeben
+para	A number with no unit is in the page's units: on a page in Feet and Inches, it is feet. You can always write a unit, such as `2 cm` or `1 ft. 5 in.`, and add or subtract lengths.	Eine Zahl ohne Einheit gilt in den Einheiten der Seite: Auf einer Seite in „Fuß und Zoll“ sind es Fuß. Sie können immer eine Einheit dazuschreiben, etwa `2 cm` oder `1 ft. 5 in.`, und Längen addieren oder subtrahieren.
+heading	Units of time	Zeiteinheiten
+para	The units of time are for timelines and schedules. On such a page a drawing inch stands for one day. A shape 14 inches wide on a page in Weeks is 2 weeks wide, and the ruler marks days, hours or weeks along the page. You can type `3 days` or `12 hours` on such a page.	Die Zeiteinheiten sind für Zeitachsen und Terminpläne gedacht. Auf einer solchen Seite steht ein Zoll der Zeichnung für einen Tag. Eine 14 Zoll breite Form ist auf einer Seite in „Wochen“ 2 Wochen breit, und das Lineal markiert Tage, Stunden oder Wochen entlang der Seite. Auf einer solchen Seite können Sie `3 days` oder `12 hours` eingeben.
+heading	Units and the drawing scale	Einheiten und Zeichnungsmaßstab
+para	The Drawing Scale tab sets how a length on paper stands for a length in the drawing. A scale chosen there gives the page the units of that scale, and the Measurement units list shows them. Units you choose in the list are applied after the scale, so they win.	Die Registerkarte „Zeichnungsmaßstab“ legt fest, wie eine Länge auf dem Papier für eine Länge in der Zeichnung steht. Ein dort gewählter Maßstab gibt der Seite seine Einheiten, und die Liste „Maßeinheiten“ zeigt sie an. Einheiten, die Sie in der Liste wählen, werden nach dem Maßstab angewendet und haben daher Vorrang.
+para	A page keeps its units in the file: a DiaCraft drawing, a `.vsdx` drawing and an `.odg` drawing all keep them.	Eine Seite behält ihre Einheiten in der Datei: Eine DiaCraft-Zeichnung, eine `.vsdx`-Zeichnung und eine `.odg`-Zeichnung behalten sie alle.
+heading	Limits	Grenzen
+para	A field in a shape's text that shows a length with no unit of its own shows inches.	Ein Feld im Text einer Form zeigt eine Länge, die keine eigene Einheit hat, in Zoll.

@@ -4,6 +4,7 @@
 
 use serde_json::{Value, json};
 
+use super::add_notes;
 use crate::Session;
 use crate::cmd::params::{
     known_keys, optional_bool, optional_number, optional_whole, page_scale, required_ids, required_number, target_page, units_per_inch,
@@ -43,7 +44,9 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             ["Home", "Arrange"],
             None,
             "ids: array of whole numbers, the shapes to flip; axis: text, horizontal (left to right) or vertical (top to bottom): the picture is mirrored, \
-             several shapes as one about the middle of their joint box. A shape with LockRotate, or a line with LockWidth, LockBegin or LockEnd, is not flipped (its box still counts in the joint box) and is listed in the answer's locked, \
+             several shapes as one about the middle of their joint box. A line or connector that is glued to a shape the flip does not take is mirrored with both ends and loses its glue, \
+             which the answer's notes say. One glued only to shapes that are flipped with it stays glued and follows them. A shape with LockRotate, or a line with LockWidth, LockBegin, \
+             LockEnd, or with LockMoveX (horizontal) or LockMoveY (vertical), is not flipped (its box still counts in the joint box) and is listed in the answer's locked, \
              with says, the words of why. A flip of only such shapes is refused in words; \
              page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
             has_document,
@@ -172,11 +175,14 @@ fn rotate(s: &mut Session, p: &Value) -> Result<Value> {
     let quarter = about.is_none() && degrees(p, "by", ID)?.is_some_and(|by| (by.abs() - 90.0).abs() < 1.0e-9);
     let label = if quarter { undo_label::ROTATE_SHAPE } else { undo_label::ROTATE_SHAPES };
     let mut out = s.edit_if(label, |doc| {
+        let before = doc.clone();
         let k = units_per_inch(doc, page);
         let turned = draw::turn_shapes(doc, page, &ids, turn, about.map(|a| (a.0 * k, a.1 * k))).map_err(|problem| problem.into_engine(ID))?;
         if turned.count > 0 {
             // A page with Auto Size on grows to take a turned shape in (`draw/page/page_fit.rs`), in the same undo step.
             draw::fit_page(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
+            // Members turned as one take other places, and go on following their group.
+            draw::tie_again(doc, &before, page).map_err(|problem| problem.into_engine(ID))?;
         }
         let mut out = json!({ "page": page, "rotated": turned.count });
         // The shapes a lock left alone, with the words that say why.
@@ -189,7 +195,7 @@ fn rotate(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(out)
 }
 
-/// Flips shapes → `{page, flipped}`.
+/// Flips shapes → `{page, flipped, locked?, says?, notes?}`.
 pub(in crate::cmd) fn flip(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.flip";
     let ids = required_ids(p, "ids", ID)?;
@@ -200,15 +206,43 @@ pub(in crate::cmd) fn flip(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let page = target_page(s, p, &ids, ID)?;
     s.edit_if(undo_label::FLIP_SHAPE, |doc| {
+        let before = doc.clone();
         // A shape a lock keeps is left alone and listed, with words.
         let flipped = draw::flip_shapes(doc, page, &ids, axis).map_err(|problem| problem.into_engine(ID))?;
         if flipped.count > 0 {
             draw::fit_page(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
+            // Members flipped as one take other places, and go on following their group.
+            draw::tie_again(doc, &before, page).map_err(|problem| problem.into_engine(ID))?;
         }
         let mut out = json!({ "page": page, "flipped": flipped.count });
         crate::cmd::protect::note(&flipped.locked, "flipped", &mut out);
+        add_notes(&mut out, freed_words(&flipped.freed).into_iter().collect());
         Ok((out, flipped.count > 0))
     })
+}
+
+/// The words for the lines and connectors that a flip left free of their glue: each by its name, up to five, and how many more. `None` when none was freed.
+fn freed_words(freed: &[String]) -> Option<String> {
+    const NAMED: usize = 5;
+    match freed {
+        [] => None,
+        [name] => Some(format!(crate::said!("{name} lost its glue, as the flip mirrored its ends"), name = &name)),
+        _ => {
+            let named: Vec<&str> = freed.iter().take(NAMED).map(String::as_str).collect();
+            let more = freed.len().saturating_sub(NAMED);
+            let (lines, names) = (freed.len(), named.join(", "));
+            Some(if more > 0 {
+                format!(
+                    crate::said!("{lines} lines lost their glue, as the flip mirrored their ends: {names}, and {more} more"),
+                    lines = &lines,
+                    names = &names,
+                    more = &more
+                )
+            } else {
+                format!(crate::said!("{lines} lines lost their glue, as the flip mirrored their ends: {names}"), lines = &lines, names = &names)
+            })
+        }
+    }
 }
 
 /// Changes the drawing order → `{page, moved}`: how many shapes changed place, what a container took along among them. An order that does not change is no undo step.
@@ -331,10 +365,13 @@ fn align(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let page = target_page(s, p, &ids, ID)?;
     s.edit_if("Align shapes", |doc| {
+        let before = doc.clone();
         // A shape goes no further than its move locks let it, and is listed with words that say why.
         let done = draw::align_shapes(doc, page, &ids, how).map_err(|problem| problem.into_engine(ID))?;
         if done.moved > 0 {
             draw::fit_page(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
+            // A member moved goes on following its group.
+            draw::tie_again(doc, &before, page).map_err(|problem| problem.into_engine(ID))?;
         }
         crate::cmd::protect::held_whole(ID, done.moved > 0, &done.locked)?;
         let mut out = json!({ "page": page, "moved": done.moved });

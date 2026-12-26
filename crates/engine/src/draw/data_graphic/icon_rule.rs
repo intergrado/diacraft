@@ -77,6 +77,8 @@ pub(super) enum Arg {
     Text(String),
     /// A date: its serial, and as typed.
     Day(f64, String),
+    /// A percentage: the number it is compared with, and as typed, which a text comparison and a search take.
+    Percent(String, String),
     /// A cell of the host that works out an expression or another field.
     Cell(String),
 }
@@ -94,7 +96,7 @@ impl Arg {
     fn words(&self) -> Option<String> {
         match self {
             Arg::Missing => None,
-            Arg::Num(text) | Arg::Text(text) | Arg::Day(_, text) => Some(words(text)),
+            Arg::Num(text) | Arg::Text(text) | Arg::Day(_, text) | Arg::Percent(_, text) => Some(words(text)),
             Arg::Cell(refer) => Some(refer.clone()),
         }
     }
@@ -102,7 +104,7 @@ impl Arg {
     /// The operand as a number in a formula, and whether it is a day.
     fn number(&self) -> Option<(String, bool)> {
         match self {
-            Arg::Num(text) => Some((text.clone(), false)),
+            Arg::Num(text) | Arg::Percent(text, _) => Some((text.clone(), false)),
             Arg::Day(serial, _) => Some((number_text(*serial), true)),
             Arg::Cell(refer) => Some((refer.clone(), false)),
             Arg::Missing | Arg::Text(_) => None,
@@ -393,8 +395,8 @@ fn equals(f: &str, side: Side, a: &Arg) -> Option<String> {
         return Some(format!("STRSAME({f},{words})"));
     }
     Some(match a {
-        Arg::Num(n) if side == Side::Dynamic => format!("IF({},{f}={n},STRSAME({f},{words}))", is_number(f)),
-        Arg::Num(n) => format!("AND({},{f}={n})", field_guard(f, side)),
+        Arg::Num(n) | Arg::Percent(n, _) if side == Side::Dynamic => format!("IF({},{f}={n},STRSAME({f},{words}))", is_number(f)),
+        Arg::Num(n) | Arg::Percent(n, _) => format!("AND({},{f}={n})", field_guard(f, side)),
         Arg::Day(serial, _) => format!("AND({},INT({f})={})", field_guard(f, side), number_text(*serial)),
         Arg::Cell(refer) => format!("IF(AND({},{}),{f}={refer},STRSAME({f},{refer}))", is_number(f), is_number(refer)),
         Arg::Text(_) | Arg::Missing => format!("STRSAME({f},{words})"),
@@ -415,19 +417,20 @@ fn ordered(f: &str, side: Side, op: &str, a: &Arg) -> Option<String> {
     Some(format!("AND({})", tests.join(",")))
 }
 
-/// The test of between and not between.
+/// The test of between and not between. A day at either end makes it compare whole days: the field's value and the other end.
 fn between(f: &str, side: Side, rule: &PageRule) -> Option<String> {
     if side == Side::Text {
         return None;
     }
-    let ((a, day), (b, _)) = (rule.first.number()?, rule.second.number()?);
+    let ((a, first_day), (b, second_day)) = (rule.first.number()?, rule.second.number()?);
+    let day = first_day || second_day;
     let mut tests = vec![field_guard(f, side)];
     for arg in [&rule.first, &rule.second] {
         if let Arg::Cell(refer) = arg {
             tests.push(is_number(refer));
         }
     }
-    let lhs = compared(f, day);
+    let (lhs, a, b) = (compared(f, day), compared(&a, day && !first_day), compared(&b, day && !second_day));
     tests.push(if rule.operator == Operator::Between { format!("AND({lhs}>={a},{lhs}<={b})") } else { format!("OR({lhs}<{a},{lhs}>{b})") });
     Some(format!("AND({})", tests.join(",")))
 }

@@ -76,8 +76,10 @@ pub fn derived_by_page(doc: &Document) -> Vec<(usize, Vec<Connect>)> {
 }
 
 /// Makes the derived records of each page listed what `found` says: the page's own records stay, in their order, and the derived ones follow them, the ones it held before
-/// dropped (so working a page out twice adds nothing). Says how many records it put in.
+/// dropped (so working a page out twice adds nothing). Says how many records it put in. **A record that no formula bears out goes the other way**: one from the text handle of an event whose
+/// handle stands elsewhere is taken out ([`crate::handle_glue::drop_loose`]), so every reader that works the glue out drops it too.
 pub fn put_derived(doc: &mut Document, found: Vec<(usize, Vec<Connect>)>) -> usize {
+    crate::handle_glue::drop_loose(doc);
     let mut added = 0usize;
     for (at, records) in found {
         let Some(page) = doc.pages.get_mut(at) else { continue };
@@ -121,6 +123,30 @@ pub fn derive_page_within(res: &Resolver<'_>, page: &Page, most: usize) -> Vec<C
     out
 }
 
+/// The shapes at the top of `page` whose pin stands on a connection point of another shape of it (forms (b) and (c)), whether a record says so or not. A pin that cannot be worked out, for its
+/// shape or its row is not there, is no such pin.
+pub fn pins_on_points(res: &Resolver<'_>, page: &Page) -> HashSet<u32> {
+    let refs = shape_refs(page);
+    let mut rows = TargetRows { res, refs: &refs, known: HashMap::new() };
+    let shapes = page.shapes.iter().filter(|shape| !shape.del);
+    let on_point = |shape: &&Arc<Shape>| {
+        let pin = glues_of(shape).into_iter().find(|(glued, _)| *glued == Glued::Pin);
+        pin.is_some_and(|(_, target)| target.shape != shape.id && rows.has(target))
+    };
+    shapes.filter(on_point).map(|shape| shape.id).collect()
+}
+
+/// The connection point that the pin of `shape` stands on by its own formulas (forms (b) and (c)): the `ID` of the shape that has the point, and the number of the point's row, from 1. Neither is
+/// looked for.
+pub fn pin_point(shape: &Shape) -> Option<(u32, u32)> {
+    glues_of(shape).into_iter().find(|(glued, _)| *glued == Glued::Pin).map(|(_, target)| (target.shape, target.row))
+}
+
+/// The derived record of the shape `from`, whose pin's formulas put it on the connection point `row` (from 1) of the shape `to`: what an open of the page works out for it.
+pub fn pin_record(from: u32, to: u32, row: u32) -> Connect {
+    record(from, Glued::Pin, Target { shape: to, row })
+}
+
 /// The record of one glue.
 fn record(from: u32, glued: Glued, target: Target) -> Connect {
     Connect {
@@ -136,7 +162,7 @@ fn record(from: u32, glued: Glued, target: Target) -> Connect {
 }
 
 /// Where each shape of a page is, by `ID` (the first, where a hostile file repeats one), walked with no recursion.
-fn shape_refs(page: &Page) -> HashMap<u32, ShapeRef> {
+pub(crate) fn shape_refs(page: &Page) -> HashMap<u32, ShapeRef> {
     let owner = Owner::Page(page.id);
     let mut refs = HashMap::new();
     let mut stack: Vec<(ShapeRef, &Arc<Shape>)> = Vec::new();

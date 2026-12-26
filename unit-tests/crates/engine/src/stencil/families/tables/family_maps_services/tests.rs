@@ -773,7 +773,7 @@ fn representative_masters_save_to_the_three_formats_and_read_back_with_their_mas
         // DiaCraft, which reads its own data back; any other note is.
         let others = |note: &&Value| {
             let words = note.as_str().unwrap_or_default();
-            !(words.contains("for programs other than DiaCraft") || words.contains("the field itself is in DiaCraft's data"))
+            !(words.contains("for programs other than DiaCraft") || words.contains("plain text for other programs. DiaCraft still reads"))
         };
         if saved["warnings"].as_array().is_some_and(|w| w.iter().any(|n| others(&n))) {
             wrong.push(format!("{ext}: {}", saved["warnings"]));

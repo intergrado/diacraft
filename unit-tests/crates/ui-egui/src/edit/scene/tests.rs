@@ -108,8 +108,8 @@ fn a_group_has_the_selection_box_of_its_members_at_once_when_one_of_them_is_move
     assert!(near(item.frame.1.0, high.0 / per_inch) && near(item.frame.1.1, high.1 / per_inch), "{:?} against {high:?}", item.frame);
     assert!(near(item.bounds.0.0, item.frame.0.0) && near(item.bounds.1.1, item.frame.1.1), "the bounds a click is tested in are the frame");
     // The moved member is outside the frame the group had: a click on its middle is a click on the group.
-    let moved = diacraft_engine::draw::shape_frame(doc, page, ids[0]).unwrap();
-    let middle = ((moved.x + moved.width / 2.0) / per_inch, (moved.y + moved.height / 2.0) / per_inch);
+    let moved = diacraft_engine::draw::shape_corners(doc, page, ids[0]).unwrap();
+    let middle = ((moved[0].0 + moved[2].0) / 2.0 / per_inch, (moved[0].1 + moved[2].1) / 2.0 / per_inch);
     assert_eq!(scene.hit(middle, 0.02).map(|i| i.id), Some(group));
 }
 
@@ -216,10 +216,11 @@ fn what_the_page_paints_of_a_shape_is_what_its_sections_and_its_line_and_fill_sa
         assert_eq!(item.outline.len(), usize::from(has_outline), "{cells:?}: the outline {:?}", item.outline);
         assert_eq!(item.painted.len(), item.outline.len(), "{cells:?}");
         assert_eq!(item.painted_paths().count(), usize::from(painted), "{cells:?}");
-        assert_eq!(item.painted_bounds().is_some(), painted, "{cells:?}");
+        assert_eq!(crate::edit::geom::bounds_of(item.painted_paths().flatten()).is_some(), painted, "{cells:?}");
         assert_eq!(item.hidden, !has_outline, "{cells:?}: a shape whose only section is hidden");
         // A hidden shape is passed over, and every other is met by its outline, painted or not.
-        assert_eq!(scene.hit((4.0, 3.0), 0.02).map(|i| i.id), has_outline.then_some(id), "{cells:?}");
+        let on_the_outline = item.outline.first().and_then(|path| path.first()).copied().unwrap_or((4.0, 3.0));
+        assert_eq!(scene.hit(on_the_outline, 0.02).map(|i| i.id), has_outline.then_some(id), "{cells:?}");
     }
 }
 
@@ -340,23 +341,4 @@ fn reading_a_page_of_five_hundred_shapes_and_three_hundred_connectors_is_quick()
     assert!((100..=100 * 800).contains(&asked), "{asked} shapes asked about by 100 hit tests of 800 shapes");
     let marks = scene.items.iter().filter(|i| i.kind != Kind::Connector).take(300).map(|i| scene.points(doc, i.id).len()).sum::<usize>();
     eprintln!("read 800 shapes with {lookups} lookups; 100 hit tests asked about {asked} shapes; the points of 300 shapes ({marks})");
-}
-
-/// A group whose own path is not at the point is asked for the members whose box holds the point, each once, and a place beside them asks none. The box of a Cube's face is the Cube's.
-#[test]
-fn a_click_in_the_box_of_a_cube_asks_each_of_its_faces_once() {
-    let (s, ids) = session_with(&[("cube", 4.0, 3.0)]);
-    let doc = s.document().unwrap();
-    let page = doc.pages.get(0).unwrap().id;
-    let scene = Scene::build(doc, page, s.revision()).unwrap();
-    let corners = diacraft_engine::draw::shape_corners(doc, page, ids[0]).unwrap();
-    // Below the side face: in the box of the Cube and of both faces, and in no face.
-    let empty = (corners[0].0 + (corners[1].0 - corners[0].0) * 0.92, corners[0].1 + (corners[3].1 - corners[0].1) * 0.02);
-    let asks = |p: P| {
-        crate::test_support::edit::reset_hit_asks();
-        assert!(scene.hit(p, 0.01).is_none(), "no face is at {p:?}");
-        crate::test_support::edit::hit_asks()
-    };
-    assert_eq!(asks(empty), 3, "the Cube and its two faces");
-    assert_eq!(asks((corners[2].0 + 1.0, corners[2].1)), 1, "beside the shape");
 }

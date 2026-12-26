@@ -477,8 +477,8 @@ fn drop_macros_and_drop_objects_leave_the_diacraft_holding_them() {
 /// **The trip's rule, by value** (`vsdx_to_odg_to_vsdx_is_the_same_model`): a VSDX drawing saved as an `.odg`, opened and saved as VSDX gives the same drawing but for what the format the trip went through
 /// chooses. What must come back **equal**: the pages and the shapes (their `ID`s and names), every cell's number, the style sheets (names, links, cells), the data no field reads (an attribute of a
 /// shape, a part of the package), and nothing may be lost. What the `.odg` says its own way, and the test lists by class: **the unit a cell shows in** (the `.odg` writes lengths in centimetres) and **the
-/// form of a geometry formula** (`Width*1` is `Width`, a row that is 0 holds no formula), which the `.odg` reader gives every shape it reads, and the style links of the shapes (the engine's flattening, said
-/// in the warnings of the save: see `no_flatten_loss_is_left_on_a_save_across`).
+/// form of a geometry formula** (`Width*1` is `Width`, a row that is 0 holds no formula), which the `.odg` reader gives every shape it reads, the style links of the shapes (the engine's flattening, said
+/// in the warnings of the save: see `no_flatten_loss_is_left_on_a_save_across`), and **the order of the cells of a sheet**, which an `.odg` does not hold (`docs/diacraft-format.md` 3.9).
 #[test]
 fn vsdx_to_odg_to_vsdx_is_the_same_model() {
     let dir = Dir::new();
@@ -517,9 +517,14 @@ fn vsdx_to_odg_to_vsdx_is_the_same_model() {
     assert_eq!(ids(&back), ids(&first), "the shapes, and the attribute no field reads");
     let part = |d: &Document| d.parts.iter().find(|p| &*p.name == "/foo/bar.dat").map(|p| p.bytes.to_vec());
     assert_eq!(part(&back), Some(b"0123456789".to_vec()), "the part nothing models, byte for byte");
-    // What differs is the classes: units and the form of a geometry formula, the style links, and the file's own bookkeeping.
+    // What differs is the classes: units and the form of a geometry formula, the style links, the order of the cells of a sheet, and the file's own bookkeeping.
     let diff = diacraft_vsdx::compare_content(&dir.read("a.vsdx"), &dir.read("c.vsdx"), &diacraft_vsdx::Limits::default()).unwrap();
+    let mut orders = 0;
     for d in &diff.shown {
+        let ordered = format!("{:?}", d.found) == "Order";
+        orders += u64::from(ordered);
+        // The sheet whose cells stand in another order.
+        let sheet = d.path.rsplit('/').next().is_some_and(|last| ["StyleSheet[", "Shape[", "PageSheet["].iter().any(|sheet| last.starts_with(sheet)));
         let unit_or_formula = d.path.ends_with("/@U") || d.path.ends_with("/@F") || d.path.contains("/Section[0]/Row[");
         let own =
             d.part.starts_with("/visio/solutions/") || d.part == "/docProps/app.xml" || d.part.ends_with(".rels") || d.part == "[Content_Types].xml";
@@ -529,8 +534,10 @@ fn vsdx_to_odg_to_vsdx_is_the_same_model() {
             && format!("{:?}", d.found) == "Element";
         // Every Save As writes its time.
         let time = d.part == "/docProps/core.xml" && d.path.contains("/modified[");
-        assert!(unit_or_formula || own || links || taken || time, "a difference of a class not listed: {} {} {:?}", d.part, d.path, d.found);
+        let listed = unit_or_formula || own || links || taken || time || (ordered && sheet);
+        assert!(listed, "a difference of a class not listed: {} {} {:?}", d.part, d.path, d.found);
     }
+    assert_eq!(orders, diff.keyed_orders, "no shape, section or row stands in another order, only cells");
 }
 
 /// What a VSDX shape that follows style sheets loses in an `.odg`, and the engine says so in words: **no flatten loss is silent on a save across**. The links to style sheets are named in the warnings of

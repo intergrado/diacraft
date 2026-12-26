@@ -7,10 +7,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, reason = "the helper functions of an integration test are not cfg(test) code")]
 #![forbid(unsafe_code)]
 
+mod autocorrect;
 mod check;
 mod dicts;
 mod fuzz;
 mod import;
+mod regions;
 mod shipped;
 mod sources;
 mod support;

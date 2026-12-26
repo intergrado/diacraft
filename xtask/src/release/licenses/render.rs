@@ -126,7 +126,7 @@ fn write_all(s: &mut String, a: &Assembly, builds: &[Build]) -> std::fmt::Result
 }
 
 fn heading(s: &mut String, web: bool) -> std::fmt::Result {
-    writeln!(s, "DiaCraft: third-party licences{}", if web { " (the web build)" } else { "" })?;
+    writeln!(s, "DiaCraft: third-party licenses{}", if web { " (the web build)" } else { "" })?;
     writeln!(s, "{RULE}\n")?;
     if web {
         para(
@@ -256,7 +256,7 @@ fn word_lists_section(s: &mut String, a: &Assembly, web: bool) -> std::fmt::Resu
 
 /// The last lines of the notices.
 pub(crate) fn end() -> String {
-    format!("{RULE}\nEnd of the third-party licences.\n")
+    format!("{RULE}\nEnd of the third-party licenses.\n")
 }
 
 /// The section of the dictionaries that lie beside the programs of a desktop download, numbered `number`.

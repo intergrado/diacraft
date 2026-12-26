@@ -92,9 +92,9 @@ impl CommandWork {
             Ok(_) => {
                 self.copy.document().map(|doc| CommandPreview::Shown(Box::new(doc.clone()))).ok_or_else(|| failed(ID, "the copy lost its drawing"))
             }
-            Err(problem) if past_the_steps(&problem) => {
-                Ok(CommandPreview::TooLarge("the page is too large to preview in the time a preview may take: press it to see it".to_owned()))
-            }
+            Err(problem) if past_the_steps(&problem) => Ok(CommandPreview::TooLarge(
+                crate::said!("the page is too large to preview in the time a preview may take: press it to see it").to_owned(),
+            )),
             Err(problem) => Err(problem),
         }
     }
@@ -132,7 +132,8 @@ impl Session {
         let held = shapes_up_to(&state.doc, page, MAX_PREVIEW_SHAPES).ok_or_else(|| bad(ID, format!("there is no page {page}")))?;
         if held > MAX_PREVIEW_SHAPES {
             return Ok(Prepared::TooLarge(format!(
-                "the page holds more than {MAX_PREVIEW_SHAPES} shapes, so no preview is made: press it to see it"
+                crate::said!("the page holds more than {most} shapes, so no preview is made: press it to see it"),
+                most = &MAX_PREVIEW_SHAPES
             )));
         }
         Ok(Prepared::Work(CommandWork { copy: Box::new(self.preview_copy(state)), id: id.to_owned(), params: params.clone() }))
@@ -156,7 +157,8 @@ impl Session {
         copy.comment_author = self.comment_author.clone();
         copy.editing = self.editing.clone();
         copy.stencils = self.stencils.clone();
-        copy.pin_clock(self.now());
+        copy.pin_clock_of(self);
+        copy.keep_sketch_seeds();
         copy
     }
 }

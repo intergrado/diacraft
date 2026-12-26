@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellAddr, ColorEntry, Owner, Resolver, RowKey, TextPart, Value};
+use diacraft_doc::{Cell, CellAddr, ColorEntry, Owner, RowKey, TextPart, Value};
 use diacraft_engine::Session;
 use diacraft_engine::draw::shown_parts_with;
 use diacraft_testkit::build::{DocBuilder, MasterBuilder, PageBuilder, ShapeBuilder};
@@ -11,6 +11,7 @@ use serde_json::json;
 
 use crate::stencil::store::stencil_open::Dir;
 use crate::{blank_session, check_session, run};
+use diacraft_engine::draw::worked::Worked;
 
 const KEY: u32 = 1;
 
@@ -55,7 +56,7 @@ fn session_with(colors: Vec<ColorEntry>, masters: Vec<(u32, MasterBuilder)>, sha
 fn shown(s: &Session, id: u32) -> String {
     let d = s.document().unwrap();
     let at = d.find_shape(Owner::Page(1), id).unwrap();
-    shown_parts_with(&Resolver::new(d), &at)
+    shown_parts_with(&Worked::new(d), &at)
         .iter()
         .filter_map(|part| match part {
             TextPart::Chars(c) => Some(c.to_string()),

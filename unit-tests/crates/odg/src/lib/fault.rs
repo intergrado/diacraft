@@ -8,6 +8,8 @@ thread_local! {
     static COLLIDE: Cell<bool> = const { Cell::new(false) };
     /// The next read of a first pass, for the formatting it wrote, gives nothing on the calling test's thread, as a file too large to read beside the save does.
     static REFUSE_NEXT_FORMATS: Cell<bool> = const { Cell::new(false) };
+    /// The words of a drawing written from the model alone are left to a second pass on the calling test's thread, as they are where the first cannot tell their formatting.
+    static WORDS_HAVE_A_PASS: Cell<bool> = const { Cell::new(false) };
     /// Refuse one edit admission on the calling test's thread without exhausting the allocator.
     static REFUSE_NEXT_EDIT: Cell<bool> = const { Cell::new(false) };
     static INJECTED: Cell<Fault> = const { Cell::new(Fault::Off) };
@@ -46,6 +48,16 @@ pub(crate) fn arm_refuse_next_formats(armed: bool) {
 /// Whether the next read of a first pass is refused on this thread; it takes the arming away.
 pub(crate) fn refuse_next_formats() -> bool {
     REFUSE_NEXT_FORMATS.with(|refuse| refuse.replace(false))
+}
+
+/// Leaves the words of the drawings written from the model alone on this thread to a second pass, or no more.
+pub(crate) fn arm_words_have_a_pass(armed: bool) {
+    WORDS_HAVE_A_PASS.with(|pass| pass.set(armed));
+}
+
+/// Whether the words of a drawing written from the model alone are left to a second pass on this thread.
+pub(crate) fn words_have_a_pass() -> bool {
+    WORDS_HAVE_A_PASS.with(Cell::get)
 }
 
 /// Arms or disarms the refusal of the next edit admission on this thread.

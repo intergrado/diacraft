@@ -49,7 +49,7 @@ struct Heading {
     long: Option<&'static str>,
 }
 
-/// Whether a section has a fill and whether it has a line.
+/// Whether there is a fill and whether there is a line: what a shape's patterns turn on, or what one of its sections paints.
 #[derive(Clone, Copy)]
 struct Paints {
     filled: bool,
@@ -75,8 +75,8 @@ pub(super) fn of(reader: &Reader<'_>, node: &Node, sheet: &SheetRef, hidden: boo
     if cut {
         return None;
     }
-    let filled = reader.number(sheet, "FillPattern") != 0.0;
-    let [whole, header, body, divider] = parts_of(&sections, (w, h), &heading, filled)?;
+    let patterns = Paints { filled: reader.number(sheet, "FillPattern") != 0.0, lined: reader.number(sheet, "LinePattern") != 0.0 };
+    let [whole, header, body, divider] = parts_of(&sections, (w, h), &heading, patterns)?;
     let whole = whole.filter(|whole| whole.lined)?;
     if matches!(heading.side, Side::Top | Side::Bottom) && header.is_none() && body.is_none() && divider.is_none() {
         return None;
@@ -160,7 +160,7 @@ fn boxes(side: Side, (w, h): (f64, f64), start: f64) -> (Rect, Rect, Rect) {
 }
 
 /// Which of the four parts of a lane each shown section is: the whole box, the header, the body and the line between them, each once. `None` when some section is none of them.
-fn parts_of(sections: &[Section], (w, h): (f64, f64), heading: &Heading, filled: bool) -> Option<[Option<Paints>; 4]> {
+fn parts_of(sections: &[Section], (w, h): (f64, f64), heading: &Heading, patterns: Paints) -> Option<[Option<Paints>; 4]> {
     let (whole, header, body) = boxes(heading.side, (w, h), heading.start);
     let same = |a: Rect, b: Rect| [a.x0 - b.x0, a.y0 - b.y0, a.x1 - b.x1, a.y1 - b.y1].iter().all(|d| d.abs() <= NEAR);
     // The line runs across the box where the header meets the body.
@@ -173,7 +173,7 @@ fn parts_of(sections: &[Section], (w, h): (f64, f64), heading: &Heading, filled:
     let mut found: [Option<Paints>; 4] = [None; 4];
     for section in sections {
         let steps = outline::walk(&section.rows, Size::new(w, h))?;
-        let paints = Paints { filled: filled && !section.no_fill, lined: !section.no_line };
+        let paints = Paints { filled: outline::paints_fill(section, patterns.filled), lined: outline::paints_line(section, patterns.lined) };
         let fits: [bool; 4] = match (rectangle(&steps), line(&steps)) {
             (Some(drawn), _) => [same(drawn, whole), same(drawn, header), same(drawn, body), false],
             (None, Some(drawn)) => [false, false, false, same(drawn, divider)],

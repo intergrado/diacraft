@@ -17,6 +17,7 @@ The Document Stencil is the stencil of the masters your drawing holds. It is mad
 - A hidden master is left out. A hidden master that a shape uses as a fill pattern, a line pattern or a line end is listed, because you can choose it.
 - Its id is `document`. Give that id to the commands that take a stencil. [Drop Shape](cmd:shape.drop) then drops an instance of one of its masters, and brings in or matches no master.
 - A list of stencils shows it only when you ask for it, and shows it first. With no drawing open it is not listed.
+- Two masters of the drawing never get one name from a drop, a paste or Change Shape. A new master whose name is taken, in capitals or not, is called **Box.1**, then **Box.2**. A drawing that a file gave two masters of one name keeps them.
 
 The Document Stencil is always open for editing. A stencil that comes with DiaCraft cannot be changed. Save As makes a copy of it that you can edit.
 
@@ -25,9 +26,9 @@ The Document Stencil is always open for editing. A stencil that comes with DiaCr
 [Rename Master](cmd:master.rename) gives a master of the drawing a new name. It is one undo step, named **Rename Master**.
 
 - A name is 1 to 255 characters, with no control character such as a tab or a new line.
-- No other master of the stencil may have the name, in any case. **star** is taken when the drawing has a master **Star**. A hidden master counts.
+- No other master of the stencil may have the name, in capitals or not. **star** is taken when the drawing has a master **Star**. A hidden master counts.
 - The new name is written as the master's name, and as its universal name too when the two were the same. A master whose universal name differs keeps that name.
-- A master keeps its universal name when something names the master by it, such as a custom fill, line, line end or colour set. Renaming it would break that link, so only the name you see changes.
+- A master keeps its universal name when something names the master by it, such as a custom fill, line, line end or color set. Renaming it would break that link, so only the name you see changes.
 - A `USE` can find a master by its name when the master has no universal name. DiaCraft then writes the old name as the universal name, so the `USE` still finds the master. Another master that holds that name stops this, and the rename is refused.
 - A master with another universal name that a `USE` finds by its name is refused. Change that `USE` to the universal name, then rename the master.
 - Shapes that are instances of the master keep their own names.
@@ -41,7 +42,7 @@ If the name breaks a rule, DiaCraft says which one and changes nothing.
 A master that is used stays. DiaCraft says what uses it, as in "Box is used by 12 shapes in this drawing: delete them first".
 
 - The count includes shapes in groups and on every page, and shapes inside other masters.
-- A style, a page, another master or the drawing's own sheet that names the master counts too. It may name it as a pattern, a line end, a page's colour set or a data graphic.
+- A style, a page, another master or the drawing's own sheet that names the master counts too. It may name it as a pattern, a line end, a page's color set or a data graphic.
 - So does any cell that holds a `USE` of it, in any letter case and inside a longer formula.
 
 If one master of the call is used, or is not in the drawing, nothing is deleted. The saved file holds no part for a master that was deleted. A call that names many masters lists the drawing once, not once for each master.
@@ -51,7 +52,7 @@ If one master of the call is used, or is not in the drawing, nothing is deleted.
 [New Master](cmd:master.new) adds an empty master to the Document Stencil or to a stencil open for editing. [Add Master](cmd:master.from_shapes) makes one from shapes on a page.
 
 - A new master has no shapes. Its page sheet has the size and the scale of the stencil's page.
-- Without a name it is called **Master.0**, then **Master.1**, and so on. A name another master holds is refused, in any case.
+- Without a name it is called **Master.0**, then **Master.1**, and so on. A name another master holds is refused, in capitals or not.
 - Give a prompt, search words, an icon size, a name alignment and a match-by-name flag to set them at once. [Master Properties](cmd:master.properties) changes them later.
 - Add Master copies the shapes you name, a group with its members, into one master. A shape that was an instance becomes a plain shape, so the master takes from no other master.
 - The lower-left corner of the shapes' joint box goes to the origin of the master's page, and the page takes the size of that box. The shapes on your page do not change.
@@ -77,7 +78,7 @@ Each command is one undo step in the document that holds the master: the drawing
 
 ## Make a stencil {#new}
 
-[New Stencil](cmd:stencil.new) makes an empty stencil that is open for editing. It is called **Stencil1**, and the next one **Stencil2**, and so on in the session. Give `units` as `metric` or `us` to choose millimetres or inches for its page sheet. Without it the stencil takes the units of your system's measurement region.
+[New Stencil](cmd:stencil.new) makes an empty stencil that is open for editing. It is called **Stencil1**, and the next one **Stencil2**, and so on in the session. Give `units` as `metric` or `us` to choose millimeters or inches for its page sheet. Without it the stencil takes the units of your system's measurement region.
 
 - The new stencil has no file and no unsaved mark. It is listed in the Shapes window's list of stencils at once.
 - Make its file with [Save Stencil As](cmd:stencil.save_as). The type offered first is `.diacraft-stencil`.
@@ -123,13 +124,15 @@ A stencil that comes with DiaCraft cannot be changed, but Save Stencil As makes 
 
 Closing the DiaCraft window asks about each stencil you edit that has unsaved changes: **Save**, **Don't Save** or **Cancel**. See [Save a drawing](topic:save-a-drawing#unsaved).
 
+If DiaCraft ends unexpectedly, the next start of the desktop app offers the stencil again with its changes: see [Recover work after an unexpected close](topic:reopen-drawings#recovery).
+
 ## Undo in a stencil {#undo}
 
 Each stencil that is open for editing has its own undo history. A master command in it is a step of that history, and not of the drawing's.
 
 To undo or redo, run [Run in Document](cmd:document.run) with the document `stencil:` and the stencil's id, and the command `edit.undo` or `edit.redo`. The list of stencils is made again after the step, so a renamed master has its old name back at once.
 
-A new drawing or another drawing opened leaves the stencils you are editing open, with their unsaved changes.
+A stencil you are editing stays with the drawing it is open in, with its unsaved changes. Go back to that drawing's tab to work on it. Another drawing you open from a file opens the stencil's file read-only, as you last saved it.
 
 ## Stencils that are not yours to change {#shipped}
 

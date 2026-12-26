@@ -74,8 +74,10 @@ static WALLS: [MasterSpec; 3] = [
 static CORE: [MasterSpec; 1] = [master((901, 1), "building-core.elevator", "Elevator", (2709.0 / MM, 2489.0 / MM), RECT)];
 /// Irrigation's Valve: 7.5 mm square on the blank page (M5).
 static IRRIGATION: [MasterSpec; 1] = [master((902, 1), "irrigation.valve", "Valve", (7.5 / MM, 7.5 / MM), RECT)];
-/// Plumbing's Boiler: metric 20 by 30 mm on the blank page (M5), US 36 by 48 in on the US plan.
-static PLUMBING: [MasterSpec; 1] = [master((903, 1), "plumbing.boiler", "Boiler", (36.0, 48.0), RECT)];
+/// Plumbing's Boiler: metric 20 by 30 mm on the blank page (M5), US 36 by 48 in on the US plan. Its Pump stands for a master of the stencil
+/// whose US scale no source gives, with the Boiler's sizes.
+static PLUMBING: [MasterSpec; 2] =
+    [master((903, 1), "plumbing.boiler", "Boiler", (36.0, 48.0), RECT), master((903, 2), "plumbing.pump", "Pump", (36.0, 48.0), RECT)];
 
 /// Electrical and Telecom: the Wire connecter, a line 30 mm long on the blank page (M5) and 96 in on the US pages; the US file's Track light, 96 by 6 in.
 static ELECTRICAL: [MasterSpec; 2] = [
@@ -114,7 +116,15 @@ static WIRE: Catalog = Catalog { sizes: Sizes::Variants { us: inches(96.0, 0.0),
 static ROOM_MEASURE: Catalog = Catalog { sizes: Sizes::Variants { us: inches(2.0, 2.0), metric: mm(50.0, 50.0) }, ..Catalog::NONE };
 
 static FAMILY: Family = Family {
-    catalog: &[((900, 1), &DOOR), ((900, 2), &GRID_ORIGIN), ((901, 1), &ELEVATOR), ((903, 1), &BOILER), ((904, 1), &WIRE), ((906, 1), &ROOM_MEASURE)],
+    catalog: &[
+        ((900, 1), &DOOR),
+        ((900, 2), &GRID_ORIGIN),
+        ((901, 1), &ELEVATOR),
+        ((903, 1), &BOILER),
+        ((903, 2), &BOILER),
+        ((904, 1), &WIRE),
+        ((906, 1), &ROOM_MEASURE),
+    ],
     ..Family::EMPTY
 };
 
@@ -312,8 +322,8 @@ fn every_row_is_indexed_once_with_usable_scales() {
             assert!(shipped().of_master(&format!("{}.{}", row.stencil, m.master)).is_some_and(|(r, own)| r.stencil == row.stencil && own == Some(m)));
         }
     }
-    // The 46 stencils of Maps and Floor Plans, the five drawing aids, Rack-mounted Equipment and the five assembly stencils.
-    assert_eq!(TABLE.len(), 46 + 5 + 1 + 5);
+    // The 47 stencils of Maps and Floor Plans, the five drawing aids, Rack-mounted Equipment and the five assembly stencils.
+    assert_eq!(TABLE.len(), 47 + 5 + 1 + 5);
     // The measurements: blank-page sizes (M5) and drops on the pages of 13 registered templates, as `docs/commands/stencils.md`, "The scale of a built-in master", counts them.
     let measured = || TABLE.iter().flat_map(|r| measured_of(r).iter());
     let blank = measured().filter(|m| m.page == Page::Blank).count();
@@ -456,9 +466,9 @@ fn a_lookup_takes_a_masters_own_scale_then_its_stencils_and_the_metric_one_for_o
     let valve = find_master("irrigation.valve").unwrap();
     let found = of(valve, Units::Us).unwrap();
     assert_eq!((found.units, found.scale.ratio), (Units::Metric, Ratio::metric(200.0)));
-    // The US Boiler's scale is no source's: the metric ratio, graded unknown.
-    let boiler = of(find_master("plumbing.boiler").unwrap(), Units::Us).unwrap();
-    assert_eq!((boiler.scale.ratio, boiler.scale.grade, boiler.scale.basis), (Ratio::metric(50.0), Grade::Unknown, Basis::Drawing));
+    // The US Pump's scale is no source's: the metric ratio, graded unknown.
+    let pump = of(find_master("plumbing.pump").unwrap(), Units::Us).unwrap();
+    assert_eq!((pump.scale.ratio, pump.scale.grade, pump.scale.basis), (Ratio::metric(50.0), Grade::Unknown, Basis::Drawing));
 }
 
 // ---- drops on the pages -------------------------------------------------------------------------------------------------------------------------------

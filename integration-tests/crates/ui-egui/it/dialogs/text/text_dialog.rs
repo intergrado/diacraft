@@ -26,7 +26,7 @@ fn window_with_drawn_text() -> (Window, u32) {
 }
 
 /// A rectangle dropped at (4, 5) with the text "Hello", selected, on the US Letter fixture page (inches).
-fn window_with_text() -> (Window, u32) {
+pub(crate) fn window_with_text() -> (Window, u32) {
     let mut w = edit_window([1280.0, 900.0]);
     drag_tile_to(&mut w, "Rectangle", 4.0, 5.0);
     let id = shape_ids(&w)[0];
@@ -54,7 +54,7 @@ fn is_enabled(w: &Window, name: &str) -> bool {
     w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).enabled
 }
 
-fn click_on(w: &mut Window, name: &str) {
+pub(crate) fn click_on(w: &mut Window, name: &str) {
     let at = rect_of(w, name).center();
     click(w, at);
     w.rest();
@@ -92,14 +92,14 @@ fn dialog_tab(w: &Window) -> serde_json::Value {
     w.state().window_state()["textDialog"].clone()
 }
 
-fn open(w: &mut Window, tab: &str) {
+pub(crate) fn open(w: &mut Window, tab: &str) {
     run_command(w, "window.textDialog", json!({"tab": tab}));
     w.rest();
     assert_eq!(dialog_tab(w), json!(tab));
 }
 
 /// The value the shape holds itself in row `ix` of `section` (`None`: a cell directly under it).
-fn held(w: &Window, id: u32, section: Option<&str>, ix: u32, name: &str) -> Option<String> {
+pub(crate) fn held(w: &Window, id: u32, section: Option<&str>, ix: u32, name: &str) -> Option<String> {
     let doc = w.state().session().document()?;
     let page = doc.pages.get(0)?.id;
     let shape = doc.shape(&doc.find_shape(Owner::Page(page), id)?)?;
@@ -113,7 +113,7 @@ fn held(w: &Window, id: u32, section: Option<&str>, ix: u32, name: &str) -> Opti
     }
 }
 
-fn held_number(w: &Window, id: u32, section: Option<&str>, ix: u32, name: &str) -> Option<f64> {
+pub(crate) fn held_number(w: &Window, id: u32, section: Option<&str>, ix: u32, name: &str) -> Option<f64> {
     held(w, id, section, ix, name).and_then(|t| t.parse::<f64>().ok())
 }
 
@@ -156,17 +156,17 @@ fn near(a: Option<f64>, b: f64) -> bool {
     a.is_some_and(|a| (a - b).abs() < 1.0e-6)
 }
 
-fn revision(w: &Window) -> u64 {
+pub(crate) fn revision(w: &Window) -> u64 {
     w.state().session().revision()
 }
 
-fn undo(w: &mut Window) {
+pub(crate) fn undo(w: &mut Window) {
     run_command(w, "edit.undo", json!({}));
     w.rest();
 }
 
 /// OK: the dialog closes and what was changed is one command, one undo step.
-fn ok_is_one_step(w: &mut Window) {
+pub(crate) fn ok_is_one_step(w: &mut Window) {
     let before = revision(w);
     click_on(w, "textdialog.ok");
     assert!(dialog_tab(w).is_null(), "OK closes the dialog");
@@ -314,7 +314,7 @@ fn a_theme_text_colour_put_back_writes_no_color_and_keeps_the_theme_formula() {
     assert_eq!(formula.as_deref(), Some(r#"THEMEGUARD(THEMEVAL("AccentColor2"))"#), "the cell follows the theme");
     open(&mut w, "Font");
     click_on(&mut w, "textdialog.colour.#ffffff");
-    type_in_focused(&mut w, "Other colour", &colour);
+    type_in_focused(&mut w, "Other color", &colour);
     let before = revision(&w);
     click_on(&mut w, "textdialog.ok");
     assert_eq!(revision(&w), before, "the original colour sends nothing");

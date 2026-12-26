@@ -11,6 +11,7 @@
 
 use diacraft_doc::stamp::Stamp;
 
+use crate::draw::pictures::{Format, MAX_TIFF_ENTRIES, be16, be32, jpeg_size, le_i32, le16, le32, tiff_size};
 use crate::nativefile::open::{READ_BUDGET, limits_with};
 use crate::nativefile::{content_unchanged, stamp_fits};
 
@@ -528,15 +529,12 @@ fn a_link_hides_something_exactly_when_it_holds_a_control_character_or_an_invisi
     kani::cover!(!hidden & (raw[0] >= 0x80), "a character of more than a byte that hides nothing");
 }
 
-/// `draw::pictures::jpeg_size` of the shortest baseline JPEG (a frame header 0xC0), for **every** width and height: the width and height the header
-/// says, the bytes read in their order.
+/// `draw::pictures::jpeg_size` of the shortest baseline JPEG (a frame header 0xC0), for **every** width and height: those the header says, the bytes read in their order.
 #[kani::proof]
 #[kani::unwind(12)]
 fn a_baseline_jpegs_frame_header_gives_its_width_and_height() {
-    use crate::draw::pictures::jpeg_size;
     let (w, h): (u16, u16) = (kani::any(), kani::any());
-    let [w0, w1] = w.to_be_bytes();
-    let [h0, h1] = h.to_be_bytes();
+    let ([w0, w1], [h0, h1]) = (w.to_be_bytes(), h.to_be_bytes());
     let got = jpeg_size(&[0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08, h0, h1, w0, w1]);
     assert!(got == Some((u32::from(w), u32::from(h))));
     kani::cover!((w > 0xFF) & (h > 0xFF), "a size of two bytes each way");
@@ -561,7 +559,6 @@ fn number_at(b: &[u8], at: usize, k: usize, big: bool) -> Option<u32> {
 #[kani::proof]
 #[kani::unwind(7)]
 fn a_number_of_a_pictures_header_is_its_bytes_in_order_and_none_past_the_end() {
-    use crate::draw::pictures::{be16, be32, le_i32, le16, le32};
     let raw: [u8; 6] = kani::any();
     let len: usize = kani::any();
     kani::assume(len <= 6);
@@ -603,9 +600,7 @@ fn tiff_of(little: bool, (w, long_w): (u32, bool), (h, long_h): (u32, bool)) -> 
 #[kani::proof]
 #[kani::unwind(5)]
 fn a_tiffs_size_is_what_its_width_and_height_entries_say_in_either_byte_order() {
-    use crate::draw::pictures::tiff_size;
-    let (little, long_w, long_h): (bool, bool, bool) = (kani::any(), kani::any(), kani::any());
-    let (w, h): (u32, u32) = (kani::any(), kani::any());
+    let (little, long_w, long_h, w, h): (bool, bool, bool, u32, u32) = kani::any();
     let short = |v: u32, long: bool| if long { v } else { u32::from(v as u16) };
     let got = tiff_size(&tiff_of(little, (w, long_w), (h, long_h)));
     assert!(got == Some((short(w, long_w), short(h, long_h))));
@@ -616,7 +611,6 @@ fn a_tiffs_size_is_what_its_width_and_height_entries_say_in_either_byte_order() 
 #[kani::proof]
 #[kani::unwind(5)]
 fn a_tiffs_size_from_any_bytes_never_reads_past_them_nor_takes_more_entries_than_the_most() {
-    use crate::draw::pictures::{MAX_TIFF_ENTRIES, tiff_size};
     let b: [u8; 34] = kani::any();
     let got = tiff_size(&b);
     let little = b[0] == 0x49 && b[1] == 0x49;
@@ -629,20 +623,26 @@ fn a_tiffs_size_from_any_bytes_never_reads_past_them_nor_takes_more_entries_than
     kani::cover!(count.is_some_and(|n| n as usize > MAX_TIFF_ENTRIES), "a directory of more entries than the most");
 }
 
-/// `draw::pictures::Format::drawn`: every format is drawn but a GIF and a TIFF, which are held and drawn as a placeholder; and a metafile is typed as one.
+/// Stands in for the renderer's reader of a TIFF, a whole reader of pictures: a file whose first byte is odd gives pixels, and no other does.
+fn pixels_of_an_odd_first_byte(bytes: &[u8], _: Option<(u32, u32)>) -> Option<diacraft_render::Raw> {
+    (bytes.first()? % 2 == 1).then(|| diacraft_render::Raw { width: 1, height: 1, rgba: Vec::new() })
+}
+
+/// `draw::pictures::Format::drawn`: a TIFF is drawn exactly when its reader gives pixels, and every other format whatever its bytes say.
 #[kani::proof]
-fn every_picture_format_is_drawn_but_a_gif_and_a_tiff() {
-    use crate::draw::pictures::Format;
-    let formats = [Format::Png, Format::Jpeg, Format::Gif, Format::Bmp, Format::Tiff, Format::Emf, Format::Wmf, Format::Svg];
-    let at: usize = kani::any();
-    kani::assume(at < formats.len());
-    // No arm for the rest: a new format is placed here, and in the list above.
-    let drawn = match formats[at] {
-        Format::Gif | Format::Tiff => false,
-        Format::Png | Format::Jpeg | Format::Bmp | Format::Emf | Format::Wmf | Format::Svg => true,
-    };
-    assert!(formats[at].drawn() == drawn);
-    kani::cover!(!drawn, "a format held and not drawn");
+#[kani::stub(diacraft_render::tiff_pixels, pixels_of_an_odd_first_byte)]
+#[kani::unwind(9)]
+fn every_picture_format_is_drawn_but_a_tiff_that_its_reader_does_not_take() {
+    let bytes: [u8; 4] = kani::any();
+    for format in [Format::Png, Format::Jpeg, Format::Gif, Format::Bmp, Format::Emf, Format::Wmf, Format::Svg, Format::Tiff] {
+        // No arm for the rest: a new format is placed here, and in the list above.
+        let due = match format {
+            Format::Tiff => bytes[0] % 2 == 1,
+            Format::Png | Format::Jpeg | Format::Gif | Format::Bmp | Format::Emf | Format::Wmf | Format::Svg => true,
+        };
+        assert!(format.drawn(&bytes) == due);
+        kani::cover!(!due, "a TIFF that is not drawn");
+    }
 }
 
 /// `stencil::CalloutStyle::default_tip` (where a free callout's leader ends) for **every** one of the fourteen styles in US and metric drawings, every width of the callout

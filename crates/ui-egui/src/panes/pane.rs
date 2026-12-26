@@ -1,5 +1,7 @@
 //! A pane of the dock.
 
+use diacraft_i18n::{context_text, n_, nc_, tc, tl};
+
 /// A pane of the dock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pane {
@@ -28,11 +30,13 @@ pub enum Pane {
     ExternalData,
     /// The Refresh Conflicts pane (`refresh_conflicts.rs`), which a refresh that leaves conflicts opens.
     RefreshConflicts,
+    /// The Simulation pane (`features/simulation/pane.rs`), which Process, Simulation, Simulation View opens with its view.
+    Simulation,
 }
 
 impl Pane {
-    /// Every pane, in the order the View tab lists them (then Format Shape and Drawing Explorer, which other places open, Shape Data, which the Data tab and the shape's menu open, Shape Data Sets, which the Shape Data window's menu opens, Comments, which the Review tab and the title bar open, Accessibility, which the Review tab opens, Help, Compare, Data Graphic Fields and the External Data window, which the Data tab opens).
-    pub const ALL: [Pane; 14] = [
+    /// Every pane, in the order the View tab lists them (then Format Shape and Drawing Explorer, which other places open, Shape Data, which the Data tab and the shape's menu open, Shape Data Sets, which the Shape Data window's menu opens, Comments, which the Review tab and the title bar open, Accessibility, which the Review tab opens, Help, Compare, Data Graphic Fields and the External Data window, which the Data tab opens, and Simulation, which the Process tab opens).
+    pub const ALL: [Pane; 15] = [
         Pane::SizePosition,
         Pane::FormatShape,
         Pane::PanZoom,
@@ -47,7 +51,11 @@ impl Pane {
         Pane::DataGraphicFields,
         Pane::ExternalData,
         Pane::RefreshConflicts,
+        Pane::Simulation,
     ];
+
+    /// The Compare pane's title for a comparison of organization data.
+    pub(crate) const ORGANIZATION_COMPARISON: &'static str = n_!("Compare Organization Data");
 
     /// The word the window's commands and the elements of `ui.elements` call it.
     pub const fn word(self) -> &'static str {
@@ -66,27 +74,45 @@ impl Pane {
             Pane::DataGraphicFields => "data_graphic_fields",
             Pane::ExternalData => "external_data",
             Pane::RefreshConflicts => "refresh_conflicts",
+            Pane::Simulation => "simulation",
         }
     }
 
-    /// The pane's title.
+    /// The pane's title in English, which the commands take and their refusals say. The window draws [`Pane::shown_title`].
     pub const fn title(self) -> &'static str {
         match self {
-            Pane::SizePosition => "Size & Position",
-            Pane::FormatShape => "Format Shape",
-            Pane::PanZoom => "Pan & Zoom",
-            Pane::DrawingExplorer => "Drawing Explorer",
-            Pane::ShapeData => "Shape Data",
-            Pane::ShapeDataSets => "Shape Data Sets",
-            Pane::Comments => "Comments",
-            Pane::Accessibility => "Accessibility Assistant",
-            Pane::Issues => "Issues",
-            Pane::Help => "Help",
-            Pane::Compare => "Compare",
-            Pane::DataGraphicFields => "Data Graphic Fields",
-            Pane::ExternalData => "External Data",
-            Pane::RefreshConflicts => "Refresh Conflicts",
+            Pane::SizePosition => nc_!("ribbon", "Size & Position"),
+            Pane::FormatShape => nc_!("ribbon", "Format Shape"),
+            Pane::PanZoom => nc_!("ribbon", "Pan & Zoom"),
+            Pane::DrawingExplorer => nc_!("ribbon", "Drawing Explorer"),
+            Pane::ShapeData => nc_!("ribbon", "Shape Data"),
+            Pane::ShapeDataSets => n_!("Shape Data Sets"),
+            Pane::Comments => nc_!("ribbon", "Comments"),
+            Pane::Accessibility => n_!("Accessibility Assistant"),
+            Pane::Issues => n_!("Issues"),
+            Pane::Help => nc_!("ribbon", "Help"),
+            Pane::Compare => nc_!("ribbon", "Compare"),
+            Pane::DataGraphicFields => nc_!("ribbon", "Data Graphic Fields"),
+            Pane::ExternalData => nc_!("ribbon", "External Data"),
+            Pane::RefreshConflicts => n_!("Refresh Conflicts"),
+            Pane::Simulation => nc_!("ribbon", "Simulation"),
         }
+    }
+
+    /// The title in the window's language: the ribbon's words where the ribbon has the same title.
+    pub(crate) fn shown_title(self) -> &'static str {
+        context_text("ribbon", self.title())
+    }
+
+    /// What the button of the header's menu is called.
+    pub(crate) fn options_words(self) -> String {
+        tc!("ribbon", "{name} options").replace("{name}", self.shown_title())
+    }
+
+    /// What the close button of the pane is called.
+    pub(crate) fn close_words(self) -> String {
+        // i18n: The close button of a pane. {pane}: the pane's title.
+        tl!("Close {pane}").replace("{pane}", self.shown_title())
     }
 
     /// The pane that is called `name`, by its word or its title, in any case.

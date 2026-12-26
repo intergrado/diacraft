@@ -27,19 +27,26 @@ These are commands for the command line and for agents. The window has no menu t
 - Without `update`, DiaCraft refuses and the window stays open.
 - An update that is refused leaves the window open and the document as it was.
 
+If DiaCraft ends unexpectedly while a window has changes, the recovery copy keeps them. They come back in one more master at the end, "Box (recovered)" for a master called Box: see [Recover work after an unexpected close](topic:reopen-drawings#recovery).
+
 ## What an update changes {#changes}
 
 - Each shape that uses the master gets a member for each shape you added to the master, and loses the member of each shape you deleted. A member keeps what it holds, even when you moved its shape into another group.
 - A shape keeps what you set on it, such as a fill of its own. A shape you put into an instance by hand stays at the end of it.
-- A cell of the master that now holds another number reaches each shape that kept the old number as its inherited value. A shape with a number of its own keeps it.
+- A cell of the master that now holds another number reaches each shape that kept the old number as its inherited value. This covers the cells of rows too, such as the text size, a point of the outline or a Shape Data value. A shape with a number of its own keeps it.
+- A row or section that you deleted from the master is taken off each shape that holds no value of its own in it.
 - A connector that was glued to a connection point the master lost is glued to the whole shape. A connector glued to a point that only moved follows it.
 - A shape you delete from the master is taken away from each shape that uses it, as a delete takes a shape. A connector glued to it stays, and its glued end becomes a plain point where it was. The answer counts these ends as `ends_unglued`. Comments on the shape and its links to data go with it.
 - A shape you dropped into the window from another master is made a plain shape of this master. Its look stays as it was.
-- Styles, colours and fonts that you used in the window are added to the drawing.
+- Styles, colors and fonts that you used in the window are added to the drawing.
 - The master's icon stays as it is.
 - When the master belongs to a stencil open for editing, the update is a step of the stencil's undo history. A drawing that took the master earlier keeps its own copy as it was.
 
-DiaCraft refuses an update, and changes nothing, in three cases. The update would reach more than 100,000 shapes, or add and take away more than 1,000,000 members. A shape that uses the master holds another shape that uses it. The window holds no shape.
+DiaCraft refuses an update, and changes nothing, in three cases:
+
+- The update would reach more than 100,000 shapes, or add and take away more than 1,000,000 members.
+- A shape that uses the master holds another shape that uses it.
+- The window holds no shape.
 
 ## Master properties {#properties}
 
@@ -49,7 +56,7 @@ DiaCraft refuses an update, and changes nothing, in three cases. The update woul
 - `prompt`: the tooltip of the master's tile, up to 512 characters.
 - `keywords`: the words a shape search finds the master by, up to 1,000 characters. An empty text takes them away.
 - `icon_size`: a whole number from 0 to 4, as the file keeps it: 1 normal, 2 tall, 3 wide, 4 double.
-- `align_name`: a whole number from 0 to 3, as the file keeps it: where the name stands under the icon, 1 left, 2 centre, 3 right.
+- `align_name`: a whole number from 0 to 3, as the file keeps it: where the name stands under the icon, 1 left, 2 center, 3 right.
 - `match_by_name`: true or false, whether a shape is matched to the master by its name.
 
 A master that is open in a master window is refused. Close the window first. [Rename Master](cmd:master.rename) and [Delete Master](cmd:master.delete) refuse such a master too.

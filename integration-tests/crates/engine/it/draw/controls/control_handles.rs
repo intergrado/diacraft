@@ -144,13 +144,13 @@ fn the_listing_gives_each_ornament_row_its_place_axes_glue_tip_and_visibility() 
     metric(&mut s);
     // (master, row, tip, visible): the table read on the rows (XCon 2; YCon 1, or 6 for the hidden Corner).
     let rows = [
-        ("embellishments.silt-chain", "Length", "Border length", true),
-        ("embellishments.pebble-sill", "Depth", "Plinth depth", true),
-        ("embellishments.drift-knot", "Corner", "Corner size", false),
-        ("embellishments.dune-keystone", "Thickness", "Frame thickness", true),
-        ("embellishments.vellum-turn", "Thickness", "Frame thickness", true),
-        ("embellishments.frost-panes", "Thickness", "Frame thickness", true),
-        ("embellishments.ink-comb", "Thickness", "Frame thickness", true),
+        ("embellishments.silt-chain", "Length", "Changes the length of the border", true),
+        ("embellishments.pebble-sill", "Depth", "Changes the depth of the plinth", true),
+        ("embellishments.drift-knot", "Corner", "Changes the size of the corner", false),
+        ("embellishments.dune-keystone", "Thickness", "Changes the thickness of the frame", true),
+        ("embellishments.vellum-turn", "Thickness", "Changes the thickness of the frame", true),
+        ("embellishments.frost-panes", "Thickness", "Changes the thickness of the frame", true),
+        ("embellishments.ink-comb", "Thickness", "Changes the thickness of the frame", true),
     ];
     for (k, (master, row, tip, visible)) in rows.into_iter().enumerate() {
         let id = drop(&mut s, master, 60.0 + 10.0 * k as f64, 60.0 + 10.0 * k as f64);

@@ -6,7 +6,8 @@ use egui::{Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButto
 use egui_kittest::kittest::{By, NodeT, Queryable};
 use serde_json::{Value, json};
 
-use crate::edit::text::editing::{edit_window, key};
+use crate::edit::text::editing::{at, drag_tile_to, edit_window, key};
+use crate::sheet::sheet_window::{flow_window, open_shape};
 use crate::support::{Rest, TempDir, Window, click, move_to, run_command};
 
 const SIZE: [f32; 2] = [1280.0, 720.0];
@@ -244,6 +245,13 @@ fn f1(w: &mut Window) -> Value {
 fn f1_with_the_keyboard_on_a_control_opens_its_help() {
     let mut w = edit_window([1600.0, 900.0]);
     let painter = rect_of(&w, "ribbon.Home.FormatPainter");
+    let focused = |w: &Window| {
+        let node = w.query_all(By::new().predicate(|node| node.is_focused())).next()?;
+        node.accesskit_node().label()
+    };
+    // With a shape on the page Tab goes from shape to shape while the drawing has the keyboard: a control has it before the shape is there.
+    key(&mut w, Key::Tab, Modifiers::NONE);
+    assert!(focused(&w).is_some(), "Tab leaves a page with no shape");
     // The button works on a shape, and a button that is greyed out takes no keyboard focus.
     run_command(&mut w, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 3.0, "y": 4.0}));
     select_all_shapes(&mut w);
@@ -251,17 +259,13 @@ fn f1_with_the_keyboard_on_a_control_opens_its_help() {
     let mut seen = Vec::new();
     for _ in 0..150 {
         key(&mut w, Key::Tab, Modifiers::NONE);
-        let label = w.query_all(By::new().predicate(|node| node.is_focused())).next().and_then(|node| node.accesskit_node().label());
+        let label = focused(&w);
         if label.as_deref() == Some("Format Painter") {
             break;
         }
         seen.push(label);
     }
-    assert!(
-        w.query_all(By::new().predicate(|node| node.is_focused())).next().and_then(|node| node.accesskit_node().label()).as_deref()
-            == Some("Format Painter"),
-        "Tab did not reach the Format Painter button; it went through {seen:?}"
-    );
+    assert!(focused(&w).as_deref() == Some("Format Painter"), "Tab did not reach the Format Painter button; it went through {seen:?}");
     // The pointer is elsewhere: what counts is the keyboard.
     rest_at(&mut w, painter.center() + vec2(300.0, 300.0));
     let h = f1(&mut w);
@@ -327,6 +331,128 @@ fn f1_over_a_row_of_the_grid_submenu_opens_the_help_of_that_row() {
         assert_eq!(h["context"], format!("ribbon:{row}"), "the place F1 resolved: {h}");
         assert_eq!((h["topic"].as_str(), h["anchor"].as_str()), (Some(topic), anchor), "{row}: {h}");
     }
+}
+
+/// F1 with the pointer on the open menu's `row` finds `place`, the row's own or its command's, and opens the topic the help map gives it.
+fn f1_on_row(w: &mut Window, row: &str, place: &str) {
+    let at = rect_of(w, &format!("menu.{row}")).center();
+    rest_at(w, at);
+    let h = f1(w);
+    assert_eq!(h["context"], place, "{row}: {h}");
+    assert!(mapped(place).is_some(), "the help map names a topic for {place}");
+    assert_shows_the_topic_of(w, place);
+}
+
+/// F1 over a row of a shape's right-click menu that has no row of its own in the help map opens the topic of its command, not the drawing area's.
+#[test]
+fn f1_over_a_row_of_a_shapes_menu_opens_the_topic_of_its_command() {
+    for (row, place) in [("CanvasCopyExcalidraw", "cmd:clipboard.copyExcalidraw"), ("CanvasCopyMermaid", "cmd:clipboard.copyMermaid")] {
+        let mut w = edit_window([1280.0, 900.0]);
+        drag_tile_to(&mut w, "Rectangle", 4.0, 5.0);
+        let on_shape = at(&w, 4.0, 5.0);
+        right_click(&mut w, on_shape);
+        f1_on_row(&mut w, row, place);
+    }
+}
+
+#[test]
+fn f1_over_a_row_of_the_ribbons_menu_opens_the_topic_of_its_command() {
+    let mut w = edit_window(SIZE);
+    let tab = rect_of(&w, "tab.Home").center();
+    right_click(&mut w, tab);
+    f1_on_row(&mut w, "RibbonCustomize", "cmd:window.options");
+}
+
+#[test]
+fn f1_over_the_insert_row_of_a_lanes_menu_opens_the_topic_of_its_command() {
+    let mut w = edit_window([1400.0, 900.0]);
+    let made =
+        w.state_mut().execute("swimlane.create", &json!({"x": 1.0, "y": 8.0, "length": 6.0, "thickness": 1.5, "lanes": 2, "phases": 1})).unwrap();
+    let lane = made["lanes"][0].as_u64().unwrap();
+    run_command(&mut w, "edit.select", json!({ "ids": [lane] }));
+    w.rest();
+    key(&mut w, Key::F10, Modifiers::SHIFT);
+    f1_on_row(&mut w, "CanvasSwimlaneBefore", "cmd:window.swimlaneDo");
+}
+
+/// F1 with the pointer on `element` takes the control `id` itself, not its group, and the pane shows the part `anchor` of `topic`.
+fn f1_opens_the_part(w: &mut Window, element: &str, id: &str, (topic, anchor): (&str, &str)) {
+    let at = rect_of(w, element).center();
+    rest_at(w, at);
+    let h = f1(w);
+    assert_eq!(h["context"], format!("ribbon:{id}"), "the place F1 resolved: {h}");
+    assert_eq!((h["topic"].as_str(), h["anchor"].as_str()), (Some(topic), Some(anchor)), "{id}: {h}");
+}
+
+/// F1 over a row of the Org Chart tab's Layout menu opens the part of the topic that tells the layouts apart.
+#[test]
+fn f1_on_a_layout_of_the_org_chart_opens_its_part() {
+    let mut w = edit_window([1400.0, 900.0]);
+    run_command(&mut w, "shape.drop", json!({"master": "orgchart.manager", "page": 1, "x": 6.0, "y": 4.0}));
+    run_command(&mut w, "window.tab", json!({"tab": "Org Chart"}));
+    click_on(&mut w, "ribbon.Org Chart.OrgChartLayoutGallery");
+    f1_opens_the_part(&mut w, "menu.OrgChartLayoutHangingRight", "OrgChartLayoutHangingRight", ("org-chart-layout", "layout"));
+}
+
+/// F1 over a control of the ShapeSheet Design tab opens the part on its group, also while the sheet has the keyboard.
+#[test]
+fn f1_on_a_control_of_the_shapesheet_opens_its_part() {
+    for (id, anchor) in
+        [("ShapeSheetShowFormulas", "view"), ("ShapeSheetInsertSection", "sections"), ("ShapeSheetInsertRow", "rows"), ("ShapeData", "editing")]
+    {
+        let (mut w, process, _, _) = flow_window([1600.0, 900.0]);
+        open_shape(&mut w, process);
+        run_command(&mut w, "window.tab", json!({"tab": "ShapeSheet Design"}));
+        f1_opens_the_part(&mut w, &format!("ribbon.ShapeSheet Design.{id}"), id, ("shapesheet-design-tab", anchor));
+    }
+}
+
+/// F1 over a row of the Automatic Resize menu opens the part that says what each of the three does.
+#[test]
+fn f1_on_a_way_a_container_resizes_opens_its_part() {
+    for row in ["AutomaticResizeNone", "AutomaticResizeExpandAsNeeded", "AutomaticResizeAlwaysFitToContents"] {
+        let mut w = edit_window([1400.0, 900.0]);
+        let made = w.state_mut().execute("container.add", &json!({"x": 5.0, "y": 4.0, "page": 1})).unwrap();
+        run_command(&mut w, "edit.select", json!({ "ids": [made["id"]] }));
+        run_command(&mut w, "window.tab", json!({"tab": "Container Format"}));
+        click_on(&mut w, "ribbon.Container Format.AutomaticResize");
+        f1_opens_the_part(&mut w, &format!("menu.{row}"), row, ("containers", "automatic-resize"));
+    }
+}
+
+/// `window.contextHelp` for Define Shape Data opens the part on how to open the dialog.
+#[test]
+fn the_help_of_define_shape_data_opens_the_part_on_opening_it() {
+    let mut w = edit_window(SIZE);
+    run_command(&mut w, "window.contextHelp", json!({"place": "cmd:window.defineShapeData"}));
+    let h = help(&w);
+    assert_eq!((h["topic"].as_str(), h["anchor"].as_str()), (Some("define-shape-data"), Some("open")), "{h}");
+}
+
+/// The mini toolbar stands beside the right-click menu, and F1 on its controls opens their help too.
+#[test]
+fn f1_over_a_control_of_the_mini_toolbar_opens_its_help() {
+    let mut w = edit_window([1600.0, 900.0]);
+    drag_tile_to(&mut w, "Rectangle", 4.0, 5.0);
+    let on_shape = at(&w, 4.0, 5.0);
+    right_click(&mut w, on_shape);
+    let styles = rect_of(&w, "ribbon.mini.MiniStyles").center();
+    rest_at(&mut w, styles);
+    let h = f1(&mut w);
+    assert_eq!(h["context"], "ribbon:MiniStyles", "{h}");
+    assert_shows_the_topic_of(&w, "ribbon:MiniStyles");
+}
+
+/// The place F1 takes for a row is the row's own line of the help map, then its command's, then the menu's.
+#[test]
+fn a_menu_row_with_its_own_line_of_the_help_map_comes_before_its_command() {
+    // Tall enough for the menu of a shape to show Data.
+    let mut w = edit_window([1280.0, 900.0]);
+    drag_tile_to(&mut w, "Rectangle", 4.0, 5.0);
+    let on_shape = at(&w, 4.0, 5.0);
+    right_click(&mut w, on_shape);
+    click_on(&mut w, "menu.CanvasData");
+    f1_on_row(&mut w, "CanvasDefineShapeData", "ribbon:CanvasDefineShapeData");
 }
 
 /// R52 4 and 5: a page of the File view, and the help home where nothing under the pointer has a topic.

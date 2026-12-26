@@ -1,7 +1,7 @@
 //! The card of the Custom Dictionaries window: the list with its buttons and the language of the dictionary marked, or the words of one list.
 
 use diacraft_i18n::tl;
-use egui::{Context, Id, Key, Modifiers, Rect, RichText, Ui, vec2};
+use egui::{Context, Id, Key, Rect, RichText, Ui, vec2};
 
 use super::{Action, DictionariesDialog, Entry};
 use crate::app::DiacraftApp;
@@ -12,36 +12,32 @@ const ROW_H: f32 = 22.0;
 type Seen = Vec<(String, Rect, bool)>;
 
 pub(super) fn show(app: &mut DiacraftApp, ctx: &Context, t: Tokens, dialog: &mut DictionariesDialog) -> Option<Action> {
-    let screen = ctx.content_rect();
+    let screen = crate::dialog_room(ctx);
     let width = (screen.width() - 60.0).clamp(280.0, 440.0);
     let height = (screen.height() - 330.0).clamp(ROW_H * 3.0, ROW_H * 8.0);
     let picker = app.has_dictionary_picker();
     let mut action = None;
     let mut seen: Seen = Vec::new();
-    let modal = egui::Modal::new(Id::unique("custom_dictionaries")).backdrop_color(t.scrim).frame(DiacraftApp::card_frame(&t)).show(ctx, |ui| {
+    let modal = crate::modal(ctx, Id::unique("custom_dictionaries")).backdrop_color(t.scrim).frame(DiacraftApp::card_frame(&t)).show(ctx, |ui| {
         ui.set_width(width);
-        egui::ScrollArea::vertical()
-            .id_salt("custom_dictionaries_card")
-            .max_height((screen.height() - 60.0).max(160.0))
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
-                ui.set_width(width);
-                if dialog.editing.is_some() {
-                    words_view(ui, &t, dialog, height, &mut seen, &mut action);
-                } else {
-                    lists_view(ui, &t, dialog, height, picker, &mut seen, &mut action);
-                }
-                if let Some(error) = &dialog.error {
-                    let said = ui.add(egui::Label::new(RichText::new(error).font(theme::font(size::LABEL)).color(t.notice_text)).wrap());
-                    seen.push(("dictionaries.error".to_owned(), said.rect, true));
-                }
-            });
+        crate::card_scroll((screen.height() - 60.0).max(160.0)).id_salt("custom_dictionaries_card").auto_shrink([false, true]).show(ui, |ui| {
+            ui.set_width(width);
+            if dialog.editing.is_some() {
+                words_view(ui, &t, dialog, height, &mut seen, &mut action);
+            } else {
+                lists_view(ui, &t, dialog, height, picker, &mut seen, &mut action);
+            }
+            if let Some(error) = &dialog.error {
+                let said = ui.add(egui::Label::new(RichText::new(error).font(theme::font(size::LABEL)).color(t.notice_text)).wrap());
+                seen.push(("dictionaries.error".to_owned(), said.rect, true));
+            }
+        });
     });
     crate::dialogs::ask::keep_centred(ctx, modal.response.rect);
     for (name, rect, enabled) in seen {
         app.note(name, rect, enabled);
     }
-    if !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+    if crate::window::widgets::take_escape(ctx, app.ui.menu_was_open) {
         action = Some(escape(dialog));
     }
     action

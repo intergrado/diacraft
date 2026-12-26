@@ -24,7 +24,7 @@ fn arm_of(master: &str, row: &str) -> Option<usize> {
 }
 
 /// Whether the place `p` is inside the four corners `c` (a convex quadrilateral, in either turn).
-pub(super) fn inside(c: &[(f64, f64); 4], p: (f64, f64)) -> bool {
+pub(crate) fn inside(c: &[(f64, f64); 4], p: (f64, f64)) -> bool {
     let mut sign = 0.0_f64;
     for k in 0..4 {
         let (a, b) = (c[k], c[(k + 1) % 4]);

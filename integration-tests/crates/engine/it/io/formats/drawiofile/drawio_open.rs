@@ -1105,10 +1105,10 @@ fn a_tied_label_follows_its_connector_when_a_shape_moves_and_stays_where_it_was_
     let moved = place(&s);
     assert!((moved.0 - first.0).abs() > 0.05 || (moved.1 - first.1).abs() > 0.05, "the label went with the route: {first:?} then {moved:?}");
     assert_the_evaluators(s.document().unwrap(), "after the move");
-    // The connector is deleted: the label stays where it was. **The deletion contract** is that a label's references to the connector freeze into their
-    // cached values (`remap::freeze_refs`), so the pin formulas do not name it and no reference error is left. **The gap** in `gaps.md` is that `shape.delete` freezes no such
-    // reference yet: both pins still name the connector and read `#REF!`, while their cached positions stay. This test holds the position, and holds a pin to one of those two states:
-    // the known error of the gap, or the frozen, error-free cell of the contract. It does not require the gap, so a delete that freezes the references passes too; and it checks both pins.
+    // The connector is deleted. A label goes with its connector, unless it is locked against delete: this one is, so it stays where it was. **The deletion contract**
+    // is that a label's references to the connector freeze into their cached values (`remap::freeze_refs`), so the pin formulas do not name it and no reference error
+    // is left. This test holds the position and checks both pins.
+    super::drawio_save_labels::write(&mut s, label_id, &[(CellAddr::direct("LockDelete"), "1")]);
     run(&mut s, "shape.delete", json!({"ids": [connector]}));
     let shape = shape_with(s.document().unwrap(), label_id);
     for cell in ["PinX", "PinY"] {
@@ -2077,8 +2077,8 @@ fn a_drawing_with_pictures_and_backgrounds_opens_and_is_the_evaluators() {
         [
             ("Art".to_owned(), false, Some("Behind".to_owned())),
             ("Behind".to_owned(), true, None),
-            ("Tinted".to_owned(), false, Some("Background colour".to_owned())),
-            ("Background colour".to_owned(), true, None),
+            ("Tinted".to_owned(), false, Some("Background color".to_owned())),
+            ("Background color".to_owned(), true, None),
         ]
     );
     assert_the_evaluators(doc, "pictures and backgrounds");

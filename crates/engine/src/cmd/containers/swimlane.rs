@@ -44,7 +44,7 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             None,
             "orientation: text, optional, horizontal (lanes one under the next, the default) or vertical (side by side); lanes: whole number, optional, 1 to 256 (default 3); phases: \
              whole number, optional, 0 to 256. Its default, 0, is no list of phases; x: number, optional. The left edge of the first lane in inches from the page's left edge (default \
-             0.5); y: number, optional. The top edge of the first lane in inches from the page's bottom edge (default 0.5 inch below the page's top); length: number, optional. Every \
+             0.5); y: number, optional. The top edge of the first lane in inches from the page's bottom edge (default 0.5 inch below the page's top, or lower when the frame's heading and band of phases over it need more room); length: number, optional. Every \
              lane's length in inches (default the page's width less 1 inch for horizontal lanes, its height less 1 for vertical ones); thickness: number, optional. Each lane's \
              thickness in inches (default 1.25); label: text, optional, the lane label (default Function); labels: array of texts, optional. Each lane's own title, the first lane \
              first, at most as many as the lanes (the others take `label`, and with no `lanes` there are as many lanes as titles); thicknesses: array of numbers, optional. Each lane's \
@@ -73,9 +73,10 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Insert Separator",
             ["Cross-Functional Flowchart", "Insert", "Separator"],
             None,
-            "phase: whole number, optional, the phase to split (default the last of the structure that the shape named belongs to, or of the page's first); where: text, optional, before or after (default after). The \
-             phase added is the first or the second part; at: number, optional, where to split, in inches from the page's left edge (horizontal lanes) or bottom edge (vertical lanes) (default the middle of the phase); \
-             label: text, optional. The added phase's label (default Phase); page: whole number, optional, the id of the page. A structure with no phases is given a list of two. The length of the lanes is not changed",
+            "phase: whole number, optional, the phase to split (default the last of the structure that the shape named belongs to, or of the page's first); where: text, optional, before or after (default before). The \
+             phase added is the part before the line, or with `after` the part behind it; at: number, optional, where to split, in inches from the page's left edge (horizontal lanes) or bottom edge (vertical lanes) (default \
+             the middle of the phase, and of the first phase the middle of what lies between the lanes' edge and its end, so that the lanes' titles count); label: text, optional. The added phase's label (default Phase); \
+             page: whole number, optional, the id of the page. A structure with no phase is given two. The length of the lanes is not changed",
             has_document,
             insert_phase
         ),
@@ -95,8 +96,8 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             ["Cross-Functional Flowchart", "Arrange"],
             None,
             "id: whole number, the shape: a lane, a phase, the list of lanes or the frame; size: number, optional, a lane's thickness or a phase's width in inches, at \
-             least 0.4. A phase made wider takes the room from the next one, and the length of the lanes does not change; length: number, optional. The lanes' length \
-             in inches, all of them, and the last phase takes the difference; page: whole number, optional, the id of the page (default: the page that has the shape)",
+             least 0.4. A phase alone changes its width. The phases behind it move along with the shapes that stand in them, and the lanes get longer or shorter by as much; \
+             length: number, optional. The lanes' length in inches, all of them, and the last phase takes the difference. With both, `size` is done first; page: whole number, optional, the id of the page (default: the page that has the shape)",
             has_document,
             resize
         ),
@@ -128,8 +129,9 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Rotate Lane Label",
             ["Cross-Functional Flowchart", "Design"],
             None,
-            "ids: array of whole numbers, lanes (a frame or a list names all its lanes). The label's strip goes from the left of the lane to its top, or back, and the text turns with it and stays; \
-             page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
+            "ids: array of whole numbers, lanes (a frame or a list names all its lanes). The words of each lane's title turn a quarter, and back. The title stays where it is, as deep as it is, and no box \
+             moves (a title that an older version put elsewhere goes back to the start of its lane). One undo step, Rotate Lane Labels; page: whole number, optional, the id of the page (default: the \
+             first page holding all the shapes)",
             has_document,
             rotate_label
         ),
@@ -235,9 +237,10 @@ fn optional_id(p: &Value, key: &str, cmd: &str) -> Result<Option<u32>> {
     optional_whole(p, key, cmd)
 }
 
-fn place_of(p: &Value, cmd: &str) -> Result<Place> {
+fn place_of(p: &Value, cmd: &str, unsaid: Place) -> Result<Place> {
     match optional_text(p, "where", cmd)? {
-        None | Some("after") => Ok(Place::After),
+        None => Ok(unsaid),
+        Some("after") => Ok(Place::After),
         Some("before") => Ok(Place::Before),
         Some(other) => Err(bad(cmd, format!("`where` is before or after, not `{}`", crate::error::shown(other)))),
     }
@@ -277,7 +280,7 @@ fn settle_new(doc: &mut diacraft_doc::Document, page: u32, ids: &[u32], follow: 
 /// (ours). Looks at the shapes a command named or made, and no others; a lane inserted before another, a lane made
 /// thicker and a structure turned over its diagonal put the lanes after it where there was none, and the lane that is pushed past the edge is not the one that was made. A list is the box of its
 /// lanes and the frame the box of its lists, so these two take in the lane that lies furthest. With Auto Size off nothing grows, as for any other shape (the page is the person's to size).
-fn grow_for_structure(doc: &mut diacraft_doc::Document, page: u32, ids: &[u32]) -> std::result::Result<(), Problem> {
+pub(in crate::cmd) fn grow_for_structure(doc: &mut diacraft_doc::Document, page: u32, ids: &[u32]) -> std::result::Result<(), Problem> {
     let mut look: Vec<u32> = ids.to_vec();
     if !ids.is_empty() {
         // The structures are looked up to take in more than the parts made. A page whose structures cannot all be read (a hostile file's list of more members than are laid out) is grown for the parts
@@ -426,7 +429,7 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
     let target = optional_id(p, "lane", ID)?;
     let ids: Vec<u32> = target.into_iter().collect();
     let page = page_of(s, p, &ids, ID)?;
-    let place = place_of(p, ID)?;
+    let place = place_of(p, ID, Place::After)?;
     let label = optional_text(p, "label", ID)?.unwrap_or(LANE_LABEL);
     let above = s.id_floor(page);
     let follow = s.apply_theme_to_new_shapes();
@@ -445,7 +448,7 @@ fn insert_phase(s: &mut Session, p: &Value) -> Result<Value> {
     let target = optional_id(p, "phase", ID)?;
     let ids: Vec<u32> = target.into_iter().collect();
     let page = page_of(s, p, &ids, ID)?;
-    let place = place_of(p, ID)?;
+    let place = place_of(p, ID, Place::Before)?;
     let k = page_scale(s, page);
     let at = optional_number(p, "at", ID)?.map(|a| a * k);
     let label = optional_text(p, "label", ID)?.unwrap_or(PHASE_LABEL);
@@ -490,7 +493,7 @@ fn resize(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad(ID, "give `size` (a lane's thickness or a phase's width) or `length` (the lanes' length), in inches"));
     }
     let k = page_scale(s, page);
-    s.edit_if("Resize swimlane", |doc| {
+    s.edit_if(undo_label::SIZE_OBJECT, |doc| {
         let changed =
             swimlane::resize(doc, page, id, Sizes { size: size.map(|v| v * k), length: length.map(|v| v * k) }).map_err(|e| e.into_engine(ID))?;
         if changed {
@@ -560,23 +563,8 @@ fn rotate_label(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "swimlane.rotate_label";
     let ids = required_ids(p, "ids", ID)?;
     let page = page_of(s, p, &ids, ID)?;
-    s.edit("Rotate lane label", |doc| {
+    s.edit("Rotate Lane Labels", |doc| {
         let rotated = swimlane::rotate_label(doc, page, &ids).map_err(|e| e.into_engine(ID))?;
         Ok(json!({ "page": page, "rotated": rotated }))
     })
-}
-
-/// Whether the point is in the second half of the lane whose box is `[x0, y0, x1, y1]`, in the order the lanes of `st` lie: the lower half of lanes across the page, the right half of
-/// standing lanes, and the left half where those run from right to left.
-fn second_half(st: &swimlane::StructureInfo, (x, y): (f64, f64), [x0, y0, x1, y1]: [f64; 4]) -> bool {
-    match st.dir {
-        Dir::Down => y < (y0 + y1) / 2.0,
-        Dir::Across if st.right_to_left => x < (x0 + x1) / 2.0,
-        Dir::Across => x > (x0 + x1) / 2.0,
-    }
-}
-
-/// Whether the paper-inch point (`x`, `y`) is in the box `r` (left, bottom, right, top).
-fn within(r: &Option<[f64; 4]>, x: f64, y: f64) -> bool {
-    r.is_some_and(|[x0, y0, x1, y1]| x >= x0 && x <= x1 && y >= y0 && y <= y1)
 }

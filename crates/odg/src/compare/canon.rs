@@ -248,15 +248,15 @@ const IDENTIFIED_BY: &[Name] =
 /// exactly: ODF names are compared as written. No attribute holds a prefix that a writer of ours changes, so the list of qualified values is empty.
 pub const CANON_RULES: Rules = Rules {
     keyed: &[
-        Keyed { child: name(MANIFEST, "file-entry"), key: FULL_PATH, fold: KeyFold::Exact },
-        Keyed { child: name(STYLE, "style"), key: STYLE_KEY, fold: KeyFold::Exact },
-        Keyed { child: name(STYLE, "font-face"), key: STYLE_NAME, fold: KeyFold::Exact },
-        Keyed { child: name(DRAW, "marker"), key: DRAW_NAME, fold: KeyFold::Exact },
-        Keyed { child: name(DRAW, "gradient"), key: DRAW_NAME, fold: KeyFold::Exact },
-        Keyed { child: name(DRAW, "opacity"), key: DRAW_NAME, fold: KeyFold::Exact },
-        Keyed { child: name(DRAW, "hatch"), key: DRAW_NAME, fold: KeyFold::Exact },
-        Keyed { child: name(DRAW, "stroke-dash"), key: DRAW_NAME, fold: KeyFold::Exact },
-        Keyed { child: name(DRAW, "fill-image"), key: DRAW_NAME, fold: KeyFold::Exact },
+        Keyed { child: name(MANIFEST, "file-entry"), key: FULL_PATH, fold: KeyFold::Exact, ordered: false },
+        Keyed { child: name(STYLE, "style"), key: STYLE_KEY, fold: KeyFold::Exact, ordered: false },
+        Keyed { child: name(STYLE, "font-face"), key: STYLE_NAME, fold: KeyFold::Exact, ordered: false },
+        Keyed { child: name(DRAW, "marker"), key: DRAW_NAME, fold: KeyFold::Exact, ordered: false },
+        Keyed { child: name(DRAW, "gradient"), key: DRAW_NAME, fold: KeyFold::Exact, ordered: false },
+        Keyed { child: name(DRAW, "opacity"), key: DRAW_NAME, fold: KeyFold::Exact, ordered: false },
+        Keyed { child: name(DRAW, "hatch"), key: DRAW_NAME, fold: KeyFold::Exact, ordered: false },
+        Keyed { child: name(DRAW, "stroke-dash"), key: DRAW_NAME, fold: KeyFold::Exact, ordered: false },
+        Keyed { child: name(DRAW, "fill-image"), key: DRAW_NAME, fold: KeyFold::Exact, ordered: false },
     ],
     lengths: LENGTH_ATTRIBUTES,
     numbers: NUMBER_ATTRIBUTES,
@@ -866,7 +866,7 @@ fn carry(child: &mut El, decls: &HashMap<&str, (&str, &str)>, added: &mut Added,
 }
 
 /// How many items a parsed tree holds, as the parser counts them against its limit: each element, attribute and child that is not an element.
-fn items_of(root: &El) -> usize {
+pub(crate) fn items_of(root: &El) -> usize {
     let mut items = 0usize;
     let mut stack = vec![root];
     while let Some(el) = stack.pop() {

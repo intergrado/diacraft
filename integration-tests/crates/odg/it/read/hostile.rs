@@ -3,6 +3,8 @@
 //! within the caps, never a panic or a hang, and what each cost is **counted** in the units the reader walks (bytes inflated, XML events,
 //! name comparisons), never timed: a time moves with the load on the machine.
 
+mod flat_document;
+
 use diacraft_odg::package::{MANIFEST_PATH, Package};
 use diacraft_odg::{DiffWork, Limits, Warning, Work, diff_packages_counted};
 

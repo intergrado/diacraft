@@ -25,3 +25,13 @@ fn a_text_is_a_constant_of_exactly_that_text() {
     assert_eq!(Cell::text_constant("#FF0000"), constant("#FF0000"));
     assert_eq!(Cell::text_constant(""), constant(""));
 }
+
+#[test]
+fn the_constant_text_of_a_cell_is_its_value_or_a_formula_that_is_a_text_alone() {
+    assert_eq!(constant("abc").constant_text(), Some("abc"));
+    assert_eq!(constant("").constant_text(), Some(""));
+    assert_eq!(Cell::with_formula(r#""abc""#, None).constant_text(), Some("abc"));
+    assert_eq!(Cell::with_formula(r#""a"&"b""#, Some(Value::from_text("ab"))).constant_text(), None);
+    assert_eq!(Cell::inherited(Some(Value::from_text("abc"))).constant_text(), None);
+    assert_eq!(Cell::default().constant_text(), None);
+}

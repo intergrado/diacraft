@@ -1,0 +1,43 @@
+# DiaCraft's Help in German: the topic `touch-screens`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Use a touch screen	Touchscreen verwenden
+summary	Move and zoom the page with your fingers, tap shapes for the toolbar and text, and add shapes from the Shapes window.	Verschieben und zoomen Sie die Seite mit den Fingern, öffnen Sie durch Tippen Minileiste und Text und holen Sie Formen aus dem Fenster „Formen“.
+keywords	touch, touch screen, finger, fingers, tap, hold, pinch, phone, tablet, mobile, drag, scroll, on-screen keyboard	touch, touchscreen, finger, tippen, antippen, halten, gedrückt halten, auseinanderziehen, zusammenziehen, handy, smartphone, tablet, mobil, ziehen, wischen, scrollen, bildschirmtastatur
+para	On a touch screen, one finger moves the page and two fingers zoom it. A tap picks a shape, and a second tap opens its toolbar. A mouse and a trackpad keep working as they do on any computer.	Auf einem Touchscreen verschiebt ein Finger die Seite, und zwei Finger zoomen sie. Einmal Tippen wählt eine Form aus, ein zweites Tippen öffnet ihre Minileiste. Maus und Trackpad funktionieren weiter wie an jedem Computer.
+para	A pen that your system sends as a touch counts as a finger: a drag from an empty place moves the page and does not draw a selection net.	Ein Stift, den Ihr System als Berührung meldet, zählt als Finger: Ziehen Sie an einer leeren Stelle, verschiebt sich die Seite, und es entsteht kein Auswahlrahmen.
+heading	Move and zoom the page	Seite verschieben und zoomen
+item	Drag one finger on the page to move it. A finger on a shape you have not tapped moves the page too.	Ziehen Sie mit einem Finger auf der Seite, um sie zu verschieben. Auch ein Finger auf einer Form, die Sie nicht angetippt haben, verschiebt die Seite.
+item	Draw two fingers together to zoom out, and apart to zoom in. The page moves with the point between them.	Führen Sie zwei Finger zusammen, um zu verkleinern, und auseinander, um zu vergrößern. Die Seite bewegt sich mit dem Punkt zwischen ihnen.
+item	Tap a shape first, then drag it, to move the shape. Its handles and a connector's ends drag the same way.	Tippen Sie zuerst auf eine Form und ziehen Sie sie dann, um sie zu verschieben. Ihre Ziehpunkte und die Enden eines Verbinders ziehen Sie genauso.
+para	With a drawing tool, the Connector tool or a selection tool, one finger does what a mouse drag does. Two fingers still move and zoom.	Mit einem Zeichenwerkzeug, dem Werkzeug „Verbinder“ oder einem Auswahlwerkzeug tut ein Finger, was das Ziehen mit der Maus tut. Zwei Finger verschieben und zoomen weiterhin.
+heading	Tap	Tippen
+para	A tap is a finger put down and lifted within half a second, without sliding.	Tippen heißt, einen Finger aufzusetzen und innerhalb einer halben Sekunde wieder abzuheben, ohne ihn zu schieben.
+cell	Tap on	Tippen auf
+cell	Result	Ergebnis
+cell	A shape that is not selected	Eine nicht ausgewählte Form
+cell	It is selected. Its handles and AutoConnect arrows show.	Sie wird ausgewählt. Ihre Ziehpunkte und die Pfeile zum automatischen Verbinden erscheinen.
+cell	The selected shape	Die ausgewählte Form
+cell	The mini toolbar opens above it. The arrow at its end opens the menu.	Über ihr öffnet sich die Minileiste. Der Pfeil an ihrem Ende öffnet das Menü.
+cell	The selected shape again	Noch einmal die ausgewählte Form
+cell	Its text opens for typing.	Ihr Text öffnet sich zum Schreiben.
+cell	One of several selected shapes	Eine von mehreren ausgewählten Formen
+cell	The mini toolbar opens for all. Another tap edits the tapped shape's text.	Die Minileiste öffnet sich für alle. Noch einmal Tippen bearbeitet den Text der angetippten Form.
+cell	A shape of the selected group	Eine Form in der ausgewählten Gruppe
+cell	That shape is selected, if the group lets you.	Diese Form wird ausgewählt, wenn die Gruppe es zulässt.
+cell	An empty place	Eine leere Stelle
+cell	The selection is cleared and the toolbar closes.	Die Auswahl wird aufgehoben, und die Minileiste schließt sich.
+para	A shape whose text is locked keeps the toolbar open. The status bar says why.	Bei einer Form mit gesperrtem Text bleibt die Minileiste offen. Die Statusleiste nennt den Grund.
+heading	Hold	Halten
+item	Hold a finger for half a second and lift it to open the menu that a right click opens, with the mini toolbar above it.	Halten Sie einen Finger eine halbe Sekunde lang auf den Bildschirm und heben Sie ihn dann ab, um das Kontextmenü mit der Minileiste darüber zu öffnen.
+item	Hold an AutoConnect arrow and lift to open its strip of shapes. Tap one to add it.	Halten Sie einen Finger auf einen Pfeil zum automatischen Verbinden und heben Sie ihn ab, um die Reihe seiner Formen zu öffnen. Tippen Sie auf eine, um sie hinzuzufügen.
+item	Rest one finger on a shape and tap others with another finger. Each tap adds a shape to the selection, or takes it out.	Lassen Sie einen Finger auf einer Form ruhen und tippen Sie mit einem anderen auf weitere. Jedes Tippen nimmt eine Form in die Auswahl auf oder aus ihr heraus.
+heading	Add shapes	Formen hinzufügen
+item	Tap a shape in the Shapes window to put it in the middle of the page. Tap again for a second one beside it.	Tippen Sie im Fenster „Formen“ auf eine Form, um sie in die Mitte der Seite zu setzen. Tippen Sie noch einmal, kommt eine zweite daneben.
+item	Rest a finger on a shape in the window and tap the page. Each tap drops one there.	Lassen Sie einen Finger auf einer Form im Fenster ruhen und tippen Sie auf die Seite. Jedes Tippen legt dort eine ab.
+item	Drag a finger across the list to take a shape to the page. Drag along the list to scroll it.	Ziehen Sie den Finger quer über die Liste, um eine Form auf die Seite zu bringen. Ziehen Sie an der Liste entlang, um sie zu scrollen.
+heading	Tabs of drawings	Register der Zeichnungen
+para	Drag a finger along the row of tabs to scroll it. Hold a tab to open its menu, then slide your finger to move the tab. See [Work with several drawings at once](topic:several-drawings#order).	Streichen Sie mit dem Finger über die Zeile der Register, um sie zu scrollen. Halten Sie ein Register gedrückt, um sein Menü zu öffnen, und schieben Sie dann den Finger, um das Register zu verschieben. Siehe [Mit mehreren Zeichnungen gleichzeitig arbeiten](topic:several-drawings#order).
+heading	Type on a phone	Auf einem Smartphone schreiben
+para	The keyboard should come up when the text opens. If it does not, tap the text once more.	Die Tastatur sollte erscheinen, wenn sich der Text öffnet. Tut sie das nicht, tippen Sie noch einmal auf den Text.

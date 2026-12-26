@@ -176,3 +176,142 @@ save (a page of Options)	salvataggio	A page is named by a noun: the saving of a 
 advanced (a page of Options)	avanzate	Agrees with "opzioni", the dialog's name: the options few people change.
 Customize Ribbon (a page of Options)	barra dei comandi	The page is named by the thing it sets: the whole phrase is wider than the list of pages, and it heads the page.
 Trust Center	centro di fiducia	Word for word: the place where a person says what is trusted.
+collapse, expand	comprimi, espandi	A part of the window or a sub-process is pressed small and spread out again; also for fold and unfold.
+sub-process (BPMN)	sottoprocesso	The same word as for subprocess: a process inside another. Collapsed is "compresso" and expanded "espanso".
+activity (BPMN)	attività	The plain word for a thing that is done; it stands for a task or a sub-process.
+task (BPMN)	task	Kept in English: people who draw processes in BPMN say it, and it keeps the task apart from "attività".
+task (of a Gantt chart)	attività	What Italian says of the bars of a Gantt chart.
+event (BPMN)	evento	The everyday word; iniziale, intermedio, finale.
+boundary event	evento sul bordo	An event that lies on the outline of an activity, said in plain words.
+gateway (BPMN)	gateway	Kept in English: the word of the notation, with no everyday Italian word for it.
+pool (BPMN)	pool	Kept in English, as in the rows of the catalog that name it.
+token	token	Kept in English: the thing that runs through a simulated process.
+sequence flow, message flow	flusso di sequenza, flusso di messaggi	From "flusso".
+attach, detach	attacca, stacca	The everyday pair for a thing put on another and taken off it; "aggancia" is taken by snap and "collega" by link.
+simulation	simulazione	The everyday word.
+scenario	scenario	The everyday word.
+resource	risorsa	The everyday word for a person or a thing that work needs.
+run, pause, stop	avvia, sospendi, interrompi	The plain verbs for a thing that goes on; the same as for the recording of a macro.
+hand-drawn	a mano	The look of a thing drawn by hand.
+sketch	schizzo	A drawing with rough lines, made by hand.
+vertex	vertice	The word of geometry for a corner point of a line.
+segment	segmento	The word of geometry for the part between two points.
+outline (of a shape)	contorno	The line around a shape.
+path (of a geometry)	tracciato	The line a geometry draws; "percorso" is taken by the route of a connector and the place of a file.
+pin (of a shape)	perno	The point a shape turns about.
+begin point, end point	punto iniziale, punto finale	The two ends of a shape that is a line.
+handle	maniglia	What a hand takes hold of to pull a shape.
+1-D, 2-D, 3-D	1D, 2D, 3D	Italian writes these with no hyphen.
+drawing order	ordine di sovrapposizione	Which shape lies over which, said in plain words; also for z-order.
+alt text	testo alternativo	The words that stand for a picture.
+header, footer	intestazione, piè di pagina	The printer's words.
+heading	intestazione	The title at the head of a container or a pool.
+title block	cartiglio	The word of technical drawing for the box with the title, the number and the date.
+cell, section, row, column	cella, sezione, riga, colonna	The everyday words for the parts of a table.
+recordset	set di record	From "set": the rows brought in from one data source.
+data source	origine dati	Where the rows come from.
+undo, redo	annulla, ripeti	The everyday pair. "Annulla" is also Cancel: both take a thing back.
+step (of Undo)	passaggio	One thing that Undo takes back.
+save as	salva con nome	What Italian says for saving under another name.
+recover	recupera	To get back what was lost.
+AutoRecover	recupero automatico	From "recupera": a plain description of what it does.
+recovery copy, safety copy	copia di recupero, copia di sicurezza	From "copia".
+restore, reset	ripristina, reimposta	To bring back what was, and to set to the first state.
+Recycle Bin	cestino	The everyday word.
+view (noun)	visualizzazione	The way a thing is looked at, as on the View tab.
+File view	visualizzazione File	What the window shows when the File tab is chosen.
+KeyTips	lettere di accesso	The letters that lead to a command, said in plain words; another program's name for them is not taken.
+ScreenTip, tip	suggerimento	The short text that shows under the pointer.
+status bar	barra di stato	The plain words.
+Quick Shapes	forme rapide	From "forma": the shapes at hand first.
+My Shapes	Le mie forme	The everyday words.
+dock, float	ancora, stacca	A window is made fast like a ship, or taken off its place. A floating window is "finestra staccata".
+preset	preimpostazione	A choice that is set up beforehand.
+scale	scala	The everyday word.
+timeline	linea del tempo	The plain words for a line with dates.
+milestone	milestone	Kept in English: what people who plan projects say. Feminine: "la milestone".
+timescale	scala temporale	From "scala".
+marker	marcatore	A small sign that marks a thing.
+Gantt chart	diagramma di Gantt	The everyday name.
+employee	dipendente	The everyday word.
+manager	responsabile	The person others answer to; the plain Italian word.
+vacancy	posto vacante	A position with nobody in it.
+lock, unlock	blocca, sblocca	The everyday pair.
+wizard	procedura guidata	The plain words for steps one after the other.
+tile	riquadro	One picture with its name in a gallery or a pane.
+preview, thumbnail	anteprima, miniatura	The everyday words.
+sample	esempio	The everyday word.
+units	unità di misura; unità	The everyday words.
+greyed (a control)	disabilitato	It cannot be used now; the word of the rows that came first.
+ticked (a box)	attivo	A box is on or off; the word of the rows that came first.
+key names	Ctrl, Maiusc, Alt, Invio, Esc, Tab, Canc, Fine, Pag su, Pag giù, Spazio	As an Italian keyboard labels them.
+click, double click, drag	clic, doppio clic, trascina	The everyday words; the verb is "fai clic".
+sub-address	sottoindirizzo	The part of a link after the address: a page, a shape or a place in a file.
+member	membro	A shape of a group, a container or a list.
+nested	annidato	The word for a thing inside another of its kind.
+phase	fase	A part of the time that a process takes.
+asset (of a floor plan)	bene	A thing a firm owns: furniture, equipment, a computer.
+relationship (of a database)	relazione	The word of databases.
+entity	entità	The word of databases for a table in a model.
+drag and drop, drop	trascinamento, rilascia	To let go what was dragged.
+tie, untie (a callout)	associa, dissocia	A callout belongs to its shape or no longer does.
+offset (the operation)	scostamento	A second outline at a set distance; the noun that is there already.
+smooth	leviga	To take the unevenness out of a stroke.
+comment thread, reply	discussione, risposta	The everyday words.
+command line	riga di comando	The plain words.
+default	predefinito	What holds when nothing else is chosen.
+keyboard shortcut	scorciatoia da tastiera	A short way to a command by keys; the everyday words.
+accent (of a theme)	accento	What people who work with colors call the color that stands out.
+screen reader	lettore dello schermo	The plain words for the program that reads the window aloud.
+card (a small window)	scheda	A small window that opens over the drawing; the everyday word, shared with the tabs.
+report (a person, in an org chart)	collaboratore	Who answers to a manager; "report" is the document.
+workbook	cartella di lavoro	The everyday word for a file of sheets.
+gradient stop	interruzione	A point at which a gradient has a color of its own.
+caret	cursore	Where typing goes; also the knob of a slider.
+joined shapes	forme unite	Shapes that a connector joins.
+loose shape	forma sciolta	A shape in no group and on no connector.
+mirror (to)	rifletti	To turn into a mirror image; "capovolgi" is flip.
+key (of a table)	chiave	The everyday word of databases.
+responsible, accountable, consulted, informed	esecutore, responsabile, consultato, informato	Who does a task, who answers for it, who is asked and who is told.
+handwriting (typeface)	scrittura a mano	The plain words; "etichette scritte a mano" are the labels it draws.
+typeface	font	One word with font: the window makes no difference between the two.
+stand-in (a typeface)	sostitutivo	It takes the place of one that is not there.
+wireframe	wireframe	Kept in English: what people who design pages and apps say.
+deployment	deployment	Kept in English: the word of UML and C4 as Italian texts have it; "distribuzione" is distribute.
+fluid power	oleodinamica e pneumatica	The two trades that English names with one word.
+floor plan, site plan	planimetria	The everyday word for a building or its ground drawn from above.
+timetable words (day, week)	Lun, Lu	Three letters over a schedule and two over a small calendar, with a capital, as a label.
+swimlane phase separator	separatore	The line between two phases.
+to work out again	ricalcola	A formula or a route is computed once more.
+cannot, could not	impossibile	A reason starts with it where no person is spoken to: "impossibile leggere il file".
+favorite	preferito	The everyday word for a thing kept at hand; in the plural for the list.
+throwing event, catching event	evento emittente, evento ricevente	One sends and the other receives, said in plain words.
+trigger (of an event)	attivazione	What sets an event off: a message, a time, a signal.
+association, data association	associazione, associazione di dati	The line that ties a note or a data object to a step.
+process model	modello di processo	The process as a BPMN file holds it, apart from its picture.
+graph, subgraph	grafo, sottografo	The words of mathematics, for the files that hold nodes and edges.
+node, edge (of a graph)	nodo, arco	The words of mathematics; "bordo" is the side of a shape.
+port (of a node)	porta	The place on a node where an edge comes in.
+lifeline (UML)	linea di vita	Word for word: how long a participant is there.
+breaker (of a panel)	interruttore	What a person switches off in the panel at home.
+filler (of a panel)	riempitivo	A plate that fills a space with no breaker.
+bed (of a garden)	aiuola	The everyday word for a piece of ground with plants.
+placeholder	segnaposto	It keeps the place of a thing that is not there.
+halftone	mezzitoni	The printer's word for dots that stand for shades.
+flat file	file piatto	A drawing in one file of text, with no package around it.
+thumbnail (of a file)	miniatura	The small picture of the first page that a file carries.
+embedded object	oggetto incorporato	A document of another program inside the drawing.
+undo group	gruppo di annullamento	Several steps that Undo takes back together.
+step names (after Undo and Redo)	Aggiungi forma	The same imperative as on the button, behind a colon: "Annulla: Aggiungi forma". So one row serves the command and the step.
+publish	pubblica	To give a drawing out as a PDF or a web page.
+clip (of a picture)	ritaglio	The part of a picture that is shown.
+slide (of a presentation)	diapositiva	The everyday word.
+signature (digital)	firma	The everyday word.
+file dialog	finestra di dialogo dei file	From "finestra di dialogo".
+user-defined cell	cella definita dall'utente	From "cella"; short: "celle dell'utente".
+general (a number format)	generale	The format with no rule of its own; the page of Options is "generali".
+floating point (a number format)	con decimali	What a person sees: a number with decimals.
+paper families	Metrico (ISO), ANSI per ingegneria, ANSI per architettura	The standard's name stays, and the trade it serves is said in Italian.
+cicero, didot, pica, yard	cicero, didot, pica, iarda	The printer's units keep their names; yard has an Italian word.
+run (of a simulation, a noun)	esecuzione	"Avvia" is the button.
+paragraph sign, section sign	capoverso, paragrafo	In Italian "paragrafo" is the name of the section sign, so the other one is "capoverso".

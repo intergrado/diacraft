@@ -5,4 +5,6 @@ pub(crate) mod custom_end;
 pub(crate) mod dash;
 pub(crate) mod dash_styles;
 pub(crate) mod ends;
+pub(crate) mod line_paint;
 pub(crate) mod points;
+pub(crate) mod shaft;

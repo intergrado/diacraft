@@ -2,34 +2,41 @@
 //! in the package with a row of the manifest.
 //!
 //! Each rule here is a rule of the save and tested as such. **The type is told by the bytes** ([`picture_type`], as the reader judges a picture):
-//! PNG, JPEG, GIF, BMP, EMF and WMF, and SVG and WebP, which are two entries, the original and the PNG that stands for it (`diacraft_doc::standin`). A
-//! picture of another format (TIFF, any) is refused in words: R51 names no media type for it. **The same bytes are one entry**, and **the name
+//! PNG, JPEG, GIF, BMP, EMF and WMF, and SVG, WebP and TIFF, which are two entries, the original and the PNG that stands for it (`diacraft_doc::standin`).
+//! **A picture of any other format is written with the bytes it has**, under the type its own file gave it ([`written_type`]): writing needs no drawing. **The same bytes are one entry**, and **the name
 //! is the writer's own** ([`PictureBook::add`]). **The package made must be one DiaCraft reads**: each cap the reader holds a package to is checked
 //! before a byte is copied, and a picture that deflates past the ratio the container reads is refused in words ([`WORDS_RATIO`], [`made_error`]).
+//! **A picture that came from the file goes back into it whatever the file is like** ([`PictureBook::add_media`]).
+
+mod of_the_file;
 
 use std::collections::{HashMap, HashSet};
 use std::hash::Hasher;
 use std::sync::Arc;
 
 use diacraft_container::zip::Method;
-use diacraft_doc::{Cell, CellAddr, Shape, Sheet};
+use diacraft_doc::{Cell, CellAddr, Document, Media, Shape, Sheet};
 use diacraft_sheetxml::model::BUCKET_MAX;
+use of_the_file::{OfTheFile, Place};
 
 use super::own::{PageTurn, wrap_turn};
 use crate::limits::Limits;
 use crate::package::Opened;
+use crate::package::picturetype::KINDS;
 use crate::read::values::cells;
 use crate::read::values::names::Ns;
+use crate::write::changes::compare::NewShape;
 use crate::write::markup::scan::{Holder, PartKind, scan_part};
+use crate::write::splice::has_bad_char;
 use crate::write::splice::package::archive::Changes;
 use crate::write::styling::stylemap::{GRAPHIC, Op, Val};
 use crate::write::{WriteError, WriteWork};
 
-/// The words of a refusal of a picture whose bytes are in none of the formats the reader draws.
-pub(crate) const WORDS_NOT_DRAWN: &str = "a new picture in a format the reader does not draw (PNG, JPEG, GIF, BMP, EMF and WMF are)";
+/// The most characters of a media type that a file gives a picture and a save writes.
+const MOST_OF_A_TYPE: usize = 255;
 
 /// The words of a refusal of an SVG or WebP picture the drawing holds no PNG stand-in for: the engine makes one before every save.
-pub(crate) const WORDS_NO_STANDIN: &str = "a new SVG or WebP picture with no PNG replacement (DiaCraft draws one before it saves)";
+pub(crate) const WORDS_NO_STANDIN: &str = "a new SVG, WebP or TIFF picture with no PNG replacement (DiaCraft draws one before it saves)";
 
 /// The words of a refusal of a picture that deflates past the ratio the package layer reads.
 pub(crate) const WORDS_RATIO: &str =
@@ -54,11 +61,11 @@ const NAME_BYTES: u64 = 96;
 /// The namespace of `xlink:href`, which a picture's `draw:image` names its entry by.
 pub(crate) const XLINK_URI: &str = "http://www.w3.org/1999/xlink";
 
-/// What a picture's own bytes say it is: its media type, as the manifest gives it, and the extension of its name.
+/// What a picture is written as: its media type, as the manifest gives it, and the extension of its name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct PictureType {
-    pub media: &'static str,
-    pub ext: &'static str,
+pub(crate) struct PictureType<'m> {
+    pub media: &'m str,
+    pub ext: &'m str,
 }
 
 /// An entry a save adds to the package for a new picture.
@@ -67,7 +74,9 @@ pub(crate) struct NewPicture {
     /// The entry's name, which the frames' hrefs and the manifest's row say.
     pub name: String,
     pub bytes: Arc<[u8]>,
-    pub media: &'static str,
+    pub media: Arc<str>,
+    /// Whether the picture came from the file: its entry is written as those of an object that comes back are, and stored where deflate would pass the ratio the package layer reads.
+    pub back: bool,
 }
 
 /// The new pictures of one save: the entries to add, and what is needed to name each and tell one from another. **The bytes are not copied by the
@@ -91,6 +100,9 @@ pub(crate) struct PictureBook {
     bytes_left: u64,
     rows_left: usize,
     part_cap: u64,
+    /// Why the file takes no picture under a new name; `None` for a file that does.
+    no_new: Option<&'static str>,
+    of_the_file: OfTheFile,
 }
 
 impl PictureBook {
@@ -173,6 +185,23 @@ impl PictureBook {
         result
     }
 
+    /// [`PictureBook::reserve_parts`] for a save of `doc` with the new pictures `pictures`. **A file that takes no new name is no refusal of a picture of its own**: the words are kept for the first picture
+    /// that asks for one ([`PictureBook::add_media`]).
+    pub(crate) fn reserve_for<'d>(
+        &mut self,
+        (doc, opened): (&Document, &mut Opened<'_>),
+        pictures: impl Iterator<Item = &'d Arc<Media>>,
+        limits: &Limits,
+        work: &mut WriteWork,
+    ) -> Result<(), WriteError> {
+        match self.reserve_parts(opened, limits, work) {
+            Err(WriteError::Unsupported(words)) => self.no_new = Some(words),
+            other => other?,
+        }
+        self.of_the_file = OfTheFile::of((doc, opened), pictures, self.no_new.is_some(), work)?;
+        Ok(())
+    }
+
     fn reserve_parts_in(
         &mut self,
         opened: &mut Opened<'_>,
@@ -180,6 +209,7 @@ impl PictureBook {
         limits: &Limits,
         work: &mut WriteWork,
     ) -> Result<(), WriteError> {
+        let mut broken = false;
         for (kind, name) in [(PartKind::Content, "content.xml"), (PartKind::Styles, "styles.xml")] {
             let Some(at) = opened.archive.position(name) else { continue };
             let bytes = opened.archive.inflate(at, &mut work.package).map_err(WriteError::Package)?;
@@ -190,13 +220,11 @@ impl PictureBook {
             drop(bytes);
             for h in &found.hrefs {
                 work.manifest_probes = work.manifest_probes.saturating_add(1);
-                if matches!(h.holder, Holder::Image | Holder::StyleImage) && is_broken_link(&h.href, index) {
-                    return Err(WriteError::Unsupported(WORDS_BROKEN_LINK));
-                }
+                broken |= matches!(h.holder, Holder::Image | Holder::StyleImage) && is_broken_link(&h.href, index);
                 self.reserve(&h.href, work)?;
             }
         }
-        Ok(())
+        if broken { Err(WriteError::Unsupported(WORDS_BROKEN_LINK)) } else { Ok(()) }
     }
 
     /// The entry a picture of `bytes`, of type `ty`, is written as: the name an earlier picture of the same bytes has, else a new entry, after each
@@ -208,8 +236,43 @@ impl PictureBook {
     /// the same bytes would take the entry inflated (or its checksum on trust), and a save reads no entry it is not told to; a picture copied from a
     /// frame of the file is written again. **The caps**: one picture past the container's cap for a part, more entries than it reads, more bytes than
     /// it reads over the package, or more rows than the manifest may hold is refused in words.
-    pub(crate) fn add(&mut self, bytes: &Arc<[u8]>, ty: PictureType, limits: &Limits, work: &mut WriteWork) -> Result<&str, WriteError> {
+    pub(crate) fn add(&mut self, bytes: &Arc<[u8]>, ty: PictureType<'_>, limits: &Limits, work: &mut WriteWork) -> Result<&str, WriteError> {
         self.add_as(bytes, ty, None, limits, work)
+    }
+
+    /// [`PictureBook::add`] for the picture `media` of a frame. One that came from the file, a copy or one that an undo brought back, is written where the file takes no new name: its frame names the entry
+    /// that the file has of it, or the entry goes back under the name it had. Any other is refused there in words.
+    pub(crate) fn add_media(&mut self, media: &Media, ty: PictureType<'_>, limits: &Limits, work: &mut WriteWork) -> Result<&str, WriteError> {
+        let place = self.of_the_file.place_of(media);
+        let wanted = match (self.no_new, place) {
+            (None, _) => None,
+            // (The name is the model's own, and the entry is the file's: nothing is added.)
+            (Some(_), Some(Place::There)) => return self.name_of_the_file(media),
+            (Some(_), Some(Place::Gone)) => Some(&*media.part),
+            (Some(words), None) => return Err(WriteError::Unsupported(words)),
+        };
+        let before = self.entries.len();
+        self.add_as(&media.bytes, ty, wanted, limits, work)?;
+        if place.is_some()
+            && let Some(added) = self.entries.get_mut(before)
+        {
+            added.back = true;
+        }
+        let address = (media.bytes.as_ptr() as usize, media.bytes.len());
+        let at = self.by_address.get(&address).copied().ok_or(WriteError::Mismatch("a picture the book was given is not in it"))?;
+        self.name_at(at)
+    }
+
+    /// [`PictureBook::add`] for the PNG `media` that stands for a picture the book took. It has a new name, which a file whose parts cannot be looked through has none for.
+    pub(crate) fn add_stand_in(&mut self, media: &Media, ty: PictureType<'_>, limits: &Limits, work: &mut WriteWork) -> Result<&str, WriteError> {
+        match self.no_new.filter(|words| *words == WORDS_UNREADABLE_PART) {
+            Some(words) => Err(WriteError::Unsupported(words)),
+            None => self.add(&media.bytes, ty, limits, work),
+        }
+    }
+
+    fn name_of_the_file(&self, media: &Media) -> Result<&str, WriteError> {
+        self.of_the_file.name_of(media).ok_or(WriteError::Mismatch("a picture of the file that the book does not name"))
     }
 
     /// [`PictureBook::add`] with the name the picture is asked to be written under (the entry a picture of a file was read from): taken when no entry or row of the
@@ -217,14 +280,40 @@ impl PictureBook {
     pub(crate) fn add_as(
         &mut self,
         bytes: &Arc<[u8]>,
-        ty: PictureType,
+        ty: PictureType<'_>,
         wanted: Option<&str>,
+        limits: &Limits,
+        work: &mut WriteWork,
+    ) -> Result<&str, WriteError> {
+        self.add_under(bytes, ty, (wanted, false), limits, work)
+    }
+
+    /// [`PictureBook::add_as`] for the picture that stands for an object, read from the entry `wanted`: **an entry of its own under that name**, though another entry has the same bytes, because the
+    /// picture goes by the number of its object. Where another picture has the name, it is written as any picture is.
+    pub(crate) fn add_for_object(
+        &mut self,
+        bytes: &Arc<[u8]>,
+        ty: PictureType<'_>,
+        wanted: &str,
+        limits: &Limits,
+        work: &mut WriteWork,
+    ) -> Result<&str, WriteError> {
+        let own = !self.taken.contains(&wanted.to_ascii_lowercase());
+        self.add_under(bytes, ty, (Some(wanted), own), limits, work)
+    }
+
+    /// Adds a picture under the name `wanted`; `own` says that it takes no part in an entry of the same bytes.
+    fn add_under(
+        &mut self,
+        bytes: &Arc<[u8]>,
+        ty: PictureType<'_>,
+        (wanted, own): (Option<&str>, bool),
         limits: &Limits,
         work: &mut WriteWork,
     ) -> Result<&str, WriteError> {
         let len = bytes.len();
         let address = (bytes.as_ptr() as usize, len);
-        if let Some(&at) = self.by_address.get(&address) {
+        if let Some(&at) = self.by_address.get(&address).filter(|_| !own) {
             return self.name_at(at);
         }
         // One picture past what a part of a package may hold is not a package the reader opens.
@@ -237,7 +326,7 @@ impl PictureBook {
         hasher.write(bytes);
         let key = (len, hasher.finish());
         let mut candidates = [None; BUCKET_MAX];
-        if let Some(list) = self.by_content.get(&key) {
+        if let Some(list) = self.by_content.get(&key).filter(|_| !own) {
             for (slot, &at) in candidates.iter_mut().zip(list) {
                 *slot = Some(at);
             }
@@ -275,8 +364,8 @@ impl PictureBook {
         self.rows_left -= 1;
         let at = self.entries.len();
         self.entries.try_reserve(1).map_err(|_| WriteError::Limit { what: "memory for the pictures a save adds", max: at as u64 })?;
-        self.entries.push(NewPicture { name, bytes: Arc::clone(bytes), media: ty.media });
-        self.by_address.insert(address, at);
+        self.entries.push(NewPicture { name, bytes: Arc::clone(bytes), media: Arc::from(ty.media), back: false });
+        self.by_address.entry(address).or_insert(at);
         let list = self.by_content.entry(key).or_default();
         if list.len() < BUCKET_MAX {
             list.push(at);
@@ -293,7 +382,7 @@ impl PictureBook {
     /// being written has it, whatever the case (R7 matches exactly, but a file system that does not would write two entries as one). The cursor only
     /// moves on, so each name is tried once over the save. [`diacraft_doc::Media::part`] is never the name: it is the one the picture had in the file
     /// it was read from, and a VSDX package names its pictures under a folder of its own format.
-    fn fresh_name(&mut self, ty: PictureType, work: &mut WriteWork) -> String {
+    fn fresh_name(&mut self, ty: PictureType<'_>, work: &mut WriteWork) -> String {
         loop {
             let name = format!("Pictures/image{}.{}", self.cursor, ty.ext);
             self.cursor = self.cursor.saturating_add(1);
@@ -333,6 +422,12 @@ pub(crate) fn reading(angle: f64, flips: (bool, bool), parent: PageTurn) -> (f64
     (wrap_turn(handed * (written_turn(angle, flips) - parent.angle)), (mirror != group_x, group_y))
 }
 
+/// What a read of the file gives, in the axes of the frame round it (`parent`, its pose on the page), of a shape whose element says the turn `turn` of the page and no flips: the turn and the flips that
+/// DiaCraft's data has to say otherwise.
+pub(crate) fn reading_unflipped(turn: f64, parent: PageTurn) -> (f64, (bool, bool)) {
+    (wrap_turn(parent.flips.0 * parent.flips.1 * (turn - parent.angle)), parent.mirrors())
+}
+
 /// **The turn and flips a read gives such a picture and the model lacks**, for a member of a turned or flipped group: each is carried at 0. DiaCraft's data says a member's turn and flips as the
 /// page shows them, so a cell said to be gone would be the page's 0, which in a flipped group is a flip of the member's own.
 pub(crate) fn unsaid_by_the_model(sheet: &Sheet, (turn, flips): (f64, (bool, bool))) -> Vec<(&'static str, Cell)> {
@@ -343,18 +438,19 @@ pub(crate) fn unsaid_by_the_model(sheet: &Sheet, (turn, flips): (f64, (bool, boo
         .collect()
 }
 
-/// `shape` with those cells, from which a new member picture's data is made; `None` when its sheet lacks none.
-pub(crate) fn with_unsaid_cells(shape: &Shape, read: (f64, (bool, bool))) -> Option<Shape> {
-    let unsaid = unsaid_by_the_model(&shape.sheet, read);
+/// The new shape `n` with those cells, from which the data of a member of a turned or flipped group is made: `None` for any other shape, and for one whose sheet lacks none.
+pub(crate) fn with_unsaid_cells(n: &NewShape, read: (f64, (bool, bool))) -> Option<NewShape> {
+    let shape = &n.shape;
+    let unsaid = if n.outer_turn == PageTurn::NONE { Vec::new() } else { unsaid_by_the_model(&shape.sheet, read) };
     if unsaid.is_empty() {
         return None;
     }
-    let mut copy = shape.clone();
+    let mut copy = Shape::clone(shape);
     let sheet = Arc::make_mut(&mut copy.sheet);
     for (name, zero) in unsaid {
         sheet.set_cell(&CellAddr::direct(name), zero).ok()?;
     }
-    Some(copy)
+    Some(NewShape { shape: Arc::new(copy), ..n.clone() })
 }
 
 /// What the style says of the mirror of a picture whose page flips are `flips`: `style:mirror="horizontal"` or none; `None` when the style keeps what it holds, which is the case of a
@@ -377,14 +473,29 @@ pub(crate) fn index_cost<'a>(names: impl Iterator<Item = &'a str>) -> u64 {
 
 /// The type of a picture by its first bytes, as the reader judges it: never by a name or a type a model says. `None` for a format the reader
 /// does not hold. SVG and WebP are written with a PNG replacement.
-pub(crate) fn picture_type(bytes: &[u8]) -> Option<PictureType> {
+pub(crate) fn picture_type(bytes: &[u8]) -> Option<PictureType<'static>> {
     crate::package::picturetype::held_kind(bytes).map(|kind| PictureType { media: kind.media, ext: kind.ext })
 }
 
 /// The type a new picture is written as: [`picture_type`], or an SVG by its given type when its bytes are XML text (an SVG whose root is not
 /// `svg`, V116, which is carried with a placeholder replacement).
-pub(crate) fn media_type_of(media: &diacraft_doc::Media) -> Option<PictureType> {
+pub(crate) fn media_type_of(media: &Media) -> Option<PictureType<'static>> {
     crate::package::picturetype::media_kind(media).map(|kind| PictureType { media: kind.media, ext: kind.ext })
+}
+
+/// The type `media` is written as: [`media_type_of`], or, for bytes in no format DiaCraft draws (LibreOffice's own metafiles are such), the media type and the extension its own file gave it.
+pub(crate) fn written_type(media: &Media) -> PictureType<'_> {
+    media_type_of(media).unwrap_or_else(|| {
+        let said = &*media.content_type;
+        let of_a_type = said.contains('/') && said.len() <= MOST_OF_A_TYPE && !said.chars().any(char::is_control) && !has_bad_char(said);
+        // (The name of a picture that a PNG stood for in another file is the PNG's.)
+        let of_an_ending =
+            |ext: &&str| (1..=8).contains(&ext.len()) && ext.bytes().all(|b| b.is_ascii_alphanumeric()) && !KINDS.iter().any(|kind| kind.ext == *ext);
+        let ext = media.part.rsplit('/').next().and_then(|name| name.rsplit_once('.')).map(|(_, ext)| ext).filter(of_an_ending);
+        // A StarView metafile of a flat drawing has no name to take the extension from.
+        let unnamed = if diacraft_metafile::sniff(&media.bytes) == Some(diacraft_metafile::Format::Svm) { "svm" } else { "bin" };
+        PictureType { media: if of_a_type { said } else { "application/octet-stream" }, ext: ext.unwrap_or(unnamed) }
+    })
 }
 
 /// Whether the picture link `href` is broken: a path in the package, and no entry of it is the one it names. What is not a path in the package is no broken link of the package's: an IRI
@@ -425,8 +536,12 @@ pub(crate) fn out_of_the_package(href: &str) -> Option<String> {
 pub(crate) fn put_in(pictures: &[NewPicture], changes: &mut Changes) -> Vec<(String, String)> {
     let mut rows = Vec::with_capacity(pictures.len());
     for p in pictures {
-        changes.pictures.push((p.name.clone(), Arc::clone(&p.bytes), Method::Deflated));
-        rows.push((p.name.clone(), p.media.to_owned()));
+        if p.back {
+            changes.back.push((p.name.clone(), Arc::clone(&p.bytes)));
+        } else {
+            changes.pictures.push((p.name.clone(), Arc::clone(&p.bytes), Method::Deflated));
+        }
+        rows.push((p.name.clone(), p.media.to_string()));
     }
     rows
 }
@@ -449,7 +564,7 @@ pub(crate) fn check_made(bytes: &[u8], pictures: &[NewPicture], limits: &Limits,
             Some(_) => return Err(failed("a new picture's entry holds another number of bytes than the picture")),
             None => return Err(failed("a new picture's entry is not in the package made")),
         }
-        if rows.get(p.name.as_str()).copied().flatten() != Some(p.media) {
+        if rows.get(p.name.as_str()).copied().flatten() != Some(&*p.media) {
             return Err(failed("a new picture's entry has no manifest row that says what it is"));
         }
     }

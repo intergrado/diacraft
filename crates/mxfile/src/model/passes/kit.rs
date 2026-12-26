@@ -114,7 +114,12 @@ pub(in crate::model) fn named_row(name: &str, cells: Vec<(&str, Cell)>) -> Arc<R
 
 /// The `User` row `name` with `text` as its `Value`, in the section `User` of `sheet`, which the sheet gets when it has none.
 pub(in crate::model) fn user_row(sheet: &mut diacraft_doc::Sheet, name: &str, text_value: &str) {
-    let row = named_row(name, vec![("Value", Cell::text_constant(text_value))]);
+    user_cell(sheet, name, Cell::text_constant(text_value));
+}
+
+/// The `User` row `name` with the `Value` `cell`, in the section `User` of `sheet`, which the sheet gets when it has none.
+pub(in crate::model) fn user_cell(sheet: &mut diacraft_doc::Sheet, name: &str, cell: Cell) {
+    let row = named_row(name, vec![("Value", cell)]);
     match sheet.sections.iter_mut().find(|s| s.name.as_str() == "User" && s.ix.is_none()) {
         Some(section) => Arc::make_mut(section).rows.push(row),
         None => {

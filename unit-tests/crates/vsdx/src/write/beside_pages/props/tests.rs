@@ -44,6 +44,18 @@ fn the_titles_of_a_range_are_replaced_and_the_size_follows() {
     assert!(matches!(vector.children.first(), Some(RawNode::Element(e)) if &*e.name == "q:lpstr"));
 }
 
+/// A vector with no prefix holds its titles in a default namespace: the new ones have none either.
+#[test]
+fn the_new_titles_of_a_vector_with_no_prefix_have_none() {
+    let items = ["A", "B"].iter().map(|n| node("lpstr", &[], vec![RawNode::Text(Arc::from(*n))])).collect();
+    let mut t = el("TitlesOfParts", &[], vec![node("vector", &[("size", "2")], items)]);
+    assert!(rewrite_titles(&mut t, (0, 1), &strings(&["X"])).is_some());
+    let Some(RawNode::Element(vector)) = t.children.first() else { panic!() };
+    let names: Vec<&str> = vector.children.iter().filter_map(|n| if let RawNode::Element(e) = n { Some(&*e.name) } else { None }).collect();
+    assert_eq!(names, ["lpstr", "lpstr"]);
+    assert_eq!(texts(&t), ["X", "B"]);
+}
+
 #[test]
 fn a_range_that_is_empty_or_past_the_titles_leaves_them_as_they_were() {
     for (range, why) in [((1, 1), "empty"), ((2, 1), "backwards"), ((0, 3), "past the end"), ((3, 4), "all past the end")] {

@@ -8,6 +8,7 @@ fn a_key_names_its_attribute_and_the_attribute_names_the_key() {
         (Key::Text, "fp-text"),
         (Key::Name, "fp-name"),
         (Key::Master, "fp-master"),
+        (Key::AsMaster, "fp-as-master"),
         (Key::Section(SectionKey::new("Geometry", Some(0))), "fp-s-Geometry-0"),
         (Key::Section(SectionKey::new("User", None)), "fp-s-User"),
         (Key::Cell("EndArrow".to_owned()), "fp-c-EndArrow"),

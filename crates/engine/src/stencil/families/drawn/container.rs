@@ -11,11 +11,14 @@ pub(crate) mod designs;
 mod phases;
 pub(crate) mod reference;
 
+pub(crate) use phases::rect_section;
+
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellName, Links, Section, Shape, ShapeType, Sheet, Text, TextPart, Value};
 
 use crate::formatting::Rgb;
+use crate::stencil::theme_call::{self, Asks};
 use crate::stencil::{flagged_section, length, length_formula, number_text, plain, put, row, text_box};
 
 /// The gallery, in the order it shows (the specification's gallery has 14 tiles; the look of each is ours).
@@ -39,29 +42,37 @@ pub const STYLES: [StyleSpec; 14] = [
 /// The style a new container has when none is named.
 pub(crate) const DEFAULT_STYLE: &str = "strip";
 
-/// The styles that are not in the gallery: the look of a phase of a cross-functional flowchart, a dashed separator and a divider under its label. A container that has
+/// The styles that are not in the gallery: the look of a phase of a cross-functional flowchart, a solid separator and a divider under its label. A container that has
 /// one reads as one made from the gallery, so that its outline is made again for its size.
+/// **[`PHASE_BAR_STYLE`] is the same look with a heading that takes the fill of a theme**, which a new phase has: the sections of the two differ, so a phase keeps the one it was drawn by.
 pub(crate) const PHASE_STYLE: StyleSpec = style("phase", "Phase", Frame::Edge, false, true, true);
+pub(crate) const PHASE_BAR_STYLE: StyleSpec = StyleSpec { id: "cff-phase", name: "Flowchart phase", bars: Bars::OfTheTheme, ..PHASE_STYLE };
+
+/// The looks of the parts of a BPMN pool, which are not in the gallery: its frame with a line under its name's strip, and a lane, which has none. Each strip is open with no theme.
+pub(crate) const POOL_STYLE: StyleSpec = barred("pool", "Pool", true, true, Bars::OfTheTheme);
+pub(crate) const POOL_LANE_STYLE: StyleSpec = barred("pool-lane", "Lane of a pool", false, true, Bars::OfTheTheme);
 
 /// The looks of the parts of a cross-functional flowchart that has a style, which are not in the gallery either: the frame with its title bar, the frame with its
-/// title bar and its edge band, and a lane whose label strip is filled.
+/// title bar and a corner that the layout fills above the lanes' titles (`draw::container::lists`; its id keeps the words it had), and a lane whose label strip is filled.
 /// The frame's title keeps the alignment of the frame it was (`frame`, at the start), and a lane's label stays centred (`strip-centre`): a style changes no paragraph of a text.
 pub(crate) const FRAME_BAR_STYLE: StyleSpec = barred("cff-frame", "Flowchart frame", false, false, Bars::Strip);
-pub(crate) const FRAME_BAR_EDGE_STYLE: StyleSpec = barred("cff-frame-edge", "Flowchart frame with an edge band", false, false, Bars::StripAndEdge);
+pub(crate) const FRAME_BAR_EDGE_STYLE: StyleSpec = barred("cff-frame-edge", "Flowchart frame with a corner", false, false, Bars::StripAndCorner);
 pub(crate) const LANE_BAR_STYLE: StyleSpec = barred("cff-lane", "Flowchart lane", true, true, Bars::Strip);
 
 /// The ink of the frame and the heading's divider, and the tint of a tinted box.
-const INK: Rgb = Rgb(89, 89, 89);
+pub(crate) const INK: Rgb = Rgb(89, 89, 89);
 const TINT: Rgb = Rgb(232, 238, 247);
 /// The ink of the bars of a cross-functional flowchart's style and of its lanes' labels, #115472, and the words written on them.
 pub const BAR_INK: Rgb = Rgb(0x11, 0x54, 0x72);
 pub(crate) const BAR_TEXT: Rgb = Rgb(255, 255, 255);
-/// The edge band's thickness, a share of the heading strip's (ours).
-pub(crate) const EDGE_SHARE: f64 = 1.0 / 3.0;
-
+/// The white of a heading that no theme fills, which only a call of the theme names.
+pub(crate) const OPEN: Rgb = Rgb(255, 255, 255);
 /// A line weight in inches on paper: 1 point is 1/72 inch.
 const THIN: f64 = 1.0 / 72.0;
 const THICK: f64 = 2.25 / 72.0;
+
+/// The share of the height of an open sub-process of BPMN that its name takes, at the top.
+pub(crate) const SUB_PROCESS_NAME_STRIP: f64 = 0.12;
 
 /// The names of the `User` rows of a container's settings.
 pub(crate) const STYLE_ROW: &str = "DiaCraftContainerStyle";
@@ -71,6 +82,8 @@ pub(crate) const RESIZE_ROW: &str = "DiaCraftContainerResize";
 pub(crate) const LOCK_ROW: &str = "DiaCraftContainerLock";
 /// The reference's cell of Lock Container, which is read first and written with [`LOCK_ROW`].
 pub(crate) const REFERENCE_LOCK_ROW: &str = "msvSDContainerLocked";
+/// The cell that says whether a fill is a gradient, which a tinted box holds as 0: the gradient of a theme is no body's.
+pub(crate) const GRADIENT: &str = "FillGradientEnabled";
 /// The heading strip's thickness a shape holds where it is not the strip's usual one (a lane of a cross-functional flowchart).
 pub(crate) const BAND_ROW: &str = "DiaCraftContainerBand";
 
@@ -96,7 +109,7 @@ pub enum Frame {
     Brackets,
     /// No outline at all: only the heading's divider line, if the style has a strip.
     Open,
-    /// A dashed line along one edge only (a phase's separator): the left edge when the heading is at the top or the bottom, and the top edge when it is at a side.
+    /// A solid line along one edge only (a phase's separator): the right edge when the heading is at the top or the bottom, and the bottom edge when it is at a side.
     Edge,
 }
 
@@ -114,7 +127,7 @@ pub struct StyleSpec {
     pub strip: bool,
     /// The heading is centred along its strip (left otherwise).
     pub centred: bool,
-    /// What the style fills in [`BAR_INK`]: nothing (the gallery's styles), or the heading strip and maybe a band beside it, the box itself taking no fill.
+    /// What the style fills in [`BAR_INK`]: nothing (the gallery's styles), or the heading strip and maybe a corner, the box itself taking no fill.
     pub bars: Bars,
 }
 
@@ -126,9 +139,10 @@ pub enum Bars {
     None,
     /// The heading strip is filled.
     Strip,
-    /// The heading strip is filled, and a band a third of its thickness along the side before it (the left of a strip along the top, the top of one down the left): the edge band of R260's "1"
-    /// styles (ours: R260 reads a band of the frame's left side, of no thickness it measured).
-    StripAndEdge,
+    /// The heading strip is filled, and the layout fills the corner above the lanes' titles, before the first phase and beside the band (the near-left sample). The look alone has no corner.
+    StripAndCorner,
+    /// The heading strip is open, and takes the fill of a theme.
+    OfTheTheme,
 }
 
 /// The look of a container: what a style, a side and a size decide, ready to be put on a shape (new or old).
@@ -208,6 +222,11 @@ impl Side {
     }
 }
 
+/// Whether a style fills its bar in [`BAR_INK`] with no theme, so that its words are white and its frame grows for it.
+pub(crate) fn fills_its_bar(style: &StyleSpec) -> bool {
+    matches!(style.bars, Bars::Strip | Bars::StripAndCorner)
+}
+
 const fn style(id: &'static str, name: &'static str, frame: Frame, tint: bool, strip: bool, centred: bool) -> StyleSpec {
     StyleSpec { id, name, frame, tint, strip, centred, bars: Bars::None }
 }
@@ -218,8 +237,13 @@ const fn barred(id: &'static str, name: &'static str, strip: bool, centred: bool
 
 /// The style with this id: the gallery's, the phase's and the flowchart parts'.
 pub(crate) fn find_style(id: &str) -> Option<&'static StyleSpec> {
-    static MORE: [StyleSpec; 4] = [PHASE_STYLE, FRAME_BAR_STYLE, FRAME_BAR_EDGE_STYLE, LANE_BAR_STYLE];
+    static MORE: [StyleSpec; 7] = [PHASE_STYLE, PHASE_BAR_STYLE, FRAME_BAR_STYLE, FRAME_BAR_EDGE_STYLE, LANE_BAR_STYLE, POOL_STYLE, POOL_LANE_STYLE];
     STYLES.iter().chain(MORE.iter()).find(|s| s.id == id)
+}
+
+/// The colour of the words on a filled bar: the theme's for its fill, and white where no theme is on.
+pub(crate) fn words_on_a_bar() -> Cell {
+    theme_call::call(Asks::Words, BAR_TEXT)
 }
 
 pub(crate) fn colour(rgb: Rgb) -> Cell {
@@ -236,7 +260,7 @@ fn section_of(ix: u32, closed: bool, points: &[(Co, Co)]) -> Section {
     section_filled(ix, closed, true, points)
 }
 
-/// [`section_of`], with `NoFill` 1 when `fill` is false: the outline of a barred part, which keeps its area for the pointer and paints none.
+/// [`section_of`], with `NoFill` 1 when `fill` is false: the outline of a barred part, which paints nothing inside.
 fn section_filled(ix: u32, closed: bool, fill: bool, points: &[(Co, Co)]) -> Section {
     let mut section = flagged_section(ix, fill);
     let at = |c: &Co| if c.0 == "0" { length(0.0) } else { length_formula(&c.0, c.1) };
@@ -266,17 +290,40 @@ pub(crate) fn look(style: &StyleSpec, side: Side, (width, height): (f64, f64), b
     text_look(style, side, (width, height), band, heading_edge.as_deref(), geometry)
 }
 
+/// The `FillPattern` of a look whose heading asks the theme. The heading of a pool's lane with no name stays open: it would be an empty strip beside the pool's name.
+pub(crate) fn pattern_of_the_heading(style: &StyleSpec) -> Cell {
+    theme_call::pattern_of_the_theme(OPEN, style.id == POOL_LANE_STYLE.id)
+}
+
+/// The fill and the line of a look. **The line and the fill of a heading are calls of the theme**, which give the colours named here where no theme is on. The tint of a box is no call, for a
+/// theme leaves the bodies, and holds no gradient of a theme either.
+fn paint(style: &StyleSpec) -> Vec<(&'static str, Cell)> {
+    let pattern = match style.bars {
+        Bars::OfTheTheme => pattern_of_the_heading(style),
+        Bars::None if !style.tint => plain(0.0),
+        _ => plain(1.0),
+    };
+    let fill = match style.bars {
+        Bars::OfTheTheme => theme_call::call(Asks::Fill, OPEN),
+        Bars::None => colour(TINT),
+        _ => theme_call::call(Asks::Fill, BAR_INK),
+    };
+    let mut cells = vec![("FillPattern", pattern), ("FillForegnd", fill)];
+    if style.tint {
+        cells.push((GRADIENT, plain(0.0)));
+    }
+    cells.extend([
+        ("LinePattern", plain(if style.frame == Frame::Dashed { 2.0 } else { 1.0 })),
+        ("LineColor", theme_call::call(Asks::Line, INK)),
+        ("LineWeight", length(if style.frame == Frame::Heavy { THICK } else { THIN })),
+    ]);
+    cells
+}
+
 /// The cells and the text sections of a look, with the geometry already made. `heading_edge` names the cell of the geometry that holds the heading's inner edge, where it has one.
 fn text_look(style: &StyleSpec, side: Side, (width, height): (f64, f64), band: f64, heading_edge: Option<&str>, geometry: Vec<Section>) -> Look {
-    let barred = style.bars != Bars::None;
-    let mut cells: Vec<(&'static str, Cell)> = vec![
-        ("FillPattern", plain(if style.tint || barred { 1.0 } else { 0.0 })),
-        ("FillForegnd", colour(if barred { BAR_INK } else { TINT })),
-        ("LinePattern", plain(if matches!(style.frame, Frame::Dashed | Frame::Edge) { 2.0 } else { 1.0 })),
-        ("LineColor", colour(INK)),
-        ("LineWeight", length(if style.frame == Frame::Heavy { THICK } else { THIN })),
-        ("VerticalAlign", plain(1.0)),
-    ];
+    let mut cells = paint(style);
+    cells.push(("VerticalAlign", plain(1.0)));
     // The heading's text block: a strip along the side. The block's pin is its middle, and a quarter turn takes the block's width along the side.
     let half = band * 0.5;
     let (mut tx, mut ty, tw, angle): (Cell, Cell, Cell, f64) = match side {
@@ -333,21 +380,13 @@ fn text_look(style: &StyleSpec, side: Side, (width, height): (f64, f64), band: f
     let mut paragraph = Section::new("Paragraph", None);
     paragraph.rows.push(row(0, None, vec![("HorzAlign", plain(if style.centred { 1.0 } else { 0.0 }))]));
     let mut character = Section::new("Character", None);
-    // Bold: bit 1 of `Style`; on a filled bar, in white.
+    // Bold: bit 1 of `Style`; on a filled bar, in white where no theme is on.
     let mut first = vec![("Style", plain(1.0))];
-    if barred {
-        first.push(("Color", colour(BAR_TEXT)));
+    if fills_its_bar(style) {
+        first.push(("Color", words_on_a_bar()));
     }
     character.rows.push(row(0, None, first));
     Look { cells, geometry, text_sections: vec![paragraph, character] }
-}
-
-/// The side an edge band lies on, beside a heading strip on `side`: the left of a strip along the top or the bottom, the top of one down a side.
-pub(crate) fn edge_side(side: Side) -> Side {
-    match side {
-        Side::Top | Side::Bottom => Side::Left,
-        Side::Left | Side::Right => Side::Top,
-    }
 }
 
 /// The user cells of a container that make it one: the role, and the settings (`User.DiaCraftContainer*`, ours: the specifications name no cell for the margin, the

@@ -6,18 +6,21 @@
 
 mod layer;
 mod layer_pixels;
+mod text_cluster;
+mod text_run;
 mod text_source;
 
 pub use layer::Layer;
 pub use layer_pixels::LayerPixels;
+pub use text_cluster::TextCluster;
+pub use text_run::TextRun;
 pub use text_source::TextSource;
 
 use std::cmp::Ordering;
+use std::ops::Range;
 use std::sync::Arc;
 
 use diacraft_color::Rgba;
-use diacraft_fonts::Face;
-use diacraft_text::PlacedGlyph;
 use kurbo::{Affine, BezPath, Point, Rect, Stroke};
 use vello_cpu::Pixmap;
 
@@ -67,29 +70,6 @@ pub enum Refused {
     OutOfRange,
 }
 
-/// Letters in one face, size and colour, to write as text if the target can.
-#[derive(Clone, Copy, Debug)]
-pub struct TextRun<'a> {
-    pub face: &'a Face,
-    /// The em in the block's frame (paper inches).
-    pub size: f64,
-    /// `FontScale`: the glyphs are this much wider than the face makes them, at the same height. Never 0 or negative.
-    pub x_scale: f64,
-    /// A made-up bold (the face has none): the width of the stroke about every letter, in the block's frame (paper inches), with round joins,
-    /// over the fill, as the renderer draws it (`diacraft_text`'s `laid.rs`); 0 for none. Finite and never negative. A target writes it as
-    /// its format can, or declines the run.
-    pub embolden: f64,
-    /// A made-up slant (the face has no italic), as a slope: a point `y` above a glyph's origin moves right by `slant * y`; 0 for none. Finite.
-    pub slant: f64,
-    /// Red, green and blue, and the alpha with the run's opacity folded in.
-    pub color: Rgba,
-    /// In visual order, left to right, in the block's frame: x right, y up (`diacraft_text`'s `laid.rs`).
-    pub glyphs: &'a [PlacedGlyph],
-    pub source: TextSource<'a>,
-    /// The block's frame to paper inches.
-    pub to_paper: Affine,
-}
-
 /// What a shape says of itself to a reader who cannot see it: its alt text, as `diacraft_doc::alt_text::read` finds it (its own, or its master shape's), and its name.
 /// The texts are as the document holds them and may be empty or white space, and a target that writes them leaves out what holds nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,6 +85,17 @@ pub struct ShapeLabel<'a> {
     pub page: Option<u32>,
     /// The shape's `ID` in its part.
     pub id: u32,
+}
+
+/// A piece of a picture that no one straight map places, as on a face seen in perspective ([`Target::image_cells`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ImageCell {
+    /// The part of the picture it shows, in the picture's pixels.
+    pub part: Rect,
+    /// What it is cut to, in paper inches: that part as it is seen, a little larger, so that no seam shows between two pieces.
+    pub cut: BezPath,
+    /// Takes the picture's pixel space to paper inches, as [`Target::image`] is told.
+    pub place: Affine,
 }
 
 /// What a page is drawn on: the verbs the walk says to it are fill a path, stroke a path, clip, draw a picture and draw text.
@@ -128,8 +119,14 @@ pub trait Target {
     /// Fills `path` with `paint`, whose own geometry is moved by `paint_transform` before the view's.
     fn fill_with_paint_transform(&mut self, path: &BezPath, paint: &Paint, even_odd: bool, paint_transform: Affine);
 
-    /// Strokes `path` (paper inches) with `stroke`, whose width and dashes are paper inches.
-    fn stroke(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint);
+    /// Strokes `path` (paper inches) with `stroke`, whose width and dashes are paper inches. A subpath whose every segment has no length
+    /// paints nothing whatever the cap, so a target takes it out ([`crate::without_points`], or [`crate::for_stroker`] for a dashed pen).
+    fn stroke(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint) {
+        self.stroke_with_paint_transform(path, stroke, paint, Affine::IDENTITY);
+    }
+
+    /// [`Target::stroke`] with `paint`, whose own geometry is moved by `paint_transform` before the view's.
+    fn stroke_with_paint_transform(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint, paint_transform: Affine);
 
     /// The narrowest stroke this target draws, in its own units; 0 for none. A target that rasterises says its pixel
     /// (1): a stroke narrower than that comes out faint, not thin, so the walk hands it one that width, at the line's full colour. A writer
@@ -203,10 +200,29 @@ pub trait Target {
     /// The image is stretched, not tiled, and what is drawn is cut by the clip in force.
     fn image(&mut self, image: &Arc<Pixmap>, place: Affine);
 
+    /// What `image`, which is drawn next as it is, was decoded from. A target that writes a file may hold these bytes in place of the pixels.
+    fn image_file(&mut self, _image: &Arc<Pixmap>, _bytes: &Arc<[u8]>) {}
+
     /// [`Target::image`] in greys: what a sheet in black and white asks for. A target that keeps what it has made of a picture makes the grey copy once for the
     /// picture, not once for each draw of it.
     fn gray_image(&mut self, image: &Arc<Pixmap>, place: Affine) {
         self.image(&Arc::new(gray_pixmap(image)), place);
+    }
+
+    /// Draws `image` in pieces: each of `cells` is the picture through its own placement, cut to its own path. A target that writes a file holds the picture once. Only called when
+    /// [`Target::shares_images`].
+    fn image_cells(&mut self, image: &Arc<Pixmap>, cells: &[ImageCell]) {
+        for cell in cells {
+            self.push_clip(&cell.cut);
+            self.image(image, cell.place);
+            self.pop_clip();
+        }
+    }
+
+    /// Can this target draw one picture many times at little more than the cost of once ([`Target::image_cells`])? One that writes the picture out for each draw is given it once, through one
+    /// straight map, and the walk says so where that is not where the picture is seen.
+    fn shares_images(&self) -> bool {
+        false
     }
 
     /// A mark to [`Target::rewind`] to: how many clips, layers and transforms are in force now.
@@ -234,13 +250,40 @@ pub trait Target {
     /// The shape the last [`Target::begin_shape`] opened ends.
     fn end_shape(&mut self) {}
 
+    /// Does this target write the shapes that only their layer hides? If so the walk draws each of them between [`Target::begin_hidden`] and [`Target::end_hidden`], for a target that
+    /// writes them as not drawn; if not, it leaves them out.
+    fn wants_hidden(&self) -> bool {
+        false
+    }
+
+    /// What is drawn until the matching [`Target::end_hidden`] is a shape a layer hides. Only called when [`Target::wants_hidden`].
+    /// `paper` is the page in paper inches: such a shape is looked for there too, wherever the picture's own edges are.
+    fn begin_hidden(&mut self, _paper: Rect) {}
+
+    /// The hidden shape the last [`Target::begin_hidden`] opened ends.
+    fn end_hidden(&mut self) {}
+
+    /// The shape's own text block begins, and `words` are its characters, line feeds included: what is drawn until [`Target::end_words`] is its letters, as text or as outlines, with the lines
+    /// and the ground that go with them. A drawing cut short does not end it. Only called when [`Target::wants_text`].
+    fn begin_words(&mut self, _words: &str) {}
+
+    /// The text block the last [`Target::begin_words`] began ends.
+    fn end_words(&mut self) {}
+
     /// Does this target write letters as text? If not, the walk does not build the source text.
     fn wants_text(&self) -> bool {
         false
     }
 
-    /// Writes `run` as text and says `true`, or says `false` and writes nothing, when it cannot (a face that cannot be embedded, letters
-    /// that do not map to glyphs one by one, a made-up weight or slant it has no way to draw, ...): the walk then draws the glyph outlines.
+    /// The stretches of `run` that this target can write as text, as ranges of its glyphs, left to right and apart. The walk offers each of them to
+    /// [`Target::text_run`] and draws what lies between them as outlines, in the order of the glyphs. A target that takes a run whole or not at
+    /// all answers with all of it; [`TextRun::stretches`] parts it by its clusters.
+    fn text_stretches(&mut self, run: &TextRun<'_>) -> Vec<Range<usize>> {
+        run.whole()
+    }
+
+    /// Writes `run` as text and says `true`, or says `false` and writes nothing, when it cannot (a face that cannot be embedded, a letter that
+    /// no face draws, a made-up weight or slant it has no way to draw, ...): the walk then draws the glyph outlines.
     fn text_run(&mut self, _run: &TextRun<'_>) -> bool {
         false
     }
@@ -321,3 +364,7 @@ pub trait Target {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/render/src/painting/target/tests.rs"]
+mod tests;

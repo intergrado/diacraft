@@ -2,14 +2,18 @@
 
 use diacraft_doc::{Shape, ShapeType, SheetRef};
 use diacraft_geom::kurbo::{Affine, Rect, Size};
+use diacraft_mxfile::style::Direction;
 use diacraft_mxfile::write::{Cell, Shape as Kind, number};
 
 use super::super::super::PX;
-use super::super::super::drawn::{self, Outline};
+use super::super::super::drawn::Outline;
+use super::super::super::front;
 use super::super::super::lane::{self, Lane};
 use super::super::super::outline::{self, Section};
 use super::super::super::text;
-use super::{Drawn, Mapper, Node, Place, drawn_as_master, opacity, stand_in};
+use super::super::super::tied;
+use super::shares::keeps_points_unturned;
+use super::{Drawn, Mapper, NamedFigure, Node, Place, drawn_as_master, paint, stand_in};
 use crate::draw::pictures::shown_foreign;
 use crate::draw::route::P;
 
@@ -24,6 +28,8 @@ pub(super) struct VertexStyle {
     picture_line_only: bool,
     no_media: bool,
     lane: Option<Lane>,
+    /// Whether it is a frame of draw.io's own that shows a body.
+    body: bool,
 }
 
 /// The vertex of a shape, and its style up to its locks.
@@ -31,18 +37,17 @@ pub(super) fn vertex_style<'d>(
     mapper: &mut Mapper<'_, 'd>,
     place: &Place<'_, 'd>,
     label: &text::Label,
-    (w, h): (f64, f64),
-    centre: P,
+    ((w, h), centre): ((f64, f64), P),
+    ((sections, cut), named): ((Vec<Section>, bool), Option<NamedFigure>),
+    path_box: Option<(Affine, Rect)>,
 ) -> VertexStyle {
     let reader = mapper.reader;
     let (width, height) = if place.node.swaps_sides() { (h.abs() * PX, w.abs() * PX) } else { (w.abs() * PX, h.abs() * PX) };
     let (head, _) = label.style.split_at(usize::from(label.html));
     let mut style: Vec<(&'static str, String)> = head.to_vec();
-    let (sections, cut) = outline::shown_for(reader, &place.sheet, mapper.rows, mapper.is_hidden(&place.sheet));
     let has_members = place.shape.kind == ShapeType::Group && reader.resolver().effective_members(place.node.at()).is_some_and(|m| !m.is_empty());
     let size = Size::new(w, h);
     // A frame with no size whose outline reaches past it: the cell is the box of the path, where the path is drawn on the page, and turned or flipped with it.
-    let path_box = (!cut).then(|| drawn::frameless_box(mapper, place.node, place.shape, size, &sections)).flatten();
     let kind = match path_box {
         Some((_, rect)) => Kind::Vertex { x: rect.x0 - place.origin.0, y: rect.y0 - place.origin.1, width: rect.width(), height: rect.height() },
         None => Kind::Vertex { x: centre.0 - width / 2.0, y: centre.1 - height / 2.0, width, height },
@@ -53,7 +58,10 @@ pub(super) fn vertex_style<'d>(
     let media = shown.and_then(|f| f.picture.as_ref().map(|media| (f, media)));
     let mut picture_line_only = false;
     let mut lane = None;
-    if let Some((foreign, media)) = media {
+    if front::hides_own_figure(mapper, place.node, place.shape) {
+        hidden_figure(mapper, place, &mut style);
+        group = true;
+    } else if let Some((foreign, media)) = media {
         if foreign.attr("ForeignType") == Some("Object") {
             mapper.count("drawio_write_object_as_picture", place.shape);
         }
@@ -62,7 +70,7 @@ pub(super) fn vertex_style<'d>(
                 style.push(("shape", "image".to_owned()));
                 style.push(("imageAspect", "0".to_owned()));
                 style.push(("image", address.to_string()));
-                opacity(mapper, &place.sheet, "Transparency", "opacity", &mut style);
+                paint::opacity(mapper.n(&place.sheet, "Transparency"), "opacity", &mut style);
             }
             None => {
                 mapper.count("drawio_write_picture_dropped", place.shape);
@@ -79,6 +87,8 @@ pub(super) fn vertex_style<'d>(
         group = true;
     } else if let Some(made) = path_box {
         path_outline(mapper, (&place.sheet, place.shape), (&sections, size), made, &mut style);
+    } else if let Some(figure) = &named {
+        figure.keys(&mut style);
     } else if let Some(found) = lane::of(reader, place.node, &place.sheet, mapper.is_hidden(&place.sheet)) {
         lane::keys(&found, mapper.n(&place.sheet, "Rounding").max(0.0), &mut style);
         lane = Some(found);
@@ -87,16 +97,42 @@ pub(super) fn vertex_style<'d>(
     }
     match path_box {
         Some((_, rect)) => style.extend(mapper.points_in(place.node, &place.sheet, place.shape, rect).map(|points| ("points", points))),
-        None => {
-            style.extend(mapper.points(&place.sheet, place.shape, w, h).map(|points| ("points", points)));
-            pose_keys(mapper, place.node, &mut style);
-            if let Some(found) = &lane {
-                lane::add_flips(found, &mut style);
-            }
-        }
+        None => points_and_pose(mapper, place, (w, h), lane.as_ref(), &mut style),
     }
     mapper.locks(&place.sheet, &mut style);
-    VertexStyle { kind, style, sections, cut, group, master_drawn, picture_line_only, no_media: media.is_none(), lane }
+    let body = named.is_some_and(|figure| figure.body);
+    VertexStyle { kind, style, sections, cut, group, master_drawn, picture_line_only, no_media: media.is_none(), lane, body }
+}
+
+/// The cell of a group that hides its own figure is a `group;` with no fill or line; a figure that is lost is counted.
+fn hidden_figure(mapper: &mut Mapper<'_, '_>, place: &Place<'_, '_>, style: &mut Vec<(&'static str, String)>) {
+    if tied::draws_a_figure(mapper, &place.sheet) {
+        mapper.count("drawio_write_group_figure_hidden", place.shape);
+    }
+    style.push(("group", String::new()));
+}
+
+/// The connection points and the pose of a cell that is the shape's frame, whose style so far says how draw.io turns its points.
+fn points_and_pose(
+    mapper: &mut Mapper<'_, '_>,
+    place: &Place<'_, '_>,
+    size: (f64, f64),
+    lane: Option<&Lane>,
+    style: &mut Vec<(&'static str, String)>,
+) {
+    let mut pose = Vec::new();
+    pose_keys(mapper, place.node, &mut pose);
+    if let Some(found) = lane {
+        lane::add_flips(found, &mut pose);
+    }
+    let flipped = pose.iter().any(|(key, _)| matches!(*key, "flipH" | "flipV"));
+    let mut turn = mapper.turn_of_points(place.node, &place.id, style).unwrap_or(Direction::East);
+    if turn != Direction::East && keeps_points_unturned(mapper, &place.sheet) {
+        style.push(("anchorPointDirection", "0".to_owned()));
+        turn = Direction::East;
+    }
+    style.extend(mapper.points(&place.sheet, place.shape, size, (turn, flipped)).map(|points| ("points", points)));
+    style.extend(pose);
 }
 
 /// The `direction`, `rotation` and flips of a cell that is the shape's frame.
@@ -142,7 +178,7 @@ fn path_outline(
 pub(super) fn vertex_cell<'d>(mapper: &mut Mapper<'_, 'd>, place: Place<'_, 'd>, label: text::Label, made: VertexStyle) -> Drawn {
     let reader = mapper.reader;
     let Place { node, id, parent, shape, sheet, .. } = place;
-    let VertexStyle { kind, mut style, sections, cut, group, master_drawn, picture_line_only, no_media, lane } = made;
+    let VertexStyle { kind, mut style, sections, cut, group, master_drawn, picture_line_only, no_media, lane, body } = made;
     let mut effect =
         reader.is_one_d(&sheet) && !sections.is_empty() && (mapper.n(&sheet, "BeginArrow") != 0.0 || mapper.n(&sheet, "EndArrow") != 0.0);
     if !group {
@@ -160,6 +196,11 @@ pub(super) fn vertex_cell<'d>(mapper: &mut Mapper<'_, 'd>, place: Place<'_, 'd>,
                 mapper.fill(&sheet, shape, &sections, &mut style);
             }
         }
+        if body {
+            // A frame's body is filled with the colour of its tab.
+            let colour = style.iter().rev().find(|(key, value)| *key == "fillColor" && value != "none").map(|(_, value)| value.clone());
+            style.extend(colour.map(|colour| ("swimlaneFillColor", colour)));
+        }
         let no_line = !master_drawn && (sections.is_empty() && !cut && no_media || !sections.is_empty() && sections.iter().all(|s| s.no_line));
         mapper.line(&sheet, no_line, &mut style, &mut effect);
         mapper.shadow_and_effects(&sheet, shape, &mut style, effect);
@@ -172,5 +213,5 @@ pub(super) fn vertex_cell<'d>(mapper: &mut Mapper<'_, 'd>, place: Place<'_, 'd>,
         style.extend_from_slice(tail);
     }
     let visible = !mapper.is_hidden(&sheet) || mapper.has_hidden_ancestor(node);
-    (Cell { id, parent, label: label.value, style, link: None, shape: kind }, None, visible)
+    (Cell { id, parent, label: label.value, style, settings: Vec::new(), link: None, shape: kind }, None, visible)
 }

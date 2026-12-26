@@ -236,7 +236,7 @@ fn what_the_open_stencils_hold_is_summed_over_the_readers_limits_for_one_file() 
     };
     let mut list = OpenedStencils::new();
     let (items, media_mib) = (MAX_OPEN_ITEMS, MAX_OPEN_MEDIA_BYTES / (1024 * 1024));
-    assert_eq!((items, media_mib), (12_000_000, 512), "the reader's limits for one file (`diacraft_vsdx::MAX_ITEMS` and `MAX_MEDIA_BYTES`)");
+    assert_eq!((items, media_mib), (48_000_000, 512), "the reader's limits for one file (`diacraft_vsdx::MAX_ITEMS` and `MAX_MEDIA_BYTES`)");
     assert_eq!(list.fits(&cost(512, items, media_mib)), Ok(()), "one file at the reader's limits fits alone");
     let id = list.next_id();
     list.try_add(OpenedStencil::new(id, "A".to_owned(), None, 1_000, cost(300, 5_000_000, 100), Document::empty()), None).unwrap();

@@ -201,7 +201,7 @@ fn at_number_start(bytes: &[u8], at: usize) -> bool {
 ///
 /// What stands before the operator is not looked at. In a formula that parses, a `_GT_` right before a number is the operator: a name that
 /// ran on would take the digits too, and nothing but a number can be followed by `°`.
-fn ends_underscored_operator(bytes: &[u8], at: usize) -> bool {
+pub(crate) fn ends_underscored_operator(bytes: &[u8], at: usize) -> bool {
     WORD_OPERATORS.iter().filter(|(word, _)| word.starts_with('_')).any(|(word, _)| {
         at.checked_sub(word.len()).and_then(|start| bytes.get(start..at)).is_some_and(|before| before.eq_ignore_ascii_case(word.as_bytes()))
     })

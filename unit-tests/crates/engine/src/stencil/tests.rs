@@ -1,6 +1,12 @@
 //! The built-in stencils: every master reads back as the shape it names (tests first).
 //! What is drawn and saved is in `flowchart_tests.rs`.
 
+mod handles_near_the_box;
+mod point_facing;
+mod points_near_the_box;
+mod points_on_drawing;
+mod words_near_the_box;
+
 use diacraft_calc::{Budget, EvalOptions, commit};
 use diacraft_doc::{CellAddr, CellName, Document, FormulaSlot, Owner, Resolver, RowKey, SectionKey, ShapeRef, SheetRef};
 
@@ -179,7 +185,7 @@ fn every_master_has_four_or_more_connection_points_inside_its_box_with_a_directi
             } else {
                 assert!((-1e-9..=spec.width + 1e-9).contains(&x) && (-1e-9..=spec.height + 1e-9).contains(&y), "{}: point {i}", spec.name);
             }
-            assert_eq!(dx.abs() + dy.abs(), 1.0, "{}: point {i} leaves along an axis", spec.name);
+            assert_eq!(dx.abs() + dy.abs(), 1.0, "{}: point {i} faces along an axis", spec.name);
         }
     }
 }
@@ -192,8 +198,8 @@ fn every_masters_saved_values_are_what_its_formulas_give() {
         let report = commit(&mut doc, &Budget::default(), EvalOptions::default());
         assert!(!report.budget_exhausted, "{}", spec.name);
         assert_eq!((report.written, report.refused), (0, 0), "{}: a saved value differs from its formula", spec.name);
-        // IDEF0's text block draws nothing: its frame and text block are its only formulas.
-        let least = if spec.id == "idef0.text-block-8pt" { 10 } else { 11 };
+        // IDEF0's text block draws nothing: its frame and text block are its only formulas. So it is where a drawing is the figure: its rows are shares of the box, in numbers.
+        let least = if spec.id == "idef0.text-block-8pt" || super::art::of(spec.id).is_some() { 10 } else { 11 };
         assert!(report.unchanged >= least, "{}: the formulas were worked out ({} cells)", spec.name, report.unchanged);
     }
 }
@@ -220,7 +226,9 @@ fn every_formula_of_a_master_parses() {
                 row.cells.values().for_each(&mut check);
             }
         }
-        assert!(formulas >= if spec.is_connector() { 11 } else { 14 }, "{}: geometry is written as formulas ({formulas})", spec.name);
+        // The rows of a drawing are shares of the box, in numbers.
+        let least = if spec.is_connector() || super::art::of(spec.id).is_some() { 11 } else { 14 };
+        assert!(formulas >= least, "{}: geometry is written as formulas ({formulas})", spec.name);
     }
 }
 
@@ -314,7 +322,7 @@ fn each_built_in_stencil_has_a_series_of_its_own_in_its_masters_guids() {
         assert_eq!(before, None, "{} has the series {one} of another stencil", stencil.id);
     }
     assert!(seen.keys().copied().collect::<Vec<_>>().starts_with(&[1, 2, 4, 5, 6, 7, 8]), "the first seven stencils keep their series: {seen:?}");
-    assert_eq!(find_master("orgchart.executive").map(MasterSpec::guid).as_deref(), Some("{D1AC0008-0000-4000-8000-000000000015}"));
+    assert_eq!(find_master("orgchart.executive").map(MasterSpec::guid).as_deref(), Some("{D1AC0008-0000-4000-8000-00000000001B}"));
     // The Swimlane's own ordinal.
     assert_eq!(find_master("xfunc.swimlane").map(MasterSpec::guid).as_deref(), Some("{D1AC0007-0000-4000-8000-000000000008}"));
 }
@@ -396,8 +404,8 @@ fn master_ids_and_guids_are_global_but_display_names_are_scoped() {
         masters().iter().filter(|m| m.id.starts_with("decorative.")).all(|m| m.guid().starts_with("{D1AC0004-")),
         "and a moved master keeps its own"
     );
-    assert_eq!(find_master("rectangle").map(MasterSpec::guid).as_deref(), Some("{D1AC0001-0000-4000-8000-000000000039}"));
-    assert_eq!(find_master("process").map(MasterSpec::guid).as_deref(), Some("{D1AC0002-0000-4000-8000-000000000001}"));
+    assert_eq!(find_master("rectangle").map(MasterSpec::guid).as_deref(), Some("{D1AC0001-0000-4000-8000-00000000007B}"));
+    assert_eq!(find_master("process").map(MasterSpec::guid).as_deref(), Some("{D1AC0002-0000-4000-8000-000000000028}"));
 }
 
 #[test]
@@ -558,8 +566,8 @@ fn the_slants_and_round_ends_are_formulas_of_the_height_so_they_survive_a_wider_
     assert_eq!(formula("data", 3, "X"), "Height*0.25");
     assert_eq!(formula("decision", 1, "X"), "Width", "a share of 1 is the bare name");
     assert_eq!(formula("decision", 0, "X"), "Width*0.5");
-    // Database is a cylinder lying on its side, its rim a half-ellipse an eighth of the box deep.
-    assert_eq!(formula("database", 2, "D"), "(Height*0.125)/(Height*0.5)", "the rim stays a half-ellipse as the box is resized");
+    // Database is a cylinder lying on its side, its rim a half-ellipse 0.0375 of the width deep, which leaves the text block free.
+    assert_eq!(formula("database", 2, "D"), "(Width*0.0375)/(Height*0.5)", "the rim stays a half-ellipse as the box is resized");
 }
 
 /// The masters one part takes, in the catalogue's order.
@@ -568,7 +576,8 @@ fn masters_of_part(part: usize) -> impl Iterator<Item = &'static MasterSpec> {
 }
 
 /// Every master of the part is copied into one drawing once, and a second copy of any of them adds nothing: each master has its own id (so a master is known by its `BaseID`, and no
-/// other master has it), a master that brings another (a composition line brings its line end) leaves that one in the drawing too, once, and the drawing's copy of a master has its name.
+/// other master has it), a master that brings another (a composition line brings its line end) leaves that one in the drawing too, once, and the drawing's copy of a master has its name, or a
+/// free name of it where another master of the drawing holds it (two built-in masters of one name).
 fn each_master_of_a_part_is_copied_in_once(part: usize) {
     let mut doc = Document::new_blank();
     let mut ids = Vec::new();
@@ -583,7 +592,7 @@ fn each_master_of_a_part_is_copied_in_once(part: usize) {
     assert_eq!(ids.len(), count, "every master has its own id");
     for spec in masters_of_part(part) {
         let again = ensure_master(&mut doc, spec).unwrap();
-        assert_eq!(doc.master(again).unwrap().name.as_deref(), Some(spec.name));
+        assert!(crate::test_support::free_names::called(&doc, again, spec.name), "{}: {:?}", spec.id, doc.master(again).unwrap().name);
     }
     assert_eq!(doc.masters.len(), count + brought, "nothing is added twice");
 }

@@ -17,4 +17,11 @@ fn a_ray_from_the_centre_meets_a_box_an_ellipse_and_a_polygon() {
     assert!(near(crossing(&Outline::Rect, 100.0, 50.0, pt(50.0, 25.0)), pt(50.0, 25.0)));
     assert!(near(crossing(&Outline::Rect, 0.0, 0.0, pt(5.0, 5.0)), pt(0.0, 0.0)));
     assert!(near(crossing(&Outline::Rect, 100.0, 50.0, pt(f64::NAN, 1.0)), pt(50.0, 25.0)));
+    // A stem: the nearest of its points, and its first where there is none.
+    let stem = Outline::Stem { from: pt(50.0, 40.0), to: pt(50.0, 300.0) };
+    assert!(near(crossing(&stem, 100.0, 300.0, pt(400.0, 120.0)), pt(50.0, 120.0)));
+    assert!(near(crossing(&stem, 100.0, 300.0, pt(50.0, 150.0)), pt(50.0, 150.0)), "the centre of the box is on it");
+    assert!(near(crossing(&stem, 100.0, 300.0, pt(400.0, f64::NAN)), pt(50.0, 40.0)));
+    let none = Outline::Stem { from: pt(50.0, 300.0), to: pt(50.0, 300.0) };
+    assert!(near(crossing(&none, 100.0, 300.0, pt(400.0, 120.0)), pt(50.0, 300.0)));
 }

@@ -1,3 +1,7 @@
+mod one_pass;
+
+use diacraft_container::XmlError;
+
 use super::*;
 
 /// A flat drawing of two groups on a page, each a rectangle and a member whose pin is a formula and has a record.
@@ -56,6 +60,23 @@ fn members_that_are_not_measured_lose_their_record_and_every_other_keeps_it() {
     }
     let measured = stamp_the_first_of_two(&Limits::default(), WriteWork::default()).unwrap();
     assert!(!measured.left_out);
+}
+
+/// The file that the save made is held beside the read of it: the read is made where the memory holds the file, what the read inflates of it, its trees and its items, and not where it lacks the file.
+#[test]
+fn the_read_that_measures_the_members_leaves_the_room_of_the_file_it_reads() {
+    let bytes = format!("{TWO_GROUPS}{}", "\n".repeat(4_000_000)).into_bytes();
+    let (_, read) = crate::read(&bytes, &Limits::default()).unwrap();
+    let page = read.index.page(0).unwrap();
+    let selected: Members = page.ordinal_map().values().map(|ordinal| (page.source, *ordinal)).collect();
+    let cost = read.index.read_cost();
+    let beside = inflated(&bytes, None) + cost.tree_nodes * TREE_NODE_BYTES + cost.items * ITEM_BYTES;
+    let made = |memory_room: u64| {
+        let mut work = WriteWork { memory_room, ..WriteWork::default() };
+        let measured = measure_members(&bytes, None, 0, (selected.clone(), &Members::new()), &Limits::default(), &mut work).unwrap();
+        measured.is_some_and(|read| !read.places.is_empty())
+    };
+    assert_eq!([beside, beside + bytes.len() as u64 - 100_000, beside + bytes.len() as u64 + 100_000].map(made), [false, false, true]);
 }
 
 /// A second pass that has not the memory for the read is refused, for the first file is kept, which has the records. So is a file that may be more than a read takes, which nothing would have found.

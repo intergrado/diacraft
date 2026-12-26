@@ -34,7 +34,7 @@ DiaCraft's website has five short guides, each a walk through one job from start
 - [Your first diagram](topic:getting-started): the steps above, with pictures.
 - [Open and convert files](topic:file-formats): open .vsdx, .drawio and .odg drawings and save an editable copy in another type.
 - [The .diacraft format](topic:native-format): what DiaCraft's own file keeps.
-- [Convert on the command line](topic:command-line): convert drawings and export pages with no window.
+- [Convert drawings from the command line](topic:command-line): convert drawings and export pages with no window.
 - [Draw with an AI agent](topic:agents): let an agent make or change a drawing through DiaCraft's own commands.
 
 [All the guides](topic:guides) are on one page.

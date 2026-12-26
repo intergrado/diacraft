@@ -7,6 +7,7 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellName, Document, Master, Row, Section, Shape, ShapeList, ShapeType, Sheet, Value};
 
 use super::outline::{Area, sections_of};
+use super::own::{Layer, Step};
 
 /// The ID of a plant's group, and the first of its tree, as the catalogue's masters have it.
 const GROUP: u32 = 5;
@@ -17,7 +18,15 @@ const TINT: &str = "RGB(112,146,86)";
 pub struct Plant<'a> {
     pub variety: &'a str,
     pub comment: &'a str,
-    pub areas: &'a [Area],
+    pub art: Art<'a>,
+}
+
+/// What a plant's picture is made of.
+pub enum Art<'a> {
+    /// The filled areas of the download.
+    Areas(&'a [Area]),
+    /// The layers of a drawing of DiaCraft's own.
+    Drawing(&'a [Layer]),
 }
 
 fn constant(text: &str) -> Cell {
@@ -105,8 +114,8 @@ fn footprint() -> Shape {
     shape(GROUP + 1, "Footprint", ShapeType::Shape, sheet)
 }
 
-/// The member that draws one area of the art.
-fn art(id: u32, number: usize, area: &Area) -> Shape {
+/// A sheet with the frame of the art: the plant's box, or six tenths of it inside the ring of its spacing.
+fn art_sheet() -> Sheet {
     let mut sheet = Sheet::default();
     frame(
         &mut sheet,
@@ -114,6 +123,47 @@ fn art(id: u32, number: usize, area: &Area) -> Shape {
         "GUARD(Sheet.5!Width*IF(Sheet.5!Prop.Spacing>0,0.6,1))",
         "GUARD(Sheet.5!Height*IF(Sheet.5!Prop.Spacing>0,0.6,1))",
     );
+    sheet
+}
+
+/// The member that draws one layer of a drawing of DiaCraft's own. Its line is a share of the plant's width on paper, so that the picture is the same at any size.
+fn layer(id: u32, number: usize, layer: &Layer) -> Shape {
+    let mut sheet = art_sheet();
+    let paper = "ThePage!PageScale/ThePage!DrawingScale";
+    let mut cells = vec![("ShdwPattern", constant("0")), ("FillPattern", constant(if layer.fill.is_some() { "1" } else { "0" }))];
+    cells.extend(layer.fill.as_deref().map(|colour| ("FillForegnd", constant(colour))));
+    match layer.line.as_deref() {
+        Some(colour) => cells.extend([
+            ("LinePattern", constant("1")),
+            ("LineCap", constant("0")),
+            ("LineColor", constant(colour)),
+            ("LineWeight", formula(&format!("Width*{}*{paper}", layer.width)).with_unit("IN")),
+        ]),
+        None => cells.push(("LinePattern", constant("0"))),
+    }
+    put(&mut sheet, cells);
+    for (at, path) in (0_u32..).zip(&layer.paths) {
+        let mut section = Section::new("Geometry", Some(at));
+        for (flag, on) in [("NoFill", layer.fill.is_none()), ("NoLine", layer.line.is_none())] {
+            section.cells.insert(CellName::new(flag), constant(if on { "1" } else { "0" }));
+        }
+        for (ix, step) in (1_u32..).zip(path) {
+            let (kind, values) = match step {
+                Step::Move(to) => ("RelMoveTo", to.as_slice()),
+                Step::Line(to) => ("RelLineTo", to.as_slice()),
+                Step::Cubic(all) => ("RelCubBezTo", all.as_slice()),
+            };
+            let cells = ["X", "Y", "A", "B", "C", "D"].into_iter().zip(values).map(|(name, value)| (name, constant(&value.to_string()))).collect();
+            section.append_row(indexed_row(ix, Some(kind), cells));
+        }
+        add_section(&mut sheet, section);
+    }
+    shape(id, &format!("Art {number}"), ShapeType::Shape, sheet)
+}
+
+/// The member that draws one area of the art.
+fn art(id: u32, number: usize, area: &Area) -> Shape {
+    let mut sheet = art_sheet();
     put(
         &mut sheet,
         vec![("LinePattern", constant("0")), ("ShdwPattern", constant("0")), ("FillForegnd", constant(&area.colour)), ("FillPattern", constant("1"))],
@@ -169,11 +219,12 @@ fn data_row(name: &str, number: usize, kind: &str, label: &str, prompt: &str, fo
         name,
         vec![
             ("Value", value),
-            ("Label", string(label)),
-            ("Prompt", string(prompt)),
+            // The label, the prompt, the picture and the sort key say no unit, as DiaCraft's own Shape Data does.
+            ("Label", constant(label)),
+            ("Prompt", constant(prompt)),
             ("Type", constant(kind)),
-            ("Format", string(format)),
-            ("SortKey", string(&format!("{number:04}"))),
+            ("Format", constant(format)),
+            ("SortKey", constant(&format!("{number:04}"))),
             ("Invisible", constant("0")),
             ("Verify", constant("1")),
             ("Calendar", constant("0")),
@@ -275,12 +326,13 @@ fn tree(plant: &Plant<'_>) -> Shape {
     add_section(&mut sheet, actions());
     let mut group = shape(GROUP, plant.variety, ShapeType::Group, sheet);
     let mut children = vec![footprint()];
-    let mut id = GROUP + 2;
-    for (at, area) in plant.areas.iter().enumerate() {
-        children.push(art(id, at + 1, area));
-        id += 1;
+    let ids = GROUP + 2..;
+    match plant.art {
+        Art::Areas(areas) => children.extend(ids.zip(areas).zip(1..).map(|((id, area), number)| art(id, number, area))),
+        Art::Drawing(layers) => children.extend(ids.zip(layers).zip(1..).map(|((id, held), number)| layer(id, number, held))),
     }
-    children.push(dates(id));
+    let last = children.last().map_or(GROUP, |child| child.id);
+    children.push(dates(last + 1));
     let mut list = ShapeList::default();
     for child in children {
         list.push(Arc::new(child));

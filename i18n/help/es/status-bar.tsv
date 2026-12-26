@@ -1,0 +1,70 @@
+# DiaCraft's Help in Spanish: the topic `status-bar`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the Spanish style note of docs/translating.md
+# and by i18n/app/locales/es/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Read and use the status bar	Leer y usar la barra de estado
+summary	What each part of the status bar shows and does, from the page and Snap to the zoom, and how to choose the parts it shows.	Qué muestra y qué hace cada parte de la barra de estado, desde la página y el ajuste hasta el zoom, y cómo elegir las partes que muestra.
+keywords	status bar, customize status bar, page number, snap on, snap off, notes, size, width, height, length, angle, message, notice, language, presentation mode, switch windows, pan and zoom window, zoom, zoom slider, zoom to fit, zoom in, zoom out, hide, show, permissions	barra de estado, personalizar la barra de estado, número de página, ajuste activado, ajuste desactivado, notas, tamaño, ancho, altura, longitud, ángulo, mensaje, aviso, idioma, modo de presentación, cambiar de ventana, ventana panorámica y zoom, zoom, control deslizante de zoom, ver toda la página, acercar, alejar, ocultar, mostrar, permisos
+description	The status bar at the foot of DiaCraft's window: the page number, Snap, the notes mark, the shape's size, messages and the zoom, and how to choose its parts.	La barra de estado, al pie de la ventana de DiaCraft: página, ajuste, marca de notas, tamaño de la forma, mensajes y zoom, y cómo elegir las partes que se ven.
+para	The status bar is the strip at the foot of the window. It tells you where you are and what is selected, carries DiaCraft's short messages, and holds the zoom controls. Right-click it to choose which parts it shows.	La barra de estado es la franja del pie de la ventana. Dice dónde está y qué hay seleccionado, muestra los mensajes cortos de DiaCraft y contiene los controles del zoom. Haga clic en ella con el botón derecho para elegir qué partes muestra.
+heading	At the left	A la izquierda
+para	From the left:	Desde la izquierda:
+item	**The page number**, such as *Page 2 of 3*: the page on view and how many pages the drawing has.	**El número de página**, como *Página 2 de 3*: la página que se ve y cuántas páginas tiene el dibujo.
+item	**Snap on** or **Snap off**, with a magnet: whether shapes snap as you drag them. Click it to turn snapping on or off for the drawing, as the Snap box of the View tab does. See [Set what shapes snap and glue to](topic:snap-and-glue).	**Ajuste activado** o **Ajuste desactivado**, con un imán: si las formas se ajustan mientras las arrastra. Haga clic ahí para activar o desactivar el ajuste en el dibujo, igual que con la casilla Ajuste de la pestaña Vista. Vea [Elegir a qué se ajustan y se adhieren las formas](topic:snap-and-glue).
+item	**The notes mark**, a small mark with a number. It shows only when DiaCraft could not show part of the drawing exactly as its file says. Click it for the list of notes. See [Troubleshooting](topic:troubleshooting#looks).	**La marca de notas**, una marca pequeña con un número. Aparece solo cuando DiaCraft no pudo mostrar una parte del dibujo exactamente como dice su archivo. Haga clic en ella para ver la lista de notas. Vea [Solución de problemas](topic:troubleshooting#looks).
+item	**The size** of the one shape selected: its width, its height and its angle. They change as you drag a handle. For a line or a connector, the bar shows its **length**, from one end to the other, and its angle. Both change as you drag one of its ends.	**El tamaño** de la forma cuando hay una sola seleccionada: su ancho, su altura y su ángulo. Cambian mientras arrastra un tirador. En una línea o un conector, la barra muestra su **longitud**, de un extremo al otro, y su ángulo. Los dos cambian mientras arrastra uno de sus extremos.
+heading	Messages	Mensajes
+para	DiaCraft writes short messages in the middle of the bar: why a command was refused, what a command did, or that a file is being read. A message stays for a while, then gives its room back. A message too long for the room ends in an ellipsis: rest the pointer on it to read it whole.	DiaCraft escribe mensajes cortos en el centro de la barra: por qué se rechazó un comando, qué hizo un comando o que se está leyendo un archivo. Un mensaje permanece un rato y después deja su sitio. Un mensaje demasiado largo termina en puntos suspensivos: deje el puntero sobre él para leerlo entero.
+para	When DiaCraft could not start your browser to open a link, the message names the address. Click it to copy the address, then paste it into your browser.	Cuando DiaCraft no puede iniciar su navegador para abrir un vínculo, el mensaje muestra la dirección. Haga clic en ella para copiarla y péguela en su navegador.
+para	While no message is shown, the bar shows the [language](#language) and the macro recorder's button. The macro recorder's button is grayed: DiaCraft does not record macros.	Mientras no hay ningún mensaje, la barra muestra el [idioma](#language) y el botón de la grabadora de macros. Este botón está atenuado: DiaCraft no graba macros.
+heading	The language	El idioma
+para	The bar names a language, such as **English (United States)**:	La barra nombra un idioma, como **English (United States)**:
+item	While you type in a shape, the language of the text where the cursor is.	Mientras escribe en una forma, el idioma del texto en el que está el cursor.
+item	With shapes selected, the language of the first selected shape's text.	Con formas seleccionadas, el idioma del texto de la primera.
+item	With nothing selected, the drawing's own language.	Sin nada seleccionado, el idioma del propio dibujo.
+para	Text that is set to no language reads as the drawing's own language. Click the language to set it: see [Set the language of text](topic:set-the-language).	Un texto sin ningún idioma establecido aparece con el idioma del propio dibujo. Haga clic en el idioma para establecerlo: vea [Establecer el idioma del texto](topic:set-the-language).
+heading	At the right	A la derecha
+item	**Zoom to Fit**: fits the whole page in the window.	**Zoom para ver todo**: adapta la página entera a la ventana.
+item	**Pan & Zoom Window**, shown only once you tick it in the menu: opens and closes the [Pan & Zoom](topic:zoom-and-pan#pan-zoom) pane.	**Ventana Panorámica y zoom**, que se muestra solo cuando la marca en el menú: abre y cierra el panel [Panorámica y zoom](topic:zoom-and-pan#pan-zoom).
+item	**Switch Windows**: lists the windows of every open drawing, with the one in front marked, and **Close Window**. Choose a name to show that window. See [Open a drawing in several windows](topic:windows-of-a-drawing).	**Cambiar de ventana**: enumera las ventanas de todos los dibujos abiertos, con la del frente marcada, y **Cerrar ventana**. Elija un nombre para mostrar esa ventana. Vea [Abrir un dibujo en varias ventanas](topic:windows-of-a-drawing).
+item	**Presentation Mode**: shows the drawing full screen, a page at a time, as [F5](key:F5) does. See [Present a drawing full screen](topic:present-a-drawing).	**Modo de presentación**: muestra el dibujo a pantalla completa, página por página, igual que [F5](key:F5). Vea [Presentar un dibujo a pantalla completa](topic:present-a-drawing).
+item	**Zoom Out** and **Zoom In**, the minus and the plus, and the **zoom slider** between them: they zoom from 10% to 400%.	**Alejar** y **Acercar**, el signo menos y el signo más, y entre ellos el **control deslizante de zoom**: llevan el zoom del 10% al 400%.
+item	**The zoom percentage**: click it to open the Zoom dialog. See [Zoom and move around the page](topic:zoom-and-pan#dialog).	**El porcentaje de zoom**: haga clic en él para abrir el cuadro de diálogo Zoom. Vea [Usar el zoom y recorrer la página](topic:zoom-and-pan#dialog).
+para	A narrow window leaves out the view buttons first, then the zoom slider, whatever the menu says. Zoom to Fit stays. They come back when the window is wide enough.	Una ventana estrecha deja fuera primero los botones de vista y después el control deslizante de zoom, diga lo que diga el menú. Zoom para ver todo se queda. Los demás vuelven cuando la ventana es lo bastante ancha.
+para	The tip of a control you point at shows under the pointer, not in the bar.	La barra no muestra las sugerencias de los controles que señala: una sugerencia aparece debajo del puntero.
+heading	Choose the parts	Elegir las partes
+item	Right-click anywhere on the status bar. The Customize Status Bar menu opens.	Haga clic con el botón derecho en cualquier lugar de la barra de estado. Se abre el menú Personalizar la barra de estado.
+item	Choose an item. A tick means its part is shown: choose a ticked item to hide its part, and an item with no tick to show it.	Elija un elemento. Una marca significa que su parte se muestra: elija un elemento marcado para ocultar su parte, y uno sin marca para mostrarla.
+para	The menu stays open, so you can change several items one after another. Press [Esc](key:Escape) or click outside the menu to close it. Some items show a value at the right, such as the page, the language and the zoom.	El menú sigue abierto, así que puede cambiar varios elementos, uno tras otro. Presione [Esc](key:Escape) o haga clic fuera del menú para cerrarlo. Algunos elementos muestran un valor a la derecha, como la página, el idioma y el zoom.
+cell	Item	Elemento
+cell	The part of the status bar	La parte de la barra de estado
+cell	Page Number	Número de página
+cell	The page on view and how many pages there are	La página que se ve y cuántas páginas hay
+cell	Width, Height	Ancho, Altura
+cell	The width and the height of the one shape selected	El ancho y la altura de la forma, cuando hay una sola seleccionada
+cell	Length	Longitud
+cell	The length of the one line or connector selected, in place of the width and the height	La longitud de la línea o del conector, cuando hay uno solo seleccionado, en lugar del ancho y la altura
+cell	Angle	Ángulo
+cell	The angle of the one shape, line or connector selected	El ángulo de la forma, la línea o el conector, cuando hay uno solo seleccionado
+cell	Language	Idioma
+cell	The language of the selected text, or the drawing's	El idioma del texto seleccionado, o el del dibujo
+cell	Permissions	Permisos
+cell	Nothing on the bar. DiaCraft restricts no drawing, so the menu says Off	Nada en la barra. DiaCraft no restringe ningún dibujo, así que el menú dice Desactivado
+cell	Macro Recording	Grabación de macros
+cell	The macro recorder's button, which does nothing. The menu says Not Recording	El botón de la grabadora de macros, que no hace nada. El menú dice Sin grabar
+cell	Upload Status	Estado de la carga
+cell	Nothing on the bar. DiaCraft uploads nothing	Nada en la barra. DiaCraft no carga nada
+cell	Zoom to Fit	Zoom para ver todo
+cell	The button that fits the whole page in the window	El botón que adapta la página entera a la ventana
+cell	Pan & Zoom Window	Ventana Panorámica y zoom
+cell	The button of the Pan & Zoom pane. It is not shown until you tick it	El botón del panel Panorámica y zoom. No se muestra hasta que lo marque
+cell	Switch Windows	Cambiar de ventana
+cell	The button that lists the windows of the open drawings	El botón que enumera las ventanas de los dibujos abiertos
+cell	View Shortcuts	Botones de vista
+cell	The Presentation Mode button	El botón Modo de presentación
+cell	Zoom Slider	Control deslizante de zoom
+cell	The zoom slider with its minus and plus buttons	El control deslizante de zoom, con sus botones de menos y más
+cell	Zoom	Zoom
+cell	The zoom percentage	El porcentaje de zoom
+para	The Snap mark, the notes mark and the notices have no item: they are always shown when they have something to say.	La marca de ajuste, la marca de notas y los avisos no tienen ningún elemento en el menú: se muestran siempre que tienen algo que decir.
+para	Which parts the bar shows is one of your settings, kept for your next session and the same for every drawing. It changes nothing in the drawing, and adds nothing to the undo list. A program that drives DiaCraft does the same with the command [Customize Status Bar](cmd:window.statusBar).	Las partes que muestra la barra forman parte de su configuración: se conservan para la próxima sesión y son las mismas en todos los dibujos. No cambian nada en el dibujo ni agregan nada a la lista de deshacer. Un programa que maneja DiaCraft hace lo mismo con el comando [Personalizar la barra de estado](cmd:window.statusBar).

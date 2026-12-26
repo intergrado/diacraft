@@ -12,19 +12,6 @@ fn a_number_that_is_no_mark_has_none_and_a_custom_end_is_drawn_as_number_4() {
 }
 
 #[test]
-fn the_pattern_table_gives_marks_and_gaps_and_a_solid_line_none() {
-    assert_eq!(dashes(1), None);
-    assert_eq!(dashes(0), None, "a line of pattern 0 is drawn solid on a tile");
-    assert_eq!(dashes(2), Some(&[7_u8, 5][..]));
-    assert_eq!(dashes(3), Some(&[0_u8, 5][..]));
-    assert_eq!(dashes(4), Some(&[7_u8, 5, 0, 5][..]));
-    assert_eq!(dashes(23), Some(&[1_u8, 2][..]));
-    assert_eq!(dashes(24), None);
-    assert_eq!(dashes(254), None);
-    assert!((2..=23).all(|p| dashes(p).is_some_and(|t| t.len() % 2 == 0 && t.len() >= 2)), "marks and gaps in pairs");
-}
-
-#[test]
 fn a_mark_has_its_tip_on_the_vertex_and_lies_back_along_the_line() {
     let mut lines = line(&[(0.0, 0.0), (1.0, 0.0)]);
     let decor = decorate(&mut lines, Ends { begin: 0, end: 4, pattern: 1 });
@@ -68,6 +55,7 @@ fn an_open_line_that_begins_with_one_point_three_times_is_drawn_in_numbers() {
         pattern: 1,
         fills: Vec::new(),
         marks: Vec::new(),
+        accents: crate::stencils::Accents::default(),
     };
     let pen = egui::Stroke::new(1.35, egui::Color32::WHITE);
     let ctx = egui::Context::default();

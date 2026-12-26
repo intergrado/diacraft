@@ -2,12 +2,12 @@
 
 mod beside;
 mod elements;
+mod empty;
 mod ends;
 mod shells;
 
-use crate::read::{Reader, cost, kept, values};
-
 use crate::read::values::names::{Attrs, Names, Ns};
+use crate::read::{Reader, cost, kept, values};
 
 use crate::read::styling::props::{self, CharacterInput, Out, Serves, View};
 
@@ -550,7 +550,7 @@ fn run_row(r: &mut Reader, cx: &mut Cx<'_>, st: &mut State<'_>, layers: &[(Rc<Re
     let slot = if states_language(layers) { props::script_type_of(r, row.own_text()) } else { FontSlot::Latin };
     let full = full_cells(r, cx, layers, st.size, slot)?.character;
     let base = shape_base(r, cx, st)?;
-    let made = st.characters.row(r, &base.character, full)?;
+    let made = crate::ext::hidden_runs::marked(st.characters.run_row(r, &base.character, full)?, r, cx.set, layers);
     row.ix = Some(made);
     Ok(made)
 }

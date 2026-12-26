@@ -5,6 +5,7 @@ use diacraft_engine::file_access::{AutomationRoots, confine_automation};
 use diacraft_engine::{FileWork, FilesRead, Session};
 use serde_json::{Value, json};
 
+use crate::draw::pictures::pictures::real_png;
 use crate::support::native_common::Dir;
 use crate::{blank_session, run};
 
@@ -278,4 +279,50 @@ fn the_steps_of_the_organization_chart_wizard_read_beside_the_session_too() {
     assert_eq!(table, source.table(0, true).unwrap());
     assert!(FileWork::employees(&dir.path("gone.csv"), None).run().into_employees().is_err());
     assert!(FileWork::employees(&path, None).run().into_employee_table().is_err(), "one step's answer is not another's");
+}
+
+/// The pictures of a folder are read beside the session, and the positions are asked again when the command runs: a chart that changed meanwhile takes the pictures that still fit.
+#[test]
+fn the_pictures_of_a_folder_are_read_beside_the_session_and_the_chart_is_asked_again() {
+    let dir = Dir::new();
+    let folder = dir.path("");
+    for name in ["Ana Silva", "Rui Costa"] {
+        dir.write(&format!("{name}.png"), &real_png(8, 8));
+    }
+    let mut s = blank_session();
+    let drop = |s: &mut Session, x: f64, name: &str| {
+        let id = run(s, "shape.drop", json!({"master": "orgchart.manager", "page": 1, "x": x, "y": 6.0}))["id"].clone();
+        run(s, "shapedata.set", json!({"id": id, "row": "Name", "value": name}));
+        id
+    };
+    let ana = drop(&mut s, 1.5, "Ana Silva");
+    let rui = drop(&mut s, 4.5, "Rui Costa");
+    let params = json!({"folder": folder});
+    let work = s.file_work("orgchart.pictures_from_folder", &params).unwrap().expect("the call reads files");
+    assert_eq!(work.files().len(), 1, "the folder");
+    let read = std::thread::spawn(move || work.run()).join().unwrap();
+    // The files are gone, and the chart is not what it was: Rui is someone else, and a new Ana is there.
+    for name in ["Ana Silva", "Rui Costa"] {
+        std::fs::remove_file(dir.path(&format!("{name}.png"))).unwrap();
+    }
+    run(&mut s, "shapedata.set", json!({"id": rui, "row": "Name", "value": "Eva Lima"}));
+    drop(&mut s, 7.5, "Ana Silva");
+    let steps = s.history().unwrap().undo_len();
+    let answer = with_read(&mut s, read, &params).unwrap();
+    assert_eq!((answer["given"].clone(), answer["positions"].clone()), (json!(2), json!(3)), "{answer}");
+    assert_eq!(answer["without_picture"], json!({"count": 1, "first": ["Eva Lima"]}), "{answer}");
+    assert_eq!(answer["without_position"], json!({"count": 1, "first": ["Rui Costa.png"]}), "{answer}");
+    assert_eq!(s.history().unwrap().undo_len(), steps + 1);
+    assert!(ana.is_number());
+}
+
+#[test]
+fn what_the_command_refuses_before_it_reads_is_refused_before_the_folder_is_read() {
+    let mut s = blank_session();
+    let refused = |s: &Session, params: Value| s.file_work("orgchart.pictures_from_folder", &params).err().expect("a refusal").to_string();
+    assert!(refused(&s, json!({"folder": "photos"})).contains("no org chart"));
+    run(&mut s, "shape.drop", json!({"master": "orgchart.manager", "page": 1, "x": 3.0, "y": 3.0}));
+    assert!(refused(&s, json!({"folder": ""})).contains("folder"));
+    assert!(refused(&s, json!({})).contains("missing `folder`"));
+    assert!(refused(&s, json!({"folder": "photos", "page": 99})).contains("99"));
 }

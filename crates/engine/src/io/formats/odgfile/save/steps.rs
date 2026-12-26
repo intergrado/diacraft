@@ -8,8 +8,11 @@ use diacraft_odg::WriteOptions;
 use diacraft_render::Clock;
 
 use super::super::OdgState;
+use super::super::flatten::empty_groups::is_drawn_group;
 use super::super::flatten::shown_effects;
-use super::{refused_words, thumbnail, thumbnail_words, wants_thumbnail, what_the_save_said};
+use super::super::held_numbers::with_held_numbers;
+use super::refused::writer_refused_words;
+use super::{thumbnail, thumbnail_words, wants_thumbnail, what_the_save_said};
 use crate::across::{self, Carried, Options};
 use crate::error::{EngineError, failed};
 
@@ -19,6 +22,7 @@ pub(super) const LONG_TEXT: u32 = crate::check::Class::Formulas.bit() | crate::c
 
 /// The copies a save into a file gives the writer in place of `doc`.
 pub(super) struct SaveBase {
+    pub(super) numbers: Option<Document>,
     pub(super) bare: Option<Document>,
     pub(super) without: Option<Document>,
     pub(super) carried: Option<Document>,
@@ -32,8 +36,9 @@ pub(super) struct ModelBase {
     pub(super) carried_objects: bool,
 }
 
-/// The copies a save into a file gives the writer: the model without DiaCraft's own skeleton, the objects this Save As leaves out, and the
-/// embeddings the file holds as object frames.
+/// The copies a save into a file gives the writer: the model with the numbers that the file's own shapes keep in their groups ([`with_held_numbers`]) and the colour drawn of automatic letters that
+/// a person made see-through ([`across::automatic_letters::for_odg`]), without DiaCraft's own skeleton, the objects this
+/// Save As leaves out, and the embeddings the file holds as object frames.
 ///
 /// **What the save that wrote the file from the model left out is left out of every save into it** (`LeftOut`): the drawing keeps it and the file never held it, so the drawing
 /// given whole differs from the file in what no save of it writes, and a save after the first, with no edit, would be refused or counted as a change. DiaCraft's own skeleton (a drawing made from a
@@ -41,7 +46,20 @@ pub(super) struct ModelBase {
 /// a file leaves nothing out, and is given as it is.
 /// **A Save As is asked what to leave out, too**: what the file was written without and what this
 /// save is asked to leave out are both left out of the file it writes, and of every save into it after.
-pub(super) fn save_base(cmd: &str, doc: &Document, left_out: super::super::LeftOut, flat_file: bool) -> Result<SaveBase, EngineError> {
+pub(super) fn save_base(
+    cmd: &str,
+    doc: &Document,
+    left_out: super::super::LeftOut,
+    flat_file: bool,
+    (state, baseline): (&OdgState, Option<&Document>),
+) -> Result<SaveBase, EngineError> {
+    let numbers = with_held_numbers(doc, state, baseline, flat_file);
+    let entries = || (0..state.index().pages()).filter_map(|at| state.index().page(at));
+    let held = |id: u32| entries().find(|entry| entry.page_id() == Some(id))?.held_page().map(|held| &**held.page());
+    let page_of_file = |id: u32| held(id).or_else(|| baseline?.pages.iter().find(|page| page.id == id).map(|page| &**page));
+    let coloured = across::automatic_letters::for_odg(numbers.as_ref().unwrap_or(doc), page_of_file, &mut 0).map_err(|why| failed(cmd, why))?;
+    let numbers = coloured.or(numbers);
+    let doc = numbers.as_ref().unwrap_or(doc);
     let bare = if left_out.skeleton { super::super::skeleton::without_skeleton(doc) } else { None };
     let base: &Document = bare.as_ref().unwrap_or(doc);
     let without = if left_out.asked.drop_objects {
@@ -53,11 +71,14 @@ pub(super) fn save_base(cmd: &str, doc: &Document, left_out: super::super::LeftO
     // **The objects the model writer writes as object frames do not ride**: the file holds each once, as the frame's `Object N`, and the drawing, which still holds the VSDX embedding, is given
     // without it, as the model writer is given what it carries: a save of it with no edit is no edit, and an edit does not write the object a second time under DiaCraft's own folder.
     let carried = if left_out.carried_objects {
-        diacraft_odg::without_carried_objects(base).map_err(|e| failed(cmd, refused_words(&e.to_string(), flat_file)))?
+        diacraft_odg::without_carried_objects(base).map_err(|e| {
+            log::warn!("`{cmd}` could not save the drawing: {e}");
+            failed(cmd, writer_refused_words(&e, flat_file))
+        })?
     } else {
         None
     };
-    Ok(SaveBase { bare, without, carried })
+    Ok(SaveBase { numbers, bare, without, carried })
 }
 
 /// The picture of the first page a save into a file writes, when [`wants_thumbnail`] says so; a failure is said among the warnings. A drawing that holds no page has no picture.
@@ -90,14 +111,20 @@ pub(super) fn save_checked(
     options: &WriteOptions,
 ) -> (crate::check::Outcome, crate::check::Rewritten) {
     let said = what_the_save_said(written, to_write);
-    let names = given_names(base, to_write);
+    let names = given_names(base, to_write, &options.from_master);
     let beside = (&options.shown_effects, &options.shown_effects_before, &names, &options.style_looks);
-    crate::check::check_odg_splice(base, baseline, (state.rewritten(), &said), &written.bytes, left_out.asked.drop_macros, beside)
+    let room = room_of_the_check(written, options);
+    crate::check::check_odg_splice(base, baseline, (state.rewritten(), &said), &written.bytes, left_out.asked.drop_macros, beside, room)
+}
+
+/// The bytes of memory the check may read the file back in: what the save has left of those it may hold.
+fn room_of_the_check(written: &diacraft_odg::Written, options: &WriteOptions) -> u64 {
+    written.work.room_after().min(options.limits.max_write_memory)
 }
 
 /// **The names the copy gave groups**: where a group of the copy handed to the writer holds another name than the drawing's, by page `ID` and group `ID`, which the
 /// check asks the file for. Pages and shapes the copy did not change are shared with the drawing and are not walked.
-fn given_names(base: &Document, to_write: &Document) -> crate::check::GivenNames {
+fn given_names(base: &Document, to_write: &Document, from_master: &diacraft_odg::FromMaster) -> crate::check::GivenNames {
     let mut given = HashMap::new();
     for (was, now) in base.pages.iter().zip(to_write.pages.iter()) {
         if was.id != now.id || Arc::ptr_eq(was, now) {
@@ -105,8 +132,10 @@ fn given_names(base: &Document, to_write: &Document) -> crate::check::GivenNames
         }
         let mut lists = vec![(&was.shapes, &now.shapes, 1_usize)];
         while let Some((was_list, now_list, depth)) = lists.pop() {
-            for (old, new) in was_list.iter().zip(now_list.iter()) {
-                if old.id != new.id || Arc::ptr_eq(old, new) || !new.has_members() {
+            // The shapes made for members left to a master are none of the drawing's.
+            let of_drawing = now_list.iter().filter(|shape| !from_master.contains(&(now.id, shape.id)));
+            for (old, new) in was_list.iter().zip(of_drawing) {
+                if old.id != new.id || Arc::ptr_eq(old, new) || !is_drawn_group(new) {
                     continue;
                 }
                 if old.name_u != new.name_u
@@ -134,6 +163,9 @@ pub(super) fn model_base(cmd: &str, doc: &Document, choice: Options) -> Result<M
     let mut given = across::onto::given(base, diacraft_doc::Format::Odf, choice).map_err(|why| failed(cmd, why))?;
     let without = given.doc.take();
     let base: &Document = without.as_ref().unwrap_or(base);
+    let coloured = across::automatic_letters::for_odg(base, |_| None, &mut 0).map_err(|why| failed(cmd, why))?;
+    let without = coloured.or(without);
+    let base: &Document = without.as_ref().or(bare.as_ref()).unwrap_or(doc);
     // Whether the writer may write a VSDX object as an object frame and take its embedding out of what rides, which every save into the file written then leaves out too
     // (`LeftOut`). Asked here is only whether there is an embedding it could take out: the objects are found by the writer, which walks the drawing once.
     let carried_objects = base.parts.iter().any(|part| part.format == Format::Vsdx && part.role == PartRole::Embedding);
@@ -186,10 +218,10 @@ pub(super) fn model_checked(
     drop_macros: bool,
     options: &WriteOptions,
 ) -> crate::check::Outcome {
-    let names = given_names(base, to_write);
+    let names = given_names(base, to_write, &options.from_master);
     let beside = (&options.shown_effects, &options.shown_effects_before, &names, &options.style_looks);
     let said = what_the_model_save_said(written, to_write);
-    let mut checked = crate::check::check_odg(base, &written.bytes, drop_macros, &said, beside);
+    let mut checked = crate::check::check_odg(base, &written.bytes, drop_macros, &said, beside, room_of_the_check(written, options));
     // A form of an earlier ODF version written in 1.4's: DiaCraft's read gives the source's back, and the card says it in the values group, as the other allowances are.
     if let crate::check::Outcome::Checked(found) = &mut checked
         && written.work.forms_1_4
@@ -200,7 +232,7 @@ pub(super) fn model_checked(
 }
 
 /// What a save from the model said of its file that the check after it does not name again: the texts longer than DiaCraft's data holds, by the pages in the order the file has them.
-fn what_the_model_save_said(written: &diacraft_odg::Written, given: &Document) -> crate::check::Said {
+pub(super) fn what_the_model_save_said(written: &diacraft_odg::Written, given: &Document) -> crate::check::Said {
     let ordered = diacraft_odg::file_order(given);
     let pages = &ordered.as_ref().unwrap_or(given).pages;
     let mut said = crate::check::Said::default();

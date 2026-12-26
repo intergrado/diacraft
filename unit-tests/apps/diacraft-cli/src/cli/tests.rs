@@ -114,7 +114,7 @@ fn a_value_is_the_next_word_whatever_it_begins_with_and_an_option_is_given_once(
             assert!(arg.is_allow_hyphen_values_set(), "`{}` {}: a value that begins with a dash is a value", sub.get_name(), arg.get_id());
         }
     }
-    // Only the options that stand for steps (`run`'s) and for folders (`mcp`'s roots) may be given again.
+    // Only the options that stand for steps (`run`'s), for folders (`mcp`'s roots) and for pages (`document`'s) may be given again.
     let repeatable: Vec<String> = command
         .get_subcommands()
         .flat_map(|sub| {
@@ -124,7 +124,7 @@ fn a_value_is_the_next_word_whatever_it_begins_with_and_an_option_is_given_once(
                 .collect::<Vec<_>>()
         })
         .collect();
-    assert_eq!(repeatable, ["mcp automation-read-root", "mcp automation-write-root", "run cmd", "run params", "run commands"]);
+    assert_eq!(repeatable, ["mcp automation-read-root", "mcp automation-write-root", "run cmd", "run params", "run commands", "document page"]);
 }
 
 /// **The roots complete folders**: the two flags of `mcp` and the app's, given again for more folders, name a folder, so the scripts offer folders and no file.
@@ -224,6 +224,7 @@ fn the_drawing_types_are_the_ones_the_apps_open_dialog_lists() {
     }
     dialog.extend(quoted(&source, "GRAPHML_EXTENSIONS"));
     dialog.extend(quoted(&source, "BPMN_EXTENSIONS"));
+    dialog.extend(quoted(&source, "XPDL_EXTENSIONS"));
     dialog.extend(quoted(&source, "MERMAID_EXTENSIONS"));
     // The dialog lists the template before the stencil; the set is what counts.
     let mut drawings: Vec<String> = DRAWINGS.iter().map(|extension| (*extension).to_owned()).collect();
@@ -237,8 +238,19 @@ fn the_drawing_types_are_the_ones_the_apps_open_dialog_lists() {
 fn the_types_convert_writes_are_the_types_its_out_completes() {
     let (_, _, listed) = FILE_TYPES.iter().find(|(command, arg, _)| *command == "convert" && *arg == "out").expect("convert --out is listed");
     let mut written: Vec<&str> = crate::convert::drawing_types().to_vec();
-    written.extend(&EXPORT_TYPES[..7]);
+    written.extend(&EXPORT_TYPES[..20]);
     assert_eq!(*listed, written.as_slice());
+}
+
+/// The help of `convert` names both Mermaid types among the types it writes, each once.
+#[test]
+fn the_convert_help_names_the_mermaid_types_it_writes() {
+    let help: String = crate::help::plain().split_whitespace().collect::<Vec<_>>().join(" ");
+    let list = help.split("The types written are ").nth(1).and_then(|rest| rest.split(". ").next()).unwrap_or_default();
+    for dotted in [".mmd", ".mermaid"] {
+        let named = list.split_whitespace().map(|word| word.trim_matches([',', '(', ')'])).filter(|word| *word == dotted).count();
+        assert_eq!(named, 1, "{dotted} in: {list}");
+    }
 }
 
 /// The sources of the module `name` of the desktop app (its file and the folder beside it), which is not a dependency of this crate.
@@ -246,19 +258,20 @@ fn app_module(name: &str) -> String {
     module_text(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../diacraft/src").join(name), 1)
 }
 
-/// The options in the help text of the app's parser (`apps/diacraft/src/args.rs`): the first word of each row, `--` aside.
+/// The options in the help table of the app (`apps/diacraft/src/args/usage.rs`): the names in the label of each row, `--` aside.
 fn app_usage_options() -> BTreeSet<String> {
-    let source = app_module("args");
-    let start = source.find("pub const USAGE: &str = \"\\").expect("the app's usage text");
-    let usage = &source[start..start + source[start..].find("\";\n").expect("its end")];
-    usage
+    app_module("args")
         .lines()
-        .filter(|line| line.starts_with("  -"))
-        .flat_map(|line| {
-            line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
-                .filter(|word| word.starts_with('-') && word.len() > 2 && word.as_bytes().get(1) == Some(&b'-'))
+        .filter(|line| line.trim_start().starts_with("row(\""))
+        // `row("key", 2, "--control <port>", ...`: the label is the second string of the line.
+        .filter_map(|line| line.split('"').nth(3).map(str::to_owned))
+        .flat_map(|label| {
+            label
+                .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+                .filter(|word| word.len() > 2 && word.starts_with("--"))
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
         })
-        .map(str::to_owned)
         .collect()
 }
 
@@ -281,7 +294,7 @@ fn the_apps_file_is_one_and_every_file_takes_a_drawing() {
 #[test]
 fn roundtrip_completes_no_type_that_is_only_imported() {
     let (_, _, extensions) = FILE_TYPES.iter().find(|(command, arg, _)| *command == "roundtrip" && *arg == "file").unwrap();
-    for imported in ["excalidraw", "json", "dot", "gv", "bpmn", "vdx", "vsx", "vtx"] {
+    for imported in ["excalidraw", "json", "dot", "gv", "bpmn", "xpdl", "vdx", "vsx", "vtx"] {
         assert!(!extensions.contains(&imported), "{imported}");
     }
     assert!(extensions.contains(&"vsdx") && extensions.contains(&"odg"));

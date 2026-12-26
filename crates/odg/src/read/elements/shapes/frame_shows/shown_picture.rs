@@ -1,7 +1,7 @@
 //! Of the pictures one frame holds, the one the shape shows: the first that DiaCraft draws whole, else the first it draws at all.
 //!
-//! A raster that the renderer decodes, an SVG and a WebP are whole. A metafile is whole when its own reader leaves nothing out and it has no text in a symbol font, whose letters no drawing
-//! carries. A GIF and a metafile whose header cannot be read draw nothing.
+//! A raster that the renderer decodes (a TIFF too), an SVG and a WebP are whole. A metafile (an EMF, a WMF or a StarView metafile) is whole when its own reader leaves nothing out and it has no text in a
+//! symbol font, whose letters no drawing carries. A GIF and a metafile whose header cannot be read draw nothing.
 
 use super::{FrameShows, base64, base64_into, resolve_href};
 
@@ -69,7 +69,7 @@ fn how_drawn<'t>(r: &mut Reader, names: &mut Names<'t>, cx: &Cx<'_>, image: &'t 
     names.leave(mark);
     let Some((source, told)) = found else { return Some(Drawable::Nothing) };
     match told.held.map(|kind| kind.media) {
-        Some("image/emf" | "image/wmf") => match source {
+        Some("image/emf" | "image/wmf" | "image/x-svm") => match source {
             Source::Part(name, bytes) => cx.shared.metafiles.drawable(r, Some(&name), bytes),
             Source::Inline(data) => match inline_to_parse(r, data) {
                 Some(bytes) => cx.shared.metafiles.drawable(r, None, &bytes),

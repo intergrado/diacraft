@@ -8,15 +8,22 @@
 //! weight, made smaller when two marks would take more than `MARKS_SHARE` of a short line, and the colours are the stencil ink and fill
 //! tokens alone.
 
+mod art;
 mod mark;
+mod pattern;
 mod piece;
+mod stretch;
+
+pub(super) use art::decorate_with_art;
+pub(crate) use pattern::{dashes, is_broken, patterned};
+pub(crate) use piece::paint;
 
 use mark::Mark;
-pub(crate) use piece::paint;
 use piece::{Piece, mark};
 
 use serde_json::Value;
 
+use super::Figure;
 use crate::edit::geom::{self, P};
 
 /// A mark's unit `S` on a tile, as a share of the figure's longest side: the Triangle (number 4, 2 `S` long and 2 across) is 0.18 of the line long, as the head of the
@@ -31,6 +38,9 @@ const OVERLAP: f64 = 0.1;
 
 /// The most open paths of a figure that get marks.
 const MAX_LINES: usize = 16;
+
+/// The number of an end that is a master.
+const A_MASTER: u8 = 254;
 
 /// The ends and the pattern a one-dimensional master has: `stencil.list`'s `ends`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,6 +69,12 @@ pub(crate) struct Decor {
 impl Ends {
     /// No marks and a solid line: what a one-dimensional master has when the list says nothing.
     pub(crate) const PLAIN: Ends = Ends { begin: 0, end: 0, pattern: 1 };
+
+    /// The same line, with no mark at an end that is a master (254).
+    pub(super) fn without_art(self) -> Ends {
+        let numbered = |number: u8| if number == A_MASTER { 0 } else { number };
+        Ends { begin: numbered(self.begin), end: numbered(self.end), ..self }
+    }
 
     /// The ends of a master in an answer of `stencil.list`; nothing in it is trusted. `None` for an entry that is not an object with the three numbers, a number
     /// that is no byte is 0 (no mark), and a pattern past 23 is a solid line.
@@ -151,8 +167,30 @@ fn place(mark: &Mark, s: f64, tip: P, back: P, decor: &mut Decor) {
 /// Puts the marks `ends` names on the open paths of `lines`, and shortens each path where its line stops under a mark. A path with no direction (every point on
 /// one) is left as it is, with no mark, and so is every path past the [`MAX_LINES`]th. The pattern is not the marks' business: [`paint`] draws it.
 pub(crate) fn decorate(lines: &mut Vec<Vec<P>>, ends: Ends) -> Decor {
+    marked(lines, (mark(ends.begin), mark(ends.end)), UNIT)
+}
+
+/// Puts the marks `ends` names on the open line `at` of `figure`, whose unit is `unit` of the figure's longest side: what a line of a shape of two dimensions, or of a group's member, has at its
+/// ends. A line too short for them keeps its length.
+pub(super) fn decorate_line(figure: &mut Figure, at: usize, ends: (u8, u8), unit: f64) {
+    put_on(figure, at, (mark(ends.0), mark(ends.1)), unit);
+}
+
+/// Puts `marks`, for the beginning and the end, on the open line `at` of `figure`.
+fn put_on(figure: &mut Figure, at: usize, marks: (Option<Mark>, Option<Mark>), unit: f64) {
+    let Some(line) = figure.lines.get_mut(at) else { return };
+    let mut one = vec![line.clone()];
+    let decor = marked(&mut one, marks, unit);
+    if let Some(shaft) = one.pop() {
+        *line = shaft;
+    }
+    figure.fills.extend(decor.fills);
+    figure.marks.extend(decor.strokes);
+}
+
+/// Puts the marks `begin` and `end` on the open paths of `lines`, at most `unit` of the figure's longest side to the mark's unit, and shortens each path where its line stops under a mark.
+fn marked(lines: &mut Vec<Vec<P>>, (begin, end): (Option<Mark>, Option<Mark>), unit: f64) -> Decor {
     let mut decor = Decor::default();
-    let (begin, end) = (mark(ends.begin), mark(ends.end));
     if begin.is_none() && end.is_none() {
         return decor;
     }
@@ -165,7 +203,7 @@ pub(crate) fn decorate(lines: &mut Vec<Vec<P>>, ends: Ends) -> Decor {
         };
         // One unit for the path: the most that the marks may take of it, shared by their room.
         let room = room_begin + room_end;
-        let s = if room > 0.0 { UNIT.min(MARKS_SHARE * path_length(&line) / room) } else { UNIT };
+        let s = if room > 0.0 { unit.min(MARKS_SHARE * path_length(&line) / room) } else { unit };
         let stop = |m: &Option<Mark>| m.as_ref().map_or(0.0, |m| (m.stop - if m.solid_back() { OVERLAP } else { 0.0 }).max(0.0) * s);
         if let Some(m) = &begin {
             place(m, s, first, toward_begin, &mut decor);

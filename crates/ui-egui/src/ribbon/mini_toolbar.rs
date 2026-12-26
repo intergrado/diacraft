@@ -23,6 +23,7 @@ use crate::ribbon::controls::{Cx, MINI_TAB, ctl_enabled, draw_strip_control};
 use crate::ribbon::mini_strip::{self, Place};
 use crate::ribbon::pickers;
 use crate::ribbon::spec::{Ctl, Kind};
+use crate::ribbon::split_colour::Picks;
 use crate::window::i18n::ribbon_label;
 use crate::window::theme::Tokens;
 
@@ -43,7 +44,7 @@ pub(crate) struct MiniToolbar {
     /// Tab left the strip for the menu: the next frame is given an arrow key down, with which the menu takes the focus.
     to_menu: bool,
     /// The colours the left parts of the text strip's colour buttons give.
-    picks: text::Picks,
+    pub(crate) picks: Picks,
 }
 
 /// The strip while it is open.
@@ -200,13 +201,13 @@ impl DiacraftApp {
         }
     }
 
-    /// A right click on the drawing: the strip opens with the menu, over what is selected now, or over the words of the open text that was clicked. No strip opens over another menu while
-    /// a text is open, over a new text box (which is no shape yet), in a presentation, or with a dialog up.
+    /// A right click on the drawing: the strip opens with the menu, over what is selected now, or over the words of the open text that was clicked, a new text box's too. No strip
+    /// opens over another menu while a text is open, in a presentation, or with a dialog up.
     fn mini_open_fresh(&mut self, ctx: &Context, now: &MenuNow) {
         self.ui.mini.open = None;
         self.ui.mini.shut = false;
         self.ui.mini.keys.clear();
-        let words = self.text_menu_shown() && self.open_text_selection().is_some();
+        let words = self.text_menu_shown() && self.open_box_id().is_some();
         // A second right click on the words draws no menu in its own frame: egui has just closed the one that was up, and the new one opens in the next.
         if (now.rect.is_none() && !words) || (self.ui.edit.editing_text() && !words) || self.presenting() || self.is_modal_open() {
             return;
@@ -222,8 +223,7 @@ impl DiacraftApp {
         // A strip whose area was not drawn for a pass is closed; so is one over a page or a window that is no longer the one in front, one under a dialog, one of shapes over a text box
         // that opened, and one of words whose box closed.
         let elsewhere = now.cx.page != open.seen.page || self.ui.drawing_views.active() != open.seen.window;
-        let words = self.open_text_selection().map(|open| open.id);
-        let other_box = words != open.seen.text.map(|(id, _)| id) || (words.is_none() && self.ui.edit.editing_text());
+        let other_box = self.open_box_id() != open.seen.text.map(|(id, _)| id);
         if ctx.cumulative_pass_nr().saturating_sub(open.last_pass) > 1 || elsewhere || self.is_modal_open() || other_box {
             return false;
         }
@@ -265,7 +265,7 @@ impl DiacraftApp {
     /// What the strip stands over in this frame: the window in front, its page, the selection and the zoom and middle of the view.
     fn mini_sees(&self, cx: &DrawCx) -> Seen {
         let window = self.ui.drawing_views.active();
-        let text = self.open_text_selection().map(|open| (open.id, self.box_selection()));
+        let text = self.open_box_id().map(|id| (id, self.box_selection()));
         Seen { window, page: cx.page, selection: self.ui.edit.selection().to_vec(), zoom: cx.view.zoom, centre: cx.view.center, text }
     }
 

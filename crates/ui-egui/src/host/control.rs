@@ -5,12 +5,16 @@
 //! answers each one under the panic guard, so a bug in one request is an error reply and not a crash. The methods ([`METHODS`]), their keys
 //! and their answers are those of `docs/control-protocol.md`; every method takes a fixed set of keys, and one it does not know is an error.
 //! `engine.execute` and `engine.commands` cover the window's own commands ([`crate::commands`]) as well as the engine's, and the input
-//! methods `ui.click` to `ui.text` reach only this window (`input`).
+//! methods `ui.click` to `ui.text` reach only this window (`input`). A request may name an open drawing that is not in front (`in_drawing`).
 
+mod in_drawing;
 mod input;
+mod later_reply;
 mod ticket;
 
 pub use ticket::Ticket;
+
+pub(crate) use later_reply::LaterReply;
 
 use std::borrow::Cow;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -19,11 +23,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use diacraft_engine::file_access::{self, Access, ScopeHandle};
-use diacraft_engine::{ParamWords, guard, shown};
+use diacraft_engine::{EngineError, ParamWords, guard, shown};
 use egui::ColorImage;
 use serde_json::{Map, Value, json};
 
 use crate::app::{DiacraftApp, Stage};
+use crate::state::drawings::OPEN_DRAWING;
 
 /// Most requests the window answers in one frame. Later ones stay on the channel and the window asks for
 /// another frame to serve them, so a flood of requests slows the control channel, never the window.
@@ -75,7 +80,8 @@ const STARTED: u8 = 1;
 const SHOT_BUSY: &str = "a screenshot is already being taken; wait for its answer before asking for another";
 
 /// The words the window refuses params in.
-const WORDS: ParamWords = ParamWords { command_type: "string", takes_none: "takes no parameters" };
+const WORDS: ParamWords =
+    ParamWords { execute_keys: &["command", "params", in_drawing::KEY], command_type: "string", takes_none: "takes no parameters" };
 
 /// A request from the control channel, with where to answer it.
 pub struct ControlRequest {
@@ -83,6 +89,7 @@ pub struct ControlRequest {
     pub params: Value,
     pub reply: Sender<ControlReply>,
     state: Arc<AtomicU8>,
+    error_fields: ErrorFields,
 }
 
 /// What a handled request leaves: an answer now, or an answer the window will send later.
@@ -106,6 +113,9 @@ pub(crate) struct Shot {
 /// An answer: the method's result, or the reason it did not work.
 pub type ControlReply = Result<Value, String>;
 
+/// Where the window leaves what an error says to a program beside its words, before it sends the words.
+type ErrorFields = Arc<Mutex<Option<Map<String, Value>>>>;
+
 /// The queue the window drains.
 pub type ControlInbox = Receiver<ControlRequest>;
 
@@ -113,12 +123,19 @@ impl ControlRequest {
     /// A request, and the receiver its answer arrives on.
     pub fn new(method: impl Into<String>, params: Value) -> (ControlRequest, Receiver<ControlReply>) {
         let (reply, answer) = channel();
-        (ControlRequest { method: method.into(), params, reply, state: Arc::new(AtomicU8::new(QUEUED)) }, answer)
+        let (state, error_fields) = (Arc::new(AtomicU8::new(QUEUED)), ErrorFields::default());
+        (ControlRequest { method: method.into(), params, reply, state, error_fields }, answer)
     }
 
-    /// What the caller keeps to withdraw the request with.
+    /// What the caller keeps to withdraw the request with, and to read an error's fields from.
     pub fn ticket(&self) -> Ticket {
-        Ticket(Arc::clone(&self.state))
+        Ticket { state: Arc::clone(&self.state), error_fields: Arc::clone(&self.error_fields) }
+    }
+
+    /// The words that the request is answered with for `error`. What the error says beside them is left for the caller's [`Ticket::error_fields`].
+    fn refused(&self, error: &EngineError) -> String {
+        *self.error_fields.lock().unwrap_or_else(PoisonError::into_inner) = error.fields();
+        error.to_string()
     }
 
     /// The window takes the request to run it. `false`: its caller withdrew it first, so it must not run.
@@ -177,6 +194,8 @@ impl DiacraftApp {
             // The window kept the sender and will answer.
             Ok(Outcome::Deferred) => return,
             Err(msg) => {
+                // A panic while a drawing behind was worked on left it in the place of the one in front.
+                self.end_visit();
                 self.ui_panics += 1;
                 // The panic message is raw: escaped once for the window, and once for the reply a client prints.
                 let raw = format!("internal error in the control channel: {msg} (please report this bug)");
@@ -201,7 +220,7 @@ impl DiacraftApp {
         let reply = match method {
             "engine.execute" => return self.method_execute(ctx, request, &params),
             "engine.commands" => only_keys(&params, method, &[]).and_then(|()| self.method_commands()),
-            "document.inspect" => self.method_document(&request.params),
+            "document.inspect" => self.method_document(request),
             "ui.inspect" => only_keys(&params, method, &[]).map(|()| self.inspect(ctx)),
             "ui.screenshot" => return self.method_screenshot(ctx, request, &params),
             "ui.elements" => self.method_elements(&params),
@@ -215,12 +234,24 @@ impl DiacraftApp {
     }
 
     /// `engine.execute`. `file.open`, and `file.new` with a template that is a file, are read on a thread and answered when the reading ends, so a large file
-    /// never holds the window; any other command is run and answered now.
+    /// never holds the window; so is a file of `window.openDrawing`. Any other command is run and answered now.
     fn method_execute(&mut self, ctx: &egui::Context, request: &ControlRequest, params: &Map<String, Value>) -> Outcome {
         let (command, command_params) = match execute_args(params) {
             Ok(args) => args,
             Err(e) => return Outcome::Reply(Err(e)),
         };
+        // A drawing that is not in front is worked on where it is; everything below is about the one in front.
+        let behind = match self.drawing_behind(params.get(in_drawing::KEY)) {
+            Ok(behind) => behind,
+            Err(e) => return Outcome::Reply(Err(e)),
+        };
+        // A save is made on a thread, and answered when it has ended.
+        if self.save_for_program(ctx, request, behind, command, &command_params) {
+            return Outcome::Deferred;
+        }
+        if let Some(id) = behind {
+            return Outcome::Reply(self.run_behind(request, id, command, &command_params));
+        }
         // Read here, an open or a template file would take the drawing's place without the engine's refusal for a master window.
         if command == "file.open" {
             return match self
@@ -253,14 +284,21 @@ impl DiacraftApp {
                 Err(e) => Outcome::Reply(Err(e)),
             };
         }
-        Outcome::Reply(self.execute(command, &command_params).map_err(|e| e.to_string()))
+        if command == OPEN_DRAWING {
+            match self.control_open_drawing(ctx, &command_params, &request.reply) {
+                Ok(true) => return Outcome::Deferred,
+                Ok(false) => {}
+                Err(e) => return Outcome::Reply(Err(e)),
+            }
+        }
+        Outcome::Reply(self.execute_in_front(request, command, &command_params))
     }
 
     /// The engine's commands, then the window's, each with whether it can run now.
     fn method_commands(&self) -> ControlReply {
         let mut list = serde_json::to_value(self.session().commands()).map_err(|e| format!("cannot encode the command list: {e}"))?;
         if let Value::Array(items) = &mut list {
-            for c in crate::commands::UI_COMMANDS {
+            for c in crate::commands::ui_commands() {
                 let state = self.window_command_enabled(c.id);
                 let mut entry = json!({
                     "id": c.id,
@@ -279,9 +317,18 @@ impl DiacraftApp {
         Ok(list)
     }
 
-    /// `document.inspect` is a command like any other; its own parameter check reports a key it does not take.
-    fn method_document(&mut self, params: &Value) -> ControlReply {
-        self.execute("document.inspect", params).map_err(|e| e.to_string())
+    /// `document.inspect` is a command like any other, of the drawing that `drawing` names; its own parameter check reports a key it does not take.
+    fn method_document(&mut self, request: &ControlRequest) -> ControlReply {
+        const ID: &str = "document.inspect";
+        let params = &request.params;
+        let Some((named, given)) = params.as_object().and_then(|given| Some((given.get(in_drawing::KEY)?, given))) else {
+            return self.execute_in_front(request, ID, params);
+        };
+        let rest = in_drawing::first_other_key(given);
+        match self.drawing_behind(Some(named))? {
+            Some(id) => self.run_behind(request, id, ID, &rest),
+            None => self.execute_in_front(request, ID, &rest),
+        }
     }
 
     fn method_quit(&mut self, ctx: &egui::Context) -> Value {
@@ -324,6 +371,7 @@ impl DiacraftApp {
             "document": document,
             "notice": self.notice(),
             "opening": self.opening_now().map(|(file, seconds)| json!({"file": file, "seconds": seconds})),
+            "saving": self.saves_state(),
             "openError": self.open_error(),
             "saveNote": self.save_note_state(),
             "importNote": self.import_note_state(),

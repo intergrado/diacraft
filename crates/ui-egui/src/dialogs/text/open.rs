@@ -4,7 +4,7 @@ use diacraft_engine::EngineError;
 use diacraft_engine::formatting::text_settings;
 use diacraft_units::Unit;
 
-use super::{Start, fill_start, paper_unit};
+use super::{Start, TextLine, fill_start, paper_unit};
 use crate::app::DiacraftApp;
 use crate::features::format::{Mix, Pressed};
 use crate::ribbon::spec::Press;
@@ -46,8 +46,8 @@ impl DiacraftApp {
             colour: rgb,
             bold: one(Press::Bold),
             italic: one(Press::Italic),
-            underline: one(Press::Underline),
-            strike: one(Press::Strike),
+            underline: TextLine::agreed(self.underline_mix()),
+            strike: TextLine::agreed(self.strike_mix()),
             align,
             valign,
             case,
@@ -76,13 +76,18 @@ impl DiacraftApp {
     /// The page settings of the target: the unit the paper lengths show in, and the values the shapes read into the start state.
     pub(super) fn text_page_settings(&mut self, start: &mut Start) -> diacraft_engine::Result<Unit> {
         let mut unit = Unit::Inch;
-        if let Some((page, ids, at)) = self.text_dialog_target() {
+        // A new box that is open is no shape yet: the drawing its picture is made from holds it (`edit/typing/text/box_format.rs`).
+        let target = match self.new_box_drawing() {
+            Some(boxed) => Some((Some(boxed.doc), boxed.page, vec![boxed.shape], Some(boxed.range.0))),
+            None => self.text_dialog_target().map(|(page, ids, at)| (None, page, ids, at)),
+        };
+        if let Some((boxed, page, ids, at)) = target {
             if let Some(settings) = self.page_settings_now(page) {
                 unit = paper_unit(settings.ruler_unit);
             }
-            let doc = self
-                .session
-                .document()
+            let doc = boxed
+                .as_deref()
+                .or_else(|| self.session.document())
                 .ok_or_else(|| EngineError::Failed { cmd: "window.textDialog".to_owned(), msg: "no document open".to_owned() })?;
             let read = text_settings(doc, page, &ids, at).map_err(|problem| problem.into_engine("window.textDialog"))?;
             fill_start(start, &read);

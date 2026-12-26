@@ -19,11 +19,11 @@ use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, Shape, ViewportComm
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use crate::edit::text::editing::{click_at, frame_of, key, key_without_waiting, shape_ids, type_text};
+use crate::edit::text::editing::{click_at, frame_of, key, key_without_waiting, type_text};
 use crate::files::fixture;
 use crate::files::saving::{ctrl, ctrl_shift};
 use crate::stencils::stencils::{Textures, paint, save_png};
-use crate::support::{Rest, TempDir, Window, commands, fast_window, fast_window_with, move_to, press, run_command};
+use crate::support::{Rest, TempDir, Window, commands, fast_window, fast_window_with, move_to, run_command};
 
 /// The label of the drawing of `labelled_vsdx`: shape 1 of page 1, centred at (3, 6).
 const LABEL: u32 = 1;
@@ -330,29 +330,26 @@ fn closing_with_a_label_being_typed_asks() {
     assert!(commands(&w).iter().any(|c| matches!(c, ViewportCommand::Close)));
 }
 
-/// New and Open with a label being typed ask first, whatever the drawing was before the label: the label is a change.
+/// New and Open with a label being typed send it to the drawing it was typed for, which stays open behind the new one with the label in it.
 #[test]
-fn new_and_open_with_a_label_being_typed_ask_first() {
+fn new_and_open_with_a_label_being_typed_keep_it_in_its_drawing() {
     let dir = TempDir::new("label-new");
     let other = fixture::write(dir.path(), "other.vsdx", &fixture::labelled_vsdx());
     let picker: FilePicker = Arc::new(move || Some(other.clone()));
     let (mut w, _) = labelled_window(&dir, |app| app.with_file_picker(picker));
-    open_box(&mut w);
-    type_text(&mut w, "Hi");
-    key(&mut w, Key::N, ctrl());
-    assert!(w.state().prompt_open(), "New asks");
-    assert_eq!(view(&w, 1).chars, "Hi");
-    press(&mut w, "prompt.cancel");
-    assert!(!w.state().prompt_open() && !shape_ids(&w).is_empty(), "Cancel leaves the drawing, with the label in it");
-    // Open, from a clean start: undo the label so the drawing is clean, type again, and ask for a file.
-    run_command(&mut w, "edit.undo", json!({}));
-    assert!(!w.state().is_dirty());
-    open_box(&mut w);
-    type_text(&mut w, "Ho");
-    key_without_waiting(&mut w, Key::F12, ctrl());
-    w.rest();
-    assert!(w.state().prompt_open(), "Open asks once the file is chosen");
-    assert_eq!(view(&w, 1).chars, "Ho");
+    for (typed, key_of, title) in [("Hi", Key::N, "Drawing2"), ("Ho", Key::F12, "other.vsdx")] {
+        open_box(&mut w);
+        type_text(&mut w, typed);
+        key_without_waiting(&mut w, key_of, ctrl());
+        w.rest();
+        assert!(!w.state().prompt_open(), "nothing is asked");
+        assert_eq!(w.state().window_title(), format!("{title} - DiaCraft"));
+        run_command(&mut w, "window.showView", json!({"view": 1}));
+        assert!(w.state().is_dirty(), "the label is a change");
+        assert_eq!(view(&w, 1).chars, typed);
+        run_command(&mut w, "edit.undo", json!({}));
+        assert!(!w.state().is_dirty());
+    }
 }
 
 /// Opening the File view with a label being typed sends it; so does Save As.
@@ -439,7 +436,7 @@ fn an_export_is_of_the_drawing_with_the_label_typed_while_its_dialog_was_open() 
     gate.store(true, Ordering::SeqCst);
     w.rest();
     assert_eq!(view(&w, 1).chars, "Ho", "the label was sent when the dialog answered");
-    // The same drawing, exported again with the label in it and no box open.
+    run_command(&mut w, "edit.select", json!({"ids": []})); // The same drawing again: the label in it, no box open, nothing selected.
     let at = button(&w);
     crate::support::click(&mut w, at);
     w.rest();

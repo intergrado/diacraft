@@ -28,7 +28,7 @@ pub(crate) fn written(sheet: &str, area: Area) -> String {
 }
 
 /// The letters of a column counted from 1: `A`, `Z`, `AA`.
-fn letters(col: usize) -> String {
+pub(crate) fn letters(col: usize) -> String {
     let mut left = col;
     let mut backwards = Vec::new();
     while left > 0 {

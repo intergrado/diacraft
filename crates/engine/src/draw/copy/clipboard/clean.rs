@@ -1,6 +1,7 @@
 //! Taking out of a copy that crosses to another drawing what names a place in the package of the drawing it came from: an attribute of the
 //! relationships namespace, a `ForeignData`'s relationship, and the data of a format's own that names styles and parts of that package. The copy keeps its
-//! cells, text, data, pictures and the rest of what it holds, and the hyperlinks and marks of a text of an `.odg`.
+//! cells, text, data, pictures and the rest of what it holds, and the hyperlinks and marks of a text of an `.odg`. A shape whose object goes along names it by the relationship that it has on the
+//! way ([`Crossing`]).
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -9,7 +10,9 @@ use diacraft_doc::{
     Cell, CellExtra, Document, Ext, ForeignData, Held, HeldGroup, MAX_SHAPE_DEPTH, Master, OdfShape, OdfText, Passthrough, RawAttrs, RawElement,
     RawNode, Shape, ShapeList, Sheet, Text, TextPart, copied_text, without_names,
 };
+use diacraft_native::fragment::OBJECTS_SOURCE;
 
+use super::held_objects::Crossing;
 use crate::draw::pictures::foreign_type_of;
 use crate::draw::{Problem, remap};
 use crate::stencil::refs;
@@ -27,6 +30,16 @@ const TEXT_NAMESPACE: &str = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
 /// The marks of an OpenDocument text that a copy keeps, by their local names: they have no width, and name no part of the package.
 const MARKS: [&str; 7] =
     ["bookmark", "bookmark-start", "bookmark-end", "reference-mark", "reference-mark-start", "reference-mark-end", "soft-page-break"];
+
+/// What the copies of one crossing share.
+struct Way<'a> {
+    /// The attributes that they leave behind.
+    attrs: &'a [&'a str],
+    /// What declares the prefixes of the markup of an `.odg`'s texts ([`content_root`]).
+    root: Option<&'a RawAttrs>,
+    /// The objects that go along; `None` for the shapes of a master, which take none.
+    objects: Option<&'a Crossing>,
+}
 
 /// The attributes of the root of the content of the `.odg` that `doc` was read from, which declare the prefixes of its markup.
 pub(super) fn content_root(doc: &Document) -> Option<&RawAttrs> {
@@ -212,17 +225,17 @@ fn clean_node(node: RawNode) -> Option<RawNode> {
     }
 }
 
-/// The `ForeignData` of a shape as another drawing can hold it: its picture, and no relationship. An embedded object keeps the picture it shows and becomes that
-/// picture; one with none cannot cross.
-fn foreign(held: &Arc<ForeignData>, shape: u32) -> Result<Arc<ForeignData>, Problem> {
-    let object = matches!(held.attr("ForeignType"), Some("Object" | "Ink"));
-    if held.picture.is_none() && (held.rel_id.is_some() || object) {
+/// The `ForeignData` of a shape as another drawing can hold it: its picture, and the relationship `led` to what goes along. An object that stays behind leaves the picture it shows, which the shape
+/// then is; one with none cannot cross.
+fn foreign(held: &Arc<ForeignData>, shape: u32, led: Option<Arc<str>>) -> Result<Arc<ForeignData>, Problem> {
+    let object = held.is_object() && led.is_none();
+    if held.picture.is_none() && led.is_none() && (held.rel_id.is_some() || object) {
         return Err(Problem::failed(format!(
             "shape {shape} holds an embedded object or a picture that only its drawing's file keeps, which cannot be carried to another drawing"
         )));
     }
     let mut out = ForeignData::clone(held);
-    out.rel_id = None;
+    out.rel_id = led;
     strip(&mut out.attrs, &mut out.passthrough);
     if object && let Some(media) = &out.picture {
         out.attrs = RawAttrs::from_pairs([("ForeignType", foreign_type_of(media))]);
@@ -232,29 +245,31 @@ fn foreign(held: &Arc<ForeignData>, shape: u32) -> Result<Arc<ForeignData>, Prob
     Ok(Arc::new(out))
 }
 
-/// A shape of the page, with everything inside it, as another drawing can hold it. `root` declares the prefixes of the markup of an `.odg`'s texts ([`content_root`]).
-pub(super) fn page_shape(held: &Shape, depth: usize, root: Option<&RawAttrs>) -> Result<Arc<Shape>, Problem> {
-    shape(held, depth, &PAGE_ATTRS, root)
+/// A shape of the page, with everything inside it, as another drawing can hold it, with what `objects` takes along. `root` declares the prefixes of the markup of an `.odg`'s texts
+/// ([`content_root`]).
+pub(super) fn page_shape(held: &Shape, root: Option<&RawAttrs>, objects: &Crossing) -> Result<Arc<Shape>, Problem> {
+    shape(held, 0, &Way { attrs: &PAGE_ATTRS, root, objects: Some(objects) })
 }
 
-fn shape(held: &Shape, depth: usize, attrs: &[&str], root: Option<&RawAttrs>) -> Result<Arc<Shape>, Problem> {
+fn shape(held: &Shape, depth: usize, way: &Way<'_>) -> Result<Arc<Shape>, Problem> {
     if depth >= MAX_SHAPE_DEPTH {
         return Err(Problem::failed("shapes are nested too deeply"));
     }
     let mut out = Shape::clone(held);
     out.sheet = sheet(&held.sheet)?;
-    out.raw = without(&held.raw, attrs);
+    out.raw = without(&held.raw, way.attrs);
     strip(&mut out.raw, &mut out.passthrough);
-    out.set_rel_source(None);
+    let led = way.objects.and_then(|objects| objects.id_of(held));
     let links = hyperlinks(&held.ext);
     ext(&mut out.ext);
     if !links.is_empty() {
         out.ext.make_mut().odf.held = links;
     }
-    out.text = held.text.as_ref().map(|held| text(held, root));
-    out.foreign = held.foreign.as_ref().map(|f| foreign(f, held.id)).transpose()?;
+    out.set_rel_source(led.as_ref().map(|_| OBJECTS_SOURCE));
+    out.text = held.text.as_ref().map(|held| text(held, way.root));
+    out.foreign = held.foreign.as_ref().map(|f| foreign(f, held.id, led)).transpose()?;
     if !held.children.is_empty() {
-        let members = held.children.iter().map(|m| shape(m, depth + 1, attrs, root)).collect::<Result<Vec<_>, _>>()?;
+        let members = held.children.iter().map(|m| shape(m, depth + 1, way)).collect::<Result<Vec<_>, _>>()?;
         out.children = ShapeList::from_vec(members);
     }
     Ok(Arc::new(out))
@@ -266,7 +281,8 @@ pub(super) fn master(held: &Master, root: Option<&RawAttrs>) -> Result<Master, P
     refs::leave_package_for_another(&mut out);
     out.sheet = sheet(&held.sheet)?;
     strip(&mut out.raw, &mut out.passthrough);
-    let shapes = held.shapes.iter().map(|s| shape(s, 1, &[], root)).collect::<Result<Vec<_>, _>>()?;
+    let way = Way { attrs: &[], root, objects: None };
+    let shapes = held.shapes.iter().map(|s| shape(s, 1, &way)).collect::<Result<Vec<_>, _>>()?;
     out.shapes = ShapeList::from_vec(shapes);
     Ok(out)
 }

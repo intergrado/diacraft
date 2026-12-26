@@ -112,18 +112,19 @@ fn year(fig: &mut Figure) {
     fig.text_member(built_over("Title", (0.5, (1.0 + title) / 2.0), (1.0, 1.0 - title)));
 }
 
-/// A tall cell with a heading band that holds the date, and the day's area below (M18; M4: a heading of 2 × 0.25 in over 2 × 1.75 in).
+/// A tall cell with a heading band that holds the date, and the day's area below (M18). The band is as deep as two lines of the date need.
 fn day(fig: &mut Figure) {
-    let heading = 0.875;
-    fig.pen.member(built_over("Day", (0.5, heading / 2.0), (1.0, heading)));
-    let date = built_over("Date", (0.5, (1.0 + heading) / 2.0), (1.0, 1.0 - heading));
+    let area = 0.765;
+    fig.pen.member(built_over("Day", (0.5, area / 2.0), (1.0, area)));
+    let date = built_over("Date", (0.5, (1.0 + area) / 2.0), (1.0, 1.0 - area));
     fig.text_member(date.cell("FillForegnd", Cell::with_formula(&format!("TINT(Sheet.{MASTER_SHAPE_ID}!FillForegnd,40)"), None)));
 }
 
-/// A thin bar with the start and end times and the subject in one line; its handle moves the text (M18).
+/// A bar over the whole box with the start and end times and the subject in one line in its middle (M18).
 fn appointment(fig: &mut Figure) {
-    fig.pen.member(boxed("Bar", (0.5, 0.774), (1.0, 0.452)));
+    fig.pen.member(boxed("Bar", (0.5, 0.5), (1.0, 1.0)));
     fig.text_member(words_member("Text"));
+    fig.alignment = Some(["1", "1"].map(str::to_owned));
 }
 
 /// A rounded bar that spans the days of the event, with the subject inside (M18).

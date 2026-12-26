@@ -8,7 +8,7 @@ use diacraft_opc::name::{fold, resolve};
 
 use super::gone_rows::GoneRows;
 use super::sources::Sources;
-use super::{Book, Lead, Leads, Led, ObjectLead, R};
+use super::{Book, Lead, Leads, Led, ObjectLead, R, Source};
 use crate::let_go::away_from;
 
 /// The model writer's view: the rows the model holds for the parts pages had, and the parts the plan writes. **Every lookup is in a map made once**:
@@ -63,18 +63,19 @@ impl Leads for ModelLeads<'_, '_> {
         &mut self.sources
     }
 
-    fn has_source(&mut self, part: &str) -> bool {
-        self.sources.says(part).unwrap_or_else(|| {
+    fn source(&mut self, part: &str) -> Option<Source> {
+        let there = self.sources.says(part).unwrap_or_else(|| {
             let key = fold(part);
             self.book.held.contains_key(&key) || self.book.held.contains_key(&away_from(&key))
-        })
+        });
+        there.then_some(Source::File)
     }
 
-    fn row(&mut self, part: &str, id: &str, _found: bool) -> R<Option<Lead>> {
+    fn row(&mut self, part: &str, id: &str) -> R<Option<Lead>> {
         Ok(self.held_lead(part, id))
     }
 
-    fn kept_row(&mut self, part: &str, id: &str, _found: bool) -> R<Option<Lead>> {
+    fn kept_row(&mut self, part: &str, id: &str) -> R<Option<Lead>> {
         if let Some(lead) = self.held_lead(part, id) {
             return Ok(Some(lead));
         }

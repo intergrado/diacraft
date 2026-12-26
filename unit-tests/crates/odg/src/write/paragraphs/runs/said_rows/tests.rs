@@ -27,9 +27,9 @@ fn names(sheet: &Sheet) -> Vec<Vec<String>> {
 /// A cell that no style says goes out of the text of the file and of the text that is written. The data carries the rows anew where the file has another value of it or none.
 #[test]
 fn a_cell_that_no_style_says_is_left_out_and_rides() {
-    let row = |trans: &str| vec![("Color", "#112233".to_owned()), ("ColorTrans", trans.to_owned()), ("Font", "Themed".to_owned())];
-    let old = sheet([row("0.25")].into_iter());
-    let new = sheet([row("0.25"), row("0.5")].into_iter());
+    let row = |size: &str| vec![("Color", "#112233".to_owned()), ("Size", size.to_owned()), ("Font", "Themed".to_owned())];
+    let old = sheet([row("-1")].into_iter());
+    let new = sheet([row("-1"), row("-2")].into_iter());
     let (was, now) = said_by_styles(&old, &new, &no_palette, &mut 0);
     assert_eq!(names(&was), [["Color"]]);
     assert_eq!(names(&now), [["Color"], ["Color"]]);
@@ -38,6 +38,18 @@ fn a_cell_that_no_style_says_is_left_out_and_rides() {
     let (was, now) = said_by_styles(&plain, &plain, &no_palette, &mut 0);
     assert!(matches!((was, now), (std::borrow::Cow::Borrowed(_), std::borrow::Cow::Borrowed(_))), "nothing is copied where every cell is said");
     assert!(anew(&plain, &old) && !anew(&old, &plain));
+}
+
+/// A cell that has no attribute stays, for it tells its row from another; it rides anew as one that is left out does. What an attribute says stays and rides with nothing.
+#[test]
+fn a_cell_with_no_attribute_stays_and_rides() {
+    for (name, first, second, rides) in [("Locale", "1033", "1031", true), ("ColorTrans", "1.5", "2", true), ("ColorTrans", "0.25", "0.5", false)] {
+        let row = |value: &str| vec![(name, value.to_owned())];
+        let (old, new) = (sheet([row(first)].into_iter()), sheet([row(first), row(second)].into_iter()));
+        let (was, now) = said_by_styles(&old, &new, &no_palette, &mut 0);
+        assert_eq!((names(&was), names(&now)), (names(&old), names(&new)), "{name} {second}");
+        assert_eq!((anew(&old, &new), anew(&new, &old)), (rides, false), "{name} {second}");
+    }
 }
 
 /// Whether the rows of `new` ride anew in a file whose text has those of `old`.
@@ -68,10 +80,10 @@ fn a_marker_that_the_file_has_not_rides() {
 #[test]
 fn the_steps_follow_the_number_of_the_rows() {
     let of = |rows: u32| {
-        let text = sheet((0..rows).map(|at| vec![("ColorTrans", format!("0.{at}")), ("Size", "0.125".to_owned())]));
+        let text = sheet((0..rows).map(|at| vec![("Size", format!("-{at}.5")), ("Style", "1".to_owned())]));
         let mut steps = 0;
         let (was, _) = said_by_styles(&text, &text, &no_palette, &mut steps);
-        assert!(names(&was).iter().all(|row| row == &["Size"]));
+        assert!(names(&was).iter().all(|row| row == &["Style"]));
         steps
     };
     let (small, large) = (of(200), of(2_000));
@@ -87,8 +99,9 @@ fn a_format_that_is_drawn_and_not_said_is_shown_otherwise() {
         let shape = Shape { sheet: Arc::new(sheet(rows)), text: Some(Arc::new(text)), ..Shape::new(1) };
         shown_otherwise(&shape, &no_palette, &mut 0)
     };
-    assert!(of(0, "ColorTrans", "0.25", "words") && !of(0, "ColorTrans", "0", "words"));
-    assert!(!of(1, "ColorTrans", "0.25", "words"), "a row that no word names");
+    assert!(of(0, "ColorTrans", "1.5", "words") && !of(0, "ColorTrans", "0", "words"));
+    assert!(!of(0, "ColorTrans", "0.25", "words"), "a share from 0 to 1 has an attribute");
+    assert!(!of(1, "ColorTrans", "1.5", "words"), "a row that no word names");
     assert!(!of(0, "Style", "64", "words") && of(0, "Style", "65", "words"), "the bold of a style that is out of range");
     assert!(!of(0, "ComplexScriptSize", "0.2", "words") && of(0, "ComplexScriptSize", "0.2", "\u{5e9}\u{5dc}\u{5d5}\u{5dd}"));
     assert!(!of(0, "Color", "#112233", "words"), "a style says it");
@@ -113,12 +126,12 @@ fn a_marker_of_a_tab_stop_is_shown_otherwise_beside_a_tab() {
 fn a_long_text_of_plain_rows_costs_its_rows() {
     let parts = (0..10_000).flat_map(|at| [TextPart::Cp(at % 2), TextPart::Chars("words".into())]).collect();
     let text = Some(Arc::new(Text { parts, ..Text::default() }));
-    let cost = |name: &'static str| {
-        let sheet = sheet((0..2).map(|_| vec![(name, "0.25".to_owned())]));
+    let cost = |name: &'static str, value: &str| {
+        let sheet = sheet((0..2).map(|_| vec![(name, value.to_owned())]));
         let (mut steps, shape) = (0, Shape { sheet: Arc::new(sheet), text: text.clone(), ..Shape::new(1) });
         (shown_otherwise(&shape, &no_palette, &mut steps), steps)
     };
-    assert_eq!(cost("Size"), (false, 3));
-    let (otherwise, steps) = cost("ColorTrans");
+    assert_eq!(cost("Size", "0.25"), (false, 3));
+    let (otherwise, steps) = cost("ColorTrans", "1.5");
     assert!(otherwise && steps > 10_000, "{steps}");
 }

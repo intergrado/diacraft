@@ -54,7 +54,7 @@ pub(crate) fn section_rows_refusal(before: &Document, next: &Document) -> Option
     }
     (past.after > past.before).then(|| {
         let limit = DocError::Limit { what: "rows in a section", max: MAX_ROWS_PER_SECTION };
-        format!("the edit was not made, because {limit}. Nothing was changed")
+        format!(crate::said!("the edit was not made, because {reason}. Nothing was changed"), reason = &limit)
     })
 }
 

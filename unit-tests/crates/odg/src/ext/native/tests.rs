@@ -24,9 +24,9 @@ const NATIVE: Native<'static> = Native {
     display: None,
 };
 
-/// [`tier2_with`] for a shape with no markers.
+/// [`tier2_with`] for a shape with no markers that stands for no shape of a master.
 fn tier2(shape: &Shape, n: &Native<'_>, referenced: bool) -> Tier2 {
-    tier2_with(shape, n, gradient::Above::default(), (referenced, false), (&[], None)).0
+    tier2_with(shape, n, gradient::Above::default(), (referenced, false), (&[], None), None).0
 }
 
 fn cell(formula: Option<&str>, value: &str) -> Cell {

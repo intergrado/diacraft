@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29.53 29.53">
+  <path class="outline" d="M 0.45 0.45 H 29.08 V 29.08 H 0.45 Z" fill="white" stroke="black" stroke-width="0.55" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 7.899999999999999 17.4 A 9.3 9.3 0 1 1 26.5 17.4 A 9.3 9.3 0 1 1 7.899999999999999 17.4 Z" fill="white" stroke="black" stroke-width="0.55" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 17.2 11 V 17.4 H 22.5" fill="none" stroke="black" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="5" y="8" font-family="sans-serif" font-size="7.4" text-anchor="middle" fill="black">C</text>
+</svg>

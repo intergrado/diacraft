@@ -35,6 +35,9 @@ use crate::write::{Cell, MAX_CELLS, WriteError};
 /// The start of the name of a page row that holds a layer's data: the reader makes such a row, and the save gives it back to the layer its label names.
 pub const LAYER_ROW_PREFIX: &str = "drawio_layer_";
 
+/// `host` (W-R2): what the reader knows a file that DiaCraft wrote by.
+pub(crate) const HOST: &str = "DiaCraft";
+
 /// The wrapper's own attributes, which no property may take (W-R9).
 const WRAPPER_ATTRIBUTES: [&str; 7] = ["id", "label", "tooltip", "link", "linkTarget", "placeholders", "tags"];
 
@@ -108,7 +111,7 @@ fn made(file: &File, limits: &FileLimits) -> Result<Vec<u8>, FileWriteError> {
     }
     let mut out = Out::new(limits);
     out.open("mxfile")?;
-    out.attr("host", "DiaCraft")?;
+    out.attr("host", HOST)?;
     if let Some(modified) = &file.modified {
         out.attr("modified", modified)?;
     }

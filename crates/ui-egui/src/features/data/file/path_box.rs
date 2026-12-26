@@ -77,7 +77,7 @@ impl PathBox {
             Answer::Nothing => return Ok(false),
             Answer::Failed => return Err(chooser_closed().to_owned()),
         };
-        let Some(text) = path.to_str().map(str::to_owned) else { return Err("The name of the chosen file is not valid text.".to_owned()) };
+        let Some(text) = path.to_str().map(str::to_owned) else { return Err(tl!("The name of the chosen file is not valid text.").to_owned()) };
         self.release();
         if let Some(host) = host {
             self.held = Some((host, path));
@@ -109,7 +109,7 @@ impl PathBox {
             }
             let enabled = !self.choosing();
             let browse =
-                ui.add_enabled(enabled, egui::Button::new(RichText::new("Browse...").font(theme::font(size::LABEL))).min_size(vec2(76.0, 24.0)));
+                ui.add_enabled(enabled, egui::Button::new(RichText::new(tl!("Browse...")).font(theme::font(size::LABEL))).min_size(vec2(76.0, 24.0)));
             seen.push((format!("{prefix}.browse"), browse.rect, enabled));
             asked.browse = browse.clicked();
         });
@@ -145,7 +145,7 @@ fn recent_list(ui: &mut Ui, prefix: &str, recent: &[String], seen: &mut Seen) ->
         })
     });
     // The arrow shows no words of its own: this is its name to a screen reader.
-    arrow.inner.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, enabled, "Files used before"));
+    arrow.inner.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, enabled, tl!("Files used before")));
     seen.push((format!("{prefix}.recent"), arrow.inner.response.rect, enabled));
     chosen
 }

@@ -129,6 +129,7 @@ fn same_length(a: f64, b: f64) -> bool {
 /// The words for one shape whose size the locks kept whole.
 pub(crate) fn size_refusal(name: &str, locks: SizeLocks) -> Problem {
     Problem::failed(format!(
+        // i18n: whole_words = LockWidth and LockHeight | LockWidth and LockAspect | LockHeight and LockAspect
         "{name} is locked against sizing ({}), so it was not sized; a lock is cleared in the Protection dialog or the ShapeSheet",
         locks.whole_words()
     ))

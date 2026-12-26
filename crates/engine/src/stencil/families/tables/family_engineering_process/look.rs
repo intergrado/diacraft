@@ -11,6 +11,7 @@ use diacraft_doc::{Cell, CellAddr, RowKey, Shape, Sheet, Value};
 use crate::stencil::build::put_cell as put;
 use crate::stencil::family_general::figure::{self, E, Facts, Pen, UserValue, f};
 use crate::stencil::meta::Units;
+use crate::stencil::model::word_places;
 use crate::stencil::number_text;
 
 const MM_PER_INCH: f64 = 25.4;
@@ -121,6 +122,8 @@ fn text_block(eng: &Eng, tips: &[&str]) -> Vec<(&'static str, String)> {
     let (pin_x, pin_y, width, height) = match eng.look.block {
         Block::Whole => return Vec::new(),
         // A block of no size (a figure that shows a mark of its own words) keeps the spec's place, at the least size a word needs.
+        // A reading of no block places nothing on a two-dimensional master that has no handle for its words.
+        Block::Shares(x, y, w, h, ..) if handle.is_none() && !eng.facts.one_d() && word_places::no_block_read(&[x, y, w, h]) => return Vec::new(),
         Block::Shares(x, y, w, h, wi, hi) => {
             let side = |share: f64, inches: f64, of: &str| {
                 if share.abs() > 1e-9 { format!("{of}*{}", number_text(share.abs())) } else { fixed(inches.abs().max(0.25)) }
@@ -156,6 +159,9 @@ pub(in crate::stencil) fn finish(eng: &'static Eng, figure_words: &'static str, 
         pen.number("FillPattern", 0.0);
     } else {
         pen.number("FillPattern", f64::from(look.fill_pattern));
+    }
+    if let Some(fill) = super::instruments::draw::piece_fill(eng.facts.id) {
+        pen.number("FillForegnd", fill);
     }
     pen.line_points(look.line_pt);
     pen.number("LinePattern", f64::from(look.line_pattern.max(1)));
@@ -222,7 +228,8 @@ pub(in crate::stencil) fn finish(eng: &'static Eng, figure_words: &'static str, 
     }
 }
 
-/// A routed line: the connector the build made keeps its route and figure; the family writes its text, its rows and its protection.
+/// A routed line: the connector the build made keeps its route and figure; the family writes its text, its rows, its protection and, for a signal
+/// line, the line pattern master it draws its marks with.
 fn routed(eng: &'static Eng, shape: &mut Shape) {
     let look = &eng.look;
     let sheet = Arc::make_mut(&mut shape.sheet);
@@ -262,6 +269,11 @@ fn routed(eng: &'static Eng, shape: &mut Shape) {
         }
     }
     paragraph(sheet, look.align);
+    // The drop brings the master (`More::brings`) before the line that names it.
+    if let Some(piece) = super::tables::piece_name(eng.facts.id) {
+        let value = Value::from_text(&look.line_pattern.to_string());
+        put(sheet, &CellAddr::direct("LinePattern"), Cell::with_formula(&format!("USE(\"{piece}\")"), Some(value)));
+    }
 }
 
 /// Each control handle's tip (its row's `Prompt`), as the spec reads it (M8).

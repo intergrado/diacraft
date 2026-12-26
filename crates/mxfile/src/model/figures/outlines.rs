@@ -7,18 +7,31 @@
 //! is a quarter (`south` and `north` fill the box again, the text stays upright); a group's `flipH` and `flipV` mirror them. The `size` of a shape is a share of
 //! the side it runs along, or px with `fixedSize=1`, held to what keeps the outline inside its box.
 //!
+//! A measure that draw.io keeps in px when the shape is resized (the jetties of a `module`, the tab of a `folder`) is a length in inches, not a share ([`Spot`]). `note`, `card` and
+//! the cylinders turn theirs into shares of the box as it was read.
+//!
 //! A path is closed by ending on its first point: no row closes a path. Rows are numbered from 1 and the sections from 0, as VSDX files number them.
 
 mod ctx;
 mod family;
+mod figures;
+mod inset;
+mod label_inset;
 mod path;
 mod scale;
+mod seg;
+mod spot;
 pub(in crate::model) mod table;
 
 pub(in crate::model) use ctx::Ctx;
 pub(in crate::model) use family::Family;
+pub(in crate::model) use figures::lifeline::{head_is_drawn as lifeline_head_is_drawn, stem_is_plain as lifeline_stem_is_plain};
+pub(in crate::model) use inset::Inset;
+pub(in crate::model) use label_inset::label_inset;
 pub(in crate::model) use path::{Free, Path};
 pub(in crate::model) use scale::Scale;
+pub(in crate::model) use seg::{Disc, Seg};
+pub(in crate::model) use spot::Spot;
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, Row, Section, Value, round9};
@@ -32,30 +45,6 @@ const BOX: [(f64, f64); 4] = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
 
 /// The rows a quadratic curve is drawn as: 16 lines to its points.
 const CURVE_ROWS: u32 = 16;
-
-/// The disc a full ellipse row draws.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(in crate::model) enum Disc {
-    /// The ellipse that fills the box, less `inset` px on each side.
-    Fill { inset: f64 },
-    /// A disc of `radius` px about the centre.
-    Dot { radius: f64 },
-}
-
-/// A piece of a path, in shares of the frame, y down.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(in crate::model) enum Seg {
-    Move(f64, f64),
-    Line(f64, f64),
-    /// An arc of an ellipse from the pen to `to` through `via`, whose half-axes along the frame's x and y are `rx` of its width and `ry` of its height.
-    Arc {
-        to: (f64, f64),
-        via: (f64, f64),
-        rx: f64,
-        ry: f64,
-    },
-    Ellipse(Disc),
-}
 
 /// A coordinate of a stencil's point along a side of the box: `k` of that side, and `u` of the section's [`Scale`]. A stencil may draw outside its box, so neither is held to it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -118,11 +107,10 @@ pub(in crate::model) enum FreeRow {
     },
 }
 
-/// What the sections of a shape are marked with: the shape's style takes the fill or the line away (`NoFill` and `NoLine`), and the cell is hidden (`NoShow`).
+/// What the sections of a shape are marked with beside its paths: the cell is hidden (`NoShow`). A style that takes the fill or the line away gives the shape a pattern of 0,
+/// and no mark, so that a fill or a line set later shows.
 #[derive(Clone, Copy, Debug, Default)]
 pub(in crate::model) struct Marks {
-    pub(in crate::model) no_fill: bool,
-    pub(in crate::model) no_line: bool,
     pub(in crate::model) hidden: bool,
 }
 
@@ -298,19 +286,23 @@ fn paths_of(family: Family, cx: &Ctx<'_>) -> Vec<Path> {
         }
         Family::Waypoint => vec![Path::new(true, true, vec![Seg::Ellipse(Disc::Dot { radius: 3.0 })])],
         Family::Swimlane => swimlane(cx, (w, h)),
+        Family::Cloud
+        | Family::SingleArrow
+        | Family::DoubleArrow
+        | Family::CurlyBracket
+        | Family::Module
+        | Family::Folder
+        | Family::Cube
+        | Family::UmlFrame
+        | Family::Callout
+        | Family::Lifeline => figures::paths(family, cx),
     }
 }
 
 /// A point of a path turned by `direction` and mirrored by `flip`, in shares of the box: `south` is a quarter turn clockwise on the page, `west` a half and
 /// `north` three quarters, about the centre of the box; the mirror follows the turn.
 pub(in crate::model) fn orient(p: (f64, f64), direction: Direction, flip: (bool, bool)) -> (f64, f64) {
-    let (u, v) = p;
-    let (x, y) = match direction {
-        Direction::East => (u, v),
-        Direction::South => (1.0 - v, u),
-        Direction::West => (1.0 - u, 1.0 - v),
-        Direction::North => (v, 1.0 - u),
-    };
+    let (x, y) = direction.turned(p);
     (if flip.0 { 1.0 - x } else { x }, if flip.1 { 1.0 - y } else { y })
 }
 
@@ -322,91 +314,10 @@ pub(in crate::model) fn paths(family: Family, cx: &Ctx<'_>, flip: (bool, bool)) 
     }
     for path in &mut paths {
         for seg in &mut path.segs {
-            *seg = match *seg {
-                Seg::Move(x, y) => {
-                    let p = orient((x, y), cx.direction, flip);
-                    Seg::Move(p.0, p.1)
-                }
-                Seg::Line(x, y) => {
-                    let p = orient((x, y), cx.direction, flip);
-                    Seg::Line(p.0, p.1)
-                }
-                Seg::Arc { to, via, rx, ry } => Seg::Arc { to: orient(to, cx.direction, flip), via: orient(via, cx.direction, flip), rx, ry },
-                // A disc and an ellipse are the same turned and mirrored.
-                ellipse @ Seg::Ellipse(_) => ellipse,
-            };
+            *seg = seg.oriented(cx.direction, flip);
         }
     }
     paths
-}
-
-/// The formula of a length of `inches` added to or taken off `base`.
-fn plus(base: &str, inches: f64) -> String {
-    if inches < 0.0 { format!("{base}-{}", Value::number9(-inches).text()) } else { format!("{base}+{}", Value::number9(inches).text()) }
-}
-
-/// The row of an ellipse: the centre and a point on the right and a point on top, as formulas of the box.
-fn ellipse_row(forms: &mut Forms<'_>, ix: u32, disc: Disc, b: Box2) -> Result<Arc<diacraft_doc::Row>, DrawioError> {
-    let (a, d) = match disc {
-        Disc::Fill { inset } if inset <= 0.0 => (forms.share("Width", 1.0, b.w)?, forms.share("Height", 1.0, b.h)?),
-        Disc::Fill { inset } => {
-            let inset = inset / 100.0;
-            (
-                forms.length(&format!("Width-{}", Value::number9(inset).text()), b.w - inset)?,
-                forms.length(&format!("Height-{}", Value::number9(inset).text()), b.h - inset)?,
-            )
-        }
-        Disc::Dot { radius } => {
-            let r = radius / 100.0;
-            (forms.length(&plus("Width*0.5", r), b.w * 0.5 + r)?, forms.length(&plus("Height*0.5", r), b.h * 0.5 + r)?)
-        }
-    };
-    Ok(Row::indexed(
-        ix,
-        Some("Ellipse"),
-        vec![
-            ("X", forms.share("Width", 0.5, b.w)?),
-            ("Y", forms.share("Height", 0.5, b.h)?),
-            ("A", a),
-            ("B", forms.share("Height", 0.5, b.h)?),
-            ("C", forms.share("Width", 0.5, b.w)?),
-            ("D", d),
-        ],
-    ))
-}
-
-/// The ratio `D` of an arc whose half-axes are `rx` of the frame's width and `ry` of its height (the axis along `C`, here the box's x, over the other). In a frame turned a
-/// quarter the axes have changed places, so the half-axis along the box's x is `ry` of `Width`, and the one along its y `rx` of `Height`. A formula of the two, so that the arc stays a
-/// half-ellipse as the box is resized.
-fn ratio(forms: &mut Forms<'_>, rx: f64, ry: f64, b: Box2) -> Result<Cell, DrawioError> {
-    let (xs, ys) = if b.quarter { (ry, rx) } else { (rx, ry) };
-    let (along_x, along_y) = (xs * b.w, ys * b.h);
-    if along_y <= 0.0 || along_x <= 0.0 {
-        return Ok(Cell::number(1.0));
-    }
-    let source = format!("(Width*{})/(Height*{})", Value::number9(xs).text(), Value::number9(ys).text());
-    forms.formula(&source, along_x / along_y, None)
-}
-
-/// The row of one piece of a path.
-fn seg_row(forms: &mut Forms<'_>, ix: u32, seg: &Seg, b: Box2) -> Result<Arc<diacraft_doc::Row>, DrawioError> {
-    // The model's y grows up: a share down is a share up from the bottom of what is left.
-    let at = |forms: &mut Forms<'_>, (x, y): (f64, f64)| -> Result<_, DrawioError> {
-        Ok((forms.share("Width", x, b.w)?, forms.share("Height", 1.0 - y, b.h)?))
-    };
-    match *seg {
-        Seg::Move(x, y) | Seg::Line(x, y) => {
-            let (cx, cy) = at(forms, (x, y))?;
-            Ok(Row::indexed(ix, Some(if matches!(seg, Seg::Move(..)) { "MoveTo" } else { "LineTo" }), vec![("X", cx), ("Y", cy)]))
-        }
-        Seg::Arc { to, via, rx, ry } => {
-            let (x, y) = at(forms, to)?;
-            let (a, bb) = at(forms, via)?;
-            let d = ratio(forms, rx, ry, b)?;
-            Ok(Row::indexed(ix, Some("EllipticalArcTo"), vec![("X", x), ("Y", y), ("A", a), ("B", bb), ("C", Cell::number(0.0)), ("D", d)]))
-        }
-        Seg::Ellipse(disc) => ellipse_row(forms, ix, disc, b),
-    }
 }
 
 /// The scale of a section as text and as the value it has in a box of `b`, both with the numbers the formula writes.
@@ -537,13 +448,13 @@ pub(in crate::model) fn sections(forms: &mut Forms<'_>, paths: &[Path], b: Box2,
     let mut out = Vec::with_capacity(paths.len());
     for (n, path) in paths.iter().enumerate() {
         let mut section = Section::new("Geometry", Some(u32::try_from(n).unwrap_or(u32::MAX)));
-        for (flag, on) in [("NoFill", marks.no_fill || !path.fill), ("NoLine", marks.no_line || !path.line), ("NoShow", marks.hidden)] {
+        for (flag, on) in [("NoFill", !path.fill), ("NoLine", !path.line), ("NoShow", marks.hidden)] {
             if on {
                 section.cells.put(flag, Cell::number(1.0));
             }
         }
         for (i, seg) in path.segs.iter().enumerate() {
-            section.rows.push(seg_row(forms, u32::try_from(i + 1).unwrap_or(u32::MAX), seg, b)?);
+            section.rows.push(seg.row(forms, u32::try_from(i + 1).unwrap_or(u32::MAX), b)?);
         }
         if let Some(free) = &path.free {
             let scale = scale_of(free.scale, b);

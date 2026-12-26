@@ -287,3 +287,48 @@ fn a_new_transparency_keeps_the_kind_of_the_shadow() {
     }
     assert_eq!(kinds, [json!(1), json!(2), json!(3)], "the kinds of three shadows after a new transparency");
 }
+
+/// The shape's own cell `name` is the constant 1.
+fn own_one(s: &Session, id: u32, name: &str) -> bool {
+    local(doc(s), id, name).is_some_and(|cell| cell.formula.text().is_none() && number(&cell) == 1.0)
+}
+
+/// `on` true, said in the call, makes the two cells that say there is a shadow the shape's own, so that a theme with no shadow does not take it away.
+#[test]
+fn a_shadow_said_to_be_on_is_the_shapes_own_and_stays_under_a_theme_with_none() {
+    let (mut s, source, _) = made();
+    run(&mut s, "shape.quick_style", json!({"ids": [source], "row": 1, "column": 1}));
+    assert!(!own_one(&s, source, "ShdwPattern"), "the theme's");
+    assert_eq!(run(&mut s, "shape.shadow", json!({"ids": [source], "on": true}))["formatted"], 1);
+    assert!(own_one(&s, source, "ShdwPattern") && own_one(&s, source, "ShapeShdwType"));
+    assert_eq!(run(&mut s, "shape.shadow", json!({"ids": [source], "on": true}))["formatted"], 0, "the same call again is no step");
+    switch_effects(&mut s, 41);
+    assert!(look(&mut s, source)["shadow"].is_object(), "the shadow stays: {}", look(&mut s, source));
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+#[test]
+fn a_colour_or_a_preset_alone_leaves_the_shadow_with_the_theme() {
+    for params in [json!({"color": "#ff0000"}), json!({"preset": "bottom"})] {
+        let (mut s, source, _) = made();
+        run(&mut s, "shape.quick_style", json!({"ids": [source], "row": 1, "column": 1}));
+        let mut call = params.clone();
+        call["ids"] = json!([source]);
+        run(&mut s, "shape.shadow", call);
+        assert!(!own_one(&s, source, "ShdwPattern"), "{params}: {:?}", local(doc(&s), source, "ShdwPattern"));
+        switch_effects(&mut s, 41);
+        assert!(look(&mut s, source)["shadow"].is_null(), "{params}: the shadow goes with the theme");
+    }
+}
+
+#[test]
+fn a_cell_the_theme_link_names_stays_the_call_though_on_is_said() {
+    let (mut s, source, target) = made();
+    run(&mut s, "shape.quick_style", json!({"ids": [source], "row": 1, "column": 1}));
+    run(&mut s, "shape.shadow", json!({"ids": [target], "on": false}));
+    let l = look(&mut s, source);
+    run(&mut s, "shape.shadow", paint_params(&l, target));
+    for name in ["ShdwPattern", "ShapeShdwType"] {
+        assert!(themed(&mut s, target, name), "{name}: {:?}", local(doc(&s), target, name));
+    }
+}

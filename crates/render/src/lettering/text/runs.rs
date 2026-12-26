@@ -34,7 +34,8 @@ pub(super) fn body_of<'a>(part: &'a TextPart, markers: &mut Markers) -> Option<&
             markers.tp = *ix;
             None
         }
-        TextPart::Raw(_) | TextPart::OdfRaw(_) | TextPart::NativeRaw(_) => None,
+        // Words another program hid draw nothing and take no room.
+        TextPart::Raw(_) | TextPart::OdfRaw(_) | TextPart::NativeRaw(_) | TextPart::Hidden(_) => None,
         TextPart::Chars(s) => Some(s),
         TextPart::Fld { text, .. } => Some(text),
     }

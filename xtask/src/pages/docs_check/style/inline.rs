@@ -236,7 +236,7 @@ fn drop_stray_stars(text: &str) -> String {
 }
 
 /// Takes out each code span, leaving a space in its place.
-fn drop_code_spans(text: &str) -> String {
+pub(super) fn drop_code_spans(text: &str) -> String {
     pieces(text).iter().map(|piece| if let Piece::Text(t) = *piece { t } else { " " }).collect()
 }
 

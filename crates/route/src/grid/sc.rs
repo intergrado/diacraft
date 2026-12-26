@@ -101,16 +101,15 @@ impl<'a> Sc<'a> {
         Rect { x0: o.rect.x0 - left, y0: o.rect.y0 - bottom, x1: o.rect.x1 + right, y1: o.rect.y1 + top }
     }
 
-    /// The ways `e` can leave at this clearance. `Err` when the work ran out.
+    /// The ways `e` can leave at this clearance: for an end with a stub, those with at least the clearance free before the next grown box. `Err` when the work ran out.
     pub(crate) fn leaves(&mut self, e: &End, work: &mut Work) -> Result<Vec<Leave>, Spent> {
         let single = e.ways.single().is_some();
         let on = self.stands_on(e);
         let mut out = Vec::new();
         for w in DIRS.into_iter().filter(|w| e.ways.contains(*w)) {
-            let c = if w.is_level() { self.sx } else { self.sy };
-            let mut stub = if single || on.is_some() { c } else { 0.0 };
-            let far = e.at.moved(w, c);
+            let (c, clearance) = if w.is_level() { (self.sx, self.cx) } else { (self.sy, self.cy) };
             if let Some(s) = &on {
+                let far = e.at.moved(w, c);
                 if enters_open(e.at, far, &s.rect) {
                     continue;
                 }
@@ -119,24 +118,15 @@ impl<'a> Sc<'a> {
                     continue;
                 }
             }
-            if stub > 0.0 {
+            // An end that may leave any way and stands on nothing has no stub, so nothing of it can be cut short: the route may turn at the end itself.
+            let has_stub = single || on.is_some();
+            let mut stub = if has_stub { c } else { 0.0 };
+            if has_stub && stub.max(clearance) > 0.0 {
+                let free = self.free_before(e, w, stub.max(clearance), work)?;
+                if free < clearance - EPS {
+                    continue;
+                }
                 // Shortened to what is free when another obstacle is nearer.
-                let window = Rect::of(e.at, far).grown(self.cx, self.cy);
-                let mut free = f64::INFINITY;
-                if self.obstacles.query_into(&window, work, &mut self.scratch) {
-                    self.cut = true;
-                    free = 0.0;
-                }
-                if work.is_spent() {
-                    return Err(Spent);
-                }
-                for o in &self.scratch {
-                    let passes = if w.is_level() { o.pass_level } else { o.pass_upright };
-                    if passes || Some(o.id) == e.stands_on || self.exempt.binary_search(&o.id).is_ok() {
-                        continue;
-                    }
-                    free = free.min(entry(e.at, w, &o.rect.grown(self.cx, self.cy)));
-                }
                 stub = stub.min(free);
             }
             let straight = stub <= EPS;
@@ -144,6 +134,28 @@ impl<'a> Sc<'a> {
             out.push(Leave { way: w, stub, vertex: e.at.moved(w, stub), straight });
         }
         Ok(out)
+    }
+
+    /// How far `e` runs along `way` before it enters the grown box of an obstacle it does not stand on, looked at out to `reach`: infinity when it meets none, and 0 when the query
+    /// was cut. `Err` when the work ran out.
+    fn free_before(&mut self, e: &End, way: Dir, reach: f64, work: &mut Work) -> Result<f64, Spent> {
+        let window = Rect::of(e.at, e.at.moved(way, reach)).grown(self.cx, self.cy);
+        let mut free = f64::INFINITY;
+        if self.obstacles.query_into(&window, work, &mut self.scratch) {
+            self.cut = true;
+            free = 0.0;
+        }
+        if work.is_spent() {
+            return Err(Spent);
+        }
+        for o in &self.scratch {
+            let passes = if way.is_level() { o.pass_level } else { o.pass_upright };
+            if passes || Some(o.id) == e.stands_on || self.exempt.binary_search(&o.id).is_ok() {
+                continue;
+            }
+            free = free.min(entry(e.at, way, &o.rect.grown(self.cx, self.cy)));
+        }
+        Ok(free)
     }
 
     /// The trims the stubs of both ends make on the obstacles they stand on.
@@ -267,10 +279,10 @@ impl<'a> Sc<'a> {
 
     /// The lean cost of leaving along `way`: it is against the flow and the other end lies along the flow.
     pub(crate) fn lean(&self, way: Dir) -> f64 {
-        let Some((flow, c)) = self.s.lean else { return 0.0 };
-        let (vx, vy) = flow.vector();
-        let along = (self.req.end.at.x - self.req.begin.at.x) * vx + (self.req.end.at.y - self.req.begin.at.y) * vy;
-        if way == flow.opposite() && along > EPS { c } else { 0.0 }
+        match self.s.lean {
+            Some((flow, cost)) if way.is_against(flow, self.req.begin.at, self.req.end.at) => cost,
+            _ => 0.0,
+        }
     }
 }
 

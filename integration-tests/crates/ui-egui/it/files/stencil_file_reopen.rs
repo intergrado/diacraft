@@ -5,7 +5,7 @@
 //! Counted work, no time: how many times a stencil's bytes were parsed (`diacraft_engine::stencil::models_parsed`).
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use diacraft_engine::Session;
 use diacraft_engine::stencil::models_parsed;
@@ -15,14 +15,17 @@ use serde_json::json;
 
 use crate::edit::text::editing::{edit_window_with, key};
 use crate::files::saving::ctrl;
-use crate::stencils::stencil_files::{many_masters, open_from_the_flyout, opened_ids, picker, write_stencil};
+use crate::stencils::stencil_files::{many_masters, many_masters_in_megabytes, open_from_the_flyout, opened_ids, picker, write_stencil};
 use crate::support::{Rest, TempDir, Window};
 
 const CHILD: &str = "DIACRAFT_UI_FILE_REOPEN_CHILD";
 const WIDE: [f32; 2] = [1280.0, 900.0];
 
-/// The masters of the stencil the tests open: a model of some megabytes.
+/// The masters of the stencil the tests open, in a file of some megabytes.
 const MASTERS: u32 = 400;
+
+/// The most drawings a test reads.
+const DRAWINGS: usize = 4;
 
 /// Whether this is the process of its own the test `name` runs in; where it is not, runs it in one and fails if it fails. The count of parses and the memory the open stencils take are totals of
 /// the process, which the other tests of this binary would move.
@@ -42,26 +45,36 @@ fn alone(name: &str) -> bool {
     false
 }
 
-/// A drawing on the disk that names no built-in stencil, so that what the person opened is all that is listed after it is read.
-fn write_drawing(dir: &TempDir) -> PathBuf {
-    let drawing = dir.file("plan.vsdx");
+/// Drawings on the disk that name no built-in stencil, so that what the person opened is all that is listed after one is read: `plan-1.vsdx`, `plan-2.vsdx`... A file that is open already is
+/// not read again, so each read is of another.
+fn write_drawings(dir: &TempDir) -> Vec<PathBuf> {
     let mut s = Session::new();
     s.execute("file.new", &json!({})).unwrap();
     s.execute("stencil.close", &json!({"id": "basic"})).unwrap();
-    s.execute("file.save_as", &json!({"path": drawing.to_str().unwrap()})).unwrap();
-    drawing
+    let drawings: Vec<PathBuf> = (1..=DRAWINGS).map(|n| dir.file(&format!("plan-{n}.vsdx"))).collect();
+    for drawing in &drawings {
+        s.execute("file.save_as", &json!({"path": drawing.to_str().unwrap()})).unwrap();
+    }
+    drawings
 }
 
-/// A window with the stencil file `stencil` chosen by its dialog and the drawing `drawing` chosen by the Open dialog.
-fn window_with(stencil: &Path, drawing: &Path) -> Window {
-    edit_window_with(WIDE, |app| app.with_stencil_picker(picker(stencil.to_path_buf())).with_file_picker(picker(drawing.to_path_buf())))
+/// A stand-in for the native dialog: it answers with `paths`, one after the other.
+fn picker_of(mut paths: Vec<PathBuf>) -> FilePicker {
+    paths.reverse();
+    let paths = Mutex::new(paths);
+    Arc::new(move || paths.lock().unwrap().pop())
 }
 
-/// Reads the drawing with Ctrl+F12 (the Open dialog's stand-in answers with it) and comes to rest.
-fn read_the_drawing(w: &mut Window) {
+/// A window with the stencil file `stencil` chosen by its dialog and the drawings `drawings` chosen by the Open dialog, one after the other.
+fn window_with(stencil: &Path, drawings: Vec<PathBuf>) -> Window {
+    edit_window_with(WIDE, |app| app.with_stencil_picker(picker(stencil.to_path_buf())).with_file_picker(picker_of(drawings)))
+}
+
+/// Reads the drawing `n` with Ctrl+F12 (the Open dialog's stand-in answers with it) and comes to rest.
+fn read_drawing(w: &mut Window, n: usize) {
     key(w, Key::F12, ctrl());
     w.rest();
-    assert_eq!(w.state().window_title(), "plan.vsdx - DiaCraft", "the drawing was read");
+    assert_eq!(w.state().window_title(), format!("plan-{n}.vsdx - DiaCraft"), "the drawing was read");
 }
 
 /// **Parsed once, however many drawings are read.** The stencil the new session holds is the model the window held: the same allocation, parsed when the file was opened and not again.
@@ -72,9 +85,8 @@ fn a_stencil_file_is_parsed_once_however_many_drawings_are_read() {
     }
     let dir = TempDir::new("stencil-reopen-once");
     let mine = dir.file("Mine.vssx");
-    std::fs::write(&mine, many_masters(MASTERS)).unwrap();
-    let drawing = write_drawing(&dir);
-    let mut w = window_with(&mine, &drawing);
+    std::fs::write(&mine, many_masters_in_megabytes(MASTERS)).unwrap();
+    let mut w = window_with(&mine, write_drawings(&dir));
     let parsed = models_parsed();
     open_from_the_flyout(&mut w);
     assert_eq!(models_parsed() - parsed, 1, "opening the file parsed it once");
@@ -83,7 +95,7 @@ fn a_stencil_file_is_parsed_once_however_many_drawings_are_read() {
     let held = diacraft_engine::memory::held();
 
     for read in 1..=2 {
-        read_the_drawing(&mut w);
+        read_drawing(&mut w, read);
         println!("\nMEASURE read={read} parses={} charged={}", models_parsed() - parsed, diacraft_engine::memory::held().saturating_sub(held));
         assert_eq!(opened_ids(&w), ["file-1"], "read {read}: the stencil is open in the new session");
         assert_eq!(models_parsed() - parsed, 1, "read {read}: the file was not parsed again");
@@ -92,7 +104,10 @@ fn a_stencil_file_is_parsed_once_however_many_drawings_are_read() {
         assert_eq!(w.state().tile_art(Some("file-1"), "1"), Some("outline"), "read {read}: its tiles are drawn from the master");
     }
     let charged = diacraft_engine::memory::held().saturating_sub(held);
-    assert!(charged < cost / 8, "the model is still charged once: {charged} bytes more than before the reads, the model {cost}");
+    // The masters whose tiles were drawn are kept by the one stencil, and counted.
+    let kept = w.state().session().stencils().memory_bytes().saturating_sub(cost);
+    assert!(cost > 4 << 20, "the stencil holds its file of some megabytes: {cost}");
+    assert!(charged < kept + cost / 4, "the stencil is still charged once: {charged} bytes more, {kept} of kept masters, the stencil {cost}");
     assert_eq!(w.state().ui_panics(), 0);
 }
 
@@ -104,19 +119,18 @@ fn a_stencil_file_that_changed_since_it_was_read_is_read_again_and_one_that_did_
     }
     let dir = TempDir::new("stencil-reopen-changed");
     let mine = write_stencil(&dir, "Mine.vssx");
-    let drawing = write_drawing(&dir);
-    let mut w = window_with(&mine, &drawing);
+    let mut w = window_with(&mine, write_drawings(&dir));
     let parsed = models_parsed();
     open_from_the_flyout(&mut w);
     let masters = |w: &Window| w.state().session().stencils().get("file-1").map_or(0, |s| s.master_count());
     assert_eq!((models_parsed() - parsed, masters(&w)), (1, 5));
 
-    read_the_drawing(&mut w);
+    read_drawing(&mut w, 1);
     assert_eq!(models_parsed() - parsed, 1, "unchanged: not parsed again");
 
     // Another size: a stencil of more masters stands in the file's place.
     std::fs::write(&mine, many_masters(7)).unwrap();
-    read_the_drawing(&mut w);
+    read_drawing(&mut w, 2);
     assert_eq!((models_parsed() - parsed, masters(&w)), (2, 7), "the file is another size: it is read again, and the new model is what is open");
 
     // The same bytes under another modified time: still a file that changed.
@@ -125,10 +139,10 @@ fn a_stencil_file_that_changed_since_it_was_read_is_read_again_and_one_that_did_
     let file = std::fs::OpenOptions::new().write(true).open(&mine).unwrap();
     file.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(3_600)).unwrap();
     drop(file);
-    read_the_drawing(&mut w);
+    read_drawing(&mut w, 3);
     assert_eq!((models_parsed() - parsed, masters(&w)), (3, 7), "the modified time moved: it is read again");
 
-    read_the_drawing(&mut w);
+    read_drawing(&mut w, 4);
     assert_eq!(models_parsed() - parsed, 3, "and when nothing moved it is not");
     assert_eq!(opened_ids(&w), ["file-1"]);
     assert_eq!(w.state().ui_panics(), 0);
@@ -142,20 +156,15 @@ fn a_stencil_file_that_is_gone_is_said_and_the_other_is_taken_without_a_parse() 
     }
     let dir = TempDir::new("stencil-reopen-gone");
     let (mine, other) = (write_stencil(&dir, "Mine.vssx"), write_stencil(&dir, "Other.vssx"));
-    let drawing = write_drawing(&dir);
-    let picks = Arc::new(std::sync::Mutex::new(vec![other.clone(), mine.clone()]));
-    let stencil_picker: FilePicker = {
-        let picks = Arc::clone(&picks);
-        Arc::new(move || picks.lock().unwrap().pop())
-    };
-    let mut w = edit_window_with(WIDE, |app| app.with_stencil_picker(stencil_picker).with_file_picker(picker(drawing.clone())));
+    let stencil_picker = picker_of(vec![mine, other.clone()]);
+    let mut w = edit_window_with(WIDE, |app| app.with_stencil_picker(stencil_picker).with_file_picker(picker_of(write_drawings(&dir))));
     let parsed = models_parsed();
     open_from_the_flyout(&mut w);
     open_from_the_flyout(&mut w);
     assert_eq!((opened_ids(&w), models_parsed() - parsed), (["file-1", "file-2"].map(str::to_owned).to_vec(), 2));
 
     std::fs::remove_file(&other).unwrap();
-    read_the_drawing(&mut w);
+    read_drawing(&mut w, 1);
     assert_eq!(opened_ids(&w), ["file-1"], "the stencil whose file is still there is open in the new session");
     assert_eq!(models_parsed() - parsed, 2, "and nothing was parsed for either");
     let notice = w.state().notice().unwrap_or("no notice").to_owned();

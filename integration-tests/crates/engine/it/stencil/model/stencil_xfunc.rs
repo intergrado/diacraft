@@ -5,14 +5,14 @@
 use diacraft_doc::{CellAddr, Document, Resolver, RowKey, SectionKey, SheetRef};
 use diacraft_engine::Session;
 use diacraft_engine::draw::{connection_points, shape_frame};
-use diacraft_engine::stencil::builtin_stencil;
+use diacraft_engine::stencil::{Units, builtin_stencil};
 use serde_json::{Value, json};
 
 use crate::{blank_session, check_session, run};
 
 const MM: f64 = 1.0 / 25.4;
 
-/// `(id, name, width mm, height mm, shown, connection points)` in the order.
+/// `(id, name, width mm, height mm, shown, connection points)` in the order, the sizes of a metric page.
 const MASTERS: [(&str, &str, f64, f64, bool, usize); 7] = [
     ("xfunc.swimlane", "Swimlane", 197.3, 30.0, true, 0),
     ("xfunc.swimlane-vertical", "Swimlane (vertical)", 45.0, 274.3, true, 0),
@@ -89,7 +89,8 @@ fn xf_v1_the_stencil_shows_four_masters_in_the_specifications_order_and_holds_th
     assert_eq!(listed, MASTERS.iter().map(|m| (m.0, m.1)).collect::<Vec<_>>());
     for (m, (id, _, w, h, shown, points)) in masters.iter().zip(MASTERS) {
         assert_eq!(!m.is_hidden(), shown, "{id}");
-        assert!((m.width - w * MM).abs() < 1e-4 && (m.height - h * MM).abs() < 1e-4, "{id}: {} by {}", m.width, m.height);
+        let (width, height) = m.size_in(Units::Metric);
+        assert!((width - w * MM).abs() < 1e-4 && (height - h * MM).abs() < 1e-4, "{id}: {width} by {height}");
         assert_eq!(m.point_count(), points, "{id}");
     }
     // M7: fifteen points along the bottom and along the top, at sixteenths of the width.

@@ -15,7 +15,8 @@ cargo-fuzz = true
 libfuzzer-sys = "=0.4.13"
 arbitrary = "=1.5.0"
 # `stencil-tables`: the seeds of `garden_panel_follow` open stencils, which a build without the tables reads from files that no run by hand has.
-diacraft-engine = { path = "..", features = ["stencil-tables"] }
+# `test-support`: `model_open` writes what it opened with no command (`bpmnfile::write::seams`).
+diacraft-engine = { path = "..", features = ["stencil-tables", "test-support"] }
 # `garden_panel_follow` (`src/follow.rs`) packs a seed's package again with right checksums and gives the commands their parameters.
 diacraft-container = { path = "../../container" }
 # `scene_write` (`src/scene.rs`) builds a drawing, draws its texts and reads the scene back.
@@ -65,7 +66,7 @@ test = false
 doc = false
 bench = false
 
-# The drawing a BPMN model's file opens as (`src/model.rs`, which the engine's tests include).
+# The drawing the file of a BPMN model or an XPDL package opens as (`src/model.rs`, which the engine's tests include).
 [[bin]]
 name = "model_open"
 path = "fuzz_targets/model_open.rs"
@@ -105,7 +106,7 @@ bench = false
 # reach a workspace of its own. These lines are the root's (its comments say why each is there) and move with them; the font line is the one
 # independent workspaces repeat for diacraft-fonts, as the calc and odg fuzz crates do.
 [patch.crates-io]
-epaint_default_fonts = { git = "https://github.com/intergrado/egui.git", rev = "c8792b019599fab7f71b9831e0cdbe869e3b9fae" }
-krilla = { git = "https://github.com/intergrado/craft-libs", rev = "6d8492b77ff9deb14d97cdd7c436858c8926e975" }
-subsetter = { git = "https://github.com/intergrado/craft-libs", rev = "6d8492b77ff9deb14d97cdd7c436858c8926e975" }
-linesweeper = { git = "https://github.com/intergrado/craft-libs", rev = "dfbd5e87dc3e2e1e3ccd87ead9a589ddd79fd9de" }
+epaint_default_fonts = { git = "https://github.com/intergrado/egui.git", rev = "b9391a62a79704b78c7d3a8050e156e084159d47" }
+krilla = { git = "https://github.com/intergrado/craft-libs", rev = "869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a" }
+subsetter = { git = "https://github.com/intergrado/craft-libs", rev = "869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a" }
+linesweeper = { git = "https://github.com/intergrado/craft-libs", rev = "44be7c3e8ff87e4e34e83f3d37620b2936453003" }

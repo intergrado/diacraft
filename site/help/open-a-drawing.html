@@ -6,6 +6,12 @@
   <title>Open a drawing · DiaCraft</title>
   <meta name="description" content="Open DiaCraft, VSDX, OpenDocument, .drawio and SVG files in DiaCraft from the Open page, the Open dialog or a drop, and see what each type opens as." />
   <link rel="canonical" href="https://diacraft.dev/help/open-a-drawing" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/open-a-drawing" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/open-a-drawing" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/open-a-drawing" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/open-a-drawing" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/open-a-drawing" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/open-a-drawing" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Open a drawing · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Open a drawing · DiaCraft" />
   <meta name="twitter:description" content="Open DiaCraft, VSDX, OpenDocument, .drawio and SVG files in DiaCraft from the Open page, the Open dialog or a drop, and see what each type opens as." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -79,8 +90,16 @@
             <li>In the dialog, choose the file and then <strong>Open</strong>.</li>
           </ol>
           <p>Open (Ctrl+F12, or ⌘F12 on a Mac) shows the Open dialog at once, without the Open page. Open a recent drawing says more about the Open page and its list.</p>
-          <p>If the drawing you have open has unsaved changes, DiaCraft asks about them once you have chosen a file: <strong>Save</strong>, <strong>Don't Save</strong> or <strong>Cancel</strong>. Cancel keeps your drawing as it was, and nothing is opened. DiaCraft also asks about each master window of the drawing that has changes.</p>
-          <p>The file you open then takes the place of the drawing in the window, and the stencils you are editing stay open: see <a href="/help/save-a-drawing.html#unsaved">Unsaved changes</a>. In the browser version, the file opens after the browser has written the file you saved or started its download. See <a href="/help/files-in-the-browser.html#save">Files in the browser version</a>.</p>
+          <p>The file opens in a tab of its own. The drawings you have open stay open with their changes, so DiaCraft asks nothing. A file that is open already is not opened twice: DiaCraft shows its tab. See Work with several drawings at once.</p>
+        </section>
+        <section id="double-click">
+          <h2>Double-click a file</h2>
+          <p>When your system opens the file's type with DiaCraft, you can double-click the file in your file manager.</p>
+          <ul>
+            <li><strong>While DiaCraft is open,</strong> the file opens in a tab of its window, and the window comes to the front. If your system keeps the window behind, its button in the taskbar asks for your attention. A question or a dialog in the window comes first: the file opens when you have answered it.</li>
+            <li><strong>While DiaCraft is not open,</strong> it starts with the file.</li>
+          </ul>
+          <p>This is the same on Windows, Linux and a Mac. On Windows and Linux, <code>diacraft --new-window</code> and the file's name open a second window instead, and DiaCraft started with no file always opens a new window. A copy of DiaCraft that keeps its settings beside the program opens each file in a window of its own.</p>
         </section>
         <section id="types">
           <h2>The types DiaCraft opens</h2>
@@ -89,7 +108,7 @@
             <li>DiaCraft's own files;</li>
             <li>the VSDX and OpenDocument types;</li>
             <li><code>.drawio</code> and <code>.dio</code> diagrams, then SVG pictures, then Excalidraw scenes;</li>
-            <li>DOT graphs, GraphML graphs, BPMN process models and Mermaid flowcharts;</li>
+            <li>DOT graphs, GraphML graphs, BPMN process models, XPDL process models and Mermaid diagrams;</li>
             <li>the legacy XML types, <code>.vdx</code>, <code>.vsx</code> and <code>.vtx</code>;</li>
             <li><strong>All files</strong>.</li>
           </ol>
@@ -108,19 +127,21 @@
                 <tr><th scope="row">A DOT graph: <code>.dot</code> or <code>.gv</code></th><td>A new drawing of editable shapes and glued connectors, with a card. See DOT graphs.</td></tr>
                 <tr><th scope="row">A GraphML graph: <code>.graphml</code></th><td>A new drawing of editable shapes, containers and glued connectors, with a card. See GraphML files.</td></tr>
                 <tr><th scope="row">A BPMN 2.0 process model: <code>.bpmn</code></th><td>A new drawing of BPMN shapes, pools and glued connectors, with a card. See BPMN models.</td></tr>
-                <tr><th scope="row">A Mermaid flowchart: <code>.mmd</code> or <code>.mermaid</code></th><td>A new drawing of editable shapes and glued connectors, with a card. See Mermaid flowcharts.</td></tr>
+                <tr><th scope="row">An XPDL process model: <code>.xpdl</code></th><td>A new drawing of BPMN shapes, pools and glued connectors, with a card. See XPDL models.</td></tr>
+                <tr><th scope="row">A Mermaid flowchart, sequence diagram or class diagram: <code>.mmd</code> or <code>.mermaid</code></th><td>A new drawing of editable shapes and glued connectors, with a card. See Mermaid diagrams.</td></tr>
                 <tr><th scope="row">A legacy XML drawing or template: <code>.vdx</code> or <code>.vtx</code></th><td>A new drawing, with a card that says what was left out. See <a href="#legacy-xml">Open a legacy XML drawing</a>.</td></tr>
                 <tr><th scope="row">A legacy XML stencil: <code>.vsx</code></th><td>A new stencil with no file, with the same card.</td></tr>
               </tbody>
             </table>
           </div>
           <p>The card over a new drawing says what was approximated or left out.</p>
+          <p>Scenarios for a simulation come with a BPMN model, with the times, costs and people that they give to its steps. Calendars and expressions in them stay in the drawing, but no run uses them.</p>
           <p>DiaCraft reads what is in a file, not its name. A drawing whose name ends in another type still opens as what it is, so a file that the dialog does not list can be opened from <strong>All files</strong>. A file that is no drawing is refused in words.</p>
-          <p>DOT graphs, GraphML graphs, BPMN models and Mermaid flowcharts are the exceptions: their names must end in <code>.dot</code> or <code>.gv</code>, <code>.graphml</code>, <code>.bpmn</code>, or <code>.mmd</code> or <code>.mermaid</code>.</p>
+          <p>DOT graphs, GraphML graphs, BPMN models, XPDL models and Mermaid diagrams are the exceptions: their names must end in <code>.dot</code> or <code>.gv</code>, <code>.graphml</code>, <code>.bpmn</code>, <code>.xpdl</code>, or <code>.mmd</code> or <code>.mermaid</code>. An XPDL model may end in <code>.xml</code> too.</p>
           <p>See also:</p>
           <ul>
             <li><a href="/help/diacraft-files.html">DiaCraft's own files</a>, <a href="/help/vsdx-files.html">VSDX drawings, stencils and templates</a> and <a href="/help/opendocument-drawings.html">OpenDocument drawings</a>;</li>
-            <li>Open a .drawio diagram, Open an Excalidraw drawing and Open a DOT, GraphML, BPMN or Mermaid file;</li>
+            <li>Open a .drawio diagram, Open an Excalidraw drawing, Open a DOT, GraphML or Mermaid file and Open a BPMN or XPDL process model;</li>
             <li><a href="/help/make-a-template.html">Make and change a template</a> and <a href="/help/stencil-files.html">Open and use stencil files</a>.</li>
           </ul>
         </section>
@@ -133,18 +154,19 @@
             <li>Read the card. It counts what was left out, such as macros, embedded objects and Windows metafile pictures.</li>
             <li>Choose <strong>Save</strong> to keep the result. DiaCraft asks for a name and offers its own types and the VSDX types.</li>
           </ol>
+          <p>A page that gives no width or no height gets that of a new page, made to the drawing's scale. You can then export it or save it in another format.</p>
           <p>DiaCraft does not write the legacy XML types, and the file you opened stays as it is. If the file is damaged, the message names the line and the column.</p>
         </section>
         <section id="drop">
           <h2>Drop a file on the window</h2>
-          <p>In the desktop app, you can also drag a file from your file manager and drop it on the window. A drawing, a template, a stencil file or a diagram opens as it does from the Open dialog, after the same question about unsaved changes.</p>
+          <p>In the desktop app, you can also drag a file from your file manager and drop it on the window. A drawing, a template, a stencil file or a diagram opens as it does from the Open dialog, in a tab of its own. When you drop several, each gets a tab, in the order you dropped them.</p>
           <p>A picture, a plain SVG drawing among them, is placed on the page on view instead, as one step you can undo: see Add pictures and SVG drawings. A picture that holds a diagram opens as the diagram.</p>
           <p>In the browser version, drop the file on the page. See <a href="/help/files-in-the-browser.html">Files in the browser version</a>.</p>
         </section>
         <section id="reading">
           <h2>While a file is read</h2>
-          <p>A large file takes a moment to read. A card says <strong>Opening</strong> and the file's name, and after two seconds how long it has taken. Your drawing stays in the window until the new one is ready.</p>
-          <p><strong>Cancel</strong>, or Esc (⎋ on a Mac), stops waiting and keeps your drawing. If there is too little memory to open the file, DiaCraft says so and keeps the drawing you had open.</p>
+          <p>A large file takes a moment to read. A card says <strong>Opening</strong> and the file's name, and after two seconds how long it has taken. Your drawing stays on view until the other one is ready.</p>
+          <p><strong>Cancel</strong>, or Esc (⎋ on a Mac), stops waiting and opens nothing. If there is too little memory to open the file, DiaCraft says so. Closing a drawing or a stencil makes room.</p>
         </section>
         <section id="refused">
           <h2>When a file does not open</h2>
@@ -163,7 +185,8 @@
         </section>
         <section id="programs">
           <h2>From a program</h2>
-          <p>A program opens a file with <code>file.open</code> and its <code>path</code>. It can also open a template file itself, to change the template, with <code>edit_template</code> set to true: the window has no control for that. See <a href="/help/use-diacraft-cli.html">Run DiaCraft from the command line</a>.</p>
+          <p>A program opens a file in a tab of its own with Open in a New Tab and its <code>path</code>. With <code>file.open</code> the file takes the place of the drawing in front.</p>
+          <p>To change a template, a program opens the template file itself: <code>file.open</code> with <code>edit_template</code> set to true. The window has no control for that. See <a href="/help/use-diacraft-cli.html">Run DiaCraft from the command line</a>.</p>
         </section>
       </article>
       <aside class="rail">
@@ -171,6 +194,7 @@
           <p class="label">On this page</p>
           <ol>
             <li><a href="#open"><span>Open a file</span></a></li>
+            <li><a href="#double-click"><span>Double-click a file</span></a></li>
             <li><a href="#types"><span>The types DiaCraft opens</span></a></li>
             <li><a href="#legacy-xml"><span>Open a legacy XML drawing</span></a></li>
             <li><a href="#drop"><span>Drop a file on the window</span></a></li>
@@ -198,7 +222,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -206,6 +230,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/open-a-drawing.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/open-a-drawing.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/open-a-drawing.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/open-a-drawing.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/open-a-drawing.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

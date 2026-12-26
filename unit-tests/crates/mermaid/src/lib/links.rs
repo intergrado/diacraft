@@ -40,6 +40,7 @@ fn chains_and_lists_join_every_pair_in_order() {
     assert_eq!(pairs(&chart("flowchart TB\nA & B --> C & D")), ["A-C", "A-D", "B-C", "B-D"]);
     assert_eq!(pairs(&chart("graph\nA-->B-->C;D---A")), ["A-B", "B-C", "D-A"]);
     assert_eq!(pairs(&chart("graph\nA&B --> C")), ["A&B-C"], "an & with no blank is part of the id");
+    assert_eq!(pairs(&chart("graph\nA & &B --> C")), ["A-C", "&B-C"], "and so is an & with a blank on one side");
     assert_eq!(pairs(&chart("graph\nA --> B\nA --> B\nA --> A")), ["A-B", "A-B", "A-A"], "a link made again is another one");
 }
 

@@ -584,10 +584,11 @@ fn an_evidence_markers_handle_let_go_on_a_reference_point_measures_it_and_follow
     run(&mut s, "shape.move_control", json!({"id": evidence, "page": 1, "row": "Row_1", "x": px, "y": py}));
     assert_eq!(undo_steps(&mut s), steps + 1, "one undo step");
     let row = |s: &Session, name: &str| held(s, evidence, &CellAddr::in_row("Property", None, RowKey::name(name), "Value")).unwrap();
-    // The marker stands 2 in left of and 3 in below the reference point: 3.606 in away, at 56.31 degrees.
+    // The marker stands 2 in left of and 3 in below the reference point: 3.606 in away, on a bearing of 213.69 degrees from the point (clockwise from upright). The two
+    // position rows read 0.
     assert!((row(&s, "Distance") - 13f64.sqrt()).abs() < 1e-6, "distance {}", row(&s, "Distance"));
-    assert!((row(&s, "Angle") - 3f64.atan2(2.0)).abs() < 1e-6, "angle {}", row(&s, "Angle"));
-    assert!((row(&s, "horizontal") - 2.0).abs() < 1e-6 && (row(&s, "Vertical") - 3.0).abs() < 1e-6);
+    assert!((row(&s, "Angle") - ((-2f64).atan2(-3.0) + std::f64::consts::TAU)).abs() < 1e-6, "angle {}", row(&s, "Angle"));
+    assert!(row(&s, "horizontal").abs() < 1e-9 && row(&s, "Vertical").abs() < 1e-9);
     // The reference point moves: the line and the data follow it.
     run(&mut s, "shape.move", json!({"ids": [reference], "dx": 1.0, "dy": 0.0}));
     assert!((row(&s, "Distance") - 18f64.sqrt()).abs() < 1e-6, "distance after the move {}", row(&s, "Distance"));

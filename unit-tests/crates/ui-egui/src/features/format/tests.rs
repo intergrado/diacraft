@@ -37,6 +37,8 @@ fn a_mixed_selection_shows_nothing_and_a_toggle_is_half_pressed() {
         italic: false,
         underline: false,
         strike: false,
+        double_underline: false,
+        double_strike: false,
         color: Rgb(0, 0, 0),
         align: Align::Center,
         valign: VAlign::Middle,
@@ -44,6 +46,7 @@ fn a_mixed_selection_shows_nothing_and_a_toggle_is_half_pressed() {
         ind_left: 0.0,
         case: Case::Normal,
         direction: Direction::LeftToRight,
+        position: diacraft_engine::formatting::Position::Normal,
         vertical: false,
         fx: diacraft_engine::formatting::FxLook {
             fill_pattern: 0,

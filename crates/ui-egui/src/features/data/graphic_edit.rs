@@ -17,19 +17,22 @@ pub(crate) use data_graphic_edit_dialog::DataGraphicEditDialog;
 use press::Press;
 use scope::Scope;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use diacraft_engine::draw::data_graphic::MAX_HOSTS;
 use diacraft_engine::draw::data_graphic::definition::{self, Definition, Horizontal, Item, MAX_ITEMS, Vertical};
 use diacraft_engine::{EngineError, Result, shown};
+use diacraft_i18n::tl;
 use egui::{Context, CornerRadius, Id, Key, Modifiers, Rect, RichText, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2};
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
 use crate::commands::bad;
+use crate::commands::refusal::refusal_words;
 use crate::dialogs::ask::Card;
+use crate::features::data::graphic_captions::shown_caption;
 use crate::features::data::graphic_item::{
     PageField, Seen, braced, button, captioned, field_caption, heading, label_text, list, page_fields, retarget,
 };
@@ -60,10 +63,21 @@ struct Target {
 pub(crate) type DraftView = (Definition, Arc<Vec<PageField>>, u32, Option<u32>);
 
 impl DiacraftApp {
-    /// The data graphic Edit Data Graphic opens on, or why there is none: the first shape selected that names a data graphic the drawing has.
+    /// The data graphic Edit Data Graphic opens on, or why there is none: the first shape selected that has or leads to a data graphic of the drawing.
     fn data_edit_target(&self) -> std::result::Result<Target, String> {
         let (page, name) = self.edited_graphic()?;
-        Ok(Target { page, name, shapes: self.ui.edit.selection().iter().copied().take(MAX_HOSTS).collect() })
+        let shapes = self.selected_hosts(page).into_iter().map(|(id, _)| id).take(MAX_HOSTS).collect();
+        Ok(Target { page, name, shapes })
+    }
+
+    /// Each shape selected, or for one that has no data graphic the nearest shape above it in its groups that has one, each once, with the name of that data graphic.
+    fn selected_hosts(&self, page: u32) -> Vec<(u32, Option<String>)> {
+        let selected = if self.ui.edit.selection_page() == Some(page) { self.ui.edit.selection() } else { &[] };
+        let Some(doc) = self.session.document() else { return Vec::new() };
+        let found = definition::nearest_hosts(doc, page, selected).unwrap_or_default();
+        let mut seen = HashSet::new();
+        let reached = selected.iter().zip(found).map(|(id, host)| host.map_or((*id, None), |h| (h.shape, Some(h.definition))));
+        reached.filter(|(id, _)| seen.insert(*id)).collect()
     }
 
     /// The page on view and the name of the data graphic of the first shape selected that has one the drawing holds, or why there is none.
@@ -77,18 +91,16 @@ impl DiacraftApp {
         Ok((page, name))
     }
 
-    /// [`Self::edited_graphic`]'s name, read from page `page`: the shapes of the page that have a data graphic are found once, and asked for each shape selected.
+    /// [`Self::edited_graphic`]'s name, read from page `page`.
     fn read_edited_graphic(&self, page: u32) -> std::result::Result<String, String> {
         let doc = self.session.document().ok_or_else(|| "no document open".to_owned())?;
-        let hosts = definition::hosts_on(doc, page, None).map_err(|_| "the page holds too many shapes to look for data graphics".to_owned())?;
-        // Every name of an `ID` is kept: a file may hold two shapes of one.
-        let mut named: HashMap<u32, Vec<String>> = HashMap::with_capacity(hosts.len());
-        for host in hosts {
-            named.entry(host.shape).or_default().push(host.definition);
-        }
-        let selected = self.ui.edit.selection().iter();
-        let found = selected.filter_map(|id| named.get(id)).flatten().find(|name| definition::find(doc, name).is_some());
-        found.cloned().ok_or_else(|| "no shape selected has a data graphic of the drawing".to_owned())
+        definition::nearest_hosts(doc, page, self.ui.edit.selection())
+            .map_err(|_| "the page holds too many shapes to look for data graphics".to_owned())?
+            .into_iter()
+            .flatten()
+            .next()
+            .map(|host| host.definition)
+            .ok_or_else(|| "no shape selected has a data graphic of the drawing".to_owned())
     }
 
     /// Why Create New Data Graphic or Edit Data Graphic cannot open.
@@ -102,10 +114,13 @@ impl DiacraftApp {
         let page = self.page_on_view().ok_or_else(|| "no page is on view".to_owned())?;
         let doc = self.session.document().ok_or_else(|| "no document open".to_owned())?;
         let found = definition::find(doc, name).ok_or_else(|| format!("the drawing has no data graphic called `{}`", shown(name, 64)))?;
-        let hosts = definition::hosts_on(doc, page, None).map_err(|_| "the page holds too many shapes to look for data graphics".to_owned())?;
-        let selected: &[u32] = if self.ui.edit.selection_page() == Some(page) { self.ui.edit.selection() } else { &[] };
-        let has_it: HashSet<u32> = hosts.iter().filter(|h| h.definition.eq_ignore_ascii_case(&found.name)).map(|h| h.shape).collect();
-        let shapes = selected.iter().copied().filter(|id| has_it.contains(id)).take(MAX_HOSTS).collect();
+        let shapes = self
+            .selected_hosts(page)
+            .into_iter()
+            .filter(|(_, held)| held.as_deref().is_some_and(|held| held.eq_ignore_ascii_case(&found.name)))
+            .map(|(id, _)| id)
+            .take(MAX_HOSTS)
+            .collect();
         Ok(Target { page, name: found.name, shapes })
     }
 
@@ -205,19 +220,20 @@ impl DiacraftApp {
     /// The item Edit Item over this dialog finished with: it replaces the item of row `index` (from 1), or is added.
     pub(crate) fn give_item_to_edit_dialog(&mut self, index: Option<usize>, item: Item) {
         let Some(d) = self.ui.data_graphic_edit.as_mut() else { return };
-        match index.and_then(|n| n.checked_sub(1)) {
-            Some(at) => {
-                if let Some(slot) = d.draft.items.get_mut(at) {
-                    // An item edited is the item it was.
-                    let number = slot.number;
-                    *slot = Item { number, ..item.clone() };
-                }
-            }
-            None if d.draft.items.len() < MAX_ITEMS => d.draft.items.push(item.clone()),
-            None => {}
-        }
+        put_item(&mut d.draft, index, item.clone());
         d.settle_around(&item);
         d.error = None;
+    }
+
+    /// What the engine says of the draft with `item` in it, where it would not take it: its words for the refusal at Edit Item's OK.
+    pub(crate) fn draft_refusal(&self, index: Option<usize>, item: &Item) -> Option<String> {
+        let mut draft = self.ui.data_graphic_edit.as_ref()?.draft.clone();
+        put_item(&mut draft, index, item.clone());
+        // A new data graphic is named when it is written.
+        if draft.name.is_empty() {
+            draft.name = self.session.document().map(definition::next_name).unwrap_or_default();
+        }
+        definition::check(&draft).err().map(|e| refusal_words(&e.into_engine("data_graphic.edit")))
     }
 
     /// OK or Apply: sends the commands of the draft as one undo step. A refusal stays in the dialog, in words. → whether the drawing took it.
@@ -246,7 +262,7 @@ impl DiacraftApp {
             }
             Err(e) => {
                 if let Some(d) = self.ui.data_graphic_edit.as_mut() {
-                    d.error = Some(e.to_string());
+                    d.error = Some(refusal_words(&e));
                 }
                 false
             }
@@ -269,7 +285,7 @@ impl DiacraftApp {
 
     pub(crate) fn data_graphic_edit_dialog(&mut self, ctx: &Context, t: Tokens) {
         let Some(mut d) = self.ui.data_graphic_edit.take() else { return };
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(300.0, 600.0);
         // Edit Item over this dialog, a list that is open, and the Colors dialog or the Field dialog take Escape and Enter first.
         let on_top = self.ui.data_graphic_item.is_none()
@@ -283,7 +299,7 @@ impl DiacraftApp {
             press.ok = true;
         }
         let mut seen = Seen::new();
-        let modal = egui::Modal::new(Id::unique(("data_graphic_edit_dialog", d.opening))).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(
+        let modal = crate::modal(ctx, Id::unique(("data_graphic_edit_dialog", d.opening))).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(
             ctx,
             |ui| {
                 ui.set_width(width);
@@ -305,9 +321,9 @@ impl DiacraftApp {
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     widgets::dialog_help(ui, "data_graphic_edit", None);
-                    press.apply |= button(ui, "dgedit.apply", "Apply", d.can_apply(), &mut seen);
-                    press.ok |= button(ui, "dgedit.ok", "OK", why.is_none(), &mut seen);
-                    press.cancel |= button(ui, "dgedit.cancel", "Cancel", true, &mut seen);
+                    press.apply |= button(ui, "dgedit.apply", tl!("Apply"), d.can_apply(), &mut seen);
+                    press.ok |= button(ui, "dgedit.ok", tl!("OK"), why.is_none(), &mut seen);
+                    press.cancel |= button(ui, "dgedit.cancel", tl!("Cancel"), true, &mut seen);
                 });
             },
         );
@@ -355,9 +371,11 @@ impl DiacraftApp {
         let Some(close) = self.ui.data_graphic_edit.as_ref().and_then(|d| d.asking) else { return };
         let card = Card {
             id: "card_apply_new_graphic",
-            heading: "Apply this data graphic to the selected shapes?",
-            detail: "Yes makes the data graphic and gives it to the shapes selected, in place of the data graphic they have. No only makes it, and you can choose it in Available Data Graphics later.",
-            buttons: &[("Yes", "apply_new.yes", true), ("No", "apply_new.no", true)],
+            heading: tl!("Apply this data graphic to the selected shapes?"),
+            detail: tl!(
+                "Yes makes the data graphic and gives it to the shapes selected, in place of the data graphic they have. No only makes it, and you can choose it in Available Data Graphics later."
+            ),
+            buttons: &[(tl!("Yes"), "apply_new.yes", true), (tl!("No"), "apply_new.no", true)],
             cancel: 2,
         };
         let Some(answer) = self.show_card(ctx, t, &card) else { return };
@@ -380,9 +398,24 @@ impl DiacraftApp {
             if let Err(e) = self.open_data_graphic_item_for_draft(index)
                 && let Some(d) = self.ui.data_graphic_edit.as_mut()
             {
-                d.error = Some(e.to_string());
+                d.error = Some(refusal_words(&e));
             }
         }
+    }
+}
+
+/// Puts `item` in the place of the item of row `index` (from 1) of `draft`, or adds it.
+fn put_item(draft: &mut Definition, index: Option<usize>, item: Item) {
+    match index.and_then(|n| n.checked_sub(1)) {
+        Some(at) => {
+            if let Some(slot) = draft.items.get_mut(at) {
+                // An item edited is the item it was.
+                let number = slot.number;
+                *slot = Item { number, ..item };
+            }
+        }
+        None if draft.items.len() < MAX_ITEMS => draft.items.push(item),
+        None => {}
     }
 }
 
@@ -407,11 +440,11 @@ fn arrow(ui: &mut Ui, t: &Tokens, name: &str, spoken: &str, up: bool, enabled: b
 fn toolbar(ui: &mut Ui, t: &Tokens, d: &DataGraphicEditDialog, seen: &mut Seen, press: &mut Press) {
     ui.horizontal(|ui| {
         let row = d.row.is_some_and(|at| at < d.draft.items.len());
-        press.new_item |= button(ui, "dgedit.new_item", "New Item...", d.draft.items.len() < MAX_ITEMS, seen);
-        press.edit_item |= button(ui, "dgedit.edit_item", "Edit Item...", row, seen);
-        press.delete |= button(ui, "dgedit.delete", "Delete", row, seen);
-        press.up |= arrow(ui, t, "dgedit.up", "Move Up", true, d.can_up(), seen);
-        press.down |= arrow(ui, t, "dgedit.down", "Move Down", false, d.can_down(), seen);
+        press.new_item |= button(ui, "dgedit.new_item", tl!("New Item..."), d.draft.items.len() < MAX_ITEMS, seen);
+        press.edit_item |= button(ui, "dgedit.edit_item", tl!("Edit Item..."), row, seen);
+        press.delete |= button(ui, "dgedit.delete", tl!("Delete"), row, seen);
+        press.up |= arrow(ui, t, "dgedit.up", tl!("Move Up"), true, d.can_up(), seen);
+        press.down |= arrow(ui, t, "dgedit.down", tl!("Move Down"), false, d.can_down(), seen);
     });
 }
 
@@ -420,7 +453,8 @@ fn table_header(ui: &mut Ui, t: &Tokens, widths: (f32, f32, f32)) {
     let (rect, _) = ui.allocate_exact_size(vec2(widths.0 + widths.1 + widths.2, 20.0), Sense::hover());
     ui.painter().rect_filled(rect, CornerRadius::same(2), t.panel_header_fill);
     let mut left = rect.left() + 6.0;
-    for (caption, wide) in [("Data Field", widths.0), ("Displayed as", widths.1), ("Position", widths.2)] {
+    // i18n: Where an item of a data graphic stands on its shape.
+    for (caption, wide) in [(tl!("Data Field"), widths.0), (tl!("Displayed as"), widths.1), (tl!("Position"), widths.2)] {
         ui.painter().text(pos2(left, rect.center().y), egui::Align2::LEFT_CENTER, caption, theme::font(size::GROUP), t.text_dim);
         left += wide;
     }
@@ -437,7 +471,7 @@ fn table(ui: &mut Ui, t: &Tokens, d: &mut DataGraphicEditDialog, width: f32, see
     scroll.auto_shrink([false, false]).show(ui, |ui| {
         if d.draft.items.is_empty() {
             ui.add_space(4.0);
-            ui.label(label_text("This data graphic has no item. New Item adds one.", t));
+            ui.label(label_text(tl!("This data graphic has no item. New Item adds one."), t));
         }
         let fields = Arc::clone(&d.fields);
         for n in 0..d.draft.items.len() {
@@ -459,7 +493,7 @@ fn table(ui: &mut Ui, t: &Tokens, d: &mut DataGraphicEditDialog, width: f32, see
             }
             let held = shown(field_caption(&item.field), 40);
             let mut inside = ui.new_child(UiBuilder::new().max_rect(cell(2.0, widths.0 - 4.0)));
-            if let Some(k) = list(&mut inside, &element, "Data Field", &held, &entries, widths.0 - 14.0, seen) {
+            if let Some(k) = list(&mut inside, &element, tl!("Data Field"), &held, &entries, widths.0 - 14.0, seen) {
                 // An entry that is the item's own formula keeps it; any other is a field of the page.
                 let own = entries.get(k).is_some_and(|(e, _, _)| e.ends_with(".own"));
                 let label = entries.get(k).map(|(_, caption, _)| caption.clone());
@@ -470,7 +504,7 @@ fn table(ui: &mut Ui, t: &Tokens, d: &mut DataGraphicEditDialog, width: f32, see
                 d.error = None;
             }
             for (from, wide, text) in [
-                (widths.0, widths.1, item.kind.caption().to_owned()),
+                (widths.0, widths.1, shown_caption(item.kind.caption()).to_owned()),
                 (widths.0 + widths.1, widths.2, DataGraphicEditDialog::position_caption(&item)),
             ] {
                 let at = cell(from + 6.0, wide - 8.0);
@@ -494,23 +528,27 @@ fn table(ui: &mut Ui, t: &Tokens, d: &mut DataGraphicEditDialog, width: f32, see
 
 /// Default position: Horizontal and Vertical.
 fn default_position(ui: &mut Ui, t: &Tokens, d: &mut DataGraphicEditDialog, seen: &mut Seen) {
-    heading(ui, t, "Default position");
+    heading(ui, t, tl!("Default position"));
     let position = d.draft.default_position;
-    captioned(ui, t, "Horizontal", |ui| {
-        let entries: Vec<(String, String, bool)> =
-            Horizontal::ALL.iter().map(|h| (format!("dgedit.horizontal.{}", h.word()), h.caption().to_owned(), *h == position.horizontal)).collect();
-        if let Some(chosen) =
-            list(ui, "dgedit.horizontal", "Horizontal", position.horizontal.caption(), &entries, 160.0, seen).and_then(|n| Horizontal::ALL.get(n))
+    captioned(ui, t, tl!("Horizontal"), |ui| {
+        let entries: Vec<(String, String, bool)> = Horizontal::ALL
+            .iter()
+            .map(|h| (format!("dgedit.horizontal.{}", h.word()), shown_caption(h.caption()).to_owned(), *h == position.horizontal))
+            .collect();
+        if let Some(chosen) = list(ui, "dgedit.horizontal", tl!("Horizontal"), shown_caption(position.horizontal.caption()), &entries, 160.0, seen)
+            .and_then(|n| Horizontal::ALL.get(n))
         {
             d.draft.default_position.horizontal = *chosen;
             d.error = None;
         }
     });
-    captioned(ui, t, "Vertical", |ui| {
-        let entries: Vec<(String, String, bool)> =
-            Vertical::ALL.iter().map(|v| (format!("dgedit.vertical.{}", v.word()), v.caption().to_owned(), *v == position.vertical)).collect();
-        if let Some(chosen) =
-            list(ui, "dgedit.vertical", "Vertical", position.vertical.caption(), &entries, 160.0, seen).and_then(|n| Vertical::ALL.get(n))
+    captioned(ui, t, tl!("Vertical"), |ui| {
+        let entries: Vec<(String, String, bool)> = Vertical::ALL
+            .iter()
+            .map(|v| (format!("dgedit.vertical.{}", v.word()), shown_caption(v.caption()).to_owned(), *v == position.vertical))
+            .collect();
+        if let Some(chosen) = list(ui, "dgedit.vertical", tl!("Vertical"), shown_caption(position.vertical.caption()), &entries, 160.0, seen)
+            .and_then(|n| Vertical::ALL.get(n))
         {
             d.draft.default_position.vertical = *chosen;
             d.error = None;
@@ -520,10 +558,10 @@ fn default_position(ui: &mut Ui, t: &Tokens, d: &mut DataGraphicEditDialog, seen
 
 /// Display options: the two boxes.
 fn options(ui: &mut Ui, t: &Tokens, d: &mut DataGraphicEditDialog, seen: &mut Seen) {
-    heading(ui, t, "Display options");
-    let border = ui.checkbox(&mut d.draft.show_border, label_text("Show border around items at default position", t));
+    heading(ui, t, tl!("Display options"));
+    let border = ui.checkbox(&mut d.draft.show_border, label_text(tl!("Show border around items at default position"), t));
     seen.push(("dgedit.border".to_owned(), border.rect, true));
-    let hide = ui.checkbox(&mut d.draft.hides_text, label_text("Hide shape text when data graphic is applied", t));
+    let hide = ui.checkbox(&mut d.draft.hides_text, label_text(tl!("Hide shape text when data graphic is applied"), t));
     seen.push(("dgedit.hide_text".to_owned(), hide.rect, true));
     if border.changed() || hide.changed() {
         d.error = None;
@@ -535,11 +573,11 @@ fn scope(ui: &mut Ui, t: &Tokens, d: &mut DataGraphicEditDialog, seen: &mut Seen
     if d.name.is_none() {
         return;
     }
-    heading(ui, t, "Apply changes to");
+    heading(ui, t, tl!("Apply changes to"));
     let enabled = d.scope_enabled();
-    let all = ui.radio(d.scope == Scope::All, label_text("All shapes with this data graphic", t));
+    let all = ui.radio(d.scope == Scope::All, label_text(tl!("All shapes with this data graphic"), t));
     seen.push(("dgedit.scope.all".to_owned(), all.rect, true));
-    let only = ui.add_enabled(enabled, egui::RadioButton::new(d.scope == Scope::Selected, label_text("Only selected shapes", t)));
+    let only = ui.add_enabled(enabled, egui::RadioButton::new(d.scope == Scope::Selected, label_text(tl!("Only selected shapes"), t)));
     seen.push(("dgedit.scope.selected".to_owned(), only.rect, enabled));
     if all.clicked() {
         d.scope = Scope::All;

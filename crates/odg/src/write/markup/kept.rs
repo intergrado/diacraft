@@ -43,6 +43,16 @@ pub(crate) enum Need {
 /// The bindings in force at a place, by prefix (`""` for the default namespace).
 pub(crate) type Bindings = HashMap<String, String>;
 
+impl Need {
+    /// The namespace the prefix stands for in the markup written, where it is known.
+    pub(crate) fn uri(self) -> Option<String> {
+        match self {
+            Need::Bound(uri) | Need::Declare(uri) => Some(uri),
+            Need::Unknown => None,
+        }
+    }
+}
+
 /// Whether `s` is an NCName: an XML name with no colon.
 pub(crate) fn is_ncname(s: &str) -> bool {
     !s.is_empty() && !s.contains(':') && is_name(s)

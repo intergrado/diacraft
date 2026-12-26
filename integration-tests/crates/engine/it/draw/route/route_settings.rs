@@ -366,19 +366,25 @@ fn a_new_page_style_routes_the_followers_set_to_freely_and_no_other() {
 }
 
 #[test]
-fn the_connectors_menu_with_nothing_selected_routes_nothing() {
-    // Today's rule, kept: `connector.style` with no `ids` sets the default for new connectors, and the connectors there are stay as they are.
+fn the_connectors_menu_with_nothing_selected_routes_the_followers_and_no_other() {
+    // The menu's choice is the page's, and the connectors that take their look from the page take it at once. The others keep their routes.
     let (mut s, wires) = six();
-    let before = geometry(doc(&s), wires[0]);
+    let before: Vec<_> = wires.iter().map(|wire| geometry(doc(&s), *wire)).collect();
     let r = run(&mut s, "connector.style", json!({"style": "straight"}));
-    assert_eq!(r, json!({"page": 1, "style": "straight", "styled": 0, "default_changed": true}));
-    assert_eq!(page_cell(doc(&s), "RouteStyle"), Some(2.0));
-    assert_eq!(geometry(doc(&s), wires[0]), before, "no connector was routed");
-    // The same for a directional style: the page takes it, and no connector is routed.
+    assert_eq!(r, json!({"page": 1, "style": "straight", "styled": 1, "default_changed": true}));
+    assert_eq!(page_cell(doc(&s), "RouteStyle"), Some(16.0));
+    assert_eq!(legs(&s, &wires), [2, 4, 4, 4, 4, 4], "the follower alone is straight");
+    for (wire, was) in wires.iter().zip(&before).skip(1) {
+        assert_eq!(&geometry(doc(&s), *wire), was, "connector {wire} keeps its route");
+    }
+    // A directional style is not the menu's: the page takes it, and no connector is routed.
+    let after: Vec<_> = wires.iter().map(|wire| geometry(doc(&s), *wire)).collect();
     let r = run(&mut s, "connector.style", json!({"style": "tree", "direction": "right_to_left"}));
     assert_eq!(r, json!({"page": 1, "style": "tree", "direction": "right_to_left", "styled": 0, "default_changed": true}));
     assert_eq!((page_cell(doc(&s), "RouteStyle"), page_cell(doc(&s), "LineRouteExt")), (Some(15.0), Some(1.0)));
-    assert_eq!(geometry(doc(&s), wires[0]), before);
+    for (wire, was) in wires.iter().zip(&after) {
+        assert_eq!(&geometry(doc(&s), *wire), was, "connector {wire}");
+    }
 }
 
 #[test]

@@ -5,14 +5,17 @@
 use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::pin::pin;
+use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
 use diacraft_browser::clipboard::{
     AsyncClipboard, MARK_SCAN, MAX_TYPES, SHAPES_TYPE, Source, browser_type, listed, mark_html, mark_of, marked_empty_html, plan, resolve,
 };
 use diacraft_clipboard::{ClipboardError, CustomFormat, Format};
+use diacraft_engine::doc::{self, CellAddr, RawAttrs, RawElement, RawNode, RowKey, Value};
 use diacraft_engine::external::Content;
 use diacraft_engine::formatting::TextOffers;
+use diacraft_engine::{Session, native_fragment};
 use diacraft_ui_egui::system_clipboard::{
     Platform, ShapesOffer, copy_item, html_document, page_picture_item, shapes_format, text_item, web_data_format, web_map_format,
 };
@@ -305,7 +308,9 @@ fn a_browser_without_custom_formats_still_carries_the_shapes_by_their_mark() {
 
 #[test]
 fn a_refused_write_leaves_the_items_parts_out_and_the_events_data_stands() {
-    let (mut item, _) = copy_item(Some(b"0123456789"), "Alpha", None, Platform::Unix);
+    // Shapes that read: the plan gives the browser no others.
+    let shapes = native_fragment::marker(7);
+    let (mut item, _) = copy_item(Some(&shapes), "Alpha", None, Platform::Unix);
     let written = plan(&mut item, OWN, &|_| true, deadline());
     let refused = Err("NotAllowedError: Write permission denied.".to_owned());
     let with_event = written.outcome(true, Some(&refused)).unwrap();
@@ -313,7 +318,7 @@ fn a_refused_write_leaves_the_items_parts_out_and_the_events_data_stands() {
     // Every part of this item (shapes and HTML) is on the clipboard through the event's data: nothing is said to be left out.
     assert!(with_event.left_out.is_empty(), "{:?}", with_event.left_out);
     // A part the event does not carry, a picture, is said to be left out when the item's write is refused.
-    let mut pictured = copy_item(Some(b"0123456789"), "Alpha", None, Platform::Unix).0;
+    let mut pictured = copy_item(Some(&shapes), "Alpha", None, Platform::Unix).0;
     pictured.add(Format::Png, PNG.to_vec()).unwrap();
     let pictured = plan(&mut pictured, OWN, &|_| true, deadline()).outcome(true, Some(&refused)).unwrap();
     assert_eq!(pictured.left_out.iter().map(|(format, _)| format).collect::<Vec<_>>(), [&Format::Png]);
@@ -434,4 +439,43 @@ fn pasted_data_is_hostile_a_lying_png_is_refused_and_a_large_format_is_not_copie
     let event = Held::of(&[("text/plain", &long)]);
     let offer = run(resolve(&Fake::none(), Some(&event), false, None));
     assert!(matches!(&offer, ShapesOffer::Unreadable(why) if why.contains("larger than")), "{offer:?}");
+}
+
+fn element(name: &str, attrs: &[(&str, &str)], children: Vec<RawElement>) -> RawElement {
+    let children = children.into_iter().map(RawNode::Element).collect();
+    RawElement { name: Arc::from(name), attrs: RawAttrs::from_pairs(attrs.iter().copied()), children }
+}
+
+/// The copy of a rectangle that names an entry which holds a setting of another program.
+fn a_copy_with_a_setting() -> Vec<u8> {
+    let key = "0000000000000001";
+    let mut s = Session::new();
+    s.execute("file.new", &serde_json::json!({})).unwrap();
+    s.execute("shape.drop", &serde_json::json!({"master": "rectangle", "page": 1, "x": 3.0, "y": 6.0})).unwrap();
+    s.edit("test: settings", |drawing| {
+        let attributes = element("attributes", &[("xmlns:acme", "urn:example:acme"), ("acme:token", "s3cret")], Vec::new());
+        let part = element("part", &[("of", "element")], vec![attributes]);
+        let entry = element("entry", &[("xmlns", "urn:app.diacraft:extension"), ("key", key)], vec![part]);
+        assert!(drawing.set_diacraft_child_as_given("bpmn_settings", Some(vec![RawNode::Element(entry)])));
+        let page = Arc::make_mut(drawing.pages.get_mut(0).unwrap());
+        let shape = Arc::make_mut(page.shapes.get_mut(0).unwrap());
+        let row = CellAddr::in_row("User", None, RowKey::name("bpmn_settings"), "Value");
+        Arc::make_mut(&mut shape.sheet).set_cell(&row, doc::Cell::constant(Value::from_text(key)).with_unit("STR")).unwrap();
+        Ok(())
+    })
+    .unwrap();
+    s.execute("edit.copy", &serde_json::json!({"ids": [1], "page": 1})).unwrap();
+    s.clipboard_fragment().unwrap().unwrap().fragment
+}
+
+/// The browser's custom format of the shapes is read by any page, so it holds no setting of another program.
+#[test]
+fn the_shapes_that_the_browser_writes_hold_no_setting_of_another_program() {
+    let fragment = a_copy_with_a_setting();
+    let (mut item, _) = copy_item(Some(&fragment), "Alpha", None, Platform::Unix);
+    let written = plan(&mut item, OWN, &|_| true, deadline());
+    let shapes = written.parts.iter().find(|part| part.key == SHAPES_TYPE).unwrap();
+    let decode = |bytes: &[u8]| native_fragment::decode(bytes, &native_fragment::limits()).unwrap().document;
+    assert!(decode(&shapes.bytes).diacraft_child_as_given("bpmn_settings").is_none());
+    assert!(decode(&fragment).diacraft_child_as_given("bpmn_settings").is_some(), "the copy that DiaCraft keeps has them");
 }

@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use diacraft_container::zip::Archive;
+use diacraft_doc::standin::StandIns;
 use diacraft_doc::{Document, Master, SharedVec};
 use diacraft_sheetxml::model::{Budget, CodecError, DecodeNote, PartContext, decode_master_part};
 
@@ -95,7 +96,7 @@ impl Fixed {
         })
     }
 
-    /// The master of the part named `name`, whose `ID` is `id`: decoded, and held to the model's caps.
+    /// The master of the part named `name`, whose `ID` is `id`, and the PNGs the file holds beside its pictures: decoded, and held to the model's caps.
     pub(super) fn master(
         &self,
         live: &mut Live,
@@ -103,14 +104,14 @@ impl Fixed {
         (id, name): (u32, &str),
         items: u64,
         notes: &mut Vec<DecodeNote>,
-    ) -> Result<(Arc<Master>, Spent), NativeError> {
-        let (master, spent) =
+    ) -> Result<(Arc<Master>, StandIns, Spent), NativeError> {
+        let ((master, stand_ins), spent) =
             self.part(live, loaded, name, items, |bytes, blobs, budget| decode_master_part(bytes, id, &self.context, blobs, budget, notes))?;
         live.inflated = live.inflated.saturating_add(1);
         let master = Arc::new(master);
         let mut one = Document::empty();
         one.masters = SharedVec::from_vec(vec![Arc::clone(&master)]);
         one.check_limits().map_err(|e| NativeError::Codec(CodecError::from(e)))?;
-        Ok((master, spent))
+        Ok((master, stand_ins, spent))
     }
 }

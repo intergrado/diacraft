@@ -8,6 +8,8 @@
 //! what is left out is reported, never dropped in silence.
 
 pub(crate) mod bevel;
+pub(crate) mod black;
+pub(crate) mod convex;
 pub(crate) mod gray;
 mod silhouette;
 pub(crate) mod sketch;
@@ -69,6 +71,8 @@ pub(crate) struct Mirrored<'a, 'p> {
     pub silhouette: &'a Silhouette,
     pub soft: Option<f64>,
     pub text: Option<&'a TextBlock>,
+    /// The light on the fill and the picture of a deep shape seen face on.
+    pub light: Option<bevel::Light>,
     /// The solid of a 3-D turn, which is then what is copied in place of the flat shape.
     pub solid: Option<(&'a Solid, &'a FrontArt<'a, 'p>)>,
 }
@@ -322,8 +326,7 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         }
         let soft = shape.soft.filter(|_| !shape.silhouette.is_empty());
         let faded = soft.map(|size| self.open_soft_edges(size, shape.silhouette, who));
-        self.draw_fill(shape.fill, (shape.fill_local, None), shape.sc.to_paper, who);
-        self.draw_picture(shape.sc, shape.geom, who);
+        self.draw_flat_face((shape.sc, shape.geom), (shape.fill, (shape.fill_local, None)), shape.light, who);
         if let Some((line, ready)) = shape.line {
             self.paint_line(line, ready, shape.place, shape.fill, who);
         }
@@ -427,6 +430,20 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         if self.room_for_layer((cost, making), 0, 1, kind, what, who) { Taken::Yes } else { Taken::LeftOut }
     }
 
+    /// Whether the target draws `layer`, which blurs nothing and fades what is drawn in it as one, and the frame has room for it, counted against its budgets when it has. It says nothing when
+    /// it has not: the caller draws in another way.
+    pub(crate) fn takes_faded(&mut self, layer: &Layer, who: &dyn Fn() -> String) -> bool {
+        let cx = self.cx;
+        if !(self.canvas.can_mask() && self.canvas.can_blur()) {
+            return false;
+        }
+        let Some(pixels) = self.canvas.layer_pixels(layer).filter(|pixels| pixels.div_ceil(DRAWN_PIXELS_PER_WORK) < self.work_left()) else {
+            return false;
+        };
+        let _quiet = cx.quietly();
+        self.room_for_layer((pixels, making_pixels(pixels, &[])), 0, 1, SkipKind::Rotation3d, "a faded picture", who)
+    }
+
     /// The pixels the rasteriser holds while it makes the masked layer of `pixels` pixels (`making_pixels`, as `Recording::masked_layers` counts
     /// a band's): its mask and, for a blur of `layer.reach` over `blurred` (in paper inches), the blur's layer on the layer's own surface and one
     /// scratch as large. 0 for a target that holds no pixels for a layer.
@@ -504,8 +521,9 @@ pub(crate) fn reach_margin(glow: Option<&GlowLook>, reflection: Option<&Reflecti
 }
 
 /// What `craft_pathops` may spend on one outline of ours.
-fn outline_limits() -> Limits {
-    Limits::default().with_elements(MAX_SILHOUETTE_ELEMENTS).with_crossings(MAX_SILHOUETTE_CROSSINGS).with_sweep_work(MAX_SILHOUETTE_SWEEP_WORK)
+pub(crate) fn outline_limits() -> Limits {
+    let limits = Limits::default().with_elements(MAX_SILHOUETTE_ELEMENTS);
+    limits.with_crossings(MAX_SILHOUETTE_CROSSINGS).with_sweep_work(MAX_SILHOUETTE_SWEEP_WORK)
 }
 
 /// The visible part of a picture whose frame (or clipping path) is `clip`, filled by the odd-crossings rule, and whose image covers `image`, both in

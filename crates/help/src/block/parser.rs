@@ -1,5 +1,7 @@
 //! The block parser of one Help Markdown text: its lines, the cursor, the blocks and anchors made, and the problems found.
 
+mod picture;
+
 use std::collections::HashSet;
 
 use crate::inline::{self, Diag, valid_id};
@@ -264,33 +266,6 @@ impl<'a> Parser<'a> {
         self.push(ln, Block::Code { lang, text: text.join("\n") });
     }
 
-    // -------------------------------------------------------------------------------------------- picture
-
-    fn picture(&mut self, ln: usize, line: &str) {
-        self.pos += 1;
-        let Some((alt_raw, target, trailing)) = split_picture(line) else {
-            self.report(ln, Code::PictureSyntax, line);
-            return;
-        };
-        if trailing {
-            self.report(ln, Code::PictureAlone, "");
-        }
-        let Some(name) = target.strip_prefix("site:") else {
-            self.report(ln, Code::PictureSyntax, target);
-            return;
-        };
-        if !valid_id(name) {
-            self.report(ln, Code::PictureName, name);
-            return;
-        }
-        let alt = unescape_plain(alt_raw);
-        if alt.trim().is_empty() {
-            self.report(ln, Code::PictureAlt, "");
-            return;
-        }
-        self.push(ln, Block::Picture { alt: alt.trim().to_owned(), name: name.to_owned(), line: ln });
-    }
-
     // -------------------------------------------------------------------------------------------- list
 
     fn list(&mut self) {
@@ -503,6 +478,11 @@ fn marker(line: &str) -> Option<(bool, &str)> {
     None
 }
 
+/// Whether a line that begins a block would be read as something other than a paragraph: a fence, a heading, a note, a table row, a break, an underline, a list or a picture.
+pub(crate) fn starts_block(line: &str) -> bool {
+    interrupts(line) || is_thematic(line) || is_underline(line) || marker(line).is_some()
+}
+
 /// Whether a line inside a paragraph starts another block: a fence, a heading, a note, a table row, a picture, a bullet, or a list that starts at 1.
 fn interrupts(line: &str) -> bool {
     line.starts_with("```")
@@ -511,46 +491,6 @@ fn interrupts(line: &str) -> bool {
         || line.starts_with('|')
         || line.starts_with("![")
         || (!is_thematic(line) && marker(line).is_some_and(|(ordered, _)| !ordered || line.starts_with("1.")))
-}
-
-/// The alt text, the target and whether text follows, of `![alt](target)`; `None` when the line is not of that form.
-fn split_picture(line: &str) -> Option<(&str, &str, bool)> {
-    let body = line.strip_prefix("![")?;
-    let mut end = None;
-    let mut chars = body.char_indices();
-    while let Some((i, c)) = chars.next() {
-        match c {
-            '\\' => {
-                chars.next();
-            }
-            ']' => {
-                end = Some(i);
-                break;
-            }
-            _ => {}
-        }
-    }
-    let end = end?;
-    let alt = body.get(..end)?;
-    let after = body.get(end + 1..)?.strip_prefix('(')?;
-    let close = after.find(')')?;
-    Some((alt, after.get(..close)?, !after.get(close + 1..)?.trim().is_empty()))
-}
-
-/// Text with the escapes of Help Markdown read and nothing else: the alt text of a picture.
-fn unescape_plain(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    let mut chars = raw.chars().peekable();
-    while let Some(c) = chars.next() {
-        match (c, chars.peek()) {
-            ('\\', Some(&e)) if matches!(e, '*' | '[' | ']' | '(' | ')' | '`' | '|' | '\\') => {
-                out.push(e);
-                chars.next();
-            }
-            _ => out.push(c),
-        }
-    }
-    out
 }
 
 /// The cells of a table row: split at the pipes that are not escaped (a backslash escapes the character after it), without the pipes at the ends, with `\|` read as `|`.

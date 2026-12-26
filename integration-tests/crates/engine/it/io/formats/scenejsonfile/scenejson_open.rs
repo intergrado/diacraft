@@ -59,26 +59,27 @@ fn damaged_recognized_json_keeps_its_reader_refusal() {
 #[test]
 fn the_card_lists_the_gravest_scene_note_first() {
     let dir = Dir::new();
-    let mut sketch = rect("s", 0., 0., 96., 48.);
-    sketch["roughness"] = json!(1);
+    let mut near = rect("s", 0., 0., 96., 48.);
+    near["backgroundColor"] = json!("#a5d8ff");
+    near["fillStyle"] = json!("zigzag");
     let mut unknown = rect("u", 200., 0., 96., 48.);
     unknown["type"] = json!("hexagon");
-    let zero = rect("z", 400., 0., 0., 0.);
-    let path = dir.write("order.json", &encoded(&[sketch, unknown, zero]));
+    let flat = rect("z", 400., 0., 0., 48.);
+    let path = dir.write("order.json", &encoded(&[near, unknown, flat]));
     let mut s = Session::new();
     let r = run(&mut s, "file.open", json!({"path":path}));
     let imported = diacraft_engine::import::Imported::from_json(&r["imported"]).unwrap();
     let classes: Vec<&str> = imported.notes.iter().map(|n| n.class.as_str()).collect();
     assert_eq!(
         classes,
-        ["scenejson_element_dropped", "scenejson_degenerate_shape", "scenejson_sketch_approximated"],
+        ["scenejson_element_dropped", "scenejson_degenerate_shape", "scenejson_fill_approximated"],
         "the gravest note is said first, whatever the class's name"
     );
     let warnings: Vec<String> = r["file"]["warnings"].as_array().unwrap().iter().map(|w| w.as_str().unwrap().to_owned()).collect();
     let card = diacraft_engine::import::words(&imported);
     assert_eq!(warnings, card[1..].to_vec());
     assert!(warnings[0].contains("unknown type"), "{warnings:?}");
-    assert!(warnings[2].contains("sketch appearance"), "{warnings:?}");
+    assert!(warnings[2].contains("zigzag"), "{warnings:?}");
 }
 
 #[test]
@@ -413,9 +414,15 @@ fn mixed_scene_has_one_model_with_expected_notes_and_relationships() {
     assert_eq!(notes.get("scenejson_font_substituted"), Some(&4));
     assert_eq!(notes.get("scenejson_freehand_approximated"), Some(&1));
     assert_eq!(notes.get("scenejson_pressure_approximated"), Some(&1));
-    assert_eq!(notes.get("scenejson_fill_approximated"), Some(&1));
-    // Every element but the frame: one says `roughness` 1 and the rest leave it out, which means 1 too.
-    assert_eq!(notes.get("scenejson_sketch_approximated"), Some(&19));
+    // The ellipse is hatched with no colour to hatch, so there is no pattern to count, and a sketch is its own cells.
+    assert_eq!(notes.get("scenejson_fill_approximated"), None);
+    assert_eq!(notes.get("scenejson_sketch_approximated"), None);
+    // Every element the editor draws by hand, so not the frame, the 4 texts, the 3 pictures or the stroke:
+    // one says `roughness` 1 and the rest leave it out, which means 1 too.
+    fn sketched(shapes: &diacraft_doc::ShapeList) -> usize {
+        shapes.iter().map(|s| usize::from(s.sheet.cells.get("SketchEnabled").is_some()) + sketched(&s.children)).sum()
+    }
+    assert_eq!(sketched(&page.shapes), 11);
     let saved = dir.path("mixed.diacraft");
     run(&mut s, "file.save_as", json!({"path":saved}));
     let mut r = Session::new();
@@ -860,12 +867,13 @@ fn an_older_scene_opens_with_its_corners_font_label_and_ends() {
     let r = run(&mut s, "file.open", json!({"path":path}));
     let imported = diacraft_engine::import::Imported::from_json(&r["imported"]).unwrap();
     let count = |class: &str| imported.notes.iter().find(|n| n.class == class).map_or(0, |n| n.count);
-    assert_eq!(count("scenejson_sketch_approximated"), 3);
+    assert_eq!(count("scenejson_sketch_approximated"), 0);
     assert_eq!(count("scenejson_corner_approximated"), 1);
     assert_eq!(count("scenejson_arrow_approximated"), 1);
     assert_eq!(count("scenejson_label_approximated"), 1);
     let shapes = &s.document().unwrap().pages.get(0).unwrap().shapes;
     let number = |at: usize, cell: &str| shapes.get(at).unwrap().sheet.cells.get(cell).unwrap().value.as_ref().unwrap().number().unwrap();
+    assert_eq!((number(0, "SketchEnabled"), number(2, "SketchEnabled")), (1., 1.), "the box and the arrow are drawn by hand");
     assert!((number(0, "Rounding") - 25. / 96.).abs() < 1e-9);
     assert!((number(2, "LineWeight") - 2.5 / 96.).abs() < 1e-9);
     let text = shapes.get(1).unwrap();

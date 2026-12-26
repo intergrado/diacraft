@@ -62,6 +62,9 @@ fn the_writer_owns_what_it_writes_and_keeps_every_other_name() {
         "fp-master",
         "fp-s-Geometry-0",
         "fp-c-EndArrow",
+        "as-master",
+        "fp-as-master",
+        "frame-as-master",
     ] {
         assert!(owned(yes), "{yes}");
     }

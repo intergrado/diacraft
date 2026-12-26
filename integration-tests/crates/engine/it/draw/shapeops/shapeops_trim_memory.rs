@@ -90,12 +90,14 @@ fn assert_ends_well(scenario: &str, expect: &str) -> String {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the child runs under `ulimit -v`, and macOS cannot limit the address space of a process")]
 fn a_comb_of_9999_separate_segments_is_trimmed_to_9999_pieces_in_a_bounded_address_space() {
     let line = assert_ends_well("comb9999", "ok made=9999");
     eprintln!("{line}");
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the child runs under `ulimit -v`, and macOS cannot limit the address space of a process")]
 fn a_comb_of_20000_and_of_90000_separate_segments_is_refused_in_words_in_a_bounded_address_space() {
     for scenario in ["comb20000", "comb90000"] {
         let line = assert_ends_well(scenario, "refused");
@@ -104,11 +106,13 @@ fn a_comb_of_20000_and_of_90000_separate_segments_is_refused_in_words_in_a_bound
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the child runs under `ulimit -v`, and macOS cannot limit the address space of a process")]
 fn five_thousand_shapes_of_one_segment_each_are_trimmed_in_a_bounded_address_space() {
     assert_ends_well("lines5000", "ok made=5000");
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the child runs under `ulimit -v`, and macOS cannot limit the address space of a process")]
 fn join_of_5000_separate_lines_is_made_in_a_bounded_address_space() {
     assert_ends_well("joinlines5000", "ok made=1");
 }

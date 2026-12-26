@@ -7,8 +7,10 @@ use crate::ext::docfile::page_layout::as_it_gives;
 use crate::ext::docfile::sorted_copies;
 use crate::ext::units::entries::in_unit;
 use crate::ext::units::{Of, lengths};
+use crate::read::values::cells::{SCALE_TYPE, custom_scale};
 use crate::write::Structure;
 use diacraft_doc::{Cell, Document, Sheet};
+use std::borrow::Cow;
 use std::sync::Arc;
 
 /// What the document holds that the reader rebuilds from the native parts: the document's sheet, each page's id, name and sheet, and each style sheet's. The writer
@@ -76,6 +78,7 @@ impl Native {
                         }
                     }
                 }
+                put_scale_type(&mut sheet, crate::paper::made_has_a_scale().then(custom_scale));
                 // A page on a master page of its background page takes the margins and the orientation of that master page's layout from the markup, not its own: its own then ride in
                 // its entry, and one it has none of is gone.
                 if let Some(paper) = entries.papers.get(&at) {
@@ -101,6 +104,21 @@ impl Native {
             copies: sorted_copies(&entries.copies),
         }
     }
+
+    /// What the model is compared with, `self` being the markup [`after`](Native::after) the save. **A save that is not `edited` otherwise keeps the file**, and with it what the settings say of
+    /// the scale: each page then has the type of its scale that the markup of the file as it is, `file`, gives it. One that writes the file says the type its settings then give.
+    pub(crate) fn judged(&self, file: &Native, st: &Structure, edited: bool) -> Cow<'_, Native> {
+        if edited {
+            return Cow::Borrowed(self);
+        }
+        let mut kept = self.clone();
+        for (page, held) in kept.pages.iter_mut().zip(&st.matched) {
+            if let Some(held) = held.and_then(|h| file.pages.get(h)) {
+                put_scale_type(&mut page.sheet, held.sheet.cells.get(SCALE_TYPE).cloned());
+            }
+        }
+        Cow::Owned(kept)
+    }
 }
 
 // A read report is compared as a value in tests; this bookkeeping is no part of what the read found.
@@ -111,6 +129,23 @@ impl PartialEq for Native {
 }
 
 impl Eq for Native {}
+
+/// Puts the type of its scale that a file gives a page, `read`: the one the reader gives every page where the settings say a scale, and none where they say none (`page_sheet`). A save may give the
+/// settings a scale, or take it from them, so what the file it is spliced into gave the page is not what the next read finds.
+fn put_scale_type(sheet: &mut Arc<Sheet>, read: Option<Cell>) {
+    if sheet.cells.get(SCALE_TYPE) == read.as_ref() {
+        return;
+    }
+    let cells = &mut Arc::make_mut(sheet).cells;
+    match read {
+        Some(cell) => {
+            cells.insert(diacraft_doc::CellName::new(SCALE_TYPE), cell);
+        }
+        None => {
+            cells.remove(SCALE_TYPE);
+        }
+    }
+}
 
 /// A style sheet the model has that the file lacks is written as an empty common style (`write/splice/styles/newstyles.rs`): the file's markup alone gives it its links, and
 /// the document file carries the rest of the sheet.

@@ -1,5 +1,6 @@
 //! What a person set on a drawing comes back from the file a save writes, or the save says what does not.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use diacraft_doc::{
@@ -8,11 +9,16 @@ use diacraft_doc::{
 use serde_json::{Value as Json, json};
 
 use super::super::flatten::{Flattened, Look, flatten_model};
+use super::drawings::drawing_with_masters;
+use super::{DRAWING, NS};
 use crate::Session;
 use crate::io::check::{self, Class, seams::with_tamper};
 
 /// A session whose files are in memory, for as long as it is held.
 struct Trip(Session);
+
+/// A change made to what a page holds of its master page.
+type ChangeOfPage = fn(&mut diacraft_doc::OdfPage);
 
 impl Trip {
     fn new() -> Trip {
@@ -153,13 +159,23 @@ fn words(trip: &Trip) -> String {
     parts.filter_map(|part| if let diacraft_doc::TextPart::Chars(chars) = part { Some(chars.as_ref()) } else { None }).collect()
 }
 
-/// Whether a paragraph of the drawing in the file holds these characters.
-fn markup_holds(path: &str, characters: &str) -> bool {
+/// The bytes of the file at `path`.
+fn held_file(path: &str) -> Vec<u8> {
     let path = std::path::Path::new(path);
     let (bytes, _) = crate::memfs::read(path, u64::MAX).unwrap();
     crate::memfs::put(path, bytes.clone(), crate::memfs::Keep::Held).unwrap();
-    let file = diacraft_odg::package::Package::read(&bytes, &Default::default()).unwrap();
-    std::str::from_utf8(file.part("content.xml").unwrap()).unwrap().contains(&format!(">{characters}</text:"))
+    bytes.to_vec()
+}
+
+/// The text of the part `name` of the package at `path`.
+fn part(path: &str, name: &str) -> String {
+    let file = diacraft_odg::package::Package::read(&held_file(path), &Default::default()).unwrap();
+    String::from_utf8(file.part(name).unwrap().to_vec()).unwrap()
+}
+
+/// Whether a paragraph of the drawing in the file holds these characters.
+fn markup_holds(path: &str, characters: &str) -> bool {
+    part(path, "content.xml").contains(&format!(">{characters}</text:"))
 }
 
 #[test]
@@ -185,16 +201,247 @@ fn a_hidden_text_is_kept_out_of_the_markup_until_it_is_shown_again() {
     assert_eq!(words(&trip), "new");
 }
 
+/// The `ID` of each page of the drawing, in order.
+fn page_ids(trip: &Trip) -> Vec<u32> {
+    trip.0.document().unwrap().pages.iter().map(|page| page.id).collect()
+}
+
+/// Each page's name, whether it is a background page and the name of the page behind it, in the order of the names (a file puts the background pages last).
+fn page_ties(trip: &Trip) -> Vec<(String, bool, Option<String>)> {
+    let doc = trip.0.document().unwrap();
+    let name = |id: u32| doc.pages.iter().find(|page| page.id == id).map(|page| page.name.to_string());
+    let mut ties: Vec<_> = doc.pages.iter().map(|page| (page.name.to_string(), page.background, page.back_page.and_then(name))).collect();
+    ties.sort();
+    ties
+}
+
+/// Makes the page at `back` a background page and the page behind the one at `front`, each by its place among the pages.
+fn give_background(trip: &mut Trip, front: usize, back: usize) {
+    let ids = page_ids(trip);
+    trip.run("page.type", json!({ "page": ids[back], "type": "background" }));
+    trip.run("page.background", json!({ "page": ids[front], "background": ids[back] }));
+}
+
+/// Saves into the file, and has the save tell no difference and give no warning.
+fn save_says_nothing(trip: &mut Trip, case: &str) {
+    let saved = trip.run("file.save", json!({}));
+    assert_eq!(told(&saved), Vec::<Json>::new(), "{case}: {}", saved["checked"]);
+    assert_eq!(saved["warnings"], json!([]), "{case}");
+}
+
 #[test]
 fn a_background_page_given_to_a_page_of_an_odg_is_no_difference_to_tell() {
+    for (case, turn) in [("two sizes", true), ("one size", false)] {
+        let mut trip = Trip::new();
+        trip.draw("rectangle", json!([[1.0, 1.0], [3.0, 2.0]]));
+        trip.run("page.add", json!({ "like": 1 }));
+        if turn {
+            // A background page of another size than page 1, which the file gives a master page of its own.
+            trip.run("page.orientation", json!({ "page": 2, "orientation": "landscape" }));
+        }
+        trip.saved_and_opened("pages.odg");
+        give_background(&mut trip, 0, 1);
+        save_says_nothing(&mut trip, case);
+        trip.run("file.open", json!({ "path": "/web/pages.odg" }));
+        let expected = [("Page-1".to_owned(), false, Some("Page-2".to_owned())), ("Page-2".to_owned(), true, None)];
+        assert_eq!(page_ties(&trip), expected, "{case}");
+    }
+}
+
+#[test]
+fn a_background_page_taken_off_a_page_of_an_odg_again_is_no_difference_to_tell() {
+    let mut trip = Trip::new();
+    trip.run("page.add", json!({ "like": 1 }));
+    trip.saved_and_opened("off.odg");
+    give_background(&mut trip, 0, 1);
+    save_says_nothing(&mut trip, "given");
+    trip.run("page.background", json!({ "page": 1, "background": null }));
+    save_says_nothing(&mut trip, "taken off");
+    trip.run("page.type", json!({ "page": 2, "type": "foreground" }));
+    save_says_nothing(&mut trip, "a foreground page again");
+}
+
+#[test]
+fn a_background_page_beside_a_third_page_of_an_odg_is_no_difference_to_tell() {
+    // Pages 1 and 3 share a master page; page 2 is turned, so it has one of its own.
+    for (front, back) in [(0, 2), (2, 0), (0, 1)] {
+        let mut trip = Trip::new();
+        trip.run("page.add", json!({ "like": 1 }));
+        trip.run("page.add", json!({ "like": 1 }));
+        trip.run("page.orientation", json!({ "page": 2, "orientation": "landscape" }));
+        trip.saved_and_opened("three.odg");
+        give_background(&mut trip, front, back);
+        let given = page_ties(&trip);
+        let case = format!("page {back} behind page {front}");
+        save_says_nothing(&mut trip, &case);
+        trip.run("file.open", json!({ "path": "/web/three.odg" }));
+        assert_eq!(page_ties(&trip), given, "{case}");
+    }
+}
+
+/// Gives each master page and each page layout of the file a name of its own.
+fn assert_each_name_once(path: &str) {
+    let styles = part(path, "styles.xml");
+    for tag in ["<style:master-page style:name=\"", "<style:page-layout style:name=\""] {
+        let names: Vec<&str> = styles.split(tag).skip(1).map(|rest| rest.split('"').next().unwrap()).collect();
+        assert_eq!(names.iter().collect::<HashSet<_>>().len(), names.len(), "{path}: {names:?}");
+    }
+}
+
+/// A drawing of one rectangle, changed by `pages`, saved as an `.odg` and opened, changed by `after`, saved as a drawing of DiaCraft's own and opened, and then saved as a whole new `.odg`:
+/// nothing is refused or told, and the pages of the new file are as they were.
+fn save_a_whole_new_odg(case: &str, pages: &[(&str, Json)], after: impl FnOnce(&mut Trip)) {
     let mut trip = Trip::new();
     trip.draw("rectangle", json!([[1.0, 1.0], [3.0, 2.0]]));
-    trip.run("page.add", json!({}));
-    trip.saved_and_opened("pages.odg");
-    trip.run("page.type", json!({ "page": 2, "type": "background" }));
-    trip.run("page.background", json!({ "page": 1, "background": 2 }));
-    let saved = trip.run("file.save", json!({}));
-    assert_eq!(saved["checked"]["classes"], json!([]));
+    for (command, params) in pages {
+        trip.run(command, params.clone());
+    }
+    trip.saved_and_opened("first.odg");
+    after(&mut trip);
+    let ties = page_ties(&trip);
+    trip.saved_and_opened("kept.diacraft");
+    let saved = trip.run("file.save_as", json!({ "path": "/web/whole.odg" }));
+    assert_eq!(told(&saved), Vec::<Json>::new(), "{case}: {}", saved["checked"]);
+    assert_eq!(saved["warnings"], json!([]), "{case}");
+    assert_each_name_once("/web/whole.odg");
+    trip.run("file.open", json!({ "path": "/web/whole.odg" }));
+    assert_eq!(page_ties(&trip), ties, "{case}");
+}
+
+#[test]
+fn a_background_page_named_by_a_new_page_saves_into_a_whole_new_odg() {
+    for (case, turn) in [("one size", false), ("two sizes", true)] {
+        save_a_whole_new_odg(case, &[], |trip| {
+            trip.run("page.add", json!({ "like": 1 }));
+            if turn {
+                trip.run("page.orientation", json!({ "page": 2, "orientation": "landscape" }));
+            }
+            give_background(trip, 1, 0);
+        });
+    }
+}
+
+#[test]
+fn a_background_page_of_pages_that_shared_a_master_page_saves_into_a_whole_new_odg() {
+    let two = [("page.add", json!({ "like": 1 }))];
+    let three = [("page.add", json!({ "like": 1 })), ("page.add", json!({ "like": 1 }))];
+    save_a_whole_new_odg("page 2 behind page 1", &two, |trip| give_background(trip, 0, 1));
+    save_a_whole_new_odg("page 1 behind page 2", &two, |trip| give_background(trip, 1, 0));
+    save_a_whole_new_odg("page 1 behind page 2, a third page beside", &three, |trip| give_background(trip, 1, 0));
+}
+
+#[test]
+fn a_background_page_of_another_size_saves_into_a_whole_new_odg() {
+    let turned = [("page.add", json!({ "like": 1 })), ("page.orientation", json!({ "page": 2, "orientation": "landscape" }))];
+    save_a_whole_new_odg("the turned page behind", &turned, |trip| give_background(trip, 0, 1));
+    save_a_whole_new_odg("the turned page in front", &turned, |trip| give_background(trip, 1, 0));
+}
+
+#[test]
+fn a_whole_new_odg_of_pages_that_are_all_new_names_each_master_page_once() {
+    save_a_whole_new_odg("the first page taken away", &[], |trip| {
+        trip.run("page.add", json!({ "like": 1 }));
+        trip.run("page.delete", json!({ "id": 1 }));
+    });
+}
+
+/// A flat drawing of two pages that name one blank master page.
+fn flat_two_pages() -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document {NS} office:version=\"1.3\" office:mimetype=\"{DRAWING}\"><office:styles/><office:automatic-styles><style:page-layout style:name=\"PM1\"><style:page-layout-properties fo:page-width=\"21cm\" fo:page-height=\"29.7cm\" style:print-orientation=\"portrait\"/></style:page-layout></office:automatic-styles><office:master-styles><draw:layer-set><draw:layer draw:name=\"layout\"/></draw:layer-set><style:master-page style:name=\"Default\" style:page-layout-name=\"PM1\"/></office:master-styles><office:body><office:drawing><draw:page draw:name=\"p1\" draw:master-page-name=\"Default\"/><draw:page draw:name=\"p2\" draw:master-page-name=\"Default\"/></office:drawing></office:body></office:document>"
+    )
+}
+
+#[test]
+fn a_drawing_of_a_flat_file_takes_a_background_page_once_it_is_a_package() {
+    let mut trip = Trip::new();
+    let flat = flat_two_pages();
+    // Held, not read once: the test opens it twice.
+    crate::memfs::put(std::path::Path::new("/web/two.fodg"), flat.clone().into_bytes(), crate::memfs::Keep::Held).unwrap();
+    trip.run("file.open", json!({ "path": "/web/two.fodg" }));
+    trip.saved_and_opened("two.odg");
+    give_background(&mut trip, 0, 1);
+    save_says_nothing(&mut trip, "a package made of a flat drawing");
+    // The flat file itself has no place for a page change: its save says so, and writes nothing.
+    trip.run("file.open", json!({ "path": "/web/two.fodg" }));
+    give_background(&mut trip, 0, 1);
+    let why = trip.0.execute("file.save", &json!({})).unwrap_err().to_string();
+    assert!(why.contains("cannot add the change to"), "{why}");
+    assert_eq!(held_file("/web/two.fodg"), flat.into_bytes());
+}
+
+/// A drawing as another program writes one: a master page with a shape, and a blank one with a page fill and an element of its own, which both pages name.
+fn drawing_of_another_program() -> Vec<u8> {
+    let rect = r#"<draw:rect draw:layer="layout" svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="1cm"/>"#;
+    let forms = r#"<office:forms xmlns:form="urn:oasis:names:tc:opendocument:xmlns:form:1.0" form:apply-design-mode="false"/>"#;
+    let masters = format!(
+        "<style:master-page style:name=\"Other\" style:page-layout-name=\"PM1\" draw:style-name=\"Mdp0\">{rect}</style:master-page><style:master-page style:name=\"Default\" style:page-layout-name=\"PM1\" draw:style-name=\"Mdp1\">{forms}</style:master-page>"
+    );
+    let pages = "<draw:page draw:name=\"p1\" draw:master-page-name=\"Default\"/><draw:page draw:name=\"p2\" draw:master-page-name=\"Default\"/>";
+    let looks = "<style:style style:name=\"Mdp0\" style:family=\"drawing-page\"><style:drawing-page-properties draw:fill=\"none\"/></style:style><style:style style:name=\"Mdp1\" style:family=\"drawing-page\"><style:drawing-page-properties draw:fill=\"solid\" draw:fill-color=\"#ff0000\"/></style:style>";
+    drawing_with_masters(&masters, pages, looks)
+}
+
+/// The session on [`drawing_of_another_program`] with its second page behind its first.
+fn drawing_of_another_program_given_a_background() -> Trip {
+    let mut trip = Trip::new();
+    crate::memfs::write(std::path::Path::new("/web/other.odg"), &drawing_of_another_program()).unwrap();
+    trip.run("file.open", json!({ "path": "/web/other.odg" }));
+    give_background(&mut trip, 0, 1);
+    trip
+}
+
+#[test]
+fn a_background_page_keeps_what_the_blank_master_page_it_takes_over_held() {
+    let mut trip = drawing_of_another_program_given_a_background();
+    save_says_nothing(&mut trip, "the drawing of another program");
+    let styles = part("/web/other.odg", "styles.xml");
+    let from = styles.find("<style:master-page style:name=\"Default\"").unwrap();
+    let taken_over = &styles[from..from + styles[from..].find("</style:master-page>").unwrap()];
+    assert!(taken_over.contains("draw:style-name=\"Mdp1\""), "the page fill: {taken_over}");
+    assert!(taken_over.contains("<office:forms"), "the element of its own: {taken_over}");
+    assert!(styles.contains("draw:fill-color=\"#ff0000\""), "the style of the page fill");
+    trip.run("file.open", json!({ "path": "/web/other.odg" }));
+    let expected = [("Other".to_owned(), true, None), ("p1".to_owned(), false, Some("p2".to_owned())), ("p2".to_owned(), true, None)];
+    assert_eq!(page_ties(&trip), expected);
+}
+
+#[test]
+fn a_copy_of_a_new_background_page_for_another_size_names_its_page_fill() {
+    // Page 1 is landscape on a master page of its own, listed first; page 2 is on one that names a red fill.
+    let looks = "<style:page-layout style:name=\"PM2\"><style:page-layout-properties fo:page-width=\"29.7cm\" fo:page-height=\"21cm\" style:print-orientation=\"landscape\"/></style:page-layout><style:style style:name=\"Mdp0\" style:family=\"drawing-page\"><style:drawing-page-properties draw:fill=\"none\"/></style:style><style:style style:name=\"Mdp1\" style:family=\"drawing-page\"><style:drawing-page-properties draw:fill=\"solid\" draw:fill-color=\"#ff0000\"/></style:style>";
+    let masters = "<style:master-page style:name=\"Side\" style:page-layout-name=\"PM2\" draw:style-name=\"Mdp0\"/><style:master-page style:name=\"Default\" style:page-layout-name=\"PM1\" draw:style-name=\"Mdp1\"/>";
+    let pages = "<draw:page draw:name=\"p1\" draw:master-page-name=\"Side\"/><draw:page draw:name=\"p2\" draw:master-page-name=\"Default\"/>";
+    let mut trip = Trip::new();
+    crate::memfs::write(std::path::Path::new("/web/sizes.odg"), &drawing_with_masters(masters, pages, looks)).unwrap();
+    trip.run("file.open", json!({ "path": "/web/sizes.odg" }));
+    give_background(&mut trip, 0, 1);
+    save_says_nothing(&mut trip, "a copy for another size");
+    let (content, styles) = (part("/web/sizes.odg", "content.xml"), part("/web/sizes.odg", "styles.xml"));
+    let named = content.split("draw:name=\"p1\"").nth(1).unwrap().split("draw:master-page-name=\"").nth(1).unwrap().split('"').next().unwrap();
+    let copy = styles.split(&format!("<style:master-page style:name=\"{named}\"")).nth(1).unwrap().split('>').next().unwrap();
+    assert!(copy.contains("draw:style-name=\"Mdp1\""), "the master page of page 1: {copy}");
+}
+
+/// Changes what the background page `p2` of the drawing holds of its master page.
+fn change_master_of_p2(doc: &mut Document, change: fn(&mut diacraft_doc::OdfPage)) {
+    for at in 0..doc.pages.len() {
+        let Some(page) = doc.pages.get(at).filter(|page| page.background && &*page.name == "p2") else { continue };
+        let mut own = Page::clone(page);
+        change(&mut own.ext.make_mut().odf);
+        let _ = doc.pages.set(at, Arc::new(own));
+    }
+}
+
+#[test]
+fn a_master_page_that_a_background_page_does_not_hold_whole_is_still_told() {
+    let losses: [(&str, ChangeOfPage); 2] =
+        [("its page fill", |odf| odf.master_page_attrs = RawAttrs::new()), ("its element", |odf| odf.kept.kept = Passthrough::default())];
+    for (lost, change) in losses {
+        let mut trip = drawing_of_another_program_given_a_background();
+        let saved = with_tamper(move |doc| change_master_of_p2(doc, change), || trip.run("file.save", json!({})));
+        assert!(told(&saved).contains(&json!("style-content")), "{lost}: {}", saved["checked"]);
+    }
 }
 
 #[test]

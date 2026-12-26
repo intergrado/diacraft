@@ -4,11 +4,13 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
 use diacraft_color::{Rgba, fixed_color};
+use diacraft_formula::Index;
 
 use crate::data::comments::Comments;
 use crate::data::data_sets::DataSets;
 use crate::data::shape_data_sets::{MAX_SHAPE_DATA_SETS, ShapeDataSets};
 use crate::data::validation::Validation;
+use crate::held::file_lines::FileLines;
 use crate::held::odf::{DefFamily, MAX_DEFINITIONS, OdfDoc};
 use crate::held::standin::StandIns;
 use crate::parts::package::{CustomProp, Ext, Kept, MAX_PARTS, NamedLeads, Part, VsdxHeld};
@@ -111,8 +113,8 @@ pub struct Document {
     /// and the unknown-role parts of a newer `.diacraft` (tagged [`crate::parts::package::Format::Native`]). At most [`MAX_PARTS`] at a door.
     pub parts: SharedVec<Arc<Part>>,
     /// What a VSDX package holds at the document level that nothing else here does (relationships, content-type rows, the rest of the properties
-    /// parts, `windows.xml`). `None` for a document that came from no VSDX file, until its window settings are set: it then holds the windows part alone
-    /// ([`VsdxHeld::holds_windows_alone`]).
+    /// parts, `windows.xml`). `None` for a document that came from no VSDX file, until its window settings are set or a paste brings an embedded object: it
+    /// then holds the windows part and the objects' relationships alone ([`VsdxHeld::is_of_no_package`]).
     pub vsdx: Option<Arc<VsdxHeld>>,
     /// Which relationships of its pages and masters a shape named when the drawing was read: what a save tells a deleted object by. It says nothing of the drawing: two documents are equal
     /// whatever it holds, and no format stores it. Filled by the VSDX and `.diacraft` readers.
@@ -132,6 +134,9 @@ pub struct Document {
     /// The PNGs shown for pictures that are not drawn from their own bytes, SVG and WebP ([`crate::held::standin`]). A cache and no content:
     /// two documents are equal whatever it holds, and `.diacraft` stores none (the engine draws them again).
     pub stand_ins: StandIns,
+    /// The numbers that the `.drawio` file of the drawing gives its connectors, for a save that writes them again ([`FileLines`]). They say nothing of the drawing: two
+    /// documents are equal whatever they hold, and no format stores them. Filled as the file is opened.
+    pub file_lines: FileLines,
 }
 
 impl Document {
@@ -162,6 +167,7 @@ impl Document {
             shape_data_sets: Arc::new(ShapeDataSets::default()),
             data_sets: Arc::new(DataSets::default()),
             stand_ins: StandIns::default(),
+            file_lines: FileLines::default(),
         }
     }
 
@@ -172,6 +178,11 @@ impl Document {
         doc.styles.push(Arc::new(root_style()));
         doc.pages.push(Arc::new(new_page(1, "Page-1")));
         doc
+    }
+
+    /// Whether the drawing is metric: its first page that is not a background is, else its first page ([`Page::is_metric`]). A drawing with no page is not.
+    pub fn is_metric(&self) -> bool {
+        self.pages.iter().find(|page| !page.background).or_else(|| self.pages.iter().next()).is_some_and(|page| page.is_metric())
     }
 
     /// The page with `id`.
@@ -256,6 +267,17 @@ impl Document {
     pub fn page_a_formula_names(&self, name: &str) -> Option<&Arc<Page>> {
         let universal = self.pages.iter().find(|p| p.name_u.as_deref() == Some(name));
         universal.or_else(|| self.pages.iter().find(|p| &*p.name == name))
+    }
+
+    /// The page a formula's `Pages[..]` with this index reads: by a name ([`Document::page_a_formula_names`]), or by a number, which is the digits of a `NameU` and of no `Name`.
+    pub fn page_an_index_finds(&self, index: &Index) -> Option<&Arc<Page>> {
+        match index {
+            Index::Name(name) => self.page_a_formula_names(name),
+            Index::Number(number) => {
+                let digits = number.to_string();
+                self.pages.iter().find(|p| p.name_u.as_deref() == Some(digits.as_str()))
+            }
+        }
     }
 
     /// The page, other than the one with the id `except`, whose name is `name` **compared without regard to case** ([`crate::page_name_key`]): the first of them.
@@ -408,7 +430,7 @@ impl Document {
             return Err(DocError::Limit { what: "shape data sets", max: MAX_SHAPE_DATA_SETS });
         }
         if self.colors.len() > MAX_COLOR_ENTRIES {
-            return Err(DocError::Limit { what: "colour table entries", max: MAX_COLOR_ENTRIES });
+            return Err(DocError::Limit { what: "color table entries", max: MAX_COLOR_ENTRIES });
         }
         self.sheet.check_limits()?;
         for style in &self.styles {

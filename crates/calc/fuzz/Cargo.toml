@@ -24,7 +24,7 @@ diacraft-formula = { path = "../../formula" }
 
 # Independent workspaces must repeat the root patch used by diacraft-fonts.
 [patch.crates-io]
-epaint_default_fonts = { git = "https://github.com/intergrado/egui.git", rev = "c8792b019599fab7f71b9831e0cdbe869e3b9fae" }
+epaint_default_fonts = { git = "https://github.com/intergrado/egui.git", rev = "b9391a62a79704b78c7d3a8050e156e084159d47" }
 
 [[bin]]
 name = "cell_reference"

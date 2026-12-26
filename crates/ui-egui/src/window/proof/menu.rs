@@ -10,7 +10,7 @@
 use std::ops::Range;
 
 use diacraft_engine::doc::lang::Tag;
-use diacraft_i18n::tl;
+use diacraft_i18n::{reason, tl};
 use egui::{Align2, Sense, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
@@ -153,10 +153,10 @@ impl DiacraftApp {
         match self.execute(id, &json!({"word": word})) {
             Ok(answer) => {
                 if let Some(why) = answer["save_error"].as_str() {
-                    self.set_notice(&format!("the word was added for now and could not be saved: {why}"));
+                    self.set_notice(&tl!("the word was added for now and could not be saved: {why}").replace("{why}", &reason(why)));
                 }
             }
-            Err(e) => self.set_notice(&e.to_string()),
+            Err(e) => self.say_failure(&e),
         }
     }
 }

@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use diacraft_container::xml::Node;
+use diacraft_container::xml::{El, Node};
 use diacraft_doc::{Document, Format, Part, is_macro_part, is_object_part, is_program_property};
 use diacraft_sheetxml::model::{BlobId, MemBlobs, encode, encode_page, encode_style};
 
@@ -15,9 +15,38 @@ use crate::write::WriteError;
 /// child of a name this build does not know is.
 const KINDS: [&str; 8] = ["document", "parts", "validation", "shape-data-sets", "data-recordsets", "page", "style", "group"];
 
+/// The words a `Carried` note names its classes by: every word the items of a model push.
+pub const CARRIED_WORDS: [&str; 7] = [DOCUMENT, PARTS, MACROS, OBJECTS, VALIDATION, PAGES, STYLES];
+
+const DOCUMENT: &str = "document data";
+const PARTS: &str = "package parts";
+const MACROS: &str = "macro project";
+const OBJECTS: &str = "embedded objects";
+const VALIDATION: &str = "diagram validation";
+const PAGES: &str = "page data";
+const STYLES: &str = "style data";
+
 /// Whether `of`, what an item says it is of, is a kind this build knows.
 pub(crate) fn is_known_kind(of: &str) -> bool {
     KINDS.contains(&of)
+}
+
+/// Whether `of` is a kind of item that needs no entry of a package beside it nor an entry of the document file for its object, so that a flat drawing holds it too: every kind but a group's.
+pub(crate) fn is_kept_flat(of: &str) -> bool {
+    of != "group" && is_known_kind(of)
+}
+
+/// The items of `doc` that need no entry of a package beside them, which a flat drawing keeps: every one [`super::build`] makes, the parts of the other formats left out.
+pub(crate) fn without_entries(doc: &Document) -> Result<Vec<El>, WriteError> {
+    let mut b = Built::default();
+    document_data(doc, &mut b)?;
+    parts_data(doc, &[], &mut MemBlobs::new(), &mut b)?;
+    validation_data(doc, &mut b)?;
+    shape_data_sets_data(doc, &mut b)?;
+    data_sets_data(doc, &mut b)?;
+    pages_data(doc, &mut b)?;
+    styles_data(doc, &mut b)?;
+    Ok(b.elements)
 }
 
 /// The document's own data.
@@ -25,13 +54,13 @@ pub(super) fn document_data(doc: &Document, b: &mut Built) -> Result<(), WriteEr
     if let Some(shell) = shell::document_shell(doc) {
         let encoded = encode(&shell, &mut NoSink).map_err(refused)?;
         b.elements.push(item("document", Vec::new(), Some(document_fp(doc)), encoded.document));
-        b.classes.push("document data");
+        b.classes.push(DOCUMENT);
     }
     Ok(())
 }
 
 /// The user-defined properties of the other formats that DiaCraft's document file carries: not what a program writes into a file for itself.
-pub(super) fn carried_properties(doc: &Document) -> Vec<diacraft_doc::CustomProp> {
+pub(crate) fn carried_properties(doc: &Document) -> Vec<diacraft_doc::CustomProp> {
     doc.props.custom.iter().filter(|c| c.format != Format::Odf && !is_program_property(&c.name)).cloned().collect()
 }
 
@@ -71,13 +100,13 @@ pub(super) fn parts_data(doc: &Document, parts: &[Arc<Part>], sink: &mut MemBlob
         b.macros = parts.iter().any(|p| is_macro_part(p));
         b.objects = parts.iter().any(|p| is_object_part(p));
         if parts.iter().any(|p| !is_macro_part(p) && !is_object_part(p)) || !shell.props.custom.is_empty() {
-            b.classes.push("package parts");
+            b.classes.push(PARTS);
         }
         if b.macros {
-            b.classes.push("macro project");
+            b.classes.push(MACROS);
         }
         if b.objects {
-            b.classes.push("embedded objects");
+            b.classes.push(OBJECTS);
         }
         b.elements.push(item("parts", Vec::new(), None, encoded.document));
     }
@@ -91,7 +120,7 @@ pub(super) fn validation_data(doc: &Document, b: &mut Built) -> Result<(), Write
         shell.validation = Arc::clone(&doc.validation);
         let encoded = encode(&shell, &mut NoSink).map_err(refused)?;
         b.elements.push(item("validation", Vec::new(), None, encoded.document));
-        b.classes.push("diagram validation");
+        b.classes.push(VALIDATION);
     }
     Ok(())
 }
@@ -104,8 +133,8 @@ pub(super) fn shape_data_sets_data(doc: &Document, b: &mut Built) -> Result<(), 
         shell.shape_data_sets = Arc::clone(&doc.shape_data_sets);
         let encoded = encode(&shell, &mut NoSink).map_err(refused)?;
         b.elements.push(item("shape-data-sets", Vec::new(), None, encoded.document));
-        if !b.classes.contains(&"document data") {
-            b.classes.push("document data");
+        if !b.classes.contains(&DOCUMENT) {
+            b.classes.push(DOCUMENT);
         }
     }
     Ok(())
@@ -118,8 +147,8 @@ pub(super) fn data_sets_data(doc: &Document, b: &mut Built) -> Result<(), WriteE
         shell.data_sets = Arc::clone(&doc.data_sets);
         let encoded = encode(&shell, &mut NoSink).map_err(refused)?;
         b.elements.push(item("data-recordsets", Vec::new(), None, encoded.document));
-        if !b.classes.contains(&"document data") {
-            b.classes.push("document data");
+        if !b.classes.contains(&DOCUMENT) {
+            b.classes.push(DOCUMENT);
         }
     }
     Ok(())
@@ -139,8 +168,8 @@ pub(super) fn pages_data(doc: &Document, b: &mut Built) -> Result<(), WriteError
                 keys.push(("nth".to_owned(), nth.to_string()));
             }
             b.elements.push(item("page", keys, None, fragment));
-            if !b.classes.contains(&"page data") {
-                b.classes.push("page data");
+            if !b.classes.contains(&PAGES) {
+                b.classes.push(PAGES);
             }
         }
     }
@@ -165,8 +194,8 @@ pub(super) fn styles_data(doc: &Document, b: &mut Built) -> Result<(), WriteErro
             _ => vec![("id".to_owned(), style.id.to_string())],
         };
         b.elements.push(item("style", keys, None, fragment));
-        if !b.classes.contains(&"style data") {
-            b.classes.push("style data");
+        if !b.classes.contains(&STYLES) {
+            b.classes.push(STYLES);
         }
     }
     Ok(())

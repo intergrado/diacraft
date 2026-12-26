@@ -13,6 +13,8 @@ pub(crate) struct StyleEdit {
     /// line end are worked out from (the width is the mark's spread times `S`, which is the size class's base plus the weight). Set by
     /// [`crate::write::elements::own::decide_line_end`] for an edit that changes a line-end cell.
     pub line: Vec<(&'static str, f64)>,
+    /// Whether the shape holds a `LineCap` cell of its own. Set for an edit of a shape of the file.
+    pub own_cap: bool,
     /// The line-end cells (`BeginArrow`, `EndArrow`) of the model whose end is DiaCraft's filled diamond (a custom end that names the master `Filled Diamond`): the writer draws
     /// the marker of its own for each ([`crate::write::splice::styles::markers::DIAMOND`]) and not number 4's, the cell carried all the same. Set with `line` by [`crate::write::elements::own::decide_line_end`].
     pub diamonds: Vec<&'static str>,
@@ -35,6 +37,12 @@ pub(crate) struct StyleEdit {
     /// The style sheet the shape's three links name now, when they named another: written as the `style:parent-style-name` of its automatic style,
     /// the root's ID (0) taking the parent out.
     pub parent: Option<u32>,
+    /// Whether the line has the flat cap that a reader gave it since its file named none, and a style that the edit puts above it names another: the shape's own style says the flat one then.
+    pub flat_cap: bool,
+    /// Whether the words of a custom shape break (`fo:wrap-option`), which its own style says where the style sheets above it say another now than its words did in the file.
+    pub words_break: Option<bool>,
+    /// Whether the words run from top to bottom in the file: the margins and `VerticalAlign` are then written turned with them.
+    pub down: bool,
 }
 
 impl StyleEdit {

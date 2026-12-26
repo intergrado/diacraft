@@ -2,7 +2,8 @@
 //! base) and its handles, and a two-dimensional one from its handles, so that the construction stays true when an end or a handle moves: every place is a formula of the ends' frame
 //! (x along the line from the begin end, y across it) and the handles.
 //!
-//! * Our rule, on S-R7: the measure tools show the length between their ends (along the line, along x, along y) in the page's drawing unit, two places, with its mark.
+//! * On S-R7 and S-R9: the measure tools show the length between their ends (along the line, along x, along y) in the page's drawing unit: the number with at most four
+//!   decimals and no zeros after them, a space and the unit's short name with its period (`30 mm.`), as the field's picture code 1 writes it.
 //! * Our rule: a multigon's menu picks three to eight sides (`User.Sides`); the polygon has eight corners, the ones past the count standing on the first.
 
 use super::build::Figure;
@@ -14,6 +15,9 @@ use crate::stencil::{MasterSpec, Units};
 
 /// A measure tool's one field: the length between its ends.
 pub(super) const MEASURE: [FieldText; 1] = [FieldText { formula: "User.LengthText", shown: "", char_row: 0, line_after: false }];
+
+/// The short names of the units a page's drawing unit can have, each at the place the `User.Unit` row counts it.
+const UNIT_NAMES: &str = "_;_;_;in;_;mi;mm;cm;m;km;ft";
 
 /// How close to a circle holding the other the radii may differ before Arc tangents draws no belt: the contacts of the two circles then fall together and their arcs have nothing to
 /// span.
@@ -46,17 +50,15 @@ fn measure(short: &str, fig: &mut Figure) {
     );
     fig.pen.user("Length", UserValue::Number(f(length)));
     fig.pen.user("Unit", UserValue::Number(f(unit)));
-    fig.pen.user("ShowUnit", UserValue::Number(n(1.0)));
-    fig.pen.user("LengthText", UserValue::Number(f(super::dims::length_text("User.Length", "\"0.00\""))));
+    fig.pen.user("LengthText", UserValue::Number(f(measure_text())));
     // A tape between the ends with a tick at each tenth.
     fig.pen.path(Path::from(w(0.0), n(0.0)).line(w(1.0), n(0.0)).open());
-    let mut ticks = Path::from(w(0.0), n(0.0));
-    for k in 0..=10 {
-        let x = w(f64::from(k) / 10.0);
-        let long = if k % 5 == 0 { mm(1.5) } else { mm(0.8) };
-        ticks = ticks.line(x.clone(), f(long)).line(x, n(0.0));
-    }
-    fig.pen.path(ticks.open());
+    fig.pen.path(Path::tenth_ticks(&f(mm(1.5)), &f(mm(0.8)), &n(0.0)).open());
+}
+
+/// The words of a measure: `User.Length`, in inches, in the page's drawing unit with that unit's short name.
+fn measure_text() -> String {
+    format!("FORMATEX(User.Length,\"0.#### u\",\"in\",INDEX(User.Unit,\"{UNIT_NAMES}\"))")
 }
 
 /// Draws a master of the stencil.

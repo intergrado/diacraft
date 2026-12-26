@@ -159,6 +159,12 @@ pub fn with_my_shapes_in_browser(app: DiacraftApp, store: std::sync::Arc<dyn dia
     app.with_my_shapes_store(store)
 }
 
+/// `app` with its recovery copies in `store`, which in the browser is the page's own database (`recovery_store::PageRecovery`): what is not saved is copied from time to time, and the next visit offers it
+/// again. The page makes this one in the browser, and the tests make theirs over a database in memory.
+pub fn with_recovery_in_browser(app: DiacraftApp, store: std::sync::Arc<dyn diacraft_ui_egui::RecoveryStore>) -> DiacraftApp {
+    app.with_recovery_store(store)
+}
+
 /// The lines shown when the page has no canvas to draw on.
 pub fn missing_canvas() -> Vec<String> {
     vec![

@@ -67,7 +67,7 @@ impl Uses {
     }
 
     /// Adds one use of each master in `named`, of the kind `by` says. A shape that names a data graphic's definition is a data graphic of it, not a shape.
-    fn count(&mut self, named: BTreeMap<u32, Called>, by: Namer, walk: &Walk<'_>) {
+    fn count(&mut self, named: BTreeMap<u32, Called>, by: Namer, walk: &Walk) {
         for (id, called) in named {
             let entry = self.by_master.entry(id).or_default();
             entry.by_universal_name |= called.universal;
@@ -85,7 +85,7 @@ impl Uses {
     }
 
     /// Counts the shapes of `list` and below, iteratively and no deeper than a shape may be. `own` is the master the shapes are part of, which they do not use. → whether the walk ended before the cap.
-    fn walk_list(&mut self, list: &ShapeList, own: Option<u32>, walk: &mut Walk<'_>) -> bool {
+    fn walk_list(&mut self, list: &ShapeList, own: Option<u32>, walk: &mut Walk) -> bool {
         let mut stack: Vec<(&ShapeList, usize)> = vec![(list, 0)];
         while let Some(frame) = stack.last_mut() {
             let (list, at) = *frame;
@@ -114,7 +114,7 @@ impl Uses {
     }
 
     /// Makes a master a data graphic's definition used by one graphic at least when the graphic's own rule finds it, which can name a definition where the walk found another master of the name.
-    fn add_graphics(&mut self, doc: &Document, walk: &Walk<'_>) {
+    fn add_graphics(&mut self, doc: &Document, walk: &Walk) {
         if walk.definitions.is_empty() {
             return;
         }

@@ -722,6 +722,32 @@ fn a_page_of_a4_prints_on_one_sheet_whatever_its_margins() {
     }
 }
 
+/// A page of a file that holds a paper to a hundredth of an inch, as draw.io's does, is up to half of one longer than the paper, and is one sheet of it. Sheets with no margins lie edge to
+/// edge, so each brings its own rounding.
+#[test]
+fn a_page_in_hundredths_of_an_inch_takes_the_sheets_of_its_paper() {
+    // A3, A4, A5 and A6 upright, each side to the nearest hundredth.
+    for (kind, width, height) in [("8", 11.69, 16.54), ("9", 8.27, 11.69), ("11", 5.83, 8.27), ("70", 4.13, 5.83)] {
+        let cells = [("PaperKind", kind), ("PrintPageOrientation", "1")];
+        let one = plan(printed(width, height, &cells));
+        assert_eq!((one.across, one.down), (1, 1), "paper {kind}");
+        let cells = [cells.as_slice(), &NO_MARGINS].concat();
+        for (across, down) in [(1, 1), (2, 1), (3, 5), (10, 10)] {
+            let page = printed(width * f64::from(across), height * f64::from(down), &cells);
+            let plan = plan(page);
+            assert_eq!((plan.across, plan.down), (across, down), "paper {kind}");
+        }
+        // What is more than the rounding of the sheets before it takes a sheet of its own.
+        let past = plan(printed(width * 2.0 + 0.02, height, &cells));
+        assert_eq!((past.across, past.down), (3, 1), "paper {kind}");
+    }
+    // The rounding of ten sheets is the most that is left out, however many there are.
+    let long = [("PaperKind", "1"), ("PrintPageOrientation", "1")];
+    let long = [long.as_slice(), &NO_MARGINS].concat();
+    assert_eq!(plan(printed(8.5 * 40.0 + 0.049, 11.0, &long)).across, 40);
+    assert_eq!(plan(printed(8.5 * 40.0 + 0.051, 11.0, &long)).across, 41);
+}
+
 #[test]
 fn a_wider_page_is_cut_into_sheets_that_share_a_band_as_wide_as_both_margins() {
     // 21.5 by 8.5 is two Letter sheets sideways: the first holds 0 to 11 inches and the second 10.5 to 21.5.

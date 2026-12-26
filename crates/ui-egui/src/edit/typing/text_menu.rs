@@ -61,6 +61,7 @@ impl DiacraftApp {
             return None;
         }
         Some(if cfg!(target_arch = "wasm32") {
+            // i18n: A key is a key of the keyboard.
             Err("a browser gives its clipboard to the paste key only: press Ctrl+V in the text".to_owned())
         } else {
             self.text_paste_verdict().unwrap_or(Ok(()))

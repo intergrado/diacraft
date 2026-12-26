@@ -34,3 +34,17 @@ fn a_walls_preview_is_as_thick_as_the_wall_the_drop_makes() {
     let off = (preview.width() - width).abs().max((preview.height() - height).abs());
     assert!(off < 1.0e-6, "{} by {} previewed, {width} by {height} made", preview.width(), preview.height());
 }
+
+/// What a window draws for a master it cannot drop on a copy follows the page's type as the drop does: the size in drawing units on a page of type 0, the size on paper beyond the range.
+#[test]
+fn the_size_of_a_master_on_paper_follows_the_type_of_the_page() {
+    let mut s = crate::Session::with_test_document(blank_document()).unwrap();
+    let size = |s: &crate::Session| size_on_paper(s.document().unwrap(), 1, (1.5, 1.0));
+    assert_eq!(size(&s), (1.5, 1.0));
+    s.execute("page.scale", &json!({"preset": "arch_1_4"})).unwrap();
+    let (width, height) = size(&s);
+    assert!((width - 1.5).abs() < 1.0e-9 && (height - 1.0).abs() < 1.0e-9, "{width} by {height}");
+    s.execute("sheet.set_cell", &json!({"page": 1, "cell": "DrawingScaleType", "formula": "0"})).unwrap();
+    let (width, height) = size(&s);
+    assert!((width - 1.5 / 48.0).abs() < 1.0e-9 && (height - 1.0 / 48.0).abs() < 1.0e-9, "{width} by {height}");
+}

@@ -171,6 +171,7 @@ fn parts(args: &str) -> Option<([&str; 4], usize)> {
 }
 
 /// A byte from a number: rounded, and held to 0 to 255. NaN is 0.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a number clamped to 0 to 255 and rounded, with NaN as 0")]
 pub fn to_u8(v: f64) -> u8 {
     if v.is_nan() { 0 } else { v.clamp(0.0, 255.0).round() as u8 }
 }
@@ -206,6 +207,11 @@ fn parse_hsl(args: &str) -> Option<Colour> {
 }
 
 /// The red, green and blue, each 0 to 1, of the colour with hue `h` degrees (any number: it wraps), saturation `s` and lightness `l` (each held to 0 to 1).
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a finite hue wraps to 0 to less than 360 degrees, so its sector is 0 to 5"
+)]
 pub fn hsl_to_rgb(h: f64, s: f64, l: f64) -> [f64; 3] {
     let clamp = |v: f64| if v.is_nan() { 0.0 } else { v.clamp(0.0, 1.0) };
     let (s, l) = (clamp(s), clamp(l));

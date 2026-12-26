@@ -7,13 +7,30 @@
 //! 65534, which reads the instance's own page.
 //! A master whose link would change a shape the pass does not theme is left as it is ([`can_follow`]).
 
+mod drawn;
+mod figure;
+mod figures;
 mod master_index;
+mod page_numbers;
+mod piece;
+mod run;
+mod shades;
+mod sharp;
+mod square;
+mod work_left;
+
+pub(super) use figures::Figures;
+pub(super) use page_numbers::read_the_page;
+pub(super) use shades::{plain_shade_of_instance, plain_shades};
+pub(super) use square::{meets_another, square_instance, square_master};
 
 use self::master_index::MasterIndex;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::{CellAddr, Document, FormulaSlot, Links, MAX_SHAPE_DEPTH, Owner, RawAttrs, Shape, ShapeList, ShapeRef, Sheet, SheetRef, Value};
+use diacraft_doc::{
+    CellAddr, Document, FormulaSlot, Links, MAX_SHAPE_DEPTH, OdfShape, Owner, RawAttrs, Shape, ShapeList, ShapeRef, ShapeType, Sheet, SheetRef, Value,
+};
 
 use crate::draw::Problem;
 use crate::draw::worked::{Answer, Worked};
@@ -88,11 +105,20 @@ pub(super) fn family_mut(links: &mut Links, f: usize) -> &mut Option<u32> {
     }
 }
 
-/// Whether a shape was read from an `.odg`: it holds the data of an element of one. **Such a shape follows the theme by links of its own**, as every shape did before: an `.odg` holds
-/// no master another program reads, the shape's automatic style names the style it follows as its parent, and a save into the file writes that parent from the
-/// shape's own links. A save to VSDX takes off the copy a link that is its master's (`across/onto.rs`).
-pub(super) fn from_odg(shape: &Shape) -> bool {
-    shape.ext.get().is_some_and(|data| data.odf != diacraft_doc::OdfShape::default())
+/// Whether a shape was read from an `.odg`: it holds the data of an element of one. The element of a group may say nothing to hold, and then its first member is asked, at any depth.
+/// **Such a shape follows the theme by links of its own**, as every shape did before: an `.odg` holds no master another program reads, the shape's automatic style names the style it
+/// follows as its parent, and a save into the file writes that parent from the shape's own links. A save to VSDX takes off the copy a link that is its master's
+/// (`across/onto.rs`).
+pub(crate) fn from_odg(shape: &Shape) -> bool {
+    let mut at = shape;
+    for _ in 0..=MAX_SHAPE_DEPTH {
+        if at.ext.get().is_some_and(|data| data.odf != OdfShape::default()) {
+            return true;
+        }
+        let Some(member) = at.children.iter().find(|member| !member.del) else { return false };
+        at = member;
+    }
+    false
 }
 
 /// Takes the link attributes a sheet keeps as text out of it, so that the links the model holds are the ones written.
@@ -211,11 +237,15 @@ fn master_shape_mut<'d>(doc: &'d mut Document, at: &MasterShape) -> Option<&'d m
     Some(shape)
 }
 
-/// Links each master's shape of `follow` to the style `theme` for the families it names (a link it holds already is left). → how many links were written.
-pub(super) fn link(doc: &mut Document, follow: &Families, theme: u32) -> Result<usize, Problem> {
+/// Links each master's shape of `follow` to the `Theme` style of `figures` for the families it names (a link it holds already is left), and squares the parts that meet of a built-in master whose lines
+/// begin to follow it; the shades of one whose fills do are kept plain, and a group that is linked for a part of its look reads its page's theme. → how many links were written.
+pub(super) fn link(doc: &mut Document, follow: &Families, figures: &mut Figures) -> Result<usize, Problem> {
+    let theme = figures.theme();
     let mut written = 0_usize;
+    let (mut lined, mut filled, mut groups) = (BTreeSet::new(), BTreeSet::new(), Vec::new());
     for (at, families) in follow {
         let shape = master_shape_mut(doc, at).ok_or_else(|| Problem::failed("a shape of a master is not there"))?;
+        let group = shape.kind == ShapeType::Group;
         let sheet = Arc::make_mut(&mut shape.sheet);
         let mut changed = false;
         for (f, follows) in families.iter().enumerate() {
@@ -224,11 +254,24 @@ pub(super) fn link(doc: &mut Document, follow: &Families, theme: u32) -> Result<
                 *link = Some(theme);
                 changed = true;
                 written = written.saturating_add(1);
+                match f {
+                    0 => lined.insert(at.master),
+                    1 => filled.insert(at.master),
+                    _ => false,
+                };
             }
         }
         if changed {
             drop_raw_links(sheet);
+            groups.extend(group.then(|| ShapeRef { owner: Owner::Master(at.master), path: at.path.clone() }));
         }
+    }
+    read_the_page(doc, groups, theme)?;
+    for master in lined {
+        square_master(doc, master, figures)?;
+    }
+    for master in filled {
+        plain_shades(doc, master, figures)?;
     }
     Ok(written)
 }

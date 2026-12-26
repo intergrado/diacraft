@@ -4,9 +4,22 @@
 
 use std::f64::consts::PI;
 
-use crate::stencil::family_general::figure::{E, Member, Path, Pen, UserValue, Z, f, h, w};
+use crate::stencil::family_general::figure::{E, Member, Path, Pen, UserValue, Z, constant_number, f, h, w};
 use crate::stencil::maths::SameMaths;
 use diacraft_doc::Cell;
+
+/// The Quick Style of a ribbon (S-R4's common values): the second style of the variant in its second colour, so that on a theme a ribbon is another colour than a rectangle beside it.
+const NEXT_STYLE: [(&str, f64); 9] = [
+    ("QuickStyleType", 2.0),
+    ("QuickStyleVariation", 0.0),
+    ("QuickStyleFillColor", 101.0),
+    ("QuickStyleLineColor", 101.0),
+    ("QuickStyleFontColor", 101.0),
+    ("QuickStyleLineMatrix", 101.0),
+    ("QuickStyleFillMatrix", 101.0),
+    ("QuickStyleEffectsMatrix", 101.0),
+    ("QuickStyleFontMatrix", 101.0),
+];
 
 /// Draws the Decorative Shapes master `id` (the ids of `facts.rs`).
 pub(in crate::stencil) fn draw(id: &str, p: &mut Pen) {
@@ -180,6 +193,18 @@ fn turned_over(p: &mut Pen) {
     p.number("FlipY", 1.0);
 }
 
+/// Gives the front of a ribbon its Quick Style.
+fn next_style(p: &mut Pen) {
+    for (name, value) in NEXT_STYLE {
+        p.number(name, value);
+    }
+}
+
+/// The tails of a ribbon, which draw `paths`: darker than the front by the tint -25, with a line of the front's style.
+fn tails(paths: Vec<Path>) -> Member {
+    NEXT_STYLE.into_iter().fold(Member::new("Tails", paths).shaded(-25), |member, (name, value)| member.cell(name, constant_number(value)))
+}
+
 /// A flat front panel from the band's height to the top of the box with a tail behind it at each end. The handles set the panel's width and the band's thickness.
 fn ribbon(p: &mut Pen) {
     p.handle_at(0, w(0.2), Z);
@@ -209,7 +234,8 @@ fn ribbon(p: &mut Pen) {
         (w(1.0), y("Height-User.Band")),
         (f("Width-(Sheet.5!User.Front+Width*0.05)*0.5"), y("(Height-User.Band)*0.5")),
     ]);
-    p.member(Member::new("Tails", vec![left, right]).tinted(-15));
+    p.member(tails(vec![left, right]));
+    next_style(p);
     // The words keep to the front panel above the band (M6), and the points to the tails' notches and the band.
     front_text(p, "(Height+User.Band)*0.5", "Height-User.Band");
     p.point_at(0, f("(User.Front+Width*0.05)*0.5"), f("(Height-User.Band)*0.5"));
@@ -255,7 +281,8 @@ fn curved_ribbon(p: &mut Pen) {
     let tip = format!("({g}+Width*0.05)*0.4972");
     let left = tail(Z, format!("{g}+Width*0.05"), tip.clone());
     let right = tail(w(1.0), format!("Width-{g}-Width*0.05"), format!("Width-{tip}"));
-    p.member(Member::new("Tails", vec![left, right]).tinted(-15));
+    p.member(tails(vec![left, right]));
+    next_style(p);
     // The words keep to the front panel, moving with its bow; the first two points to the tails' notches and the last to the band.
     front_text(p, "(Height+User.Band)*0.5+(User.Bow-Height*0.1)*0.5", "Height-User.Band-User.Bow+Height*0.1");
     let notch_up = "(Height-User.Band-User.Bow)*0.633714";

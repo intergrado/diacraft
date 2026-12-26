@@ -16,7 +16,8 @@ use diacraft_doc::{CellAddr, FormulaSlot, Lookup, RowKey, SheetRef};
 use diacraft_formula::Expr;
 
 use crate::eval::calls::convert::{bad_argument, signed_long, slot};
-use crate::eval::calls::registry::{FnDef, MANY, eager, lazy};
+use crate::eval::calls::registry::{FnDef, MANY, Spelling, eager, lazy};
+use crate::eval::reading::spelling::with_points;
 use crate::eval::values::value::{CellError, Value};
 use crate::eval::{Env, Evaluator, Site};
 use crate::rules::{LOOP_ERROR, MAX_NESTED_EVALUATIONS};
@@ -43,7 +44,7 @@ pub(crate) static DEFS: &[FnDef] = &[
     lazy("SETATREF", 1, 3, setatref),
     eager("SETATREFEVAL", 1, 1, identity),
     eager("SETATREFEXPR", 0, 1, setatrefexpr),
-    lazy("SETF", 2, 4, crate::eval::calls::setf::setf),
+    lazy("SETF", 2, 4, crate::eval::calls::setf::setf).spelled(Spelling::Universal),
     eager("SHEETREF", 0, 0, sheetref),
     lazy("USERUI", 3, 3, userui),
 ];
@@ -241,9 +242,12 @@ fn containersheetref(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: &[Optio
     };
     let mut containers = ev.live_targets(&shape, 4);
     if let Some(category) = category {
-        // Each container's list of categories is read through, at 64 bytes a step.
+        // Each container's list of categories is read through, at 64 bytes a step. A fraction in a name may have the point or the decimal mark of the drawing's language.
+        let mark = ev.decimal_comma();
+        let spelled = |name: &str| mark.map_or_else(|| name.to_owned(), |mark| with_points(name, mark).into_owned());
+        let category = spelled(&category);
         containers.retain(|c| {
-            ev.user_text(c, "msvShapeCategories").is_some_and(|list| ev.work(list.len()) && list.split(';').any(|name| name == &*category))
+            ev.user_text(c, "msvShapeCategories").is_some_and(|list| ev.work(list.len()) && spelled(&list).split(';').any(|name| name == category))
         });
     }
     // Frontmost first: a later shape in the part is in front. The sort is a step for each container.
@@ -445,7 +449,7 @@ fn evaltext(ev: &mut Evaluator<'_, '_>, site: &Site<'_>) -> Value {
     }
     let mut inner = Env::new(sheet, None);
     inner.nested = site.env.nested + 1;
-    match ev.eval_string_formula(&text, &inner) {
+    match ev.eval_text_as_formula(&text, &inner) {
         None | Some(Value::Error(CellError::Ref)) => Value::Error(CellError::Value),
         Some(v) => v,
     }

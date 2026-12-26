@@ -1,17 +1,17 @@
 //! What exists in the window and the engine, by name: `None` where the check does not look.
 
-use crate::pages::help::engine_commands;
+use super::stencils;
+use crate::pages::docs_check::style::spelling;
+use crate::pages::help::{engine_commands, ribbon_files};
+use crate::pages::window_tables;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-/// The ribbon's declarations, by text.
-const RIBBON: [&str; 2] = ["crates/ui-egui/src/ribbon/spec.rs", "crates/ui-egui/src/ribbon/spec/ctl.rs"];
-
-/// The window's commands.
-const WINDOW_COMMANDS: &str = "crates/ui-egui/src/commands.rs";
-
 /// The window's registry of dialogs (`DIALOGS`).
 const DIALOGS: &str = "crates/ui-egui/src/help/context.rs";
+
+/// The right-click menus, which the help map may name as groups.
+const CONTEXT_MENUS: &str = "crates/ui-egui/src/ribbon/context_menus.rs";
 
 /// The window's panes.
 const PANES: &str = "crates/ui-egui/src/panes/pane.rs";
@@ -40,7 +40,7 @@ const FLOOR_PAGES: usize = 4;
 pub struct Known {
     /// The ribbon's controls (menu items and launchers too).
     pub controls: Option<BTreeSet<String>>,
-    /// The ribbon's groups.
+    /// The ribbon's groups, and the right-click menus.
     pub groups: Option<BTreeSet<String>>,
     /// The ribbon's tabs.
     pub tabs: Option<BTreeSet<String>>,
@@ -52,14 +52,20 @@ pub struct Known {
     pub panes: Option<BTreeSet<String>>,
     /// The pages of the File view.
     pub backstage: Option<BTreeSet<String>>,
+    /// The built-in stencils a person can open.
+    pub stencils: Option<BTreeSet<String>>,
+    /// The names of built-in stencils and shapes that hold a word in British spelling, which a topic writes as they are.
+    pub names: BTreeSet<String>,
 }
 
 impl Known {
     /// What the repository at `root` declares: the ribbon's controls, groups and tabs, the registered commands, the dialogs (`DIALOGS`), the panes and the File
     /// view's pages, read from the source as text.
     pub fn scan(root: &Path) -> Result<Known, String> {
-        let ribbon = read_sources(root, &RIBBON)?;
-        let mut commands: BTreeSet<String> = ids_after(&read_source(root, WINDOW_COMMANDS)?, "UiCommand {", Some("id:")).into_iter().collect();
+        let ribbon = read_sources(root, &ribbon_files::ribbon_files(root)?)?;
+        // Read here and reported after the floors, so that a broken declaration of the ribbon is named first.
+        let window = window_tables::rows(root).map_err(|e| format!("help: {e}"));
+        let mut commands: BTreeSet<String> = ids_after(window.as_deref().unwrap_or_default(), "UiCommand {", Some("id:")).into_iter().collect();
         let engine: BTreeSet<String> = engine_commands::sources(root)?.iter().flat_map(|text| ids_after(text, "cmd!(", None)).collect();
         let engine_count = engine.len();
         commands.extend(engine);
@@ -84,8 +90,11 @@ impl Known {
                 ));
             }
         }
+        window?;
         // After the other floors, so that a broken declaration is named first; the window's commands alone pass the floor of all commands.
         engine_commands::require_floor(engine_count)?;
+        let mut groups = groups;
+        groups.extend(context_menus(root)?);
         Ok(Known {
             controls: Some(controls),
             groups: Some(groups),
@@ -94,8 +103,18 @@ impl Known {
             dialogs: Some(dialogs),
             panes: Some(panes),
             backstage: Some(pages),
+            stencils: Some(stencils::openable(root)?),
+            names: spelling::names(root)?,
         })
     }
+}
+
+/// The ids of the right-click menus. A tree without the file has none, and a map row that names a menu is then refused.
+fn context_menus(root: &Path) -> Result<Vec<String>, String> {
+    if !root.join(CONTEXT_MENUS).is_file() {
+        return Ok(Vec::new());
+    }
+    Ok(ids_after(&read_source(root, CONTEXT_MENUS)?, "ContextMenu {", Some("id:")))
 }
 
 /// The dialogs of the window's registry: `plain("id")` and `tabbed("id", &["tab", ...])`, as `id` and `id/tab`.
@@ -118,7 +137,7 @@ fn arms_between(text: &str, from: &str, to: &str) -> BTreeSet<String> {
     block.match_indices("=> \"").filter_map(|(at, arrow)| block.get(at + arrow.len()..)?.split_once('"').map(|(word, _)| word.to_owned())).collect()
 }
 
-fn read_sources(root: &Path, rels: &[&str]) -> Result<Vec<String>, String> {
+fn read_sources(root: &Path, rels: &[String]) -> Result<Vec<String>, String> {
     rels.iter().map(|rel| read_source(root, rel)).collect()
 }
 
@@ -170,3 +189,7 @@ fn skip_space(bytes: &[u8], mut i: usize) -> usize {
     }
     i
 }
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/xtask/src/pages/help/check/known/tests.rs"]
+mod tests;

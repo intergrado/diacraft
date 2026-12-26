@@ -6,10 +6,16 @@
 //! Right one of -90, which is the engine's convention (a positive angle is leftward). **The first shape selected is the one the others align
 //! to**, which is the order the window keeps its selection in.
 
+use diacraft_engine::draw::array_box;
 use diacraft_engine::{EngineError, Result};
+use diacraft_i18n::{reason, tl, tn};
 use serde_json::json;
 
 use crate::app::DiacraftApp;
+use crate::features::format::OnView;
+
+/// The width and the height, in drawing inches, that Array Shapes and Move Shapes offer with nothing selected: Columns 2 in and Rows 3 in, Horizontal 2 in and Vertical 3 in.
+const NOTHING_SELECTED: (f64, f64) = (2.0, 3.0);
 
 impl DiacraftApp {
     /// `arrange.array_shapes` and `arrange.move_shapes`: open the dialog of the command `id`, or with `close` close it.
@@ -21,6 +27,23 @@ impl DiacraftApp {
             (false, false) => self.open_move_dialog()?,
         }
         Ok(())
+    }
+
+    /// What Array Shapes and Move Shapes open on: the page on view, and the width and the height, in drawing inches, of the box of the shapes selected on it, as an array measures it,
+    /// or with no shape selected there the size offered for none. Refused with no drawing open.
+    pub(crate) fn arrange_dialog_size(&mut self, cmd: &str) -> Result<(u32, (f64, f64))> {
+        let page = self.current_page().ok_or_else(|| EngineError::BadParams { cmd: cmd.to_owned(), msg: "no document open".to_owned() })?;
+        let selected = self.selection_here();
+        let size = selected.and_then(|(on, ids)| self.session().document().and_then(|doc| array_box(doc, on, &ids)));
+        Ok((page, size.unwrap_or(NOTHING_SELECTED)))
+    }
+
+    /// The page and the shapes an OK or an Apply of Array Shapes or Move Shapes acts on, or the words that refuse it.
+    pub(crate) fn arrange_dialog_target(&mut self, cmd: &str) -> std::result::Result<(u32, Vec<u32>), String> {
+        if matches!(self.selection_on_view(), OnView::Nothing) {
+            return Err(tl!("Select at least one shape first.").to_owned());
+        }
+        self.selection_target(cmd).map_err(|e| crate::commands::refusal::refusal_words(&e))
     }
 
     /// `arrange.rotate`: turns the selection by `by` degrees counterclockwise (`shape.rotate`).
@@ -93,7 +116,7 @@ impl DiacraftApp {
             self.keep_preview(page, &ids);
         }
         if let Some(says) = answer.get("says").and_then(serde_json::Value::as_str) {
-            self.ui.change_note = Some(says.to_owned());
+            self.ui.change_note = Some(reason(says).into_owned());
         }
         Ok(())
     }
@@ -116,8 +139,7 @@ impl DiacraftApp {
         if let Some(first) = answer["skipped"].as_array().and_then(|skipped| skipped.first()) {
             let count = answer["skipped"].as_array().map_or(0, Vec::len);
             let why = first["why"].as_str().unwrap_or("");
-            let more = if count > 1 { format!(" ({} more shapes were left as they are)", count - 1) } else { String::new() };
-            self.ui.change_note = Some(format!("{why}{more}"));
+            self.ui.change_note = Some(left_words(why, count));
         }
         Ok(())
     }
@@ -146,3 +168,16 @@ fn renumbered_selection(ids: &[u32], answer: &serde_json::Value) -> Option<Vec<u
     }
     Some(ids.iter().map(|id| pairs.get(id).copied().unwrap_or(*id)).collect())
 }
+
+/// What the notice of a change of shape says of the `count` shapes left: the reason of the first, in the display language, and how many more there are.
+fn left_words(why: &str, count: usize) -> String {
+    let why = reason(why);
+    let Some(more) = count.checked_sub(1).filter(|more| *more > 0) else { return why.into_owned() };
+    let more = u64::try_from(more).unwrap_or(u64::MAX);
+    // i18n: In a notice, after the reason why a shape was not changed. {n}: how many more shapes were not changed.
+    format!("{why} {}", tn!(more, "({n} more shape was left as it is)", "({n} more shapes were left as they are)"))
+}
+
+#[cfg(test)]
+#[path = "../../../unit-tests/crates/ui-egui/src/arrange/tests.rs"]
+mod tests;

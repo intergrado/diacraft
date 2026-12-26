@@ -35,6 +35,51 @@ fn edges_are_directed_as_their_graph_says_unless_they_say_otherwise() {
 }
 
 #[test]
+fn a_single_directed_endpoint_sets_the_way_of_a_two_ended_hyperedge() {
+    let found = file(
+        r#"<graph edgedefault="undirected"><node id="a"/><node id="b"/>
+        <hyperedge><endpoint node="a" type="in"/><endpoint node="b"/></hyperedge>
+        <hyperedge><endpoint node="b"/><endpoint node="a" type="in"/></hyperedge>
+        <hyperedge><endpoint node="a" type="undir"/><endpoint node="b" type="out"/></hyperedge>
+        <hyperedge><endpoint node="b" type="out"/><endpoint node="a" type="undir"/></hyperedge>
+        </graph>"#,
+    );
+    let edges: Vec<_> = found.graphs[0].edges.iter().map(|edge| (edge.source.node, edge.target.node, edge.is_directed)).collect();
+    assert_eq!(edges, [(0, 1, true); 4]);
+}
+
+/// An `in` end is where the edge comes from, and an `out` end is where it goes. Two ends that point the same way are taken in the order of the file.
+#[test]
+fn a_hyperedge_of_two_ends_runs_from_its_in_end_to_its_out_end() {
+    let ways = ["", r#" type="undir""#, r#" type="in""#, r#" type="out""#];
+    let (on, back) = ((0, 1), (1, 0));
+    // The way of the first end goes down, and that of the second across.
+    let runs = [[on, on, back, on], [on, on, back, on], [on, on, on, on], [back, back, back, on]];
+    for default in ["directed", "undirected"] {
+        for (first, row) in runs.iter().enumerate() {
+            for (second, run) in row.iter().enumerate() {
+                let (one, other) = (ways[first], ways[second]);
+                let found = file(&format!(
+                    r#"<graph edgedefault="{default}"><node id="a"/><node id="b"/><hyperedge><endpoint node="a" port="p"{one}/><endpoint node="b"{other}/></hyperedge></graph>"#
+                ));
+                let edge = &found.graphs[0].edges[0];
+                assert_eq!((edge.source.node, edge.target.node), *run, "{default}:{one},{other}");
+                assert_eq!(edge.is_directed, first > 1 || second > 1, "{default}:{one},{other}");
+                assert_eq!([edge.source, edge.target].map(|end| end.names_port), [run.0 == 0, run.1 == 0], "the port stays with its node");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_end_with_a_way_that_is_none_has_no_way() {
+    let found = file(r#"<graph><node id="a"/><node id="b"/><hyperedge><endpoint node="a" type="OUT"/><endpoint node="b"/></hyperedge></graph>"#);
+    let edge = &found.graphs[0].edges[0];
+    assert_eq!((edge.source.node, edge.target.node, edge.is_directed), (0, 1, false));
+    assert_eq!(noted(&found.notes, class::VALUE_INVALID), one("type=OUT"));
+}
+
+#[test]
 fn a_node_with_no_name_goes_with_all_that_is_in_it() {
     let found = file(
         r#"<graph><node><graph><node id="in"/><edge source="in" target="in"/></graph></node><node id="a"/><node id=""/><node id="a"><data key="none"/></node><edge source="a" target="in"/></graph><graph><node id="a"/><edge source="b" target="b"/></graph>"#,

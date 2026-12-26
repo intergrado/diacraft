@@ -1,0 +1,18 @@
+# Texts of the engine's drawing and layout that only programs meet: they stay English and are no rows of the list.
+# One text on each line, as `i18n/app/source.tsv` writes a text (the two texts of a count joined by `|`), with the reason in a comment above. The names of the places
+# do not count. A text that no source holds is an error.
+# Parameter names in backticks: a program's parameter is out of bounds, and the window offers no such value.
+{what} must be at least {MIN_INCHES} inch
+# A step name and the reason after it, with too few letters of their own for a row. The reason stays English here.
+the drag of {label}: {message}
+# The number of the item of a list that a call gives, and the reason after it. A row of so few letters would fit other texts.
+link {label}: {message}
+field {n}: {message}
+field {n} ({row}): {m}
+item {n}: {message}
+write {n}: {words}
+write {index}: {words}
+# The reason of a reader of pictures, after two words: too few letters of its own for a row.
+it is {why}
+# The reason of a path, then the shape it is of: too few letters of its own for a row.
+{why} (shape {id})

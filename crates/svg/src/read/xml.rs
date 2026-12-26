@@ -122,6 +122,14 @@ impl<'t> Scope<'t> {
         ours.then(|| el.local())
     }
 
+    /// [`Self::svg_name`] of `el` with what it declares itself in force, which is left again.
+    pub(super) fn svg_name_declaring(&mut self, el: &'t El) -> Result<Option<&'t str>, ReadError> {
+        let mark = self.declare(el)?;
+        let name = self.svg_name(el);
+        self.leave(mark);
+        Ok(name)
+    }
+
     /// The `href` of `el`: its own, or XLink's.
     pub(super) fn href(&self, el: &'t El) -> Option<&'t str> {
         if let Some(value) = el.attr("href") {

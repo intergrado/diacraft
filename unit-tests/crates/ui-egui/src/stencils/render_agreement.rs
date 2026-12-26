@@ -86,9 +86,11 @@ impl Target for Recorder {
     fn fill_with_paint_transform(&mut self, path: &BezPath, paint: &Paint, even_odd: bool, _: Affine) {
         self.fill(path, paint, even_odd);
     }
-    fn stroke(&mut self, path: &BezPath, _: &Stroke, paint: &Paint) {
-        if !matches!(paint, Paint::Solid(c) if c.a == 0) {
-            self.painted.push(path.clone());
+    fn stroke_with_paint_transform(&mut self, path: &BezPath, _: &Stroke, paint: &Paint, _: Affine) {
+        // A run of no length paints nothing, whatever the cap, and a target takes it out.
+        let path = diacraft_render::without_points(path);
+        if !matches!(paint, Paint::Solid(c) if c.a == 0) && !path.is_empty() {
+            self.painted.push(path.into_owned());
         }
     }
     fn blurred<F: FnOnce(&mut Self)>(&mut self, _: f64, draw: F) {
@@ -207,7 +209,8 @@ fn disagreement(master: &MasterInfo) -> Option<String> {
     drawn_plain(&mut session, page, id);
     let doc = session.document().unwrap();
     let scene = Scene::build_all(doc, page, session.revision()).unwrap();
-    let (_, tile) = drawn(&scene, scene.get(id).unwrap());
+    let named = scene.get(id).unwrap();
+    let (_, tile) = drawn(&scene, &placed(&scene, named, master.part));
 
     let (recorder, skipped) = recorded(doc, page);
     if !skipped.is_empty() {
@@ -226,9 +229,10 @@ fn disagreement(master: &MasterInfo) -> Option<String> {
     if figure_of(master).is_none() {
         return Some("the page draws it and its tile has no figure".to_owned());
     }
+    // A line with two ends that is a group (a block arrow) is drawn from its members, which have no marks of its own.
     // The marks at the ends of a one-dimensional master are centred on the vertices of its line, and the picture's line stops under them: a mark is the tile's own (`tile_ends.rs`), and
     // the end of the line it is drawn on is not asked to be on the picture's.
-    let ends_apart = master.directed_preview();
+    let ends_apart = master.directed_preview() && !named.is_group;
     if let Some(p) = a_piece_off(&tile, &lines, ends_apart) {
         return Some(format!("the tile draws a line through ({:.3}, {:.3}) where the page draws none", p.0, p.1));
     }
@@ -256,7 +260,6 @@ fn the_tile_of_every_master_the_engine_has_draws_what_the_page_draws_of_the_shap
             && !m.id.starts_with("xfunc.swimlane")
             && !crate::stencils::runs_report(m)
             && !diacraft_engine::schedule::seams::follows_another(&m.id)
-            && !diacraft_engine::test_support::builds_on_drop(&m.id)
     };
     let words = |m: &MasterInfo| disagreement(m).map(|why| format!("{}: {why}", m.id));
     // Each master is dropped in a session of its own, so four threads share them.
@@ -270,13 +273,20 @@ fn the_tile_of_every_master_the_engine_has_draws_what_the_page_draws_of_the_shap
     assert!(failed.is_empty(), "{} of {} masters disagree:\n{}", failed.len(), masters.len(), failed.join("\n"));
 }
 
-/// **A tile follows the curves of its master as the page draws them**: the round corners of a cloud tile, the wavy foot of a document, and the glyphs and ornaments made of curves. Their
-/// vertices alone would give cut corners and a flat foot.
+/// **A tile follows the curves of its master as the page draws them**: the round corners of a cloud tile, the wavy foot of a document, the bend of a drain, and the glyphs and ornaments made of
+/// curves. Their vertices alone would give cut corners and a flat foot.
 #[test]
 fn the_tile_of_a_master_with_curves_follows_them_as_the_page_draws_them() {
     let masters = every_builtin_master();
-    for id in ["cloud.general", "audit.lined-document", "embellishments.quill-comma", "icons-process.arrow-circle", "kubernetes.api", "pictogram.man"]
-    {
+    for id in [
+        "cloud.general",
+        "audit.lined-document",
+        "dwv-fittings.quarter-bend",
+        "embellishments.quill-comma",
+        "icons-process.arrow-circle",
+        "kubernetes.api",
+        "pictogram.man",
+    ] {
         let master = masters.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("no master {id}"));
         assert_eq!(disagreement(master), None, "{id}");
     }
@@ -345,7 +355,7 @@ fn a_line_the_page_lacks(session: &mut Session, stencil: &str, master: &MasterIn
     let steps = 1 + drawn_plain(session, page, id);
     let doc = session.document().unwrap();
     let scene = Scene::build_all(doc, page, session.revision()).unwrap();
-    let (_, tile) = drawn(&scene, scene.get(id).unwrap());
+    let (_, tile) = drawn(&scene, &placed(&scene, scene.get(id).unwrap(), false));
     let (recorder, _) = recorded(doc, page);
     for _ in 0..steps {
         session.execute("edit.undo", &json!({})).unwrap();

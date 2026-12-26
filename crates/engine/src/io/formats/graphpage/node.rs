@@ -93,13 +93,15 @@ pub(crate) fn pin(shape: &mut Shape, centre: P) {
     put(sheet, "PinY", length(centre.1));
 }
 
-/// A row of the `Connection` section: a point at shares `at` of a box of `size`, with the way `out` of it.
+/// A row of the `Connection` section: a point at shares `at` of a box of `size`, which a connector leaves by the way `out`. The row faces the other way, into the box; one of a
+/// box with no width or no height, which has no inside, faces that way.
 pub(crate) fn point_row(ix: u32, at: P, out: P, size: P) -> Arc<Row> {
+    let into = if size.0 > 0.0 && size.1 > 0.0 { (0.0 - out.0, 0.0 - out.1) } else { out };
     let cells = vec![
         ("X", share("Width", at.0, size.0)),
         ("Y", share("Height", at.1, size.1)),
-        ("DirX", plain(out.0)),
-        ("DirY", plain(out.1)),
+        ("DirX", plain(into.0)),
+        ("DirY", plain(into.1)),
         ("Type", plain(0.0)),
     ];
     row(ix, None, cells)

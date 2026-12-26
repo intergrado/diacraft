@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 
 use diacraft_calc::{Budget, EvalCtx, EvalOptions, EvalResult, Locator, MAX_REFERENCE_BYTES, cell_address, evaluate_text, reference_name};
 use diacraft_doc::{Cell, CellAddr, Document, RowKey, SheetRef, Value};
-use diacraft_formula::{Expr, page_index_spans, parse, reference_spans};
+use diacraft_formula::{Expr, common_form, page_index_spans, parse, plain_blanks, qualifier_chains, reference_spans};
 use libfuzzer_sys::fuzz_target;
 
 /// The most steps a run of the dry run may take: small, so that an input stays quick and a loop shows as the budget reached.
@@ -56,14 +56,34 @@ fuzz_target!(|data: &[u8]| {
     }
 
     // Where the index of each `Pages[..]` qualifier sits: in the order of the text, on character boundaries, each between a `[` and a `]`, and no two overlap.
+    let pages = page_index_spans(&all);
     let mut last_end = 0;
-    for span in page_index_spans(&all) {
+    for span in &pages {
         let (start, end) = (span.inside.start, span.inside.end);
         assert!(last_end < start && start <= end && end < all.len(), "an index of {start}..{end} in {} bytes after {last_end}", all.len());
         assert!(all.is_char_boundary(start) && all.is_char_boundary(end));
         assert_eq!(all.as_bytes().get(start - 1), Some(&b'['));
         assert_eq!(all.as_bytes().get(end), Some(&b']'));
         last_end = end;
+    }
+
+    // Every page that a qualifier of the parser names is among them, whatever stands before it. One right after an operator in underscores is left out: the scan tells the operator from
+    // the end of a name by the number before it, and reads the usual units of one.
+    for qualifier in qualifier_chains(&all).unwrap_or_default().iter().flatten().flatten() {
+        let (Some(segment), Some(place)) = (qualifier.path.first(), qualifier.segments.first()) else { continue };
+        let is_pages = all.get(place.name.clone()).is_some_and(|word| word.eq_ignore_ascii_case("pages"));
+        let after_an_operator = all.get(..place.name.start).is_some_and(|before| before.ends_with('_'));
+        let Some(index) = segment.index.as_ref().filter(|_| is_pages && !after_an_operator) else { continue };
+        let at = pages.binary_search_by_key(&(place.name.end + 1), |span| span.inside.start);
+        assert_eq!(at.ok().and_then(|n| pages.get(n)).map(|span| &span.index), Some(index), "a page of `{all}`");
+    }
+
+    // The form of the text that every program reads: only a formula has one, it is a formula too, and plain blanks leave the tree as it was.
+    if let Some(formula) = common_form(&all, &|_| true) {
+        assert!(parse(&all).is_parsed() && formula.is_parsed(), "`{}` for `{all}`", formula.source);
+    }
+    if let Some(formula) = plain_blanks(&all) {
+        assert_eq!(formula.ast, parse(&all).ast, "`{}` for `{all}`", formula.source);
     }
 
     // Where the references of the text sit, and which cell each names: the parser's error when the text does not parse (the one `parse` gives), else

@@ -87,15 +87,18 @@ fn a_paragraph_that_is_no_lists_goes_outside_the_list_and_is_read_back() {
     assert_eq!(read_text(&saved.bytes), "new\none\ntwo", "{after}");
 }
 
-/// A paragraph that would fall between two items of a list, where neither item has its row, is refused in words: the specification does not say how a list is
-/// split. One that has the row of the item before it is a new item of that list.
+/// A paragraph that would fall between two items of a list, where neither item has its row, cuts the list: the numbers go on after it. One that has the row of the item before it is a new item of that
+/// list.
 #[test]
-fn a_paragraph_between_two_items_is_refused_unless_it_has_the_row_of_one() {
+fn a_paragraph_between_two_items_cuts_the_list_unless_it_has_the_row_of_one() {
     let mut o = open(&drawing_of(NUMBERED));
     set_row(&mut o, "Paragraph", 1, &[("HorzAlign", 2.0)]);
     set_parts(&mut o, vec![chars("one\n"), TextPart::Pp(1), chars("new\n"), TextPart::Pp(0), chars("two")]);
-    let words = refusal(real(&o.doc, &o.bytes, &o.index));
-    assert!(words.contains("between two items"), "{words}");
+    let saved = saved_thrice(&o);
+    let after = part(&saved.bytes, "content.xml");
+    let cut = r#"<text:list text:style-name="N1"><text:list-item><text:p>one</text:p></text:list-item></text:list><text:p text:style-name="P2">new</text:p><text:list text:style-name="N1" text:continue-numbering="true"><text:list-item><text:p>two</text:p></text:list-item></text:list>"#;
+    assert!(after.contains(cut), "{after}");
+    assert_eq!(read_text(&saved.bytes), "one\nnew\ntwo", "{after}");
     // The row of the neighbour: a new item of the list, between the two, and the reader reads three paragraphs.
     let mut o = open(&drawing_of(NUMBERED));
     set_parts(&mut o, vec![chars("one\nnew\ntwo")]);
@@ -386,7 +389,7 @@ fn a_family_with_a_single_quote_is_declared_and_reads_back() {
 }
 
 /// A paragraph with a row of its own that no neighbour has, put between two paragraphs that are not items of one list (two plain ones, an item and a plain one, two
-/// lists), is written between them and outside any list; only between two items of one list is it refused (the mutation of `insert_para`).
+/// lists), is written between them and outside any list, and no list is cut (the mutation of `insert_para`).
 #[test]
 fn a_paragraph_between_paragraphs_that_are_not_of_one_list_is_put_between_them() {
     let rows = |o: &mut Open| set_row(o, "Paragraph", 1, &[("HorzAlign", 2.0)]);
@@ -513,9 +516,9 @@ fn two_paragraphs_put_after_a_list_are_written_in_the_models_order() {
 }
 
 /// The mirror: two paragraphs put before a list, the first of the row of the list's items (a new item of the list, at its start), the second of a row of its
-/// own: that one would be put before the list, ahead of the first. It would fall between two items of one list, and is refused in words.
+/// own: put before the list, that one would come ahead of the first. It falls between two items of one list, which is cut there.
 #[test]
-fn two_paragraphs_put_before_a_list_that_would_swap_are_refused_in_words() {
+fn two_paragraphs_put_before_a_list_that_would_swap_cut_it_between_them() {
     let styles = format!(
         "{STYLES}<style:style style:name=\"P3\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"center\"/></style:style>"
     );
@@ -529,8 +532,11 @@ fn two_paragraphs_put_before_a_list_that_would_swap_are_refused_in_words() {
         &mut o,
         vec![chars("head\n"), TextPart::Pp(centred), chars("A\n"), TextPart::Pp(20), chars("B\n"), TextPart::Pp(centred), chars("one\ntwo")],
     );
-    let words = refusal(real(&o.doc, &o.bytes, &o.index));
-    assert!(words.contains("between two items"), "{words}");
+    let saved = saved_thrice(&o);
+    assert_eq!(read_text(&saved.bytes), "head\nA\nB\none\ntwo");
+    let after = part(&saved.bytes, "content.xml");
+    let cut = r#"<text:p>head</text:p><text:list text:style-name="N1"><text:list-item><text:p text:style-name="P3">A</text:p></text:list-item></text:list><text:p text:style-name="P4">B</text:p><text:list text:style-name="N1" text:continue-numbering="true"><text:list-item><text:p text:style-name="P3">one</text:p></text:list-item>"#;
+    assert!(after.contains(cut), "{after}");
     // In the other order the row of its own is first, outside the list, and the item of the list after it is the new item of the list: written in the order.
     let mut o = open(&Drawing::a4().auto(&styles).page(&shape("x", "1cm", &format!("<text:p>head</text:p>{list}"))));
     set_row(&mut o, "Paragraph", 20, &[("HorzAlign", 2.0)]);

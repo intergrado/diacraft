@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellName, Document, Value};
+use diacraft_odg::test_support::edits;
 use diacraft_odg::{Limits, read};
 
 use crate::package::flat::Flat;
@@ -51,7 +52,7 @@ fn file(said: Option<u32>, scales: Scales) -> Vec<u8> {
     drawing.bytes()
 }
 
-fn items(to: u32) -> String {
+pub(crate) fn items(to: u32) -> String {
     let item = |name: &str, value: u32| format!(r#"<config:config-item config:name="{name}" config:type="int">{value}</config:config-item>"#);
     item("ScaleNumerator", 1) + &item("ScaleDenominator", to)
 }
@@ -110,8 +111,8 @@ fn a_save_with_no_edit_keeps_a_file_whose_settings_say_another_scale() {
     for (said, scales, _) in FILES {
         let o = open_bytes(file(said, scales));
         assert!(held(&o.doc).iter().zip(scales).all(|(held, to)| (held[0] - to).abs() < 1e-9), "the scales are read: {:?}", held(&o.doc));
-        let saved = real(&o.doc, &o.bytes, &o.index).expect("the save");
-        assert!(!saved.edited && saved.notes.is_empty(), "{said:?} {scales:?}: {:?}", saved.notes);
+        let (saved, edits) = edits::of(|| real(&o.doc, &o.bytes, &o.index).expect("the save"));
+        assert!(!saved.edited && saved.notes.is_empty(), "{said:?} {scales:?}: {:?} {edits:#?}", saved.notes);
         assert!(saved.bytes == o.bytes, "{said:?} {scales:?}: {}", part(&saved.bytes, "content.xml"));
         second_save_is_no_edit(&o.doc, &saved);
     }

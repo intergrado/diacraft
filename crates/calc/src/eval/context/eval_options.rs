@@ -10,13 +10,15 @@ pub enum OperandMode {
 }
 
 /// The clock and zone the clock-reading functions use: inputs, so a test fixes them.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Clock {
     /// The wall clock now, in the zone of the machine: no zone is attached. `None` where there is no clock (the browser build
     /// reads none here), and `NOW` is then unsupported.
     pub now: Option<jiff::civil::DateTime>,
     /// The machine's offset from UTC, in seconds, which the document dates are shifted by.
     pub utc_offset_seconds: i32,
+    /// The zone, where one is known: a document date is then shifted by the offset of its own moment, not by the one above.
+    pub zone: Option<jiff::tz::TimeZone>,
 }
 
 /// What the machine says of the file: not in the file, so an input.

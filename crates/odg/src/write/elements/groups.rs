@@ -8,27 +8,34 @@
 //! and the face at the group's, and its page turn and flips ride in its entry ([`KeptFrame`], [`ATTR_TURN`]); where the turn has no place (a flat
 //! drawing, a group whose name is not its own) and there is no face, the members are written and the save says so. A flip of a group of the file is
 //! written by its members' kinds. A frame that is not numbers is refused in words.
+mod boxes_on_page;
 mod face;
 mod face_mark;
 mod frame_formulas;
 mod group_glue;
 mod kept_ends;
 mod kept_frame;
+mod own_style;
 mod same_entry;
 mod span;
 
 use diacraft_doc::Shape;
 
+use super::hidden_text::hides_text;
 use super::own;
 use crate::read::Affine;
 use crate::write::changes::compare::NewShape;
-use crate::write::{GroupFigures, WriteError, styling};
+use crate::write::{GroupFigures, HiddenText, WriteError};
+pub(crate) use boxes_on_page::boxes_on_page;
 pub(crate) use face::Face;
 pub(crate) use face_mark::FaceMark;
-pub(crate) use frame_formulas::{is_more_than_a_number, rides_as_frame_formula, rides_in_entry};
+pub(crate) use frame_formulas::{
+    is_more_than_a_number, is_turn, is_turned_by_its_master, rides_as_frame_formula, rides_in_entry, stands_beside_the_markup,
+};
 pub(crate) use group_glue::{GroupGlue, GroupGlues, group_glue_id};
 pub(crate) use kept_ends::KeptEnds;
 pub(crate) use kept_frame::KeptFrame;
+pub(crate) use own_style::{names_a_style, style_cells, style_ops};
 pub(crate) use same_entry::same_entry_attrs;
 pub(crate) use span::Span;
 
@@ -149,7 +156,7 @@ pub(crate) fn span_of(shape: &Shape, steps: &mut u64) -> Span {
     let mut inside = vec![Span::Empty; nodes.len()];
     for (i, &(here, parent)) in nodes.iter().enumerate().rev() {
         let span = if here.children.is_empty() {
-            extent(here).map_or(Span::Unreadable, Span::Box)
+            Span::of_leaf(here)
         } else {
             inside.get(i).copied().unwrap_or(Span::Empty).carried(own::local_to_parent(&here.sheet))
         };
@@ -187,7 +194,7 @@ pub(crate) fn spans_inside(news: &[NewShape], steps: &mut u64) -> Result<Vec<Spa
         *steps = steps.saturating_add(1);
         let Some(parent) = n.parent else { continue };
         let span = if n.shape.children.is_empty() {
-            extent(&n.shape).map_or(Span::Unreadable, Span::Box)
+            Span::of_leaf(&n.shape)
         } else {
             inside.get(k).copied().unwrap_or(Span::Empty).carried(own::local_to_parent(&n.shape.sheet))
         };
@@ -198,71 +205,18 @@ pub(crate) fn spans_inside(news: &[NewShape], steps: &mut u64) -> Result<Vec<Spa
     Ok(inside)
 }
 
-/// The box on the page of each new group of `news`, the page `page`: what LibreOffice takes a group for when it places its glue points, the box of every shape inside it as each stands on the page (a
-/// segment by its two ends) **with the group's own face** ([`face_of`], by the caller's `figures`), which is one more member. One pass from the last shape to the first, as [`spans_inside`]'s; the entry
-/// of a shape that is no group is its own box.
-pub(crate) fn boxes_on_page(news: &[NewShape], figures: &GroupFigures, page: u32, steps: &mut u64) -> Result<Vec<Span>, WriteError> {
-    let mut boxes: Vec<Span> = Vec::new();
-    boxes.try_reserve_exact(news.len()).map_err(|_| WriteError::Limit { what: "memory for the new shapes of a page", max: news.len() as u64 })?;
-    boxes.resize(news.len(), Span::Empty);
-    let new_ids: std::collections::HashSet<u32> = news.iter().map(|n| n.shape.id).collect();
-    for (k, n) in news.iter().enumerate().rev() {
-        *steps = steps.saturating_add(1);
-        let own = || extent_in(&n.shape, &n.outer).map_or(Span::Unreadable, Span::Box);
-        let mut here = if n.shape.children.is_empty() { own() } else { boxes.get(k).copied().unwrap_or(Span::Empty) };
-        if !n.shape.children.is_empty() {
-            // A shape of the file that the group took in is no new shape: it counts from the model.
-            let map = own::local_to_parent(&n.shape.sheet).map(|map| own::compose(&n.outer, &map));
-            for member in n.shape.children.iter().filter(|m| !new_ids.contains(&m.id)) {
-                here = here.join(span_of(member, steps).carried(map));
-            }
-            if face_of(&n.shape, figures.get(&(page, n.shape.id)).map(|figure| &**figure)).is_some() {
-                here = here.join(own());
-            }
-        }
-        for at in [Some(k), n.parent].into_iter().flatten() {
-            if let Some(slot) = boxes.get_mut(at) {
-                *slot = if at == k { here } else { slot.join(here) };
-            }
-        }
-    }
-    Ok(boxes)
-}
-
-/// Whether a group of the model was read with an automatic graphic style of its own (`draw:style-name`, held by the reader): the model writer writes that style back with the group, as
-/// it writes a shape's, and the cells the style gives the group are the markup's.
-///
-/// **The one answer is [`super::shapes::AsRead::of_group`]'s**: the group names a style when its record is not `Ok(None)`, so a group whose name the writer refuses (a character XML
-/// 1.0 does not allow) is a styled group, as the markup sees it (it refuses the save), and the document file and the markup never tell two groups apart.
-pub(crate) fn names_a_style(shape: &Shape) -> bool {
-    !matches!(super::shapes::AsRead::of_group(shape), Ok(None))
-}
-
-/// The cells of a group that its own style says (the model path: [`names_a_style`]): **the cells the reader reads back from the style the writer writes**, which are no data of DiaCraft's for
-/// the group, and so no entry of the document file is made for them (`ext::docfile`). The same cells [`super::shapes`] writes natively for a shape of the file, but those a file's colour
-/// or number spells back as they are (a cell with a formula, or a colour the file does not spell as the cell does, is carried beside the style, as an entry says).
-pub(crate) fn style_cells(shape: &Shape) -> Vec<&'static str> {
-    if !names_a_style(shape) {
-        return Vec::new();
-    }
-    let (_, mut ops, mut names) = super::shapes::native_style_as(&shape.sheet, &[], true, true);
-    styling::held::graphic_ops_said(shape, &mut ops, &mut names);
-    names.retain(|name| shape.sheet.cells.get(*name).is_some_and(|cell| crate::ext::native::style_reproduced_read(name, cell)));
-    names
-}
-
 /// The angle and the two flips a group's sheet holds, as numbers (a cell that is not there, or not a number, is 0).
 pub(crate) fn turn_of_sheet(sheet: &diacraft_doc::Sheet) -> [f64; 3] {
     ["Angle", "FlipX", "FlipY"].map(|name| sheet.cell(name).and_then(|c| c.value.as_ref()?.number()).unwrap_or(0.0))
 }
 
-/// Whether `cell` is one the model gained at 0 for a turn cell (`Angle`, `FlipX`, `FlipY`) that the file's group (`base`) lacks: a constant 0 and nothing else on it. The
+/// Whether `cell` is one the model gained at 0 for a turn cell (`Angle`, `FlipX`, `FlipY`) that the file's group (`base`) lacks: a constant 0, or the 0 a formula of the group's master comes to, and nothing else on it. The
 /// reader makes these cells only when they are not 0, so a group that holds one at 0 turns no more than one that holds none ([`turn_of_sheet`] reads both as 0), and the
 /// cell is no change of the group's frame.
 fn is_turn_gained_at_zero(base: &diacraft_doc::Sheet, name: &str, cell: &diacraft_doc::Cell) -> bool {
     ["Angle", "FlipX", "FlipY"].contains(&name)
         && base.cell(name).is_none()
-        && matches!(cell.formula, diacraft_doc::FormulaSlot::Absent)
+        && matches!(cell.formula, diacraft_doc::FormulaSlot::Absent | diacraft_doc::FormulaSlot::Inherit)
         && cell.error.is_none()
         && cell.raw.is_empty()
         && cell.extra.is_none()
@@ -283,18 +237,26 @@ fn is_plain_turn_gained(base: &diacraft_doc::Sheet, name: &str, cell: &diacraft_
 /// Whether a group's change (`delta`, from the sheet `base` the file's group has) holds an edit of a frame cell that the file cannot say (`moved` says the group changed lists in this save, so a
 /// formula Group or Add to Group gave it of its frame or pose rides in its entry; `carried` says its frame stands elsewhere, and a formula of its pin rides with that): a cell given a formula
 /// or other content, one set as a number to put the pin elsewhere, or one taken out. The frame is the box of the members and no entry of the document file carries it, so
-/// such an edit would be written nowhere. **A turn cell the model gained at 0 is not one** ([`is_turn_gained_at_zero`]): it is the turn the file's group has, and the
-/// change that holds it beside another cell is saved. **Nor is an end of a group that is a one-dimensional shape**, which its entry holds ([`KeptEnds`]). **Nor is a size that goes back to the master's formula** ([`is_size_gone_back_to_the_master`]).
+/// such an edit would be written nowhere. **A formula that puts the local pin elsewhere is not one**: the entry holds the formula with the frame it gives, as a new group's does. **A turn cell the model gained at 0 is not one** ([`is_turn_gained_at_zero`]): it is the turn the file's group has, and the
+/// change that holds it beside another cell is saved. **Nor is a turn that the group's master gives it** ([`is_turned_by_its_master`]), or a formula of the turn of a group with two ends, both of which its entry holds: the end of an arrow made of parts was moved. **Nor is an end of a group that is a one-dimensional shape**, which its entry holds ([`KeptEnds`]). **Nor is a size that goes back to the master's formula** ([`is_size_gone_back_to_the_master`]).
 pub(crate) fn frame_cell_edited(base: &diacraft_doc::Sheet, delta: &own::Tier2Delta, moved: bool, carried: bool) -> bool {
+    let has_ends = base.cell("BeginX").is_some();
+    let is_free = |name: &str| is_free_to_ride(name, moved, carried) || has_ends && is_turn(name);
     delta.cells.iter().any(|(name, cell)| {
         own::POSE_CELLS.contains(&name.as_str())
-            && !((moved || carried && matches!(name.as_str(), "PinX" | "PinY")) && rides_as_frame_formula(name.as_str(), cell))
+            && !(is_free(name.as_str()) && rides_as_frame_formula(name.as_str(), cell))
             && !is_turn_gained_at_zero(base, name.as_str(), cell)
             && !is_plain_turn_gained(base, name.as_str(), cell)
+            && !is_turned_by_its_master(name.as_str(), cell)
             && !is_size_gone_back_to_the_master(base, name.as_str(), cell)
             && !had_a_riding_formula(base, name.as_str())
             && !own::END_CELLS.contains(&name.as_str())
     }) || delta.removed_cells.iter().any(|name| own::POSE_CELLS.contains(&name.as_str()) && !own::END_CELLS.contains(&name.as_str()))
+}
+
+/// Whether a formula given to the frame cell `name` of a group of the file rides in its entry ([`frame_cell_edited`]).
+fn is_free_to_ride(name: &str, moved: bool, carried: bool) -> bool {
+    moved || matches!(name, "LocPinX" | "LocPinY") || carried && matches!(name, "PinX" | "PinY")
 }
 
 /// Whether the file's group holds a formula of its own in the frame cell `name` ([`rides_in_entry`]): its entry carries it, so a change of it, to a number (a move
@@ -335,8 +297,8 @@ pub(crate) fn holds_text(shape: &Shape) -> bool {
 /// numbers, that draws a figure of its own or holds words of its own.** A frame with a side of 0 or below has its face on the lengths it takes up ([`super::drawn_frame`]). It draws a figure when its `DisplayMode` is not 0 (none is 2, the members over nothing)
 /// **and its own `Geometry` sections a custom shape's path draws** (`geometry::drawn_outline`: each coordinate as its value is, since the rows ride in the
 /// entry; an `EllipticalArcTo` the path cannot draw, or a section past what a path holds, gives none, and the entry alone carries the figure, as before). It holds words when its text holds
-/// anything ([`holds_text`]), whatever its `DisplayMode`: the words are never dropped. A group that is a one-dimensional shape has a frame as any group has, and its face on it. `None` for a shape with no members.
-pub(crate) fn face_of(shape: &Shape, figure: Option<&Shape>) -> Option<Face> {
+/// anything ([`holds_text`]), whatever its `DisplayMode`: the words are never dropped, **but for a group whose text is `hidden`**, whose words are its entry's. A group that is a one-dimensional shape has a frame as any group has, and its face on it. `None` for a shape with no members.
+pub(crate) fn face_of(shape: &Shape, figure: Option<&Shape>, hidden: bool) -> Option<Face> {
     let source = figure.unwrap_or(shape);
     if shape.children.is_empty() {
         return None;
@@ -349,7 +311,7 @@ pub(crate) fn face_of(shape: &Shape, figure: Option<&Shape>) -> Option<Face> {
     } else {
         None
     };
-    let words = words_of(shape, figure).is_some();
+    let words = words_of(shape, figure, hidden).is_some();
     if drawn.is_none() && !words {
         return None;
     }
@@ -358,9 +320,9 @@ pub(crate) fn face_of(shape: &Shape, figure: Option<&Shape>) -> Option<Face> {
 }
 
 /// The shape whose text and text rows a group's face holds: the caller's resolved figure when its text holds anything (an instance's words and rows merged with its master's), else the
-/// group itself when its own text does; `None` for a group that holds no words.
-pub(crate) fn words_of<'s>(shape: &'s Shape, figure: Option<&'s Shape>) -> Option<&'s Shape> {
-    figure.filter(|f| holds_text(f)).or_else(|| holds_text(shape).then_some(shape))
+/// group itself when its own text does; `None` for a group that holds no words and for one whose text is `hidden`.
+pub(crate) fn words_of<'s>(shape: &'s Shape, figure: Option<&'s Shape>, hidden: bool) -> Option<&'s Shape> {
+    figure.filter(|f| holds_text(f)).or_else(|| holds_text(shape).then_some(shape)).filter(|_| !hidden)
 }
 
 /// Whether `cell` is a number a face's own markup says back: no formula, or a share of the length `axis` of the frame (`Width`, `Height*0.75`), which the read gives again by its
@@ -386,7 +348,12 @@ pub(crate) fn block_said_into(sheet: &diacraft_doc::Sheet, native: &mut diacraft
 
 /// **The groups of `page` turned or flipped on the page whose face says their words and their block** (a face with words, whose block is the whole frame or a rectangle its
 /// `draw:text-areas` says). One walk of the page, a step each, which stops past `room`.
-pub(crate) fn said_by_faces(page: &diacraft_doc::Page, figures: &GroupFigures, steps: &mut u64, room: u64) -> std::collections::HashSet<u32> {
+pub(crate) fn said_by_faces(
+    page: &diacraft_doc::Page,
+    (figures, hidden): (&GroupFigures, &HiddenText),
+    steps: &mut u64,
+    room: u64,
+) -> std::collections::HashSet<u32> {
     let mut out = std::collections::HashSet::new();
     if page.shapes.iter().all(|s| s.children.is_empty()) {
         return out;
@@ -406,10 +373,11 @@ pub(crate) fn said_by_faces(page: &diacraft_doc::Page, figures: &GroupFigures, s
             continue;
         }
         let figure = figures.get(&(page.id, shape.id)).map(|f| &**f);
-        if !face_of(shape, figure).is_some_and(|face| face.words) {
+        let hidden = hides_text(shape, hidden, Some(page.id));
+        if !face_of(shape, figure, hidden).is_some_and(|face| face.words) {
             continue;
         }
-        let Some(words) = words_of(shape, figure) else { continue };
+        let Some(words) = words_of(shape, figure, hidden) else { continue };
         let sheet = &words.sheet;
         let number = |name: &str| sheet.cell(name).and_then(|c| c.value.as_ref()?.number());
         // The block beside a side of 0 or below is said on the lengths the frame takes up, and is not the one the cells hold.
@@ -548,7 +516,7 @@ pub(crate) fn frames_off_box<'a>(page: &'a diacraft_doc::Page, steps: &mut u64, 
     for (i, (shape, parent, _)) in nodes.iter().enumerate().rev() {
         let Some(parent) = *parent else { continue };
         let span = if shape.children.is_empty() {
-            extent(shape).map_or(Span::Unreadable, Span::Box)
+            Span::of_leaf(shape)
         } else {
             inside.get(i).copied().unwrap_or(Span::Empty).carried(own::local_to_parent(&shape.sheet))
         };

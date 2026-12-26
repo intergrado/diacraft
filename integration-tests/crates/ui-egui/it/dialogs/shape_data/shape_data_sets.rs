@@ -511,6 +511,47 @@ fn the_window_command_for_delete_opens_the_message_and_close_closes_it() {
     assert_eq!((set_names(&mut w), undo_steps(&w)), (vec!["Asset".to_owned()], steps));
 }
 
+/// A protected holder: Rename says at once that Shape Data definitions are protected, with only OK, and opens no box.
+#[test]
+fn rename_of_a_set_a_protected_shape_holds_shows_the_message_and_opens_no_box() {
+    let (mut w, a, b) = two_shapes();
+    run_command(&mut w, "shapedata.set_add", json!({"name": "Asset", "source": "shape", "shape": a}));
+    run_command(&mut w, "shapedata.set_apply", json!({"sets": ["Asset"], "ids": [b]}));
+    protect(&mut w, b);
+    open_sets_pane(&mut w);
+    let steps = undo_steps(&w);
+    click_on(&mut w, "pane.sets.rename");
+    assert!(protected_message_is_up(&w), "a message with only an OK");
+    assert!(!drawn(&w, "pane.sets.rename_box"), "no box");
+    assert!(w.query_by_label_contains("Shape Data definitions are protected").is_some());
+    click_on(&mut w, "setprotected.ok");
+    assert!(!drawn(&w, "setprotected.ok") && !drawn(&w, "pane.sets.rename_box"));
+    assert_eq!((set_names(&mut w), undo_steps(&w)), (vec!["Asset".to_owned()], steps));
+    // With the lock off the box opens.
+    run_command(&mut w, "sheet.set_cell", json!({"id": b, "page": 1, "cell": "LockCustProp", "formula": "0"}));
+    click_on(&mut w, "pane.sets.rename");
+    assert!(drawn(&w, "pane.sets.rename_box") && !drawn(&w, "setprotected.ok"));
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// A lock set while the box is open refuses the name typed: the message comes, and the box closes.
+#[test]
+fn a_shape_protected_while_the_name_is_typed_shows_the_message_and_closes_the_box() {
+    let (mut w, a, b) = two_shapes();
+    run_command(&mut w, "shapedata.set_add", json!({"name": "Asset", "source": "shape", "shape": a}));
+    run_command(&mut w, "shapedata.set_apply", json!({"sets": ["Asset"], "ids": [b]}));
+    open_sets_pane(&mut w);
+    click_on(&mut w, "pane.sets.rename");
+    protect(&mut w, b);
+    let steps = undo_steps(&w);
+    type_over(&mut w, "pane.sets.rename_box", "Equipment");
+    key(&mut w, Key::Enter, Modifiers::NONE);
+    w.rest();
+    assert!(protected_message_is_up(&w));
+    assert!(!drawn(&w, "pane.sets.rename_box") && !drawn(&w, "pane.sets.error"), "the message is the refusal");
+    assert_eq!((set_names(&mut w), undo_steps(&w)), (vec!["Asset".to_owned()], steps));
+}
+
 // ---- Rename --------------------------------------------------------------------------------------------------------------------------------
 
 /// Rename puts the name into a box in its row; Enter commits it, Escape leaves it, and a blank name or one another set has is refused in words.

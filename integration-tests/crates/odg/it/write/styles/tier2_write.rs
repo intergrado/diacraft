@@ -47,6 +47,10 @@ pub fn same_cells(a: &Sheet, b: &Sheet) -> Result<(), String> {
     let cells = |label: &str, p: &diacraft_doc::Cells, q: &diacraft_doc::Cells| -> Result<(), String> {
         let names: std::collections::BTreeSet<&CellName> = p.keys().chain(q.keys()).collect();
         for n in names {
+            // A new element says its cap (5): the round one reads back as a cell, where a model with none has the root's.
+            if n.as_str() == "LineCap" && p.get(n).is_none() && q.get(n).is_some_and(|c| c.value.as_ref().and_then(Value::number) == Some(0.0)) {
+                continue;
+            }
             // A gradient that is not enabled is 0 by default: the reader gives the cell to a solid fill, and a model may have none.
             if n.as_str() == "FillGradientEnabled" && p.get(n).or(q.get(n)).is_some_and(|c| c.value.as_ref().and_then(Value::number) == Some(0.0)) {
                 continue;

@@ -8,16 +8,17 @@ use super::roots::trigger;
 use super::{Documentation, Reader, flag};
 use crate::error::Error;
 use crate::limits::MAX_EVENT_DEFINITIONS;
-use crate::model::{DataRole, Direction, Form, Gateway, Kind, Position, Repeats, Task, Trigger};
-use crate::notes::{case, class};
-use crate::raw::{Definitions, Inside, Origin, Owner, RawNode, Sort};
+use crate::model::{Besides, DataRole, Direction, Form, Gateway, Kind, Leaves, Of, Position, Repeats, Task, Trigger};
+use crate::raw::{Definitions, Inside, Origin, Owner, RawNode, Sort, Tags};
 use crate::text::Gathered;
 
 impl<'a> Reader<'a> {
     /// Adds the node of `el`, with its id and its name. → its place in the list.
-    pub(super) fn node(&mut self, el: &'a El, inside: Inside, origin: Origin, kind: Kind) -> usize {
+    pub(super) fn node(&mut self, el: &'a El, inside: Inside, origin: Origin, kind: Kind) -> Result<usize, Error> {
         let at = self.raw.nodes.len();
         let id = self.own(el, Owner::Node(at));
+        let own = self.foreign(el, id)?;
+        self.keep_page_rows(id, own.page_rows);
         let name = self.words(el, "name", id);
         let empty: Arc<str> = Arc::from("");
         self.raw.nodes.push(RawNode {
@@ -25,22 +26,29 @@ impl<'a> Reader<'a> {
             text: Arc::clone(&name),
             name,
             documentation: empty,
+            rows: own.rows,
             kind,
+            leaves: leaves(el),
             origin,
             inside,
             refers: None,
             default: None,
             event: Definitions::default(),
+            has_marker: false,
+            is_left_out: false,
+            tags: Tags::default(),
+            settings: Vec::new(),
         });
-        at
+        self.keep_in_node(el, at, Of::Element)?;
+        Ok(at)
     }
 
     /// Reads what is in `el`, the node at `at`: `read` takes the elements of its kind and says whether one was, and the notes go to the node.
     pub(super) fn described(&mut self, el: &'a El, at: usize, mut read: impl FnMut(&mut Self, &'a El) -> Result<bool, Error>) -> Result<(), Error> {
         let mut documentation = Documentation::new();
         self.parts(el, |reader, child| {
-            if !read(reader, child)? {
-                reader.other(child, &mut documentation);
+            if !reader.category_value(child, at) && !read(reader, child)? {
+                reader.other(el.local(), child, &mut documentation);
             }
             Ok(())
         })?;
@@ -50,6 +58,22 @@ impl<'a> Reader<'a> {
             node.documentation = documentation;
         }
         Ok(())
+    }
+
+    /// Reads a category that the node at `at` is in, when the node is one that shows its categories: a step, or the reference of a data element. → whether `child` was one.
+    fn category_value(&mut self, child: &'a El, at: usize) -> bool {
+        let shows =
+            self.raw.nodes.get(at).is_some_and(|node| {
+                matches!(node.origin, Origin::Step | Origin::Boundary | Origin::DataObjectReference | Origin::DataStoreReference)
+            });
+        if child.local() != "categoryValueRef" || !shows {
+            return false;
+        }
+        let value = self.text_reference(child, "categoryValueRef");
+        if let Some(node) = self.raw.nodes.get_mut(at) {
+            node.tags.category_refs.push(value);
+        }
+        true
     }
 
     pub(super) fn id_of(&self, at: usize) -> &'a str {
@@ -63,36 +87,20 @@ impl<'a> Reader<'a> {
         } else if let Some(position) = position(el) {
             self.event(el, inside, position)?;
         } else if let Some(gateway) = gateway(el) {
-            let at = self.node(el, inside, Origin::Step, Kind::Gateway(gateway));
+            let at = self.node(el, inside, Origin::Step, Kind::Gateway(gateway))?;
             self.set_default(el, at);
-            let id = self.id_of(at);
-            self.described(el, at, |reader, child| {
-                let is_condition = child.local() == "activationCondition";
-                if is_condition {
-                    reader.own(child, Owner::Other);
-                    reader.expression(child, id, "activationCondition");
-                }
-                Ok(is_condition)
-            })?;
+            self.described(el, at, |_, _| Ok(false))?;
         } else {
             match el.local() {
                 "dataObject" => self.data(el, inside, Origin::DataObject, DataRole::Plain)?,
                 "dataObjectReference" => self.data(el, inside, Origin::DataObjectReference, DataRole::Plain)?,
                 "dataStoreReference" => {
-                    let at = self.node(el, inside, Origin::DataStoreReference, Kind::Store);
+                    let at = self.node(el, inside, Origin::DataStoreReference, Kind::Store)?;
                     let store = self.attribute_reference(el, "dataStoreRef");
                     if let Some(node) = self.raw.nodes.get_mut(at) {
                         node.refers = store;
                     }
-                    self.described(el, at, |reader, child| {
-                        let is_state = reader.is_state(child);
-                        if is_state {
-                            // A data store's shape has no place for a state.
-                            let id = reader.id_of(at);
-                            reader.raw.notes.add(class::NOT_CARRIED, &case(id, "dataState"));
-                        }
-                        Ok(is_state)
-                    })?;
+                    self.described(el, at, |_, _| Ok(false))?;
                 }
                 _ => return Ok(false),
             }
@@ -107,21 +115,12 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// Whether `child` is the state of a data element, whose name a data object shows and any other has no place for.
-    fn is_state(&mut self, child: &'a El) -> bool {
-        let is_state = child.local() == "dataState";
-        if is_state {
-            self.own(child, Owner::Other);
-        }
-        is_state
-    }
-
     /// Reads an activity, and what is in a sub-process.
     fn activity(&mut self, el: &'a El, inside: Inside, form: Form) -> Result<(), Error> {
         let holds_steps = !matches!(form, Form::Task { .. } | Form::CallOfTask(_) | Form::CallOfProcess);
         let calls = el.local() == "callActivity";
         let kind = Kind::Activity { form, repeats: Repeats::No, is_compensation: flag(el, "isForCompensation", false) };
-        let at = self.node(el, inside, Origin::Step, kind);
+        let at = self.node(el, inside, Origin::Step, kind)?;
         self.set_default(el, at);
         if calls {
             let called = self.attribute_reference(el, "calledElement");
@@ -130,15 +129,20 @@ impl<'a> Reader<'a> {
             }
         }
         let within = Inside { process: inside.process, parent: Some(at), depth: inside.depth.saturating_add(1) };
+        let mut has_lanes = false;
         self.described(el, at, |reader, child| {
-            if reader.owned_data(child, at, inside)? || reader.activity_part(child, at)? {
+            if reader.role(child, at)? || reader.owned_data(child, at, inside)? || reader.activity_part(child, at)? {
                 return Ok(true);
+            }
+            if holds_steps && child.local() == "laneSet" && !has_lanes {
+                has_lanes = true;
+                reader.keep_lanes(child, at)?;
             }
             if holds_steps { reader.process_part(child, within, at) } else { Ok(false) }
         })
     }
 
-    /// Reads what only an activity holds: how it repeats, a task's script and an ad hoc sub-process's end. → whether `child` was one.
+    /// Reads what only an activity holds: how it repeats and a task's script. → whether `child` was one.
     fn activity_part(&mut self, child: &'a El, at: usize) -> Result<bool, Error> {
         let id = self.id_of(at);
         let repeats = match child.local() {
@@ -147,37 +151,27 @@ impl<'a> Reader<'a> {
             "multiInstanceLoopCharacteristics" => Repeats::Parallel,
             "script" => {
                 let mut gathered = Gathered::new();
-                gathered.push_text_of(child);
+                gathered.push_text_of(child, &mut self.names);
                 let text = self.finish(gathered, id);
                 if let Some(Kind::Activity { form: Form::Task { script, .. }, .. }) = self.raw.nodes.get_mut(at).map(|node| &mut node.kind) {
                     *script = text;
                 }
                 return Ok(true);
             }
-            "completionCondition" => {
-                self.expression(child, id, "completionCondition");
-                return Ok(true);
-            }
             _ => return Ok(false),
         };
         self.own(child, Owner::Other);
+        self.keep_in_node(child, at, Of::Loop)?;
         if let Some(Kind::Activity { repeats: held, .. }) = self.raw.nodes.get_mut(at).map(|node| &mut node.kind) {
             *held = repeats;
         }
-        // The mark says that the activity repeats. How often, and until when, has no place in the drawing.
-        self.parts(child, |reader, part| {
-            if let word @ ("loopCondition" | "loopCardinality" | "completionCondition") = part.local() {
-                reader.expression(part, id, word);
-            }
-            Ok(())
-        })?;
         Ok(true)
     }
 
     fn event(&mut self, el: &'a El, inside: Inside, position: Position) -> Result<(), Error> {
         let is_boundary = el.local() == "boundaryEvent";
         let origin = if is_boundary { Origin::Boundary } else { Origin::Step };
-        let at = self.node(el, inside, origin, Kind::Event { position, trigger: Trigger::None });
+        let at = self.node(el, inside, origin, Kind::Event { position, trigger: Trigger::None })?;
         let attached = is_boundary.then(|| self.reference(el.attr("attachedToRef"), "attachedToRef"));
         if let Some(node) = self.raw.nodes.get_mut(at) {
             node.refers = attached;
@@ -187,6 +181,8 @@ impl<'a> Reader<'a> {
             if let Some(kind) = trigger(child.local()) {
                 reader.own(child, Owner::Other);
                 definitions.own.push(kind);
+                let n = u32::try_from(definitions.own.len()).unwrap_or(u32::MAX);
+                reader.keep_in_node(child, at, Of::Definition { n, kind })?;
             } else if child.local() == "eventDefinitionRef" {
                 let named = reader.text_reference(child, "eventDefinitionRef");
                 definitions.named.push(named);
@@ -207,19 +203,21 @@ impl<'a> Reader<'a> {
     /// Reads a data element: its state, whether it is a collection, and the data object a reference stands for.
     pub(super) fn data(&mut self, el: &'a El, inside: Inside, origin: Origin, role: DataRole) -> Result<(), Error> {
         let kind = Kind::Data { is_collection: flag(el, "isCollection", false), state: Arc::from(""), role };
-        let at = self.node(el, inside, origin, kind);
+        let at = self.node(el, inside, origin, kind)?;
         let object = self.attribute_reference(el, "dataObjectRef");
         if let Some(node) = self.raw.nodes.get_mut(at) {
             node.refers = object;
         }
         self.described(el, at, |reader, child| {
-            if !reader.is_state(child) {
+            if child.local() != "dataState" {
                 return Ok(false);
             }
+            reader.own(child, Owner::Other);
             let name = reader.words(child, "name", reader.id_of(at));
             if let Some(Kind::Data { state, .. }) = reader.raw.nodes.get_mut(at).map(|node| &mut node.kind) {
                 *state = name;
             }
+            reader.keep_in_node(child, at, Of::State)?;
             Ok(true)
         })
     }
@@ -229,13 +227,11 @@ impl<'a> Reader<'a> {
         match child.local() {
             "dataInputAssociation" => self.data_association(child, Sort::Input { owner: at }, inside)?,
             "dataOutputAssociation" => self.data_association(child, Sort::Output { owner: at }, inside)?,
-            "dataInput" | "dataOutput" => {
-                self.own(child, Owner::Other);
-            }
+            "dataInput" | "dataOutput" => self.port(child),
             "ioSpecification" => {
                 self.own(child, Owner::Other);
                 self.parts(child, |reader, port| {
-                    reader.own(port, Owner::Other);
+                    reader.port(port);
                     Ok(())
                 })?;
             }
@@ -244,16 +240,21 @@ impl<'a> Reader<'a> {
         Ok(true)
     }
 
+    /// Meets an input or an output of an activity or an event, or a set of them. They are where the data associations end.
+    fn port(&mut self, el: &'a El) {
+        self.own(el, if matches!(el.local(), "dataInput" | "dataOutput") { Owner::Data } else { Owner::Other });
+    }
+
     /// Reads a text annotation, a group or an association, which a process and a collaboration hold. → whether `el` was one.
     pub(super) fn artifact(&mut self, el: &'a El, inside: Inside) -> Result<bool, Error> {
         match el.local() {
             "textAnnotation" => {
-                let at = self.node(el, inside, Origin::Annotation, Kind::Annotation);
+                let at = self.node(el, inside, Origin::Annotation, Kind::Annotation)?;
                 let mut text = Gathered::new();
-                self.described(el, at, |_, child| {
+                self.described(el, at, |reader, child| {
                     let is_text = child.local() == "text";
                     if is_text {
-                        text.push_text_of(child);
+                        text.push_text_of(child, &mut reader.names);
                     }
                     Ok(is_text)
                 })?;
@@ -263,7 +264,7 @@ impl<'a> Reader<'a> {
                 }
             }
             "group" => {
-                let at = self.node(el, inside, Origin::Group, Kind::Group);
+                let at = self.node(el, inside, Origin::Group, Kind::Group)?;
                 let category = self.attribute_reference(el, "categoryValueRef");
                 if let Some(node) = self.raw.nodes.get_mut(at) {
                     node.refers = category;
@@ -281,6 +282,17 @@ impl<'a> Reader<'a> {
             _ => return Ok(false),
         }
         Ok(true)
+    }
+}
+
+/// What the element of a shape leaves open. Whether an event that throws has a definition is found once the file is read.
+fn leaves(el: &El) -> Leaves {
+    match el.local() {
+        "callActivity" if el.attr("calledElement").is_none() => Leaves::Callee,
+        "intermediateThrowEvent" => Leaves::Position,
+        "intermediateCatchEvent" => Leaves::Interruption,
+        "adHocSubProcess" if flag(el, "triggeredByEvent", false) => Leaves::Boundary,
+        _ => Leaves::Nothing,
     }
 }
 
@@ -309,7 +321,7 @@ fn form(el: &El) -> Option<Form> {
         "subProcess" if flag(el, "triggeredByEvent", false) => Form::EventSubProcess,
         "subProcess" => Form::SubProcess,
         "transaction" => Form::Transaction,
-        "adHocSubProcess" => Form::AdHoc { in_sequence: el.attr("ordering").map(str::trim) == Some("Sequential") },
+        "adHocSubProcess" => Form::AdHoc { in_sequence: el.attr("ordering").map(str::trim) == Some("Sequential"), besides: Besides::Nothing },
         "callActivity" => Form::CallOfTask(Task::Plain),
         _ => return None,
     })

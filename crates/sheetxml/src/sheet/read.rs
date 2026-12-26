@@ -10,9 +10,12 @@
 //! [`SheetReader`] reads a whole document, so its budgets (cells, items, formula nodes) and the report's tallies are summed over every sheet.
 
 mod cx;
+mod formula;
+mod known_formulas;
 pub(crate) mod row;
 mod section;
 mod shared;
+mod sheet_cell;
 mod sheet_tally;
 mod units;
 
@@ -25,20 +28,18 @@ use std::sync::Arc;
 
 use diacraft_container::xml::{El, Node};
 use diacraft_doc::{
-    Cell, CellExtra, CellName, Cells, FormulaSlot, INHERIT_MARKER, Keying, MAX_CELLS_PER_CONTAINER, MAX_NAME_BYTES, MAX_SECTIONS_PER_SHEET,
-    NO_FORMULA_MARKER, Passthrough, RawAttrs, RawNode, Row, Section, Sheet, TEXT_VALUE_CELL, Value,
+    Cell, CellExtra, CellName, Cells, INHERIT_MARKER, Keying, MAX_CELLS_PER_CONTAINER, MAX_NAME_BYTES, MAX_SECTIONS_PER_SHEET, NO_FORMULA_MARKER,
+    Passthrough, RawAttrs, RawNode, Row, Section, Sheet, TEXT_VALUE_CELL, Value,
 };
 
 use crate::limits::{Caps, LimitError, LimitKind};
-use crate::model::byvalue;
-use crate::model::cost::push_bytes;
 use crate::sheet::diag::Diagnostics;
 use crate::sheet::ns::{Scope, Vocabulary};
 use crate::sheet::orders::Orders;
 use crate::sheet::passthrough::{element_cost, is_blank, keep, raw_element, raw_node, read_u32};
-use crate::sheet::price::{self, FORMULA_BYTES, FORMULA_NODE_BYTES, POINTER_BYTES};
+use crate::sheet::price;
+use known_formulas::KnownFormulas;
 pub(crate) use shared::Shared;
-use shared::SharedSheet;
 use units::Units;
 
 /// Most distinct strings the interner keeps. A file has a few dozen units and error words; a hostile one could have a million different `U`.
@@ -121,6 +122,8 @@ pub struct SheetReader {
     current_section: &'static str,
     /// Small strings that repeat in every file (`U`, `E`), kept once each: at most [`INTERNED_MOST`] of them.
     interned: HashMap<String, Arc<str>>,
+    /// The formulas met so far, when the reader holds each of them once ([`SheetReader::with_known_formulas`]).
+    known_formulas: Option<KnownFormulas>,
     /// The orders the places read so far held their cells in, each shared by the places that hold it.
     orders: Orders,
     /// The names of the cells of the row being read, in the order of the file, and of the section's own cells being read: kept to be made again.
@@ -153,6 +156,7 @@ impl SheetReader {
             max_rows_in_a_section: 0,
             current_section: "",
             interned: HashMap::new(),
+            known_formulas: None,
             orders: Orders::default(),
             row_order: Vec::new(),
             section_order: Vec::new(),
@@ -470,70 +474,6 @@ impl SheetReader {
         Ok(sheet)
     }
 
-    /// The allocation a section just read is to be: the first equal one this reader has met, when it shares (`==` decides; a key only finds the candidates), and then what the
-    /// section was charged is given back, but for its place in its sheet's list; or itself. `spent` is what the reader had charged before it began to read the section, and
-    /// `before` the sections the sheet held before it.
-    fn share_section(&mut self, section: Section, spent: u64, before: usize) -> Arc<Section> {
-        let Some(shared) = self.shared.as_mut() else { return Arc::new(section) };
-        let key = byvalue::section_key(&section) & shared.key_mask;
-        let found = shared.sections.under(key).find(|s| ***s == section && s.same_cell_order(&section)).map(Arc::clone);
-        if let Some(found) = found {
-            let cost = self.bytes_spent.saturating_sub(spent);
-            // Its place in its sheet's list stays charged: that list is the sheet's.
-            let slot = price::with_margin(push_bytes(before, POINTER_BYTES));
-            self.give_bytes(cost.saturating_sub(slot));
-            return found;
-        }
-        let arc = Arc::new(section);
-        self.enter_section(key, &arc);
-        arc
-    }
-
-    /// Enters a section that was not met, in the table of the units, when the table has room and the budget has the bytes of its entry (the table never refuses a read).
-    fn enter_section(&mut self, key: u64, section: &Arc<Section>) {
-        let room = self.shared.as_ref().is_some_and(|s| s.sections.has_room(key));
-        if room
-            && self.take_bytes(SHARING_ENTRY_BYTES).is_ok()
-            && let Some(shared) = self.shared.as_mut()
-        {
-            shared.sections.enter(key, Arc::clone(section));
-        }
-    }
-
-    /// The allocation a finished sheet is to be: the first equal one this reader has met, when it shares, and then what the sheet's children were charged is given back (`tally`
-    /// holds it: the cells it holds and the places of its sections); or the sheet itself, which is then the one the later equal sheets are. A sheet is equal to another when
-    /// its links, cells, attributes, kept nodes and slot are, and each of its sections is the very allocation the other holds in the same place (sections that are shared are
-    /// compared by pointer, and a section that was not shared with its twin makes the sheets two).
-    pub fn share_sheet(&mut self, sheet: Sheet, tally: &SheetTally) -> Arc<Sheet> {
-        let Some(shared) = self.shared.as_mut() else { return Arc::new(sheet) };
-        shared.scratch.clear();
-        shared.scratch.extend(sheet.sections.iter().map(|s| Arc::as_ptr(s).addr()));
-        let key = byvalue::sheet_key(&sheet, &shared.scratch) & shared.key_mask;
-        let found = shared
-            .sheets
-            .under(key)
-            .find(|other| {
-                let theirs = other.start.checked_add(other.len).and_then(|end| shared.pointers.get(other.start..end)).unwrap_or(&[]);
-                byvalue::equal_sheets(&other.sheet, theirs, &sheet, &shared.scratch)
-            })
-            .map(|other| Arc::clone(&other.sheet));
-        if let Some(found) = found {
-            self.give_bytes(tally.bytes);
-            return found;
-        }
-        let arc = Arc::new(sheet);
-        let room = shared.sheets.has_room(key);
-        if room
-            && self.take_bytes(SHARING_ENTRY_BYTES).is_ok()
-            && let Some(shared) = self.shared.as_mut()
-        {
-            let (start, len) = (shared.pointers.len(), shared.scratch.len());
-            shared.pointers.extend_from_slice(&shared.scratch);
-            shared.sheets.enter(key, SharedSheet { sheet: Arc::clone(&arc), start, len });
-        }
-        arc
-    }
-
     /// Finishes a sheet whose children were read through [`SheetReader::sheet_child`] with `tally`: gives it the order its cells were in, and takes its sizes for the report. **Every
     /// sheet read is finished here, before it is shared** ([`SheetReader::share_sheet`]); one that is not is written in the order of a sheet DiaCraft made.
     pub fn note_sheet(&mut self, sheet: &mut Sheet, tally: &SheetTally) -> Result<(), LimitError> {
@@ -590,10 +530,7 @@ impl SheetReader {
         typed: usize,
     ) -> Result<Took, LimitError> {
         match el.local() {
-            "Cell" => {
-                let (cells, passthrough) = (&mut sheet.cells, &mut sheet.passthrough);
-                Ok(if self.put_cell(cx, cells, &mut tally.order, passthrough, typed, el)? { Took::Typed } else { Took::Kept })
-            }
+            "Cell" => self.sheet_cell(cx, sheet, tally, el, typed),
             "Trigger" => {
                 self.pass_element(&mut sheet.passthrough, typed, el)?;
                 Ok(Took::Kept)
@@ -606,7 +543,8 @@ impl SheetReader {
                 match self.read_section(cx, el, sc, tally, before)? {
                     Some(section) => {
                         tally.note(&section);
-                        let section = self.share_section(section, spent, before);
+                        let (section, known) = self.share_section(section, spent, before);
+                        tally.sections.push(known);
                         sheet.sections.push(section);
                         Ok(Took::Typed)
                     }
@@ -732,29 +670,7 @@ impl SheetReader {
         }
         cell.raw = raw;
         if let Some(f) = f {
-            // The nodes of the tree are charged to the byte budget once they are made, so the parser is given no more than the byte budget can pay for: a
-            // formula it cannot afford is kept as text, as one past the node budget is.
-            let node = price::formula_node_bytes();
-            // The nodes are allocated by what the budget can pay. A formula has at most a node for each byte of its text, so the parse is held by neither the budget beside the memory of the work ahead
-            // nor the one without it when that has the nodes for the text: otherwise the work ahead is over first, and the parse is held by what the budget has.
-            let beside = usize::try_from(self.bytes_left / node).unwrap_or(usize::MAX);
-            if self.lookahead > 0 && beside < self.formula_budget.min(f.len().saturating_add(1)) {
-                self.settle_lookahead();
-            }
-            let affordable = usize::try_from(self.bytes_left / node).unwrap_or(usize::MAX);
-            let before = self.formula_budget.min(affordable);
-            let mut budget = before;
-            cell.formula = FormulaSlot::read(f, &mut budget);
-            let used = before.saturating_sub(budget);
-            self.formula_budget = self.formula_budget.saturating_sub(used);
-            self.formula_nodes_used = self.formula_nodes_used.saturating_add(used);
-            self.take_bytes((used as u64).saturating_mul(FORMULA_NODE_BYTES))?;
-            if let FormulaSlot::Local(formula) = &cell.formula {
-                self.formula_cells += 1;
-                if let Err(error) = &formula.ast {
-                    notes.formula_error(error.kind.name());
-                }
-            }
+            cell.formula = self.read_formula(notes, f)?;
         }
         Ok(cell)
     }
@@ -775,11 +691,11 @@ impl SheetReader {
         for (k, v) in attrs {
             let more = match k {
                 "N" => 0,
-                "F" if v == INHERIT_MARKER || v == NO_FORMULA_MARKER => 0,
-                // The formula, its text, and the strings and names its tree holds, which are copies of parts of the text: no more than the text.
+                // The formula that another cell said is that one again, as a word of a unit is.
+                "F" if v == INHERIT_MARKER || v == NO_FORMULA_MARKER || self.holds_formula(v) => 0,
                 "F" => {
                     chars = chars.saturating_add(v.len());
-                    FORMULA_BYTES.saturating_add(price::arc_str(v.len())).saturating_add(price::heap(v.len()))
+                    price::formula_text_bytes(v.len())
                 }
                 "V" => {
                     chars = chars.saturating_add(v.len());

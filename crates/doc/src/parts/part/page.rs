@@ -6,6 +6,7 @@ use crate::parts::package::Ext;
 use crate::parts::shape::{ShapeList, with_rel_source};
 use crate::sheet::Sheet;
 use crate::sheet::raw::{Passthrough, RawAttrs};
+use diacraft_units::{Measure, Unit, parse_unit};
 use std::sync::Arc;
 
 /// One page of a document: a row of the pages index with its sheet and, when it has a part, its shapes.
@@ -59,6 +60,22 @@ impl Page {
             ext: Ext::default(),
             part_name: None,
         }
+    }
+
+    /// Whether the page is metric: its drawing scale shows a metric length, or, where that scale shows no length, its page scale does.
+    pub fn is_metric(&self) -> bool {
+        matches!(
+            self.unit_of("DrawingScale").or_else(|| self.unit_of("PageScale")),
+            Some(Unit::Millimetre | Unit::Centimetre | Unit::Metre | Unit::Kilometre)
+        )
+    }
+
+    /// The length unit a cell of the page's own sheet shows: `None` for one that shows none, or an implicit one (`DL`, `DP`, `DT`), which says nothing of the measure.
+    fn unit_of(&self, cell: &str) -> Option<Unit> {
+        let text = self.sheet.cell(cell)?.unit.as_deref()?;
+        parse_unit(text)
+            .filter(|unit| unit.measure() == Measure::Length)
+            .filter(|unit| !matches!(unit, Unit::DrawingDefault | Unit::PageDefault | Unit::TypeDefault))
     }
 
     /// The page as the page of a copy: it names no part and no relationship of the package it was read from (`part_name`, `rel_id`, what the `Rel` of its row held, and what the

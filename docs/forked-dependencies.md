@@ -19,11 +19,15 @@ leaves this page.
 ## egui
 
 - On Windows, a key typed with Ctrl and Alt held (AltGr, such as `€` or `@`) keeps its text.
+- On Linux under X11, a window's instance name is the app id, as its class is, so a dock or a window manager rule that matches
+  either name finds DiaCraft.
 - Its `epaint` reads, shapes and draws text with DiaCraft's own font crates (skrifa 0.50, harfrust 0.16, vello_cpu 0.5), so the
   web app carries one copy of each.
 - It follows the storytold craft apps' maintained 0.37 line, with their egui patches for text input, input methods, numpad keys,
   right-to-left text and menus, accessibility, extra windows and lost graphics devices.
-- Its web build holds the two bundled typefaces compressed and unpacks each the first time it is asked for.
+- Its web build holds the two bundled typefaces compressed and unpacks each the first time it is asked for. One that cannot be
+  unpacked comes back empty, and the window leaves it out.
+- In a browser on Windows, a character typed with AltGr, which the browser holds as Ctrl and Alt, keeps its text.
 - Our pull requests, all drafts: [#8970](https://github.com/emilk/egui/pull/8970) (Ctrl+Alt), [#8971](https://github.com/emilk/egui/pull/8971) (Windows letter keys), [#8972](https://github.com/emilk/egui/pull/8972) (text layout
   cache) and [#8973](https://github.com/emilk/egui/pull/8973) (multi-pass textures). Others' cover further patches: [#8657](https://github.com/emilk/egui/pull/8657), [#8577](https://github.com/emilk/egui/pull/8577), [#8812](https://github.com/emilk/egui/pull/8812), [#8821](https://github.com/emilk/egui/pull/8821) and
   [#8641](https://github.com/emilk/egui/pull/8641) (merged). The rest need porting to current egui first.
@@ -80,17 +84,27 @@ open pull request that moves it, unchanged: [#391](https://github.com/odilia-app
 ## craft-libs
 
 - It is the maintainer's own shared library of the craft apps' common crates. They hold printing, PDF writing, settings, window
-  helpers, translations (`craft-i18n`), the spelling check (`craft-proof`), `craft-pathops` (the shape operations), `craft-snap`
-  (snapping) and `craft-effects` (3-D solids, with which the renderer draws turned shapes).
+  helpers, translations (`craft-i18n`), the spelling check (`craft-proof`), the shape operations (`craft-pathops`) and snapping
+  (`craft-snap`). `craft-effects` holds the 3-D solids with which the renderer draws turned shapes. `craft-markdown`, with the
+  crates it stands on, reads the documentation of a BPMN shape as Markdown. `craft-docx` writes the Word document of a process
+  report, with `craft-drawingml`, `craft-offcrypto`, `craft-opc`, `craft-zip`, `craft-math`, `craft-xml` and `craft-wordmodel`
+  beneath it.
 - `krilla` (with its font subsetter `subsetter`, both on the app's skrifa 0.50), `hayro-*` and `linesweeper` come with it.
-- `krilla` takes base64 0.23 without its default features, as the app does, so the build holds one copy and no SIMD decoder.
+- `krilla` and `craft-wordmodel` take base64 0.23 without its default features, as the app does, so the build holds one copy and no
+  SIMD decoder.
+- `craft-markdown` and `craft-flow` hold their picture formats behind a feature, which DiaCraft leaves off: a documentation shows a
+  picture as its words, and five decoders stay out of the web module.
 - `craft-pathops` is storytold's crate, on `craft-geom`'s paths, with limits added on the fork's `diacraft/pathops-guards` branch.
   Each sweep is bounded in its work, its output, the path elements it is given and the places where its lines cross. Checked
   forms report every refusal as an error, and a split of paths where they cross keeps open paths open, for Trim. The same branch
-  moves `craft-effects` onto `craft-geom`. The `linesweeper` it sweeps with is storytold's vendored copy, unchanged.
+  moves `craft-effects` onto `craft-geom`, and has the side of a groove in a bevel face out however steep it is. The `linesweeper`
+  it sweeps with is storytold's vendored copy, unchanged.
 - `craft-i18n` writes dates on jiff, not chrono (the commit offered in #4287). The crates that only translate take it without its
-  date parts, so the time zone database stays out of the web module. `craft-pdf` writes its PDF dates on jiff too, so chrono is
-  not built.
+  date parts, so the time zone database stays out of the web module. `craft-pdf`, `craft-docx` and `craft-drawingml` write their
+  dates on jiff too, so chrono is not built.
 - `craft-print` names a sheet's paper to CUPS, so a job prints on the paper it was laid out for, not the printer's default.
+- `craft-proof` checks a Spanish or German region by its own dictionary where one is installed (`ProofLang::of_installed`), so
+  each language pack of the downloads is read. A Spanish region keeps Spanish hyphenation and messages.
 - Pull requests: [#9852](https://github.com/storytold/craft-libs/pull/9852) to [#9857](https://github.com/storytold/craft-libs/pull/9857) (`craft-pathops`'s limits), and [#4287](https://github.com/storytold/craft-libs/pull/4287), [#4288](https://github.com/storytold/craft-libs/pull/4288), [#4289](https://github.com/storytold/craft-libs/pull/4289), [#4290](https://github.com/storytold/craft-libs/pull/4290), [#4291](https://github.com/storytold/craft-libs/pull/4291), [#4292](https://github.com/storytold/craft-libs/pull/4292), [#4293](https://github.com/storytold/craft-libs/pull/4293) (translation and spell
-  checking). `craft-snap`, `craft-effects`, the `craft-pdf` dates and the CUPS paper and `krilla`'s base64 0.23 have no pull request.
+  checking). `craft-snap`, `craft-effects`, the dates of `craft-pdf`, `craft-docx` and `craft-drawingml`, the CUPS paper, `krilla`'s base64 0.23, the picture feature of
+  `craft-markdown` and `craft-proof`'s region dictionaries have no pull request.

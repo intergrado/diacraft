@@ -1,7 +1,7 @@
 //! Graph layout: placing the shapes of a diagram by the connectors between them.
 //!
 //! [`layout`] takes a [`Graph`] (the boxes of the shapes and the connectors, each from one shape to another) and [`Settings`] (a [`Style`] and the spaces between
-//! shapes) and gives the middle of each shape; [`org_chart`] lays out an org chart (`org.rs`). Neither changes anything or knows a document: the engine builds the
+//! shapes) and gives the middle of each shape; [`org_chart`] lays out an org chart (`org.rs`), and [`org_order`] lists its shapes. None changes anything or knows a document: the engine builds the
 //! graph from a page, writes the places as cell writes, and routes the connectors again. The reference application publishes no layout algorithm,
 //! so every rule is DiaCraft's own: `docs/commands/diagrams.md`, "Re-Layout Page" and "The layout of a chart", states
 //! them, and each [`Style`] names the module that lays it out.
@@ -124,6 +124,19 @@ pub fn org_chart_with(graph: &Graph, settings: &OrgSettings<'_>, work: &mut Work
         return Err(Error::TooLarge("the diagram would be too large to place: lay out part of it".to_owned()));
     }
     Ok(laid.at)
+}
+
+/// The shapes of `graph` (their numbers) in the order an org chart lists them (`org.rs`): a shape nothing points at, then each of its reports with everything under it, the
+/// reports of one shape in the order [`org_chart`] takes them for `settings`; several shapes nothing points at follow the graph's order, and what is in a loop, or under one,
+/// comes last in the graph's order. Every shape is listed once. No walk recurses, so a chain of any length costs no stack.
+pub fn org_order(graph: &Graph, settings: &OrgSettings<'_>, work: &mut Work) -> Result<Vec<usize>, Error> {
+    graph.check()?;
+    settings.check()?;
+    work.charge((graph.nodes.len() + graph.edges.len()) as u64)?;
+    let edges = forest::clean_edges(&graph.edges);
+    let frame = Frame::new(settings.direction);
+    let items: Vec<Item> = graph.nodes.iter().map(|n| frame.item(n)).collect();
+    org::listing(&items, &edges, settings.spreads, work)
 }
 
 /// One part of the diagram laid out as `laying` says: its shapes, its connectors (numbered in the part), the numbers the shapes have in the whole diagram and the spaces across and

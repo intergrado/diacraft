@@ -443,7 +443,7 @@ fn a_person_is_a_round_head_over_a_rounded_body_with_room_between_them() {
     assert!(!ink_at(&doc, page, (4.4, 5.6)), "and so above the body, to its side");
     // The first connection point is the top of the head, on the box's top edge.
     let points = draw::connection_points(&doc, page, id);
-    assert!((points[0].x - 5.0).abs() < 1e-6 && (points[0].y - 5.75).abs() < 1e-6 && points[0].dir_y == 1.0, "{points:?}");
+    assert!((points[0].x - 5.0).abs() < 1e-6 && (points[0].y - 5.75).abs() < 1e-6 && points[0].dir_y == -1.0, "{points:?}");
 }
 
 // ---- the title and the key: no connector joins them -----------------------------------------------------------------------------------
@@ -742,11 +742,10 @@ fn a_value_of_32768_characters_and_a_list_item_no_item_matches_change_nothing_be
     let shown = fields(&s, container);
     assert_eq!(shown.iter().map(|f| f.chars().count()).collect::<Vec<_>>(), [32_768, 32_768 + "[Container: ]".chars().count(), 32_768]);
     assert!(shown[1].starts_with("[Container: xxx"), "the type line still reads its technology");
-    // One character past the limit of a value is refused in words, and the document is as it was.
-    let before = s.document().unwrap().clone();
-    let refused = s.execute("shapedata.set", &json!({ "id": container, "row": "Name", "value": "y".repeat(32_769) }));
-    assert!(refused.is_err(), "a value past the limit is refused");
-    assert_eq!(s.document().unwrap(), &before);
+    // One character past the limit of a value is cut at the limit, and the answer says so.
+    let answer = run(&mut s, "shapedata.set", json!({ "id": container, "row": "Name", "value": "y".repeat(32_769) }));
+    assert_eq!(answer["notes"], json!(["1 value was longer than 32,768 characters and was cut."]));
+    assert_eq!(fields(&s, container)[0].chars().count(), 32_768, "a value past the limit is cut at it");
     // A fixed list takes only its items: a kind no item matches is refused, and the boundary keeps the one it had.
     let refused = s.execute("shapedata.set", &json!({ "id": boundary, "row": "Kind", "value": "Planet" }));
     assert!(refused.is_err(), "a list takes only its items");

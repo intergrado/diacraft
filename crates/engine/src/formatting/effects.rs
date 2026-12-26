@@ -27,7 +27,7 @@ use diacraft_sort::SharedSort as _;
 use super::look::{Reader, eval_ctx, pattern_shown, row_addr};
 use super::shape_cells::{MAX_STOP_ROWS, effective_stop_rows, share, stop_rows};
 use super::theme_link::{ThemedEffect, calls_theme, link_of, linked, plan_theme_link};
-use super::{Edits, New, Rgb, fill_is_line, holds_exactly, holds_row, keeps_none, targets, targets_reached};
+use super::{Edits, New, Rgb, fill_is_line, holds_exactly, holds_row, keeps_none, targets_reached};
 use crate::draw::Problem;
 use crate::line_styles::used_master;
 
@@ -45,6 +45,7 @@ pub(crate) const SHADOW_MAX_POINTS: f64 = 1_000.0;
 /// at 45 degrees (down and to the right). **Ours**: no specification gives a default shadow (lists the presets as not described).
 const START: ShadowFormat = ShadowFormat {
     on: Some(true),
+    said_on: false,
     colour: Some(Rgb(0, 0, 0)),
     transparency: Some(60.0),
     size: Some(100.0),
@@ -185,7 +186,7 @@ pub fn format_gradient(doc: &mut Document, page: u32, ids: &[u32], target: Gradi
         let mut ctx = eval_ctx();
         let reader = Reader::new(doc, &mut ctx);
         for shape in &shapes {
-            edits.begin();
+            edits.begin_on(shape);
             let before = edits.planned();
             plan_gradient(doc, &reader, &SheetRef::Shape(shape.at.clone()), target, f, shape.through_group, &mut edits);
             formatted = formatted.saturating_add(usize::from(edits.planned() > before));
@@ -298,16 +299,16 @@ pub fn shadow_preset(name: &str) -> Option<ShadowFormat> {
 
 /// Sets the shadow cells of the shapes `ids` of a page, and the shapes inside them. → how many shapes were written to.
 pub fn format_shadow(doc: &mut Document, page: u32, ids: &[u32], f: &ShadowFormat) -> Result<usize, Problem> {
-    let shapes = targets(doc, page, ids)?;
+    let shapes = targets_reached(doc, page, ids)?;
     let mut edits = Edits::default();
     let mut formatted = 0_usize;
     {
         let mut ctx = eval_ctx();
         let reader = Reader::new(doc, &mut ctx);
-        for at in &shapes {
-            edits.begin();
+        for shape in &shapes {
+            edits.begin_on(shape);
             let before = edits.len();
-            plan_shadow(doc, &reader, page, &SheetRef::Shape(at.clone()), f, &mut edits);
+            plan_shadow(doc, &reader, page, &SheetRef::Shape(shape.at.clone()), f, &mut edits);
             formatted = formatted.saturating_add(usize::from(edits.len() > before));
         }
     }
@@ -336,10 +337,11 @@ fn plan_shadow(doc: &Document, r: &Reader<'_, '_>, page: u32, sheet: &SheetRef, 
     let own_type = r.num(sheet, &direct("ShapeShdwType"), 0.0).round() as i64;
     let carry = whole || own_type == 0;
     let start = |of: Option<f64>| of.unwrap_or(0.0);
-    if whole && !themed("ShdwPattern") {
+    // `on: true` said in so many words makes the two that say whether there is a shadow the shape's own, so that a theme with none does not take it away.
+    if (whole || f.said_on) && !themed("ShdwPattern") {
         edits.put(doc, sheet, direct("ShdwPattern"), &New::whole(1));
     }
-    if carry && own_type != 1 && !themed("ShapeShdwType") {
+    if ((carry && own_type != 1) || f.said_on) && !themed("ShapeShdwType") {
         edits.put(doc, sheet, direct("ShapeShdwType"), &New::whole(1));
     }
     if !themed("ShdwForegnd")
@@ -398,7 +400,7 @@ pub(crate) fn polar_of(x: f64, y: f64) -> (f64, f64) {
 /// The shadow a shape shows, if it shows one: `ShdwPattern` is not 0. A shape whose own `ShapeShdwType` is 0 takes the type, offsets and scale of the page
 /// (a scale of 0 reads 1).
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "shadow types are whole cells; the kind is checked from 1 to 3")]
-pub(super) fn shadow_of(r: &Reader<'_, '_>, sheet: &SheetRef, page: u32) -> Option<ShadowLook> {
+pub(crate) fn shadow_of(r: &Reader<'_, '_>, sheet: &SheetRef, page: u32) -> Option<ShadowLook> {
     let direct = CellAddr::direct;
     if r.num(sheet, &direct("ShdwPattern"), 0.0) == 0.0 {
         return None;

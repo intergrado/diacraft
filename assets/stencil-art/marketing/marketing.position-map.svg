@@ -1,0 +1,7 @@
+<svg data-goes="Axes" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 196.85 196.85">
+  <path class="line" d="M 9 95 H 187 M 98.5 17 V 177" fill="none" stroke="black" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="98.5" y="12" font-family="sans-serif" font-size="10" text-anchor="middle" fill="black">High</text>
+  <text x="98.5" y="192" font-family="sans-serif" font-size="10" text-anchor="middle" fill="black">Low</text>
+  <text x="18" y="108" font-family="sans-serif" font-size="10" text-anchor="middle" fill="black">Low</text>
+  <text x="177" y="108" font-family="sans-serif" font-size="10" text-anchor="middle" fill="black">High</text>
+</svg>

@@ -208,6 +208,16 @@ impl Style {
         found.filter(|value| !value.is_empty())
     }
 
+    /// The keys of the style's own text with their values, as written and in its order, a key said twice twice. A walk of the text, whose length is [`Style::text_bytes`].
+    pub(crate) fn pairs(&self) -> impl Iterator<Item = (&str, &str)> {
+        grammar::pieces(&self.source).filter_map(|piece| piece.pair())
+    }
+
+    /// How many bytes the style's own text has.
+    pub(crate) fn text_bytes(&self) -> u64 {
+        u64::try_from(self.source.len()).unwrap_or(u64::MAX)
+    }
+
     /// The text of a key that holds text, or `None`.
     pub fn text(&self, key: Key) -> Option<&str> {
         match self.get(key)? {
@@ -228,10 +238,21 @@ impl Style {
         }
     }
 
+    /// The flips of the drawing, from left to right and from top to bottom: `flipH` and `flipV`, with a stencil's own `stencilFlipH` and `stencilFlipV` turned beside them when
+    /// the shape is `shape=stencil(...)` (S-R30).
+    pub(crate) fn flips(&self) -> (bool, bool) {
+        let (h, v) = (self.flag(Key::FlipH), self.flag(Key::FlipV));
+        if self.text(Key::Shape).and_then(keys::stencil_payload).is_some() {
+            (h != self.flag(Key::StencilFlipH), v != self.flag(Key::StencilFlipV))
+        } else {
+            (h, v)
+        }
+    }
+
     /// The flips a group of this style has, from left to right and from top to bottom: they are in its outline and its points, as it holds no flip cell. Of a shape that is
     /// no `group` they are its own frame's, and this gives none.
     pub(crate) fn group_flip(&self, group: bool) -> (bool, bool) {
-        if group { (self.flag(Key::FlipH), self.flag(Key::FlipV)) } else { (false, false) }
+        if group { self.flips() } else { (false, false) }
     }
 
     /// The flag of a key that holds a flag: the style's, or the built-in value (on for the keys that are on unless a style turns them off).
@@ -307,6 +328,11 @@ impl Style {
     }
 
     /// `fontStyle`'s four flags (S-R22).
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a number from 0 to u32::MAX after the range check, its fraction cut"
+    )]
     pub fn font_style(&self) -> FontStyle {
         let n = self.num(Key::FontStyle).unwrap_or(0.0);
         // A fraction is cut to its whole part and a negative number has no bits set (the census holds only 0 to 5).
@@ -363,6 +389,12 @@ impl Style {
     /// Whether the label wraps: `whiteSpace=wrap`, and nothing else wraps (S-R22).
     pub fn wraps(&self) -> bool {
         self.text(Key::WhiteSpace) == Some("wrap")
+    }
+
+    /// Whether a label that wraps breaks between its words only, so that a word longer than its box stands out of it. draw.io cuts what stands out with `overflow=hidden`, `fill`
+    /// and `width`, and DiaCraft clips no text: such a label breaks a long word, so that no letter shows that draw.io hides.
+    pub fn keeps_words_whole(&self) -> bool {
+        self.wraps() && !matches!(self.text(Key::Overflow), Some("hidden" | "fill" | "width"))
     }
 
     /// The label's margins in px, each side's own plus `spacing` (S-R22).

@@ -1,3 +1,4 @@
+mod in_parts;
 mod page_size;
 
 use super::*;
@@ -119,9 +120,10 @@ fn open_refuses_a_room_that_fits_only_the_reader(bytes: &[u8], room: u64, deskto
     assert_eq!(s.document().unwrap().pages, unattended.pages);
 }
 
-/// The open shows the pages in the system's units before the finish is measured, so the measure of this test holds them too.
+/// The open shows the pages in the system's units and gives them their printer paper before the finish is measured, so the measure of this test holds both too.
 fn measure_finish_room(read: &mut diacraft_mxfile::Read, bytes: &[u8]) -> (diacraft_doc::Document, u32, u64, room::probes::Peaks, u64, u64, u64) {
     show_in(&mut read.doc, &read.report.page_units, crate::template::system_units());
+    set_papers(&mut read.doc, &read.report.page_units);
     let room = read.report.model_bytes + bytes.len() as u64;
     let raw = diacraft_sheetxml::model::held_bytes_of([&read.doc], u64::MAX);
     let mut page = read.doc.clone();
@@ -278,6 +280,7 @@ fn a_drawing_whose_finish_needs_more_than_the_room_is_refused_before_any_page_is
         let source = diacraft_testkit::mxfile::counted_file(kind, 33);
         let mut read = diacraft_mxfile::read(source.as_bytes(), &Limits::default()).unwrap();
         show_in(&mut read.doc, &read.report.page_units, crate::template::system_units());
+        set_papers(&mut read.doc, &read.report.page_units);
         let charge = read.report.model_bytes;
         let (finished, peak) = room::Room::measure(&mut read.doc, &read.report);
         let need = peak.values.max(peak.routing);

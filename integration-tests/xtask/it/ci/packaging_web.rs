@@ -2,6 +2,7 @@
 //! version on a server of their own. The app here is not the app: each file is a few bytes with the name of the real one, which is all the script looks at.
 
 use std::collections::BTreeSet;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -35,9 +36,9 @@ const HOST_FILES: [&str; 5] = ["_headers", ".well-known/mcp-registry-auth", "rob
 /// What the download adds to the app: the README of a server's owner and the licences (the web version's list of libraries, not the desktop's).
 const ADDED: [&str; 6] = ["README.txt", "LICENSE-MIT", "LICENSE-APACHE", "NOTICE", "ATTRIBUTION.md", "THIRD-PARTY-LICENSES-WEB.txt"];
 
-/// The files of the stand-in app that its manifest names as assets, as (key, path from the app's folder): the splash picture and help of [`APP_FILES`], a translation catalog, and the
-/// four pairs of English dictionaries.
-const ASSET_FILES: [(&str, &str); 11] = [
+/// The files of the stand-in app that its manifest names as assets, as (key, path from the app's folder): the splash picture and help of [`APP_FILES`], a translation catalog, the
+/// four pairs of English dictionaries, the faces for Japanese and Chinese, the handwriting face, and the packed template pictures.
+const ASSET_FILES: [(&str, &str); 15] = [
     ("splash", "assets/diacraft-splash-0123456789abcdef.png"),
     ("help-en", "assets/help-en-0123456789abcdef.md"),
     ("catalog-da", "assets/catalog-da-0123456789abcdef.tsv"),
@@ -49,6 +50,10 @@ const ASSET_FILES: [(&str, &str); 11] = [
     ("dict-en-ca-dic", "assets/dict-en-ca-fedcba9876543210.dic"),
     ("dict-en-au-aff", "assets/dict-en-au-0123456789abcdef.aff"),
     ("dict-en-au-dic", "assets/dict-en-au-fedcba9876543210.dic"),
+    ("face-ja", "assets/noto-sans-jp-0123456789abcdef.otf"),
+    ("face-zh-hans", "assets/noto-sans-sc-0123456789abcdef.otf"),
+    ("face-handwriting", "assets/caveat-0123456789abcdef.ttf"),
+    ("template-previews", "assets/template-previews-0123456789abcdef.bin"),
 ];
 
 /// One case of [`smoke_refuses`]: what is wrong, the change to the app's folder that makes it so, and the words the smoke test must say.
@@ -322,6 +327,22 @@ fn write_manifest(dir: &TempDir) {
     );
 }
 
+/// The packed template pictures as `template_previews/pack.rs` writes them: a header of offsets and lengths, and two pictures, each starting with the PNG signature.
+fn packed_previews() -> Vec<u8> {
+    let png = b"\x89PNG\r\n\x1a\n";
+    let mut first = png.to_vec();
+    first.extend_from_slice(b"first picture");
+    let mut second = png.to_vec();
+    second.extend_from_slice(b"second picture");
+    let mut out = b"diacraft-previews 1\n".to_vec();
+    out.extend_from_slice(format!("alpha\t0\t{}\n", first.len()).as_bytes());
+    out.extend_from_slice(format!("beta\t{}\t{}\n", first.len(), second.len()).as_bytes());
+    out.push(b'\n');
+    out.extend_from_slice(&first);
+    out.extend_from_slice(&second);
+    out
+}
+
 /// A folder of an app that the smoke test can serve: the loader's list of files names files that are there, and the web app manifest is the repository's own.
 fn served_app(dir: &TempDir) {
     app_folder(dir);
@@ -330,6 +351,12 @@ fn served_app(dir: &TempDir) {
             "tsv" => "# a test catalog\n\tHome\tHjem\n",
             "aff" => "SET UTF-8\nTRY abc\n",
             "dic" => "2\nword/A\nother\n",
+            "otf" => "OTTO a test face\n",
+            "ttf" => "\u{0}\u{1}\u{0}\u{0} a test face\n",
+            "bin" => {
+                dir.write_bytes(&format!("app/{file}"), &packed_previews());
+                continue;
+            }
             _ => continue,
         };
         dir.write(&format!("app/{file}"), text);
@@ -339,15 +366,38 @@ fn served_app(dir: &TempDir) {
 }
 
 fn smoke(dir: &TempDir, wasm_type: &str) -> Output {
+    smoke_with(dir, wasm_type, "/usr/bin:/bin")
+}
+
+fn smoke_with(dir: &TempDir, wasm_type: &str, path: &str) -> Output {
     let archive = dir.path().join("out/diacraft-dev-test-web.zip");
     Command::new("bash")
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", path)
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
         .args([xtask::root().join("packaging/web-smoke.sh").to_str().unwrap(), "--no-browser", "--wasm-type", wasm_type])
         .arg(&archive)
         .arg(dir.path().join("work"))
         .output()
         .unwrap()
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_smoke_test_reads_the_names_python_prints_when_its_lines_end_as_on_windows() {
+    if !smoke_tools() {
+        return;
+    }
+    let dir = TempDir::new("web-smoke-windows");
+    served_app(&dir);
+    let made = package("dev-test", &dir.path().join("out"), &dir.path().join("app"));
+    assert!(made.status.success(), "{}", say(&made));
+    dir.write("windows/python3", "#!/bin/bash\nexec /usr/bin/python3 \"$@\" > >(sed -u 's/$/\\r/')\n");
+    std::fs::set_permissions(dir.path().join("windows/python3"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:/usr/bin:/bin", dir.path().join("windows").display());
+    let out = smoke_with(&dir, "application/wasm", &path);
+    let text = say(&out);
+    assert!(out.status.success(), "{text}");
+    assert!(text.contains("web-smoke: every check passed"), "{text}");
 }
 
 #[test]
@@ -372,6 +422,10 @@ fn the_smoke_test_serves_the_zip_from_a_folder_and_finds_every_file_the_loader_n
         "/tools/diacraft/assets/catalog-da-0123456789abcdef.tsv answered 200, text/tab-separated-values",
         "/tools/diacraft/assets/dict-en-us-0123456789abcdef.aff answered 200, text/plain",
         "/tools/diacraft/assets/dict-en-au-fedcba9876543210.dic answered 200, text/plain",
+        "/tools/diacraft/assets/noto-sans-jp-0123456789abcdef.otf answered 200, font/otf",
+        "/tools/diacraft/assets/noto-sans-sc-0123456789abcdef.otf answered 200, font/otf",
+        "/tools/diacraft/assets/caveat-0123456789abcdef.ttf answered 200, font/ttf",
+        "/tools/diacraft/assets/template-previews-0123456789abcdef.bin answered 200, application/octet-stream",
         "manifest.json names all four pairs of English dictionaries",
         "the root of the site holds nothing",
         "the web app manifest starts at ./ and has the scope ./ and no id",
@@ -409,6 +463,37 @@ fn the_smoke_test_serves_the_zip_from_a_folder_and_finds_every_file_the_loader_n
         smoke(&dir, "application/octet-stream")
     };
     assert!(again.status.success() && say(&again).contains("answered 200, application/octet-stream"), "{}", say(&again));
+}
+
+/// The script's `asset_type` names a type for every data file the web app's table in `xtask/src/site/parts.rs` lists, by its stem and ending.
+#[test]
+fn the_smoke_tests_type_table_knows_every_data_file_the_web_app_serves() {
+    let script = std::fs::read_to_string(xtask::root().join("packaging/web-smoke.sh")).unwrap();
+    let start = script.find("asset_type() {").unwrap_or_else(|| panic!("web-smoke.sh has no asset_type"));
+    let end = script[start..].find("\n}").map(|n| start + n + 2).unwrap_or_else(|| panic!("asset_type has no end"));
+    let definition = &script[start..end];
+    let parts = std::fs::read_to_string(xtask::root().join("xtask/src/site/parts.rs")).unwrap();
+    let listed = parts.find("const ASSETS:").unwrap_or_else(|| panic!("parts.rs has no ASSETS table"));
+    let listed = &parts[listed..];
+    let listed = &listed[..listed.find("];").unwrap_or_else(|| panic!("ASSETS has no end"))];
+    let mut files = Vec::new();
+    for line in listed.lines().map(str::trim).filter(|line| line.starts_with('(')) {
+        let fields: Vec<&str> = line.split('"').skip(1).step_by(2).collect();
+        assert_eq!(fields.len(), 4, "an ASSETS row is a key, a source, a stem and an ending: {line}");
+        files.push(format!("assets/{}-0123456789abcdef.{}", fields[2], fields[3]));
+    }
+    assert!(!files.is_empty(), "the ASSETS table was not read");
+    assert!(
+        files.iter().any(|file| file.starts_with("assets/template-previews-") && file.ends_with(".bin")),
+        "the table lists the template pictures: {files:?}"
+    );
+    for file in files {
+        let body = format!("{definition}\nasset_type \"$1\"");
+        let out = Command::new("bash").args(["-c", &body, "bash", &file]).output().unwrap();
+        assert!(out.status.success(), "asset_type failed for {file}: {}", say(&out));
+        let kind = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        assert!(!kind.is_empty(), "web-smoke.sh's asset_type names no type for {file}");
+    }
 }
 
 /// The page's own files: the stylesheet and the icon that `index.html` names beside it are fetched from the folder, and one the zip does not hold is a failure that names the file.
@@ -498,7 +583,7 @@ fn the_smoke_test_refuses_an_asset_that_is_not_the_one_the_manifest_names() {
     );
 }
 
-/// A file of the three new kinds is held to what its reader takes of it, even when its size and SHA-256 are the manifest's; and a kind the check does not know is still refused.
+/// A file of the four new kinds is held to what its reader takes of it, even when its size and SHA-256 are the manifest's; and a kind the check does not know is still refused.
 #[test]
 fn the_smoke_test_refuses_an_asset_its_reader_would_not_take_and_a_kind_it_does_not_know() {
     if !smoke_tools() {
@@ -507,6 +592,8 @@ fn the_smoke_test_refuses_an_asset_its_reader_would_not_take_and_a_kind_it_does_
     let catalog = "assets/catalog-da-0123456789abcdef.tsv";
     let affix = "assets/dict-en-us-0123456789abcdef.aff";
     let words = "assets/dict-en-us-fedcba9876543210.dic";
+    let face = "assets/noto-sans-jp-0123456789abcdef.otf";
+    let previews = "assets/template-previews-0123456789abcdef.bin";
     let written = |dir: &TempDir, file: &str, bytes: &[u8]| {
         dir.write_bytes(&format!("app/{file}"), bytes);
         write_manifest(dir);
@@ -533,6 +620,35 @@ fn the_smoke_test_refuses_an_asset_its_reader_would_not_take_and_a_kind_it_does_
                 &[catalog, "its first row is not a context, a source text and a translation"],
             ),
             ("a catalog that is not text", &|dir: &TempDir| written(dir, catalog, b"\tHome\t\xff\n"), &[catalog, "it is not UTF-8 text"]),
+            ("a face that is a page", &|dir: &TempDir| written(dir, face, b"<!DOCTYPE html>\n"), &[face, "it is not an OpenType font"]),
+            (
+                "a handwriting face that is a page",
+                &|dir: &TempDir| written(dir, "assets/caveat-0123456789abcdef.ttf", b"<!DOCTYPE html>\n"),
+                &["assets/caveat-0123456789abcdef.ttf", "it is not a TrueType font"],
+            ),
+            (
+                "template pictures whose last bytes are missing",
+                &|dir: &TempDir| {
+                    let mut bytes = packed_previews();
+                    bytes.pop();
+                    written(dir, previews, &bytes);
+                },
+                &[previews, "ends past the end of the file"],
+            ),
+            (
+                "template pictures with an offset past the end",
+                &|dir: &TempDir| {
+                    let mut bytes = b"diacraft-previews 1\nalpha\t999\t8\n\n".to_vec();
+                    bytes.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+                    written(dir, previews, &bytes);
+                },
+                &[previews, "starts past the end of the file"],
+            ),
+            (
+                "template pictures that are not a PNG",
+                &|dir: &TempDir| written(dir, previews, b"diacraft-previews 1\nalpha\t0\t9\n\nnot a png"),
+                &[previews, "does not start with the bytes of a PNG"],
+            ),
             (
                 "an asset of a kind the check does not know",
                 &|dir: &TempDir| {
@@ -677,7 +793,7 @@ fn the_smoke_test_fails_in_words_for_a_zip_whose_stencil_files_are_not_the_index
 fn the_smoke_tests_words_for_a_missing_stencil_file_are_the_engines() {
     let engine = crate::module_text("crates/engine/src/stencil/store");
     assert!(
-        engine.contains("Why::Server(status) => return write!(f, \"{} could not be loaded: the server answered {status}.\", self.title)"),
+        engine.contains("Why::Server(status) => write!(f, \"{title} could not be loaded: the server answered {status}.\")"),
         "the engine's words changed"
     );
     let script = std::fs::read_to_string(xtask::root().join("packaging/web-smoke.sh")).unwrap();

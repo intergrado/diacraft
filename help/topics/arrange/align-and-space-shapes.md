@@ -13,7 +13,7 @@ Rest the pointer on a row or a tile, and the page shows what a press would make.
 
 - The page goes back when the pointer leaves, when the menu closes, or when you press.
 - This works for Align, Auto Align, Auto Space, Auto Align & Space, Distribute, Quick Styles, Container, Callout and Re-Layout Page.
-- A greyed row, and a row that opens a dialog, shows nothing.
+- A grayed row, and a row that opens a dialog, shows nothing.
 - A menu that you open with the keys shows nothing until the pointer moves.
 - On a big page the preview takes a moment to come. The window goes on meanwhile, and the page shows the preview when it is ready. If you move to another row first, the page shows the preview of that row.
 - A page with more than 5,000 shapes has no preview. The status bar says so, and a press still works.
@@ -29,7 +29,7 @@ The shape you selected first stays where it is, and the others move to it:
 - [Align Left](ctl:AlignShapesLeft), [Align Center](ctl:AlignShapesCenter) and [Align Right](ctl:AlignShapesRight) line up the left sides, the middles across or the right sides.
 - [Align Top](ctl:AlignShapesTop), [Align Middle](ctl:AlignShapesMiddle) and [Align Bottom](ctl:AlignShapesBottom) line up the tops, the middles up and down or the bottoms.
 
-These rows are greyed until two shapes or more are selected. A shape locked against moving stays where it is.
+These rows are grayed until two shapes or more are selected. A shape locked against moving stays where it is.
 
 ## Straighten the connectors {#auto-align}
 
@@ -71,7 +71,7 @@ Distribute spaces three or more shapes evenly between the outermost two. The sha
 - [Distribute Vertically](ctl:DistributeMiddle) makes the gaps equal up and down.
 - [More Distribute Options...](ctl:DistributeShapesDialog) opens the Distribute Shapes dialog.
 
-The three are greyed, with the reason, until three shapes or more are selected that Distribute counts. A group counts as one shape. A connector or a line glued at both ends, and a guide, are not counted and do not move. A shape locked against moving stays where it is.
+The three are grayed, with the reason, until three shapes or more are selected that Distribute counts. A group counts as one shape. A connector or a line glued at both ends, and a guide, are not counted and do not move. A shape locked against moving stays where it is.
 
 ### The Distribute Shapes dialog {#distribute-dialog}
 
@@ -79,7 +79,7 @@ The dialog has two groups of four buttons: **Vertical distribution** above and *
 
 | Horizontal button | Vertical button | What stays even |
 |---|---|---|
-| Space | Space | The gap between neighbouring shapes |
+| Space | Space | The gap between neighboring shapes |
 | Left | Top | The distance from one left or top edge to the next |
 | Center | Center | The distance from one middle to the next |
 | Right | Bottom | The distance from one right or bottom edge to the next |
@@ -90,15 +90,15 @@ Boxes can overlap. The gaps are then even and below zero.
 
 Tick **Create guides and glue shapes to them** and DiaCraft adds one guide for each shape, along the edge or middle that is even. For equal gaps the guide runs through the middle of each shape. Each shape is glued to its guide.
 
-- Drag the first or the last guide, and the shapes between them move so that they stay evenly spaced.
-- Drag a guide between them, and its shape follows that guide alone. The others stay as they are.
+- Move the first or the last guide, and the guides between them move with it. Each keeps its share of the way between the two, so equal gaps become unequal. Distribute again to make them equal.
+- A guide between them is locked. It cannot be dragged, moved with an arrow key or typed out of line.
 - Delete the first or the last guide, and the guides between them stay where they are.
 
 A turned or flipped shape, a line and a shape inside a group are not glued. They stay where they are, and the status bar names them.
 
 ## Page breaks {#page-breaks}
 
-When a page is bigger than the printer paper, it prints on several sheets. Neighbouring sheets share a band as wide as the page's two margins, and a shape across the line where the next sheet begins may be split between them. To see those lines, tick **Page Breaks** on the View tab.
+When a page is bigger than the printer paper, it prints on several sheets. Neighboring sheets share a band as wide as the page's two margins, and a shape across the line where the next sheet begins may be split between them. To see those lines, tick **Page Breaks** on the View tab.
 
 - [Move off Page Breaks](ctl:ShapesMoveOffPageBreaks) moves the shapes selected, or every shape of the page with nothing selected, off the edges of the sheets. A shape bigger than a sheet stays.
 - [Avoid Page Breaks](ctl:AvoidPageBreaks) is a setting of the page. While it is ticked, Auto Space and Auto Align do not leave a shape across a page break.

@@ -205,7 +205,7 @@ fn case_19(save: &Saver) {
     assert_eq!(text_of(&w), format!(r#"<text:p>by {AUTHOR}<text:s/><text:span text:style-name="T1">today</text:span></text:p>"#));
     assert!(w.notes.is_empty(), "{:?}", w.notes);
     holds(save, &o, &w);
-    // `Ann` retyped as `Bob`: the characters changed, so the paragraph is written without the element, and the save says so once, naming it.
+    // `Ann` retyped as `Bob`: the characters changed, so the paragraph is written without the element, and the save says so once, naming the shape.
     let mut o = open(&drawing("", &format!("<text:p>by {AUTHOR} today</text:p>")));
     set_parts(&mut o, vec![chars("by Bob today")]);
     let w = saved(save, &o);
@@ -216,7 +216,7 @@ fn case_19(save: &Saver) {
     );
     assert_eq!(w.notes.len(), 1, "{:?}", w.notes);
     assert!(matches!(w.notes[0], SaveNote::FieldWritten { element: "author-name", .. }), "{:?}", w.notes);
-    assert!(w.notes[0].to_string().contains("text:author-name"), "{}", w.notes[0]);
+    assert!(w.notes[0].to_string().contains("a field in shape 1 on page 1"), "{}", w.notes[0]);
     holds(save, &o, &w);
 }
 

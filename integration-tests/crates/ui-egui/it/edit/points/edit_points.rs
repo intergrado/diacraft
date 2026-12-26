@@ -5,18 +5,22 @@
 use diacraft_doc::{CellAddr, Owner, Resolver, SectionKey, SheetRef};
 use diacraft_ui_egui::DiacraftApp;
 use diacraft_ui_egui::render_worker::bundled_drawer;
-use egui::{Key, Modifiers, Pos2};
+use diacraft_ui_egui::theme::{Tokens, select};
+use egui::epaint::ColorMode;
+use egui::{CursorIcon, Key, Modifiers, Pos2, Shape, vec2};
 use serde_json::{Value, json};
 
+use crate::canvas::touch::{Hand, settle};
 use crate::edit::autoconnect::keyboard_presses::press_in_one_frame;
+use crate::edit::select_look::selection_look::{handles, outlines, painted as painted_shapes};
 use crate::edit::text::editing::{at, click_at, click_with, drag_with, edit_window, key, shape_ids};
 use crate::stencils::stencils::{Textures, paint, save_png};
 use crate::support::{Rest, Window, button, move_to, run_command};
 
-const WIDE: [f32; 2] = [1280.0, 900.0];
+pub(crate) const WIDE: [f32; 2] = [1280.0, 900.0];
 
 /// A drawn open path through (4,3), (6,3), (6,4), (4,4) with the Line tool, selected, and the Pencil on.
-fn pencil_on_a_path(w: &mut Window) -> u32 {
+pub(crate) fn pencil_on_a_path(w: &mut Window) -> u32 {
     let first = draw(w, json!({"page": 1, "tool": "line", "points": [[4, 3], [6, 3]]}));
     draw(w, json!({"page": 1, "tool": "line", "points": [[6, 3], [6, 4]], "continue": first}));
     draw(w, json!({"page": 1, "tool": "line", "points": [[6, 4], [4, 4]], "continue": first}));
@@ -26,21 +30,21 @@ fn pencil_on_a_path(w: &mut Window) -> u32 {
     first
 }
 
-fn draw(w: &mut Window, params: Value) -> u32 {
+pub(crate) fn draw(w: &mut Window, params: Value) -> u32 {
     let answer = w.state_mut().execute("shape.draw", &params).unwrap();
     u32::try_from(answer["id"].as_u64().unwrap()).unwrap()
 }
 
 /// What the window's state says of the marks.
-fn points(w: &Window) -> Value {
+pub(crate) fn points(w: &Window) -> Value {
     w.state().window_state()["points"].clone()
 }
 
-fn undo_steps(w: &Window) -> usize {
+pub(crate) fn undo_steps(w: &Window) -> usize {
     w.state().session().history().map_or(0, |h| h.undo_len())
 }
 
-fn next_undo(w: &Window) -> Option<String> {
+pub(crate) fn next_undo(w: &Window) -> Option<String> {
     w.state().session().history().and_then(|h| h.next_undo_label()).map(str::to_owned)
 }
 
@@ -50,7 +54,7 @@ fn vertices(w: &mut Window, id: u32) -> Value {
 }
 
 /// The kinds of the rows of the first section of the shape.
-fn kinds(w: &Window, id: u32) -> Vec<String> {
+pub(crate) fn kinds(w: &Window, id: u32) -> Vec<String> {
     let doc = w.state().session().document().unwrap();
     let at = doc.find_shape(Owner::Page(1), id).unwrap();
     let rows = Resolver::new(doc).effective_rows(&SheetRef::Shape(at), &SectionKey::new("Geometry", Some(0))).unwrap();
@@ -69,7 +73,7 @@ fn row_cell(w: &Window, id: u32, row: u32, cell: &str) -> f64 {
 }
 
 /// The point of the mark of `kind` of row `row`, in inches.
-fn mark(w: &Window, kind: &str, row: u64) -> (f64, f64) {
+pub(crate) fn mark(w: &Window, kind: &str, row: u64) -> (f64, f64) {
     let state = points(w);
     let found = state["marks"]
         .as_array()
@@ -78,11 +82,11 @@ fn mark(w: &Window, kind: &str, row: u64) -> (f64, f64) {
     (found["at"][0].as_f64().unwrap(), found["at"][1].as_f64().unwrap())
 }
 
-fn near(a: f64, b: f64) -> bool {
+pub(crate) fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1.0e-3
 }
 
-fn near_p(a: (f64, f64), b: (f64, f64)) -> bool {
+pub(crate) fn near_p(a: (f64, f64), b: (f64, f64)) -> bool {
     near(a.0, b.0) && near(a.1, b.1)
 }
 
@@ -146,7 +150,7 @@ fn the_pencil_marks_a_drawn_line_and_moving_its_start_or_bending_it_keeps_it_a_l
     let steps = undo_steps(&w);
     run_command(&mut w, "shape.vertex_move", json!({"id": id, "section": 0, "row": 1, "x": 4.0, "y": 2.0}));
     assert_eq!(undo_steps(&w), steps + 1);
-    assert_eq!(next_undo(&w).as_deref(), Some("Move Vertex"));
+    assert_eq!(next_undo(&w).as_deref(), Some("Edit Segment"));
     assert!(near(cell(&w, id, "BeginY").unwrap(), 2.0) && near(cell(&w, id, "EndY").unwrap(), 3.0), "{:?}", cell(&w, id, "BeginY"));
     assert_eq!(kinds(&w, id), ["MoveTo", "LineTo"]);
     // Its middle mark bends it into an arc that is still a line with two ends.
@@ -178,6 +182,108 @@ fn the_pencil_marks_no_connector() {
     assert_eq!(points(&w), Value::Null);
 }
 
+// ---- the marks and the handles --------------------------------------------------------------------------------------------------------
+
+/// The marks the last frame painted on the vertices (squares, 8 points across) and at the middle of the segments (round).
+fn painted_marks(w: &Window) -> (usize, usize) {
+    let t = Tokens::light();
+    let all = painted_shapes(w);
+    let square = |s: &&Shape| matches!(s, Shape::Rect(r) if r.stroke.color == t.select_frame && (r.rect.width() - 8.0).abs() < 1.5);
+    let round = |s: &&Shape| matches!(s, Shape::Circle(c) if c.stroke.color == t.bend_handle);
+    (all.iter().filter(square).count(), all.iter().filter(round).count())
+}
+
+/// What the last frame painted of a selection's handles: the round sizing handles, the square ends of a line and the ring of the rotation handle.
+fn painted_handles(w: &Window) -> (usize, usize, usize) {
+    let t = Tokens::light();
+    let all = painted_shapes(w);
+    let end = |s: &&Shape| matches!(s, Shape::Rect(r) if r.stroke.color == t.select_box && r.rect.width() < select::HANDLE);
+    let ring = |s: &&Shape| matches!(s, Shape::Path(p) if !p.closed && matches!(p.stroke.color, ColorMode::Solid(c) if c == t.select_box) && (p.stroke.width - select::ROTATE_RING).abs() < 1.0e-3);
+    (handles(w).len(), all.iter().filter(end).count(), all.iter().filter(ring).count())
+}
+
+#[test]
+fn the_pencil_shows_marks_and_no_handles() {
+    let mut w = edit_window(WIDE);
+    let rectangle = draw(&mut w, json!({"page": 1, "tool": "rectangle", "points": [[4, 3], [6, 4]]}));
+    let controlled = draw(&mut w, json!({"page": 1, "tool": "rectangle", "points": [[7, 5], [9, 6]]}));
+    w.state_mut().execute("sheet.add_section", &json!({"id": controlled, "section": "Controls"})).unwrap();
+    let line = draw(&mut w, json!({"page": 1, "tool": "line", "points": [[4, 6], [6, 6]]}));
+    for (id, what) in [(rectangle, "a rectangle"), (controlled, "a shape with a control handle"), (line, "a drawn line")] {
+        run_command(&mut w, "tool.pointer", json!({}));
+        w.state_mut().select(&[id]);
+        w.rest();
+        assert_ne!(painted_handles(&w), (0, 0, 0), "{what}: the Pointer Tool shows its handles");
+        run_command(&mut w, "tool.pencil", json!({}));
+        w.rest();
+        assert_ne!(points(&w), Value::Null, "{what}: the Pencil shows its marks");
+        assert_eq!(painted_handles(&w), (0, 0, 0), "{what}: with the marks there are no handles");
+        assert!(w.state().element("shape.control.0").is_none(), "{what}: no control handle");
+    }
+    w.state_mut().select(&[rectangle]);
+    w.rest();
+    assert_eq!(outlines(&w, Tokens::light().select_box, select::BOX_LINE).len(), 1, "the box of the selection stays");
+    // A finger a little off a corner takes that corner's mark, and the drag moves the vertex.
+    let corner = at(&w, 6.0, 4.0);
+    let from = corner + vec2(12.0, -12.0);
+    let to = from + (at(&w, 7.0, 5.0) - corner);
+    let mut hand = Hand::new();
+    hand.down(&mut w, 1, from);
+    for step in 1..=5 {
+        hand.to(&mut w, 1, from + (to - from) * (step as f32 / 5.0));
+    }
+    hand.up(&mut w, 1, to);
+    settle(&mut w);
+    assert_eq!(next_undo(&w).as_deref(), Some("Edit Segment"), "the finger took the vertex");
+    assert_eq!(shape_ids(&w).len(), 3, "and drew nothing");
+    // A shape the Pencil shows no marks for, a group, keeps its handles.
+    let a = draw(&mut w, json!({"page": 1, "tool": "rectangle", "points": [[1, 1], [2, 2]]}));
+    let b = draw(&mut w, json!({"page": 1, "tool": "rectangle", "points": [[3, 1], [4, 2]]}));
+    let group = w.state_mut().execute("shape.group", &json!({"ids": [a, b]})).unwrap()["id"].as_u64().unwrap() as u32;
+    w.state_mut().select(&[group]);
+    run_command(&mut w, "tool.pencil", json!({}));
+    w.rest();
+    assert_eq!(points(&w), Value::Null);
+    assert_ne!(painted_handles(&w).0, 0, "a group with the Pencil keeps its handles");
+}
+
+// ---- the end vertex of an open path ----------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_selected_end_vertex_moves_and_an_unselected_one_draws_on() {
+    let mut w = edit_window(WIDE);
+    let id = pencil_on_a_path(&mut w);
+    let steps = undo_steps(&w);
+    // The end (4,4) is not selected: a drag draws on from it, one step, and the old end stays.
+    drag_with(&mut w, (4.0, 4.0), (3.0, 5.0), Modifiers::NONE);
+    assert_eq!(kinds(&w, id).len(), 5);
+    assert_eq!(next_undo(&w).as_deref(), Some("Add Segment"));
+    assert_eq!(undo_steps(&w), steps + 1);
+    // A click on the new end selects it and makes no step.
+    click_at(&mut w, 3.0, 5.0);
+    assert_eq!(points(&w)["vertex"], json!([0, 5]));
+    assert_eq!(undo_steps(&w), steps + 1);
+    // Selected, the end is moved by the next drag: one step, no row more.
+    drag_with(&mut w, (3.0, 5.0), (2.5, 4.5), Modifiers::NONE);
+    assert_eq!(kinds(&w, id).len(), 5);
+    assert_eq!(next_undo(&w).as_deref(), Some("Edit Segment"));
+    assert_eq!(undo_steps(&w), steps + 2);
+    assert!(near_p(vertex_at(&mut w, id, 4), (2.5, 4.5)));
+    assert_eq!(shape_ids(&w), vec![id]);
+    // The first vertex of a drawn line, which a drag draws on from too, follows the same rule.
+    let line = draw(&mut w, json!({"page": 1, "tool": "line", "points": [[4, 6], [7, 6]]}));
+    w.state_mut().select(&[line]);
+    w.rest();
+    let steps = undo_steps(&w);
+    click_at(&mut w, 4.0, 6.0);
+    assert_eq!(points(&w)["vertex"], json!([0, 1]));
+    assert_eq!(undo_steps(&w), steps);
+    drag_with(&mut w, (4.0, 6.0), (4.0, 6.5), Modifiers::ALT);
+    assert_eq!(kinds(&w, line), ["MoveTo", "LineTo"]);
+    assert_eq!(next_undo(&w).as_deref(), Some("Edit Segment"));
+    assert!(near(cell(&w, line, "BeginY").unwrap(), 6.5));
+}
+
 // ---- move ----------------------------------------------------------------------------------------------------------------------------
 
 #[test]
@@ -197,7 +303,7 @@ fn a_drag_of_a_vertex_calls_shape_vertex_move_once_on_release_and_not_at_each_fr
     button(&mut w, to, false);
     w.rest();
     assert_eq!(undo_steps(&w), steps + 1, "one step for the release");
-    assert_eq!(next_undo(&w).as_deref(), Some("Move Vertex"));
+    assert_eq!(next_undo(&w).as_deref(), Some("Edit Segment"));
     let listing = vertices(&mut w, id);
     let rows = listing["sections"][0]["rows"].as_array().unwrap();
     assert!(near_p((rows[1]["x"].as_f64().unwrap(), rows[1]["y"].as_f64().unwrap()), (7.0, 2.0)), "{listing}");
@@ -270,7 +376,7 @@ fn delete_with_a_vertex_selected_takes_the_vertex_out_and_not_the_shape() {
     key(&mut w, Key::Delete, Modifiers::NONE);
     assert_eq!(shape_ids(&w), vec![id], "the shape stays");
     assert_eq!(kinds(&w, id).len(), 3);
-    assert_eq!(next_undo(&w).as_deref(), Some("Delete Vertex"));
+    assert_eq!(next_undo(&w).as_deref(), Some("Delete"));
     assert_eq!(points(&w)["vertex"], Value::Null, "the vertex that went is not selected");
     // With no vertex selected, Delete deletes the shape as it did.
     key(&mut w, Key::Delete, Modifiers::NONE);
@@ -286,7 +392,7 @@ fn a_drag_of_the_round_mark_bends_the_segment_into_an_elliptical_arc() {
     let steps = undo_steps(&w);
     drag_with(&mut w, (5.0, 3.0), (5.0, 2.25), Modifiers::NONE);
     assert_eq!(undo_steps(&w), steps + 1);
-    assert_eq!(next_undo(&w).as_deref(), Some("Change Segment"));
+    assert_eq!(next_undo(&w).as_deref(), Some("Edit Segment"));
     assert_eq!(kinds(&w, id)[1], "EllipticalArcTo");
     assert!(near_p(mark(&w, "control", 2), (5.0, 2.25)), "the round mark is where it was put");
 }
@@ -294,19 +400,42 @@ fn a_drag_of_the_round_mark_bends_the_segment_into_an_elliptical_arc() {
 // ---- the locks --------------------------------------------------------------------------------------------------------------------------
 
 #[test]
-fn a_shape_with_lockvtxedit_shows_grey_marks_and_refuses() {
+fn a_shape_with_locked_vertices_lets_the_pencil_draw_over_it() {
     let mut w = edit_window(WIDE);
-    let id = pencil_on_a_path(&mut w);
+    let id = draw(&mut w, json!({"page": 1, "tool": "rectangle", "points": [[4, 3], [6, 4]]}));
     w.state_mut().execute("shape.protect", &json!({"ids": [id], "locks": {"LockVtxEdit": true}})).unwrap();
+    w.state_mut().select(&[id]);
+    run_command(&mut w, "tool.pencil", json!({}));
     w.rest();
+    // Its corner marks, in the look of any mark, and no mark at the middle of a side.
+    assert_eq!(painted_marks(&w), (4, 0));
     let state = points(&w);
-    assert!(state["marks"].as_array().unwrap().iter().all(|m| m["editable"] == json!(false)), "{state}");
-    let steps = undo_steps(&w);
-    drag_with(&mut w, (6.0, 3.0), (7.0, 2.0), Modifiers::NONE);
-    assert_eq!(undo_steps(&w), steps, "nothing was sent");
-    assert_eq!(shape_ids(&w), vec![id], "and no stroke was drawn from the mark");
-    let listing = vertices(&mut w, id);
-    assert!(near(listing["sections"][0]["rows"][1]["x"].as_f64().unwrap(), 6.0));
+    assert_eq!(state["marks"].as_array().unwrap().len(), 4, "{state}");
+    for _ in 0..3 {
+        let corner = at(&w, 6.0, 4.0);
+        move_to(&mut w, corner);
+    }
+    assert_eq!(w.output().platform_output.cursor_icon, CursorIcon::Crosshair, "a corner of a locked shape is the paper's");
+    // No vertex of it can be selected: Tab selects none.
+    key(&mut w, Key::Tab, Modifiers::NONE);
+    assert_eq!(points(&w)["vertex"], Value::Null);
+    let (listing, steps) = (vertices(&mut w, id), undo_steps(&w));
+    drag_with(&mut w, (6.0, 4.0), (7.5, 5.5), Modifiers::ALT);
+    assert_eq!(shape_ids(&w).len(), 2, "a drag from a corner draws a new line");
+    assert_eq!(undo_steps(&w), steps + 1);
+    assert_eq!(next_undo(&w).as_deref(), Some("Add 1-D Shape"));
+    assert_eq!(vertices(&mut w, id), listing, "the locked shape is as it was");
+    assert_eq!(w.state().notice(), None, "no words");
+    // The commands go on refusing in the lock's words.
+    let refused = w.state_mut().execute("shape.vertex_move", &json!({"id": id, "section": 0, "row": 2, "x": 7.0, "y": 3.0})).unwrap_err();
+    assert!(refused.to_string().contains("locked against editing its vertices (`LockVtxEdit`), so it was not changed"), "{refused}");
+    // A click on a corner selects no vertex, so Delete deletes the shape.
+    w.state_mut().select(&[id]);
+    w.rest();
+    click_at(&mut w, 6.0, 4.0);
+    assert_eq!(points(&w)["vertex"], Value::Null);
+    key(&mut w, Key::Delete, Modifiers::NONE);
+    assert_eq!(shape_ids(&w).len(), 1, "the shape is deleted, not a vertex of it");
 }
 
 // ---- Escape ------------------------------------------------------------------------------------------------------------------------------
@@ -349,7 +478,7 @@ fn ep_v10_tab_steps_through_the_vertices_the_arrows_move_the_one_selected_and_de
     let step = moved.0 - 6.0;
     assert!(step > 0.0 && near(moved.1, 3.0), "the vertex went right by the step of a nudge: {moved:?}");
     assert_eq!(undo_steps(&w), steps + 1);
-    assert_eq!(next_undo(&w).as_deref(), Some("Move Vertex"));
+    assert_eq!(next_undo(&w).as_deref(), Some("Edit Segment"));
     assert_eq!(points(&w)["vertex"], json!([0, 2]), "it stays selected");
     assert_eq!(shape_ids(&w), vec![id], "the shape did not move");
     // Shift with an arrow: one screen point.
@@ -560,7 +689,7 @@ fn ctrl_press_on_the_round_mark_of_an_elliptical_arc_shows_two_handles_and_a_dra
     let to = (c.0 + 0.8 * (m.0 - c.0), c.1 + 0.8 * (m.1 - c.1));
     drag_with(&mut w, m, to, Modifiers::NONE);
     assert_eq!(undo_steps(&w), steps + 1);
-    assert_eq!(next_undo(&w).as_deref(), Some("Change Arc"));
+    assert_eq!(next_undo(&w).as_deref(), Some("Edit Segment"));
     let ratio = row_cell(&w, id, 2, "D");
     assert!(ratio > 1.1 && ratio < 1.4, "the ratio went up by about a quarter: {ratio}");
     // Esc clears the handles.
@@ -568,29 +697,80 @@ fn ctrl_press_on_the_round_mark_of_an_elliptical_arc_shows_two_handles_and_a_dra
     assert_eq!(points(&w)["handles"], Value::Null);
 }
 
-/// The handles an arc showed before its shape was locked stay shown, grey as the marks are, and a drag of one is refused.
+/// A locked shape has no eccentricity handle: the ones an arc showed before the lock go, and a drag from where one was draws a line of its own.
 #[test]
-fn the_eccentricity_handles_of_a_shape_locked_against_vertex_edits_are_grey_and_refuse() {
+fn the_eccentricity_handles_of_a_shape_locked_against_vertex_edits_go_and_a_drag_there_draws() {
     let mut w = edit_window(WIDE);
     let id = pencil_on_a_path(&mut w);
     drag_with(&mut w, (5.0, 3.0), (5.0, 2.25), Modifiers::NONE);
     assert_eq!(kinds(&w, id)[1], "EllipticalArcTo");
     click_with(&mut w, (5.0, 2.25), Modifiers::CTRL);
-    assert_eq!(points(&w)["handles"]["editable"], json!(true), "the handles show before the lock");
+    let handles = points(&w)["handles"].clone();
+    assert_eq!(handles["editable"], json!(true), "the handles show before the lock");
+    let (centre, minor) = (handles["centre"].clone(), handles["minor"].clone());
     w.state_mut().execute("shape.protect", &json!({"ids": [id], "locks": {"LockVtxEdit": true}})).unwrap();
     w.rest();
-    let handles = points(&w)["handles"].clone();
-    assert!(handles.is_object(), "the handles shown before the lock stay shown: {handles}");
-    assert_eq!(handles["editable"], json!(false), "they are drawn grey as the marks are: {handles}");
-    let steps = undo_steps(&w);
-    let (centre, minor) = (handles["centre"].clone(), handles["minor"].clone());
+    let state = points(&w);
+    assert_eq!((&state["handles"], &state["ecc"]), (&Value::Null, &Value::Null), "{state}");
     let c = (centre[0].as_f64().unwrap(), centre[1].as_f64().unwrap());
     let m = (minor[0].as_f64().unwrap(), minor[1].as_f64().unwrap());
     let to = (c.0 + 0.8 * (m.0 - c.0), c.1 + 0.8 * (m.1 - c.1));
-    drag_with(&mut w, m, to, Modifiers::NONE);
-    assert_eq!(undo_steps(&w), steps, "a drag of a grey handle is refused and takes no step");
+    drag_with(&mut w, m, to, Modifiers::ALT);
     assert!(near(row_cell(&w, id, 2, "D"), 1.0), "the arc is unchanged");
-    assert_eq!(shape_ids(&w), vec![id], "and no stroke was drawn from the handle");
+    assert_eq!(shape_ids(&w).len(), 2, "and the drag drew a line of its own");
+}
+
+// ---- the step of a handle's drag and the box of a drag ------------------------------------------------------------
+
+#[test]
+fn ep_v11_a_drag_of_an_eccentricity_handle_is_one_edit_segment_step_and_one_undo_gives_the_cells_back() {
+    let mut w = edit_window(WIDE);
+    let id = pencil_on_a_path(&mut w);
+    drag_with(&mut w, (5.0, 3.0), (5.0, 2.25), Modifiers::NONE);
+    click_with(&mut w, (5.0, 2.25), Modifiers::CTRL);
+    let handles = points(&w)["handles"].clone();
+    let (angle, ratio) = (row_cell(&w, id, 2, "C"), row_cell(&w, id, 2, "D"));
+    let steps = undo_steps(&w);
+    let pair = |v: &Value| (v[0].as_f64().unwrap(), v[1].as_f64().unwrap());
+    let (c, m) = (pair(&handles["centre"]), pair(&handles["minor"]));
+    drag_with(&mut w, m, (c.0 + 0.8 * (m.0 - c.0), c.1 + 0.8 * (m.1 - c.1)), Modifiers::NONE);
+    assert_eq!(undo_steps(&w), steps + 1);
+    assert_eq!(next_undo(&w).as_deref(), Some("Edit Segment"));
+    assert!(!near(row_cell(&w, id, 2, "D"), ratio), "the handle wrote the ratio");
+    run_command(&mut w, "edit.undo", json!({}));
+    w.rest();
+    assert!(near(row_cell(&w, id, 2, "C"), angle) && near(row_cell(&w, id, 2, "D"), ratio), "one Undo gives the cells back");
+}
+
+#[test]
+fn the_box_of_the_selection_follows_a_corner_dragged_and_stays_with_lockcalcwh() {
+    for (locked, inches) in [(false, 3.0), (true, 2.0)] {
+        let mut w = edit_window(WIDE);
+        let id = draw(&mut w, json!({"page": 1, "tool": "rectangle", "points": [[4, 3], [6, 4]]}));
+        if locked {
+            w.state_mut().execute("sheet.set_cell", &json!({"id": id, "cell": "LockCalcWH", "formula": "1"})).unwrap();
+        }
+        w.state_mut().select(&[id]);
+        run_command(&mut w, "tool.pencil", json!({}));
+        w.rest();
+        // The top right corner is dragged 1 in to the right and held.
+        let (from, to) = (at(&w, 6.0, 4.0), at(&w, 7.0, 4.0));
+        for _ in 0..3 {
+            move_to(&mut w, from);
+        }
+        button(&mut w, from, true);
+        for step in 1..=6 {
+            move_to(&mut w, from + (to - from) * (step as f32 / 6.0));
+        }
+        w.step();
+        let t = Tokens::light();
+        let boxes = outlines(&w, t.select_box, select::BOX_LINE);
+        let inch = (at(&w, 5.0, 3.0).x - at(&w, 4.0, 3.0).x).abs();
+        assert_eq!(boxes.len(), 1, "locked {locked}: {boxes:?}");
+        assert!((boxes[0].width() - inches * inch).abs() < 1.0, "locked {locked}: the box is {} wide for {inches} in of {inch}", boxes[0].width());
+        button(&mut w, to, false);
+        w.rest();
+    }
 }
 
 // ---- pictures ---------------------------------------------------------------------------------------------------------------------------
@@ -734,5 +914,65 @@ fn a_look_at_the_marks() {
     save_png(&dir.join("arc-handles.png"), paint(&w, &textures));
     w.state_mut().execute("shape.protect", &json!({"ids": [id], "locks": {"LockVtxEdit": true}})).unwrap();
     w.rest();
-    save_png(&dir.join("locked-grey-marks.png"), paint(&w, &textures));
+    save_png(&dir.join("locked-marks.png"), paint(&w, &textures));
+    // A selected rectangle with the Pencil, in the light look and in the dark one.
+    let rectangle = draw(&mut w, json!({"page": 1, "tool": "rectangle", "points": [[7, 2], [9, 3]]}));
+    w.state_mut().select(&[rectangle]);
+    for theme in ["light", "dark"] {
+        run_command(&mut w, "window.theme", json!({"theme": theme}));
+        w.rest();
+        save_png(&dir.join(format!("rectangle-with-pencil-{theme}.png")), paint(&w, &textures));
+    }
+}
+
+// ---- a member of a group --------------------------------------------------------------------------------------------------------------
+
+/// Half a second of frames: the next click is not the second of a double click.
+fn pause(w: &mut Window) {
+    for _ in 0..30 {
+        w.step();
+    }
+}
+
+#[test]
+fn a_second_click_and_the_pencil_mark_a_member_of_a_group_and_a_drag_of_a_mark_moves_its_corner() {
+    let mut w = edit_window(WIDE);
+    let a = draw(&mut w, json!({"page": 1, "tool": "rectangle", "points": [[4, 3], [6, 4]]}));
+    let b = draw(&mut w, json!({"page": 1, "tool": "rectangle", "points": [[7, 3], [8, 4]]}));
+    let group = w.state_mut().execute("shape.group", &json!({"ids": [a, b]})).unwrap()["id"].as_u64().unwrap() as u32;
+    w.state_mut().select(&[]);
+    w.rest();
+    // The first click takes the group, the second the member alone inside it.
+    click_at(&mut w, 4.5, 3.5);
+    assert_eq!(w.state().selection(), [group]);
+    pause(&mut w);
+    click_at(&mut w, 4.5, 3.5);
+    assert_eq!(w.state().selection(), [a]);
+    run_command(&mut w, "tool.pencil", json!({}));
+    w.rest();
+    let state = points(&w);
+    assert_eq!(state["shape"], json!(a), "the member has its marks: {state}");
+    assert_eq!(state["marks"].as_array().unwrap().iter().filter(|m| m["kind"] == "vertex").count(), 4, "{state}");
+    assert!(state["marks"].as_array().unwrap().iter().all(|m| m["editable"] == json!(true)), "{state}");
+    assert!(near_p(mark(&w, "vertex", 3), (6.0, 4.0)));
+    let steps = undo_steps(&w);
+    drag_with(&mut w, (6.0, 4.0), (6.5, 4.5), Modifiers::ALT);
+    assert_eq!(undo_steps(&w), steps + 1);
+    let listing = vertices(&mut w, a);
+    let corner = listing["sections"][0]["rows"].as_array().unwrap().iter().find(|r| r["row"] == 3).unwrap().clone();
+    assert!(near_p((corner["x"].as_f64().unwrap(), corner["y"].as_f64().unwrap()), (6.5, 4.5)), "{corner}");
+    assert_eq!(w.state().selection(), [a], "still the member");
+    assert!(near_p(mark(&w, "vertex", 3), (6.5, 4.5)), "the marks went with it");
+    // Escape clears the vertex, then the tool; the member stays selected.
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert_eq!(points(&w)["vertex"], Value::Null);
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert_eq!(points(&w), Value::Null);
+    assert_eq!(w.state().selection(), [a]);
+    // With the group itself selected there are no marks.
+    w.state_mut().select(&[group]);
+    run_command(&mut w, "tool.pencil", json!({}));
+    w.rest();
+    assert_eq!(points(&w), Value::Null);
+    assert_eq!(w.state().ui_panics(), 0);
 }

@@ -1,11 +1,19 @@
-//! The phases of planning a layout: its mirror, phase boxes, lane length and widths, and the writes of the lanes, phases and frame.
+//! The phases of planning a layout: its mirror, phase boxes, lane length and spans, and the writes of the lanes, phases and frame.
 
+use diacraft_doc::{CellAddr, RowKey};
+
+use super::super::outline::phase_line::draws_old_line;
 use super::super::page::Page;
+use super::super::settings::length_cell;
+use super::carried::{Shifted, carried};
+use super::corner::{Corner, draw_corner};
+use super::phase_spans::{Change, Span, place, stood};
 use super::{
-    Anchor, Dir, EPS, MAX_LIST_MEMBERS, MIN_INCHES, Plan, Screen, Structure, Trigger, Write, direction, outline_of, own_role, phase_band,
-    right_to_left, screen_of, too_many, turned, with_strip, write_for, write_for_list,
+    Anchor, Dir, EPS, MAX_LIST_MEMBERS, MIN_INCHES, Plan, Screen, Structure, Trigger, Write, band_beside, direction, first_start, outline_of,
+    own_role, right_to_left, screen_of, title_room, too_many, turned, with_strip, write_for, write_for_list,
 };
 use crate::draw::Problem;
+use crate::stencil::container::BAND_ROW;
 
 /// The layout in progress: its inputs, the boxes read, and what it plans to write.
 pub(super) struct PlanLayout<'a, 'b> {
@@ -21,13 +29,25 @@ pub(super) struct PlanLayout<'a, 'b> {
     old: Vec<(u32, Screen)>,
     list_now: Option<Screen>,
     phases: Vec<(u32, Screen)>,
-    widths: Vec<f64>,
+    /// Where each phase lies along the lanes, once they are placed.
+    spans: Vec<Span>,
+    /// Where each phase lay before the edit and how far it moved, where what stands in it goes with it.
+    stood: Vec<Span>,
+    shifts: Vec<f64>,
     moves: Vec<(u32, (f64, f64))>,
     writes: Vec<Write>,
 }
 
 fn seen(mirror: bool, b: Screen) -> Screen {
     if mirror { b.mirrored() } else { b }
+}
+
+/// How far the phase with the box `b` goes along the lanes, which lie `lanes`.
+fn span_of(b: Screen, lanes: Dir) -> Span {
+    match lanes {
+        Dir::Down => Span { near: b.l, far: b.r },
+        Dir::Across => Span { near: b.t, far: b.b },
+    }
 }
 
 /// Mirrors the structure when it runs from right to left, and reads its lanes and the box the layout starts from.
@@ -78,7 +98,9 @@ pub(super) fn place_mirror<'a, 'b>(
         old,
         list_now,
         phases: Vec::new(),
-        widths: Vec::new(),
+        spans: Vec::new(),
+        stood: Vec::new(),
+        shifts: Vec::new(),
         moves: Vec::new(),
         writes: Vec::new(),
     }))
@@ -116,36 +138,52 @@ pub(super) fn lane_length(layout: &mut PlanLayout<'_, '_>) {
     };
 }
 
-/// Works out each phase's width along the lanes and how long the lanes are left.
-pub(super) fn phase_widths(layout: &mut PlanLayout<'_, '_>) -> Result<(), Problem> {
-    // A phase's width is along the lanes: the way the phase list runs, which is across the way the lanes lie.
-    let (dir, trigger, least, phases) = (layout.dir, layout.trigger, layout.least, &layout.phases);
-    let mut len = layout.len;
-    let mut widths: Vec<f64> = phases.iter().map(|(_, b)| b.main(dir.turned()).max(0.0)).collect();
-    if !phases.is_empty() {
-        let n = widths.len();
-        let absorber = match trigger {
-            Trigger::Phase(id) => phases.iter().position(|(p, _)| *p == id).and_then(|i| if i + 1 < n { Some(i + 1) } else { i.checked_sub(1) }),
-            _ => None,
-        }
-        .unwrap_or(n - 1);
-        let others: f64 = widths.iter().enumerate().filter(|(i, _)| *i != absorber).map(|(_, w)| *w).sum();
-        let mut want = len - others;
-        if want < least {
-            if matches!(trigger, Trigger::Phase(_)) {
-                return Err(Problem::bad(format!(
-                    "the phase after the one that was resized would be thinner than the least, {MIN_INCHES} inch: a phase is at least {MIN_INCHES} inch wide; make the room first"
-                )));
-            }
-            len = others + least;
-            want = least;
-        }
-        if let Some(w) = widths.get_mut(absorber) {
-            *w = want;
+/// Places the phases along the lanes ([`place`]) and takes the length of the lanes from where the last one ends. What stands in a phase that moved is to go with it, but for phases that are only
+/// put back ([`Trigger::Moved`]).
+pub(super) fn span_phases(layout: &mut PlanLayout<'_, '_>) -> Result<(), Problem> {
+    if layout.phases.is_empty() {
+        return Ok(());
+    }
+    let (dir, least, trigger) = (layout.dir, layout.least, layout.trigger);
+    // Where the lanes begin, along them.
+    let edge = match dir {
+        Dir::Down => layout.l,
+        Dir::Across => layout.t,
+    };
+    let end = edge + layout.len;
+    let mut old: Vec<Span> = layout.phases.iter().map(|(_, b)| span_of(*b, dir)).collect();
+    let sized = |id: u32| layout.phases.iter().position(|(phase, _)| *phase == id);
+    let change = match trigger {
+        Trigger::Phase { id, .. } => sized(id).map_or(Change::Keep, Change::Sized),
+        Trigger::Order | Trigger::Moved => Change::Order,
+        Trigger::Lanes | Trigger::Length(_) => Change::Keep,
+    };
+    let titles = title_room(layout.page, layout.s, dir, layout.mirror)?;
+    // The line behind the first phase, as it was before the edit: the phase begins where the titles end, but no nearer to its line than the least.
+    let line = match (old.first(), old.get(1)) {
+        (Some(_), Some(second)) if change == Change::Sized(0) => second.near,
+        (Some(first), Some(_)) => first.far,
+        _ => end,
+    };
+    let start = edge + if change == Change::Order { titles } else { first_start(titles, line - edge, least) };
+    // A width that was asked for is measured from where the phase begins.
+    if let (Change::Sized(n), Trigger::Phase { width: Some(width), .. }) = (change, trigger) {
+        let near = n.checked_sub(1).and_then(|before| old.get(before)).map_or(edge + titles, |before| before.far);
+        if let Some(span) = old.get_mut(n) {
+            *span = Span { near, far: near + width };
         }
     }
-    layout.len = len;
-    layout.widths = widths;
+    let mut placed = place(&old, (start, end), change, least);
+    layout.len = placed.end - edge;
+    // Its line may lie elsewhere now, and with it where the first phase begins: the next layout finds the same.
+    if let Some(first) = placed.spans.first_mut() {
+        first.near = edge + first_start(titles, first.far - edge, least);
+    }
+    if matches!(trigger, Trigger::Phase { .. } | Trigger::Order) {
+        layout.stood = stood(&old, (start, end), change);
+        layout.shifts = placed.shifts;
+    }
+    layout.spans = placed.spans;
     Ok(())
 }
 
@@ -172,60 +210,33 @@ pub(super) fn place_lanes(layout: &mut PlanLayout<'_, '_>) -> Result<Option<Scre
         }
         let (still_w, still_h) = ((to.width() - o.width()).abs() <= EPS, (to.height() - o.height()).abs() <= EPS);
         if !(still_w && still_h) {
-            writes.push(Write { id: *id, to: seen(mirror, to).rect(), outline: outline_of(page, *id)? });
+            writes.push(Write { id: *id, to: seen(mirror, to).rect(), outline: outline_of(page, *id)?, also: Vec::new(), geometry: None });
         }
     }
     let Some(lanes_box) = lanes_box else { return Ok(None) };
     let list_write = match list_now {
         Some(now) => write_for(page, s.lanes, seen(mirror, now), seen(mirror, lanes_box))?,
-        None => Some(Write { id: s.lanes, to: seen(mirror, lanes_box).rect(), outline: None }),
+        None => Some(Write { id: s.lanes, to: seen(mirror, lanes_box).rect(), outline: None, also: Vec::new(), geometry: None }),
     };
     writes.extend(list_write);
+    let phases = Shifted { dir, mirror, stood: &layout.stood, shifts: &layout.shifts };
+    let with_phases = carried(page, s, &phases, &moves)?;
+    moves.extend(with_phases);
     layout.moves = moves;
     layout.writes = writes;
     Ok(Some(lanes_box))
 }
 
 /// Places the phases along the lanes, and the frame round them, and gives the plan.
-pub(super) fn finish(layout: PlanLayout<'_, '_>, lanes_box: Screen) -> Result<Plan, Problem> {
-    let PlanLayout { page, s, dir, mirror, l, t, phases, widths, list_now, moves, mut writes, .. } = layout;
-    // The phases: a band along the first side of the lanes, each phase as high (or wide) as the band and the lanes together.
-    let mut whole = lanes_box;
+pub(super) fn finish(mut layout: PlanLayout<'_, '_>, lanes_box: Screen) -> Result<Plan, Problem> {
+    let mut writes = std::mem::take(&mut layout.writes);
+    let (band_box, corner) = place_band(&layout, lanes_box, &mut writes)?;
+    let PlanLayout { page, s, mirror, phases, list_now, moves, .. } = layout;
     let phase_list_now = match s.phases {
         Some(list) => screen_of(page, list)?.map(|b| seen(mirror, b)),
         None => None,
     };
-    if let Some(list) = s.phases.filter(|_| !phases.is_empty()) {
-        let band = phase_band(page, list)?;
-        let mut at = 0.0_f64;
-        let mut band_box: Option<Screen> = None;
-        for ((id, o), w) in phases.iter().zip(&widths) {
-            let mut to = match dir {
-                Dir::Down => Screen { l: l + at, t: t - band, r: l + at + w, b: lanes_box.b },
-                Dir::Across => Screen { l: l - band, t: t + at, r: lanes_box.r, b: t + at + w },
-            };
-            // A phase of a file keeps how far it stands out before the lanes and how far it reaches across them, as it did against the lanes' box.
-            if let Some(now) = list_now
-                && own_role(page, *id)?.is_none()
-            {
-                to = match dir {
-                    Dir::Down => Screen { t: lanes_box.t - (now.t - o.t), b: lanes_box.b + (o.b - now.b), ..to },
-                    Dir::Across => Screen { l: lanes_box.l - (now.l - o.l), r: lanes_box.r + (o.r - now.r), ..to },
-                };
-            }
-            at += w;
-            band_box = Some(band_box.map_or(to, |b| b.union(to)));
-            if let Some(write) = write_for(page, *id, seen(mirror, *o), seen(mirror, to))? {
-                writes.push(write);
-            }
-        }
-        if let Some(band_box) = band_box {
-            if let Some(write) = write_for_list(page, list, seen(mirror, band_box))? {
-                writes.push(write);
-            }
-            whole = whole.union(band_box);
-        }
-    }
+    let whole = band_box.map_or(lanes_box, |band_box| lanes_box.union(band_box));
     if let Some(frame) = s.frame
         && let Some(real) = screen_of(page, frame)?
     {
@@ -247,6 +258,61 @@ pub(super) fn finish(layout: PlanLayout<'_, '_>, lanes_box: Screen) -> Result<Pl
         if let Some(write) = write_for(page, frame, real, to)? {
             writes.push(write);
         }
+        let list = s.phases.filter(|_| !phases.is_empty()).zip(band_box.map(|b| seen(mirror, b)));
+        let corner = corner.map(|c| seen(mirror, c));
+        draw_corner(page, &Corner { frame, frame_box: to, list, corner, phases: phases.len() }, &mut writes)?;
     }
     Ok(Plan { moves, writes })
+}
+
+/// Places the phases in their band along the first side of the lanes' box `lanes_box`, each phase as high (or wide) as the band and the lanes together, and adds the writes of those
+/// that change and of their list to `writes`. → the box of the list and the corner before the first phase and beside the band, as a layout sees them (`None` with no phases).
+fn place_band(layout: &PlanLayout<'_, '_>, lanes_box: Screen, writes: &mut Vec<Write>) -> Result<(Option<Screen>, Option<Screen>), Problem> {
+    let PlanLayout { page, s, dir, mirror, l, t, list_now, .. } = *layout;
+    let Some(list) = s.phases.filter(|_| !layout.phases.is_empty()) else { return Ok((None, None)) };
+    let band = band_beside(page, list, dir, list_now.unwrap_or(lanes_box), &layout.phases)?;
+    let corner = layout.spans.first().map(|first| match dir {
+        Dir::Down => Screen { l, t: t - band, r: first.near, b: t },
+        Dir::Across => Screen { l: l - band, t, r: l, b: first.near },
+    });
+    let mut band_box: Option<Screen> = None;
+    for ((id, o), span) in layout.phases.iter().zip(&layout.spans) {
+        let mut to = match dir {
+            Dir::Down => Screen { l: span.near, t: t - band, r: span.far, b: lanes_box.b },
+            Dir::Across => Screen { l: l - band, t: span.near, r: lanes_box.r, b: span.far },
+        };
+        // A phase of a file keeps how far it stands out before the lanes and how far it reaches across them, as it did against the lanes' box.
+        if let Some(now) = list_now
+            && own_role(page, *id)?.is_none()
+        {
+            to = match dir {
+                Dir::Down => Screen { t: lanes_box.t - (now.t - o.t), b: lanes_box.b + (o.b - now.b), ..to },
+                Dir::Across => Screen { l: lanes_box.l - (now.l - o.l), r: lanes_box.r + (o.r - now.r), ..to },
+            };
+        }
+        band_box = Some(band_box.map_or(to, |b| b.union(to)));
+        writes.extend(write_phase(page, *id, seen(mirror, *o), seen(mirror, to), band)?);
+    }
+    if let Some(band_box) = band_box {
+        writes.extend(write_for_list(page, list, seen(mirror, band_box))?);
+    }
+    Ok((band_box, corner))
+}
+
+/// The write of a phase whose box changes from `now` to `to`, and of one of ours whose box stays and whose outline is made again: its line drawn at the near edge, as older versions drew it
+/// (it is drawn at the far one, solid), or its title strip deeper than the band `band`, which is made as thin and kept so. `None` for a phase that needs
+/// neither.
+fn write_phase(page: &Page<'_>, id: u32, now: Screen, to: Screen, band: f64) -> Result<Option<Write>, Problem> {
+    let mut outline = outline_of(page, id)?;
+    let mut also = Vec::new();
+    let mut old_line = false;
+    if let Some((_, _, _, deep)) = outline.as_mut() {
+        // Making the outline again mends the line (`phase_line`).
+        old_line = page.shape_ref(id).and_then(|at| page.doc.shape(&at)).is_some_and(|shape| draws_old_line(&shape.sheet));
+        if *deep > band + EPS {
+            also.push((CellAddr::in_row("User", None, RowKey::name(BAND_ROW), "Value"), length_cell(band)));
+            *deep = band;
+        }
+    }
+    Ok((to.differs(now) || old_line || !also.is_empty()).then(|| Write { id, to: to.rect(), outline, also, geometry: None }))
 }

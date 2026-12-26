@@ -1,0 +1,42 @@
+# DiaCraft's Help in German: the topic `stencils-building-plan-1`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Building Plan stencils: A to C	Schablonen unter „Gebäudeplan“: A bis C
+summary	Shapes for floor plans and building services: walls, doors, furniture, plumbing, pipes, valves, drain and vent fittings, ductwork, wiring, parking and plants.	Formen für Grundrisse und Gebäudetechnik: Wände, Türen, Möbel, Sanitärobjekte, Rohre, Ventile, Formstücke für Abwasser und Entlüftung, Luftkanäle, Leitungen, Parkplätze und Pflanzen.
+keywords	floor plan, building plan, house plan, office layout, walls, doors, windows, rooms, stairs, furniture, sofa, desk, kitchen, cabinets, bathroom, sinks, toilets, plumber, plumbing fittings, plumbing schematics, pipes, valves, taps, hvac ducts, light switches, outlets, irrigation, parking lot, site plan, security cameras, crime scene	grundriss, bauplan, gebäudeplan, hausplan, wohnungsgrundriss, büroplanung, wände, türen, fenster, räume, treppen, möbel, sofa, schreibtisch, küche, schränke, badezimmer, waschbecken, toilette, sanitär, rohre, ventile, lüftung, lichtschalter, steckdosen, bewässerung, parkplatz, geländeplan, überwachungskamera, tatort
+description	A to C: Every shape in DiaCraft's Building Plan stencils, for floor plans and building layouts: a picture of each stencil and the names of its shapes.	A bis C: Alle Formen der Schablonen unter „Gebäudeplan“ in DiaCraft, für Grundrisse und Gebäudepläne: ein Bild je Schablone und die Namen der Formen.
+para	Draw a building to scale, with its furniture, wiring, ducts and pipes. Start with [Walls, Shell and Structure](stencil:walls-shell-structure) or the template **Home Plan** in File, New. For plumbing, **Plumbing and Piping Plan** opens the pipes and valves, and **Drain, Waste and Vent Plan** the drain fittings. [Draw a floor plan, a site plan or a map](topic:floor-plans) explains walls and doors.	Zeichnen Sie ein Gebäude maßstäblich, mit Möbeln, Leitungen, Luftkanälen und Rohren. Beginnen Sie mit [Walls, Shell and Structure](stencil:walls-shell-structure) oder mit der Vorlage **Hausplan** unter Datei, Neu. Für Sanitärpläne öffnet **Sanitär- und Rohrleitungsplan** die Rohre und Ventile und **Plan für Abwasser und Entlüftung** die Formstücke für Abwasser. Mehr über Wände und Türen steht unter [Grundriss, Geländeplan oder Karte zeichnen](topic:floor-plans).
+heading	Alarm and Access Control	Alarm and Access Control
+para	15 shapes. [Open this stencil](stencil:alarm-access-control)	15 Formen. [Diese Schablone öffnen](stencil:alarm-access-control)
+alt	Shapes of Alarm and Access Control	Formen der Schablone Alarm and Access Control
+heading	Appliances	Appliances
+para	21 shapes. [Open this stencil](stencil:appliances)	21 Formen. [Diese Schablone öffnen](stencil:appliances)
+alt	Shapes of Appliances	Formen der Schablone Appliances
+heading	Appliances (Classic)	Appliances (Classic)
+para	24 shapes. [Open this stencil](stencil:appliances-classic)	24 Formen. [Diese Schablone öffnen](stencil:appliances-classic)
+alt	Shapes of Appliances (Classic)	Formen der Schablone Appliances (Classic)
+heading	Bath and Kitchen Plan	Bath and Kitchen Plan
+para	27 shapes. [Open this stencil](stencil:bath-kitchen)	27 Formen. [Diese Schablone öffnen](stencil:bath-kitchen)
+alt	Shapes of Bath and Kitchen Plan	Formen der Schablone Bath and Kitchen Plan
+heading	Bath and Kitchen Plan (Classic)	Bath and Kitchen Plan (Classic)
+para	22 shapes. [Open this stencil](stencil:bath-kitchen-classic)	22 Formen. [Diese Schablone öffnen](stencil:bath-kitchen-classic)
+alt	Shapes of Bath and Kitchen Plan (Classic)	Formen der Schablone Bath and Kitchen Plan (Classic)
+heading	Building Core	Building Core
+para	26 shapes. [Open this stencil](stencil:building-core)	26 Formen. [Diese Schablone öffnen](stencil:building-core)
+alt	Shapes of Building Core	Formen der Schablone Building Core
+heading	Building Core (Classic)	Building Core (Classic)
+para	25 shapes. [Open this stencil](stencil:building-core-classic)	25 Formen. [Diese Schablone öffnen](stencil:building-core-classic)
+alt	Shapes of Building Core (Classic)	Formen der Schablone Building Core (Classic)
+heading	Cabinets	Cabinets
+para	25 shapes. [Open this stencil](stencil:cabinets)	25 Formen. [Diese Schablone öffnen](stencil:cabinets)
+alt	Shapes of Cabinets	Formen der Schablone Cabinets
+heading	Cabinets (Classic)	Cabinets (Classic)
+para	27 shapes. [Open this stencil](stencil:cabinets-classic)	27 Formen. [Diese Schablone öffnen](stencil:cabinets-classic)
+alt	Shapes of Cabinets (Classic)	Formen der Schablone Cabinets (Classic)
+heading	Cubicles	Cubicles
+para	16 shapes. [Open this stencil](stencil:cubicles)	16 Formen. [Diese Schablone öffnen](stencil:cubicles)
+alt	Shapes of Cubicles	Formen der Schablone Cubicles
+heading	Cubicles (Classic)	Cubicles (Classic)
+para	18 shapes. [Open this stencil](stencil:cubicles-classic)	18 Formen. [Diese Schablone öffnen](stencil:cubicles-classic)
+alt	Shapes of Cubicles (Classic)	Formen der Schablone Cubicles (Classic)

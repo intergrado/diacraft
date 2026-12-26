@@ -1,10 +1,12 @@
-//! **A copy of an object the file holds** in an element of its own (an embedded object, a table, a 3-D scene), or one an undo brings back after a save that
-//! deleted it, is **refused in words** when the drawing is saved as an `.odg`, whether or not the object has a replacement picture: its element and the files that go with
-//! it are not copied yet, and a save could only write a plain picture that has lost them. An object with no
-//! picture, which the reader marks with a `User` row, is refused too; one with a picture has no marker.
+//! **A copy of an object the file holds** (an embedded object or a table) is saved as a frame with the object's element and files of its own, whether or not it has a
+//! replacement picture ([`copies`]). An object with no picture has a `User` row that the reader marks it with; one with a picture has no marker. A copy of a text box that holds the frame of an object is
+//! refused in words, since the drawing keeps nothing of that frame. **An object that an undo brings back** after a save that deleted it is no copy: it is written again with its files.
 //!
 //! A new EMF picture is typed `image/emf` ([RFC 7903](https://www.rfc-editor.org/rfc/rfc7903.html), read 2026-11-17), and a row of a file that says `image/x-emf`
 //! is kept as the file has it.
+
+mod copies;
+mod svm;
 
 use diacraft_container::zip::{ArchiveWriter, Method};
 use diacraft_doc::{Document, RawNode, Shape};
@@ -169,9 +171,9 @@ fn assert_refused_as_an_object(said: &str) {
     assert!(said.contains("an object") && said.contains("not copied") && !said.contains("Object 1") && !said.contains("\"O\""), "{said}");
 }
 
-/// **A copy of an object that has a replacement picture is refused in words**, and nothing is written. It has no marker row. The way out is the usual one: undo the copy.
+/// **A copy of an object that has a replacement picture is saved with files of its own**, and the first one's are as they were. It has no marker row. Undone, the copy and its files are gone.
 #[test]
-fn a_copy_of_an_object_that_has_a_replacement_picture_is_refused_in_words_and_nothing_is_written() {
+fn a_copy_of_an_object_that_has_a_replacement_picture_is_saved_with_files_of_its_own() {
     let dir = Dir::new();
     let mut s = open_bytes_in(&dir, "a.odg", &fixture());
     let o = id_of(s.document().unwrap(), 0, "O");
@@ -180,12 +182,19 @@ fn a_copy_of_an_object_that_has_a_replacement_picture_is_refused_in_words_and_no
     let before = dir.read("a.odg");
     run(&mut s, "shape.duplicate", json!({ "ids": [o] }));
     assert!(is_object_with_picture(last(s.document().unwrap())), "the copy keeps the element of the object and has no marker");
-    let said = refused(&mut s);
-    assert_refused_as_an_object(&said);
-    assert!(said.contains("edit.undo"), "the usual way out: {said}");
-    assert_eq!(dir.read("a.odg"), before, "nothing was written");
-    // Undone, the drawing is the file's again and saves; a move of the object itself saves by its frame, and its files are as they were.
+    assert_eq!(save(&mut s)["edited"], true);
+    let saved = dir.read("a.odg");
+    for name in ["Object 1/content.xml", "ObjectReplacements/Object 1"] {
+        assert_eq!(part_bytes(&saved, name), part_bytes(&before, name), "{name} is as it was");
+        assert_eq!(part_bytes(&saved, &name.replace("Object 1", "Object 2")), part_bytes(&before, name), "{name} of the copy");
+    }
+    assert_eq!(rows_naming(&saved, "Object 2").len(), 3, "the folder, its document and its replacement: {:?}", rows_naming(&saved, "Object 2"));
+    assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
+    assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
+    // Undone, the drawing is what the file held; a move of the object itself saves by its frame, and its files are as they were.
     run(&mut s, "edit.undo", json!({}));
+    save(&mut s);
+    assert!(rows_naming(&dir.read("a.odg"), "Object 2").is_empty(), "the copy's files went with it");
     shift(&mut s, "O", 1.0, 0.5);
     assert_eq!(save(&mut s)["edited"], true);
     let saved = dir.read("a.odg");
@@ -194,10 +203,10 @@ fn a_copy_of_an_object_that_has_a_replacement_picture_is_refused_in_words_and_no
     }
 }
 
-/// B1: the same for **an object that has a picture and that an undo brought back** after a save that deleted it: the save took its element and its files out of the package,
-/// so what the undo brings back is as new as a copy is.
+/// **An object that has a picture and that an undo brought back** after a save that deleted it is written again: the save took its element and its files out of the package, and the drawing holds
+/// them all still.
 #[test]
-fn an_object_with_a_replacement_picture_that_a_save_deleted_and_an_undo_brought_back_is_refused() {
+fn an_object_with_a_replacement_picture_that_a_save_deleted_and_an_undo_brought_back_is_written_again() {
     let dir = Dir::new();
     let mut s = open_bytes_in(&dir, "a.odg", &fixture());
     let o = id_of(s.document().unwrap(), 0, "O");
@@ -211,21 +220,33 @@ fn an_object_with_a_replacement_picture_that_a_save_deleted_and_an_undo_brought_
     );
     run(&mut s, "edit.undo", json!({}));
     assert!(is_object_with_picture(named(s.document().unwrap(), "O")), "the object is back in the model, with its picture");
-    let said = refused(&mut s);
-    assert_refused_as_an_object(&said);
-    assert_eq!(dir.read("a.odg"), saved, "nothing was written");
-    // Deleted again, the drawing is the file's.
+    assert_eq!(save(&mut s)["edited"], true);
+    let back = dir.read("a.odg");
+    for name in ["Object 1/content.xml", "ObjectReplacements/Object 1"] {
+        assert_eq!(part_bytes(&back, name), part_bytes(&fixture(), name), "{name} is in the package again");
+    }
+    assert_eq!(rows_naming(&back, "Object 1").len(), 3, "the folder, its document and its replacement: {:?}", rows_naming(&back, "Object 1"));
+    assert!(frame_element(&back, "O").contains("xlink:href=\"./Object 1\""), "{}", frame_element(&back, "O"));
+    assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
+    assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
+    // Deleted again, it goes as it went.
     run(&mut s, "shape.delete", json!({ "ids": [o] }));
     save(&mut s);
+    assert!(rows_naming(&dir.read("a.odg"), "Object 1").is_empty());
 }
 
-/// B1: an object whose replacement picture is in a format DiaCraft does not draw (an SVG: the reader gives it the picture, no `ForeignType` and no marker) is refused as an
-/// object too, and not by the words of a picture the writer cannot type. And an object that is a table, with a picture of its own.
+/// B1: an object whose replacement picture is in a format DiaCraft does not draw (a metafile of LibreOffice's own: the reader gives it the picture, no `ForeignType` and no marker) is copied with that
+/// picture as it is. So is one with an SVG, and an object that is a table, with a picture of its own.
 #[test]
-fn a_copy_of_an_object_whose_picture_is_not_one_that_is_drawn_or_that_is_a_table_is_refused_as_an_object() {
+fn a_copy_of_an_object_whose_picture_is_not_one_that_is_drawn_or_that_is_a_table_is_saved_with_its_picture() {
     let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>".to_vec();
     let table = "<table:table table:name=\"T\"/>";
-    let cases: [(&str, String, Vec<Part>); 3] = [
+    let cases: [(&str, String, Vec<Part>); 4] = [
+        (
+            "a metafile of LibreOffice's own",
+            object_frame("O", &embedded()),
+            object_parts(b"VCLMTF\x01\x00and more".to_vec(), "application/x-openoffice-gdimetafile"),
+        ),
         ("an SVG replacement", object_frame("O", &embedded()), object_parts(svg, "image/svg+xml")),
         ("a table with a picture", object_frame("O", table), object_parts(png(), "image/png")),
         ("an embedded object with an EMF picture", object_frame("O", &embedded()), object_parts(emf(), "image/x-emf")),
@@ -238,9 +259,12 @@ fn a_copy_of_an_object_whose_picture_is_not_one_that_is_drawn_or_that_is_a_table
         assert!(shape.foreign.as_ref().is_some_and(|f| f.picture.is_some()), "{what}: the object has a picture");
         let before = dir.read("a.odg");
         run(&mut s, "shape.duplicate", json!({ "ids": [o] }));
-        let said = refused(&mut s);
-        assert!(said.contains("an object") && said.contains("not copied") && !said.contains("reader does not draw"), "{what}: {said}");
-        assert_eq!(dir.read("a.odg"), before, "{what}: nothing was written");
+        assert_eq!(save(&mut s)["edited"], true, "{what}");
+        let saved = dir.read("a.odg");
+        let picture = part_bytes(&before, "ObjectReplacements/Object 1");
+        assert_eq!(part_bytes(&saved, "ObjectReplacements/Object 2"), picture, "{what}: the picture of the copy, with every byte it had");
+        assert_eq!(part_bytes(&saved, "ObjectReplacements/Object 1"), picture, "{what}");
+        assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
     }
 }
 
@@ -317,12 +341,11 @@ fn a_copy_of_an_emf_picture_is_typed_image_emf_and_the_old_row_that_says_image_x
     assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
 }
 
-/// A **new group holds its members' copies**, so the refusal of an object that is not in the file reaches the members too, **whether or not the
-/// object has a replacement picture** (the first has no marker row, the second has the `ODFObject` row). A group made of the file's shapes `A` and the object `O` and then
-/// duplicated is a new group holding a copy of `O`: the save refuses it in the words of an object, and writes nothing. The group that holds the file's own `O` (grouped, not
-/// copied) is no copy of an object, and is not refused for one.
+/// A **new group holds its members' copies**, an object among them, **whether or not the object has a replacement picture** (the first has no marker row, the second has the `ODFObject` row). A group
+/// made of the file's shapes `A` and the object `O` and then duplicated is a new group holding a copy of `O`, with files of its own. The group that holds the file's own `O` (grouped, not copied) is
+/// no copy of an object, and keeps its files.
 #[test]
-fn a_copy_of_a_group_that_holds_an_object_is_refused_as_an_object_and_a_group_of_the_files_own_object_is_not() {
+fn a_copy_of_a_group_that_holds_an_object_has_files_of_its_own_and_a_group_of_the_files_own_object_keeps_them() {
     // An object with no picture: the frame holds the element and no `draw:image`, and the package no replacement.
     let bare = format!(
         "<draw:frame draw:style-name=\"gr1\" draw:layer=\"layout\" draw:name=\"O\" svg:width=\"4cm\" svg:height=\"3cm\" svg:x=\"2cm\" svg:y=\"9cm\">{}</draw:frame>",
@@ -350,13 +373,13 @@ fn a_copy_of_a_group_that_holds_an_object_is_refused_as_an_object_and_a_group_of
             content.contains("<draw:g draw:name=\"Group_") && content.find("<draw:g ") < content.find("draw:name=\"O\""),
             "{what}: the frame is inside the group: {content}"
         );
-        let before = after;
-        // The group duplicated holds a copy of the object: refused as an object.
+        // The group duplicated holds a copy of the object.
         run(&mut s, "shape.duplicate", json!({ "ids": [group["id"]] }));
-        let said = refused(&mut s);
-        assert_refused_as_an_object(&said);
-        assert!(said.contains("edit.undo"), "{what}: the usual way out: {said}");
-        assert_eq!(dir.read("a.odg"), before, "{what}: nothing was written");
+        assert_eq!(save(&mut s)["edited"], true, "{what}");
+        let copied = dir.read("a.odg");
+        assert_eq!(part_bytes(&copied, "Object 2/content.xml"), part_bytes(&after, "Object 1/content.xml"), "{what}");
+        assert_eq!(part_of(&copied, "content.xml").matches("xlink:href=\"./Object 2\"").count(), 1, "{what}");
+        assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
     }
 }
 

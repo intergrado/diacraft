@@ -31,3 +31,9 @@ pub(crate) fn issue_looked_at() {}
 
 /// Counts a rule put into the index an answer looks rules up in.
 pub(crate) fn rule_indexed() {}
+
+/// Counts a page read as a process to offer the fixes of its issues.
+pub(crate) fn graph_read() {}
+
+/// Counts a step of making the model of a run.
+pub(crate) fn model_step() {}

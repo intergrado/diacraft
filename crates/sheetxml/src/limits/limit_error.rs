@@ -13,6 +13,7 @@ pub struct LimitError {
 
 impl std::fmt::Display for LimitError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // i18n: what = XML items kept in the document | bytes in a cell, section or row name | bytes of memory to read the file | cells | cells in one sheet, section or row | rows in one section | sections in one sheet
         write!(f, "the file holds more than {} {}", self.max, self.kind.what())
     }
 }

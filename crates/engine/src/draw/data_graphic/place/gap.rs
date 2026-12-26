@@ -15,13 +15,15 @@ pub(in crate::draw::data_graphic) struct Gap {
     pub per_inch: f64,
 }
 
-/// A member of a stack: its shape `ID`, its width and height, and how far it stands to the right of its place (to the left where below 0), all in drawing units.
+/// A member of a stack: its shape `ID`, its width and height, how far it stands to the right of its place (to the left where below 0), which its local pin does and not its pin
+/// ([`super::offset`]), and how far above it (below where below 0), all in drawing units.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::draw::data_graphic) struct Boxed {
     pub id: u32,
     pub width: f64,
     pub height: f64,
     pub offset: f64,
+    pub lift: f64,
 }
 
 /// A formula and the number it gives now.
@@ -86,7 +88,7 @@ fn share(n: f64) -> String {
 }
 
 /// The end of a formula that adds `length` drawing units: nothing for none.
-fn plus(length: f64) -> String {
+pub(super) fn plus(length: f64) -> String {
     if length == 0.0 {
         String::new()
     } else if length < 0.0 {
@@ -96,15 +98,11 @@ fn plus(length: f64) -> String {
     }
 }
 
-/// The formula of the pin across of an item of shape `host` at `h`, moved `offset` to the right, and what it gives for a shape `shape` wide and an item `item` wide. At an outside place the page's
-/// gap stands between them.
-fn pin_x(host: u32, h: Horizontal, shape: f64, item: f64, offset: f64, gap: &Gap) -> Written {
+/// The formula of the pin across of an item of shape `host` at `h`, and what it gives for a shape `shape` wide and an item `item` wide. At an outside place the page's gap stands between them.
+fn pin_x(host: u32, h: Horizontal, shape: f64, item: f64, gap: &Gap) -> Written {
     let (a, b) = across(h);
     let way = way_across(h);
-    (
-        format!("Sheet.{host}!Width*{}+Width*{}{}{}", share(a), share(b), gap_term(way, gap), plus(offset)),
-        shape * a + item * b + way * gap.length + offset,
-    )
+    (format!("Sheet.{host}!Width*{}+Width*{}{}", share(a), share(b), gap_term(way, gap)), shape * a + item * b + way * gap.length)
 }
 
 /// How a member's pin up begins: the part that reads the shape's height. A pin that does not begin so was written by someone else.
@@ -145,16 +143,16 @@ pub(in crate::draw::data_graphic) fn pins(
         heights(before, own.id),
         gap_term(way, gap)
     );
-    let x = pin_x(host, position.horizontal, shape.0, own.width, own.offset, gap);
+    let x = pin_x(host, position.horizontal, shape.0, own.width, gap);
     Some((x, (y, shape.1 * a + total * c - above - own.height * 0.5 + way * gap.length)))
 }
 
 // ---- an own position in the reference's form --------------------------------------------------------------------------
 
 /// The pin across of an item at its own place `h`, in the reference's form: it refers only to the cells its place needs, so that the formula tells Left, Center and Right
-/// apart. `shape` names the shape's width (`Sheet.4!Width`), `now` is `(that width, the item's width)`, `offset` how far the item stands to the right of its place, and `gap` the room at an
-/// outside place. A formula of no text is a number: Left Edge, where the item stands on the edge itself.
-pub(in crate::draw::data_graphic) fn own_across(shape: &str, now: (f64, f64), h: Horizontal, offset: f64, gap: &Gap) -> Written {
+/// apart. `shape` names the shape's width (`Sheet.4!Width`), `now` is `(that width, the item's width)` and `gap` the room at an outside place. A formula of no text is a number: Left Edge,
+/// where the item stands on the edge itself.
+pub(in crate::draw::data_graphic) fn own_across(shape: &str, now: (f64, f64), h: Horizontal, gap: &Gap) -> Written {
     let (wide, own) = now;
     let (text, value) = match h {
         Horizontal::FarLeft => ("Width*(-0.5)".to_owned(), -own * 0.5),
@@ -166,8 +164,7 @@ pub(in crate::draw::data_graphic) fn own_across(shape: &str, now: (f64, f64), h:
         Horizontal::FarRight => (format!("{shape}+Width*0.5"), wide + own * 0.5),
     };
     let way = way_across(h);
-    let text = if text.is_empty() { text } else { format!("{text}{}{}", gap_term(way, gap), plus(offset)) };
-    (text, value + way * gap.length + offset)
+    (format!("{text}{}", gap_term(way, gap)), value + way * gap.length)
 }
 
 /// The pin up of an item alone at its own place `v`, in the reference's form, `lift` above its place: it refers only to the cells its place needs. `shape` names the shape's
@@ -231,18 +228,36 @@ pub(in crate::draw::data_graphic) fn border(
     let least = stack.iter().map(|m| m.offset).fold(f64::INFINITY, f64::min);
     let most = stack.iter().map(|m| m.offset).fold(f64::NEG_INFINITY, f64::max);
     let (middle, spread) = ((least + most) * 0.5, most - least);
+    let (taller, rise) = lifted(stack);
     Some([
         (
             format!("Sheet.{host}!Width*{}+MAX({widths})*{}{}{}", share(a), share(b), gap_term(way_x, outside), plus(middle)),
             shape.0 * a + widest * b + way_x * outside.length + middle,
         ),
         (
-            format!("Sheet.{host}!Height*{}+({sum})*{}-({sum})*0.5{}", number_text(d), number_text(c), gap_term(way_y, outside)),
-            shape.1 * d + total * c - total * 0.5 + way_y * outside.length,
+            format!("Sheet.{host}!Height*{}{}+({sum})*{}-({sum})*0.5{}", number_text(d), plus(rise), number_text(c), gap_term(way_y, outside)),
+            shape.1 * d + total * c - total * 0.5 + way_y * outside.length + rise,
         ),
         (format!("MAX({widths}){}+{room} in", plus(spread)), widest + spread + pad * 2.0),
-        (format!("{sum}+{room} in"), total + pad * 2.0),
+        (format!("{sum}{}+{room} in", plus(taller)), total + taller + pad * 2.0),
     ])
+}
+
+/// How much higher than its members in a row the box round `stack` is, and how far that moves its middle up: from the lowest edge to the highest, each member at its own place in the stack and
+/// moved by its lift. Nothing for a stack that nothing lifts, whose formulas are those of its heights alone.
+fn lifted(stack: &[Boxed]) -> (f64, f64) {
+    if stack.iter().all(|m| m.lift == 0.0) {
+        return (0.0, 0.0);
+    }
+    let (mut above, mut top, mut bottom) = (0.0, f64::NEG_INFINITY, f64::INFINITY);
+    for m in stack {
+        top = f64::max(top, m.lift - above);
+        above += m.height;
+        bottom = f64::min(bottom, m.lift - above);
+    }
+    // A term of nothing but rounding is none.
+    let length = |value: f64| if value.abs() < 1.0e-9 { 0.0 } else { value };
+    (length(top - bottom - above), length((top + bottom + above) * 0.5))
 }
 
 #[cfg(test)]

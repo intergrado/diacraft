@@ -1,5 +1,7 @@
 //! Everything of the part that the theme functions read, in one place (see the module).
 
+use std::sync::Arc;
+
 use super::{FillToRect, ReflectionEntry};
 use diacraft_color::{ColorTransform, Rgba, SchemeSlot};
 
@@ -104,6 +106,10 @@ pub struct ShadowEntry {
     /// oblique one; `ky` is kept so that a theme written again says what it read.
     pub skew_x: i64,
     pub skew_y: i64,
+    /// `algn`, the point the shadow is measured from, and `rotWithShape`, whether it turns with its shape, as the part states them: `None` where it
+    /// states none (the schema's defaults are `b` and true). Neither is drawn; a theme written again says what it read.
+    pub align: Option<Arc<str>>,
+    pub rotate_with_shape: Option<bool>,
     pub colour: ThemeColour,
 }
 

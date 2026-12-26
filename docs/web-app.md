@@ -15,6 +15,10 @@ The web app is DiaCraft's editor window in a browser tab, at `https://diacraft.a
 
 **Tools.** `trunk` 0.22.2, `wasm-bindgen` at the version of its crate in `Cargo.lock`, and binaryen's `wasm-opt` at the version `Trunk.toml` names (`version_133`). Install them with `cargo install --locked trunk@0.22.2` and `cargo install --locked wasm-opt@0.133.0`. The release workflow installs their release archives, each checked against a SHA-256, and `integration-tests/xtask/it/site/web_site.rs` holds its versions to the lock and `Trunk.toml`.
 
+`cargo xtask web-dpr` drives the built app in Chrome: the canvas's size ("The canvas and the device pixel ratio"), the card of "When the program stops", and the recovery copy of a tab that closed.
+
+**No folder of the builder.** A panic says its source file, so a module built plainly names the home folder of whoever built it some seven hundred times. The command gives Trunk's build a `--remap-path-prefix` for each folder that stands before a crate's own, and such a path begins at the crate's name and version. The flags go in `CARGO_ENCODED_RUSTFLAGS`, with those of `.cargo/config.toml`, so the command takes no other `RUSTFLAGS`. `trunk build` run by hand keeps the folders in (`xtask/src/site/web_build.rs`).
+
 The command is no step of `ci`, where `cargo xtask wasm` compiles the app. A warm build takes about 40 seconds, a cold one a few minutes (fat LTO).
 
 **The page.** trunk starts the app with an inline script, which the app's content security policy refuses. The command replaces it with `start.js`, the loader, loaded by `src`; the styles are `apps/diacraft-web/page.css` for the same reason. The start page, `apps/diacraft-web/index.html`, has its own title and description. The command adds the canonical address, the `og:*` and `twitter:*` tags and a `WebApplication` block of structured data. It also writes `robots.txt`, a `sitemap.xml` of the one address and `social.jpg`. `seo::check_app` holds them.
@@ -27,6 +31,19 @@ The command is no step of `ci`, where `cargo xtask wasm` compiles the app. A war
 
 A part that is missing, wrong, an HTML page or stalled for 30 seconds is told in words with **Try again**. A bad manifest or glue is told the same way. The loader takes at most 64 KiB of manifest and 16 parts and 64 MiB in all, and only plain file names of its own folder. The page preloads the manifest and the parts, so the load is 11 requests, all to the app's own address. A progress bar shows the bytes until the first frame.
 
+## When the program stops
+
+The web build ends at a panic (`panic = "abort"`), so a fault stops the whole program. Its own code cannot be trusted to draw then, so the loader shows a card of `index.html` over the dimmed canvas:
+
+- **DiaCraft stopped working**, and that changes you had not saved are lost.
+- **What it said:** the panic's words, as one line of at most 300 characters. Another trap has no such line.
+- **Reload**, which has the keyboard. The browser does not ask about unsaved changes, since the program can save nothing.
+- **Report the fault**, a link that opens a new issue of the project in a new tab. Nothing is filled in or sent.
+
+The loader takes a `WebAssembly.RuntimeError` for the program's end. It takes too deep a recursion for it too, when the stack names `wasm`. Every other error stays in the console, and a second fault changes nothing. The canvas is `inert` and the program hears no more keys. The card's words are English.
+
+A panic hook (`apps/diacraft-web/src/stopped/web.rs`) leaves the words in `window.diacraftStopped`. eframe's runner keeps that hook and calls it.
+
 ## Data outside the module
 
 The window fetches these files from the app's folder when it first needs them, through an `AssetHost` (`crates/ui-egui/src/host/asset_host.rs`; the page's side is `apps/diacraft-web/src/assets/web.rs`). Each has a hashed name.
@@ -34,29 +51,65 @@ The window fetches these files from the app's folder when it first needs them, t
 | File | Size | Fetched when |
 |---|---|---|
 | Splash picture | 0.20 MiB | the program starts |
+| The list of shapes, `stencil-masters-<16 hex>.txt` | 2.21 MiB, about 0.31 MiB as it is sent | always, from the window's second frame |
 | Cover | 2.29 MiB | the File view first shows Home |
 | Licence list, `THIRD-PARTY-LICENSES-WEB.txt` | 0.21 MiB | the licence window first opens |
-| Help topics, `help-en-<16 hex>.md` | at most 4 MiB | the Help pane first draws |
+| Help topics, `help-en-<16 hex>.md` | at most 4 MiB | the Help pane first draws, in a window whose language has no translated Help |
+| Help topics of a language, `help-<code>-<16 hex>.md`, one for each language with translated Help | at most 4 MiB | the Help pane first draws in that language, in place of the English file |
 | English dictionaries (`en-us`, `en-gb`, `en-ca`, `en-au`) | about 0.51 MB a pair | a check meets text in that English |
 | Interface catalogs, `catalog-<code>` | | the window shows that language |
+| Japanese typeface, `noto-sans-jp-<16 hex>.otf` | 1.44 MiB | the window shows Japanese, with its catalog |
+| Simplified Chinese typeface, `noto-sans-sc-<16 hex>.otf` | 1.51 MiB | the window shows Simplified Chinese, with its catalog |
+| Handwriting typeface, `caveat-<16 hex>.ttf` | 0.28 MiB | once a session: a page on view, or its background, is handwritten or has a text in the face, or a person picks it in the Font box |
 | Five illustrations, such as `empty-start` | | their place first shows |
+| Template pictures, `template-previews-<16 hex>.bin` | 0.18 MiB | the File view first shows the New tiles |
 
-The manifest gives each file a size limit and a SHA-256. The window reserves the memory with `try_reserve_exact` before it reads, stops at the size and holds the whole to its digest. While a file is on its way, the window shows a placeholder or **Loading help...**, and English until a catalog comes. A file that cannot be had is said in words, with a way to try again.
+`cargo xtask site --web` makes the help files. The English one holds the topics of [`help/topics/`](../help/topics) as they are written. A language's file holds every topic translated with the catalogs of `i18n/help/<code>/`, written back as Help Markdown, with the English title and keywords beside its own, and the list of the topics that are still English.
+
+The manifest gives each file a size limit and a SHA-256. The window reserves the memory with `try_reserve_exact` before it reads, stops at the size and holds the whole to its digest. While a file is on its way, the window shows a placeholder or **Loading help...**, and English until a catalog comes, and for Japanese and Simplified Chinese until the typeface has come too, so that no letter is a box. A file that cannot be had is said in words, with a way to try again.
+
+**The list of shapes** is the whole stencil index as text ([Architecture](architecture.md), "Built-in stencils"). `cargo xtask site --web` writes it from `crates/engine/stencil-index` (`xtask/src/site/stencil_rows.rs`). The module holds each stencil's first line, the rows of Basic Shapes, Basic Flowchart and the line ends, and a mark of the file, so a file of another version is refused. The window asks for it whether or not a person needs it yet, and until it is here:
+
+- The window draws, and the two built-in stencils and the names in More Shapes work.
+- Opening a file, a template or a recovered drawing waits, and so does pasting shapes of another drawing or a diagram. Without the list, a shape of a built-in stencil would be taken for a foreign one and saved so. The card says "Loading the list of shapes for notes.vsdx…", with **Cancel**.
+- A command that needs a shape of another stencil waits as it does for a stencil's file, with "Loading the list of shapes…" in the status bar.
+- A search shows what it found in the built-in stencils and "Searching the other stencils…", and goes on when the list has come.
+
+If the list cannot be had, each of these says "The list of shapes could not be loaded. Check the connection and try again, or reload the page." Asking again fetches it once more: the search has **Try Again**, and so has a stencil's title.
+
+Until the handwriting typeface has come, each text of a drawing stands in its own face. If it cannot be had, the status bar says so once. The window asks again for a print or an export, and in the next session.
+
+A print, an export and a picture copied for other programs wait for the face when their words are drawn in it, and so does the print preview of such a page. A card says what waits, with **Cancel**, and the window stays usable. When the face cannot be had, the card offers **Try Again**, **Use Stand-in Typeface** and **Cancel**.
+
+An export is of the drawing as it was when asked for. What waits still goes out when its drawing is behind another tab or closed, but a cut then takes nothing off the page. A browser may refuse a copy made after a wait: the status bar then says so.
+
+The template pictures are one file of the pictures of `crates/ui-egui/previews/`, with a header that names each one (`crates/ui-egui/src/backstage/template_previews/pack.rs`), at most 1 MiB. While it is on its way, and when it cannot be had, a tile shows the diagram of a template with no picture, with no notice.
 
 **Language data.** The dictionaries and catalogs come from the craft-i18n checkout that `CRAFT_I18N_DIR` names. A build without it says English proofing is not available in this build. `CRAFT_I18N_REQUIRED=1`, which a release sets, refuses such a build.
 
-**Kept inside the module.** The fonts Ubuntu Light and Hack, compressed with Brotli (0.27 MB, 0.67 MB unpacked): Ubuntu Light draws the first frame, and Hack's bytes are in a crate's source. Each is unpacked the first time the window asks for it. The templates' pictures of the New screen: 94 PNGs in `crates/ui-egui/previews/`, which `cargo xtask previews` holds under 600,000 bytes. The desktop programs keep all the data inside.
+**Kept inside the module.** The fonts Ubuntu Light and Hack, compressed with Brotli (0.27 MB, 0.67 MB unpacked): Ubuntu Light draws the first frame, and Hack's bytes are in a crate's source. Each is unpacked the first time the window asks for it. It carries no Japanese, Chinese or handwriting typeface: the window fetches the one that is needed.
+
+These are deflated in the module and unpacked when first asked for:
+
+- the tables of the help tree (tips, map and sections), about 76 KB for 287 KB of text;
+- the tips of the general shapes' handles, about 22 KB for 166 KB;
+- the browser's half of the stencil index, about 18 KB for 89 KB;
+- four small tables of the stencils (cloud import keys, former identities, search words, identities of the bundled stencils), about 35 KB for 148 KB;
+- the names of draw.io's library shapes, about 8 KB for 48 KB;
+- the kinds of the reasons an `.odg` save is refused for, about 8 KB for 28 KB.
+
+The desktop programs keep all the data inside, the templates' pictures too, which `cargo xtask previews` holds under 600,000 bytes.
 
 ## Stencil files
 
-Only Basic Shapes, Basic Flowchart Shapes and the hidden line ends are built into the module. Every other built-in stencil is one file of the app's `stencils/`, named `<id>.<16 hex digits of its SHA-256>.diacraft-stencil`: 274 files, 13.95 MB in all. The window asks through a `StencilHost` (`crates/ui-egui/src/host/stencil_host.rs`; the page's side is `apps/diacraft-web/src/stencils/web.rs`).
+Only Basic Shapes, Basic Flowchart and the hidden line ends are built into the module. Of the others it holds the names, and the page fetches the list of their shapes ("Data outside the module"). Every other built-in stencil is one file of the app's `stencils/`, named `<id>.<16 hex digits of its SHA-256>.diacraft-stencil`: 274 files, 13.95 MB in all. The window asks through a `StencilHost` (`crates/ui-egui/src/host/stencil_host.rs`; the page's side is `apps/diacraft-web/src/stencils/web.rs`).
 
 - A file is fetched when a person first opens its stencil, or a command needs one of its masters. At most four fetches run at once.
 - An opened drawing's stencils follow, one at a time, while fewer than four files are on their way.
-- **File > New** from a template waits for its files with a card ("Loading 3 stencils for Office Layout…") and **Cancel**. Finish in the template setup, and a draw.io diagram that uses a master, wait the same way.
+- **File > New** from a template waits for its files with a card ("Loading 3 stencils for Office Layout…") and **Cancel**. Finish in the template setup, an import of an organization chart into the open drawing, and a draw.io diagram that uses a master, opened or pasted, wait the same way. Cancel on an import's card goes back to its dialog, and Cancel on a paste's card pastes nothing.
 - A command that needs a missing file says "Loading Arrow Shapes…" in the status bar, and runs when the file arrives.
 
-The name, size and SHA-256 come from the engine's stencil index. The window checks them as it reads, and the engine again before it parses. A failure is said in words, such as "Arrow Shapes could not be loaded: the server answered 404.", and **Try Again** asks once more. Basic Shapes, Basic Flowchart Shapes and the drawing work with no network.
+The name, size and SHA-256 come from the engine's stencil index, so no stencil file is asked for before the list of shapes is here. The window checks them as it reads, and the engine again before it parses. A failure is said in words, such as "Arrow Shapes could not be loaded: the server answered 404.", and **Try Again** asks once more. Basic Shapes, Basic Flowchart and the drawing work with no network.
 
 **The folder check.** `cargo xtask site --web` copies the files from the stencil generator, or from `--stencils DIR`. It holds `stencils/` to the committed index, `crates/engine/stencil-index`: every file there with its size and SHA-256, no other file, and none over 4 MiB (`xtask/src/site/stencil_dir.rs`). The web download holds `stencils/` too ([Releasing](releasing.md), "The web download").
 
@@ -71,12 +124,28 @@ The app's folder holds `404.html`, a copy of `apps/diacraft-web/404.html`: the h
 Cloudflare Pages refuses any file over 25 MiB. `cargo xtask site --web` fails for:
 
 - a part of the module over **8 MiB**;
-- the module over **32 MiB** in all (33,554,432 bytes);
+- the module over **39 MiB** in all (40,894,464 bytes);
 - a stencil file or any other file of the app over **4 MiB**.
 
-The module's budget is the next whole MiB above the module of the latest release candidate. The 0.3.0 release candidate's module is 33,489,411 bytes (31.93 MiB, measured 2026-12-25), in four parts. The budget is time to load, not the file limit: a larger module still deploys, in up to 16 parts.
+The budget of 0.3.1 is 39 MiB, the owner's decision of 2026-12-25: every feature stays in the browser version, and `wgpu` draws it. At each release candidate the budget is set to the next whole MiB above the candidate's module.
+
+Measured on 2026-12-25, with a first visit at 20 Mbit/s:
+
+| Module | Bytes | MiB | First visit |
+|---|---|---|---|
+| 0.3.0 | 33,489,411 | 31.94 | 4.4 s |
+| now, drawn with `wgpu` | 40,241,888 | 38.38 | 5.2 s |
+| the same, drawn with WebGL 2 alone (eframe's `glow` renderer) | 38,571,817 | 36.78 | 5.0 s |
+
+The module fits the budget with both. 0.3.1 stays with `wgpu`: on a page of 20,000 shapes `glow` had slow frames more often while the page was moved, on one Linux machine. Before a later release changes to `glow`, it is measured again, in Firefox and Safari too.
+
+**When it is measured.** Once for each group of changes, before the group is merged, and once for each release candidate, always built as `cargo xtask site --web` builds it. No check of a branch or a pull request builds the module that way, so none of them says that it has outgrown its budget: the build of the two sites is the first that fails. A thousand lines of Rust add about 50,000 to 65,000 bytes.
+
+The budget is time to load, not the file limit: a larger module still deploys, in up to 16 parts.
 
 **If the module outgrows its budget,** take a reader or writer the browser version can do without out of the web build, or move to opt-level `s`, or tell the owner.
+
+**What is not in the module.** Data the first picture does not need is fetched, and the tables that stay are deflated in it ("Data outside the module").
 
 **How the build keeps it small.** The `web` profile (`[profile.web]` in `Cargo.toml`, named in `index.html`) uses opt-level `z` and fat LTO, and `wasm-opt -Oz` follows. One build measured at each step:
 
@@ -102,6 +171,7 @@ The module's budget is the next whole MiB above the module of the latest release
 - No file is over its limit or budget.
 - The manifest agrees with the folder, the parts joined are the module, and nothing else is in `parts/` or `assets/`.
 - The page preloads the manifest and the parts, and nothing else.
+- The module holds no path into a home folder: no `/home/`, `/Users/` or `C:\`.
 - The module's memory is not shared: the build uses no threads, so no cross-origin isolation headers are sent.
 - The JavaScript has no `XMLHttpRequest`, `WebSocket`, `sendBeacon`, `EventSource`, `eval` or `new Function`, and no other site's address.
 - The page, script and style name no vendor.
@@ -148,23 +218,60 @@ The release holds the app as `diacraft-<version>-web.zip`, for any folder of a p
 
 ## What the browser version lacks
 
-- **Files.** A drawing too large for the browser's memory is refused in words: a read may hold 1 GiB, where the desktop's may hold 2.6 GB. A drawing is lost when the tab closes unless it was saved ("Files in the browser"; `docs/gaps.md` J5).
+- **Files.** A drawing too large for the browser's memory is refused in words: a read may hold 1 GiB, where the desktop's may hold 2.6 GB. The browser may clear what it keeps for the page, the recovery copies too ("Recovery copies"; `docs/gaps.md` J5).
 - **Printing.** A page cannot reach a printer, so the Print view offers Save as PDF and says so.
-- **Fonts.** Only the typefaces built in: Hack and Ubuntu Light for the window, and DejaVu Sans for DiaCraft's themes.
+- **Fonts.** Only the typefaces built in: Hack and Ubuntu Light for the window, and DejaVu Sans, which two of DiaCraft's five themes name. The window also draws in DejaVu Sans what Hack and Ubuntu Light lack, Arabic and Hebrew among it. A window shown in Japanese or Simplified Chinese fetches the typeface for that language from the site and draws the drawing in it too. A window in another language fetches none, so Japanese or Chinese text in a drawing shows as boxes there. Caveat, the handwriting face, is fetched when a drawing needs it.
 - **The control channel, the CLI and the MCP server.** They need a program that runs on the computer.
 - **Threads.** The window draws, reads and snaps on one thread.
 - **The window frame.** The page is the window.
 
 ## Files in the browser
 
-A tab has no paths, so the engine keeps files in memory (`crates/engine/src/io/disk/memfs.rs`). The page stores a chosen file under `/web/N/name`. The commands read and write it there with the desktop's budgets and refusals. The window gets the page's side as a `FileHost` (`crates/ui-egui/src/host/file_host.rs`; the page's is `apps/diacraft-web/src/files/web.rs`).
+A tab has no paths, so the engine keeps files in memory (`crates/engine/src/io/disk/memfs.rs`). The page stores a chosen file under `/web/N/name`. A name longer than 160 bytes is cut before its type, and a cut never gives a file another type (`crates/ui-egui/src/host/file_host/file_place.rs`). A character that a file name cannot hold becomes `_`.
 
-- **Choosing.** The File System Access API where the browser has it, else a file input. A file dropped on the page is judged before a byte is read.
+The card that asks for a name, and the Run Report step, show the name the file will have, and why, as soon as it is not the name in the box (`name_note.rs`). A name that `place` changed is marked in the number of its place (`/web/Nc/name` for a cut, `/web/Nr/name` for a replaced character), so that the notice of a download says the name. A file written in place keeps the name the person chose, and nothing is said.
+
+The commands read and write it there with the desktop's budgets and refusals. The window gets the page's side as a `FileHost` (`crates/ui-egui/src/host/file_host.rs`; the page's is `apps/diacraft-web/src/files/web.rs`).
+
+- **Choosing.** The File System Access API where the browser has it, else a file input. A file dropped on the page is judged before a byte is read, and one that waits behind a question takes no work of the window until the question is answered.
 - **Judging.** A file is judged from its size (`memfs::admit`) against the web budget of 1 GiB (`diacraft_vsdx::WEB_MAX_MEMORY`). The store holds at most 64 files and 768 MiB.
-- **Handing over.** A download, or a write in place to a file chosen with the File System Access API. A failed write is downloaded instead, and said.
+- **Handing over.** A download, or a write in place to a file chosen with the File System Access API. A failed write is downloaded instead, and said. While the browser takes a saved file, no tab switches and none closes, and the words name the drawing. A save that failed or was given up leaves it unsaved.
+- **Several drawings.** Each drawing has a tab. Files dropped together open in tabs in the order dropped, one read after the other. The page lets go of a file once it is read, or refused. A drawing that closes lets go of its file handle too. The page keeps at most 32 handles.
+- **Memory.** All drawings share the one budget. A drawing that does not fit is refused in words, and with several open the words say that closing a drawing makes room. The module's memory never shrinks: closing gives its room to the next drawing, not back to the browser.
 - **Work.** Reading and exporting run on the page's thread, one frame after the progress card is drawn.
+- **Process documents.** The engine of the browser version writes a process document as a web page or a PDF, as on a desktop ([process documentation](commands/diagrams.md#process-documentation)). It writes no Word document: **Word** of the Export group is greyed and says why, and a `.docx` path is refused. The desktop version writes Word too.
 
 **Measured** in headless Chrome 158 and Firefox 160 on Linux. `.vsdx`, `.diacraft` and `.odg` drawings were opened, edited, saved and read back; export, the print's PDF, stencils, pictures and a dropped file worked. Seven hostile files were refused in words, and no request followed the load. Drawings of up to 20,000 shapes opened (peak 489 MiB); 40,000 shapes were refused with "There is not enough memory to open ...". `.cargo/config.toml` gives the module 8 MiB of stack as a margin. Not run: the real File System Access dialogs, other browsers and systems, phones and a real GPU.
+
+## Recovery copies
+
+A drawing with unsaved changes is copied into the browser's database from time to time. After a crash, a closed tab or a browser that ended, the next visit lists the copies in the card Recover drawings. What is in a copy, when one is written and what is said are the window's ([Recovery in the browser](commands/file.md#recovery-in-the-browser), [Recovery copies](architecture.md#recovery-copies)). The page's side is `apps/diacraft-web/src/recovery_store.rs`, over `browser_store.rs`.
+
+- **Where.** The database `diacraft` (IndexedDB) has two stores with one key, the copy's id, `recovery-<milliseconds>-<random number>`. `recovery` holds `{info, bytes}`: the details as JSON text, and the drawing as a `.diacraft` file. `recovery_info` holds `{info, length, written}`, so a list reads no drawing. One transaction writes both, so a copy is there whole or the one before it is. Any other key is left alone.
+- **Nothing drawn, nothing kept.** The first change to a drawing makes the database. A list that finds none has the browser undo the making.
+- **Limits.** A copy holds at most 64 MiB. There are at most 32 copies and 160 MiB of them. The oldest go for a new one, and never one that a page holds. Each start takes away the copies older than 30 days. A browser that is full says so (`QuotaExceededError`), and the window then gives up its oldest copy and tries once more.
+- **Two tabs.** A page holds a lock of the browser (`navigator.locks`) named by the copy's id for as long as it lives. The browser lets go of it when the page ends, however it ends. The list leaves held copies out. Opening or discarding a copy asks for its lock first, and one that is held elsewhere says "This drawing is open in another tab." A browser without locks goes by the time in `recovery_info`: the page writes it each minute, and a copy whose time is under three minutes old counts as held.
+- **A page that goes.** A hidden page (`visibilitychange`) and one that is being closed or left (`beforeunload`) write at once what no copy holds, inside the event. The browser may end the page before it has ended the write, so nothing promises that last copy.
+- **The Back button.** A page that the browser had put aside and shows again (`pageshow`) asks for its locks again. A copy that another page opened meanwhile stays that page's, and this one writes a copy of its own.
+- **Not to be offered again.** After Don't Save or a save, the id goes into the `localStorage` key `diacraft.recovery.gone` at once, at most 64 of them. The next list leaves those copies out and takes them away, and the key goes with the last of them.
+- **How long they stay.** The page asks for no lasting storage. The browser may clear the copies when its disk is full, a private window drops them when it closes, and clearing the site's data removes them. Safari removes what a site keeps once a person has used the browser for seven days without a visit to the site.
+
+- **A slow disk.** The page waits a minute for the browser to open the database, then counts it as refused for the visit. A page that ends before the first opening has ended leaves no copy.
+
+**Measured** in headless Chrome 159 on Linux, on a drawing of one shape. Firefox, Safari and a phone were not tried.
+
+| What happened | What the next visit offers |
+|---|---|
+| Nothing was drawn | Nothing, and the browser's storage is empty |
+| The tab was left, and the browser's question answered with Leave | The drawing as it was 0.1 s after leaving |
+| The hidden tab's process ended | The drawing as it was when the tab was hidden |
+| The browser was killed 1.5 s after the tab was hidden | The same |
+| Two tabs with a drawing each, and one ended | The drawing of the tab that ended |
+| A private window | Its drawings, until the window closes |
+| The site's data was cleared under an open page | The drawing, once it was changed again |
+| 10 MB of storage, all used | The copy before that. The window says that there is no room for a new one |
+
+A record of 60 MiB came back byte for byte. It took 0.4 s to write and 0.3 s to read, and 5 to 28 s to write when two tabs wrote one each on a busy disk. The first opening of the database took up to 18 s there.
 
 ## Load times
 
@@ -182,15 +289,17 @@ The parts send 24.9% fewer bytes (6,398,387). A cached visit on a fast link star
 
 ## Settings in the browser
 
-Everything stays on the person's own computer: drawings in the page's memory, settings in the page's `localStorage`. The program sends none of it anywhere.
+Everything stays on the person's own computer: drawings in the page's memory, their recovery copies in the browser's database, settings in the page's `localStorage`. The program sends none of it anywhere.
 
 - **Settings.** The text of `config.toml` as the key `diacraft.config`, within 1 MiB, never a drawing. A text that is not read (not TOML, over 1 MiB or with more than 256 top-level keys) is copied to `diacraft.config.broken` before a save writes over it. The copy is outside the 1 MiB. When the browser will not take it, the settings of the run are kept in memory only, as on the desktop when a file cannot be moved aside.
-- **What the window writes.** The settings a person changes, and the last five commands run from Search, as command ids. Opening writes nothing for a person with nothing stored.
+- **What the window writes.** The settings a person changes, the last five commands run from Search, as command ids, and the last sixteen characters put into text from the Symbol list. Opening writes nothing for a person with nothing stored.
 - **The last version seen** (`interface.last_seen_version`), so the status bar says once that DiaCraft was updated.
 - **Word lists.** `diacraft.proofing.<folder>/<name>`, written when a word is added, within the same 1 MiB.
 - **My Shapes.** `diacraft.myshapes/<name>`, within 2 MiB of their own (`apps/diacraft-web/src/my_shapes.rs`). A write past it is refused in words.
+- **The browser's database.** The database `diacraft` (IndexedDB, `apps/diacraft-web/src/browser_store.rs`) is for data too large for `localStorage`. It holds the recovery copies and nothing else ("Recovery copies").
+- **Copies not to be offered again.** `diacraft.recovery.gone`, the ids of recovery copies that are on their way out.
 
-`site/privacy.html` (`#browser-storage`), `site/browser.html`, `site/features.html` and the home page say this, and `integration-tests/apps/diacraft-web/it/storage_words.rs` holds them to it. **Measured** in Chrome 158 and Firefox 160: the page makes eleven requests at the load, all to its own folder, and later asks only for the files a person reaches. With no setting changed, every browser storage was empty and the policy raised no violation.
+`site/privacy.html` (`#browser-storage`), `site/browser.html`, `site/features.html` and the home page say this, and `integration-tests/apps/diacraft-web/it/storage_words.rs` holds them to it. **Measured** in Chrome 158 and Firefox 160: the page makes eleven requests at the load, all to its own folder, and later asks only for the files a person reaches. With no setting changed and nothing drawn, every browser storage was empty and the policy raised no violation.
 
 ## Browsers
 
@@ -202,7 +311,9 @@ Chrome's device emulation (`Emulation.setDeviceMetricsOverride`, used by DevTool
 
 **The guard.** `apps/diacraft-web/src/canvas_size.rs` (`correction`) gives the canvas's pixels when they are more than 3 pixels off its CSS size times the ratio. `apps/diacraft-web/src/canvas_size/web.rs` sets them in that frame and logs one warning. It writes nothing when they are right, because setting a canvas's size clears it.
 
-**The check** is `cargo xtask web-dpr [DIR]` (`xtask/src/site/dpr.rs`). It serves `dist/app`, or DIR, and drives a headless Chrome (`CHROME`, `CHROME_ARGS`) over the DevTools protocol. It loads a desktop page at ratios 1 to 3, a phone page and a resized app. It fails when the canvas's pixels are off by more than 3. It needs Chrome, so it is no step of `ci`: run it after a change to the web shell or the canvas size.
+**The check** is `cargo xtask web-dpr [DIR]` (`xtask/src/site/dpr.rs`). It serves `dist/app`, or DIR, and drives a headless Chrome (`CHROME`, `CHROME_ARGS`) over the DevTools protocol. It loads a desktop page at ratios 1 to 3, a phone page and a resized app. It fails when the canvas's pixels are off by more than 3. Then it throws errors at a started page and reads the card of a stopped program.
+
+Last come the recovery copies. These visits drew nothing, so the browser's storage must be empty. The check then draws, hides the page and ends the tab. The next visit must list the copy, which the check discards. It needs Chrome, so it is no step of `ci`: run it after a change to the web shell, the canvas size, the loader, the card or the recovery copies.
 
 ## Keys
 
@@ -213,11 +324,15 @@ A browser tab keeps some keys and never passes them to the page, such as Ctrl+N,
 **The keys taken.** eframe's runner prevents only Ctrl+O, Ctrl+P, Ctrl+S, the arrows, Tab, Backspace and Space. So a handler of the page calls `preventDefault()` on every chord of the command key, and every function key, that a window command has (`shortcuts::keys_to_take`). Ctrl+C, Ctrl+X and Ctrl+V stay the browser's, for its clipboard events. An extra Alt is not taken, and AltGr still types its character.
 
 - **Ctrl+N** is New. In a tab, the Blank drawing tile's tooltip says Ctrl+N belongs to the browser there.
-- **Ctrl+W** is **Close** (`app.closeWindow`, the browser version only). It asks about unsaved changes, then calls `window.close()`. If the browser keeps the tab, the status bar says so.
+- **Ctrl+W** closes the tab of the drawing in front, as on the desktop, after its question. With one tab it is **Close** (`app.closeWindow`, the browser version only): it asks about unsaved changes, then calls `window.close()`. If the browser keeps the tab, the status bar says so.
+- **Ctrl+Tab** shows the next drawing tab. A browser's own tab keeps both Ctrl+Tab and Ctrl+W, and Ctrl+F6 goes round the drawing tabs there. The tip of the cross of the tab in front says who has Ctrl+W.
+- **Ctrl+F4** closes the tab in front where the page gets it. Whether a browser keeps it in a tab is not measured.
 
 **Full Screen** on the View tab (`window.fullScreen`, DiaCraft's own) asks for full screen with the keyboard locked. The status bar says "Full screen. Hold Esc to leave it." A second press, or Esc held for about two seconds, leaves. On the desktop the box is disabled.
 
-**Leaving the page.** While the drawing, a stencil being edited or a master window has unsaved changes, `apps/diacraft-web/src/page/web.rs` puts a `beforeunload` handler on the page. The browser then asks before the tab is closed, reloaded or left. A saved, new or empty drawing has no handler (`LeaveGuard`, `apps/diacraft-web/src/page.rs`). **Close** asks DiaCraft's own question and takes the handler off, so the browser does not ask a second time.
+**Leaving the page.** `apps/diacraft-web/src/page/web.rs` puts a `beforeunload` handler on the page while something would be lost. That is an open drawing, in front or behind, a stencil being edited or a master window with unsaved changes, or a file of an export or a report on its way. The browser then asks before the tab is closed, reloaded or left. A saved, new or empty drawing has no handler (`LeaveGuard`, `apps/diacraft-web/src/page.rs`). **Close** asks DiaCraft's own question about each unsaved drawing and takes the handler off, so the browser does not ask a second time.
+
+The handler also has the window write what no recovery copy holds. A person who leaves all the same is offered the drawing at the next visit ("Recovery copies").
 
 **KeyTips.** **Alt+Period**, or **Control+Period** in a browser on a Mac, shows and hides the ribbon's KeyTips. Alt and F10 alone are taken only for a browser listed in `ALT_KEYS_SAFE` (`crates/ui-egui/src/host/page_host.rs`). The list is empty: no measurement shows a browser leaving those keys to the page.
 

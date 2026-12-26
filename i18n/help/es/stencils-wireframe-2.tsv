@@ -1,0 +1,26 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English page, by the Spanish style note of docs/translating.md and the glossary
+# of the window's Spanish catalog. No other program's translation was consulted.
+title	Wireframe stencils: W	Catálogos de Esquemas de pantallas: W
+summary	Shapes for wireframes of web pages and phone apps: buttons, text boxes, menus, tab bars, cards, sliders, date pickers, media players, icons and gestures.	Formas para esquemas de páginas web y aplicaciones de teléfono: botones, cuadros de texto, menús, barras de pestañas, tarjetas, controles deslizantes, selectores de fecha, reproductores, iconos y gestos.
+keywords	wireframe, wireframes, mockup, mock-up, prototype, user interface, ui, web page, website, app, mobile, phone, screen, button, check box, text box, menu, tab bar, navigation, card, slider, date picker, search bar, video player, icon, cursor, gesture	esquema de pantalla, wireframe, mockup, maqueta, prototipo, interfaz de usuario, ui, página web, sitio web, aplicación, móvil, celular, teléfono, pantalla, botón, casilla, cuadro de texto, menú, barra de pestañas, navegación, tarjeta, control deslizante, selector de fecha, barra de búsqueda, reproductor de video, icono, cursor, gesto
+description	W: Every shape in DiaCraft's Wireframe stencils, for wireframes of screens and pages: a picture of each stencil and the names of all its shapes.	W: todas las formas de los catálogos de Esquemas de pantallas de DiaCraft, para esquemas de pantallas y páginas: imágenes y nombres de las formas.
+para	Sketch a web page or a phone screen before anybody builds it. Start with the template **Wireframe - Website** or **Wireframe - Mobile App** in File, New: each opens the stencils you need, such as [Web Controls](stencil:wireframe-web-controls). [Draw wireframes of windows, web pages and phone screens](topic:wireframes) explains how to set the state of a control.	Esboce una página web o una pantalla de teléfono antes de que alguien la construya. Empiece con la plantilla **Esquema de pantallas - Sitio web** o **Esquema de pantallas - Aplicación móvil** en Archivo, Nuevo: cada una abre los catálogos que hacen falta, como [Web Controls](stencil:wireframe-web-controls). [Dibujar esquemas de ventanas, páginas web y móviles](topic:wireframes) explica cómo fijar el estado de un control.
+heading	Web and Media Icons	Web and Media Icons
+para	26 shapes. [Open this stencil](stencil:wireframe-web-media-icons)	26 formas. [Abrir este catálogo](stencil:wireframe-web-media-icons)
+alt	Shapes of Web and Media Icons	Formas de Web and Media Icons
+heading	Web Containers	Web Containers
+para	15 shapes. [Open this stencil](stencil:wireframe-web-containers)	15 formas. [Abrir este catálogo](stencil:wireframe-web-containers)
+alt	Shapes of Web Containers	Formas de Web Containers
+heading	Web Controls	Web Controls
+para	20 shapes. [Open this stencil](stencil:wireframe-web-controls)	20 formas. [Abrir este catálogo](stencil:wireframe-web-controls)
+alt	Shapes of Web Controls	Formas de Web Controls
+heading	Web Media	Web Media
+para	12 shapes. [Open this stencil](stencil:wireframe-web-media)	12 formas. [Abrir este catálogo](stencil:wireframe-web-media)
+alt	Shapes of Web Media	Formas de Web Media
+heading	Web Navigation	Web Navigation
+para	12 shapes. [Open this stencil](stencil:wireframe-web-navigation)	12 formas. [Abrir este catálogo](stencil:wireframe-web-navigation)
+alt	Shapes of Web Navigation	Formas de Web Navigation
+heading	Web Text and Annotations	Web Text and Annotations
+para	17 shapes. [Open this stencil](stencil:wireframe-web-text-and-annotations)	17 formas. [Abrir este catálogo](stencil:wireframe-web-text-and-annotations)
+alt	Shapes of Web Text and Annotations	Formas de Web Text and Annotations

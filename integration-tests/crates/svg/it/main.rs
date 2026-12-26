@@ -13,22 +13,19 @@
 
 mod alt_text;
 mod arrow_shadows;
+mod built_letters;
 mod custom_patterns;
 mod effects;
 mod gradient_pattern;
+#[path = "layers/hidden_layer.rs"]
+mod hidden_layer;
 mod hostile;
 mod html;
 mod line_end_fill;
+mod line_gradient;
 mod read;
-mod read_cr_clips;
-mod read_cr_text;
-mod read_cr_use;
-mod read_edges;
-mod read_export;
-mod read_features;
-mod read_fuzz;
-mod read_hostile;
-mod read_stretched;
 mod read_support;
+mod sheet_svg;
 mod support;
 mod svg;
+mod text_positions;

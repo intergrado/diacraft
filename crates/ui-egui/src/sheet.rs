@@ -7,7 +7,7 @@
 //! (`window.shapesheet` and the `window.sheet*` ones) and what it costs are "The ShapeSheet window" of `docs/commands/sheet.md`. The
 //! parts: `area.rs` docks the area, `tabs.rs` is its tab strip, `bar.rs` the formula bar, `grid.rs` the lines on view, `scroll.rs` their
 //! scroll, `cell.rs` a cell's box, `pairs.rs` a display group's columns, `view.rs` a tab's cache, `edit.rs` the editor, `keys.rs` the
-//! keyboard, and `rows.rs` and `cards.rs` the rows and sections.
+//! keyboard, `footer.rs` the footer's words, and `rows.rs` and `cards.rs` the rows and sections.
 
 mod area;
 mod bar;
@@ -15,6 +15,7 @@ pub(crate) mod cards;
 mod cell;
 mod dock;
 mod edit;
+mod footer;
 mod grid;
 mod keys;
 mod last;
@@ -35,6 +36,7 @@ use std::collections::HashSet;
 use diacraft_engine::doc::{Owner, RowKey, row_number_to_ix};
 use diacraft_engine::sheetview::Place;
 use diacraft_engine::{EngineError, Result, shown};
+use diacraft_i18n::Lang;
 use egui::Rect;
 use serde_json::{Map, Value, json};
 
@@ -43,6 +45,7 @@ use crate::commands::{bad, flag, optional_text, optional_whole};
 use bar::BarText;
 use cell::Painted;
 use edit::EditState;
+use footer::bar_of;
 use grid::ColDrag;
 use pairs::pair_columns;
 use scroll::Scroll;
@@ -117,8 +120,8 @@ pub struct SheetState {
     pub(crate) insert: Option<cards::InsertCard>,
 }
 
-/// What the bar was last worked out for: the drawing's generation and revision, the arrangement of the tab and the selection.
-type BarKey = (u64, u64, u64, Option<Sel>);
+/// What the bar was last worked out for: the drawing's generation and revision, the arrangement of the tab, the selection and the language its words are in.
+type BarKey = (u64, u64, u64, Option<Sel>, Lang);
 
 impl SheetState {
     /// Opens the sheet of `place`, or brings its tab forward: no two tabs show one sheet. With 32 tabs open the least recently used takes its place. The sheet has the focus.
@@ -225,7 +228,7 @@ impl DiacraftApp {
             if let Some(view) = tab.view.as_mut() {
                 tab.scroll.first = view.arrange(tab.arrange_version, &tab.hidden, &tab.collapsed, pair_columns(tab.view_w), tab.scroll.first);
                 // The selected cell, for the bar and the footer: worked out again only when something it depends on has changed.
-                let key: BarKey = (generation, revision, tab.arrange_version, tab.selected.clone());
+                let key: BarKey = (generation, revision, tab.arrange_version, tab.selected.clone(), diacraft_i18n::current());
                 if tab.bar.as_ref().is_none_or(|(k, _, _)| *k != key) {
                     let (text, footer, truncated) = bar_of(view, doc, tab.selected.as_ref());
                     if truncated && let Some(Sel::Cell { .. }) = &tab.selected {
@@ -655,25 +658,6 @@ impl DiacraftApp {
         Ok(())
     }
 
-    /// What the footer says: the command's words for a refused text while it stays in the editor, then what the last commit did for as long as the selection is where the commit
-    /// left it, then where the selected cell comes from, then how big the sheet is.
-    pub(crate) fn sheet_footer_text(&self) -> String {
-        let Some(tab) = self.ui.sheet.tabs.get(self.ui.sheet.active) else { return String::new() };
-        if let Some(words) = tab.edit.as_ref().and_then(|e| e.refusal.as_ref()) {
-            return words.clone();
-        }
-        if let Some((sel, words)) = &tab.note
-            && *sel == tab.selected
-        {
-            return words.clone();
-        }
-        match (&tab.bar, &tab.view) {
-            (Some((_, _, words)), _) if !words.is_empty() => words.clone(),
-            (_, Some(view)) if !view.is_gone() => format!("{} sections, {} lines", view.outline().sections.len(), view.outline().total_lines),
-            _ => String::new(),
-        }
-    }
-
     fn sheet_select_command(&mut self, id: &str, p: &Map<String, Value>) -> Result<()> {
         // A person's press on another cell commits the edit that is open; a command does not decide that for a program: it says so.
         if self.sheet_editing() {
@@ -682,8 +666,7 @@ impl DiacraftApp {
         self.sheet_prepare();
         let (cell, section, row) = (optional_text(id, p, "cell")?, optional_text(id, p, "section")?, p.get("row"));
         let sheet = &mut self.ui.sheet;
-        let active = sheet.active;
-        let Some(tab) = sheet.tabs.get_mut(active) else { return Err(bad(id, "no ShapeSheet is open")) };
+        let Some(tab) = sheet.tabs.get_mut(sheet.active) else { return Err(bad(id, "no ShapeSheet is open")) };
         let Some(view) = tab.view.as_ref() else { return Err(bad(id, "the sheet is not in the drawing")) };
         let sel = select_target(id, view, cell, section, row)?;
         // A hidden section cannot be shown a selection in; a folded one is opened.
@@ -696,6 +679,7 @@ impl DiacraftApp {
         tab.selected = Some(sel);
         tab.ensure_visible = true;
         sheet.focus = true;
+        self.sheet_prepare(); // What is selected: the program's next command may come before a frame.
         Ok(())
     }
 }
@@ -729,12 +713,6 @@ impl Default for SheetState {
     }
 }
 
-/// Whether the shortcut of the command `id` still runs while the sheet has the focus: files, the window's own commands and views, and undo and redo (the drawing's, whatever made
-/// the step). The commands that change the drawing wait: the sheet's keys are its own.
-pub(crate) fn shortcut_allowed(id: &str) -> bool {
-    matches!(id, "edit.undo" | "edit.redo") || ["file.", "view.", "window.", "app.", "tool."].iter().any(|prefix| id.starts_with(prefix))
-}
-
 /// The params that name `place` in the engine's `sheet.*` commands.
 fn place_params(place: &Place) -> Value {
     match place {
@@ -744,17 +722,6 @@ fn place_params(place: &Place) -> Value {
         Place::Master(master) => json!({"master": master}),
         Place::Style(style) => json!({"style": style}),
         Place::Document => json!({"document": true}),
-    }
-}
-
-/// What an object that is gone is called in the words of its tab.
-fn gone_words(place: &Place) -> &'static str {
-    match place {
-        Place::Shape { .. } => "This shape is not in the drawing.",
-        Place::Page(_) => "This page is not in the drawing.",
-        Place::Master(_) => "This master is not in the drawing.",
-        Place::Style(_) => "This style is not in the drawing.",
-        Place::Document => "This drawing has no sheet.",
     }
 }
 
@@ -769,35 +736,6 @@ fn row_json(row: &RowKey) -> Value {
 /// The reference of the cell the bar shows, if it is a cell.
 fn text_ref(text: &BarText) -> Option<String> {
     (!text.reference.is_empty()).then(|| text.reference.clone())
-}
-
-/// What the bar and the footer say of `sel`: the cell's reference, formula and value, and where it comes from. → the three, and whether the formula was cut by the reading.
-fn bar_of(view: &mut View, doc: &diacraft_engine::doc::Document, sel: Option<&Sel>) -> (BarText, String, bool) {
-    let Some(sel) = sel else { return (BarText::default(), String::new(), false) };
-    match sel {
-        Sel::Cell { .. } => match view.cell_of(doc, sel) {
-            Some((_, cell)) => {
-                let text = BarText {
-                    reference: cell.reference.clone().unwrap_or_else(|| cell.name.clone()),
-                    formula: cell.formula.clone(),
-                    value: cell.shown.clone(),
-                    error: cell.error.is_some(),
-                };
-                (text, cell::where_from(&cell), cell.truncated)
-            }
-            None => (BarText::default(), String::new(), false),
-        },
-        Sel::Row { section, row } => {
-            let label = match row {
-                RowKey::Name(name) => format!("{section}.{name}"),
-                RowKey::Ix(ix) => format!("{section}.{}", ix.saturating_add(1)),
-            };
-            (BarText { reference: label, ..BarText::default() }, "A row is selected".to_owned(), false)
-        }
-        Sel::Header { section } => {
-            (BarText { reference: section.clone(), ..BarText::default() }, "A section is selected: Space or Enter folds it".to_owned(), false)
-        }
-    }
 }
 
 /// The selection the params of `window.sheetSelect` name, in the sheet `view` holds: a reference, or a section with a cell and a row.
@@ -881,7 +819,3 @@ fn select_target(id: &str, view: &View, cell: Option<&str>, section: Option<&str
         (Some(_), None, Some(_)) | (None, None, Some(_)) => Err(bad(id, "`row` needs `section`")),
     }
 }
-
-#[cfg(test)]
-#[path = "../../../unit-tests/crates/ui-egui/src/sheet/tests.rs"]
-mod tests;

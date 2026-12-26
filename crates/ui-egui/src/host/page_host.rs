@@ -9,6 +9,9 @@
 
 use std::sync::Arc;
 
+use diacraft_engine::said;
+use diacraft_i18n::{filled, n_, text, tl};
+
 use crate::app::DiacraftApp;
 
 /// **The browsers and kinds of window where Alt and F10 alone show KeyTips**: one row for each, and only after a
@@ -18,18 +21,23 @@ use crate::app::DiacraftApp;
 pub const ALT_KEYS_SAFE: &[(Browser, WindowKind)] = &[];
 
 /// What a browser's install steps say, where it gives no prompt.
-pub(crate) const SAFARI_STEPS: &str = "In Safari, choose File, then Add to Dock. DiaCraft then opens in a window of its own from the Dock.";
+pub(crate) const SAFARI_STEPS: &str = said!("In Safari, choose File, then Add to Dock. DiaCraft then opens in a window of its own from the Dock.");
 /// Firefox has none on Linux or macOS.
-pub(crate) const FIREFOX_STEPS: &str = "Firefox has no windows of their own for web apps on Linux or macOS. Chrome and Edge do: open this page in one of them and use Open in its own window.";
+pub(crate) const FIREFOX_STEPS: &str = said!(
+    "Firefox has no windows of their own for web apps on Linux or macOS. Chrome and Edge do: open this page in one of them and use Open in its own window."
+);
 /// A Chromium browser that gave no prompt: the install is where the browser keeps it.
-pub(crate) const CHROMIUM_STEPS: &str = "Use the install button at the end of the address bar, or the browser's menu, to open DiaCraft in a window of its own. If it is installed already, open it from there.";
+pub(crate) const CHROMIUM_STEPS: &str = said!(
+    "Use the install button at the end of the address bar, or the browser's menu, to open DiaCraft in a window of its own. If it is installed already, open it from there."
+);
 /// Any other browser.
-pub(crate) const OTHER_STEPS: &str = "This browser may not open web apps in windows of their own. In Chrome or Edge, DiaCraft can open in one.";
+pub(crate) const OTHER_STEPS: &str =
+    said!("This browser may not open web apps in windows of their own. In Chrome or Edge, DiaCraft can open in one.");
 
 /// How to leave full screen, as the status bar says it on entering.
-pub(crate) const LEAVE_WORDS: &str = "Full screen. Hold Esc to leave it.";
+pub(crate) const LEAVE_WORDS: &str = n_!("Full screen. Hold Esc to leave it.");
 /// Said when the browser let the page into full screen and gave it no keyboard lock.
-pub(crate) const UNLOCKED_WORDS: &str = "Full screen, but this browser kept its keys (Ctrl+N, Ctrl+W and the like). Hold Esc to leave it.";
+pub(crate) const UNLOCKED_WORDS: &str = n_!("Full screen, but this browser kept its keys (Ctrl+N, Ctrl+W and the like). Hold Esc to leave it.");
 
 /// The browser a page is in, as far as what it can do for the window differs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -217,11 +225,11 @@ impl DiacraftApp {
         }
     }
 
-    /// Tells the host whether the drawing, or a stencil open for editing, has unsaved changes, when that has changed since it was last told ([`PageHost::guard_leaving`]): the browser asks before the page is left while it has. Runs at the
+    /// Tells the host whether the drawing, or a stencil open for editing, has unsaved changes, or a file of an export or a report is being written, when that has changed since it was last told ([`PageHost::guard_leaving`]): the browser asks before the page is left while it has. Runs at the
     /// start of every frame and again at the end of the window's drawing, so that an edit, a save or a new drawing is known to the browser in the frame that made it, and not one later.
     pub(crate) fn sync_leave_guard(&mut self) {
         let Some(host) = self.page.host().cloned() else { return };
-        let dirty = self.has_unsaved_work() || self.has_unsent_text();
+        let dirty = self.has_unsaved_work() || self.has_unsent_text() || self.is_writing_a_file();
         if dirty != self.page.guarding {
             self.page.guarding = dirty;
             host.guard_leaving(dirty);
@@ -243,7 +251,7 @@ impl DiacraftApp {
             if let Some(locked) = now
                 && !self.presentation_owns_full_screen()
             {
-                self.set_notice(if locked { LEAVE_WORDS } else { UNLOCKED_WORDS });
+                self.set_notice(text(if locked { LEAVE_WORDS } else { UNLOCKED_WORDS }));
             }
             ctx.request_repaint();
         }
@@ -258,6 +266,8 @@ impl DiacraftApp {
     pub(crate) fn close_in_browser(&mut self) -> bool {
         let Some(host) = self.page.host().cloned() else { return false };
         host.leave_full_screen();
+        // Before the browser is asked: a page that it closes ends at once.
+        self.retire_page_copies_at_close();
         // The person has answered (Save, Don't Save, or had nothing to save): the browser must not ask a second question when the window closes.
         if self.page.guarding {
             self.page.guarding = false;
@@ -265,7 +275,7 @@ impl DiacraftApp {
         }
         if !host.close() {
             self.saving.may_close = false;
-            self.set_notice("The browser keeps this window open: close it with the browser's own button or key.");
+            self.set_notice(tl!("The browser keeps this window open: close it with the browser's own button or key."));
         }
         true
     }
@@ -278,11 +288,12 @@ impl DiacraftApp {
             return base;
         }
         let Some(shortcut) = crate::commands::shortcuts::shortcut_of(ctx.os(), id, true) else { return base };
-        let key = ctx.format_shortcut(&shortcut);
+        let key = crate::commands::shortcuts::shown_key(ctx, &shortcut);
         if !crate::commands::shortcuts::kept_by_browser(ctx.os(), &shortcut) || self.browser_keys_reach_window() {
             return format!("{base} ({key})");
         }
-        format!("{base} ({key} belongs to the browser in a tab; open DiaCraft in its own window, or in full screen, to use it)")
+        let kept = tl!("{base} ({key} belongs to the browser in a tab; open DiaCraft in its own window, or in full screen, to use it)");
+        filled(kept, &[("base", &base), ("key", &key)])
     }
 
     /// The question about unsaved changes before the window closes, then the close. Asked by `app.closeWindow`, on the frame after it ran.

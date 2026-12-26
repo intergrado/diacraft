@@ -1,5 +1,6 @@
 use diacraft_doc::Owner;
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
+use diacraft_testkit::fixtures::stencil_box_steps;
 
 use super::*;
 
@@ -46,12 +47,15 @@ fn session_with(steps: &[(&str, serde_json::Value)]) -> crate::Session {
 /// Two boxes joined from point 0 of the first to point 1 of the second, the row of the first point deleted.
 fn joined_boxes_with_the_begin_point_deleted() -> crate::Session {
     use serde_json::json;
-    session_with(&[
-        ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[1, 1], [2, 2]]})),
-        ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[6, 6], [7, 7]]})),
-        ("connector.add", json!({"from": {"id": 1, "point": 0}, "to": {"id": 2, "point": 1}})),
-        ("sheet.delete_row", json!({"id": 1, "section": "Connection", "row": "1"})),
-    ])
+    let steps = [
+        &stencil_box_steps(1, [[1.0, 1.0], [2.0, 2.0]])[..],
+        &stencil_box_steps(2, [[6.0, 6.0], [7.0, 7.0]]),
+        &[
+            ("connector.add", json!({"from": {"id": 1, "point": 0}, "to": {"id": 2, "point": 1}})),
+            ("sheet.delete_row", json!({"id": 1, "section": "Connection", "row": "1"})),
+        ],
+    ];
+    session_with(&steps.concat())
 }
 
 /// An end whose connection point is deleted is glued to nothing: it stands where it is and holds back no edit of the shape at the other end.
@@ -76,17 +80,17 @@ fn a_shape_moves_when_the_point_at_the_other_end_of_its_connector_is_deleted() {
 #[test]
 fn an_end_whose_point_is_deleted_stays_where_it_stood_as_plain_numbers() {
     use serde_json::json;
-    let boxes = [
-        ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[1, 1], [2, 2]]})),
-        ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[6, 6], [7, 7]]})),
-    ];
+    let boxes = [stencil_box_steps(1, [[1.0, 1.0], [2.0, 2.0]]), stencil_box_steps(2, [[6.0, 6.0], [7.0, 7.0]])].concat();
     let instance = [
-        ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[1, 1], [2, 2]]})),
-        ("master.from_shapes", json!({"page": 1, "shapes": [1], "name": "Box"})),
-        ("shape.delete", json!({"ids": [1]})),
-        ("shape.drop", json!({"page": 1, "stencil": "document", "master": "Box", "x": 1.5, "y": 1.5})),
-        ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[6, 6], [7, 7]]})),
-    ];
+        &stencil_box_steps(1, [[1.0, 1.0], [2.0, 2.0]])[..],
+        &[
+            ("master.from_shapes", json!({"page": 1, "shapes": [1], "name": "Box"})),
+            ("shape.delete", json!({"ids": [1]})),
+            ("shape.drop", json!({"page": 1, "stencil": "document", "master": "Box", "x": 1.5, "y": 1.5})),
+        ],
+        &stencil_box_steps(3, [[6.0, 6.0], [7.0, 7.0]]),
+    ]
+    .concat();
     let takes: [(&str, serde_json::Value); 2] = [
         ("sheet.delete_row", json!({"id": 0, "section": "Connection", "row": "1"})),
         ("sheet.delete_section", json!({"id": 0, "section": "Connection"})),
@@ -127,11 +131,12 @@ fn an_end_whose_point_is_deleted_stays_where_it_stood_as_plain_numbers() {
 #[test]
 fn an_end_saved_with_an_error_and_no_glue_row_is_taken_at_its_saved_value() {
     use serde_json::json;
-    let s = session_with(&[
-        ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[1, 1], [2, 2]]})),
-        ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[6, 6], [7, 7]]})),
-        ("connector.add", json!({"from": {"id": 1, "point": 0}, "to": {"id": 2, "point": 1}})),
-    ]);
+    let steps = [
+        &stencil_box_steps(1, [[1.0, 1.0], [2.0, 2.0]])[..],
+        &stencil_box_steps(2, [[6.0, 6.0], [7.0, 7.0]]),
+        &[("connector.add", json!({"from": {"id": 1, "point": 0}, "to": {"id": 2, "point": 1}}))],
+    ];
+    let s = session_with(&steps.concat());
     let mut doc = s.document().unwrap().clone();
     let sheet = SheetRef::Shape(doc.find_shape(Owner::Page(1), 3).unwrap());
     let saved = {

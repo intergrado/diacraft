@@ -388,8 +388,8 @@ fn end_of(o: &mut Open, which: usize, n: f64, size: f64) {
 #[test]
 fn an_arrow_edit_of_an_existing_connector_clones_the_shared_style_and_leaves_the_other_alone() {
     let mut o = existing(2);
-    // The reader gives the foreign marker's stand-in.
-    assert_eq!(num_of(o.doc.pages.get(0).unwrap().shapes.get(0).unwrap(), "EndArrow"), 4.0);
+    // The reader gives the foreign marker's stand-in, the triangle its outline is.
+    assert_eq!(num_of(o.doc.pages.get(0).unwrap().shapes.get(0).unwrap(), "EndArrow"), 13.0);
     end_of(&mut o, 0, 13.0, 3.0);
     let saved = real(&o.doc, &o.bytes, &o.index).unwrap();
     let (before, after) = (part(&o.bytes, "content.xml"), part(&saved.bytes, "content.xml"));
@@ -407,7 +407,7 @@ fn an_arrow_edit_of_an_existing_connector_clones_the_shared_style_and_leaves_the
     let back = open_bytes(saved.bytes.clone());
     let read = back.doc.pages.get(0).unwrap().shapes.get(0).unwrap();
     assert_eq!((num_of(read, "EndArrow"), num_of(read, "EndArrowSize")), (13.0, 3.0));
-    assert_eq!(num_of(back.doc.pages.get(0).unwrap().shapes.get(1).unwrap(), "EndArrow"), 4.0, "the other is as it was");
+    assert_eq!(num_of(back.doc.pages.get(0).unwrap().shapes.get(1).unwrap(), "EndArrow"), 13.0, "the other is as it was");
     // A size alone is the width again.
     let mut o = existing(1);
     let mut sized = o.doc.clone();

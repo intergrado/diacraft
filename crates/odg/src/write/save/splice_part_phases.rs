@@ -2,11 +2,15 @@
 
 use std::collections::{BTreeSet, HashSet};
 
+use diacraft_container::xml_scan::tag_attributes;
+
 use crate::index::{PageSource, ShapeIndex};
 use crate::limits::Limits;
+use crate::read::values::names::LOEXT_URI;
 use crate::write::elements::frame::Editor;
-use crate::write::paragraphs::text::TextStyles;
+use crate::write::paragraphs::text::{TextStyles, has_a_look};
 use crate::write::splice::Splicer;
+use crate::write::splice::styles::backgrounds::NewMaster;
 use crate::write::splice::styles::markers::Def;
 use crate::write::{
     Ask, Fam, HrefAt, LenUnit, PageDiff, PageOutputs, PartCtx, PartKind, PartOut, PartSplice, SaveNote, WriteError, WriteWork, auto_styles_at,
@@ -58,6 +62,7 @@ struct PartState<'a, 'p> {
     master_styles: Option<scan::CommonStyles>,
     layer_set: Option<scan::CommonStyles>,
     doc_layers: Vec<scan::LayerTag>,
+    root: Option<(usize, usize)>,
     auto: Option<scan::AutoStyles>,
     office: Option<String>,
     fonts_at: Option<usize>,
@@ -109,6 +114,7 @@ pub(in crate::write) fn run<'a, 's, 'o, 'p>(args: PartSplice<'a, 's, 'o, 'p>) ->
         inserted: Vec::new(),
         zero: Vec::new(),
         tier2_edited: Vec::new(),
+        skew_waits: BTreeSet::new(),
         max_id: state.max_id,
         legacy: scan::is_legacy(state.version.as_deref()),
         markers: BTreeSet::new(),
@@ -123,6 +129,7 @@ pub(in crate::write) fn run<'a, 's, 'o, 'p>(args: PartSplice<'a, 's, 'o, 'p>) ->
         paragraph_sheets: &part_ctx.styles.paragraph,
         common_text: String::new(),
         kept: shapes::KeptMarkup::default(),
+        kept_names: Default::default(),
         doc: part_ctx.doc,
         resolver: diacraft_doc::Resolver::new(part_ctx.doc),
         declared_layers: None,
@@ -159,8 +166,9 @@ pub(in crate::write) fn run<'a, 's, 'o, 'p>(args: PartSplice<'a, 's, 'o, 'p>) ->
 /// The pages whose own layer set has flags to write: its layers are noted.
 /// The pages whose annotation children a save takes out: those whose comments it rewrites.
 /// A save that writes a page's comments asks for the prefixes the pages' holder binds to the namespaces an annotation is in.
-/// A save that puts a new callout, dimension line or 3-D scene, a new shape in a hyperlink, or a text with a link or a mark, writes the markup it kept against the bindings of the element that
-/// holds the pages ([`writes_markup`]).
+/// A save that puts a new callout, dimension line, 3-D scene or embedded object, a new shape in a hyperlink, or a text with a link or a mark, writes the markup it kept against the bindings of the
+/// element that holds the pages ([`writes_markup`]): on a page of either part, on a page it adds, and on a master page it writes for a background page, whose own attributes and children are written
+/// so too ([`holds_markup`]).
 fn build_ask(args: &mut PartSplice<'_, '_, '_, '_>) -> Result<Plan, WriteError> {
     let source = &mut *args.source;
     let kind = args.kind;
@@ -180,13 +188,15 @@ fn build_ask(args: &mut PartSplice<'_, '_, '_, '_>) -> Result<Plan, WriteError> 
         || pages.iter().any(|p| !p.deleted.is_empty())
         || (content && !part_ctx.structure.deleted.is_empty())
         || (!content && !backing.removed.is_empty());
-    let wants_book = puts_styles || pages.iter().any(|p| p.glue.iter().any(|g| g.to.is_some()));
+    // The glue points of a shape are numbered by what its style says of them (`diacraft:glue="own"`, [`Editor::file_glue_own`]), also where the save writes no style.
+    let numbers_points = |p: &&PageDiff| p.glue.iter().any(|g| g.to.is_some()) || p.shapes.iter().any(|s| s.glue_rows.is_some());
+    let wants_book = puts_styles || pages.iter().any(numbers_points);
     let mut others: Vec<(Fam, String)> = part_ctx.taken.to_vec();
     if work.model_path {
-        if content {
+        // The shapes of a master page, and their texts, are written in `styles.xml` under the names they hold. The copy of it for a page of another size is written first, with names of its own.
+        if content || !backing.masters.is_empty() {
             others.extend(shapes::held_graphic_names(part_ctx.doc, work)?);
         }
-        // The texts of a master page are written in `styles.xml`, under the names they hold.
         others.extend(model::text_model::held_names(part_ctx.doc, work)?);
     }
     let mut common_names: Vec<String> = Vec::new();
@@ -201,11 +211,10 @@ fn build_ask(args: &mut PartSplice<'_, '_, '_, '_>) -> Result<Plan, WriteError> 
             let (PageSource::Page(at) | PageSource::MasterPage(at)) = p.source;
             p.shapes
                 .iter()
-                .filter(|s| {
-                    s.text.is_some() || s.geo.is_some() || s.alt.is_some() || s.glue_rows.is_some() || s.flip.is_some() || s.extrusion.is_some()
-                })
+                .filter(|s| is_written_inside(s))
                 .map(move |s| (at, s.ord))
-                .chain(p.survivors.iter().filter(|(id, _)| p.target_flips.contains_key(id)).map(move |(_, ord)| (at, *ord)))
+                .chain(p.survivors.iter().filter(|(id, _)| p.target_poses.contains_key(id)).map(move |(_, ord)| (at, *ord)))
+                .chain(p.faces.iter().filter_map(|edit| edit.words.as_ref()).map(move |words| (at, words.face)))
         })
         .collect();
     let looks_for_orphans = !part_ctx.orphans.is_empty();
@@ -231,7 +240,8 @@ fn build_ask(args: &mut PartSplice<'_, '_, '_, '_>) -> Result<Plan, WriteError> 
     };
     let writes_comments = |p: &&PageDiff| p.comments.as_ref().is_some_and(|c| !c.list.is_empty());
     let holder_names = content && (pages.iter().any(writes_comments) || part_ctx.added.iter().any(writes_comments));
-    let holder = content && (pages.iter().any(writes_markup) || part_ctx.added.iter().any(writes_markup));
+    let holder =
+        pages.iter().any(writes_markup) || if content { part_ctx.added.iter().any(writes_markup) } else { backing.masters.iter().any(holds_markup) };
     let ask = Ask {
         styles: wants_book || !part_ctx.plans.plans.is_empty() || part_ctx.plans.back.any() || looks_for_orphans || structural,
         inside,
@@ -243,12 +253,30 @@ fn build_ask(args: &mut PartSplice<'_, '_, '_, '_>) -> Result<Plan, WriteError> 
     Ok(Plan { ask, content, structural, puts_styles, wants_book, others, common_names })
 }
 
+/// Whether the save may write something inside the element of the changed shape: the scan then looks into it.
+fn is_written_inside(change: &changes::compare::ShapeDiff) -> bool {
+    let parts = [
+        change.text.is_some(),
+        change.geo.is_some(),
+        change.alt.is_some(),
+        change.glue_rows.is_some(),
+        change.flip.is_some(),
+        change.extrusion.is_some(),
+    ];
+    parts.contains(&true) || has_a_look(change.tier2.as_ref())
+}
+
+/// Whether a new master page holds markup that is written with the prefixes it was read under: its own attributes and children, or its shapes'.
+fn holds_markup(master: &NewMaster) -> bool {
+    !(master.kept.raw.is_empty() && master.kept.kept.is_empty()) || master.contents.as_ref().is_some_and(|page| writes_markup(&page))
+}
+
 /// Whether a page's new shapes, or the words of the groups whose faces are written again, hold markup that is written with the prefixes it was read under.
 fn writes_markup(page: &&PageDiff) -> bool {
     let of_a_shape = |shape: &diacraft_doc::Shape| {
         shapes::writes_kept_markup(shape) || shapes::stands_in_link(shape) || model::text_model::holds_text_markup(shape)
     };
-    page.new.iter().any(|n| of_a_shape(&n.shape))
+    page.new.iter().any(|n| n.object.is_some() || of_a_shape(&n.shape))
         || page.faces.iter().filter_map(|face| face.now.as_ref()).any(|now| model::text_model::holds_text_markup(&now.group))
 }
 
@@ -277,6 +305,7 @@ fn part_state<'a, 'p>(args: &PartSplice<'a, '_, '_, 'p>, scan: scan::Scan, plan:
         master_styles,
         layer_set,
         doc_layers,
+        root,
         ..
     } = scan;
     PartState {
@@ -311,6 +340,7 @@ fn part_state<'a, 'p>(args: &PartSplice<'a, '_, '_, 'p>, scan: scan::Scan, plan:
         master_styles,
         layer_set,
         doc_layers,
+        root,
         auto,
         office: None,
         fonts_at: None,
@@ -427,7 +457,8 @@ fn masters(state: &mut PartState<'_, '_>, editor: &mut Editor<'_, '_>) -> Result
             }
             state.out.applied.push((page_at, done.shapes));
         }
-        for &at in &state.part_ctx.plans.back.gone {
+        // (What a master page that is written again names is asked of the part made.)
+        for &at in &state.part_ctx.plans.back.removed {
             let page = state.scan_pages.get(at).ok_or(WriteError::Mismatch("a master page taken out is not in the part"))?;
             let mut all = Vec::new();
             all.try_reserve_exact(page.shapes.len().saturating_add(1))
@@ -473,11 +504,17 @@ fn markers_and_styles(state: &mut PartState<'_, '_>, editor: &mut Editor<'_, '_>
         state.wrote_markers = wanted;
         editor.remove_common_styles(&state.common_styles, &state.part_ctx.styles.gone)?;
         editor.put_common_styles(state.common.as_ref(), &state.part_ctx.styles.new)?;
+        editor.remove_fill_images(&state.held_markers, &state.part_ctx.followed.fills_gone)?;
+        editor.put_fill_images(state.common.as_ref(), &state.part_ctx.followed.fills_new)?;
         editor.flush_common_styles(state.common.as_ref());
         // The layers the model renamed or removed, those it added, declared where another program reads them, and the new flags of those the set declares.
         let tags = editor.edit_layer_set(&state.doc_layers, state.part_ctx.layer_set)?;
         editor.reflag_layers(&tags, state.part_ctx.layer_flags)?;
         editor.put_layers(state.master_styles.as_ref(), state.layer_set.as_ref(), state.part_ctx.layers)?;
+    }
+    // The styles that the shapes of a file name for their text, before what nothing names is taken out: they can name others.
+    if !editor.work.model_path {
+        editor.put_held_paragraphs()?;
     }
     editor.remove_orphans()?;
     Ok(())
@@ -491,8 +528,24 @@ fn finish_editor(state: &PartState<'_, '_>, editor: &mut Editor<'_, '_>) -> Resu
     }
     editor.finish_styles();
     editor.finish_faces();
+    declare_on_root(state.root, editor)?;
     if editor.texts.style_attributes_left > 0 {
         editor.notes.push(SaveNote::StyleAttributesNotWritten { attributes: std::mem::take(&mut editor.texts.style_attributes_left) });
+    }
+    Ok(())
+}
+
+/// Declares LibreOffice's extension on the part's root, when an attribute of it was written where no element binds it ([`scan::Scopes::loext_for`]).
+fn declare_on_root(root: Option<(usize, usize)>, editor: &mut Editor<'_, '_>) -> Result<(), WriteError> {
+    let Some(prefix) = editor.scopes.root_loext().map(str::to_owned) else { return Ok(()) };
+    let mut spans = Vec::new();
+    let tag = root.and_then(|(start, end)| tag_attributes(editor.bytes, start, end, &mut spans).map(|parts| (start, parts.attrs_end)));
+    let (start, at) = tag.ok_or(WriteError::Mismatch("a part whose root cannot be written on"))?;
+    let name = format!("xmlns:{prefix}");
+    // A root that declares the prefix already is left as it is: a second declaration is not XML.
+    let held = spans.iter().any(|a| editor.bytes.get(a.name.0..a.name.1) == Some(name.as_bytes()));
+    if !held && editor.splicer.declare(start, at, &prefix, LOEXT_URI) {
+        editor.work.attributes_written = editor.work.attributes_written.saturating_add(1);
     }
     Ok(())
 }

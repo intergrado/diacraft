@@ -32,6 +32,9 @@ const GAPS: [(&str, &str); 9] = [
 /// The stencils that list nothing but the specification's masters.
 const NEW: [&str; 5] = ["flowchart-misc", "idef0", "sdl", "pin-marking", "process-steps"];
 
+/// The flows of BPMN. Their point is read on the line that is drawn, half way along it, and not where the row of their master has it, which is what the specification's vector says.
+const ON_THE_LINE: [&str; 3] = ["bpmn.sequence-flow", "bpmn.message-flow", "bpmn.association"];
+
 /// What the vectors of one master expect.
 pub(super) struct Vector {
     pub id: &'static str,
@@ -106,6 +109,19 @@ fn shares(s: &mut Session, id: u32) -> Vec<(f64, f64)> {
     crate::draw::connection_points(s.document().unwrap(), 1, id).iter().map(|p| (round((p.x - x0) / w), up(p.y))).collect()
 }
 
+/// The place that the row of a shape's first connection point says, as shares of the width and height, to a thousandth: each cell worked out on the shape.
+fn row_share(s: &mut Session, id: u32) -> Vec<(f64, f64)> {
+    let (w, h) = (number(s, id, "Width"), number(s, id, "Height"));
+    let doc = s.document().unwrap();
+    let sheet = SheetRef::Shape(doc.find_shape(Owner::Page(1), id).unwrap());
+    let share = |name: &str, of: f64| {
+        let addr = CellAddr::in_row("Connection", None, RowKey::Ix(0), name);
+        let place = crate::draw::evaluate_cell(doc, &sheet, addr).unwrap_or(f64::NAN);
+        (place / of * 1000.0).round() / 1000.0
+    };
+    vec![(share("X", w), share("Y", h))]
+}
+
 /// The name of the menu row whose item shows `label`.
 fn row_of(s: &mut Session, id: u32, label: &str) -> String {
     let items = run(s, "shape.actions", json!({"id": id}));
@@ -166,7 +182,14 @@ fn differences(v: &Vector) -> Vec<String> {
         }
     }
     if let Some((count, at)) = v.points {
-        let got = shares(&mut s, id);
+        let mut got = shares(&mut s, id);
+        if ON_THE_LINE.contains(&v.id) {
+            // The vector is of the row, which the drop leaves as the master has it; what is read is on the line.
+            if got != [(0.5, 0.5)] {
+                say("connection point on the line", json!(got), json!([(0.5, 0.5)]));
+            }
+            got = row_share(&mut s, id);
+        }
         // On a line of no height the specification's share is of its axis: the bottom edge or the middle, which are one.
         let near = |a: &(f64, f64), b: &(f64, f64)| {
             (a.0 - b.0).abs() <= 0.0015 && if b.1.is_nan() { a.1 == 0.0 || a.1 == 0.5 } else { (a.1 - b.1).abs() <= 0.0015 }

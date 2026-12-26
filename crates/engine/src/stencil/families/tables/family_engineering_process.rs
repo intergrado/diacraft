@@ -11,6 +11,7 @@
 pub(in crate::stencil) mod behave;
 pub(in crate::stencil) mod kit;
 pub(in crate::stencil) mod look;
+mod solid;
 pub(in crate::stencil) mod tables;
 
 use diacraft_doc::Shape;
@@ -62,6 +63,7 @@ pub(in crate::stencil) mod welding {
 }
 
 pub(in crate::stencil) mod gdt {
+    pub(in crate::stencil) mod datum;
     pub(in crate::stencil) mod draw;
     pub(in crate::stencil) mod facts;
     pub(in crate::stencil) mod masters;
@@ -302,11 +304,21 @@ fn figure_of(id: &str) -> Option<(&'static Eng, Figure)> {
     FIGURES.iter().find_map(|(facts, draw)| facts.iter().find(|e| e.facts.id == id).map(|e| (e, *draw)))
 }
 
+/// Whether a drop of the one-dimensional master `spec` holds a solid fill (as a link with a filled body does): the dial of a pump or motor, which hides the line under it, and the junction dot.
+pub(in crate::stencil) fn drops_filled(spec: &MasterSpec) -> bool {
+    matches!(
+        spec.id,
+        "me-fluid-power-equipment.pump-motor-1" | "me-fluid-power-equipment.pump-motor-2" | "me-fluid-power-valve-assembly.junction-dot"
+    )
+}
+
 /// Draws the figure of a master the family owns over its descriptor's placeholder.
 fn finish(spec: &MasterSpec, units: Units, shape: &mut Shape) {
     if let Some((eng, draw)) = figure_of(spec.id) {
         look::finish(eng, draw(spec.id), units, shape);
         behave::after(spec, eng, units, shape);
+        gdt::datum::letters(spec.id, shape);
+        solid::after(spec.id, shape);
     } else if spec.report().is_some() {
         behave::report_picture(shape);
     }

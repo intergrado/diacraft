@@ -9,7 +9,7 @@
 use diacraft_mxfile::{DrawioError, ErrorKind, Limits, Read as Drawing};
 
 use super::Read;
-use crate::drawiofile::{Imported, finish_in_room, swap_library_shapes, what_changed};
+use crate::drawiofile::{Imported, finish_in_room, stencils_not_loaded, swap_library_shapes, what_changed};
 
 /// The most bytes of diagram XML a paste reads, as text or as HTML, encoded or not.
 pub const MAX_DRAWIO_BYTES: usize = 16 * 1024 * 1024;
@@ -75,10 +75,13 @@ pub(crate) fn limits_for(bytes: usize, model_room: u64) -> Limits {
 }
 
 /// Reads `text`, which [`claim`] found in `form`: `Ok(None)` when it is no diagram after all (the caller takes it as what it is), else the shapes of its first page,
-/// nothing for a diagram with none, or a refusal in words that hold none of its content.
+/// nothing for a diagram with none, [`Read::Waits`] while a stencil's file it needs has not come, or a refusal in words that hold none of its content.
 pub(super) fn read(text: &str, form: Form) -> Result<Option<Read>, String> {
     if text.len() > MAX_DRAWIO_BYTES {
         return Err(format!("the diagram is larger than the {} MiB a paste takes", MAX_DRAWIO_BYTES / (1024 * 1024)));
+    }
+    if let Some(waits) = super::waits_for_rows() {
+        return Ok(Some(waits));
     }
     let decoded;
     let xml = match form {
@@ -98,6 +101,11 @@ pub(super) fn read(text: &str, form: Form) -> Result<Option<Read>, String> {
         Err(e) if e.kind == ErrorKind::NotMine => return Ok(None),
         Err(e) => return Err(refused(e)),
     };
+    // In the browser, a library shape whose master's stencil has not come waits for it, as an opened file does: the stencil is asked for and nothing is made.
+    let waiting = stencils_not_loaded(&doc);
+    if !waiting.is_empty() {
+        return Ok(Some(Read::Waits(waiting)));
+    }
     // The library shapes the reader marked become instances of their masters, as an opened file's do (S-R50).
     swap_library_shapes(&mut doc, &mut report, reservation.bytes());
     let finished = finish_in_room(&mut doc, &report, reservation.bytes()).map_err(refused)?;

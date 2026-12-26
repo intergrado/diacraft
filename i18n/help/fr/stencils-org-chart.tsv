@@ -1,0 +1,41 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	Organization Chart stencils	Gabarits Organigramme
+summary	Shapes for organization charts in many looks: executive, manager, position, assistant, consultant and vacancy cards, team frames and reporting lines.	Des formes pour des organigrammes aux apparences variées : cartes de dirigeant, de responsable, de poste, d’assistant, de consultant et de poste vacant, cadres d’équipe et liens hiérarchiques.
+keywords	organization chart, organisation chart, org chart, organogram, hierarchy, company structure, people, staff, team, executive, manager, position, assistant, consultant, vacancy, report, reporting line, dotted line	organigramme, organigramme d’entreprise, organigramme hiérarchique, hiérarchie, structure de l’entreprise, personnes, personnel, équipe, dirigeant, responsable, poste, assistant, consultant, poste vacant, subordonné, lien hiérarchique, ligne pointillée
+description	Every shape in DiaCraft's Organization Chart stencils, for teams and reporting lines: a picture of each stencil and the names of all its shapes.	Toutes les formes des gabarits Organigramme de DiaCraft, pour les équipes et les liens hiérarchiques : une image par gabarit et le nom de ses formes.
+para	Show who reports to whom. Start with [Outline - Organization Chart Shapes](stencil:orgchart) or with the template **Organization Chart** in File, New. The other stencils hold these cards in other looks, so one stencil is enough for a chart. [Organization chart families](topic:org-chart-families) explains how to build a chart and change its family.	Montrez qui dépend de qui. Commencez par [Outline - Organization Chart Shapes](stencil:orgchart) ou par le modèle **Organigramme** dans Fichier, Nouveau. Les autres gabarits contiennent ces cartes sous d’autres apparences : un seul gabarit suffit donc pour un organigramme. La rubrique [Familles d’organigrammes](topic:org-chart-families) explique comment construire un organigramme et changer sa famille.
+heading	Compact - Organization Chart Shapes	Compact - Organization Chart Shapes
+para	6 shapes. [Open this stencil](stencil:orgchart-compact)	6 formes. [Ouvrir ce gabarit](stencil:orgchart-compact)
+alt	Shapes of Compact - Organization Chart Shapes	Formes du gabarit Compact - Organization Chart Shapes
+heading	Outline - Organization Chart Shapes	Outline - Organization Chart Shapes
+para	15 shapes. [Open this stencil](stencil:orgchart)	15 formes. [Ouvrir ce gabarit](stencil:orgchart)
+alt	Shapes of Outline - Organization Chart Shapes	Formes du gabarit Outline - Organization Chart Shapes
+heading	Raised - Organization Chart Shapes	Raised - Organization Chart Shapes
+para	15 shapes. [Open this stencil](stencil:orgchart-raised)	15 formes. [Ouvrir ce gabarit](stencil:orgchart-raised)
+alt	Shapes of Raised - Organization Chart Shapes	Formes du gabarit Raised - Organization Chart Shapes
+heading	Round - Organization Chart Shapes	Round - Organization Chart Shapes
+para	15 shapes. [Open this stencil](stencil:orgchart-round)	15 formes. [Ouvrir ce gabarit](stencil:orgchart-round)
+alt	Shapes of Round - Organization Chart Shapes	Formes du gabarit Round - Organization Chart Shapes
+heading	Shaded - Organization Chart Shapes	Shaded - Organization Chart Shapes
+para	15 shapes. [Open this stencil](stencil:orgchart-shaded)	15 formes. [Ouvrir ce gabarit](stencil:orgchart-shaded)
+alt	Shapes of Shaded - Organization Chart Shapes	Formes du gabarit Shaded - Organization Chart Shapes
+heading	Side Bar - Organization Chart Shapes	Side Bar - Organization Chart Shapes
+para	15 shapes. [Open this stencil](stencil:orgchart-side-bar)	15 formes. [Ouvrir ce gabarit](stencil:orgchart-side-bar)
+alt	Shapes of Side Bar - Organization Chart Shapes	Formes du gabarit Side Bar - Organization Chart Shapes
+heading	Spacious - Organization Chart Shapes	Spacious - Organization Chart Shapes
+para	15 shapes. [Open this stencil](stencil:orgchart-spacious)	15 formes. [Ouvrir ce gabarit](stencil:orgchart-spacious)
+alt	Shapes of Spacious - Organization Chart Shapes	Formes du gabarit Spacious - Organization Chart Shapes
+heading	Split - Organization Chart Shapes	Split - Organization Chart Shapes
+para	15 shapes. [Open this stencil](stencil:orgchart-split)	15 formes. [Ouvrir ce gabarit](stencil:orgchart-split)
+alt	Shapes of Split - Organization Chart Shapes	Formes du gabarit Split - Organization Chart Shapes
+heading	Stack - Organization Chart Shapes	Stack - Organization Chart Shapes
+para	15 shapes. [Open this stencil](stencil:orgchart-stack)	15 formes. [Ouvrir ce gabarit](stencil:orgchart-stack)
+alt	Shapes of Stack - Organization Chart Shapes	Formes du gabarit Stack - Organization Chart Shapes
+heading	Tab - Organization Chart Shapes	Tab - Organization Chart Shapes
+para	15 shapes. [Open this stencil](stencil:orgchart-tab)	15 formes. [Ouvrir ce gabarit](stencil:orgchart-tab)
+alt	Shapes of Tab - Organization Chart Shapes	Formes du gabarit Tab - Organization Chart Shapes
+heading	Underline - Organization Chart Shapes	Underline - Organization Chart Shapes
+para	15 shapes. [Open this stencil](stencil:orgchart-underline)	15 formes. [Ouvrir ce gabarit](stencil:orgchart-underline)
+alt	Shapes of Underline - Organization Chart Shapes	Formes du gabarit Underline - Organization Chart Shapes

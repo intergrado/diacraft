@@ -2,7 +2,8 @@
 
 use diacraft_color::Rgba;
 use diacraft_doc::{CellAddr, RowKey, SectionKey, Shape};
-use diacraft_scenejson::write::{Ink, Kept, Look};
+use diacraft_render::is_plain_ground;
+use diacraft_scenejson::write::{FillStyle, Ink, Kept, Look, hatch, roughness};
 use diacraft_scenejson::{Dash, KEPT_ID, KEPT_SEED};
 
 use super::{Item, Mapper, PX};
@@ -41,7 +42,7 @@ const OTHER_LOCKS: [&str; 24] = [
 const LOCKS_OF_A_LINE: [&str; 4] = ["LockHeight", "LockCalcWH", "LockAspect", "LockVtxEdit"];
 
 /// The sizes of effects, and the numbers of them, that a scene has no place for.
-const EFFECTS: [&str; 10] = [
+const EFFECTS: [&str; 9] = [
     "ShdwPattern",
     "GlowSize",
     "SoftEdgesSize",
@@ -51,37 +52,74 @@ const EFFECTS: [&str; 10] = [
     "RotationXAngle",
     "RotationYAngle",
     "RotationZAngle",
-    "SketchEnabled",
 ];
 
 impl<'d> Mapper<'_, 'd> {
     /// The look of the shape of `item`, whose outline shows a fill and a line as `filled` and `lined` say, what it loses counted.
     pub(super) fn look(&mut self, item: &Item<'d>, filled: bool, lined: bool) -> Look {
         let node = &item.node;
-        let fill = filled.then(|| self.fill(item));
+        let (fill, fill_style) = filled.then(|| self.fill(item)).map_or((None, FillStyle::Solid), |(ink, style)| (Some(ink), style));
         let (line, dash) = if lined { self.line(item) } else { (None, Dash::Solid) };
-        Look { line, fill, width: PX * self.number(node, "LineWeight"), dash }
+        let roughness = self.roughness_of(item, lined);
+        Look { line, fill, width: PX * self.number(node, "LineWeight"), dash, roughness, fill_style }
     }
 
-    fn fill(&mut self, item: &Item<'d>) -> Ink {
+    /// Whether the shape of `node` shows a sketch: its switch is on, by itself, its master or its styles, and it is no ground of a page design, which is drawn plain
+    /// whatever its styles say (`hand-drawn.md`).
+    fn is_sketched(&self, node: &Node) -> bool {
+        self.flag(node, "SketchEnabled") && !is_plain_ground(self.reader.resolver(), &node.sheet())
+    }
+
+    /// The `roughness` of the shape of `item`, the weight its sketch adds to the line counted: a scene has no place for it.
+    fn roughness_of(&mut self, item: &Item<'d>, lined: bool) -> u8 {
+        let node = &item.node;
+        if !self.is_sketched(node) {
+            return 0;
+        }
+        if lined && self.number(node, "SketchLineWeight") > 0.0 {
+            self.count("excalidraw_write_sketch_weight_dropped", item.shape);
+        }
+        // A sketch with no points moves nothing. A shape that says no amount has the drawing's own of 5.
+        let (sheet, amount) = (node.sheet(), CellAddr::direct("SketchAmount"));
+        if self.reader.is_set(&sheet, &amount) && self.reader.addr_number(&sheet, &amount).round() <= 0.0 {
+            return 0;
+        }
+        roughness(self.number(node, "SketchLineChange"), self.number(node, "SketchFillChange"))
+    }
+
+    /// The colour of the fill, and the marks it is written with: a hatch the source editor has, else a whole fill, what is lost counted.
+    fn fill(&mut self, item: &Item<'d>) -> (Ink, FillStyle) {
         let node = &item.node;
         let transparency = self.number(node, "FillForegndTrans");
         // A layer's colour leaves a fill white.
         if item.tint.is_some() {
-            return Ink { colour: Rgba::WHITE, transparency };
+            return (Ink { colour: Rgba::WHITE, transparency }, FillStyle::Solid);
         }
         let colour = self.colour(node, "FillForegnd").unwrap_or(Rgba::WHITE);
         let pattern = self.number(node, "FillPattern").round();
         if self.flag(node, "FillGradientEnabled") || (25.0..=40.0).contains(&pattern) {
             self.count("excalidraw_write_gradient_dropped", item.shape);
             let stops = if self.flag(node, "FillGradientEnabled") { gradient_stops(self.reader, &node.sheet()) } else { Vec::new() };
-            let first = stops.first().and_then(|stop| Rgba::from_hex(stop));
-            return Ink { colour: first.unwrap_or(colour), transparency };
+            let first = stops.first().and_then(|(colour, _)| Rgba::from_hex(colour));
+            return (Ink { colour: first.unwrap_or(colour), transparency }, FillStyle::Solid);
         }
-        if pattern != 1.0 {
-            self.count("excalidraw_write_fill_pattern", item.shape);
-        }
-        Ink { colour, transparency }
+        let style = if let Some((style, near)) = hatch(pattern) {
+            if near || self.ground_shows(node) {
+                self.count("excalidraw_write_hatch_approximated", item.shape);
+            }
+            style
+        } else {
+            if pattern != 1.0 {
+                self.count("excalidraw_write_fill_pattern", item.shape);
+            }
+            FillStyle::Solid
+        };
+        (Ink { colour, transparency }, style)
+    }
+
+    /// Whether the ground between the marks of a hatch shows in a colour of its own: a scene shows what lies behind there.
+    fn ground_shows(&self, node: &Node) -> bool {
+        self.number(node, "FillBkgndTrans") < 1.0 && self.colour(node, "FillBkgnd").is_some_and(|ground| ground != Rgba::WHITE)
     }
 
     fn line(&mut self, item: &Item<'d>) -> (Option<Ink>, Dash) {
@@ -151,6 +189,8 @@ impl<'d> Mapper<'_, 'd> {
         let seed = CellAddr::in_row("User", None, RowKey::name(KEPT_SEED), "Value");
         let sheet = node.sheet();
         let seed = self.reader.is_set(&sheet, &seed).then(|| self.reader.addr_number(&sheet, &seed));
-        Kept { id: user_text(self.reader, &sheet, KEPT_ID), seed }
+        // The drawing takes the whole part of a `SketchSeed`.
+        let sketch = self.is_sketched(node).then(|| self.number(node, "SketchSeed").trunc());
+        Kept { id: user_text(self.reader, &sheet, KEPT_ID), seed, sketch }
     }
 }

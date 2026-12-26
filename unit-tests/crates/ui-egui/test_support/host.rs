@@ -1,6 +1,6 @@
 //! What the host tests ask that needs nothing private to a host file: the catalog assets' codes, whether a stencil is waited for, and a clipboard of another system's making.
 
-use diacraft_i18n::CATALOG_ASSETS;
+use diacraft_i18n::{CATALOG_ASSETS, HELP_ASSETS};
 
 use crate::app::DiacraftApp;
 use crate::host::asset_host::Asset;
@@ -11,6 +11,14 @@ impl Asset {
     pub fn catalog_code(self) -> Option<&'static str> {
         match self {
             Asset::Catalog(at) => CATALOG_ASSETS.get(usize::from(at)).map(|(code, _)| *code),
+            _ => None,
+        }
+    }
+
+    /// The code of the language a help file is of.
+    pub fn help_code(self) -> Option<&'static str> {
+        match self {
+            Asset::HelpIn(at) => HELP_ASSETS.get(usize::from(at)).map(|(code, ..)| *code),
             _ => None,
         }
     }

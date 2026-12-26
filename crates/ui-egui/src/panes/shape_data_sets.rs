@@ -3,7 +3,8 @@
 //!
 //! Every change is a command. Add..., Delete and Define... open their dialogs (`dialogs/data_set.rs`, `dialogs/shape_data.rs`), Rename sends one
 //! `shapedata.set_rename` on Enter or on leaving the box, and Apply one `shapedata.set_apply` for every set ticked and every shape selected. A
-//! shape with `LockCustProp` makes the engine refuse the whole call, and the window says that Shape Data definitions are protected. What is
+//! shape with `LockCustProp` makes the engine refuse the whole call, and the window says that Shape Data definitions are protected; Rename of a
+//! set such a shape holds says so at once, with no box. What is
 //! ticked and chosen, and Remove existing data sets, are the pane's own view: ticking the first set ticks that box too, which then stays as the
 //! person leaves it. Shapes selected in stencil stays greyed while DiaCraft's stencils cannot be edited. The names are read once a
 //! revision.
@@ -13,12 +14,13 @@ use std::sync::Arc;
 
 use diacraft_engine::doc::MAX_SET_NAME_CHARS;
 use diacraft_engine::draw::shapedata_sets::apply_is_protected;
+use diacraft_i18n::{reason, tl};
 use egui::text::CCursorRange;
-use egui::{Align2, CornerRadius, Id, Key, Rect, RichText, Sense, Stroke, StrokeKind, TextEdit, Ui, pos2, vec2};
+use egui::{Align2, CornerRadius, Id, Key, Modifiers, Rect, RichText, Sense, Stroke, StrokeKind, TextEdit, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
-use crate::dialogs::shape_data::words;
+use crate::commands::refusal::refusal_words;
 use crate::help::ScreenTips as _;
 use crate::insert::links::heading;
 use crate::window::theme::{self, Tokens, size};
@@ -96,7 +98,7 @@ impl DiacraftApp {
         let names = self.data_set_names();
         let chosen: Option<Arc<str>> =
             self.ui.panes.sets.chosen.as_deref().and_then(|c| names.iter().find(|n| &***n == c)).or_else(|| names.first()).cloned();
-        heading(ui, t, "Shape data sets in document");
+        heading(ui, t, tl!("Shape data sets in document"));
         self.data_sets_list(ui, t, &names, chosen.as_deref());
         ui.add_space(6.0);
         self.data_sets_buttons(ui, chosen.as_deref());
@@ -119,7 +121,8 @@ impl DiacraftApp {
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 if names.is_empty() {
-                    let none = "This drawing has no shape data sets. Add... makes one.";
+                    // i18n: in the empty list of the Shape Data Sets window; Add... is the button below it
+                    let none = tl!("This drawing has no shape data sets. Add... makes one.");
                     ui.add(egui::Label::new(RichText::new(none).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
                     return;
                 }
@@ -198,13 +201,14 @@ impl DiacraftApp {
                 .char_limit(MAX_SET_NAME_CHARS)
                 .desired_width(area.width()),
         );
-        out.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Shape data set name"));
+        out.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Shape data set name")));
         // Escape is the box's. Without this egui takes the focus from the box as the frame begins, and the drawing, whose keys run before the panes are
         // drawn, takes the Escape to clear the selection.
         ui.memory_mut(|m| {
             m.set_focus_lock_filter(field, egui::EventFilter { tab: false, horizontal_arrows: true, vertical_arrows: true, escape: true })
         });
-        let (escape, enter) = ui.input(|i| (i.key_pressed(Key::Escape), i.key_pressed(Key::Enter)));
+        // Enter is the box's too: the box gives the keyboard up on it, and a message the name raises would take the same press as its OK.
+        let (escape, enter) = ui.input_mut(|i| (i.key_pressed(Key::Escape), i.consume_key(Modifiers::NONE, Key::Enter)));
         self.note("pane.sets.rename_box", area, true);
         if escape {
             self.ui.panes.sets.renaming = None;
@@ -232,7 +236,12 @@ impl DiacraftApp {
                 state.error = None;
             }
             Err(e) => {
-                self.ui.panes.sets.error = Some(words(&e));
+                // A shape the set was applied to was protected while the name was typed: the message of that, in place of a line under the buttons.
+                if self.say_if_set_protected(&renaming.from) {
+                    self.ui.panes.sets.error = None;
+                    return;
+                }
+                self.ui.panes.sets.error = Some(refusal_words(&e));
                 if entered {
                     self.ui.panes.sets.renaming = Some(Renaming { fresh: true, ..renaming });
                 }
@@ -253,24 +262,23 @@ impl DiacraftApp {
         let rename = chosen.is_some() && self.command_enabled("shapedata.set_rename").is_ok();
         let define = chosen.is_some() && self.command_enabled("shapedata.set_define").is_ok();
         ui.horizontal_wrapped(|ui| {
-            if self.data_sets_button(ui, "pane.sets.add", "Add...", add) {
+            if self.data_sets_button(ui, "pane.sets.add", tl!("Add..."), add) {
                 self.execute_or_say("window.addShapeDataSet", &json!({}));
             }
-            if self.data_sets_button(ui, "pane.sets.delete", "Delete", delete)
+            if self.data_sets_button(ui, "pane.sets.delete", tl!("Delete"), delete)
                 && let Some(name) = chosen
             {
                 self.execute_or_say("window.deleteShapeDataSet", &json!({ "name": name }));
             }
-            if self.data_sets_button(ui, "pane.sets.rename", "Rename", rename)
+            if self.data_sets_button(ui, "pane.sets.rename", tl!("Rename"), rename)
                 && let Some(name) = chosen
             {
-                self.ui.panes.sets.chosen = Some(name.to_owned());
-                self.ui.panes.sets.renaming = Some(Renaming { from: name.to_owned(), text: name.to_owned(), fresh: true });
-                self.ui.panes.sets.error = None;
+                self.open_data_set_rename(name);
                 // The box is drawn above the button, in the next frame.
                 ui.ctx().request_repaint();
             }
-            if self.data_sets_button(ui, "pane.sets.define", "Define...", define)
+            // i18n: a button of the Shape Data Sets window that opens Define Shape Data for the set chosen
+            if self.data_sets_button(ui, "pane.sets.define", tl!("Define..."), define)
                 && let Some(name) = chosen
             {
                 self.execute_or_say("window.defineShapeData", &json!({ "set": name }));
@@ -278,26 +286,38 @@ impl DiacraftApp {
         });
     }
 
+    /// Rename: the name of the set `name` goes into a box in its row, unless a shape the set was applied to is protected, which is said at once.
+    fn open_data_set_rename(&mut self, name: &str) {
+        self.commit_pending_text();
+        self.ui.panes.sets.chosen = Some(name.to_owned());
+        self.ui.panes.sets.error = None;
+        if !self.say_if_set_protected(name) {
+            self.ui.panes.sets.renaming = Some(Renaming { from: name.to_owned(), text: name.to_owned(), fresh: true });
+        }
+    }
+
     /// Apply to, Remove existing data sets and Apply.
     fn data_sets_apply_block(&mut self, ui: &mut Ui, t: &Tokens, names: &[Arc<str>]) {
         let ticked = !self.ui.panes.sets.ticked.is_empty();
         let option = |text: &str| RichText::new(text).font(theme::font(size::LABEL)).color(t.text);
-        heading(ui, t, "Apply to");
-        let drawing = ui.add_enabled(ticked, egui::RadioButton::new(true, option("Shapes selected in drawing")));
+        // i18n: a heading of the Shape Data Sets window over the choice of the shapes the ticked sets go to
+        heading(ui, t, tl!("Apply to"));
+        let drawing = ui.add_enabled(ticked, egui::RadioButton::new(true, option(tl!("Shapes selected in drawing"))));
         self.note("pane.sets.to_drawing", drawing.rect, ticked);
-        let stencil = ui.add_enabled(false, egui::RadioButton::new(false, option("Shapes selected in stencil")));
+        let stencil = ui.add_enabled(false, egui::RadioButton::new(false, option(tl!("Shapes selected in stencil"))));
         self.note("pane.sets.to_stencil", stencil.rect, false);
-        stencil.disabled_screen_tip("DiaCraft cannot edit a stencil's shapes yet");
+        stencil.disabled_screen_tip(tl!("DiaCraft cannot edit a stencil's shapes yet"));
         ui.add_space(4.0);
-        let remove = ui.add_enabled(ticked, egui::Checkbox::new(&mut self.ui.panes.sets.remove_existing, option("Remove existing data sets")));
+        let existing = option(tl!("Remove existing data sets"));
+        let remove = ui.add_enabled(ticked, egui::Checkbox::new(&mut self.ui.panes.sets.remove_existing, existing));
         self.note("pane.sets.remove_existing", remove.rect, ticked);
         ui.add_space(8.0);
         let target = self.selection_here();
         let can = ticked && target.is_some() && self.command_enabled("shapedata.set_apply").is_ok();
-        let pressed = self.data_sets_button(ui, "pane.sets.apply", "Apply", can);
+        let pressed = self.data_sets_button(ui, "pane.sets.apply", tl!("Apply"), can);
         if ticked && target.is_none() {
             ui.add_space(2.0);
-            let hint = "Select shapes in the drawing to apply the sets to them.";
+            let hint = tl!("Select shapes in the drawing to apply the sets to them.");
             ui.add(egui::Label::new(RichText::new(hint).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
         }
         if pressed && let Some((page, ids)) = target {
@@ -312,8 +332,8 @@ impl DiacraftApp {
         match self.execute("shapedata.set_apply", &params) {
             Ok(answer) => {
                 self.ui.panes.sets.error = None;
-                let notes: Vec<&str> =
-                    answer.get("notes").and_then(Value::as_array).map(|n| n.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+                let notes: Vec<_> =
+                    answer.get("notes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(reason).collect();
                 if !notes.is_empty() {
                     self.set_notice(&notes.join(" "));
                 }
@@ -325,7 +345,7 @@ impl DiacraftApp {
                     self.ui.panes.sets.error = None;
                     self.ui.shape_data.set_protected = true;
                 } else {
-                    self.ui.panes.sets.error = Some(words(&e));
+                    self.ui.panes.sets.error = Some(refusal_words(&e));
                 }
             }
         }

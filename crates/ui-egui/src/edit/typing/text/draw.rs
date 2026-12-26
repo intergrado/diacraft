@@ -3,15 +3,18 @@
 use std::sync::Arc;
 
 use diacraft_engine::draw::MAX_TEXT_CHARS;
+use diacraft_i18n::tl;
 use egui::text::{CCursor, CCursorRange, LayoutJob};
-use egui::{Context, Event, FontId, Frame, Id, Margin, Order, Rect, Stroke, TextBuffer, TextEdit, Ui, vec2};
+use egui::{Context, Event, FontId, Frame, Id, Key, Margin, Order, Rect, Stroke, TextBuffer, TextEdit, Ui, vec2};
 
 use super::super::bidi_text::{self, EditorLook};
-use super::super::text_copy::{self, Taken, Watch};
+use super::super::text_copy::{self, Asked, Taken, Watch};
 use super::super::text_menu;
 use super::super::text_view::{self, Source, Target};
+use super::chips::field_chips;
+use super::corrections::undo_a_raise;
 use super::spelling::{follow_menu_asking, loading_line, undoes};
-use super::{Shown, field_chips, finite_rect, galley_is_finite, shows_caret, text_field_id};
+use super::{Shown, TextEditing, finite_rect, galley_is_finite, shows_caret, text_field_id};
 use crate::app::DiacraftApp;
 use crate::edit::Cx;
 use crate::edit::geom::P;
@@ -28,6 +31,8 @@ pub(super) struct TextBoxState {
     handed: Option<Event>,
     review: bool,
     block: Rect,
+    /// The block with the lines that stand out of it at its sides: where the text edit is.
+    reach: Rect,
     look: Option<EditorLook>,
     other_text_field: bool,
     first_frame: bool,
@@ -35,8 +40,12 @@ pub(super) struct TextBoxState {
     ppi: f32,
     pressed_at: Option<(usize, usize)>,
     taken: Option<Taken>,
+    /// A copy or a cut of a box whose selection is its fields alone, which egui copies nothing of.
+    whole_copy: Option<Asked>,
     shown_rect: Option<Rect>,
     chips: Vec<Rect>,
+    /// Whether the box took a change of its text in this frame.
+    changed: bool,
 }
 
 impl DiacraftApp {
@@ -60,6 +69,7 @@ impl DiacraftApp {
             handed: None,
             review: false,
             block: Rect::NOTHING,
+            reach: Rect::NOTHING,
             look: None,
             other_text_field: false,
             first_frame: false,
@@ -67,8 +77,10 @@ impl DiacraftApp {
             ppi: 0.0,
             pressed_at: None,
             taken: None,
+            whole_copy: None,
             shown_rect: None,
             chips: Vec::new(),
+            changed: false,
         })
     }
 
@@ -85,12 +97,14 @@ impl DiacraftApp {
         }
         let fallback = finite_rect(Rect::from_two_pos(cx.screen_at(bounds.0), cx.screen_at(bounds.1)), cx.area);
         let source = Source { session: &self.session, fonts: self.ui.format.shared.as_ref(), generation: self.ui.generation };
-        let block =
-            self.ui.edit.text_canvas.lay_out(&source, target, &editing.text).map_or(fallback, |placed| finite_rect(placed.block(cx), cx.area));
+        let placed = self.ui.edit.text_canvas.lay_out(&source, target, editing.typed.changes());
+        let (block, reach) =
+            placed.map_or((fallback, fallback), |placed| (finite_rect(placed.block(cx), cx.area), finite_rect(placed.text_area(cx), cx.area)));
         let look = editing.look;
         state.handed = handed;
         state.review = review;
         state.block = block;
+        state.reach = reach;
         state.look = look;
     }
 
@@ -115,7 +129,8 @@ impl DiacraftApp {
         });
         let first_frame = editing.fresh;
         if editing.fresh {
-            let mut text_state = egui::text_edit::TextEditState::load(ctx, field).unwrap_or_default();
+            // A box that opens starts its own undo history: what an earlier box of this shape could take back is a step of the drawing now.
+            let mut text_state = egui::text_edit::TextEditState::default();
             let range = match editing.initial {
                 Some((from, to)) => CCursorRange::two(CCursor::new(from), CCursor::new(to)),
                 None => CCursorRange::select_all_str(&editing.text),
@@ -129,7 +144,7 @@ impl DiacraftApp {
         state.first_frame = first_frame;
     }
 
-    /// Home and End go to the first and the last character of the row, whichever side of it each is on (`bidi_text.rs`).
+    /// Home and End go to the first and the last character of the row, whichever side of it each is on (`bidi_text.rs`). Ctrl+Z takes back a correction that only raised letters.
     pub(super) fn text_box_home_end(&mut self, ctx: &Context, state: &TextBoxState) {
         let Some(editing) = self.ui.edit.text.as_mut() else { return };
         let (field, look) = (state.field, state.look);
@@ -137,16 +152,22 @@ impl DiacraftApp {
             bidi_text::logical_home_and_end(ctx, field, &shown.galley);
         }
         follow_menu_asking(ctx, editing);
+        undo_a_raise(ctx, field, editing);
     }
 
-    /// A copy or a cut of a shape's characters gives the system clipboard their rich form too (`text_copy.rs`); a new box has none.
+    /// A copy or a cut of the box's characters gives the system clipboard their rich form too (`text_copy.rs`), a new box's as well.
     pub(super) fn text_box_watch(&mut self, ctx: &Context, cx: &Cx, state: &mut TextBoxState) {
+        // The drawing the picture is made from holds the characters of the box as the frame finds them.
+        let drawn = self.ui.edit.text_canvas.placed().map(|placed| (Arc::clone(&placed.doc), placed.shape));
         let Some(editing) = self.ui.edit.text.as_mut() else { return };
-        let watch = if editing.new.is_none() { Watch::of(ctx, &editing.text) } else { None };
+        let watch = Watch::of(ctx, &editing.text, drawn);
+        // egui copies nothing from a box with no characters: where the fields are what is selected, the window copies them.
+        let whole_copy = (!state.other_text_field && editing.selects_only_fields()).then(|| Asked::of_the_frame(ctx)).flatten();
         let ppi = cx.view.scale() as f32;
         let shown = editing.shown.as_ref().map(|shown| (&*shown.galley, shown.at));
         let pressed_at = text_menu::selection_after_right_press(ctx, editing.rect, shown, editing.selection);
         state.watch = watch;
+        state.whole_copy = whole_copy;
         state.ppi = ppi;
         state.pressed_at = pressed_at;
     }
@@ -158,9 +179,9 @@ impl DiacraftApp {
         let canvas = &mut self.ui.edit.text_canvas;
         let source = Source { session: &self.session, fonts: self.ui.format.shared.as_ref(), generation: self.ui.generation };
         let order = if state.review { Order::Middle } else { Order::Foreground };
-        egui::Area::new(text_menu::text_area_id()).order(order).fixed_pos(state.block.left_top()).constrain(false).fade_in(false).show(ctx, |ui| {
+        egui::Area::new(text_menu::text_area_id()).order(order).fixed_pos(state.reach.left_top()).constrain(false).fade_in(false).show(ctx, |ui| {
             ui.set_clip_rect(cx.area);
-            let width = state.block.width().max(1.0);
+            let width = state.reach.width().max(1.0);
             ui.set_min_width(width);
             ui.set_max_width(width);
             // egui paints the teal caret. The canvas paints the selection under the letters.
@@ -169,9 +190,13 @@ impl DiacraftApp {
             visuals.selection.bg_fill = state.t.control_idle_fill;
             visuals.selection.stroke = Stroke::NONE;
             let mut light: Arc<[bool]> = Arc::from(Vec::new());
+            let undoing = ctx.input(|i| i.events.iter().any(undoes));
             let out = {
+                let typed = &mut editing.typed;
                 let mut layouter = |ui: &Ui, text: &dyn TextBuffer, wrap_width: f32| {
-                    if let Some(placed) = canvas.lay_out(&source, state.target, text.as_str()) {
+                    // egui lays the text out after each change of a frame, and before it says where the cursor went.
+                    typed.step(text.as_str(), undoing);
+                    if let Some(placed) = canvas.lay_out(&source, state.target, typed.changes()) {
                         let layout = text_view::galley(ui, text.as_str(), placed, state.look.as_ref(), state.ppi, state.t.control_idle_fill);
                         if galley_is_finite(&layout.galley) {
                             light = layout.light;
@@ -194,8 +219,15 @@ impl DiacraftApp {
                     .layouter(&mut layouter)
                     .show(ui)
             };
+            follow_typing(ui.ctx(), editing, out.state.cursor.char_range());
+            state.changed = out.response.changed();
             state.taken = state.watch.take().and_then(|watch| watch.taken(ui.ctx(), &editing.text, out.cursor_range));
-            out.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, "Shape text"));
+            // The frame that opens the box holds what opened it, which places no caret.
+            if !state.other_text_field && !state.first_frame {
+                follow_whole(ui.ctx(), editing, out.response.rect);
+            }
+            // i18n: The name of the box a shape's text is typed in, for a screen reader.
+            out.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, tl!("Shape text")));
             // (Kept when the box is not focused for a frame, as it is in the one where a press on the ribbon takes the keyboard.)
             if let Some(range) = out.cursor_range {
                 editing.keep_selection(ui.ctx(), range);
@@ -204,15 +236,16 @@ impl DiacraftApp {
                 editing.keep_selection(ui.ctx(), CCursorRange::two(CCursor::new(from), CCursor::new(to)));
                 text_menu::select_again(ui.ctx(), state.field, (from, to));
             }
-            let typing = !ui.ctx().input(|i| i.events.iter().any(undoes));
-            editing.proof.follow(&editing.text, editing.selection, typing);
+            editing.proof.follow(&editing.text, editing.selection, !undoing);
             // The block as it stands with what the box holds now: a block sized from its text moves as it is typed into.
-            let after = canvas.placed().map_or(state.block, |placed| finite_rect(placed.block(cx), state.block));
-            if after != state.block {
+            let (after, reach) = canvas.placed().map_or((state.block, state.reach), |placed| {
+                (finite_rect(placed.block(cx), state.block), finite_rect(placed.text_area(cx), state.reach))
+            });
+            if after != state.block || reach != state.reach {
                 ui.ctx().request_repaint();
             }
             // Where the galley's own origin is: the text edit paints it at `galley_pos` less the left of the galley's rectangle.
-            let origin = out.galley_pos - vec2(out.galley.rect.left(), 0.0) + (after.left_top() - state.block.left_top());
+            let origin = out.galley_pos - vec2(out.galley.rect.left(), 0.0) + (reach.left_top() - state.reach.left_top());
             let caret = out.cursor_range.map(|range| range.primary);
             // The area's initial sizing pass hides its widgets. Paint just the insertion point on its normal layer until TextEdit can paint it.
             if ui.is_sizing_pass()
@@ -228,9 +261,16 @@ impl DiacraftApp {
             ui.add_space(4.0);
             state.chips = field_chips(ui, &state.t, &editing.fields);
             loading_line(ui, &state.t, &editing.proof);
-            state.shown_rect = Some(ui.min_rect().union(after).expand2(vec2(4.0, 2.0)));
+            state.shown_rect = Some(ui.min_rect().union(reach).expand2(vec2(4.0, 2.0)));
         });
         editing.rect = state.shown_rect;
+    }
+
+    /// Puts right what the person typed in this frame (`corrections.rs`), now that the box has taken it and before its picture is made. The reading view takes no typing.
+    pub(super) fn text_box_correct(&mut self, ctx: &Context, state: &TextBoxState) {
+        if state.changed && !state.review {
+            self.correct_typed(ctx, state.field);
+        }
     }
 
     /// Ends the box's frame: notes where it and its field chips are, hands a copy's words to the clipboard and marks the words for Spelling. The words to mark are of
@@ -241,10 +281,11 @@ impl DiacraftApp {
         let drawn = {
             let Some(editing) = self.ui.edit.text.as_mut() else { return };
             let source = Source { session: &self.session, fonts: self.ui.format.shared.as_ref(), generation: self.ui.generation };
-            self.ui.edit.text_canvas.lay_out(&source, target, &editing.text).map(|placed| (Arc::clone(&placed.doc), placed.shape))
+            self.ui.edit.text_canvas.lay_out(&source, target, editing.typed.changes()).map(|placed| (Arc::clone(&placed.doc), placed.shape))
         };
         text_copy::take_back(ctx, handed);
-        if first_frame && by_finger {
+        // The reading view takes no typing, so it asks for no keyboard.
+        if first_frame && by_finger && !state.review {
             crate::canvas::touch::hold_keyboard(ctx, field, block);
         }
         if let Some(rect) = state.shown_rect {
@@ -258,6 +299,10 @@ impl DiacraftApp {
             self.copy_label_text(ctx, &taken);
         }
         self.mark_the_text(ctx, drawn);
+        // Last: a cut of the fields opens the box again over what is left.
+        if let Some(asked) = state.whole_copy.take() {
+            self.copy_the_fields(ctx, asked);
+        }
     }
 }
 
@@ -266,4 +311,29 @@ impl DiacraftApp {
 pub(super) fn text_box_other_field(ctx: &Context, state: &mut TextBoxState) {
     let field = state.field;
     state.other_text_field = ctx.text_edit_focused() && ctx.memory(|m| m.focused()) != Some(field);
+}
+
+/// Brings what the text is made of up to date with the box, now that it is drawn and its `cursor` is known. Where that puts the letters typed elsewhere among letters like them than the
+/// picture has them, the next frame draws them there.
+fn follow_typing(ctx: &Context, editing: &mut TextEditing, cursor: Option<CCursorRange>) {
+    // What a middle click pastes comes after the last layout.
+    editing.typed.step(&editing.text, false);
+    if editing.typed.settle(cursor.map(|range| range.primary.index.0)) {
+        ctx.request_repaint();
+    }
+}
+
+/// Follows whether the box's whole label is selected, which its characters cannot say where it holds none: Select All takes it, and a click in the text, a caret key or
+/// typing ends it. A copy leaves it as it was.
+fn follow_whole(ctx: &Context, editing: &mut TextEditing, within: Rect) {
+    let was = editing.whole;
+    editing.whole = ctx.input(|i| i.events.iter().any(selects_all) || (was && !shows_caret(i, Some(within))));
+    if editing.whole != was {
+        ctx.request_repaint();
+    }
+}
+
+/// Whether `event` is the key that selects all in a text edit.
+fn selects_all(event: &Event) -> bool {
+    matches!(event, Event::Key { key: Key::A, pressed: true, modifiers, .. } if modifiers.command)
 }

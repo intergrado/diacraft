@@ -60,7 +60,9 @@ struct CharLook {
     color: Rgb,
     bold: bool,
     italic: bool,
+    /// The single line under the run; a double line is `double_underline`.
     underline: bool,
+    double_underline: bool,
 }
 
 /// Characters of one format.
@@ -138,13 +140,13 @@ fn face(name: &str, keeps: impl Fn(char) -> bool) -> String {
     if kept.is_empty() { FALLBACK_FONT.to_owned() } else { kept.to_owned() }
 }
 
-/// Whether the range `start..end` (not empty) of a text of `total` characters covers a field that stands before character `at`: between two characters of
-/// the range, or at an end of the text the range reaches.
+/// Whether the range `start..end` (not empty, or the whole of a text of no characters) of a text of `total` characters covers a field that stands before character
+/// `at`: between two characters of the range, or at an end of the text the range reaches.
 fn covers_field(at: usize, start: usize, end: usize, total: usize) -> bool {
     (at > start || (at == 0 && start == 0)) && (at < end || (at == total && end == total))
 }
 
-/// One pass over the parts of a text for the characters `start..end`, `start` below `end`.
+/// One pass over the parts of a text for the characters `start..end`, `start` below `end` or both 0 for a text of no characters, taken whole.
 fn gather(parts: &[TextPart], start: usize, end: usize, total: usize) -> Gathered {
     let mut found = Gathered::default();
     let (mut run, mut para, mut at, mut paragraph) = (0_u32, 0_u32, 0_usize, 0_usize);
@@ -205,7 +207,8 @@ fn rich_of(doc: &Document, at: &ShapeRef, found: &Gathered, fonts: &FontDb) -> R
     let first = found.paragraphs.map_or(0, |(first, _)| first);
     with_face_reader(doc, |names| {
         let named = |shape: &ShapeRef, run: u32| names.named_font(shape, run);
-        let faces = Faces::new(&named, fonts);
+        let coloured = |shape: &ShapeRef, run: u32| names.words_colour(shape, run);
+        let faces = Faces::new(&named, &coloured, fonts);
         let (mut paragraph_places, mut paragraphs_read) = (HashMap::new(), Vec::new());
         let mut rich = Rich::default();
         for row in &found.pp_rows {
@@ -219,12 +222,13 @@ fn rich_of(doc: &Document, at: &ShapeRef, found: &Gathered, fonts: &FontDb) -> R
             let look = once(&mut look_places, &mut rich.looks, stretch.row, || {
                 let run = run_props(&reader, &faces, at, stretch.row);
                 CharLook {
-                    font: run.font.unwrap_or_default(),
+                    font: run.font.clone().unwrap_or_default(),
                     size: run.size,
                     color: run.color,
                     bold: run.style & 1 != 0,
                     italic: run.style & 2 != 0,
-                    underline: run.style & 4 != 0,
+                    underline: run.single_underline(),
+                    double_underline: run.double_underline,
                 }
             });
             if let Some(paragraph) = rich.paragraphs.get_mut(stretch.paragraph.saturating_sub(first)) {
@@ -253,6 +257,29 @@ pub fn copy_offers_in(
     end: usize,
     fonts: &FontDb,
 ) -> Result<TextOffers, Problem> {
+    offers_of(doc, page, id, edit, Some((start, end)), fonts)
+}
+
+/// What a copy of the **whole** text of shape `id` offers, its fields with the values they show: what `text.copy` offers with no range, and a text box for a label it holds
+/// no characters of. A range of characters cannot name such a text, since a range with none offers nothing. `edit` is as [`copy_offers`] takes it.
+pub fn copy_whole_offers(doc: &Document, page: u32, id: u32, edit: Option<(usize, usize, &str)>) -> Result<TextOffers, Problem> {
+    copy_whole_offers_in(doc, page, id, edit, &query_fonts())
+}
+
+/// [`copy_whole_offers`] with the font database the renderer draws in, as [`copy_offers_in`] takes it.
+pub fn copy_whole_offers_in(doc: &Document, page: u32, id: u32, edit: Option<(usize, usize, &str)>, fonts: &FontDb) -> Result<TextOffers, Problem> {
+    offers_of(doc, page, id, edit, None, fonts)
+}
+
+/// The offers for the characters `range` of the text, or for the whole of it.
+fn offers_of(
+    doc: &Document,
+    page: u32,
+    id: u32,
+    edit: Option<(usize, usize, &str)>,
+    range: Option<(usize, usize)>,
+    fonts: &FontDb,
+) -> Result<TextOffers, Problem> {
     let at = single(doc, page, &[id])?;
     let shown = shown_parts(doc, &at);
     let changed;
@@ -264,8 +291,9 @@ pub fn copy_offers_in(
         parts = &changed;
     }
     let total = total_chars(parts);
+    let (start, end) = range.unwrap_or((0, total));
     check_range(start, end, total)?;
-    if start == end {
+    if range.is_some() && start == end {
         return Ok(TextOffers::default());
     }
     let found = gather(parts, start, end, total);
@@ -273,17 +301,17 @@ pub fn copy_offers_in(
     if found.plain.is_empty() {
         return Ok(offers);
     }
-    let left_out = |why: String| format!("Only plain text is copied: {why}");
+    let left_out = |why: String| format!(crate::said!("Only plain text is copied: {why}"), why = &why);
     if found.kept > MAX_TEXT_CHARS {
-        offers.notes.push(left_out(format!("the selection is more than {MAX_TEXT_CHARS} characters")));
+        offers.notes.push(left_out(format!(crate::said!("the selection is more than {most} characters"), most = &MAX_TEXT_CHARS)));
         return Ok(offers);
     }
     if distinct(found.stretches.iter().map(|s| s.row)) > MAX_COPY_ROWS || distinct(found.pp_rows.iter().copied()) > MAX_COPY_ROWS {
-        offers.notes.push(left_out(format!("the selection has more than {MAX_COPY_ROWS} formats of runs or paragraphs")));
+        offers.notes.push(left_out(format!(crate::said!("the selection has more than {most} formats of runs or paragraphs"), most = &MAX_COPY_ROWS)));
         return Ok(offers);
     }
     let rich = rich_of(doc, &at, &found, fonts);
-    let too_large = || left_out(format!("the rich text would be more than {} MiB", MAX_RICH_BYTES / (1024 * 1024)));
+    let too_large = || left_out(format!(crate::said!("the rich text would be more than {most} MiB"), most = MAX_RICH_BYTES / (1024 * 1024)));
     offers.rtf = rtf::write(&rich, MAX_RICH_BYTES);
     offers.html = html::write(&rich, MAX_RICH_BYTES);
     if offers.rtf.is_none() || offers.html.is_none() {

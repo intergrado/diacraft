@@ -16,6 +16,7 @@ use diacraft_doc::{
 };
 use diacraft_formula::Expr;
 
+use crate::draw::worked::Worked;
 use crate::draw::{Problem, Reader};
 
 /// The sections whose rows are copied, as the shape reads them: the formatting of the shape's fill and line, and the formatting of its text.
@@ -74,8 +75,10 @@ fn effective_links(res: &Resolver<'_>, at: &ShapeRef) -> Links {
     Links { line: own.line.or(master.line), fill: own.fill.or(master.fill), text: own.text.or(master.text) }
 }
 
-/// The text the shape shows: its own, or when it has none its master shape's, whose fields show the shape's own rows.
-fn text_of(res: &Resolver<'_>, at: &ShapeRef) -> Option<Arc<Text>> {
+/// The text the shape shows: its own, or when it has none its master shape's, whose fields show the shape's own rows, worked out as
+/// the picture draws them.
+fn text_of(worked: &Worked<'_>, at: &ShapeRef) -> Option<Arc<Text>> {
+    let res = worked.resolver();
     let shape = res.shape(at)?;
     if let Some(own) = &shape.text {
         return Some(Arc::clone(own));
@@ -84,7 +87,7 @@ fn text_of(res: &Resolver<'_>, at: &ShapeRef) -> Option<Arc<Text>> {
         Ok(Some(step)) => res.shape(&step.shape).and_then(|m| m.text.clone()),
         _ => None,
     }?;
-    Some(diacraft_calc::inherited_text(res, at, &master))
+    Some(worked.inherited_text(at, &master))
 }
 
 /// The text with each field replaced by the text it shows at that moment: the runs and markers stay.
@@ -174,7 +177,7 @@ pub(super) fn capture(reader: &Reader<'_>, at: &ShapeRef, with_text: bool) -> Re
         look.sections.extend(section_copy(res, &sheet, name)?);
     }
     if with_text {
-        look.text = text_of(res, at).map(|t| Arc::new(flattened(&t)));
+        look.text = text_of(reader.worked(), at).map(|t| Arc::new(flattened(&t)));
     }
     look.ties = super::ties::carried(reader, &sheet);
     Ok(look)

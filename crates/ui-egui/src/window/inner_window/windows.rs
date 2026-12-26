@@ -4,6 +4,7 @@ mod floats;
 
 pub use floats::Floats;
 
+use diacraft_i18n::n_;
 use egui::{Rect, Vec2, vec2};
 
 use crate::panes::Pane;
@@ -38,7 +39,7 @@ impl Window {
     /// The window's title.
     pub fn title(self) -> &'static str {
         match self {
-            Window::Shapes => "Shapes",
+            Window::Shapes => n_!("Shapes"),
             Window::Pane(pane) => pane.title(),
         }
     }

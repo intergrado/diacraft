@@ -21,6 +21,11 @@ pub(crate) struct Found {
 }
 
 impl Found {
+    /// Whether the sheet reads nothing beyond itself.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.cross.is_empty() && self.dynamic.is_empty() && self.dangling.is_empty()
+    }
+
     /// Charges `n` bytes to the budget, to be held with what this found. `false`, and nothing charged, when the memory of the budget runs out.
     pub(crate) fn charge(&mut self, ev: &mut Evaluator<'_, '_>, n: u64) -> bool {
         if ev.ctx.hold_bytes(n) {

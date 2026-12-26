@@ -9,6 +9,7 @@ use diacraft_render::{END_ROW, Renderer, SkipKind};
 use diacraft_testkit::build::ShapeBuilder;
 
 use crate::painting::line::line_ends::{H, closed_section, diamond, diamond_shape, end_shape, with_ends};
+use crate::painting::line::line_gradient::gradient;
 use crate::support::*;
 
 /// The grey every shadow here is.
@@ -260,5 +261,144 @@ fn marks_longer_than_the_line_and_wild_shadow_numbers_draw_or_are_left_out_witho
         let pic = draw(&one_page(vec![below(connector(0.2, 4)).cell(name, value)]));
         assert_eq!(pic.r.count(SkipKind::ShapeFailed), 0, "{name} {value}: {:?}", pic.r.skipped);
         assert!(pic.is_dark(2.3, 2.5), "{name} {value}: the line is drawn");
+    }
+}
+
+// ---- the shadow of a dashed, compound or scaled line, and of a see-through one ----------------------------------------------------------------
+
+/// The runs of the shadow along `y`, each `(start, length)` in pixels, of the pixels that it covers by half or more: the round end of a dash covers its last pixel in part.
+fn grey_runs(pic: &Pic, y: f64) -> Vec<(u32, u32)> {
+    let mut runs: Vec<(u32, u32)> = Vec::new();
+    for px in (0..400u32).filter(|px| pic.at((f64::from(*px) + 0.5) / PPI, y)[0] < 192) {
+        match runs.last_mut() {
+            Some((start, len)) if *start + *len == px => *len += 1,
+            _ => runs.push((px, 1)),
+        }
+    }
+    runs
+}
+
+/// How far the shadow 0.8 inch below what is drawn between `y0` and `y1` is from the same ink in the shadow's grey, at the pixel where it is farthest: nothing for a shadow that is the
+/// line as it is drawn. The line is black, the shadow half as dark.
+fn farthest_from_the_line(pic: &Pic, y0: f64, y1: f64) -> u8 {
+    let (first, last) = ((y0 * PPI).round() as u32, (y1 * PPI).round() as u32);
+    let shade = |px: u32, py: u32, down: f64| pic.at((f64::from(px) + 0.5) / PPI, (f64::from(py) + 0.5) / PPI - down)[0];
+    let as_shadow = |line: u8| 255 - u8::try_from(u32::from(255 - line) * 127 / 255).unwrap_or(u8::MAX);
+    (0..400)
+        .flat_map(|px| (first..last).map(move |py| (px, py)))
+        .map(|(px, py)| as_shadow(shade(px, py, 0.0)).abs_diff(shade(px, py, 0.8)))
+        .max()
+        .unwrap_or(0)
+}
+
+#[test]
+fn the_shadow_of_a_dashed_line_has_the_lines_dashes() {
+    // Pattern 2 on a line 0.1 heavy: a mark as seen of 0.8 inch and a gap of 0.4. The first gap of the shadow is from 1.25 to 1.65.
+    let pic = draw(&one_page(vec![below(line(1, 0.5, 2.5, 2.5, 0.1).cell("LinePattern", "2"))]));
+    assert!(pic.is_white(1.45, 1.7), "paper shows between the marks of the shadow: {:?}", pic.at(1.45, 1.7));
+    let marks = pic.dark_runs_along_x(2.5, 0.0, 4.0);
+    assert!(marks.len() >= 2, "{marks:?}");
+    assert_eq!(grey_runs(&pic, 1.7).len(), marks.len(), "a mark of the shadow for each of the line");
+    assert!(farthest_from_the_line(&pic, 2.4, 2.6) <= 3);
+}
+
+#[test]
+fn the_shadow_of_a_compound_line_has_its_bands_and_that_of_a_dashed_one_its_dashes_in_each() {
+    for (pattern, cap) in [("1", "0"), ("2", "0"), ("2", "1")] {
+        let pic =
+            draw(&one_page(vec![below(line(1, 0.5, 2.5, 2.5, 0.3).cell("LinePattern", pattern).cell("LineCap", cap).cell("CompoundType", "1"))]));
+        assert!(grey(&pic, 1.5, 1.8) && grey(&pic, 1.5, 1.6), "pattern {pattern}, cap {cap}: a band on each side");
+        assert!(pic.is_white(1.5, 1.7), "pattern {pattern}, cap {cap}: the gap between them is paper: {:?}", pic.at(1.5, 1.7));
+        assert!(farthest_from_the_line(&pic, 2.3, 2.7) <= 3, "pattern {pattern}, cap {cap}");
+    }
+}
+
+#[test]
+fn a_shadow_of_half_the_size_has_a_line_half_as_wide_with_dashes_half_as_long() {
+    // The shadow is the line scaled about its pin, its begin: from 0.5 to 1.75 across. 0.2 heavy, so 0.1 in the shadow.
+    let halved = |sb: ShapeBuilder| draw(&one_page(vec![below(sb).cell("ShapeShdwScaleFactor", "0.5")]));
+    let high = |pic: &Pic, x: f64| (0..60).filter(|k| grey(pic, x, 1.405 + f64::from(*k) / PPI)).count();
+    let solid = halved(line(1, 0.5, 2.5, 2.5, 0.2));
+    assert_eq!(high(&solid, 1.0), 10, "a tenth of an inch, not a fifth");
+    assert!(grey(&solid, 1.7, 1.7) && solid.is_white(1.85, 1.7), "and half as long");
+    // Pattern 9 is a mark of 3 weights and a gap of 3: 0.8 and 0.4 inch as seen on the line, and half of each in its shadow.
+    let dashed = halved(line(1, 0.5, 2.5, 2.5, 0.2).cell("LinePattern", "9"));
+    let (marks, shadow) = (dashed.dark_runs_along_x(2.5, 0.0, 4.0), grey_runs(&dashed, 1.7));
+    let (mark, half) = (marks[0].1, i64::from(shadow[0].1));
+    assert!((2 * half - mark).abs() <= 3, "{shadow:?} for {marks:?}");
+    let bands = halved(line(1, 0.5, 2.5, 2.5, 0.3).cell("CompoundType", "1"));
+    assert!(grey(&bands, 1.0, 1.75) && grey(&bands, 1.0, 1.65) && bands.is_white(1.0, 1.7), "the bands and the gap by half");
+}
+
+#[test]
+fn a_shadow_scaled_to_nothing_shows_nothing() {
+    let pic = draw(&one_page(vec![below(connector(0.2, 4)).cell("ShapeShdwScaleFactor", "0").cell("ShdwForegndTrans", "0.6")]));
+    assert!((0..400).all(|px| pic.is_white(f64::from(px) / PPI + 0.005, 1.7)), "{:?}", pic.at(0.5, 1.7));
+    assert_eq!(pic.r.count(SkipKind::ShadowApproximate), 0, "{:?}", pic.r.skipped);
+}
+
+#[test]
+fn a_see_through_shadow_of_an_arrow_is_one_shade_where_the_shaft_meets_the_head() {
+    // Black at 40 percent is 153 on the paper. The shaft of number 4 runs a little into the head, and a round cap past that: painted one over the other, they are darker there.
+    let arrow = |number: i64| shadowed(connector(0.2, number), 0.0, -1.5).cell("ShdwForegnd", "#000000").cell("ShdwForegndTrans", "0.6");
+    for number in [4, 13, 14, 21] {
+        let pic = draw(&one_page(vec![arrow(number)]));
+        // Below the arrow itself: the outline of a hollow head, as heavy as the line, reaches down to 1.91. The shadow lies between 0.41 and 1.59.
+        let below_it = (0..400).flat_map(|px| (20..185).map(move |py| (f64::from(px) / PPI + 0.005, f64::from(py) / PPI + 0.005)));
+        let darkest = below_it.map(|(x, y)| pic.at(x, y)[0]).min();
+        assert_eq!(darkest, Some(153), "number {number}: no part of the shadow is darker");
+        assert!(pic.is(1.0, 1.0, (153, 153, 153), 1), "number {number}: the shaft casts one: {:?}", pic.at(1.0, 1.0));
+        assert!(pic.r.count(SkipKind::ShadowApproximate) == 0, "number {number}: {:?}", pic.r.skipped);
+    }
+}
+
+#[test]
+fn the_dashes_of_a_shadow_are_counted_as_work_as_those_of_the_line_are() {
+    let work = |sb: ShapeBuilder| {
+        let mut renderer = untimed();
+        draw_with(&mut renderer, &one_page(vec![sb]));
+        renderer.work_done()
+    };
+    let solid = work(line(1, 0.5, 2.5, 2.5, 0.01));
+    for (pattern, compound) in [("2", "0"), ("2", "1"), ("1", "1")] {
+        let styled = || line(1, 0.5, 2.5, 2.5, 0.01).cell("LinePattern", pattern).cell("CompoundType", compound);
+        let line_alone = work(styled()) - solid;
+        assert!(line_alone > 0, "pattern {pattern}, compound {compound}");
+        assert_eq!(
+            work(below(styled())) - solid,
+            2 * line_alone,
+            "pattern {pattern}, compound {compound}: once for the line and once for its shadow"
+        );
+    }
+}
+
+#[test]
+fn a_line_with_a_gradient_casts_the_shadow_of_a_plain_one_dash_for_dash_and_is_charged_for_its_colours_once() {
+    let drawn = |sb: ShapeBuilder| {
+        let mut renderer = untimed();
+        let pic = draw_with(&mut renderer, &one_page(vec![sb]));
+        (pic, renderer.work_done())
+    };
+    // A linear gradient, and a rectangular one, whose every piece is cut to its rectangles. The line slopes, so that it has a box to lay them in.
+    let slope = |pattern: &str, compound: &str| {
+        let rows = vec![("MoveTo", vec![("X", 0.0), ("Y", 0.0)]), ("LineTo", vec![("X", 2.5), ("Y", 0.5)])];
+        geom_flag(geometry_of(shape_at(1, 0.5, 2.8, 2.5, 0.5), rows), "NoFill", "1")
+            .cell("LineWeight", "0.15")
+            .cell("LineColor", "#000000")
+            .cell("LinePattern", pattern)
+            .cell("CompoundType", compound)
+    };
+    for (pattern, compound) in [("2", "0"), ("2", "1"), ("1", "1")] {
+        let ((plain, with), (_, without)) = (drawn(shadowed(slope(pattern, compound), 0.0, -1.5)), drawn(slope(pattern, compound)));
+        for dir in [0, 8] {
+            let what = format!("pattern {pattern}, compound {compound}, layout {dir}");
+            let of = || gradient(slope(pattern, compound), dir, "0");
+            let ((pic, own_with), (_, own_without)) = (drawn(shadowed(of(), 0.0, -1.5)), drawn(of()));
+            assert_eq!(own_with - own_without, with - without, "{what}: the shadow costs what that of a plain line does");
+            // The shadow lies 1.5 inch below the line: from 1.2 to 1.9, and the line from 2.7 up.
+            let at = (0..400u32).flat_map(|px| (100..220u32).map(move |py| (f64::from(px) / PPI + 0.005, f64::from(py) / PPI + 0.005)));
+            assert!(at.clone().all(|(x, y)| pic.at(x, y) == plain.at(x, y)), "{what}: the same shadow");
+            assert!(at.clone().any(|(x, y)| grey(&pic, x, y)), "{what}: a shadow");
+        }
     }
 }

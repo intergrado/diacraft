@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::Session;
 
-const PLANTS: &str = "crops-vegetables";
+pub(crate) const PLANTS: &str = "crops-vegetables";
 const MM: f64 = 25.4;
 
 /// The plant, and its part that is smaller than the plant, so that it can move inside the box round the plant.
@@ -29,10 +29,9 @@ const PLACE_CHANGED: &str = "a group member's position changed in the drawing";
 const NOT_RECORDED: &str = "the places of the parts of grouped shapes were not recorded";
 
 /// The memory given to a save of one plant: it holds the save, and not the read that checks the places.
-const ROOM_OF_ONE: u64 = 5_000_000;
-/// The memory given to the saves of a bed of three plants of the crop with the most outline points: it holds the first save with the read that checks the places, and the second save, which has the
-/// drawing of the file beside it, without that read.
-const ROOM_OF_A_BED: u64 = 120_000_000;
+const ROOM_OF_ONE: u64 = 2_750_000;
+/// The memory given to the saves of a bed of three plants of the crop with the most outline points: little more than the second save takes in place, which has the drawing of the file beside it.
+const ROOM_OF_A_BED: u64 = 40_000_000;
 
 /// A scratch folder, removed on drop.
 struct Dir(PathBuf);
@@ -65,7 +64,7 @@ fn page(s: &Session) -> u32 {
 }
 
 /// A new drawing with the plants' stencil open, and the master `name` of it.
-fn with_master(name: &str) -> (Session, Value) {
+pub(crate) fn with_master(name: &str) -> (Session, Value) {
     let mut s = Session::isolated();
     run(&mut s, "file.new", json!({ "units": "us" }));
     run(&mut s, "stencil.open", json!({ "id": PLANTS }));
@@ -270,8 +269,8 @@ fn a_save_with_no_memory_for_the_check_writes_the_file_without_the_places() {
     assert_eq!(content(&std::fs::read(&path).unwrap()), content(&bare));
 }
 
-/// **A bed of the densest crop is saved with every outline a path, and is saved again after a change** in a memory that holds the check of the places in the first save and not in the second, as a
-/// garden of many times its plants has it in the memory of a save.
+/// **A bed of the densest crop is saved with every outline a path, and is saved again after a change with the places of its parts**: a memory that holds the change of the file in place holds the read
+/// that checks the places too, since what the change took is let go of before that read begins.
 #[test]
 fn a_dense_bed_keeps_its_outlines_and_is_saved_again_after_a_change_in_a_small_memory() {
     let dir = Dir::new();
@@ -285,8 +284,8 @@ fn a_dense_bed_keeps_its_outlines_and_is_saved_again_after_a_change_in_a_small_m
     let on = page(&s);
     run(&mut s, "shape.move", json!({ "page": on, "ids": [PLANT], "dx": 0.5, "dy": 0.0 }));
     let said = saved_in(ROOM_OF_A_BED, &mut s, "file.save", &json!({}));
-    assert_eq!(said.len(), 1, "{said:?}");
-    assert!(said[0].contains(NOT_RECORDED), "{said:?}");
+    assert_eq!(said, [""; 0], "the places are recorded again");
+    assert!(content(&std::fs::read(&path).unwrap()).contains(PLACES));
 
     let (mut s, said) = reopen(&path);
     assert_eq!(said, [""; 0], "the changed file opens");

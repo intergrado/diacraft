@@ -95,8 +95,8 @@ fn a_move_to_another_page_takes_a_container_with_its_members_and_it_holds_them_t
     check_session(&s).unwrap();
 }
 
-/// Between pages of two drawing scales the container and its members go as one (for a paste): each member is as far from the
-/// container's middle as it was. Wrong result caught: each shape put at its own place on paper, the members of a 1:1 page outside their container on a 1:10 page.
+/// Between pages of two drawing scales the container and its members go as one, scaled as a paste scales them (owner, 2026-12-23): the members stay inside, and the way back gives the places
+/// back. Wrong result caught: each shape put at its own place on paper, the members of a 1:1 page outside their container on a 1:10 page.
 #[test]
 fn a_container_moved_to_a_page_of_another_scale_has_its_members_inside_and_comes_back_to_its_place() {
     let (mut s, a, b, c) = two_in_a_container();
@@ -115,7 +115,7 @@ fn a_container_moved_to_a_page_of_another_scale_has_its_members_inside_and_comes
             && inner.y + inner.height < outer.y + outer.height;
         assert!(inside, "member {id} is inside its container");
     }
-    assert!((outer.width - was[0].width).abs() < 1.0e-6, "the container keeps its size");
+    assert!((outer.width - was[0].width * 10.0).abs() < 1.0e-6, "the container keeps its size on paper: {} from {}", outer.width, was[0].width);
     let back = transferred_ids(&run(&mut s, "shape.transfer_page", json!({"page": page, "to": 1, "ids": [held_by]})));
     let (container, mut members) = container_among(&mut s, 1, &back);
     members.sort_by(|x, y| frame(&s, 1, *x).x.total_cmp(&frame(&s, 1, *y).x));
@@ -139,6 +139,26 @@ fn a_copy_to_another_page_takes_a_container_with_its_members_and_the_originals_k
     originals.sort_unstable();
     assert_eq!(container_among(&mut s, 1, &[a, b, c]), (c, originals), "the originals still hold each other");
     check_session(&s).unwrap();
+}
+
+/// A container that stands in another one names it, and that one does not come along: it holds its members on the other page all the same, however it gets there.
+#[test]
+fn a_container_that_stood_in_another_holds_its_members_on_another_page() {
+    for way in ["move", "copy", "paste"] {
+        let (mut s, _a, _b, inner) = two_in_a_container();
+        let outer = add_container(&mut s, json!({"ids": [inner]}));
+        assert_eq!(members(&mut s, outer), [inner]);
+        let page = u32::try_from(run(&mut s, "page.add", json!({"name": "Other"}))["id"].as_u64().unwrap()).unwrap();
+        let came = if way == "paste" {
+            run(&mut s, "edit.copy", json!({"page": 1, "ids": [inner]}));
+            transferred_ids(&run(&mut s, "edit.paste", json!({"page": page})))
+        } else {
+            transferred_ids(&run(&mut s, "shape.transfer_page", json!({"page": 1, "to": page, "ids": [inner], "copy": way == "copy"})))
+        };
+        let (holder, members) = container_among(&mut s, page, &came);
+        assert_eq!((came.len(), members.len()), (3, 2), "{way}: {holder} holds {members:?}");
+        check_session(&s).unwrap();
+    }
 }
 
 // ---- adding a container ------------------------------------------------------------------------------------------------------------------------------------------

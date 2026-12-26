@@ -17,7 +17,7 @@ mod write;
 
 use diacraft_opc::xml::El;
 
-pub(crate) use self::read::{Item, known_items};
+pub(crate) use self::read::{Item, Originals, item_of, known_items};
 pub(crate) use self::write::{Built, MacroRule, PicturePlace, build, data_element, data_version, same};
 pub(crate) use kind::Kind;
 pub(crate) use natively::Natively;

@@ -245,6 +245,27 @@ fn the_rulers_follow_the_subdivisions_and_the_zero() {
     assert!(w.state().canvas_report().rulers);
 }
 
+/// A zero typed alone takes the grid's origin along, as the origin follows the zero by default; an origin typed with it is what is given.
+#[test]
+fn a_typed_zero_takes_the_grid_along_unless_the_origin_is_typed_too() {
+    let mut w = view_window();
+    open(&mut w);
+    type_into(&mut w, "rulergrid.ruler_zero.x", "2 in");
+    type_into(&mut w, "rulergrid.ruler_zero.y", "1 in");
+    click_on(&mut w, "rulergrid.ok");
+    let s = settings(&mut w);
+    assert!(near(s["x"]["ruler_zero"].as_f64().unwrap(), 2.0) && near(s["x"]["grid_origin"].as_f64().unwrap(), 2.0), "{s}");
+    assert!(near(s["y"]["ruler_zero"].as_f64().unwrap(), 1.0) && near(s["y"]["grid_origin"].as_f64().unwrap(), 1.0), "{s}");
+    assert_eq!(undo_label(&w).as_deref(), Some("Move Ruler Zero"));
+    open(&mut w);
+    type_into(&mut w, "rulergrid.ruler_zero.x", "3 in");
+    type_into(&mut w, "rulergrid.grid_origin.x", "0.5 in");
+    click_on(&mut w, "rulergrid.ok");
+    let s = settings(&mut w);
+    assert!(near(s["x"]["ruler_zero"].as_f64().unwrap(), 3.0) && near(s["x"]["grid_origin"].as_f64().unwrap(), 0.5), "{s}");
+    assert_eq!(undo_label(&w).as_deref(), Some("Ruler & Grid"));
+}
+
 /// On a millimetre page the dialog shows millimetres, and a number typed with no unit is in them.
 #[test]
 fn a_metric_page_shows_and_takes_millimetres() {

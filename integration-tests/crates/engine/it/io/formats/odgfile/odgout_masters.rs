@@ -371,11 +371,11 @@ fn tell_list(out: &mut String, depth: usize, list: &ShapeList) {
     }
 }
 
-/// What a document holds of its masters and its instances, as lines to compare.
+/// What a document holds of its masters and its instances, as lines to compare. The icons are not among it: a save draws them ([`every_kind_of_master_is_written_as_an_odg_drawn_as_it_was_and_comes_back`]).
 fn tell(doc: &Document) -> (String, String) {
     let mut masters = String::new();
     for m in doc.masters.iter() {
-        let _ = writeln!(masters, "master {} name={:?} unique={:?} icon={:?}", m.id, m.name, m.unique_id, m.icon.is_some());
+        let _ = writeln!(masters, "master {} name={:?} unique={:?}", m.id, m.name, m.unique_id);
         tell_list(&mut masters, 1, &m.shapes);
     }
     let mut pages = String::new();
@@ -663,10 +663,10 @@ fn every_kind_of_master_is_written_as_an_odg_drawn_as_it_was_and_comes_back() {
             let (apart, total) = pixels_apart(&vsdx, other);
             assert!(apart * 1000 <= total, "{name}: {what} is drawn otherwise: {apart} of {total} values differ");
         }
-        // The masters as they were.
-        let (m1, _) = tell(&first);
-        let (m2, _) = tell(&back);
-        assert_eq!(m1, m2, "{name}: the masters");
+        // The masters as they were, each with the icon it had: one that had none has the icon that the save drew of it (`docs/commands/file.md`).
+        assert_eq!(tell(&first).0, tell(&back).0, "{name}: the masters");
+        let mut icons = first.masters.iter().zip(back.masters.iter()).map(|(was, now)| (was.icon.as_ref(), now.icon.as_ref()));
+        assert!(icons.all(|(was, now)| now.is_some() && (was.is_none() || was == now)), "{name}: the icons");
         // Each instance with its links, and the cells it held with the values it held (the cells of its master it was written with are its own now: the same value).
         let (before, after) = (linked(&first), linked(&back));
         assert_eq!(

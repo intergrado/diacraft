@@ -175,6 +175,7 @@ pub(crate) fn rows_when_empty(parts: &[TextPart]) -> (u32, u32) {
 
 /// The refusal for a text that needs more rows than a section numbers.
 pub(crate) fn too_many_rows() -> Problem {
+    // i18n: A row is a row of the ShapeSheet, the table of the cells of a shape.
     Problem::failed(format!("the text has too many runs or paragraphs (rows are numbered up to {MAX_ROW_IX})"))
 }
 

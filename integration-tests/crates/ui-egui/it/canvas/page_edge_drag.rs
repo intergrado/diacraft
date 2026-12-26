@@ -130,7 +130,7 @@ fn one_undo_takes_back_a_left_edge_drag_with_its_auto_size_and_its_carry() {
     assert_eq!(resized["auto_size"], false);
     let (x, _, width, _) = frame_of(&w, id);
     assert!(near(x + width / 2.0, 2.0), "the shape keeps its place on paper: one inch nearer the new left edge");
-    assert_eq!(w.state().session().history().unwrap().next_undo_label(), Some("Resize page"));
+    assert_eq!(w.state().session().history().unwrap().next_undo_label(), Some("Change Page Dimensions"));
 
     run_command(&mut w, "edit.undo", json!({}));
     assert_eq!(setup(&mut w), before, "the size and Auto Size come back together");

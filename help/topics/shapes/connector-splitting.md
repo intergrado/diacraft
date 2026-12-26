@@ -19,11 +19,12 @@ Moving one shape onto a connector splits it in the same way. Moving several shap
 
 ## Where the shape goes {#place}
 
-DiaCraft puts the middle of the shape on the line, so you need not drop it exactly. Along the line, the shape stays where you let go.
+DiaCraft puts the middle of the shape on the line, so you need not drop it exactly. Along the line, the shape stays where you let go, unless one of these applies.
 
-If the shape is nearer to the first shape than its own length, DiaCraft moves it along the line. The gap to the first shape then becomes the page's spacing between shapes, 0.375 inch on a new US drawing. [Spacing Options...](ctl:SpacingOptionsDialog) changes it.
+- **Near a corner:** on a line with corners, a shape let go within about 1 inch of a corner goes onto the corner.
+- **Near a shape:** a shape let go within about 1.5 inches of either of the two shapes moves until the page's spacing between shapes lies between the two. That is 0.375 inch on a new US drawing, and [Spacing Options...](ctl:SpacingOptionsDialog) changes it.
 
-Only a straight line, level or upright, is placed this way. On a line with bends, the shape stays where you dropped it. A shape locked against moving stays on its locked axis.
+The inches are paper inches, so a drawing scale does not change them. Only level and upright parts of a line are placed this way: on a curve or a slanted part the shape stays where you dropped it. A shape locked against moving stays on its locked axis.
 
 ## What the two parts keep {#parts}
 
@@ -34,7 +35,7 @@ Only a straight line, level or upright, is placed this way. On a line with bends
 ## When a connector is not split {#not-split}
 
 - The shape is a line or a connector. Only a two-dimensional shape splits a connector.
-- The middle of the shape is not on the connector. The connector must pass within a quarter of the shape's shorter side of its middle.
+- The middle of the shape is not on the connector. The connector must pass close to that middle: at most a quarter of the shape's shorter side away from it.
 - An end of the connector is inside the shape, or the connector is already glued to the shape.
 - The shape sits in the line, as a door sits in a wall. A wall or a dimension line is never split.
 - The connector is on a locked layer, or it is part of a group.

@@ -74,41 +74,76 @@ changed	decorative.star-6	878ff8d16a4a4753	twelve points and an inner-corner han
 changed	decorative.heart	b6bbf66c2ae4540f	eight points; 30 mm; under its own identity					
 changed	decorative.lightning-bolt	83d1440b1c359cc8	eleven points; 1 by 1.25 in and 30 mm					
 changed	decorative.cross	e534fcbb4e25aa84	five points, two bar handles, LockVtxEdit and a menu row; 40 mm; under its own identity					
-changed	decorative.ribbon	d9bc7f0f858bdf44	the Up Ribbon: two handles and its points, 75 by 30 mm, under its own identity (ordinal 23)					
-changed	orgchart.executive	b99425752135435d	a group of a band holding the unlocked name and a picture member, the title on the group; five points, five data rows, eighteen menu rows					
-changed	orgchart.manager	799a553029f6e071	a group of a band holding the unlocked name and a picture member, the title on the group; five points, five data rows, eighteen menu rows					
-changed	orgchart.position	2d9aa83051e3ffa6	a group of a band holding the unlocked name and a picture member, the title on the group; five points, five data rows, eighteen menu rows					
-changed	orgchart.assistant	1a6860c91cc81d39	a group of a band holding the unlocked name and a picture member, the title on the group; five points, five data rows, eighteen menu rows					
-changed	orgchart.consultant	5161ed5b4c6dfd50	a group of a band holding the unlocked name and a picture member, the title on the group; five points, five data rows, eighteen menu rows					
-changed	orgchart.vacancy	dfc9378dcf9d8966	a group of a band holding the unlocked name and a frame of no size, the title on the group; five points, five data rows, eighteen menu rows					
+changed	decorative.ribbon	120baa5ee53d3d08	the Up Ribbon: two handles and its points, 75 by 30 mm, under its own identity (ordinal 35), the tails a guarded darker shade of the front, Quick Style numbers 101					
+changed	orgchart.executive	18aa997866c5d774	a group of a band holding the unlocked name and a picture member, the title on the group; five points, five data rows, eighteen menu rows					
+changed	orgchart.manager	8d651f4fabdd6315	a group of a band holding the unlocked name and a picture member, the title on the group; five points, five data rows, eighteen menu rows					
+changed	orgchart.position	115a7186af21cb4f	a group of a band holding the unlocked name and a picture member, the title on the group; five points, five data rows, eighteen menu rows					
+changed	orgchart.assistant	628bd6d512989694	a group of a band holding the unlocked name and a picture member, the title on the group; five points, five data rows, eighteen menu rows					
+changed	orgchart.consultant	61275c64d19441db	a group of a band holding the unlocked name and a picture member, the title on the group; five points, five data rows, eighteen menu rows					
+changed	orgchart.vacancy	3199817c545447db	a group of a band holding the unlocked name and a frame of no size, the title on the group; five points, five data rows, eighteen menu rows					
 moved	decorative.star-5			4	1	basic		
 moved	decorative.star-6			4	24	basic		
 moved	decorative.cross			4	26	basic		
-rebuilt	process	db63fa7fffae659d						
-rebuilt	decision	219f204b6d939234						
-rebuilt	terminator	ed582d589edd9bf1						
-rebuilt	data	8b6e4fff79b76fa4						
-rebuilt	document	de17ec079a90ce5a						
-rebuilt	predefined_process	b195d5d50407f634						
-rebuilt	on_page_reference	86ba6b237803ef60						
-rebuilt	off_page_reference	30ee742f79066f92						
-rebuilt	database	09d4c27833fbfab9						
-rebuilt	arrows.bent	0d4658e80be41cf0						
-rebuilt	xfunc.swimlane	cbeef55cbfc6b2f7						
+rebuilt	process	abf4b23550595e23						
+rebuilt	decision	417cbf9d62831161						
+rebuilt	terminator	09a2067f23787936						
+rebuilt	data	91c653c4081f3f78						
+rebuilt	document	728de15066593b26						
+rebuilt	predefined_process	625ad997342d6589						
+rebuilt	on_page_reference	e0d9100b9bb71dd1						
+rebuilt	off_page_reference	53faee4a5c97c148						
+rebuilt	database	1c43411a5263b66c						
+rebuilt	arrows.bent	2a235552b9d7210f						
+rebuilt	xfunc.swimlane	7651a93855834040						
 rebuilt	xfunc.separator	674f428090cc4005						
 resized	gane-sarson.data-flow	0f0e64b2e50788cc						
-renewed	rectangle	d6b8bf1032c1742d						
-renewed	square	c13e51f490528160						
-renewed	ellipse	ec625feffa842dd1						
-renewed	circle	b99929a941355401						
-renewed	triangle	0a5a5a1526e3c92b						
-renewed	right_triangle	a4bceb0236df3d37						
+renewed	rectangle	9482f0540b995f25						
+renewed	square	e32cec181a22cbe8						
+renewed	ellipse	c222f46d7355ef2d						
+renewed	circle	75d8da8c65ead817						
+renewed	triangle	d9f7b10016357359						
+renewed	right_triangle	81d9f5a2610c5fb3						
 renewed	diamond	ae775f30745cf860						
-renewed	hexagon	7ff9aa27fc8e9c7e						
-renewed	octagon	8a51b7287fc49e81						
+renewed	hexagon	5c5258ae5de7d50a						
+renewed	octagon	6c901c6186a22ba5						
 renewed	parallelogram	28f0891b10e549fe						
 renewed	trapezoid	3de2f3c09e0f6b57						
 renewed	decorative.star-5	4c0c15c2885c5498						
+renewed	pentagon	1bfab1966cac9dcf						
+renewed	process	c504e72ca0d15657						
+renewed	decision	64f54e559dda84a9						
+renewed	terminator	4ae3f0f943bd883c						
+renewed	data	b4d188dc81d5a064						
+renewed	document	2189142516b7d622						
+renewed	multiple_documents	b1dbe5e7bf7f5068						
+renewed	predefined_process	31f3fdc8fe154319						
+renewed	manual_input	c3c5013b5f6a72ab						
+renewed	manual_operation	ffcb5c6049f35691						
+renewed	preparation	49d57e263345e421						
+renewed	on_page_reference	6bd1df9c63afbf79						
+renewed	database	57a816f8771db74c						
+renewed	internal_storage	80e2c1020170e54f						
+renewed	delay	43afc85f6acaaec7						
+renewed	display	38086565f5c60f4e						
+renewed	summing_junction	aa638a76bfc4ad2b						
+renewed	or	45d120d79918c880						
+renewed	decorative.star-8	c9af8ec1ca586d35						
+renewed	decorative.burst	8e2d66064f2cbbd7						
+renewed	decorative.cross	993179c35be897c2						
+renewed	arrows.right	8f4269882df2b598						
+renewed	arrows.left	758f2e139786503e						
+renewed	arrows.up	fbf73649757e3c28						
+renewed	arrows.down	93f9a8f0a1803b06						
+renewed	arrows.left-right	b7a2b516fabb9d16						
+renewed	arrows.up-down	7fcaf96e1f9266a6						
+renewed	arrows.four-way	e44df11865e3119d						
+renewed	arrows.bent	26da0287535decaf						
+renewed	orgchart.executive	847f7fcc657a2bd6						
+renewed	orgchart.manager	bb4e40d5d0b321d0						
+renewed	orgchart.position	8ec0bcd8fd6e938c						
+renewed	orgchart.assistant	ea1989c8c3df1f09						
+renewed	orgchart.consultant	866885bdb52b7e24						
+renewed	orgchart.vacancy	f74a76d471c8fd48						
 series				1		basic		
 series				2		flowchart		
 series				4		decorative		

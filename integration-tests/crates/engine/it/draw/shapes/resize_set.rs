@@ -200,7 +200,7 @@ fn a_resize_to_the_box_the_shapes_have_is_no_resize_and_no_undo_step() {
 fn connectors_glued_to_the_shapes_are_routed_again_and_a_free_end_is_carried() {
     let mut s = blank_session();
     let (a, b, c) = (drop_shape(&mut s, "rectangle", 2.0, 2.0), drop_shape(&mut s, "rectangle", 6.0, 2.0), drop_shape(&mut s, "rectangle", 6.0, 5.0));
-    let glued = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}})));
+    let glued = id_of(&crate::support::facing::join_points(&mut s, 1, a, b));
     let free = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 1.0, "y": 7.0}, "to": {"x": 3.0, "y": 7.0}})));
     let before = doc(&s).clone();
     // The shapes a and c are resized and the connector between a and b is not named: it follows a.

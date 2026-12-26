@@ -1,6 +1,6 @@
 //! The reader of a number field's entry: numbers with units, summed, in the field's own unit by default.
 
-use super::{Field, Token};
+use super::{Dim, Field, Token};
 use diacraft_units::{Unit, parse_unit};
 
 /// The deepest parentheses nest.
@@ -73,11 +73,15 @@ impl Parser<'_> {
             return match (left.dimension, right.dimension) {
                 (l, 0) => Ok(Value { number: left.number / right.number, dimension: l }),
                 (1, 1) => Ok(Value { number: left.number / right.number, dimension: 0 }),
+                // i18n: words = a length | an angle
                 _ => Err(format!("A plain number cannot be divided by {words}.")),
             };
         }
         match (left.dimension, right.dimension) {
-            (1, 1) => Err(format!("{} cannot be multiplied by {words}.", capital(words))),
+            (1, 1) => Err(match self.field.dim {
+                Dim::Length => crate::said!("A length cannot be multiplied by a length.").to_owned(),
+                Dim::Angle => crate::said!("An angle cannot be multiplied by an angle.").to_owned(),
+            }),
             (l, r) => Ok(Value { number: left.number * right.number, dimension: l.max(r) }),
         }
     }
@@ -126,7 +130,7 @@ impl Parser<'_> {
         self.at += 1;
         let Some(Token::Word(word)) = self.peek().cloned() else { return Ok(Value { number: n, dimension: 0 }) };
         self.at += 1;
-        let not_unit = |w: &str| format!("`{w}` is not a unit of {}.", self.field.dim.words());
+        let not_unit = |w: &str| format!(crate::said!("`{w}` is not a unit of {words}."), w = w, words = self.field.dim.words());
         let factor = unit_factor(&word, self.field).ok_or_else(|| not_unit(&word))?;
         let mut total = n * factor;
         // More of the same: `5 in.` after `1 ft.`.
@@ -166,11 +170,6 @@ fn unit_factor(word: &str, field: Field) -> Option<f64> {
     let unit = parse_unit(long)?;
     let implicit = matches!(unit, Unit::DrawingDefault | Unit::PageDefault | Unit::TypeDefault | Unit::AngleDefault | Unit::DurationDefault);
     (field.takes(unit) && !implicit).then(|| unit.to_internal(1.0)).filter(|f| f.is_finite() && *f > 0.0)
-}
-
-fn capital(words: &str) -> String {
-    let mut chars = words.chars();
-    chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
 }
 
 #[cfg(test)]

@@ -9,19 +9,21 @@
 //! from the cells.
 
 mod carried;
+mod front;
 mod perspective;
 mod placement;
+mod seams;
 mod solid;
 mod solid_look;
 mod text_move;
 
 use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_3, TAU};
 
-use craft_effects::{Bevel, BevelShape, Extrude, Facet, FillRule, PlanarFace, View, extrude};
+use craft_effects::{Bevel, Extrude, Facet, FillRule, PlanarFace, View, extrude};
 use diacraft_color::Rgba;
 use diacraft_doc::{ShapeType, SheetRef};
 use diacraft_geom::finite_or_zero;
-use kurbo::{Affine, BezPath, Join, Point, Rect, Stroke};
+use kurbo::{Affine, BezPath, Cap, Join, Point, Rect, Stroke};
 
 use crate::cells::geometry::ShapeGeometry;
 use crate::cells::read::Cx;
@@ -34,8 +36,7 @@ use crate::painting::effects::bevel::{self, Light, MAX_LENGTH, POINTS, Shading};
 use crate::painting::effects::vector::{cross, dot};
 use crate::painting::effects::{Mirrored, Silhouette, Wanted};
 use crate::painting::target::{Paint, Refused, Target};
-use carried::Carried;
-pub(crate) use perspective::Homography;
+pub(crate) use perspective::{Grid, Homography};
 pub(crate) use placement::Placement;
 pub(crate) use solid::Solid;
 pub(crate) use solid_look::SolidLook;
@@ -68,8 +69,8 @@ const NEAR: f64 = 0.1;
 /// A facet whose normal has no more than this along the solid's depth is a wall, whatever its profile: a bevel's upright piece is one.
 const UPRIGHT: f64 = 1.0e-6;
 
-/// A face turned away from the viewer by more than this (the cosine of the angle to the view) is hidden, and not drawn, as `craft-effects` leaves it out of a closed solid.
-const HIDDEN: f64 = 0.02;
+/// How wide the pen is that carries a face past the edges it shares (`seams.rs`), in the target's units: enough on either side of an edge to fill the pixels it crosses.
+const SEAM_PEN: f64 = 1.5;
 
 /// The turn of half a turn about the vertical axis: what puts a solid built with its bevel in front upside down, the bevel behind.
 const FLIP: [[f64; 3]; 3] = [[-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0]];
@@ -79,6 +80,8 @@ const FLIP: [[f64; 3]; 3] = [[-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0]
 pub(crate) struct Turn {
     /// The solid to draw; `None` for a shape drawn flat.
     pub solid: Option<SolidLook>,
+    /// The light on the front of a deep solid that is seen face on, and so is drawn flat (`even_light`).
+    pub flat_light: Option<Light>,
     /// What of the turn is not drawn as its cells say, in words (`rotation-3d`).
     pub left_out: Option<&'static str>,
     /// What of a bevel or a contour is not drawn as its cells say, in words (`bevel`).
@@ -89,8 +92,8 @@ pub(crate) struct Turn {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Site {
     pub pin: Point,
-    /// The farthest the shape's frame goes from the pin.
-    pub reach: f64,
+    /// The corners of the shape's frame, from the pin.
+    pub corners: [Point; 4],
     /// The middle of the frame.
     pub centre: Point,
 }
@@ -166,6 +169,9 @@ pub(crate) struct Turned {
     pub text: Option<TextMove>,
 }
 
+/// Faces painted one after another in one colour: the colour, the faces together, and the edges they share with faces painted after them.
+type Run = (Rgba, BezPath, BezPath);
+
 impl<T: Target> Frame<'_, '_, '_, T> {
     /// Draws a turned or bevelled shape as its solid, with its effects, from the back, and says what of the turn is left out (`left_out`).
     /// Not `drawn` when the shape is to be drawn flat instead: it has nothing to make a solid of, or one cannot be built, which is said. A shape with
@@ -206,9 +212,6 @@ impl<T: Target> Frame<'_, '_, '_, T> {
             }
         };
         left_out.into_iter().for_each(say);
-        if solid.warp.is_some() && self.picture_box(art.sc, art.geom).is_some() {
-            say("a picture on a face seen in perspective, placed by the straight map of the face's middle");
-        }
         let mut outline = Silhouette::default();
         outline.add_fill(solid.outline.clone(), false);
         let wanted = Wanted { glow: around.glow.is_some(), soft: false, reflection: around.reflection.is_some(), inner: around.inner.is_some() };
@@ -226,6 +229,7 @@ impl<T: Target> Frame<'_, '_, '_, T> {
                 silhouette: &outline,
                 soft: None,
                 text: words.as_deref(),
+                light: None,
                 solid: Some((&solid, art)),
             };
             self.draw_reflection(reflection, &copy, who);
@@ -246,9 +250,9 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         let frame = Rect::new(0.0, 0.0, cx.num(&sc.sheet, "Width"), cx.num(&sc.sheet, "Height")).abs();
         let pin = sc.to_paper * Point::new(cx.num(&sc.sheet, "LocPinX"), cx.num(&sc.sheet, "LocPinY"));
         let corners = [(frame.x0, frame.y0), (frame.x1, frame.y0), (frame.x1, frame.y1), (frame.x0, frame.y1)];
-        let reach = corners.into_iter().map(|c| (sc.to_paper * Point::from(c)).distance(pin)).fold(0.0, f64::max);
+        let corners = corners.map(|c| (sc.to_paper * Point::from(c) - pin).to_point());
         let centre = sc.to_paper * frame.center();
-        [pin.x, pin.y, centre.x, centre.y, reach].iter().all(|c| c.is_finite()).then_some(Site { pin, reach, centre })
+        (pin.is_finite() && centre.is_finite() && corners.iter().all(|c| c.is_finite())).then_some(Site { pin, corners, centre })
     }
 
     /// The solid of the shape: its silhouette taken whole, made one outline, and built. `Err` when the shape is to be drawn flat:
@@ -331,16 +335,19 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         if shading.wireframe() {
             self.paint_wires(solid, base, who);
             if solid.shows_front() {
-                self.paint_face_line(solid, art, who);
+                self.paint_face_line(solid, art, false, who);
             }
             return;
         }
         if let Some((under, colour)) = under_of(solid, base) {
             self.fill_flat(under, colour, who);
         }
-        // Faces in a row of one colour are one fill, so that no seam shows between them.
-        let mut run: Option<(Rgba, BezPath)> = None;
+        // Faces in a row of one colour are one fill, so that no seam shows between them, and those of two colours are carried past the edges they share.
+        let short = SEAM_PEN / 2.0 / self.px_per_inch.max(1.0e-9);
+        let mut seams = seams::of(solid, (art.fill, base), short).into_iter();
+        let mut run: Option<Run> = None;
         for face in &solid.faces {
+            let edges = seams.next().unwrap_or_default();
             let colour = match face.role {
                 Role::Wall(light) => shading.wall(solid.color, light),
                 Role::Back(light) => shading.colour(solid.color, light),
@@ -356,14 +363,15 @@ impl<T: Target> Frame<'_, '_, '_, T> {
                     continue;
                 }
             };
-            let continues = run.as_ref().is_some_and(|(same, _)| *same == colour);
-            if continues {
-                if let Some((_, together)) = run.as_mut() {
+            match &mut run {
+                Some((same, together, shared)) if *same == colour => {
                     together.extend(face.path.elements().iter().copied());
+                    shared.extend(edges.elements().iter().copied());
                 }
-            } else {
-                self.fill_run(run.take(), who);
-                run = Some((colour, face.path.clone()));
+                _ => {
+                    self.fill_run(run.take(), who);
+                    run = Some((colour, face.path.clone(), edges));
+                }
             }
         }
         self.fill_run(run, who);
@@ -385,9 +393,15 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         }
     }
 
-    fn fill_run(&mut self, run: Option<(Rgba, BezPath)>, who: &dyn Fn() -> String) {
-        if let Some((colour, path)) = run {
-            self.fill_flat(path, colour, who);
+    fn fill_run(&mut self, run: Option<Run>, who: &dyn Fn() -> String) {
+        let Some((colour, path, edges)) = run else { return };
+        self.fill_flat(path, colour, who);
+        // A colour that lets the page through would show twice where the pen lies on its own face.
+        if colour.a == u8::MAX
+            && let Ok(Some((edges, _))) = self.canvas.bring_in(edges, true, 0.0)
+        {
+            let pen = Stroke::new(SEAM_PEN / self.px_per_inch.max(1.0e-9)).with_caps(Cap::Butt);
+            self.canvas.stroke(&edges, &pen, &Paint::Solid(colour));
         }
     }
 
@@ -412,67 +426,6 @@ impl<T: Target> Frame<'_, '_, '_, T> {
             Ok(None) => {}
             Err(Refused::OutOfRange) => self.cx.note(SkipKind::OutOfRange, || format!("{}: the contour of a 3-D solid", who())),
         }
-    }
-
-    /// The shape's fill, picture, inner shadow and line, carried to the front face, which is `face` on paper and is lit by `light`, or not at all. A
-    /// line keeps its weight on paper, and stands where the shape's outline does: at the foot of a top bevel. In perspective the face is a plane seen
-    /// at an angle: the fill's outline and the line's path are carried by the projection itself, and the gradient, the picture and the inner shadow by
-    /// the straight map that fits the face best at its middle.
-    fn paint_front(
-        &mut self,
-        solid: &Solid,
-        art: &FrontArt<'_, '_>,
-        (face, light): (&BezPath, Option<Light>),
-        inner: Option<&ShadowLook>,
-        who: &dyn Fn() -> String,
-    ) {
-        let front = art.sc.placed(solid.front * art.sc.to_paper);
-        let carried = solid.warp.as_ref().and_then(|warp| Carried::of(warp, art.sc.to_paper, front.to_paper, art));
-        // A bevel makes the face smaller than the shape: the paint is cut to it.
-        let clipped = solid.top_bevel;
-        if clipped {
-            match self.canvas.bring_in(face.clone(), false, 0.0) {
-                Ok(Some((paper, _))) => self.canvas.push_clip(&paper),
-                Ok(None) => return,
-                Err(Refused::OutOfRange) => {
-                    self.cx.note(SkipKind::OutOfRange, || format!("{}: the front face of a bevel", who()));
-                    return;
-                }
-            }
-        }
-        let lit = light.map(|light| solid.shading.fill(art.fill, light));
-        self.draw_fill(lit.as_ref().unwrap_or(art.fill), (art.fill_local, carried.as_ref().map(|c| &c.fill)), front.to_paper, who);
-        self.draw_picture(&front, art.geom, who);
-        // A picture's own colours cannot be lit one by one, so the light lies over it.
-        if let Some(veil) = light.and_then(bevel::veil).map(|veil| self.through_picture(art.sc, veil))
-            && let Some((picture, _)) = self.picture_box(art.sc, art.geom)
-        {
-            self.fill_flat(front.to_paper * picture, veil, who);
-        }
-        if let Some(shadow) = inner {
-            let lit = if clipped {
-                let mut part = Silhouette::default();
-                part.add_fill(face.clone(), false);
-                part
-            } else {
-                solid.flat.moved(solid.front)
-            };
-            self.draw_inner_shadow(shadow, &lit, who);
-        }
-        if clipped {
-            self.canvas.pop_clip();
-        }
-        self.paint_face_line(solid, art, who);
-    }
-
-    /// The shape's line, on its front face: where the outline stands, at the foot of a top bevel.
-    fn paint_face_line(&mut self, solid: &Solid, art: &FrontArt<'_, '_>, who: &dyn Fn() -> String) {
-        let Some(line) = art.line else { return };
-        let (plane, warp) = if solid.top_bevel { (solid.foot, solid.foot_warp.as_ref()) } else { (solid.front, solid.warp.as_ref()) };
-        let at = art.sc.placed(plane * art.sc.to_paper);
-        let along = warp.and_then(|warp| Carried::of(warp, art.sc.to_paper, at.to_paper, art));
-        let stroke = along.as_ref().map_or(art.stroke_local, |c| &c.stroke);
-        self.draw_line(line, stroke, (at.to_paper, at.page_scale()), art.fill, 0.0, who);
     }
 }
 
@@ -513,7 +466,7 @@ pub(crate) fn read(cx: &Cx<'_, '_>, at: &SheetRef, kind: f64) -> Turn {
         } else {
             contour.map(|_| "a contour, which is not drawn on this 3-D turn")
         };
-        Turn { solid: None, left_out: Some(why), bevel_left_out }
+        Turn { left_out: Some(why), bevel_left_out, ..Turn::default() }
     };
     // A whole number of a few; anything else is a kind there is none of.
     let kind = kind_of(kind);
@@ -542,9 +495,10 @@ pub(crate) fn read(cx: &Cx<'_, '_>, at: &SheetRef, kind: f64) -> Turn {
     // Face on in a parallel view, neither the depth nor a lift is seen. In an oblique view or in perspective a shape with no depth and no lift is
     // where it was. A bevel or a contour is seen either way.
     let seen = drawn_bevel || contour.is_some();
+    let even = even_light(cx, at, (turned, depth), top);
     let unseen = straight_on && corner.is_none() && eye.is_none();
     if !seen && (unseen || (straight_on && thickness == 0.0 && lift == 0.0)) {
-        return Turn { solid: None, left_out: None, bevel_left_out: None };
+        return Turn { flat_light: even, ..Turn::default() };
     }
     let shallower = (thickness * POINTS > MAX_THICKNESS_POINTS).then_some("a 3-D depth past 2000 points, drawn shallower");
     let narrowed = wide.then_some("a field of view past 120 degrees, drawn as 120");
@@ -566,12 +520,25 @@ pub(crate) fn read(cx: &Cx<'_, '_>, at: &SheetRef, kind: f64) -> Turn {
         top,
         bottom: bottom.and_then(|edge| edge.bevel),
         shading,
+        even,
         lit_face: top.is_some() || !straight_on,
         contour,
         turned,
     };
     let bevel_left_out = if typed && (drawn_bevel || turned) { bevel::left_out(cx, at) } else { None };
-    Turn { solid: Some(solid), left_out: narrowed.or(shallower), bevel_left_out }
+    Turn { solid: Some(solid), flat_light: None, left_out: narrowed.or(shallower), bevel_left_out }
+}
+
+/// The one light of the front face of a turned solid `depth` deep with no top bevel to draw, turned about the vertical axis alone or not at all: `None` for any other, or for
+/// another rig or material than the first.
+fn even_light(cx: &Cx<'_, '_>, at: &SheetRef, (turned, depth): (bool, f64), top: Option<bevel::Edge>) -> Option<Light> {
+    let still = |name: &str| {
+        let (sin, cos) = cx.num(at, name).sin_cos();
+        sin.abs() <= NO_TURN && cos > 0.0
+    };
+    let bevelled = top.is_some_and(|edge| edge.bevel.is_some());
+    let even = turned && depth > 0.0 && !bevelled && still("RotationYAngle") && still("RotationZAngle");
+    if even { Shading::front(cx, at) } else { None }
 }
 
 /// How far past its frame a turned or bevelled shape can reach, in paper inches: 0 for a shape with neither. `frame` is the box of the shape's frame
@@ -595,14 +562,14 @@ pub(crate) fn reach(cx: &Cx<'_, '_>, at: &SheetRef, to_paper: Affine, frame: Rec
     let lift = finite_or_zero(cx.num(at, "DistanceFromGround")).abs().min(MAX_LIFT);
     // A turn moves a point at most twice as far from the pin as it was, and the oblique shear adds at most half the thickness.
     let straight = 2.0 * farthest + 1.5 * (thickness + lift);
-    // In perspective a point is seen at most as far out as its distance from the pin over its distance from the eye comes to; a solid that comes
-    // too near the eye is drawn flat.
+    // In perspective a point is seen at most as far out as its distance from the pin over its distance from the eye comes to. A solid that is drawn
+    // comes no nearer the eye than `NEAR` of its distance, so no point of it is nearer than that, however far it is from the pin.
     let (field, _) = field_of_view(cx, at, kind_of(asked));
     let in_perspective = if field > 0.0 {
         let deepest = length("BevelTopHeight").max(length("BevelDepthSize") + length("BevelBottomHeight"));
-        let eye = farthest.hypot(deepest) / (field / 2.0).sin();
+        let eye = diacraft_doc::bevel::eye_distance(field / 2.0);
         let far = farthest.hypot(deepest + lift);
-        if far < (1.0 - NEAR) * eye { far * eye / (eye - far) } else { 0.0 }
+        far * eye / (eye - far.min((1.0 - NEAR) * eye))
     } else {
         0.0
     };
@@ -624,11 +591,11 @@ fn transposed(m: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
     [0, 1, 2].map(|i| [0, 1, 2].map(|j| m[j][i]))
 }
 
-/// The turn, radians: `x` about the vertical axis, then `y` about the horizontal, then `z` about the view. The sense of each
-/// angle is DiaCraft's reading of "counterclockwise": a right-handed turn with x right, y up and z toward the viewer.
+/// The turn, radians: `x` about the vertical axis, then `y` about the horizontal, then `z` about the view. A positive `x` brings the
+/// right side toward the viewer, a positive `y` the top, and a positive `z` turns counterclockwise as seen (x right, y up, z toward the viewer).
 fn rotation(x: f64, y: f64, z: f64) -> [[f64; 3]; 3] {
     let ((sx, cx), (sy, cy), (sz, cz)) = (x.sin_cos(), y.sin_cos(), z.sin_cos());
-    let about_vertical = [[cx, 0.0, sx], [0.0, 1.0, 0.0], [-sx, 0.0, cx]];
+    let about_vertical = [[cx, 0.0, -sx], [0.0, 1.0, 0.0], [sx, 0.0, cx]];
     let about_horizontal = [[1.0, 0.0, 0.0], [0.0, cy, -sy], [0.0, sy, cy]];
     let about_view = [[cz, -sz, 0.0], [sz, cz, 0.0], [0.0, 0.0, 1.0]];
     product(&about_view, &product(&about_horizontal, &about_vertical))
@@ -718,10 +685,7 @@ fn build_straight(look: &SolidLook, silhouette: &BezPath, pin: Point, place: &Pl
         let thickness = ((part.from - part.to) * POINTS).clamp(0.0, MAX_THICKNESS_POINTS);
         // The solid turns about the middle of the box it is given, which is the pin.
         let about = Rect::new(-half, -half, half, half);
-        // A groove in a profile (a piece that descends toward the face) is steep enough to have its normal turned the wrong way by `craft-effects`, which then leaves the
-        // face out: the hidden faces are asked for too, and `role_of` sets such a face right and drops those that are hidden.
-        let hidden = part.bevel.is_some_and(has_groove);
-        let options = Extrude { depth: thickness, bevel: part.bevel, hidden, ..Extrude::default() };
+        let options = Extrude { depth: thickness, bevel: part.bevel, ..Extrude::default() };
         let view = View { rotation_x, rotation_y, rotation_z, perspective: 0.0, shade: false, ..View::default() };
         let facets = extrude(if part.flipped { &mirrored } else { &path }, FillRule::NonZero, about, options, view)?;
         // `craft-effects` has the part's middle in the shape's plane: it is moved so that its ends stand where the cells say.
@@ -760,33 +724,19 @@ fn build_straight(look: &SolidLook, silhouette: &BezPath, pin: Point, place: &Pl
     })
 }
 
-/// Whether a bevel's profile has a piece that descends toward the face: its height share, which `craft-effects` counts from the face outward, rises again somewhere.
-fn has_groove(bevel: Bevel) -> bool {
-    match bevel.shape {
-        BevelShape::Custom(profile) => {
-            let heights: Vec<f64> = profile.points().map(|(_, height)| height).collect();
-            heights.windows(2).any(|pair| pair[1] < pair[0] - 1.0e-9)
-        }
-        _ => false,
-    }
-}
-
 /// What a facet of `part` is, turned by `turn` to the view, and the light on it; `None` for one that is not drawn. A bevel's faces are the shape's own colour; its upright pieces are
-/// walls. The front face is not lit where the shape is seen face on with no top bevel, so that a bottom bevel, which lies behind it, changes nothing of how it looks face on.
-/// `relight` takes a normal of `craft-effects`' view to the one the light is in.
+/// walls. The front face takes no light from where it faces where the shape is seen face on with no top bevel, so that a bottom bevel, which lies behind it, changes nothing of how it looks
+/// face on. `relight` takes a normal of `craft-effects`' view to the one the light is in.
 fn role_of(facet: &Facet, part: &Part, turn: &[[f64; 3]; 3], (look, relight): (&SolidLook, &[[f64; 3]; 3])) -> Option<Role> {
     let lit = |normal: [f64; 3], along: f64| look.shading.light(to_light(relight, normal), along);
-    // A face the crate keeps turned away from the viewer (hidden faces were asked for) is not drawn, but for a bevel's own, which are set right below.
-    let hidden = |normal: [f64; 3]| facet.away && normal[2] <= -HIDDEN;
     match facet.end {
-        Some(PlanarFace::Front | PlanarFace::Back) if hidden(facet.normal) => None,
         Some(end @ (PlanarFace::Front | PlanarFace::Back)) => {
             // A part built upside down has its crate's front at its far end.
             let near = (end == PlanarFace::Front) != part.flipped;
             // A face seen from behind, as a plane with no depth is when turned past a right angle, is lit on the side that is seen.
             let normal = if facet.normal[2] < 0.0 { facet.normal.map(|v| -v) } else { facet.normal };
             match if near { part.near } else { part.far } {
-                End::Cap => Some(Role::Cap(look.lit_face.then(|| lit(normal, 1.0)))),
+                End::Cap => Some(Role::Cap(look.front_light(|| lit(normal, 1.0)))),
                 End::Back => Some(Role::Back(lit(normal, 1.0))),
                 End::Joined => None,
             }
@@ -795,12 +745,8 @@ fn role_of(facet: &Facet, part: &Part, turn: &[[f64; 3]; 3], (look, relight): (&
         None => {
             // The facet's normal along the part's depth: the normal in the view, taken back through the turn (`craft-effects` works with y down).
             let along = facet.normal[0] * turn[0][2] - facet.normal[1] * turn[1][2] + facet.normal[2] * turn[2][2];
-            if !(facet.side && along.abs() > UPRIGHT && part.bevel.is_some()) {
-                return (!hidden(facet.normal)).then(|| Role::Wall(lit(facet.normal, 0.0)));
-            }
-            // A bevel's faces rise toward the front, so their normals lie along the front: the crate turns that of a steep descent the other way.
-            let normal = if along < 0.0 { facet.normal.map(|v| -v) } else { facet.normal };
-            (normal[2] > -HIDDEN).then(|| Role::Band(lit(normal, along)))
+            let band = facet.side && along.abs() > UPRIGHT && part.bevel.is_some();
+            Some(if band { Role::Band(lit(facet.normal, along)) } else { Role::Wall(lit(facet.normal, 0.0)) })
         }
     }
 }

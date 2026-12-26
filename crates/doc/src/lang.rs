@@ -12,6 +12,7 @@
 mod direction;
 mod effective;
 mod lcid;
+mod letter_case;
 mod names;
 mod preferred;
 mod quotes;
@@ -21,6 +22,7 @@ mod weekdays;
 
 pub use direction::is_right_to_left;
 pub use effective::Effective;
+pub use letter_case::has_letter_case;
 pub use preferred::{preferred_language, reading_language, set_preferred_language};
 pub use tag::Tag;
 

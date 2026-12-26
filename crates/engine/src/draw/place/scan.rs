@@ -16,13 +16,14 @@ use diacraft_doc::{Document, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Owner, ShapeL
 use diacraft_sort::SharedSort as _;
 
 use crate::draw::Problem;
+use crate::draw::counted_ids::{counted, counted_highest};
 
 /// What one walk of a page found.
 #[derive(Debug, Default)]
 pub(crate) struct Scan {
     /// The first shape (document order, a group before its members) with each wanted `ID`.
     pub found: HashMap<u32, ShapeRef>,
-    /// The highest `ID` on the page, nested shapes counted.
+    /// The highest `ID` on the page, nested shapes counted, as [`counted_highest`] answers it.
     pub highest: u32,
     /// How many shapes the page holds, nested ones counted.
     pub count: usize,
@@ -104,7 +105,7 @@ fn scan_where(doc: &Document, page: u32, wanted: impl Fn(u32) -> bool, stop_at: 
         // A deleted-member marker is no shape: not counted, not found, and its `ID` keeps none from a new shape.
         if !shape.del {
             out.count = out.count.saturating_add(1);
-            out.highest = out.highest.max(shape.id);
+            out.highest = out.highest.max(counted(shape.id));
         }
         let depth = stack.len();
         path.truncate(depth.saturating_sub(1));
@@ -119,6 +120,7 @@ fn scan_where(doc: &Document, page: u32, wanted: impl Fn(u32) -> bool, stop_at: 
             stack.push((&shape.children, 0));
         }
     }
+    out.highest = counted_highest([out.highest]);
     Ok(out)
 }
 

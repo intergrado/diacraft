@@ -10,6 +10,7 @@
 //! only `LockFromGroupFormat`.
 
 pub mod line_styles;
+pub mod local_time;
 
 mod copy;
 mod editor;
@@ -17,11 +18,14 @@ mod effects;
 mod face;
 mod fx;
 mod fx_read;
+mod held_rows;
 mod language;
 mod look;
 mod new;
 mod next;
+mod own_figure;
 mod quick;
+mod reach;
 mod removed;
 mod rgb;
 mod runs;
@@ -31,7 +35,7 @@ mod sketch;
 mod text;
 mod theme_link;
 
-pub use copy::{TextOffers, copy_offers, copy_offers_in};
+pub use copy::{TextOffers, copy_offers, copy_offers_in, copy_whole_offers, copy_whole_offers_in};
 pub use editor::{EditorParagraph, MAX_EDITOR_PARAGRAPHS, editor_paragraphs};
 pub use effects::{GradientFormat, GradientKind, GradientLook, GradientTarget, MAX_GRADIENT_STOPS, SHADOW_PRESETS, ShadowFormat, ShadowLook};
 pub use effects::{StopFormat, StopLook, format_gradient, format_shadow, shadow_preset};
@@ -40,9 +44,11 @@ pub use fx::{ANGLE_MAX_DEGREES, BEVEL_MAX_POINTS, GLOW_MAX_POINTS, GROUND_MAX_PO
 pub use fx::{Rotation3dFormat, SOFT_EDGES_MAX_POINTS, bevel_type, bevel_word, format_rotation_3d, lighting_type, lighting_word, material_type};
 pub use fx_read::{BevelLook, EffectFields, EffectLooks, GlowLook, ReflectionLook, Rotation3dLook};
 pub use language::{LanguageRead, MAX_RUNS_READ, Said, Unchecked, read_language};
-pub use look::{Align, Case, Direction, FxLook, Indent, Mixed, RangeLook, ShapeLook, VAlign, look_of, look_of_in, look_of_range, look_of_range_in};
+pub use look::{
+    Align, Case, Direction, FxLook, Indent, Mixed, RangeLook, ShapeLook, VAlign, look_of, look_of_in, look_of_range, look_of_range_in, typed_look,
+};
 pub use next::next_shape_look;
-pub use quick::{QuickLook, QuickStyle, QuickTile, SHADOW_CELLS, format_quick_style, quick_tiles};
+pub use quick::{QuickLook, QuickStyle, QuickTile, SHADOW_CELLS, quick_tiles};
 pub use rgb::Rgb;
 pub use settings::{BulletSize, LineSpacing, MAX_BULLET_CHARS, MAX_TAB_STOPS, Position, TabAlign, TabSlots, TabStop, TextSettings, text_settings};
 pub use shape_cells::{Paint, ShapeFormat, format_shapes};
@@ -54,25 +60,30 @@ pub(crate) use effects::{SHADOW_MAX_BLUR_POINTS, SHADOW_MAX_POINTS, SHADOW_SIZE_
 pub(crate) use fx::{BevelFormat, GlowFormat, ReflectionFormat, SoftEdgesFormat, bevel_words, format_bevel, format_glow, format_reflection};
 pub(crate) use fx::{format_soft_edges, glow_preset, lighting_words, material_words, reflection_preset, rotation_3d_preset, soft_edges_preset};
 pub(crate) use new::{New, number_text};
-use new::{keeps_none, resolved_number};
+use new::{fill_is_line, guards, keeps_none, resolved_number};
 pub(crate) use next::{format_next_shape, next_cells};
+pub(crate) use quick::{format_quick_style, look_cells};
 pub(crate) use shape_cells::parse_paint;
-pub(crate) use sketch::{SKETCH_MAX_AMOUNT, SKETCH_MAX_SEED, SketchFormat, SketchFromStyle, format_sketch};
+pub(crate) use sketch::{SKETCH_MAX_AMOUNT, SKETCH_MAX_SEED, SketchFormat, SketchFromStyle, format_sketch, holds_own_seed, is_sketched, seed_of};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::Arc;
-pub(crate) use text::MAX_BULLET;
+pub(crate) use text::{MAX_BULLET, Rows, face_inserted, face_name};
 
 use diacraft_calc::{Budget, Changes};
-use diacraft_doc::{Cell, CellAddr, CellEdit, CellName, Document, FormulaSlot, Lookup, MAX_SHAPE_DEPTH, RowKey, SectionKey, ShapeRef, SheetRef};
+use diacraft_doc::{Cell, CellAddr, CellEdit, CellName, Document, MAX_SHAPE_DEPTH, RowKey, ShapeRef, SheetRef};
 
 use crate::calc_index::commit_changed;
+use crate::draw::Problem;
 use crate::draw::data_graphic::is_member;
-use crate::draw::{Problem, require_shape, shape_mut, write_cells};
 /// The resolved reading of cells the window's controls use, for the `.odg` save to flatten a new shape by (`odgfile/flatten.rs`).
-pub(crate) use effects::gradient_of as look_gradient;
+pub(crate) use effects::{gradient_of as look_gradient, offset_of as shadow_offset, shadow_of};
 pub(crate) use fx_read::lighting_angle;
+use held_rows::{drop_inherit_cache, remove_rows, replace_row, take_out};
+pub(crate) use held_rows::{holds_exactly, holds_row, local_cell};
 pub(crate) use look::{Reader as LookReader, Val as LookVal, eval_ctx as look_eval_ctx};
 pub(crate) use next::take_next_format;
+use own_figure::{Figures, first_figure, hides_own_content, leaf_below};
+pub(crate) use own_figure::{is_filled_as_a_line, paints as draws_own_figure, same_cell_of, work_out_readers};
+use reach::Reach;
 pub(crate) use runs::Kind;
 pub(crate) use shape_cells::{paint_first_ink, share};
 
@@ -126,6 +137,10 @@ pub(crate) struct Edits {
     /// shape is found by its address, in one step, however many cells the shape has planned (a text of thousands of runs plans thousands).
     scope: usize,
     index: HashMap<(SheetRef, CellAddr), usize>,
+    /// Cells that no write names and that read otherwise after the edit (a fill that a style gives a group): what reads them is worked out again, and they are not.
+    pub(crate) reread: Vec<(SheetRef, CellAddr)>,
+    /// The cells directly under the shape being planned that follow a group formatted with it ([`Target::follows`]): nothing is planned for them.
+    follows: Vec<CellName>,
     rows: Vec<RowSet>,
     gone: Vec<RowGone>,
     /// The cells a shape holds that are taken out, so that the shape reads the one its master or style gives ([`Edits::remove`]).
@@ -143,17 +158,12 @@ pub(crate) struct Target {
     pub(crate) named: u32,
     /// Whether the shape is the one named, and not one inside it.
     pub(crate) top: bool,
-}
-
-/// Which shapes a walk takes of the shapes named.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Reach {
-    /// Every shape without members, to any depth ([`targets`]).
-    Leaves,
-    /// The shapes without members, and every group that shows words of its own ([`text_targets`]).
-    WithWords,
-    /// **Every shape**, groups and shapes with no words among them ([`tab_targets`]).
-    Every,
+    /// The cells directly under a member whose formula reads the same cell of a group whose own figure is formatted with it: the member follows the group, and they are not written.
+    pub(crate) follows: Vec<CellName>,
+    /// Whether the shape is a group reached for the figure it draws itself.
+    pub(crate) figure: bool,
+    /// Whether the shape is a group that draws nothing of its own and is reached only for its own effect cells.
+    pub(crate) effects_only: bool,
 }
 
 impl Edits {
@@ -161,6 +171,18 @@ impl Edits {
     pub(crate) fn begin(&mut self) {
         self.scope = self.writes.len();
         self.index.clear();
+        self.follows.clear();
+    }
+
+    /// Starts the writes for `target`, whose cells that follow a group are left.
+    pub(crate) fn begin_on(&mut self, target: &Target) {
+        self.begin();
+        self.follows.clone_from(&target.follows);
+    }
+
+    /// Whether the shape being planned is a member whose fill is a formula of its group's, which the format leaves to it.
+    fn leaves_fill_to_the_group(&self) -> bool {
+        self.follows.iter().any(|name| name.as_str() == "FillForegnd")
     }
 
     /// Takes the writes, rows, rows taken out and cells taken out of another set of edits, which are for another shape: what is planned next is planned afresh.
@@ -169,6 +191,7 @@ impl Edits {
         self.rows.extend(other.rows);
         self.gone.extend(other.gone);
         self.removed.append(other.removed);
+        self.reread.extend(other.reread);
         self.begin();
     }
 
@@ -191,6 +214,9 @@ impl Edits {
     /// shape is planned again instead (the later wish wins, and is dropped if it is what the cell holds). → whether a write is planned for the
     /// cell now.
     pub(crate) fn put(&mut self, doc: &Document, sheet: &SheetRef, addr: CellAddr, new: &New) -> bool {
+        if addr.section.is_none() && self.follows.contains(&addr.cell) {
+            return false;
+        }
         let old = local_cell(doc, sheet, &addr);
         let cell = new.written_over(old);
         let same = old == Some(&cell);
@@ -246,7 +272,7 @@ impl Edits {
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.writes.is_empty() && self.rows.is_empty() && self.gone.is_empty() && self.removed.is_empty()
+        self.writes.is_empty() && self.rows.is_empty() && self.gone.is_empty() && self.removed.is_empty() && self.reread.is_empty()
     }
 
     /// The cells planned: written, and taken out.
@@ -259,14 +285,16 @@ impl Edits {
         self.len().saturating_add(self.rows.len()).saturating_add(self.gone.len())
     }
 
-    /// Makes the writes (all or nothing, a `GUARD` cell an error) and works out what they changed and what reads it, **and routes again the connectors glued to the shapes that
+    /// Makes the writes (all or nothing, a `GUARD` cell an error but for the shade of a built-in figure: `own_figure::write_format`) and works out what they changed and what reads it, **and routes again the connectors glued to the shapes that
     /// the recalculation moved or resized** (the size of the characters, a face, a margin, the line a type wraps at, each changes the height or the width a block of
     /// text is sized to, and with it the shape's connection points).
-    pub(crate) fn apply(self, doc: &mut Document, page: u32) -> Result<(), Problem> {
+    pub(crate) fn apply(mut self, doc: &mut Document, page: u32) -> Result<(), Problem> {
         let was = doc.clone();
         let removed: Vec<(SheetRef, CellAddr)> = self.removed.cells().cloned().collect();
+        let reread = std::mem::take(&mut self.reread);
         let changed = self.write(doc, page)?;
         recalculate(doc, page, changed)?;
+        own_figure::work_out_readers(doc, page, reread)?;
         // The recalculation works out a cell taken out as the shape reads it, and adds it again as `F="Inh"` with that result where it differs from the master's saved value:
         // a cell that holds nothing of its own, which the shape must not keep.
         for (sheet, addr) in &removed {
@@ -287,8 +315,7 @@ impl Edits {
         if self.removed.cells().any(|(sheet, addr)| local_cell(doc, sheet, addr).is_some_and(Cell::is_guarded)) {
             return Err(Problem::failed("a cell of the shape is protected by GUARD and cannot be changed by formatting"));
         }
-        let mut changed: Vec<(SheetRef, CellAddr)> = self.writes.iter().map(|(sheet, addr, _)| (sheet.clone(), addr.clone())).collect();
-        write_cells(doc, self.writes)?;
+        let mut changed = own_figure::write_format(doc, self.writes)?;
         for (sheet, addr) in self.removed.into_cells() {
             take_out(doc, page, &sheet, &addr)?;
             changed.push((sheet, addr));
@@ -310,119 +337,6 @@ impl Edits {
     }
 }
 
-/// Takes the cell at `addr` out of the sheet of a shape, which then reads what its master or a style gives. A sheet that is not a shape's, or holds no such cell, is left as it is.
-fn take_out(doc: &mut Document, page: u32, sheet: &SheetRef, addr: &CellAddr) -> Result<(), Problem> {
-    let SheetRef::Shape(at) = sheet else { return Ok(()) };
-    if local_cell(doc, sheet, addr).is_none() {
-        return Ok(());
-    }
-    let shape = shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed("the shape went away"))?;
-    shape.counted_sheet().remove_cell(addr);
-    Ok(())
-}
-
-/// Takes the cell at `addr` out of the sheet of a shape again when all it holds is `F="Inh"` and a cached result: what a recalculation adds for a cell that was taken out.
-fn drop_inherit_cache(doc: &mut Document, page: u32, sheet: &SheetRef, addr: &CellAddr) -> Result<(), Problem> {
-    if local_cell(doc, sheet, addr).is_some_and(|cell| matches!(cell.formula, FormulaSlot::Inherit)) {
-        take_out(doc, page, sheet, addr)?;
-    }
-    Ok(())
-}
-
-/// The row of a section a shape holds itself, if it holds one that is in force: not deleted, in a section that is not deleted.
-fn local_row<'a>(doc: &'a Document, sheet: &SheetRef, section: &str, ix: u32) -> Result<Option<&'a Arc<diacraft_doc::Row>>, Problem> {
-    let Some(section) = doc.sheet_of(sheet).and_then(|s| s.section(&SectionKey::new(section, None))) else { return Ok(None) };
-    if section.del {
-        return Err(Problem::failed("the rows of the text are deleted here (Del), so a write into them would be lost"));
-    }
-    match section.row(&RowKey::Ix(ix)) {
-        Some(row) if row.del => Err(Problem::failed("a row of the text is deleted here (Del), so a write into it would be lost")),
-        found => Ok(found),
-    }
-}
-
-/// Whether the shape holds the row `ix` of a section itself, with cells in it.
-pub(crate) fn holds_row(doc: &Document, sheet: &SheetRef, section: &str, ix: u32) -> bool {
-    local_row(doc, sheet, section, ix).ok().flatten().is_some_and(|row| !row.cells.is_empty())
-}
-
-/// Whether the shape holds the row `ix` of a section itself, in force, with exactly `cells`.
-pub(crate) fn holds_exactly(doc: &Document, sheet: &SheetRef, section: &str, ix: u32, cells: &BTreeMap<CellName, Cell>) -> bool {
-    local_row(doc, sheet, section, ix).ok().flatten().is_some_and(|row| row.cells == *cells)
-}
-
-/// Makes a row of a shape hold the cells of `set`. A `GUARD` cell the row holds must be one the new cells hold the same (it is moved, not changed).
-fn replace_row(doc: &mut Document, page: u32, set: RowSet) -> Result<(), Problem> {
-    let SheetRef::Shape(at) = &set.sheet else { return Err(Problem::failed("only a shape holds the rows of a text")) };
-    let held = match set.state {
-        RowState::Text => local_row(doc, &set.sheet, set.section, set.ix)?,
-        // A row that is deleted here is read as the row it is, to be made again or left deleted.
-        RowState::Revived | RowState::Deleted => {
-            doc.sheet_of(&set.sheet).and_then(|s| s.section(&SectionKey::new(set.section, None))).and_then(|section| section.row(&RowKey::Ix(set.ix)))
-        }
-    };
-    if let Some(row) = held
-        && row.cells.iter().any(|(name, cell)| cell.is_guarded() && set.cells.get(name) != Some(cell))
-    {
-        return Err(Problem::failed(if set.state == RowState::Text {
-            "a cell of the text is protected by GUARD and cannot be changed by formatting"
-        } else {
-            "a cell of a row of the shape is protected by GUARD and cannot be changed by formatting"
-        }));
-    }
-    let shape = shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed("the shape went away"))?;
-    let mut counted = shape.counted_sheet();
-    let key = SectionKey::new(set.section, None);
-    if set.state == RowState::Revived {
-        // The section brought back too, if the shape had it deleted: a row of a deleted section would still read as gone.
-        counted.section_mut(&key)?.del = false;
-    }
-    let row = counted.row_mut(&key, &RowKey::Ix(set.ix))?;
-    row.replace_cells(set.cells.into());
-    row.del = set.state == RowState::Deleted;
-    Ok(())
-}
-
-/// Takes the rows `ixs` out of a shape's section, the ones it holds, in **one pass** over the section: the rows are looked at once, for a deleted
-/// section or row and for a `GUARD` cell in a row that is to go (a refusal, before any row is taken out), and then dropped by one `retain`, which
-/// also drops the lookup table of the section's rows, so a `retain` for each row would build the table again for each (`k` rows to take out of `n` would
-/// cost `k` times `n`).
-fn remove_rows(doc: &mut Document, page: u32, sheet: &SheetRef, section: &'static str, ixs: &HashSet<u32>) -> Result<(), Problem> {
-    let SheetRef::Shape(at) = sheet else { return Ok(()) };
-    let key = SectionKey::new(section, None);
-    let goes = |row: &diacraft_doc::Row| matches!(row.key(section), Some(RowKey::Ix(ix)) if ixs.contains(&ix));
-    let Some(held) = doc.sheet_of(sheet).and_then(|s| s.section(&key)) else { return Ok(()) };
-    if held.del {
-        return Err(Problem::failed("the rows of the text are deleted here (Del), so a write into them would be lost"));
-    }
-    let mut any = false;
-    for row in held.rows.iter().filter(|row| goes(row)) {
-        any = true;
-        if row.del {
-            return Err(Problem::failed("a row of the text is deleted here (Del), so a write into it would be lost"));
-        }
-        if row.cells.values().any(Cell::is_guarded) {
-            return Err(Problem::failed("a cell of the text is protected by GUARD and cannot be changed by formatting"));
-        }
-    }
-    if !any {
-        return Ok(());
-    }
-    crate::tally::core::section_pass();
-    let shape = shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed("the shape went away"))?;
-    let mut counted = shape.counted_sheet();
-    counted.section_mut(&key)?.retain_rows(|row| !goes(row));
-    Ok(())
-}
-
-/// The cell a sheet holds itself at `addr`, not what it inherits.
-pub(crate) fn local_cell<'a>(doc: &'a Document, sheet: &SheetRef, addr: &CellAddr) -> Option<&'a Cell> {
-    match doc.sheet_of(sheet)?.lookup(addr) {
-        Lookup::Found(cell) => Some(cell),
-        _ => None,
-    }
-}
-
 /// Works out the cells written and every cell that reads one.
 fn recalculate(doc: &mut Document, page: u32, changed: Vec<(SheetRef, CellAddr)>) -> Result<(), Problem> {
     let changes = Changes { cells: changed, ..Changes::default() };
@@ -440,7 +354,7 @@ fn recalculate(doc: &mut Document, page: u32, changed: Vec<(SheetRef, CellAddr)>
 /// a shape named and also inside a named group is looked at twice, and every shape looked at is charged to one budget, [`MAX_VISITED`], for
 /// the whole call, so that a list of names cannot make the walk cost the names times the size of what they hold.
 pub(crate) fn targets(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<ShapeRef>, Problem> {
-    Ok(targets_reached(doc, page, ids)?.into_iter().map(|target| target.at).collect())
+    Ok(walk_targets(doc, page, ids, Reach::Leaves)?.into_iter().map(|target| target.at).collect())
 }
 
 /// The shapes `text.format` formats for the shapes `ids` on a page (ours): [`targets`], and **every group among them, or inside them, that shows
@@ -466,19 +380,26 @@ pub(crate) fn holds_words(doc: &Document, at: &ShapeRef) -> bool {
 
 /// [`holds_words`] with a resolver the caller keeps for many shapes.
 fn holds_words_with(res: &diacraft_doc::Resolver<'_>, at: &ShapeRef) -> bool {
-    crate::draw::shown_parts_with(res, at).iter().any(|part| match part {
+    crate::draw::stored_parts(res, at).iter().any(|part| match part {
         diacraft_doc::TextPart::Chars(chars) => !chars.is_empty(),
         diacraft_doc::TextPart::Fld { .. } => true,
         _ => false,
     })
 }
 
-/// [`targets`], each with whether it was reached through a group.
+/// The shapes a fill, a line, a shadow and a Quick Style go to: [`targets`], and every group among them, or inside them, that draws a figure of its own, before its members. Each says whether it was
+/// reached through a group and which of its cells follow one.
 pub(crate) fn targets_reached(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<Target>, Problem> {
-    walk_targets(doc, page, ids, Reach::Leaves)
+    walk_targets(doc, page, ids, Reach::Figures)
 }
 
-/// [`targets_reached`], and with `reach` every group that shows words of its own as well, or every shape.
+/// The shapes a Quick Style goes to: [`targets_reached`], and every other group among the shapes named or inside them that draws nothing of its own and holds an effect cell of its own,
+/// for those cells alone.
+pub(crate) fn quick_targets(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<Target>, Problem> {
+    walk_targets(doc, page, ids, Reach::Quick)
+}
+
+/// [`targets`], and with `reach` every group that draws a figure of its own as well, every group that shows words, or every shape.
 fn walk_targets(doc: &Document, page: u32, ids: &[u32], reach: Reach) -> Result<Vec<Target>, Problem> {
     // One resolver for the words of every group looked at (it maps the pages and the masters once).
     let words = (reach == Reach::WithWords).then(|| diacraft_doc::Resolver::new(doc));
@@ -486,6 +407,7 @@ fn walk_targets(doc: &Document, page: u32, ids: &[u32], reach: Reach) -> Result<
     let mut seen: HashSet<Vec<u32>> = HashSet::new();
     let mut out: Vec<Target> = Vec::new();
     let mut visited = 0_usize;
+    let mut figures = Figures::default();
     // A member of a group named that is on a locked layer is not formatted through the group: each judged by its own list.
     let mut locks = crate::draw::layers::Locks::default();
     let worked = crate::draw::worked::Worked::new(doc);
@@ -513,7 +435,13 @@ fn walk_targets(doc: &Document, page: u32, ids: &[u32], reach: Reach) -> Result<
                 continue;
             }
             let leaf = shape.children.iter().all(|member| member.del || is_member(doc, member)) || at.path.len() >= MAX_SHAPE_DEPTH;
-            if leaf || reach == Reach::Every || words.as_ref().is_some_and(|res| holds_words_with(res, &at)) {
+            let figure = !leaf && matches!(reach, Reach::Figures | Reach::Quick) && figures.reach(&worked, &at);
+            let effects_only = !leaf
+                && reach == Reach::Quick
+                && !figure
+                && !hides_own_content(&worked, &SheetRef::Shape(at.clone()))
+                && quick::holds_own_effect(shape);
+            if leaf || figure || effects_only || reach == Reach::Every || words.as_ref().is_some_and(|res| holds_words_with(res, &at)) {
                 if at.path.len() > depth
                     && let Some(layer) = locks.of(&worked, page, shape, || SheetRef::Shape(at.clone()))?
                 {
@@ -525,7 +453,8 @@ fn walk_targets(doc: &Document, page: u32, ids: &[u32], reach: Reach) -> Result<
                     }
                     // Reached through a group when it is below the shape named and is not named itself (a shape named is found by the walk of the page above).
                     let through_group = at.path.len() > depth && !places.contains_key(&shape.id);
-                    out.push(Target { at: at.clone(), through_group, named: *id, top: at.path.len() == depth });
+                    let follows = if through_group { figures.follows(worked.resolver(), &at) } else { Vec::new() };
+                    out.push(Target { at: at.clone(), through_group, named: *id, top: at.path.len() == depth, follows, figure, effects_only });
                 }
                 if leaf {
                     continue;
@@ -545,36 +474,6 @@ fn walk_targets(doc: &Document, page: u32, ids: &[u32], reach: Reach) -> Result<
         }
     }
     Ok(out)
-}
-
-/// The first shape with no members inside the shape `id` of a page (the shape itself when it has none), found by going down through the first
-/// member at each level: what `shape.formatting` answers for a group. It costs the depth of the group, whatever its size.
-pub(crate) fn first_leaf(doc: &Document, page: u32, id: u32) -> Result<ShapeRef, Problem> {
-    Ok(leaf_below(doc, require_shape(doc, page, id)?))
-}
-
-/// [`first_leaf`] of the shape at `at`, for a caller that has found it (`look_of_in`, which finds the shapes it names in one walk of the page).
-pub(crate) fn leaf_below(doc: &Document, mut at: ShapeRef) -> ShapeRef {
-    // The first member, a deleted-member marker apart (it is no member) and a member of a data graphic.
-    while at.path.len() < MAX_SHAPE_DEPTH
-        && let Some(first) = doc.shape(&at).and_then(|shape| shape.children.iter().position(|member| !member.del && !is_member(doc, member)))
-        && let Ok(first) = u32::try_from(first)
-    {
-        at = at.child(first);
-    }
-    at
-}
-
-/// Our rule: whether a shape reached through a group **is filled with its own line colour**: its `FillForegnd` is the formula `LineColor`, as the dark markers of the
-/// notation stencils are (a throwing event's marker, a send task's envelope: as dark as their outline). The fill commands leave such a member's fill to its line, which the line commands reach.
-pub(crate) fn fill_is_line(reader: &look::Reader<'_, '_>, sheet: &SheetRef, through_group: bool) -> bool {
-    through_group
-        && reader
-            .res
-            .resolve(sheet, &CellAddr::direct("FillForegnd"))
-            .and_then(|found| found.formula.cell)
-            .and_then(|cell| cell.formula.text())
-            .is_some_and(|formula| formula.trim().eq_ignore_ascii_case("LineColor"))
 }
 
 #[cfg(test)]

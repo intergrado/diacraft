@@ -407,7 +407,7 @@ static WN_WIZARD_ROWS_DATA: [FieldDef; 3] = [
 static WN_WIZARD_ROWS_DRESS: Dress = Dress { data: &WN_WIZARD_ROWS_DATA, ..Dress::NONE };
 pub(in crate::stencil) static WN_WIZARD_ROWS: More = More { dress: Some(&WN_WIZARD_ROWS_DRESS), ..More::NONE };
 
-static WX_FONT_SIZE_SELECTOR_ROWS_DATA: [FieldDef; 1] = [FieldDef { row: "Row_1", label: "", kind: FieldKind::String, value: "0", prompt: "" }];
+static WX_FONT_SIZE_SELECTOR_ROWS_DATA: [FieldDef; 1] = [FieldDef { row: "Row_1", label: "", kind: FieldKind::String, value: "", prompt: "" }];
 static WX_FONT_SIZE_SELECTOR_ROWS_DRESS: Dress = Dress { data: &WX_FONT_SIZE_SELECTOR_ROWS_DATA, ..Dress::NONE };
 pub(in crate::stencil) static WX_FONT_SIZE_SELECTOR_ROWS: More = More { dress: Some(&WX_FONT_SIZE_SELECTOR_ROWS_DRESS), ..More::NONE };
 

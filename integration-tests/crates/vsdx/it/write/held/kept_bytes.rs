@@ -11,14 +11,16 @@ use diacraft_doc::{Document, Master, Page, Passthrough, Placed, RawAttrs, RawEle
 ///   root of a drawing that came from no file the cells a reader would take as another value** (`write::root`), so such a drawing is written with
 ///   some of them put back. The model's stamp and the `.diacraft` bytes, which no writer of a package touches, hold the encoder without them
 ///   (`sheetxml`'s `content_stamp_of_the_blank_drawing_is_pinned` and `native`'s `determinism`).
+/// - The root style names a face and a language (`Font`, `AsianFont`, `ComplexScriptFont`, `LangID`, `root_face.rs`), and the font table
+///   lists the face.
 /// - The page of a new drawing holds `PageScale` and `DrawingScale` in fractional inches (`IN_F`). With the two in `IN`
 ///   (`diacraft_testkit::fixtures::with_decimal_inch_scale`) the drawing is written to the bytes of [`BEFORE_USFRACTIONAL`]: the parts differ in
 ///   those two `U` attributes alone.
 /// - A place's cells are written in the order gives, not by name. The model's content stamp does not see the order.
-const EXPECTED: u64 = 0xb242_c50c_1234_c0c1;
+const EXPECTED: u64 = 0x9b0b_9553_bd28_539c;
 
 /// The same of the drawing whose page holds its two scale cells in decimal inches (`IN`).
-const BEFORE_USFRACTIONAL: u64 = 0x1003_27fa_6ddb_0bfb;
+const BEFORE_USFRACTIONAL: u64 = 0x24da_8445_ba57_d16a;
 
 fn kept(tag: &str, children: usize) -> Passthrough {
     let leaf = |i: usize| {

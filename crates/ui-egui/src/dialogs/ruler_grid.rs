@@ -15,12 +15,14 @@ use axis_draft::AxisDraft;
 use diacraft_engine::EngineError;
 use diacraft_engine::draw::ruler_grid::{self, AxisChange, GridKind, LengthField, RulerGrid, Subdivisions};
 use diacraft_engine::draw::units_per_inch;
+use diacraft_i18n::{context_text, n_, nc_, text, tl};
 use diacraft_units::Unit;
 use egui::{Context, Id, Key, Modifiers, Rect, RichText, Ui, vec2};
 use serde_json::{Map, Value, json};
 
 use crate::app::DiacraftApp;
 use crate::panes::measure::parse_length;
+use crate::window::sentence::labelled;
 use crate::window::theme::{self, Tokens, size};
 
 /// The most characters a length box takes: a length with its unit, or a short sum, and a longer text is no length the dialog could use.
@@ -58,7 +60,9 @@ impl RulerGridDialog {
             if was == is {
                 return Ok(None);
             }
-            parse_length(is, self.unit).map(Some).map_err(|words| format!("{} ({}): {words}", caption(field), axis_caption(vertical)))
+            parse_length(is, self.unit)
+                .map(Some)
+                .map_err(|words| labelled(&format!("{} ({})", text(caption(field)), text(axis_caption(vertical))), &words))
         };
         Ok(AxisChange {
             grid: (now.grid != start.grid).then_some(now.grid),
@@ -119,16 +123,17 @@ impl DiacraftApp {
             Err(words) => Err(words),
             Ok((x, y)) if x.is_empty() && y.is_empty() => Ok(()),
             Ok((x, y)) => match self.ruler_grid_now(page).map(|now| ruler_grid::check(&now, &x, &y)) {
-                Some(Err(r)) => Err(format!("{} ({}) {}.", caption(r.field), axis_caption(r.vertical), r.why)),
+                Some(Err(r)) => Err(format!("{} ({}) {}.", text(caption(r.field)), text(axis_caption(r.vertical)), r.why)),
                 _ => {
                     let mut map = Map::new();
                     map.insert("page".to_owned(), json!(page));
                     axis_params(&mut map, axis_word(false), &x, k);
                     axis_params(&mut map, axis_word(true), &y, k);
-                    self.execute("page.ruler_grid", &Value::Object(map)).map(|_| ()).map_err(|e| match e {
-                        EngineError::BadParams { msg, .. } => msg,
-                        other => other.to_string(),
-                    })
+                    // A new zero takes the grid along where the grid's origin was left as it is.
+                    if x.ruler_zero.is_some() || y.ruler_zero.is_some() {
+                        map.insert("grid_follows".to_owned(), json!(true));
+                    }
+                    self.execute("page.ruler_grid", &Value::Object(map)).map(|_| ()).map_err(|e| crate::commands::refusal::refusal_words(&e))
                 }
             },
         };
@@ -149,38 +154,41 @@ impl DiacraftApp {
         let list_was_open = egui::Popup::is_any_open(ctx);
         let Some(mut d) = self.ui.ruler_grid.take() else { return };
         let (mut ok, mut cancel) = (false, false);
-        let width_now = (ctx.content_rect().width() - 60.0).clamp(240.0, 380.0);
+        let width_now = (crate::dialog_room(ctx).width() - 60.0).clamp(240.0, 380.0);
         d.column = ((width_now - CAPTIONS_W) / 2.0).clamp(COLUMN_LEAST, COLUMN_W);
         let mut seen: Vec<(String, Rect, bool)> = Vec::new();
         let width = width_now;
-        let modal = egui::Modal::new(Id::unique("ruler_grid_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("ruler_grid_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Ruler & Grid").font(theme::font(size::TAB + 1.0)).color(t.text));
+            ui.label(RichText::new(tl!("Ruler & Grid")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
             // One grid for both groups, so that the Horizontal and Vertical columns line up.
             egui::Grid::new("rulergrid.fields").num_columns(3).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 ui.label("");
                 for vertical in [false, true] {
-                    ui.label(RichText::new(axis_caption(vertical)).font(theme::font(size::LABEL)).color(t.text_dim));
+                    ui.label(RichText::new(text(axis_caption(vertical))).font(theme::font(size::LABEL)).color(t.text_dim));
                 }
                 ui.end_row();
-                heading(ui, &t, "Rulers");
-                choices_row(ui, &t, "Subdivisions", "subdivisions", &mut d, &mut seen);
+                heading(ui, &t, tl!("Rulers"));
+                choices_row(ui, &t, tl!("Subdivisions"), "subdivisions", &mut d, &mut seen);
                 length_row(ui, &t, LengthField::RulerZero, &mut d, &mut seen);
-                heading(ui, &t, "Grid");
-                choices_row(ui, &t, "Grid spacing", "grid", &mut d, &mut seen);
+                heading(ui, &t, tl!("Grid"));
+                choices_row(ui, &t, tl!("Grid spacing"), "grid", &mut d, &mut seen);
                 length_row(ui, &t, LengthField::MinSpacing, &mut d, &mut seen);
                 length_row(ui, &t, LengthField::GridOrigin, &mut d, &mut seen);
             });
             ui.add_space(8.0);
             if let Some(error) = &d.error {
-                let said = ui.add(egui::Label::new(RichText::new(error).font(theme::font(size::LABEL)).color(t.notice_text)).wrap());
+                let said = ui.add(
+                    egui::Label::new(RichText::new(diacraft_i18n::reason(error).into_owned()).font(theme::font(size::LABEL)).color(t.notice_text))
+                        .wrap(),
+                );
                 seen.push(("rulergrid.error".to_owned(), said.rect, true));
                 ui.add_space(4.0);
             }
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "ruler_grid", None);
-                for (label, key, primary) in [("OK", "rulergrid.ok", true), ("Cancel", "rulergrid.cancel", false)] {
+                for (label, key, primary) in [(tl!("OK"), "rulergrid.ok", true), (tl!("Cancel"), "rulergrid.cancel", false)] {
                     let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                     seen.push((key.to_owned(), b.rect, true));
                     if b.clicked() {
@@ -197,7 +205,7 @@ impl DiacraftApp {
             if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
                 cancel = true;
             }
-            if !typing && crate::window::widgets::take_default_enter(ctx) {
+            if !typing && crate::window::widgets::take_default_enter(ctx, list_was_open) {
                 ok = true;
             }
         }
@@ -213,15 +221,25 @@ impl DiacraftApp {
 /// A length field's caption.
 fn caption(field: LengthField) -> &'static str {
     match field {
-        LengthField::MinSpacing => "Minimum spacing",
-        LengthField::GridOrigin => "Grid origin",
-        LengthField::RulerZero => "Ruler zero",
+        LengthField::MinSpacing => n_!("Minimum spacing"),
+        LengthField::GridOrigin => n_!("Grid origin"),
+        LengthField::RulerZero => n_!("Ruler zero"),
+    }
+}
+
+/// How fine a grid or a ruler is, by the word a command takes: the list's words for it.
+fn fineness(word: &str) -> &'static str {
+    match word {
+        "fine" => nc_!("dialog.grid", "Fine"),
+        "normal" => nc_!("dialog.grid", "Normal"),
+        "coarse" => nc_!("dialog.grid", "Coarse"),
+        _ => nc_!("dialog.grid", "Fixed"),
     }
 }
 
 /// An axis's column caption.
 fn axis_caption(vertical: bool) -> &'static str {
-    if vertical { "Vertical" } else { "Horizontal" }
+    if vertical { n_!("Vertical") } else { n_!("Horizontal") }
 }
 
 /// The name an axis is known by in the elements and the command's keys.
@@ -258,19 +276,17 @@ fn choices_row(ui: &mut Ui, t: &Tokens, label: &str, key: &str, d: &mut RulerGri
     for vertical in [false, true] {
         let name = format!("rulergrid.{key}.{}", axis_word(vertical));
         let Some(axis) = d.draft.get_mut(usize::from(vertical)) else { continue };
-        let rows: Vec<(&'static str, &'static str)> = if key == "grid" {
-            GridKind::ALL.iter().map(|k| (k.word(), k.caption())).collect()
-        } else {
-            Subdivisions::ALL.iter().map(|k| (k.word(), k.caption())).collect()
-        };
-        let (current, shown) =
-            if key == "grid" { (axis.grid.word(), axis.grid.caption()) } else { (axis.subdivisions.word(), axis.subdivisions.caption()) };
+        let rows: Vec<&'static str> =
+            if key == "grid" { GridKind::ALL.iter().map(|k| k.word()).collect() } else { Subdivisions::ALL.iter().map(|k| k.word()).collect() };
+        let current = if key == "grid" { axis.grid.word() } else { axis.subdivisions.word() };
+        let shown = context_text("dialog.grid", fineness(current));
         let mut picked: Option<&'static str> = None;
         let combo = egui::ComboBox::from_id_salt(&name).width(d.column).selected_text(RichText::new(shown).font(theme::font(size::LABEL))).show_ui(
             ui,
             |ui| {
-                for (word, words) in &rows {
-                    let item = ui.selectable_label(current == *word, RichText::new(*words).font(theme::font(size::LABEL)));
+                for word in &rows {
+                    let words = context_text("dialog.grid", fineness(word));
+                    let item = ui.selectable_label(current == *word, RichText::new(words).font(theme::font(size::LABEL)));
                     seen.push((format!("{name}.{word}"), item.rect, true));
                     if item.clicked() {
                         picked = Some(word);
@@ -278,7 +294,7 @@ fn choices_row(ui: &mut Ui, t: &Tokens, label: &str, key: &str, d: &mut RulerGri
                 }
             },
         );
-        let words = format!("{label}, {}", axis_caption(vertical));
+        let words = format!("{label}, {}", text(axis_caption(vertical)));
         combo.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &words));
         seen.push((name, combo.response.rect, true));
         if let Some(word) = picked {
@@ -302,18 +318,18 @@ fn length_row(ui: &mut Ui, t: &Tokens, field: LengthField, d: &mut RulerGridDial
         LengthField::GridOrigin => "grid_origin",
         LengthField::RulerZero => "ruler_zero",
     };
-    ui.label(RichText::new(caption(field)).font(theme::font(size::LABEL)).color(t.text));
+    ui.label(RichText::new(text(caption(field))).font(theme::font(size::LABEL)).color(t.text));
     for vertical in [false, true] {
         let name = format!("rulergrid.{key}.{}", axis_word(vertical));
         let Some(axis) = d.draft.get_mut(usize::from(vertical)) else { continue };
-        let text = match field {
+        let typed = match field {
             LengthField::MinSpacing => &mut axis.min_spacing,
             LengthField::GridOrigin => &mut axis.grid_origin,
             LengthField::RulerZero => &mut axis.ruler_zero,
         };
         let edit =
-            ui.add(egui::TextEdit::singleline(text).id_salt(&name).desired_width(d.column).char_limit(FIELD_CHARS).font(theme::font(size::LABEL)));
-        let words = format!("{}, {}", caption(field), axis_caption(vertical));
+            ui.add(egui::TextEdit::singleline(typed).id_salt(&name).desired_width(d.column).char_limit(FIELD_CHARS).font(theme::font(size::LABEL)));
+        let words = format!("{}, {}", text(caption(field)), text(axis_caption(vertical)));
         edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, &words));
         if edit.changed() {
             d.error = None;

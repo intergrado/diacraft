@@ -5,9 +5,8 @@
 //! A diamond, a circle or a triangle side by side with a box: the leg through the middle of the shared stretch ends where
 //! it meets the outline the shape draws, at each height from level to 0.4 in higher, from either end, on a diamond turned a quarter turn and on the
 //! diamond member of a group. `ShapeFixedCode` 128 keeps the end on the box, and outlines that no line of the stretch meets near their box sides take
-//! the rules of boxes that overlap. A connector DiaCraft routes between such outlines, from the tasks of a BPMN draft beside an
-//! inclusive gateway that shares an eighth of an inch of height with them, ends at the nearest point on the side that faces the other shape, its
-//! route between the two.
+//! the rules of boxes that overlap. The straight leg is for shapes with no connection point; `connect_share.rs` has the boxes with points, and here the
+//! tasks of a BPMN draft beside an inclusive gateway that shares an eighth of an inch of height with them, joined by one bend between side middles.
 
 use diacraft_engine::Session;
 use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder, shape, shape_with};
@@ -34,6 +33,10 @@ const SIDE_BY_SIDE: [P; 2] = [(3.0, 6.0), (6.0, 6.5)];
 const SIDE_BY_SIDE_TURNED: [P; 2] = [(4.25, 7.25), (4.75, 5.25)];
 const SIDE_BY_SIDE_ENDS: [P; 2] = [(4.0, 6.25), (5.0, 6.25)];
 const SIDE_BY_SIDE_TURNED_ENDS: [P; 2] = [(4.5, 6.75), (4.5, 5.75)];
+
+/// The routes between the same places where the boxes have points: a Z between the middles of the facing sides, its middle leg half of 0.375 in out of the begin.
+const SIDE_BY_SIDE_Z: [P; 4] = [(4.0, 6.0), (4.1875, 6.0), (4.1875, 6.5), (5.0, 6.5)];
+const SIDE_BY_SIDE_TURNED_Z: [P; 4] = [(4.25, 6.75), (4.25, 6.5625), (4.75, 6.5625), (4.75, 5.75)];
 
 /// A second pair: A (3, 8) and B (4.5, 3), which share x 3.5 to 4, and where one Rotate Right leaves them, A (6.75, 6.25) and B (0.75, 4.75), a long,
 /// low slant; and the ends read for each.
@@ -216,16 +219,16 @@ fn assert_one_bend_level(what: &str, s: &Session, c: u32, want: [P; 2]) {
 
 /// Asserts that connector `c` is glued to the whole of A and of B, has its ends at `want`, and goes from the one to the other in one bend at `corner`.
 fn assert_bend(what: &str, s: &Session, c: u32, want: [P; 2], corner: P) {
+    assert_corners(what, s, c, &[want[0], corner, want[1]]);
+}
+
+/// Asserts that connector `c` is glued to the whole of A and of B, and that its ends and its route are the corners `want`.
+fn assert_corners(what: &str, s: &Session, c: u32, want: &[P]) {
     assert_eq!(glue(s, c), [(1, 3), (2, 3)], "{what}: both ends are glued to the whole of their boxes");
-    let got = ends(s, c);
-    assert!(near(got[0], want[0]) && near(got[1], want[1]), "{what}: the ends are at {got:?}, the census read {want:?}");
+    let (got, last) = (ends(s, c), want[want.len() - 1]);
+    assert!(near(got[0], want[0]) && near(got[1], last), "{what}: the ends are at {got:?}, want {:?} and {last:?}", want[0]);
     let line = route(doc(s), c);
-    assert!(
-        line.len() == 3 && near(line[0], want[0]) && near(line[1], corner) && near(line[2], want[1]),
-        "{what}: the route {line:?} is not one bend from {:?} through {corner:?} to {:?}",
-        want[0],
-        want[1]
-    );
+    assert!(line.len() == want.len() && line.iter().zip(want).all(|(a, b)| near(*a, *b)), "{what}: the route is {line:?}, want {want:?}");
     assert_eq!(check_session(s), Ok(()), "{what}");
 }
 
@@ -278,24 +281,37 @@ fn a_straight_connector_on_the_same_slant_keeps_the_pair_of_points_nearest_each_
 
 #[test]
 fn a_connector_glued_to_the_whole_of_two_boxes_that_share_a_stretch_runs_straight_through_its_middle_as_the_census_read_it() {
-    for with_points in [true, false] {
-        let (mut s, _dir) = opened(&boxes(with_points), Some(1));
-        put(&mut s, 2, SIDE_BY_SIDE[1]);
-        put(&mut s, 1, SIDE_BY_SIDE[0]);
-        assert_straight(&format!("side by side (points {with_points})"), &s, 3, SIDE_BY_SIDE_ENDS);
-        put(&mut s, 1, SIDE_BY_SIDE_TURNED[0]);
-        put(&mut s, 2, SIDE_BY_SIDE_TURNED[1]);
-        assert_straight(&format!("where a Rotate Right leaves them (points {with_points})"), &s, 3, SIDE_BY_SIDE_TURNED_ENDS);
-    }
+    let (mut s, _dir) = opened(&boxes(false), Some(1));
+    put(&mut s, 2, SIDE_BY_SIDE[1]);
+    put(&mut s, 1, SIDE_BY_SIDE[0]);
+    assert_straight("side by side", &s, 3, SIDE_BY_SIDE_ENDS);
+    put(&mut s, 1, SIDE_BY_SIDE_TURNED[0]);
+    put(&mut s, 2, SIDE_BY_SIDE_TURNED[1]);
+    assert_straight("where a Rotate Right leaves them", &s, 3, SIDE_BY_SIDE_TURNED_ENDS);
 }
 
 #[test]
-fn the_second_census_pair_runs_straight_through_the_shared_stretch_and_on_a_long_low_slant_leaves_the_first_box_downward() {
+fn a_connector_a_file_holds_between_boxes_with_points_that_share_a_stretch_takes_a_z_between_the_middles_of_their_sides() {
+    let (mut s, _dir) = opened(&boxes(true), Some(1));
+    put(&mut s, 2, SIDE_BY_SIDE[1]);
+    put(&mut s, 1, SIDE_BY_SIDE[0]);
+    assert_corners("side by side", &s, 3, &SIDE_BY_SIDE_Z);
+    put(&mut s, 1, SIDE_BY_SIDE_TURNED[0]);
+    put(&mut s, 2, SIDE_BY_SIDE_TURNED[1]);
+    assert_corners("where a Rotate Right leaves them", &s, 3, &SIDE_BY_SIDE_TURNED_Z);
+}
+
+#[test]
+fn the_second_census_pair_bends_with_points_and_runs_straight_with_none_and_on_a_long_low_slant_leaves_the_first_box_downward() {
     for with_points in [true, false] {
         let (mut s, _dir) = opened(&boxes(with_points), Some(1));
         put(&mut s, 1, SECOND[0]);
         put(&mut s, 2, SECOND[1]);
-        assert_straight(&format!("sharing x 3.5 to 4 (points {with_points})"), &s, 3, SECOND_ENDS);
+        if with_points {
+            assert_bend("sharing x 3.5 to 4 (with points)", &s, 3, [(4.0, 8.0), (4.5, 3.5)], (4.5, 8.0));
+        } else {
+            assert_straight("sharing x 3.5 to 4 (no points)", &s, 3, SECOND_ENDS);
+        }
         put(&mut s, 1, SECOND_TURNED[0]);
         put(&mut s, 2, SECOND_TURNED[1]);
         assert_one_bend(&format!("a long, low slant (points {with_points})"), &s, 3, SECOND_TURNED_ENDS);
@@ -315,12 +331,18 @@ fn a_connector_made_between_two_boxes_that_share_a_stretch_runs_straight_through
 }
 
 #[test]
-fn boxes_that_share_a_little_of_an_axis_are_joined_through_the_middle_of_it_and_not_at_their_points() {
-    // B below A and three quarters of a box to the right: the two share x 1.5 to 2, so the leg runs down x 1.75, off the points at the middles of the sides.
-    let (mut s, _dir) = opened(&boxes(true), Some(1));
-    put(&mut s, 2, (2.5, 2.0));
-    put(&mut s, 1, DRAWN[0]);
-    assert_straight("sharing half an inch", &s, 3, [(1.75, 8.5), (1.75, 2.5)]);
+fn boxes_that_share_a_little_of_an_axis_are_joined_at_their_points_and_through_the_middle_of_it_when_they_have_none() {
+    // B below A and three quarters of a box to the right: the two share x 1.5 to 2, so with no points the leg runs down x 1.75.
+    for with_points in [true, false] {
+        let (mut s, _dir) = opened(&boxes(with_points), Some(1));
+        put(&mut s, 2, (2.5, 2.0));
+        put(&mut s, 1, DRAWN[0]);
+        if with_points {
+            assert_bend("sharing half an inch (with points)", &s, 3, [(2.0, 9.0), (2.5, 2.5)], (2.5, 9.0));
+        } else {
+            assert_straight("sharing half an inch (no points)", &s, 3, [(1.75, 8.5), (1.75, 2.5)]);
+        }
+    }
 }
 
 #[test]
@@ -339,7 +361,11 @@ fn boxes_that_touch_up_and_down_are_left_by_the_side_and_boxes_apart_both_ways_b
         assert_one_bend(&format!("apart both ways (points {with_points})"), &s, 3, APART_ENDS);
         put(&mut s, 1, SHARING_HALF[0]);
         put(&mut s, 2, SHARING_HALF[1]);
-        assert_straight(&format!("sharing x 2.5 to 3 (points {with_points})"), &s, 3, SHARING_HALF_ENDS);
+        if with_points {
+            assert_bend("sharing x 2.5 to 3 (with points)", &s, 3, [(3.0, 9.0), (3.5, 3.5)], (3.5, 9.0));
+        } else {
+            assert_straight("sharing x 2.5 to 3 (no points)", &s, 3, SHARING_HALF_ENDS);
+        }
     }
 }
 
@@ -545,10 +571,12 @@ fn gateway(id: u32, at: P) -> String {
 }
 
 #[test]
-fn a_connector_diacraft_routes_from_a_task_to_a_gateway_beside_it_leaves_the_side_that_faces_the_gateway_either_way() {
-    // Through the middle of Print's stretch, y 6.1875, the gateway's side is 0.42 in into a box 1 in wide, and the stretch holds no corner of either outline: no leg meets
-    // both near their sides. The ends go to the nearest points on the facing sides: Print's lowest point on its right side, (3.5, 6.3125), and the gateway's left corner.
-    for (name, at, from) in [("Print", PRINT, (3.5, 6.3125)), ("Publish", PUBLISH, (3.5, 5.4375))] {
+fn a_connector_diacraft_routes_between_a_task_and_a_gateway_beside_it_takes_one_bend_between_their_side_middles_either_way() {
+    // The two share an eighth of an inch of height and each has a point at the middle of each side, so the line leaves the lower shape by its top and comes into the side of the
+    // higher one that faces it: from the gateway's top corner to the middle of Print's right side, and from the middle of Publish's top to the gateway's left corner.
+    for (name, at, corners) in
+        [("Print", PRINT, [(3.5, 6.5), (4.5, 6.5), (4.5, 6.25)]), ("Publish", PUBLISH, [(3.0, 5.625), (3.0, 5.875), (4.0, 5.875)])]
+    {
         for back in [false, true] {
             let raised = (at.0, at.1 + 1.0);
             let (first, second) = if back { (gateway(1, GATEWAY), task(2, at)) } else { (task(1, raised), gateway(2, GATEWAY)) };
@@ -560,14 +588,33 @@ fn a_connector_diacraft_routes_from_a_task_to_a_gateway_beside_it_leaves_the_sid
             } else {
                 put(&mut s, 1, at);
             }
-            assert_eq!(glue(&s, 3), [(1, 3), (2, 3)], "{name}, back {back}");
-            let got = ends(&s, 3);
-            let want = if back { [(4.0, 5.875), from] } else { [from, (4.0, 5.875)] };
-            assert!(near(got[0], want[0]) && near(got[1], want[1]), "{name}, back {back}: ends {got:?}, want {want:?}");
-            // The route stays between the task's right side and the gateway's left corner: it does not turn back across the task or the lines before it.
-            let path = route(doc(&s), 3);
-            assert!(path.iter().all(|p| p.0 >= 3.5 - 1.0e-6 && p.0 <= 4.0 + 1.0e-6), "{name}, back {back}: route {path:?}");
-            assert_eq!(check_session(&s), Ok(()));
+            let mut want = corners;
+            if back {
+                want.reverse();
+            }
+            assert_corners(&format!("{name}, back {back}"), &s, 3, &want);
         }
+    }
+}
+
+#[test]
+fn a_connector_diacraft_routes_between_shapes_with_no_point_at_the_middles_of_their_sides_leaves_the_sides_that_face_each_other() {
+    // A task whose right side has points at a quarter and three quarters of its height and none at its middle: the pair of points nearest each other on the facing sides,
+    // the lower one of the task and the left corner of the gateway, in either direction. The two are 0.2 in apart in height, each middle over the other's.
+    let quarters = connection(&[(1.0, 0.1875, 1.0, 0.0), (1.0, 0.5625, 1.0, 0.0), (0.0, 0.375, -1.0, 0.0)]);
+    let (at, beside) = ((3.0, 6.075), (4.5, 5.875));
+    for back in [false, true] {
+        let raised = |id, up: f64| outlined(id, (at.0, at.1 + up), (1.0, 0.75), Outline::Box, &quarters);
+        let (first, second) = if back { (gateway(1, beside), raised(2, 0.0)) } else { (raised(1, 1.0), gateway(2, beside)) };
+        let (mut s, _dir) = opened_with(&format!("{first}{second}"), Some(1), ROUTE_MARKER);
+        let begin = if back { beside } else { at };
+        put(&mut s, 1, (begin.0, begin.1 + 1.0));
+        put(&mut s, 1, begin);
+        // The task's box is y 5.7 to 6.45: its points stand at y 5.8875 and 6.2625. The route turns half way between the two shapes.
+        let mut want = [(3.5, 5.8875), (3.75, 5.8875), (3.75, 5.875), (4.0, 5.875)];
+        if back {
+            want.reverse();
+        }
+        assert_corners(&format!("back {back}"), &s, 3, &want);
     }
 }

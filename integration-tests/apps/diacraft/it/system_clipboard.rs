@@ -5,11 +5,12 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use diacraft_clipboard::{Backend, Capabilities, ClipboardError, Format, Item, Service, Written};
+use diacraft_clipboard::{Backend, Capabilities, ClipboardError, Format, Item, Service, TEXT_MAC_NAME, TEXT_MIME_NAMES, Written};
 use diacraft_desktop::system_clipboard::Desktop;
 use diacraft_engine::Session;
-use diacraft_engine::doc::{Owner, Resolver, TextPart};
+use diacraft_engine::doc::{Owner, TextPart};
 use diacraft_engine::draw::shown_parts_with;
+use diacraft_engine::draw::worked::Worked;
 use diacraft_engine::external::Content;
 use diacraft_ui_egui::render_worker::bundled_drawer;
 use diacraft_ui_egui::system_clipboard::{PendingOffer, Put, ShapesOffer};
@@ -72,7 +73,9 @@ impl Backend for Client {
     }
 
     fn formats(&mut self, _deadline: Instant) -> Result<Vec<String>, ClipboardError> {
-        Ok(self.1.lock().unwrap().held.keys().cloned().collect())
+        // The content is held under the names that X11 and Wayland give it; the desktop asks a Mac's clipboard for plain text by the Mac's name.
+        let named = |held: &String| if cfg!(target_os = "macos") && *held == TEXT_MIME_NAMES[0] { TEXT_MAC_NAME.to_owned() } else { held.clone() };
+        Ok(self.1.lock().unwrap().held.keys().map(named).collect())
     }
 
     fn read(&mut self, format: &Format, cap: usize, _deadline: Instant) -> Result<Option<Vec<u8>>, ClipboardError> {
@@ -236,10 +239,10 @@ fn two_windows_exchange_shapes_through_the_desktop_adapter_and_the_service() {
     let made: Vec<u32> = b.state().session().document().unwrap().page(1).unwrap().shapes.iter().map(|s| s.id).collect();
     assert_eq!(b.state().selection(), made);
     let doc = b.state().session().document().unwrap();
-    let res = Resolver::new(doc);
+    let worked = Worked::new(doc);
     let label = |id: u32| {
         let at = doc.find_shape(Owner::Page(1), id).unwrap();
-        shown_parts_with(&res, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect::<String>()
+        shown_parts_with(&worked, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect::<String>()
     };
     assert_eq!((label(made[0]).trim(), label(made[1]).trim()), ("Alpha", "Ünïcødé ✓"));
     assert_eq!(doc.page(1).unwrap().connects.len(), 2);
@@ -311,11 +314,11 @@ fn a_window_pastes_another_programs_text_through_the_desktop_adapter_and_the_ser
     w.input_mut().events.push(Event::Paste("Alpha\nÜnïcødé".to_owned()));
     until(&mut w, "the text is pasted", |w| shapes(w) == 1);
     let doc = w.state().session().document().unwrap();
-    let res = Resolver::new(doc);
+    let worked = Worked::new(doc);
     let id = doc.page(1).unwrap().shapes.iter().next().unwrap().id;
     let at = doc.find_shape(Owner::Page(1), id).unwrap();
     let words: String =
-        shown_parts_with(&res, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect();
+        shown_parts_with(&worked, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect();
     assert_eq!(words, "Alpha\nÜnïcødé");
     assert_eq!(w.state().selection(), [id]);
     w.state_mut().execute("edit.undo", &Value::Null).unwrap();

@@ -4,6 +4,7 @@
 //! The record readers (`emf.rs`, `wmf.rs`) decode a record's bytes and call these methods; nothing here reads bytes.
 
 mod dc;
+mod opaque;
 
 pub(crate) use dc::Dc;
 
@@ -701,11 +702,17 @@ impl Gdi {
     }
 
     /// Writes a string at the reference point `reference` (logical units) in the selected font, as `EMR_EXTTEXTOUTW` and `META_EXTTEXTOUT`
-    /// ask. `advances` are the characters' advances in logical units, one per character, when the record has them. Returns the width of the
-    /// text when it is known, for a record that moves the current position.
+    /// ask, over the record's rectangle when it is filled. `advances` are the characters' advances in logical units, one per character, when the
+    /// record has them. Returns the width of the text when it is known, for a record that moves the current position.
     pub fn text(&mut self, cv: &mut Canvas, t: TextOut<'_>) -> Option<f64> {
         let TextOut { reference, chars, advances, advanced, rect, options } = t;
-        if chars.is_empty() || !cv.budget.work(chars.len() as u64) {
+        if !cv.budget.work(chars.len() as u64) {
+            return None;
+        }
+        // The rectangle is filled before the characters are looked at: it needs no font, and a record of none fills it too.
+        let clip = self.text_clip(cv, rect, options);
+        self.fill_opaque(cv, &clip, rect, options);
+        if chars.is_empty() {
             return None;
         }
         let font = Rc::clone(&self.dc.font);
@@ -729,7 +736,6 @@ impl Gdi {
             _ => VAlign::Top,
         };
         let origin = xf.apply(reference);
-        let along = [basis[0], basis[1]];
         let placement = match (advances, width) {
             (Some(adv), Some(total)) if adv.len() == chars.len() => {
                 let shift = match h_align {
@@ -740,7 +746,7 @@ impl Gdi {
                 let mut x = shift;
                 let mut origins = Vec::with_capacity(adv.len());
                 for a in adv {
-                    origins.push([origin[0] + along[0] * x, origin[1] + along[1] * x]);
+                    origins.push([origin[0] + basis[0] * x, origin[1] + basis[1] * x]);
                     x += a;
                 }
                 Placement::Origins(origins)
@@ -756,16 +762,6 @@ impl Gdi {
             symbol: font.charset == 2,
         };
         let background = (self.dc.bk_mode == 2).then_some(self.dc.bk_color);
-        let clip = self.text_clip(cv, rect, options);
-        if options & ETO_OPAQUE != 0
-            && let Some(r) = rect
-        {
-            let ops = geom::transformed(&geom::rect(r[0], r[1], r[2], r[3]), &xf);
-            if let Some(path) = clip::path_of(&ops) {
-                let item = PathItem { path, fill: Some(Fill { paint: Paint::Solid(self.dc.bk_color), even_odd: false }), stroke: None };
-                cv.emit(&clip, Drawn::Path(Box::new(item)), geom::point_count(&ops));
-            }
-        }
         let item = TextItem {
             text: chars.iter().collect(),
             font: font_spec,
@@ -776,6 +772,7 @@ impl Gdi {
             placement,
             v_align,
             background: if options & ETO_OPAQUE != 0 { None } else { background },
+            underline_color: None,
         };
         // The characters (and their positions) a text item keeps are charged as points: a file of long strings is held in full.
         cv.emit(&clip, Drawn::Text(Box::new(item)), chars.len() as u64);

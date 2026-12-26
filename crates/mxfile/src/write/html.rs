@@ -38,7 +38,9 @@ pub struct Run {
     pub text: String,
     pub font: Option<String>,
     pub size_px: Option<f64>,
-    /// `#RRGGBB`.
+    /// Letters of no size, written `font-size:0px`.
+    pub zero_size: bool,
+    /// `#RRGGBB`, or `rgba(r,g,b,a)` with the opacity from 0 to 1.
     pub colour: Option<String>,
     pub bold: bool,
     pub italic: bool,
@@ -154,7 +156,9 @@ fn open_run(out: &mut String, run: &Run) -> Vec<&'static str> {
             style.push(format!("font-family:{escaped}"));
         }
     }
-    if let Some(size) = run.size_px
+    if run.zero_size {
+        style.push("font-size:0px".to_owned());
+    } else if let Some(size) = run.size_px
         && size.is_finite()
         && size > 0.0
     {
@@ -162,7 +166,7 @@ fn open_run(out: &mut String, run: &Run) -> Vec<&'static str> {
         style.push(format!("font-size:{}px", if size < 1.0 { fine(size) } else { number(size) }));
     }
     if let Some(colour) = &run.colour
-        && colour.strip_prefix('#').is_some_and(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+        && is_written_colour(colour)
     {
         style.push(format!("color:{colour}"));
     }
@@ -185,6 +189,16 @@ fn open_run(out: &mut String, run: &Run) -> Vec<&'static str> {
         close.push(tag);
     }
     close
+}
+
+/// Whether `colour` is one that may be written into a `style`: `#RRGGBB`, or `rgba()` of three numbers and an opacity of digits and a point.
+fn is_written_colour(colour: &str) -> bool {
+    if let Some(hex) = colour.strip_prefix('#') {
+        return hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit());
+    }
+    colour.strip_prefix("rgba(").and_then(|rest| rest.strip_suffix(')')).is_some_and(|parts| {
+        parts.split(',').count() == 4 && parts.split(',').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit() || b == b'.'))
+    })
 }
 
 /// `c` as HTML text.

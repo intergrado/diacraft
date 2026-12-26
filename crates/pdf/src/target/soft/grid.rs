@@ -18,6 +18,12 @@ pub(super) struct Grid {
 
 impl Grid {
     /// The samples that cover `seen`, a box in points that is not empty: [`PIXELS_PER_POINT`] to a point, or fewer.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss,
+        reason = "each side is clamped to 1 to 16,384, fitting u16, and MAX_BLUR_PIXELS_PER_FRAME is 2^25, exact in f64"
+    )]
     pub(super) fn covering(seen: Rect) -> Grid {
         // Coarser if it would be more than a frame's soft pixels or wider than the rasteriser takes; the walk's counts keep it under both.
         let side = f64::from(MAX_VIEW_SIDE);

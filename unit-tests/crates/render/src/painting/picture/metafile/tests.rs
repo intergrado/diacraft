@@ -1,3 +1,5 @@
+mod stand_in_letters;
+
 use super::*;
 use crate::Recorder;
 use crate::cells::read::{Cx, eval_ctx};
@@ -77,6 +79,7 @@ fn a_text_of_a_clear_colour_looks_up_no_glyph() {
         placement: mf::Placement::Origins(vec![[10.0, 10.0]]),
         v_align: mf::VAlign::Baseline,
         background: None,
+        underline_color: None,
     };
     let fonts = FontDb::bundled();
     let doc = Document::new_blank();

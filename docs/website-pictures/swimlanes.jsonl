@@ -1,12 +1,16 @@
 {"command":"file.new","params":{"template":"cross_functional_flowchart","units":"us"}}
-{"command":"shape.move","params":{"ids":[1],"dx":0.0833,"dy":-0.825}}
+{"command":"swimlane.insert","params":{"label":"Publisher"}}
+{"command":"swimlane.resize","params":{"id":3,"size":2}}
+{"command":"swimlane.resize","params":{"id":4,"size":2}}
+{"command":"swimlane.resize","params":{"id":7,"size":2}}
+{"command":"swimlane.resize","params":{"id":2,"length":10.1667}}
+{"command":"swimlane.insert_phase","params":{"phase":6,"at":3.75,"label":"Draft"}}
+{"command":"swimlane.insert_phase","params":{"phase":6,"at":7.0833,"label":"Review"}}
+{"command":"shape.move","params":{"ids":[1],"dx":0.1667,"dy":-0.675}}
 {"command":"shape.set_text","params":{"id":1,"text":"From draft to release"}}
 {"command":"shape.set_text","params":{"id":3,"text":"Author"}}
 {"command":"shape.set_text","params":{"id":4,"text":"Reviewer"}}
-{"command":"shape.set_text","params":{"id":5,"text":"Publisher"}}
-{"command":"shape.set_text","params":{"id":7,"text":"Draft"}}
-{"command":"shape.set_text","params":{"id":8,"text":"Review"}}
-{"command":"shape.set_text","params":{"id":9,"text":"Release"}}
+{"command":"shape.set_text","params":{"id":6,"text":"Release"}}
 {"command":"shape.drop","params":{"master":"terminator","stencil":"flowchart","page":1,"x":2.45,"y":5.825}}
 {"command":"shape.drop","params":{"master":"process","stencil":"flowchart","page":1,"x":5.5833,"y":5.825}}
 {"command":"shape.drop","params":{"master":"decision","stencil":"flowchart","page":1,"x":5.5833,"y":3.825}}

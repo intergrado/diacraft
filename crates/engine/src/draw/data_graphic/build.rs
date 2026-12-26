@@ -95,7 +95,7 @@ fn constant(value: f64) -> Cell {
 }
 
 /// A formula and the number it gives now, in the unit `unit`.
-fn formula(formula: String, value: f64, unit: &str) -> Cell {
+pub(super) fn formula(formula: String, value: f64, unit: &str) -> Cell {
     Cell::with_formula(&formula, Some(Value::from_text(&number_text(value)))).with_unit(unit)
 }
 
@@ -327,4 +327,17 @@ pub(super) fn group(id: u32, members: Vec<Shape>, size: (f64, f64), stand: &Stan
     add_section(sheet, user_section(user));
     shape.children = ShapeList::from_vec(members.into_iter().map(Arc::new).collect());
     shape
+}
+
+/// The share of its range a value is: 0 at the minimum and 1 at the maximum, held between them. `None` where there is no range: a number that is not finite, a maximum that is not above the
+/// minimum, or a difference that is not finite.
+pub fn share_of(value: f64, min: f64, max: f64) -> Option<f64> {
+    if !(value.is_finite() && min.is_finite() && max.is_finite()) || max <= min {
+        return None;
+    }
+    let span = max - min;
+    if !span.is_finite() {
+        return None;
+    }
+    Some(((value - min) / span).clamp(0.0, 1.0))
 }

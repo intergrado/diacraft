@@ -22,7 +22,7 @@ const TEXT_SECTIONS: [&str; 3] = ["Character", "Paragraph", "Tabs"];
 /// A cell a style chain gives: where it is, and the drawing's cell that says what kind of value it holds.
 pub(super) type Given<'d> = (CellAddr, &'d str, &'d Cell, Option<&'d str>);
 
-impl<'d> Compare<'d> {
+impl<'d> Compare<'d, '_> {
     /// The classes a sheet differs in because it follows other style sheets than in the drawing: the cells the drawing's style sheets give it that the file does not. → as bits.
     ///
     /// The cells of the look and of the text block of a shape of an `.odg` are not asked for here: [`Compare::given_by_other_sheets`] asks for those that show.

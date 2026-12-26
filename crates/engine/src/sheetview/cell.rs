@@ -7,20 +7,19 @@
 mod cell_view;
 mod from_view;
 mod origin;
+mod reading;
 
 pub use cell_view::CellView;
 pub use from_view::FromView;
 pub use origin::Origin;
+pub(crate) use reading::Reading;
 
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
-use diacraft_calc::{
-    Budget, CellAddress, EvalCtx, EvalOptions, EvalResult, Evaluator, OperandMode, Value as Calc, evaluate_text_with, function_names, reference_name,
-    spell_row,
-};
-use diacraft_doc::{CellAddr, CellClass, FormulaSlot, Keying, Resolved, Resolver, RowKey, SheetRef, Source, ValueKind, keying};
+use diacraft_calc::{Budget, CellAddress, EvalResult, Evaluator, Value as Calc, evaluate_text_with, function_names, reference_name, spell_row};
+use diacraft_doc::{CellAddr, CellClass, FormulaPages, FormulaSlot, Keying, Resolved, Resolver, RowKey, SheetRef, Source, ValueKind, keying};
 use diacraft_formula::{Expr, Formula};
 
 use super::Counts;
@@ -33,22 +32,20 @@ const MAX_SCAN_NODES: usize = 4_096;
 /// The most steps the default formula of a cell is worked out in.
 const DEFAULT_FORMULA_STEPS: u64 = 20_000;
 
-/// The most steps a read of cells (a window of up to 2,000 lines, or one cell) works the cells with no saved value out in: a themed call is 25, so the lines of a window
-/// are far within it. Past them the cells that are left show as they did before, with the default of their kind.
-pub(crate) const READ_UNSAVED_STEPS: u64 = 1_000_000;
-
-/// What a read of a cell is given: the resolver of the document, the sheet, and the evaluator that works out the cells that hold a formula and no saved value
-/// which shows them as the picture draws them and not as the default of their kind.
+/// What a read of a cell is given: the resolver of the document, the sheet, the pages by the names formulas give them, and the evaluator that works out the cells that hold a formula and no
+/// saved value, which shows them as the picture draws them and not as the default of their kind.
 pub(crate) struct Ctx<'r, 'd> {
     pub res: &'r Resolver<'d>,
     pub sheet: &'r SheetRef,
+    pages: &'r FormulaPages<'d>,
     ev: RefCell<Evaluator<'d, 'r>>,
 }
 
 impl<'r, 'd> Ctx<'r, 'd> {
-    /// A read of cells of `sheet`, working the cells with no saved value out in `eval` ([`read_eval_ctx`]: one for as many cells as the read has).
-    pub(crate) fn new(res: &'r Resolver<'d>, sheet: &'r SheetRef, eval: &'r mut EvalCtx) -> Ctx<'r, 'd> {
-        Ctx { res, sheet, ev: RefCell::new(Evaluator::new(res.document(), eval)) }
+    /// A read of cells of `sheet` with what the whole read shares.
+    pub(crate) fn new(res: &'r Resolver<'d>, sheet: &'r SheetRef, reading: &'r mut Reading<'d>) -> Ctx<'r, 'd> {
+        let Reading { eval, pages } = reading;
+        Ctx { res, sheet, pages, ev: RefCell::new(Evaluator::new(res.document(), eval)) }
     }
 
     /// Whether the cell at `addr` of the sheet, found as `found`, is worked out on its shape in place of read as saved: it holds a formula and no value, or a cache of another
@@ -94,12 +91,6 @@ fn calls_unknown_function(formula: &Formula) -> bool {
         }
     }
     false
-}
-
-/// The state the evaluator of a read works in: the cells a formula reads are worked out as well (a cell it reads may have no saved value either), and the steps are
-/// [`READ_UNSAVED_STEPS`].
-pub(crate) fn read_eval_ctx() -> EvalCtx {
-    EvalCtx::new(EvalOptions { operands: OperandMode::Live, ..EvalOptions::default() }, Budget::with_steps(READ_UNSAVED_STEPS))
 }
 
 /// What a cell that holds a formula and no saved value shows as: the formula worked out on the sheet, **typed as a saved value would be** (a number is in the unit the cell
@@ -184,6 +175,17 @@ fn default_typed(ctx: &Ctx<'_, '_>, resolved: &Resolved<'_>, addr: &CellAddr) ->
     (text::default_at(addr, resolved.kind_if_no_value()), None)
 }
 
+/// The formula `held` of the cell `resolved` as the sheet shows it, and as it is held where the two differ. A formula of the master names the master's shapes: it shows the shapes of the page that
+/// stand for them, in both. A page is shown by the name of its tab and held by its universal name.
+fn formula_texts(ctx: &Ctx<'_, '_>, resolved: &Resolved<'_>, held: &Formula) -> (String, Option<String>) {
+    let on_the_page = resolved.rebind.as_ref().and_then(|rebind| page_names(ctx.res, rebind, &held.source));
+    let held = on_the_page.unwrap_or_else(|| held.source.to_string());
+    match ctx.pages.shown(&held) {
+        Some(shown) => (shown, Some(held)),
+        None => (held, None),
+    }
+}
+
 /// The view of the cell at `addr` on the sheet, or `None` where the sheet does not exist or the row or section it is in is deleted. `limit` cuts the texts of the
 /// cell to that many characters (a read gives [`MAX_FORMULA_CHARS`](super::MAX_FORMULA_CHARS), `sheet.cell` gives them whole). `counts` is charged one cell.
 pub(crate) fn view(
@@ -221,11 +223,11 @@ pub(crate) fn view(
     };
     let typed = text::shown_at(addr, typed);
 
+    let mut formula_u = None;
     let (mut formula, parsed, worked_out, guarded) = match formula_cell.map(|c| &c.formula) {
         Some(FormulaSlot::Local(f)) => {
-            // A formula of the master names the master's shapes: it shows the shapes of the page that stand for them.
-            let shown_as = resolved.rebind.as_ref().and_then(|rebind| page_names(ctx.res, rebind, &f.source));
-            let source = shown_as.unwrap_or_else(|| f.source.to_string());
+            let (source, held) = formula_texts(ctx, &resolved, f);
+            formula_u = held;
             (source, f.is_parsed(), f.is_parsed() && !calls_unknown_function(f), formula_cell.is_some_and(|c| c.is_guarded()))
         }
         Some(FormulaSlot::NoFormula) => ("No Formula".to_owned(), true, true, false),
@@ -241,6 +243,7 @@ pub(crate) fn view(
     let mut value = typed.value;
     let mut truncated = false;
     if let Some(limit) = limit {
+        formula_u = None;
         let (cut, was) = text::cut(&formula, limit);
         (formula, truncated) = (cut, was);
         let (cut, was) = text::cut(&shown, limit);
@@ -256,6 +259,7 @@ pub(crate) fn view(
         col,
         reference: reference_name(addr),
         formula,
+        formula_u,
         value,
         unit: typed.unit,
         shown,

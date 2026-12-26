@@ -14,6 +14,8 @@ pub(super) mod hand;
 pub(super) mod jump_settings;
 pub(super) mod jumps;
 pub(super) mod landing;
+pub(super) mod line_end;
+pub(super) mod line_route;
 pub(super) mod obstacle;
 pub(super) mod obstacle_detour;
 pub(super) mod reroute;
@@ -33,6 +35,9 @@ pub(super) const STANDOFF: f64 = 0.25;
 
 /// Coordinates closer than this are the same.
 const EPS: f64 = 1.0e-9;
+
+/// Two lengths that differ by less than this share of the longer one are equally long.
+const SAME_LENGTH: f64 = 1.0e-9;
 
 /// The most points a route has.
 const MAX_POINTS: usize = 8;
@@ -91,19 +96,26 @@ impl Dir {
         }
     }
 
-    /// The axis direction nearest to the vector `(dx, dy)`: along x when the two are equally long. `None` for a vector of no length or one
-    /// that is not a number.
+    /// The axis direction nearest to the vector `(dx, dy)`: along x when the two are equally long, or differ by less than a billionth of the longer one (a diagonal that the
+    /// rounding of a page's scale has put a few last bits off). `None` for a vector of no length or one that is not a number.
     pub(super) fn from_vector(dx: f64, dy: f64) -> Option<Dir> {
         if !(dx.is_finite() && dy.is_finite()) || (dx.abs() < EPS && dy.abs() < EPS) {
             return None;
         }
-        Some(if dx.abs() >= dy.abs() {
+        Some(if dx.abs() >= dy.abs() || dy.abs() - dx.abs() < dy.abs() * SAME_LENGTH {
             if dx > 0.0 { Dir::Right } else { Dir::Left }
         } else if dy > 0.0 {
             Dir::Up
         } else {
             Dir::Down
         })
+    }
+
+    /// `self`, a way of the page, told in the frame of a shape's parent, into which `down` carries a direction of the page (`Reader::vector_from_page`): the nearest of
+    /// that frame's four ways where a group is turned by other than a quarter turn (ours), and `self` where `down` gives no way.
+    pub(super) fn in_frame(self, down: impl FnOnce(P) -> P) -> Dir {
+        let (dx, dy) = down(self.vector());
+        Dir::from_vector(dx, dy).unwrap_or(self)
     }
 
     pub(super) fn horizontal(self) -> bool {
@@ -341,6 +353,12 @@ fn runs_over(a: (P, P), b: (P, P)) -> bool {
     false
 }
 
+/// Whether the route leaves its begin by `u` and its end by `v`, so that it comes in to its end the other way.
+pub(super) fn keeps_ways(points: &[P], u: Dir, v: Dir) -> bool {
+    let ([first, second, ..], [.., before, last]) = (points, points) else { return false };
+    dot(sub(*second, *first), u.vector()) > 0.0 && dot(sub(*last, *before), v.vector()) < 0.0
+}
+
 pub(super) fn length_of(points: &[P]) -> f64 {
     points.windows(2).map(|w| (w[0].0 - w[1].0).abs() + (w[0].1 - w[1].1).abs()).sum()
 }
@@ -350,21 +368,16 @@ pub(super) fn length_of(points: &[P]) -> f64 {
 /// [`Lengths::standoff`], or shorter where two ends are so close that the full one would run over the other's (half the gap between them in `x` or
 /// in `y`), or none. The best has the fewest flaws (a route that does not leave along an end's direction counts one, any other flaw two),
 /// then the least of length and [`Lengths::bend`] for each bend.
-#[expect(clippy::cast_precision_loss, reason = "a detour candidate has at most six points, exact in f64")]
 fn detour(b: P, u: Dir, e: P, v: Dir, lengths: &Lengths) -> Vec<P> {
     let across = |a: f64, c: f64| [(a + c) / 2.0, a, c, a.max(c) + lengths.jog, a.min(c) - lengths.jog];
     let standoffs = |full: f64| {
         let tried = [full, (b.0 - e.0).abs() / 2.0, (b.1 - e.1).abs() / 2.0, 0.0];
         tried.into_iter().filter(|s| s.is_finite() && *s >= 0.0 && *s <= full).collect::<Vec<f64>>()
     };
-    let leaves = |points: &[P]| match (points.first(), points.get(1), points.last(), points.len().checked_sub(2).and_then(|i| points.get(i))) {
-        (Some(&a), Some(&a2), Some(&z), Some(&z1)) => dot(sub(a2, a), u.vector()) > 0.0 && dot(sub(z, z1), v.vector()) < 0.0,
-        _ => false,
-    };
     let mut best: Option<(usize, f64, Vec<P>)> = None;
     let mut consider = |points: Vec<P>| {
-        let flawed = 2 * flaws(&points) + usize::from(!leaves(&points));
-        let price = length_of(&points) + lengths.bend * points.len().saturating_sub(2) as f64;
+        let flawed = 2 * flaws(&points) + usize::from(!keeps_ways(&points, u, v));
+        let price = lengths.price(&points);
         if best.as_ref().is_none_or(|(f, c, _)| flawed < *f || (flawed == *f && price < *c)) {
             best = Some((flawed, price, points));
         }

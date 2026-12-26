@@ -9,6 +9,7 @@ use diacraft_engine::{EngineError, Session};
 use serde_json::{Value, json};
 
 use crate::draw::shapes::edit::{doc, drop_shape, id_of, num};
+use crate::draw::shapes::edit_foreign::Dir;
 use crate::{blank_session, check_session, run, snapshot};
 
 const TOL: f64 = 1.0e-7;
@@ -456,10 +457,34 @@ fn v68_the_guides_of_center_follow_the_last_and_the_connectors_follow_the_shapes
     assert!(near(middle_of(&s, b).0, 3.2), "B is back at {:?}", middle_of(&s, b));
 }
 
-/// V65 with `space_across` and guides: guides at the middles, 1.5, 3.5 and 6.5. The last moved to 7.5: the second goes to 4, and the gaps are both 1 in. The second then dragged to
-/// 4.5: it stays there when the last is moved again. A build that puts the guides at the left edges, 1, 2.5 and 5, fails.
+/// The formula of cell `cell` of the guide `id` on page 1, and the value of its cell `lock` (`None` for a cell the guide does not hold).
+fn guide_cells(s: &Session, id: u32, cell: &str, lock: &str) -> (Option<String>, Option<f64>) {
+    let shape = doc(s).page(1).unwrap().shapes.iter().find(|sh| sh.id == id).unwrap_or_else(|| panic!("no guide {id}"));
+    let formula = shape.sheet.cell(cell).and_then(|c| c.formula.text().map(str::to_owned));
+    let lock = shape.sheet.cell(lock).and_then(|c| c.value.as_ref()).and_then(|v| v.number());
+    (formula, lock)
+}
+
+/// The text an inner guide holds: the outer guide `g` and `h`, and the share `s` of the way from `g` to `h`.
+fn share_formula(cell: &str, g: u32, h: u32, share: &str) -> String {
+    format!("Sheet.{g}!{cell}+(Sheet.{h}!{cell}-Sheet.{g}!{cell})*{share}")
+}
+
+/// The error of a `guide.move` that is refused, and the proof that it changed nothing and left no undo step.
+fn refused_move(s: &mut Session, params: &Value) -> String {
+    let before = snapshot(s);
+    let words = s.execute("guide.move", params).expect_err("the move is refused").to_string();
+    let after = snapshot(s);
+    assert_eq!(after.document, before.document, "{words}: nothing changed");
+    assert_eq!((after.undo_steps, after.revision), (before.undo_steps, before.revision), "{words}: no undo step");
+    words
+}
+
+/// V65 with `space_across` and guides: guides at the middles, 1.5, 3.5 and 6.5, the second holding 0.4 of the span. The last moved to 7.5: the second goes to 3.9 and B's middle to
+/// (3.9, 8.5), its share kept, so the gaps are 0.9 and 1.1. The second holds `LockMoveX` 1: it is not moved across. A build that puts the guides at the left edges, 1, 2.5 and 5, fails,
+/// and so does one that keeps the gaps equal when an outer guide moves.
 #[test]
-fn v69_the_guides_of_equal_gaps_stand_at_the_middles_and_an_inner_guide_moved_by_hand_leaves_the_set() {
+fn v69_the_guides_of_equal_gaps_stand_at_the_middles_and_the_inner_guide_keeps_its_share_and_is_locked() {
     let (mut s, [a, b, c], _, r) = guided_v65("space_across");
     let made = ids_of(&r["guides"]);
     let at: Vec<f64> = guides(&mut s).iter().map(|g| g.2).collect();
@@ -467,21 +492,155 @@ fn v69_the_guides_of_equal_gaps_stand_at_the_middles_and_an_inner_guide_moved_by
     // Each shape is held to the guide through its middle: the cell of the middle across the page, not of an edge.
     let held = |cell: &str| doc(&s).page(1).unwrap().connects.iter().filter(|c| c.from_cell.as_deref() == Some(cell)).count();
     assert_eq!((held("AlignCenter"), held("AlignLeft")), (3, 0));
+    let (formula, lock) = guide_cells(&s, made[1], "PinX", "LockMoveX");
+    assert_eq!((formula, lock), (Some(share_formula("PinX", made[0], made[2], "0.4")), Some(1.0)), "the second holds its share and is locked");
+    assert_eq!(guide_cells(&s, made[1], "PinX", "LockMoveY").1, None, "upright: only sideways");
+    for outer in [made[0], made[2]] {
+        assert_eq!(guide_cells(&s, outer, "PinX", "LockMoveX"), (None, None), "an outer guide has a number and no lock");
+    }
     run(&mut s, "guide.move", json!({"id": made[2], "at": 7.5}));
-    assert!(near(guides(&mut s)[1].2, 4.0), "{:?}", guides(&mut s));
+    assert!(near(guides(&mut s)[1].2, 3.9), "{:?}", guides(&mut s));
     let (ba, bb, bc) = (box_of(&s, a), box_of(&s, b), box_of(&s, c));
-    assert!(near(bb.0 - ba.2, 1.0) && near(bc.0 - bb.2, 1.0), "the gaps are 1: {ba:?} {bb:?} {bc:?}");
-    assert!(near(middle_of(&s, c).0, 7.5) && near(middle_of(&s, b).0, 4.0) && near(middle_of(&s, a).0, 1.5), "the middles are on the guides");
-    run(&mut s, "guide.move", json!({"id": made[1], "at": 4.5}));
-    assert!(near(middle_of(&s, b).0, 4.5), "its shape follows it: {:?}", middle_of(&s, b));
-    run(&mut s, "guide.move", json!({"id": made[2], "at": 8.5}));
-    assert!(near(middle_of(&s, b).0, 4.5), "it stays where it is when the last moves again: {:?}", box_of(&s, b));
-    assert!(near(middle_of(&s, c).0, 8.5));
+    assert!(near(bb.0 - ba.2, 0.9) && near(bc.0 - bb.2, 1.1), "the gaps are 0.9 and 1.1: {ba:?} {bb:?} {bc:?}");
+    let mb = middle_of(&s, b);
+    assert!(near(mb.0, 3.9) && near(mb.1, 8.5), "B's middle is at {mb:?}");
+    assert!(near(middle_of(&s, c).0, 7.5) && near(middle_of(&s, a).0, 1.5), "the middles are on the guides");
 }
 
-/// The formula of an inner guide takes half the sizes of the boxes: five boxes of unequal sizes, the last guide moved, and the gaps are equal still, each box on its guide.
+/// V69 down the page: level guides at 7, 7.625 and 8.5, A's middle at 7.625, the middle one holding five twelfths of the way from the lowest to the highest and `LockMoveY` 1.
 #[test]
-fn equal_gaps_across_hold_the_middles_and_stay_equal_when_the_last_guide_moves() {
+fn v69_down_the_page_the_inner_guide_holds_five_twelfths_of_the_way_up_and_is_locked() {
+    let (mut s, [a, _, _], _, r) = guided_v65("space_down");
+    let made = ids_of(&r["guides"]);
+    // The guides are in the order of the shapes from the top: the highest first.
+    let at: Vec<f64> = guides(&mut s).iter().map(|g| g.2).collect();
+    assert!(at.iter().zip([8.5, 7.625, 7.0]).all(|(g, w)| near(*g, w)), "{at:?}");
+    assert!(near(middle_of(&s, a).1, 7.625), "A is at {:?}", middle_of(&s, a));
+    let (formula, lock) = guide_cells(&s, made[1], "PinY", "LockMoveY");
+    assert_eq!((formula, lock), (Some(share_formula("PinY", made[2], made[0], "0.416666667")), Some(1.0)), "from the lowest to the highest");
+    assert_eq!(guide_cells(&s, made[1], "PinY", "LockMoveX").1, None, "level: only up and down");
+    run(&mut s, "guide.move", json!({"id": made[0], "at": 9.5}));
+    let want = 7.0 + 2.5 * 5.0 / 12.0;
+    assert!(near(guides(&mut s)[1].2, want), "{:?}", guides(&mut s));
+    assert!(near(middle_of(&s, a).1, want), "A follows: {:?}", middle_of(&s, a));
+}
+
+/// Edges and middles hold their shares too, and every inner guide is locked: five boxes, the guides at quarter steps.
+#[test]
+fn every_way_of_distributing_gives_the_inner_guides_their_share_and_a_lock() {
+    for how in ["left", "center", "right", "space_across", "top", "middle", "bottom", "space_down"] {
+        let (mut s, ids) = row();
+        let r = run(&mut s, "shape.distribute", json!({"ids": ids, "how": how, "guides": true}));
+        let made = ids_of(&r["guides"]);
+        let down = ["top", "middle", "bottom", "space_down"].contains(&how);
+        let (cell, lock) = if down { ("PinY", "LockMoveY") } else { ("PinX", "LockMoveX") };
+        let (g, h) = if down { (made[4], made[0]) } else { (made[0], made[4]) };
+        let at: Vec<f64> = guides(&mut s).iter().map(|l| l.2).collect();
+        let place = |id: u32| at[made.iter().position(|m| *m == id).unwrap()];
+        for &inner in &made[1..4] {
+            let share = (place(inner) - place(g)) / (place(h) - place(g));
+            let (formula, held) = guide_cells(&s, inner, cell, lock);
+            let formula = formula.unwrap_or_else(|| panic!("{how}: guide {inner} has a formula"));
+            assert_eq!(held, Some(1.0), "{how}: guide {inner} is locked");
+            let written: f64 = formula.rsplit('*').next().unwrap().parse().unwrap_or_else(|_| panic!("{how}: {formula}"));
+            assert!((written - share).abs() < 1.0e-8, "{how}: {formula} holds {share}");
+            assert_eq!(formula, share_formula(cell, g, h, formula.rsplit('*').next().unwrap()), "{how}: of the two outer guides");
+        }
+        for outer in [made[0], made[4]] {
+            assert_eq!(guide_cells(&s, outer, cell, lock), (None, None), "{how}: an outer guide");
+        }
+        assert_eq!(check_session(&s), Ok(()));
+    }
+}
+
+/// With no span between the outer guides there is no share to hold: the inner guide holds a number, and is locked as every inner guide is.
+#[test]
+fn a_distribution_of_no_span_gives_the_inner_guide_a_number() {
+    let mut s = blank_session();
+    let ids = [put_middle(&mut s, 4.0, 2.0, 1.0, 1.0), put_middle(&mut s, 4.0, 4.0, 1.0, 1.0), put_middle(&mut s, 4.0, 6.0, 1.0, 1.0)];
+    let r = run(&mut s, "shape.distribute", json!({"ids": ids, "how": "center", "guides": true}));
+    let made = ids_of(&r["guides"]);
+    assert_eq!(guide_cells(&s, made[1], "PinX", "LockMoveX"), (None, Some(1.0)));
+    assert!(near(guides(&mut s)[1].2, 4.0), "{:?}", guides(&mut s));
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+/// The locked inner guide alone is refused in the words a locked shape is refused in, by `at` and by an offset, and keeps its formula.
+#[test]
+fn an_inner_guide_moved_alone_is_refused_in_words_and_keeps_its_formula() {
+    let (mut s, _, _, r) = guided_v65("space_across");
+    let made = ids_of(&r["guides"]);
+    let kept = guide_cells(&s, made[1], "PinX", "LockMoveX");
+    for params in [json!({"id": made[1], "at": 4.5}), json!({"ids": [made[1]], "dx": 0.125, "dy": 0.0, "keys": true})] {
+        let words = refused_move(&mut s, &params);
+        assert!(words.contains("is locked against moving left and right, so it was left where it was"), "{words}");
+    }
+    assert_eq!(guide_cells(&s, made[1], "PinX", "LockMoveX"), kept);
+    // An offset along the guide moves nothing: no step, and nothing to refuse.
+    let before = snapshot(&s);
+    let answer = run(&mut s, "guide.move", json!({"ids": [made[1]], "dx": 0.0, "dy": 0.125, "keys": true}));
+    assert_eq!((answer["moved"].clone(), answer["locked"].clone()), (json!(false), Value::Null), "{answer}");
+    assert_eq!(snapshot(&s).undo_steps, before.undo_steps);
+}
+
+/// Among several the locked guide stays and is named, the others move in one step Move Objects, and the guide is still an inner guide of the two.
+#[test]
+fn an_inner_guide_among_several_stays_and_is_named_and_keeps_its_formula() {
+    let (mut s, [_, b, _], _, r) = guided_v65("space_across");
+    let made = ids_of(&r["guides"]);
+    let loose = u32::try_from(run(&mut s, "guide.add", json!({"page": 1, "orientation": "vertical", "at": 10.0}))["id"].as_u64().unwrap()).unwrap();
+    let kept = guide_cells(&s, made[1], "PinX", "LockMoveX");
+    let before = steps(&s);
+    let answer = run(&mut s, "guide.move", json!({"ids": [made[1], loose], "dx": 0.5, "dy": 0.0, "keys": true}));
+    assert_eq!((answer["moved"].clone(), answer["locked"].clone()), (json!(true), json!([made[1]])), "{answer}");
+    assert!(answer["says"].as_str().is_some_and(|w| w.contains("locked against moving left and right")), "{answer}");
+    assert_eq!(steps(&s), before + 1);
+    assert_eq!(s.history().and_then(|h| h.next_undo_label()), Some("Move Objects"));
+    assert!(near(guides(&mut s).last().unwrap().2, 10.5) && near(guides(&mut s)[1].2, 3.5), "{:?}", guides(&mut s));
+    assert!(near(middle_of(&s, b).0, 3.5));
+    assert_eq!(guide_cells(&s, made[1], "PinX", "LockMoveX"), kept, "its formula is not replaced by a number");
+    run(&mut s, "edit.undo", json!({}));
+    assert!(near(guides(&mut s).last().unwrap().2, 10.0));
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+/// The formula and the lock are in the file of both formats that keep a drawing: an inner guide still follows the outer two after a save and an open.
+#[test]
+fn the_share_and_the_lock_of_an_inner_guide_are_saved_in_vsdx_and_odg() {
+    for extension in ["vsdx", "odg"] {
+        let dir = Dir::new();
+        let path = dir.path(&format!("distributed.{extension}"));
+        let (mut s, ids) = v65();
+        run(&mut s, "shape.distribute", json!({"ids": ids, "how": "space_across", "guides": true}));
+        run(&mut s, "file.save_as", json!({"path": path}));
+        let mut t = Session::isolated();
+        run(&mut t, "file.open", json!({"path": path}));
+        let page = t.document().unwrap().pages.iter().find(|p| !p.background).unwrap().id;
+        let listed = run(&mut t, "guide.list", json!({"page": page}))["guides"].clone();
+        let mut lines: Vec<(f64, u32)> =
+            listed.as_array().unwrap().iter().map(|g| (g["at"].as_f64().unwrap(), u32::try_from(g["id"].as_u64().unwrap()).unwrap())).collect();
+        lines.sort_by(|x, y| x.0.total_cmp(&y.0));
+        let [(_, left), (_, inner), (_, right)] = lines.as_slice() else { panic!("{extension}: three guides: {listed}") };
+        let shape = t.document().unwrap().page(page).unwrap().shapes.iter().find(|sh| sh.id == *inner).unwrap().clone();
+        assert_eq!(
+            shape.sheet.cell("PinX").and_then(|c| c.formula.text().map(str::to_owned)),
+            Some(share_formula("PinX", *left, *right, "0.4")),
+            "{extension}: the formula"
+        );
+        assert_eq!(shape.sheet.cell("LockMoveX").and_then(|c| c.value.as_ref()).and_then(|v| v.number()), Some(1.0), "{extension}: the lock");
+        run(&mut t, "guide.move", json!({"page": page, "id": right, "at": 7.5}));
+        let again = run(&mut t, "guide.list", json!({"page": page}))["guides"].clone();
+        let at = again.as_array().unwrap().iter().find(|g| g["id"] == *inner).unwrap()["at"].as_f64().unwrap();
+        assert!(near(at, 3.9), "{extension}: the inner guide follows: {again}");
+        let words = t.execute("guide.move", &json!({"page": page, "id": inner, "at": 5.0})).expect_err("locked").to_string();
+        assert!(words.contains("locked against moving"), "{extension}: {words}");
+    }
+}
+
+/// The inner guides of equal gaps keep their share of the span: five boxes of unequal sizes, the last guide moved, and each inner guide keeps its share, each box on its
+/// guide. The gaps are no longer equal.
+#[test]
+fn equal_gaps_across_hold_the_middles_and_the_guides_keep_their_shares_when_the_last_guide_moves() {
     let (mut s, ids) = row();
     let r = run(&mut s, "shape.distribute", json!({"ids": ids, "how": "space_across", "guides": true}));
     assert_eq!(ids_of(&r["held"]).len(), 5, "{r}");
@@ -491,11 +650,11 @@ fn equal_gaps_across_hold_the_middles_and_stay_equal_when_the_last_guide_moves()
     let at: Vec<f64> = guides(&mut s).iter().map(|g| g.2).collect();
     assert!(at.iter().zip(want).all(|(g, w)| near(*g, w)), "{at:?}");
     run(&mut s, "guide.move", json!({"id": made[4], "at": 13.0}));
+    let shared: Vec<f64> = want.iter().map(|w| 1.5 + (13.0 - 1.5) * (w - 1.5) / (9.5 - 1.5)).collect();
+    let now: Vec<f64> = guides(&mut s).iter().map(|g| g.2).collect();
+    assert!(now.iter().zip(&shared).all(|(g, w)| (g - w).abs() < 1.0e-6), "{now:?}, want {shared:?}");
     let mut by_left: Vec<B> = boxes(&s, &ids);
     by_left.sort_by(|x, y| x.0.total_cmp(&y.0));
-    let gaps: Vec<f64> = by_left.windows(2).map(|w| w[1].0 - w[0].2).collect();
-    assert!(gaps.iter().all(|g| near(*g, gaps[0])), "the gaps are equal: {gaps:?}");
-    assert!(near((by_left[4].0 + by_left[4].2) / 2.0, 13.0), "the last middle is on its guide: {by_left:?}");
     for (guide, shape) in guides(&mut s).iter().zip(&by_left) {
         assert!(near(guide.2, (shape.0 + shape.2) / 2.0), "guide {} at {} is not through the middle of {shape:?}", guide.0, guide.2);
     }
@@ -526,13 +685,14 @@ fn down_the_page_the_guides_of_equal_gaps_run_from_the_top_and_hold_the_middles(
     assert!(at.iter().zip([7.75, 6.45, 4.9, 3.45, 2.5]).all(|(g, w)| near(*g, w)), "{at:?}");
     let rows = doc(&s).page(1).unwrap().connects.iter().filter(|c| c.from_cell.as_deref() == Some("AlignMiddle")).count();
     assert_eq!(rows, 5);
-    // Moving the lowest guide (the last) down spaces the others again: the gaps stay equal.
+    // Moving the lowest guide (the last) down moves the others by their shares of the span, which they keep.
     let last = ids_of(&r["guides"])[4];
     run(&mut s, "guide.move", json!({"id": last, "at": 1.0}));
+    let shared: Vec<f64> = [7.75, 6.45, 4.9, 3.45, 2.5].iter().map(|w| 1.0 + (7.75 - 1.0) * (w - 2.5) / (7.75 - 2.5)).collect();
+    let now: Vec<f64> = guides(&mut s).iter().map(|g| g.2).collect();
+    assert!(now.iter().zip(&shared).all(|(g, w)| (g - w).abs() < 1.0e-6), "{now:?}, want {shared:?}");
     let mut by_top: Vec<B> = boxes(&s, &ids);
     by_top.sort_by(|x, y| y.3.total_cmp(&x.3));
-    let gaps: Vec<f64> = by_top.windows(2).map(|w| w[0].1 - w[1].3).collect();
-    assert!(gaps.iter().all(|g| near(*g, gaps[0])), "{gaps:?}");
     assert!(near((by_top[4].1 + by_top[4].3) / 2.0, 1.0), "{by_top:?}");
 }
 
@@ -675,25 +835,23 @@ fn the_guides_of_a_distribution_moved_together_keep_their_places_and_formula_in_
     }
 }
 
-/// The inner guide follows both outer guides: moved with the first alone it is written a number, whichever of the pair is named first, and stays where it moved.
+/// The inner guide is locked, so moved with the first alone it is not written: it keeps its formula and follows the first guide by its share, and is named as held, whichever of the pair is
+/// named first.
 #[test]
-fn moving_the_first_and_the_inner_guide_without_the_last_writes_the_inner_guide_a_number() {
+fn moving_the_first_and_the_inner_guide_without_the_last_keeps_the_inner_guides_formula() {
     for order in [[0, 1], [1, 0]] {
         let (mut s, [_, b, _], _, r) = guided_v65("center");
         let made = ids_of(&r["guides"]);
         let ids: Vec<u32> = order.iter().map(|i| made[*i]).collect();
-        run(&mut s, "guide.move", json!({"page": 1, "ids": ids, "dx": 1.0, "dy": 0.0}));
+        let kept = inner_pin_formula(&s, made[1]);
+        let answer = run(&mut s, "guide.move", json!({"page": 1, "ids": ids, "dx": 1.0, "dy": 0.0}));
+        assert_eq!(answer["locked"], json!([made[1]]), "{order:?}: {answer}");
         let at: Vec<f64> = guides(&mut s).iter().map(|g| g.2).collect();
-        assert!(at.iter().zip([2.5, 5.0, 6.5]).all(|(g, w)| near(*g, w)), "{order:?}: {at:?}");
-        let inner = doc(&s).page(1).unwrap().shapes.iter().find(|sh| sh.id == made[1]).unwrap();
-        assert!(
-            inner.sheet.cell("PinX").is_some_and(|c| c.formula.text().is_none()),
-            "{order:?}: the inner guide has a number: {:?}",
-            inner.sheet.cell("PinX")
-        );
+        assert!(at.iter().zip([2.5, 4.5, 6.5]).all(|(g, w)| near(*g, w)), "{order:?}: {at:?}");
+        assert_eq!(inner_pin_formula(&s, made[1]), kept, "{order:?}: the inner guide keeps its formula");
         run(&mut s, "guide.move", json!({"id": made[2], "at": 9.5}));
-        assert!(near(guides(&mut s)[1].2, 5.0), "{order:?}: the inner guide stays where it moved: {:?}", guides(&mut s));
-        assert!(near(middle_of(&s, b).0, 5.0), "{order:?}: and B stays on it: {:?}", middle_of(&s, b));
+        assert!(near(guides(&mut s)[1].2, 6.0), "{order:?}: the inner guide still follows the outer two: {:?}", guides(&mut s));
+        assert!(near(middle_of(&s, b).0, 6.0), "{order:?}: and B stays on it: {:?}", middle_of(&s, b));
     }
 }
 
@@ -706,7 +864,7 @@ fn a_guide_point_and_a_line_guide_moved_together_each_go_by_their_own_offset() {
     let moved = run(&mut s, "guide.move", json!({"page": 1, "ids": [line, point], "dx": 1.0, "dy": 2.0}));
     assert_eq!(moved["moved"], json!(true), "{moved}");
     let listed = run(&mut s, "guide.list", json!({"page": 1}));
-    assert_eq!(listed["guides"], json!([{"id": line, "orientation": "vertical", "at": 5.0}]), "{listed}");
+    assert_eq!(listed["guides"], json!([{"id": line, "orientation": "vertical", "at": 5.0, "pin": {"x": 5.0, "y": 0.0}}]), "{listed}");
     assert_eq!(listed["points"], json!([{"id": point, "x": 3.0, "y": 5.0}]), "{listed}");
     assert_eq!(check_session(&s), Ok(()));
 }

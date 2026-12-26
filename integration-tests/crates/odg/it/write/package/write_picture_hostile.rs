@@ -5,8 +5,9 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use diacraft_doc::Document;
-use diacraft_odg::{Limits, WriteWork, read};
+use diacraft_doc::{Document, Media};
+use diacraft_odg::package::Package;
+use diacraft_odg::{Limits, WriteOptions, WriteWork, read, write_with};
 use proptest::prelude::*;
 
 use crate::package::flat_write::small_png;
@@ -125,6 +126,52 @@ fn a_package_that_holds_ten_thousand_pictures_costs_the_entries_it_holds_once_ov
     assert!(entries > 10_000);
 }
 
+/// The name and the type that a drawing holds for a picture come from a file that anyone may have made. In a format DiaCraft does not draw both are used, the ending of the one and the whole of the other:
+/// no name leaves `Pictures/` or takes the place of another entry, and no type puts markup into the manifest.
+#[test]
+fn a_hostile_name_or_type_of_a_picture_that_is_not_drawn_makes_a_plain_entry_and_a_plain_row() {
+    let bytes = b"a picture of no kind".to_vec();
+    let long = format!("image/{}", "x".repeat(1_000));
+    let unknown = "application/octet-stream";
+    let cases: [(&str, &str, &str, &str); 14] = [
+        ("Pictures/p.svm", "image/x-vclgraphic", "svm", "image/x-vclgraphic"),
+        ("../../outside.svm", "image/a\"/><evil b=\"", "svm", "image/a\"/><evil b=\""),
+        ("/etc/passwd", "", "bin", unknown),
+        ("Pictures/../../x.svm", "not a type", "svm", unknown),
+        ("a.b/../c", "image/\u{1}", "bin", unknown),
+        ("C:\\x.s\\..\\y", "image/\u{FFFF}", "bin", unknown),
+        ("META-INF/manifest.xml", "text/xml", "xml", "text/xml"),
+        ("content.xml", long.as_str(), "xml", unknown),
+        ("mimetype", "image/x", "bin", "image/x"),
+        ("x.", "image/&lt;", "bin", "image/&lt;"),
+        ("x.%2e%2e%2f", "image/x", "bin", "image/x"),
+        ("x.sv\u{0}m", "image/x", "bin", "image/x"),
+        ("x.waytoolong", "image/x", "bin", "image/x"),
+        ("x.png", "image/x", "bin", "image/x"),
+    ];
+    for (name, media, ending, row) in cases {
+        let mut o = three();
+        let mut shape = picture(o.index.next_id(0).unwrap(), "P", (2.0, 8.0, 3.0, 2.0), &bytes);
+        let held = Media { part: Arc::from(name), content_type: Arc::from(media), bytes: Arc::from(&bytes[..]) };
+        Arc::make_mut(shape.foreign.as_mut().unwrap()).picture = Some(Arc::new(held));
+        push_shape(&mut o.doc, shape);
+        let into_the_file = save(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{name}, {media}: {e}")).bytes;
+        let whole = write_with(&o.doc, None, &WriteOptions::default()).unwrap_or_else(|e| panic!("{name}, {media}: {e}")).bytes;
+        let made = format!("Pictures/image1.{ending}");
+        for (saved, what) in [(into_the_file, "into the file"), (whole, "a whole new file")] {
+            let what = format!("{name}, {media}: {what}");
+            let entries = entry_names(&saved);
+            assert_eq!(pictures_of(&saved), [made.as_str()], "{what}");
+            assert_eq!(entries.iter().collect::<HashSet<_>>().len(), entries.len(), "{what}: {entries:?}");
+            assert!(entries.iter().all(|entry| !entry.starts_with('/') && !entry.contains("..") && !entry.contains('\\')), "{what}: {entries:?}");
+            let package = Package::read(&saved, &Limits::default()).unwrap_or_else(|e| panic!("{what}: {e}"));
+            assert_eq!(package.manifest().entry(&made).and_then(|entry| entry.media_type.as_deref()), Some(row), "{what}");
+            let (back, _) = read(&saved, &Limits::default()).unwrap();
+            assert_eq!(shown(named(&back, "P")).map(|shown| shown.0).as_ref(), Some(&bytes), "{what}");
+        }
+    }
+}
+
 /// A picture of a kind and size chosen by a seed: a signature of one of the types a picture is written in, or of none, and a tail of bytes.
 fn seeded(kind: u8, len: u8, seed: u8) -> Vec<u8> {
     let head: Vec<u8> = match kind % 8 {
@@ -149,8 +196,8 @@ fn seeded(kind: u8, len: u8, seed: u8) -> Vec<u8> {
 proptest! {
     #![proptest_config(ProptestConfig { cases: 300, failure_persistence: None, ..ProptestConfig::default() })]
 
-    /// Random sets of pictures: when every picture is of a type that is written, the save writes one entry for each distinct bytes, each frame reads back as its picture, a second
-    /// save through the new index is no edit, and the file opened again and edited elsewhere keeps every entry; when one is not, the whole save is refused in words.
+    /// Random sets of pictures, of the types DiaCraft draws and of none: the save writes one entry for each distinct bytes, each frame reads back as its picture, a second save through the new index is
+    /// no edit, and the file opened again and edited elsewhere keeps every entry. An SVG with no PNG to stand for it is refused in words, with the whole save.
     #[test]
     fn random_sets_of_pictures_are_written_read_back_and_saved_again(shapes in proptest::collection::vec((any::<u8>(), 0u8..48, any::<u8>(), any::<bool>()), 1..12)) {
         let mut o = three();
@@ -162,22 +209,17 @@ proptest! {
             push_shape(&mut o.doc, picture(first + k as u32, &format!("P{k}"), (1.0 + k as f64, 8.0, 0.5, 0.5), &b));
             bytes.push(b);
         }
-        // The oracle is the signatures, written here and not taken from the writer.
-        let drawn = |b: &Vec<u8>| {
-            matches!(b.as_slice(), [0x89, b'P', b'N', b'G', ..] | [0xFF, 0xD8, ..] | [b'G', b'I', b'F', b'8', ..] | [b'B', b'M', ..])
-                || b.get(40..44) == Some(&b" EMF"[..])
-                || matches!(b.as_slice(), [0xD7, 0xCD, 0xC6, 0x9A, ..] | [1 | 2, 0, 9, 0, ..])
-        };
-        let result = save(&o.doc, &o.bytes, &o.index);
-        if !bytes.iter().all(drawn) {
-            let e = result.expect_err("a picture of no type that is written refuses the save");
-            prop_assert_eq!(e.class(), "write_unsupported");
-            return Ok(());
-        }
-        let saved = match result {
+        // What may be an SVG: its tag, and an end of the name after it. The oracle is written here and not taken from the writer.
+        let may_be_svg = |b: &Vec<u8>| b.starts_with(b"<svg") && b.get(4).is_some_and(|c| c.is_ascii_whitespace() || matches!(c, b'>' | b'/'));
+        let saved = match save(&o.doc, &o.bytes, &o.index) {
             Ok(saved) => saved,
-            // The bytes of a seeded picture can deflate past the ratio the container reads: said in words.
-            Err(e) => { prop_assert!(e.to_string().contains("ratio"), "{e}"); return Ok(()); }
+            Err(e) => {
+                prop_assert_eq!(e.class(), "write_unsupported");
+                // The bytes of a seeded picture can deflate past the ratio the container reads.
+                let words = e.to_string();
+                prop_assert!(words.contains("ratio") || (words.contains("no PNG replacement") && bytes.iter().any(may_be_svg)), "{}", words);
+                return Ok(());
+            }
         };
         let distinct: HashSet<&Vec<u8>> = bytes.iter().collect();
         prop_assert_eq!(pictures_of(&saved.bytes).len(), distinct.len());

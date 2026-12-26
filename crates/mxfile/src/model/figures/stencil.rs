@@ -33,12 +33,12 @@ use diacraft_container::xml::{El, ParseOptions, XmlError, XmlLimits, parse_with_
 use super::outlines::{Ctx, Family, Free, FreeRow, Path, Pnt, Ratio, Scale};
 use crate::error::DrawioError;
 use crate::model::Builder;
-use crate::model::connectors::points::{Base, Cp, MOST_POINTS};
+use crate::model::connectors::points::{Base, Cp, MOST_POINTS, Posed};
 use crate::model::passes::cost;
 use crate::read::cells::Cell;
 use crate::read::decode::{self, Fail, base64_forgiving, trim_js, xml_refusal};
 use crate::report::{Reading, Unit, page_case, warn};
-use crate::style::keys::{def_ref, parse_decimal, stencil_payload};
+use crate::style::keys::{def_ref, parse_decimal, parse_flag, stencil_payload};
 use crate::style::{Key, Style};
 
 /// What a command of a drawing holds, in bytes, near enough: the unit of [`MOST_KEPT`].
@@ -258,14 +258,21 @@ pub(in crate::model) fn outline(
     }
 }
 
-/// The connection points of the shape of `style`: its own rows ([`Base::of`]), and when those are the standard four, the stencil's `connections` in their place.
-pub(in crate::model) fn base(b: &mut Builder, reading: &mut Reading<'_>, style: &Style, connectable: Option<bool>) -> Result<Base, DrawioError> {
+/// The connection points of the shape of `style`: its own rows ([`Base::of`]), and when those are the standard four, the stencil's `connections` in their place, each in the
+/// shape's own frame, where `posed` puts it.
+pub(in crate::model) fn base(
+    b: &mut Builder,
+    reading: &mut Reading<'_>,
+    style: &Style,
+    connectable: Option<bool>,
+    posed: Posed,
+) -> Result<Base, DrawioError> {
     let base = Base::of(style, connectable);
     if base != Base::Standard || family(b, style) != Family::Stencil {
-        return Ok(base);
+        return Ok(base.placed(posed));
     }
     match find(b, reading, style)?.as_deref() {
-        Some(Decoded::Read(drawing)) if !drawing.connections.is_empty() => Ok(Base::List(drawing.connections.clone())),
+        Some(Decoded::Read(drawing)) if !drawing.connections.is_empty() => Ok(Base::List(drawing.connections.clone()).placed(posed)),
         _ => Ok(base),
     }
 }
@@ -395,7 +402,8 @@ fn read_shape(root: &El) -> Decoded {
         }
         let (x, y) = (number(constraint, "x").unwrap_or(0.0), number(constraint, "y").unwrap_or(0.0));
         if x.abs() <= MOST_OUT && y.abs() <= MOST_OUT {
-            connections.push(Cp { x, y, dx: 0.0, dy: 0.0 });
+            // The perimeter is off unless the constraint turns it on (S-R31).
+            connections.push(Cp { x, y, dx: 0.0, dy: 0.0, perimeter: constraint.attr("perimeter").is_some_and(parse_flag) });
         }
     }
     let ringed = rings::find(&mut machine.figures, w, h);

@@ -1,0 +1,235 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `process-simulation`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Simulate a process	Simular um processo
+summary	Run a BPMN process with made-up cases, and see how long they take, where they wait, how busy people are and what the work costs.	Execute um processo BPMN com casos fictícios e veja quanto tempo eles levam, onde esperam, quanto as pessoas ficam ocupadas e quanto o trabalho custa.
+keywords	simulate, simulation, simulation view, simulation pane, bpmn, try out a process, run a process, token, scenario, what if, compare scenarios, arrivals, probability, processing time, arrival interval, distribution, resources, waiting time, queue, bottleneck, utilization, cost, duration, warm-up, seed, findings, results, results table, export results, bpsim	simular, simulação, modo de simulação, painel de simulação, bpmn, testar um processo, executar um processo, token, cenário, e se, comparar cenários, chegadas, probabilidade, tempo de processamento, intervalo entre chegadas, distribuição, recursos, tempo de espera, fila, gargalo, utilização, custo, duração, aquecimento, semente, apontamentos, resultados, tabela de resultados, exportar resultados, bpsim
+para	A simulation sends made-up cases through the BPMN process you have drawn, before anyone works that way. It shows how many cases take each way, how long they last, where they wait, how busy people are and what the work costs. A run changes nothing in the drawing.	Uma simulação envia casos fictícios pelo processo BPMN que você desenhou, antes que alguém trabalhe desse modo. Ela mostra quantos casos seguem cada caminho, quanto tempo eles levam, onde esperam, quanto as pessoas ficam ocupadas e quanto o trabalho custa. Uma execução não altera nada no desenho.
+para	One example goes through the next four parts, from a finished process to two ways of working side by side. The parts after them tell what each value and each result means.	Um exemplo percorre as próximas quatro partes, de um processo pronto até dois modos de trabalhar lado a lado. As partes seguintes explicam o que cada valor e cada resultado significa.
+heading	A first run	Uma primeira execução
+para	A case that goes through the process is called a **token**. Here a token is one request to buy something. The first level follows the tokens and knows no time.	Um caso que passa pelo processo é chamado de **token**. Aqui, um token é um pedido para comprar algo. O primeiro nível acompanha os tokens e não considera o tempo.
+item	Choose File, New, and make a drawing from the template **Purchase Request**, under Flowchart.	Escolha Arquivo, Novo e crie um desenho com o modelo **Pedido de compra**, em Fluxograma.
+item	Choose [Simulation View](ctl:SimulationView) on Process, Simulation. The **Simulation** pane opens beside the page.	Escolha [Modo de simulação](ctl:SimulationView) em Processo, Simulação. O painel **Simulação** se abre ao lado da página.
+item	In the pane, press **New Scenario**. A **scenario** is a named set of the values that a run uses. The level is **Process validation**.	No painel, pressione **Novo cenário**. Um **cenário** é um conjunto de valores com um nome, usado por uma execução. O nível é **Validação do processo**.
+item	Click the start event, **Item needed**. At the foot of the pane, type 100 in **Arrivals** and press Enter.	Clique no evento de início, **Item necessário**. Na parte inferior do painel, digite 100 em **Chegadas** e pressione Enter.
+item	Click **Approved?**. It is a **gateway**: a diamond where a token takes one of several ways. Under **Flows**, type 20 for **No** and press Enter. **Yes** gets the other 80 %.	Clique em **Aprovado?**. Ele é um **gateway**: um losango em que um token segue um de vários caminhos. Em **Fluxos**, digite 20 para **Não** e pressione Enter. **Sim** fica com os outros 80%.
+item	Press [Run](ctl:SimulationRun).	Pressione [Executar](ctl:SimulationRun).
+para	The line under the buttons says "Simulation finished: 100 tokens came in and 100 completed." The results open in tables below the drawing. On the tab **Elements** you find:	A linha abaixo dos botões diz “Simulação concluída: 100 tokens entraram e 100 concluídos.” Os resultados se abrem em tabelas abaixo do desenho. Na aba **Elementos** você encontra:
+cell	Where to look	Onde olhar
+cell	Result	Resultado
+cell	**Elements**: Review the request, **Tokens completed**	**Elementos**: Analisar o pedido, **Tokens concluídos**
+cell	100	100
+cell	**Elements**: Request declined, **Tokens completed**	**Elementos**: Pedido recusado, **Tokens concluídos**
+cell	20	20
+cell	**Elements**: Choose a supplier, **Tokens completed**	**Elementos**: Escolher o fornecedor, **Tokens concluídos**
+cell	80	80
+cell	**Elements**: Invoice paid, **Tokens completed**	**Elementos**: Fatura paga, **Tokens concluídos**
+para	Each token takes its way by chance, with the shares you gave, so 20 % of 100 is not always 20. The same scenario gives the same numbers in each run.	Cada token segue o caminho ao acaso, com as proporções que você deu, então 20% de 100 nem sempre são 20. O mesmo cenário dá os mesmos números em cada execução.
+para	Look for a step or an end that no token reached. A flow is missing there, or leads to the wrong place.	Procure uma etapa ou um fim a que nenhum token chegou. Falta ali um fluxo, ou ele leva ao lugar errado.
+heading	Add times	Adicionar tempos
+para	The second level adds a clock. It shows how long a request takes when nobody has to wait.	O segundo nível acrescenta um relógio. Ele mostra quanto tempo um pedido leva quando ninguém precisa esperar.
+item	In the pane, choose the level **Time analysis**.	No painel, escolha o nível **Análise de tempo**.
+item	Click **Item needed**, type 30 in **Arrival interval** and press Enter. A request comes in every 30 minutes.	Clique em **Item necessário**, digite 30 em **Intervalo entre chegadas** e pressione Enter. Um pedido entra a cada 30 minutos.
+item	Click each task in turn and type its **Processing time**, as in this table. The unit is minutes.	Clique em uma tarefa de cada vez e digite o **Tempo de processamento** dela, como nesta tabela. A unidade é minutos.
+item	Press **Run**.	Pressione **Executar**.
+cell	Task	Tarefa
+cell	Processing time	Tempo de processamento
+cell	Fill in the request	Preencher o pedido
+cell	10 min	10 min
+cell	Review the request	Analisar o pedido
+cell	5 min	5 min
+cell	Choose a supplier	Escolher o fornecedor
+cell	30 min	30 min
+cell	Place the order	Fazer a encomenda
+cell	Check the delivery	Conferir a entrega
+cell	Pay the invoice	Pagar a fatura
+para	The tab **Processes** has one row, for the pool Company:	A aba **Processos** tem uma linha, para o pool Empresa:
+cell	**Processes**: Company, **Shortest time**	**Processos**: Empresa, **Menor tempo**
+cell	15 min	15 min
+cell	**Processes**: Company, **Longest time**	**Processos**: Empresa, **Maior tempo**
+cell	1 h 10 min	1 h 10 min
+cell	**Processes**: Company, **Average time**	**Processos**: Empresa, **Tempo médio**
+cell	59 min	59 min
+para	The shortest time is that of a declined request. A paid one takes the longest.	O menor tempo é o de um pedido recusado. Um pedido pago é o que leva mais tempo.
+heading	Add people and costs	Adicionar pessoas e custos
+para	The third level adds **resources**: the people and tools that do the work. A token waits when they are busy. In this example one clerk chooses the supplier and places the order.	O terceiro nível acrescenta **recursos**: as pessoas e as ferramentas que fazem o trabalho. Um token espera quando elas estão ocupadas. Neste exemplo, um comprador escolhe o fornecedor e faz a encomenda.
+item	In the pane, choose the level **Resource analysis**.	No painel, escolha o nível **Análise de recursos**.
+item	Click an empty part of the page, so that no shape is selected. The pane then lists the resources of the drawing. Press **Resources...**, type Clerk in **New name**, and press **Add** and **Close**.	Clique em uma parte vazia da página, para que nenhuma forma fique selecionada. O painel lista então os recursos do desenho. Pressione **Recursos...**, digite Comprador em **Novo nome** e pressione **Adicionar** e **Fechar**.
+item	In the row Clerk, type 1 as **Quantity** and 0.5 as **Cost (USD) per minute**. Press Enter after each.	Na linha Comprador, digite 1 em **Quantidade** e 0.5 em **Custo (USD) por minuto**. Pressione Enter depois de cada um.
+item	Click **Choose a supplier**. Hold Shift and click **Place the order**, so that both are selected.	Clique em **Escolher o fornecedor**. Mantenha Shift pressionada e clique em **Fazer a encomenda**, para que as duas fiquem selecionadas.
+item	Under **Resources needed**, press **Add...** and choose Clerk. Each of the two tasks then needs one clerk.	Em **Recursos necessários**, pressione **Adicionar...** e escolha Comprador. Cada uma das duas tarefas precisa então de um comprador.
+para	A request takes 4 h 5 min on average, and 59 min without the waits. The next part shows where the time goes.	Um pedido leva 4 h 5 min em média, e 59 min sem as esperas. A próxima parte mostra para onde vai o tempo.
+heading	Compare two ways of working	Comparar dois modos de trabalhar
+para	Would a second clerk help? Copy the scenario, change one number and run the copy.	Um segundo comprador ajudaria? Copie o cenário, altere um número e execute a cópia.
+item	In the pane, open the menu **...** beside the scenario and choose **Settings...**. Type "One clerk" as the name and press **OK**.	No painel, abra o menu **...** ao lado do cenário e escolha **Configurações...**. Digite “Um comprador” como nome e pressione **OK**.
+item	Choose **Copy** in the same menu. The copy is made and chosen. Name it "Two clerks" in the same way.	Escolha **Copiar** no mesmo menu. A cópia é criada e fica escolhida. Dê a ela o nome “Dois compradores” do mesmo modo.
+item	With no shape selected, type 2 as the **Quantity** of Clerk and press Enter.	Sem nenhuma forma selecionada, digite 2 na **Quantidade** de Comprador e pressione Enter.
+cell	One clerk	Um comprador
+cell	Two clerks	Dois compradores
+cell	**Run**: Length, **Value**	**Execução**: Length, **Valor**
+cell	2 d 7 h	2 d 7 h
+cell	2 d 3 h	2 d 3 h
+cell	4 h 5 min	4 h 5 min
+cell	**Elements**: Choose a supplier, **Waiting, average**	**Elementos**: Escolher o fornecedor, **Espera, média**
+cell	1 h 52 min	1 h 52 min
+cell	0 min	0 min
+cell	**Elements**: Place the order, **Waiting, average**	**Elementos**: Fazer a encomenda, **Espera, média**
+cell	2 h 1 min	2 h 1 min
+cell	**Resources**: Clerk, **Utilization**	**Recursos**: Comprador, **Utilização**
+cell	97.6 %	97.6 %
+cell	52.6 %	52.6 %
+cell	**Resources**: Clerk, **Total cost**	**Recursos**: Comprador, **Custo total**
+cell	1,600.00	1,600.00
+para	One clerk is busy nearly all the time, so the requests queue before both tasks. With two clerks no request waits.	Um só comprador fica ocupado quase o tempo todo, então os pedidos formam fila antes das duas tarefas. Com dois compradores, nenhum pedido espera.
+para	The cost is the same, for a clerk costs money here only while at work. The second clerk is free about half the time, and no result counts what that costs.	O custo é o mesmo, porque aqui um comprador só custa dinheiro enquanto trabalha. O segundo comprador fica livre cerca de metade do tempo, e nenhum resultado conta quanto isso custa.
+para	The window shows the results of one run at a time. To see two side by side, press **Copy** in the results of each run and paste both into a spreadsheet.	A janela mostra os resultados de uma execução por vez. Para ver dois lado a lado, pressione **Copiar** nos resultados de cada execução e cole os dois em uma planilha.
+heading	Read the findings	Ler os apontamentos
+para	The **Findings** in the pane check the process before a run. Each row says what stops the run, what is missing or what is good to know. Press a row to see its shape. The same sign stands at the shape on the page.	Os **Apontamentos** do painel verificam o processo antes de uma execução. Cada linha diz o que impede a execução, o que falta ou o que é bom saber. Pressione uma linha para ver a forma dela. O mesmo sinal aparece junto da forma na página.
+para	[Run](ctl:SimulationRun) stays grayed while something stops the run, and its tip says what.	[Executar](ctl:SimulationRun) fica esmaecido enquanto algo impede a execução, e a dica dele diz o quê.
+para	**Pause** holds a run, and **Run** goes on with it. [Stop](ctl:SimulationStop) ends it, and its results so far stand.	**Pausar** suspende uma execução, e **Executar** a retoma. [Parar](ctl:SimulationStop) a encerra, e os resultados obtidos até ali permanecem.
+note	The drawing cannot be changed while the view is open. You can still select, zoom, save, print and undo. Choose Simulation View again to close the view and go on drawing.	O desenho não pode ser alterado enquanto o modo está aberto. Você ainda pode selecionar, usar o zoom, salvar, imprimir e desfazer. Escolha Modo de simulação de novo para fechar o modo e continuar desenhando.
+para	Another drawing, a page that goes, and Presentation Mode close the view, and closing it ends a run. In the browser version, a run waits while another browser tab is in front.	Passar para outro desenho, excluir a página ou entrar no Modo de apresentação fecha o modo de simulação, e fechá-lo encerra uma execução. Na versão web, uma execução espera enquanto outra aba do navegador está na frente.
+heading	Watch a run	Acompanhar uma execução
+para	Under each step, event and gateway, a small badge counts the tokens that are done there, with a tick. A task also counts the tokens inside it, with a dot. At **Resource analysis** an hourglass counts those that wait, so a queue shows as a number that grows.	Embaixo de cada etapa, evento e gateway, um pequeno emblema conta os tokens que terminaram ali, com uma marca de visto. Uma tarefa também conta os tokens que estão nela, com um ponto. Em **Análise de recursos**, uma ampulheta conta os que esperam, então uma fila aparece como um número que cresce.
+para	Choose **Watch** instead of **Fast** to follow the run. Each token that goes along a flow is then a dot on the line. The slider says how much of the run's time passes in a second. The speed changes what you see, not what the run finds.	Escolha **Acompanhar** em vez de **Rápido** para seguir a execução. Cada token que passa por um fluxo é então um ponto na linha. O controle deslizante define quanto do tempo da execução passa em um segundo. A velocidade muda o que você vê, não o que a execução descobre.
+item	Clear **Show moving tokens** to keep the badges and lose the dots.	Desmarque **Mostrar tokens em movimento** para manter os emblemas e tirar os pontos.
+item	A count of 10,000 or more is written short, such as 12.4k. Rest the pointer on the badge to see the whole number.	Uma contagem de 10.000 ou mais é escrita de modo curto, como 12.4k. Deixe o ponteiro parado sobre o emblema para ver o número inteiro.
+item	The badges stay until the next run. They are in no print and no export, and they hide when the page is shown very small.	Os emblemas ficam até a próxima execução. Eles não aparecem em nenhuma impressão nem exportação e somem quando a página é mostrada muito pequena.
+heading	Scenarios	Cenários
+para	Choose a scenario in the list at the top of the **Simulation** pane. Its menu, **...**, has:	Escolha um cenário na lista no alto do painel **Simulação**. O menu dele, **...**, tem:
+item	**New**: a scenario with no values.	**Novo**: um cenário sem valores.
+item	**Copy**: a scenario with the values of the chosen one.	**Copiar**: um cenário com os valores do escolhido.
+item	**Settings...**: the name, description, start, duration, warm-up, time unit, currency and seed.	**Configurações...**: o nome, a descrição, o início, a duração, o aquecimento, a unidade de tempo, a moeda e a semente.
+item	**Delete**: it asks first when the scenario holds values. Undo brings it back.	**Excluir**: pergunta antes quando o cenário tem valores. Desfazer o traz de volta.
+para	In **Settings...**:	Em **Configurações...**:
+item	**Duration** says how long a run lasts: see [When a run ends](#run-ends).	**Duração** diz quanto tempo uma execução dura: veja [Quando uma execução termina](#run-ends).
+item	A **Warm-up** is the first part of a run, of which nothing is counted. It lets a queue build up before the counting begins. It is shorter than the duration.	O **Aquecimento** é a primeira parte de uma execução, da qual nada é contado. Ele deixa uma fila se formar antes que a contagem comece. Ele é mais curto que a duração.
+item	A new **Time unit** keeps the meaning of the times you have typed. The cost for each unit of time is worked out again.	Uma nova **Unidade de tempo** mantém o significado dos tempos que você digitou. O custo por unidade de tempo é calculado de novo.
+item	The **Seed** is the number that chance starts from. The same seed gives the same result. **New seed** takes another, and shows how much of a result is chance.	A **Semente** é o número de que o acaso parte. A mesma semente dá o mesmo resultado. **Nova semente** usa outra e mostra quanto de um resultado é acaso.
+item	**Replications** are kept in the file and not used: a run runs once. To see how much the numbers differ, press **New seed** and run again.	As **Replicações** são mantidas no arquivo e não são usadas: cada execução é feita uma só vez. Para ver quanto os números variam, pressione **Nova semente** e execute de novo.
+para	A file can hold the results of a run as a scenario. It stands in the list as "Results of" and the name, and cannot be chosen.	Um arquivo pode conter os resultados de uma execução como um cenário. Ele aparece na lista como “Resultados de” e o nome, e não pode ser escolhido.
+heading	Give the elements their values	Dar valores aos elementos
+para	Select one or more shapes. The foot of the **Simulation** pane shows the values they take:	Selecione uma ou mais formas. A parte inferior do painel **Simulação** mostra os valores que elas aceitam:
+cell	Value	Valor
+cell	Who takes it	Quem o aceita
+cell	Level	Nível
+cell	**Arrivals**	**Chegadas**
+cell	a start event: how many tokens come in	um evento de início: quantos tokens entram
+cell	Process validation	Validação do processo
+cell	**Probability**	**Probabilidade**
+cell	a flow that leaves a gateway: its share of the tokens; an event on the edge of a task: how likely it is	um fluxo que sai de um gateway: a proporção dos tokens que ele recebe; um evento na borda de uma tarefa: a chance de ele acontecer
+cell	**Arrival interval**	**Intervalo entre chegadas**
+cell	a start event: the time from one token to the next	um evento de início: o tempo de um token até o próximo
+cell	Time analysis	Análise de tempo
+cell	**Time until it happens**	**Tempo até acontecer**
+cell	an event that a token waits for, such as a timer	um evento que um token espera, como um temporizador
+cell	**Processing time**	**Tempo de processamento**
+cell	a task: how long the work takes	uma tarefa: quanto tempo o trabalho leva
+cell	**Fixed cost**	**Custo fixo**
+cell	a task, for each time it is done	uma tarefa, para cada vez que é feita
+cell	Resource analysis	Análise de recursos
+cell	**Resources needed**	**Recursos necessários**
+cell	a task: the people and tools that it takes while it works	uma tarefa: as pessoas e as ferramentas que ela ocupa enquanto é feita
+para	Each value is one step of Undo, and Escape gives the old text back. The line under a value says where it comes from, such as this scenario or the shape. **Clear** takes the value of the scenario out again. The fold **Not used at this level** holds the values that the chosen level does not read.	Cada valor é uma etapa de Desfazer, e Esc devolve o texto antigo. A linha abaixo de um valor diz de onde ele vem, como deste cenário ou da forma. **Limpar** retira de novo o valor do cenário. A parte recolhida **Não usado neste nível** contém os valores que o nível escolhido não lê.
+para	With several shapes selected, the pane shows the values that all of them take, and a number you type goes to all of them. Click a flow's name under **Flows** to light it on the page.	Com várias formas selecionadas, o painel mostra os valores que todas elas aceitam, e um número que você digita vai para todas. Clique no nome de um fluxo em **Fluxos** para realçá-lo na página.
+heading	Times that differ	Tempos que variam
+para	Work seldom takes the same time twice. Choose another kind of time in the list above the number, and each token draws its own time. Such a kind is called a **distribution**.	Um trabalho raramente leva o mesmo tempo duas vezes. Escolha outro tipo de tempo na lista acima do número, e cada token sorteia o próprio tempo. Um tipo assim é chamado de **distribuição**.
+item	**Constant**: the same time for each token.	**Constante**: o mesmo tempo para cada token.
+item	**Triangular**: the smallest, the most likely and the largest time. It is a good choice when you can only guess.	**Triangular**: o menor tempo, o mais provável e o maior. É uma boa escolha quando você só pode estimar.
+item	**Normal**: an average, and how far most times lie from it.	**Normal**: uma média e a distância dela em que fica a maioria dos tempos.
+item	**Exponential**: only an average. It suits cases that come in by chance.	**Exponencial**: só uma média. Serve para casos que chegam ao acaso.
+item	**User distribution**: a table of values and shares. You can paste two columns into it.	**Distribuição do usuário**: uma tabela de valores e proporções. Você pode colar duas colunas nela.
+para	Nothing is written until each number is there. The pane shows the time on average.	Nada é gravado até que todos os números estejam preenchidos. O painel mostra o tempo médio.
+heading	Resources	Recursos
+para	While no shape is selected, the pane lists the resources with their quantity, the fixed cost of each use and the cost for each unit of time. Press a cell, or move with the arrow keys and press Enter, and type the value. A dim value is one that nobody has set. The first two levels fold the table away.	Enquanto nenhuma forma está selecionada, o painel lista os recursos com a quantidade, o custo fixo de cada uso e o custo por unidade de tempo. Pressione uma célula, ou mova-se com as teclas de seta e pressione Enter, e digite o valor. Um valor esmaecido é um que ninguém definiu. Nos dois primeiros níveis, a tabela fica recolhida.
+para	For a task, choose **All of these** or **Any one of these**, add resources and type how many of each. **Edit List...** opens the drawing's list: see [Say who does what](topic:business-process-diagrams#who-does-what). A task with no value needs one of each resource that is **Responsible** for it.	Para uma tarefa, escolha **Todos estes** ou **Qualquer um destes**, adicione recursos e digite quantos de cada um. **Editar lista...** abre a lista do desenho: veja [Dizer quem faz o quê](topic:business-process-diagrams#who-does-what). Uma tarefa sem valor precisa de um de cada recurso que é **Responsável** por ela.
+heading	Values on the shapes	Valores nas formas
+para	Times, costs and shares can stand on the shapes as Shape Data too, where every scenario finds them. Right-click an activity or a sequence flow and choose **Data**, then **Add Simulation Rows**. A value of a scenario counts before the same value on the shape.	Tempos, custos e proporções também podem ficar nas formas, como dados da forma, onde todos os cenários os encontram. Clique com o botão direito em uma atividade ou em um fluxo de sequência e escolha **Dados** e, em seguida, **Adicionar linhas de simulação**. Um valor de um cenário prevalece sobre o mesmo valor na forma.
+heading	What the results mean	O que os resultados significam
+para	[Results](ctl:SimulationResults) shows and hides the tables. **Processes** has a row for each process, **Elements** one for each step, and **Resources**, at the third level, one for each person or tool. **Run** gives the level, the length and the notes. Drag the top edge of the tables to make them taller.	[Resultados](ctl:SimulationResults) mostra e oculta as tabelas. **Processos** tem uma linha para cada processo, **Elementos** uma para cada etapa e **Recursos**, no terceiro nível, uma para cada pessoa ou ferramenta. **Execução** informa o nível, a duração e as notas. Arraste a borda superior das tabelas para deixá-las mais altas.
+cell	Column	Coluna
+cell	What it says	O que ela diz
+cell	**Tokens created**	**Tokens criados**
+cell	The tokens that came into the process.	Os tokens que entraram no processo.
+cell	**Tokens started**	**Tokens iniciados**
+cell	The tokens that came to the step.	Os tokens que chegaram à etapa.
+cell	**Tokens completed**	**Tokens concluídos**
+cell	The tokens that the step or the process is done with.	Os tokens que a etapa ou o processo já concluiu.
+cell	**Reached an end event**	**Chegaram a um evento de fim**
+cell	The tokens at an end event. More than came in means that ways side by side were not joined again.	Os tokens em um evento de fim. Um número maior que o dos que entraram quer dizer que caminhos paralelos não foram reunidos de novo.
+cell	**Shortest time**, **Longest time**, **Average time**	**Menor tempo**, **Maior tempo**, **Tempo médio**
+cell	How long a token was in the step or in the process, its waits included.	Quanto tempo um token ficou na etapa ou no processo, incluídas as esperas.
+cell	**Total time**	**Tempo total**
+cell	For a step, the times of all its tokens added up. For a process, those of all its tasks.	Para uma etapa, a soma dos tempos de todos os tokens dela. Para um processo, a soma dos tempos de todas as tarefas dele.
+cell	**Waiting, shortest**, **longest** and **average**	**Espera, menor**, **maior** e **média**
+cell	How long tokens waited for a person or a tool.	Quanto tempo os tokens esperaram por uma pessoa ou por uma ferramenta.
+cell	**Waiting, deviation**	**Espera, desvio**
+cell	How much the waits differ. A large one means that some waited far longer than others.	Quanto as esperas variam. Um valor alto quer dizer que alguns esperaram muito mais do que outros.
+cell	**Waiting, total**	**Espera, total**
+cell	The waits of all tokens added up.	A soma das esperas de todos os tokens.
+cell	**Quantity**	**Quantidade**
+cell	How many there are of the person or tool.	Quantas unidades existem da pessoa ou da ferramenta.
+cell	**Utilization**	**Utilização**
+cell	The share of the run in which they were busy. Near 100 %, work waits for them.	A parte da execução em que elas ficaram ocupadas. Perto de 100%, o trabalho espera por elas.
+cell	**Uses**	**Usos**
+cell	How often they were taken for work.	Quantas vezes elas foram usadas em um trabalho.
+cell	**Total fixed cost**	**Custo fixo total**
+cell	The fixed cost of each use, or of each time the step was done, added up.	A soma do custo fixo de cada uso, ou de cada vez que a etapa foi feita.
+cell	**Total cost by time**	**Custo total por tempo**
+cell	The time they were busy, multiplied by their cost for each unit of time.	O tempo em que elas ficaram ocupadas, multiplicado pelo custo por unidade de tempo.
+cell	**Total cost**	**Custo total**
+cell	Both costs together. The last row adds them for all resources.	Os dois custos juntos. A última linha soma os custos de todos os recursos.
+para	An empty cell means that there is nothing to tell, which is not 0. A time reads such as 1 h 30 min. Point at it to see the exact number.	Uma célula vazia quer dizer que não há nada a informar, o que não é 0. Um tempo aparece como 1 h 30 min. Aponte para ele para ver o número exato.
+item	**Notes** lists what else to know, such as tokens that still wait where ways join. Press a note about a shape to see it.	**Notas** lista o que mais convém saber, como tokens que ainda esperam onde caminhos se juntam. Pressione uma nota sobre uma forma para vê-la.
+item	Press a heading to sort by its column: first up, then down, then back to the order of the process.	Pressione um título para classificar pela coluna dele: primeiro crescente, depois decrescente e depois de volta à ordem do processo.
+item	Click a row, or select it and press [Enter](key:Enter), to see its shape on the page. A shape that you select marks its row, and the row of a deleted shape says so.	Clique em uma linha, ou selecione-a e pressione [Enter](key:Enter), para ver a forma dela na página. Uma forma que você seleciona marca a linha dela, e a linha de uma forma excluída informa isso.
+item	A step of a sub-process page that two shapes use has two rows, and each name says through which.	Uma etapa de uma página de subprocesso que duas formas usam tem duas linhas, e cada nome diz por qual delas.
+heading	Copy and export	Copiar e exportar
+para	**Copy**, [Ctrl+C](key:Cmd+C) or the menu of a row puts the rows you chose on the clipboard, or all rows, with their headings. **Export...** saves every table in a workbook (.xlsx), or the table shown as CSV or tab-separated text.	**Copiar**, [Ctrl+C](key:Cmd+C) ou o menu de uma linha põe na área de transferência as linhas que você escolheu, ou todas, com os títulos. **Exportar...** salva todas as tabelas em um arquivo de planilhas (.xlsx), ou a tabela exibida como CSV ou como texto separado por tabulações.
+para	When the drawing has changed since the run, the table says so and offers **Run again**. Export then asks first, because it makes a new run. The drawing keeps no results: run it again to have them back.	Quando o desenho mudou depois da execução, a tabela avisa e oferece **Executar de novo**. Nesse caso, Exportar pergunta antes, porque faz uma nova execução. O desenho não guarda resultados: execute de novo para tê-los de volta.
+para	With the keyboard, press [F6](key:F6) until the table has it. The arrows move from row to row, Space chooses rows, and [Esc](key:Escape) goes back to the page.	Com o teclado, pressione [F6](key:F6) até chegar à tabela. As setas passam de linha em linha, a barra de espaço escolhe linhas, e [Esc](key:Escape) volta à página.
+heading	When a run ends	Quando uma execução termina
+item	With no **Duration**, a run ends when nothing is left to do. It lasts until the last thing that happened.	Sem **Duração**, uma execução termina quando não resta nada a fazer. Ela dura até o momento da última coisa que aconteceu.
+item	With a duration, the run ends at that time, whatever has come in. A token that is still inside counts as started and not as completed.	Com uma duração, a execução termina nesse tempo, não importa o que já entrou. Um token que ainda está dentro conta como iniciado, e não como concluído.
+item	[Stop](ctl:SimulationStop) ends it at once.	[Parar](ctl:SimulationStop) a encerra na hora.
+item	A run also ends after 1,000,000 tokens, 20,000,000 steps or 100 years on its clock.	Uma execução também termina depois de 1.000.000 de tokens, 20.000.000 de etapas ou 100 anos no relógio dela.
+para	A start event with an interval, no number of arrivals and no duration would never stop. The findings say so, and the run does not begin.	Um evento de início com um intervalo, sem número de chegadas e sem duração, nunca pararia. Os apontamentos avisam disso, e a execução não começa.
+para	A token can wait for good: where ways join and one brings nothing, for a message that nobody sends, or for a resource that is not there. It does not keep the run going, and **Notes** names it.	Um token pode esperar para sempre: onde caminhos se juntam e um deles não traz nada, por uma mensagem que ninguém envia ou por um recurso que não existe. Ele não mantém a execução em andamento, e **Notas** o indica.
+heading	What a run leaves out	O que uma execução deixa de fora
+para	These shapes stop a run, and the findings name them. Draw something else in their place while you simulate:	Estas formas impedem uma execução, e os apontamentos as indicam. Desenhe outra coisa no lugar delas enquanto simula:
+cell	Not simulated	Não é simulado
+cell	Draw instead	Desenhe no lugar
+cell	A task or sub-process with several instances	Uma tarefa ou um subprocesso com várias instâncias
+cell	One task whose time covers all of them	Uma tarefa cujo tempo cobre todas elas
+cell	An event with several triggers	Um evento com vários gatilhos
+cell	An event with one trigger, or a start event for each	Um evento com um só gatilho, ou um evento de início para cada um
+cell	A complex gateway	Um gateway complexo
+cell	An exclusive, parallel or inclusive gateway	Um gateway exclusivo, paralelo ou inclusivo
+cell	An event-based gateway that starts a process	Um gateway baseado em eventos que inicia um processo
+cell	A start event for each way to begin	Um evento de início para cada modo de começar
+cell	A plain task right after an event-based gateway	Uma tarefa simples logo depois de um gateway baseado em eventos
+cell	The event it waits for, then the task	O evento que ela espera e depois a tarefa
+cell	A transaction or an ad hoc sub-process	Uma transação ou um subprocesso ad hoc
+cell	A plain sub-process, its steps joined by flows	Um subprocesso simples, com as etapas ligadas por fluxos
+cell	An event sub-process	Um subprocesso de evento
+cell	An event on the edge of the sub-process, with a flow to those steps	Um evento na borda do subprocesso, com um fluxo até essas etapas
+para	A **loop marker** does not stop a run, but the task is done once. Draw the loop with a gateway and a flow back, and give that flow its share.	Um **marcador de loop** não impede uma execução, mas a tarefa é feita uma só vez. Desenhe o loop com um gateway e um fluxo de volta, e dê a esse fluxo a proporção dele.
+para	Data, notes, groups and the tasks that take work back have no part in a run.	Dados, notas, grupos e as tarefas que desfazem um trabalho não participam de uma execução.
+para	Shifts, holidays and priorities are not available yet: a resource works at every hour of the run, and a day on the clock has 24 hours. Read the clock as hours at work, and leave the nights out of your times.	Turnos, feriados e prioridades ainda não estão disponíveis: um recurso trabalha em todas as horas da execução, e um dia no relógio tem 24 horas. Leia o relógio como horas de trabalho e deixe as noites fora dos seus tempos.
+heading	BPMN files with simulation data	Arquivos BPMN com dados de simulação
+para	A `.bpmn` file can hold scenarios, in the form of the BPSim standard.	Um arquivo `.bpmn` pode conter cenários, no formato do padrão BPSim.
+item	**Open a file.** Its scenarios come with the model, with their times, costs and people. The card names them and says which values are left out or stay unused, such as calendars. See [Open a BPMN or XPDL process model](topic:open-process-models#bpmn).	**Abrir um arquivo.** Os cenários dele vêm com o modelo, com os tempos, os custos e as pessoas. O cartão os indica e diz quais valores ficam de fora ou não são usados, como os calendários. Veja [Abrir um modelo de processo BPMN ou XPDL](topic:open-process-models#bpmn).
+item	**Save a file.** The scenarios go into it, and the values on the shapes with them. Turn off **Simulation scenarios** on the card to leave them out. See [Save a drawing as a BPMN process model](topic:save-process-models#card).	**Salvar um arquivo.** Os cenários vão para ele, junto com os valores das formas. Desative **Cenários de simulação** no cartão para deixá-los de fora. Veja [Salvar um desenho como modelo de processo BPMN](topic:save-process-models#card).
+item	**Results.** The results of a run are not written to a `.bpmn` file. Use **Export...** for those.	**Resultados.** Os resultados de uma execução não são gravados em um arquivo `.bpmn`. Use **Exportar...** para isso.
+para	Simulation data in an XPDL file is left out when you open it. Type the values in the pane.	Os dados de simulação de um arquivo XPDL ficam de fora quando você o abre. Digite os valores no painel.
+heading	With commands	Com comandos
+para	A program, an agent or the command line runs a process too. `diacraft-cli simulate` does it in one line and prints the results: see [Run a process from the command line](topic:use-diacraft-cli#simulate).	Um programa, um agente ou a linha de comando também executa um processo. `diacraft-cli simulate` faz isso em uma linha e escreve os resultados: veja [Executar um processo na linha de comando](topic:use-diacraft-cli#simulate).
+item	`simulation.set` gives the start event its number of tokens, and each task its time.	`simulation.set` dá ao evento de início o número de tokens dele e a cada tarefa o tempo dela.
+item	`simulation.check` says whether the process can run. It names each shape that stops it or lacks a value.	`simulation.check` diz se o processo pode ser executado. Ele indica cada forma que o impede ou a que falta um valor.
+item	`simulation.run` runs the process and answers with the tables.	`simulation.run` executa o processo e responde com as tabelas.
+item	`simulation.export` writes those tables to a workbook, or one table as CSV or TSV.	`simulation.export` grava essas tabelas em um arquivo de planilhas, ou uma tabela como CSV ou TSV.
+para	See also:	Veja também:
+item	[Draw business process diagrams](topic:business-process-diagrams);	[Desenhar diagramas de processos de negócio](topic:business-process-diagrams);
+item	[Sub-process pages](topic:sub-process-pages);	[Páginas de subprocesso](topic:sub-process-pages);
+item	[Check a diagram](topic:check-diagram).	[Verificar um diagrama](topic:check-diagram).

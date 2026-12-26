@@ -2,24 +2,27 @@
 //!
 //! Our rule. *Masters* are matched as a stencil's are (`stencil/store/bring.rs`): the drawing's own master that is the same is used, and a
 //! master it lacks is added under an `ID` of its own, with the styles, colours, faces and pictures it uses; a pattern master named only by `USE()` is the
-//! drawing's master of that name when it has one. *Styles* are found by name and definition, else added under a free `ID`; *colours* by colour, else added
-//! under a free number; *faces* by name. *Layers* are matched by name: a shape joins the drawing's layer of the same name, made with its settings when there is
-//! none, and a locked layer takes no new member. *Pictures* the drawing holds already are its own; another one is added under a part name no
+//! drawing's master of that name when it has one and every `USE` text that names it finds a master of the drawing. *Styles* are found by name and definition, else added under a free `ID`; *colours* by colour, else added
+//! under a free number; *faces* by name. *Layers* are matched as every arrival is (`layers/arrivals.rs`): a shape joins the drawing's layer that stands for its own, made with its settings
+//! when there is none, and a locked layer takes no new member. *Pictures* the drawing holds already are its own; another one is added under a part name no
 //! picture of the drawing has, within what a drawing's pictures may hold. A formula that names, by name or by `Pages[..]`, `Masters[..]` or
 //! `Styles!`, something that did not come with the shapes is made the constant of its cached value, as one that names a shape by `ID` that did not come is.
 //! A master that a copy of this drawing's puts back, the drawing having lost it since, comes the same way ([`put_back`]). The styles, colours and faces the
 //! copied shapes hold of their own and the drawing lost come back too, under the `ID`s, numbers and names they had.
 
+mod held_pictures;
+
+pub(crate) use held_pictures::{FileTies, Pictures};
+
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::hash::{BuildHasher, RandomState};
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, ColorEntry, Document, FaceName, FormulaSlot, MAX_SHAPE_DEPTH, Master, Media, Shape, ShapeList, Style, Value};
+use diacraft_doc::{Cell, ColorEntry, Document, FaceName, FormulaSlot, MAX_SHAPE_DEPTH, Master, MasterKeys, Shape, ShapeList, Style, Value};
 
 use super::{Contents, Entry, Foreign, each_shape};
-use crate::draw::pictures::{self, MAX_DRAWING_MEDIA_BYTES};
+use crate::draw::pictures::MAX_DRAWING_MEDIA_BYTES;
 use crate::draw::{Problem, data_graphic, layers, remap};
-use crate::stencil::{Copying, bring_shapes, used_by};
+use crate::stencil::{Copying, StyleSheets, bring_shapes, prefix_key, used_by};
 
 /// What a paste of another drawing's shapes uses in place of the copy's entries.
 pub(super) struct Adopted {
@@ -28,116 +31,18 @@ pub(super) struct Adopted {
     pub notes: Vec<String>,
 }
 
-/// The drawing's pictures of one length: those not yet hashed, and the others by a keyed hash of their bytes.
+/// What a paste does with the pattern masters of the copy (those no shape is an instance of) that it does not bring as it brings any master.
 #[derive(Default)]
-struct SameLength {
-    unhashed: Vec<Arc<Media>>,
-    hashed: HashMap<u64, Vec<Arc<Media>>>,
+struct Patterns {
+    /// The drawing has a master of their `NameU` or `UniqueID` (`Document::master_by_use`), and no `USE` that names them finds nothing: they stay out.
+    held: HashSet<u32>,
+    /// A `USE` that names them finds nothing in the drawing: they are added even where the drawing has a master that is the same by its ids, which that `USE` would not find.
+    added: HashSet<u32>,
 }
 
-/// The pictures of the drawing, to give each picture that arrives one of the drawing's own.
-struct Pictures {
-    /// The drawing's pictures by their length, to find one of the same bytes. A length is hashed only when a picture of it arrives, and an arriving picture is
-    /// compared only with those of its hash, not with each of its length.
-    held: HashMap<usize, SameLength>,
-    hasher: RandomState,
-    /// The part names in use, in lower case.
-    names: HashSet<String>,
-    count: usize,
-    bytes: u64,
-    /// Each picture of the copy, by its allocation, and the drawing's one for it.
-    given: HashMap<usize, Arc<Media>>,
-}
-
-impl Pictures {
-    fn of(doc: &Document) -> Result<Pictures, Problem> {
-        let mut out = Pictures { held: HashMap::new(), hasher: RandomState::new(), names: HashSet::new(), count: 0, bytes: 0, given: HashMap::new() };
-        for media in pictures::distinct(doc)? {
-            out.count = out.count.saturating_add(1);
-            out.bytes = out.bytes.saturating_add(media.bytes.len() as u64);
-            out.names.insert(media.part.to_ascii_lowercase());
-            out.held.entry(media.bytes.len()).or_default().unhashed.push(media);
-        }
-        Ok(out)
-    }
-
-    /// The drawing's picture of the same bytes as `media`.
-    fn same(&mut self, media: &Media) -> Option<Arc<Media>> {
-        let list = self.held.get_mut(&media.bytes.len())?;
-        for held in list.unhashed.drain(..) {
-            list.hashed.entry(self.hasher.hash_one(&held.bytes[..])).or_default().push(held);
-        }
-        let found = list.hashed.get(&self.hasher.hash_one(&media.bytes[..]))?.iter().find(|held| {
-            crate::tally::draw::picture_compared();
-            held.bytes == media.bytes
-        });
-        found.map(Arc::clone)
-    }
-
-    fn take(&mut self, media: &Arc<Media>) -> Result<Arc<Media>, Problem> {
-        let at = Arc::as_ptr(media) as usize;
-        if let Some(found) = self.given.get(&at) {
-            return Ok(Arc::clone(found));
-        }
-        let made = match self.same(media) {
-            Some(held) => held,
-            None => {
-                let total = self.bytes.saturating_add(media.bytes.len() as u64);
-                if total > MAX_DRAWING_MEDIA_BYTES {
-                    return Err(Problem::failed(format!(
-                        "the pictures of a drawing hold at most {} MiB between them, and the pictures pasted would make more",
-                        MAX_DRAWING_MEDIA_BYTES / (1024 * 1024)
-                    )));
-                }
-                let extension = pictures::extension_of(media);
-                let mut n = self.count;
-                let part = loop {
-                    n = n.checked_add(1).ok_or_else(|| Problem::failed("no picture names are left"))?;
-                    let name = format!("media/image{n}.{extension}");
-                    if !self.names.contains(&name) {
-                        break name;
-                    }
-                };
-                let made = Arc::new(Media {
-                    part: Arc::from(part.as_str()),
-                    content_type: Arc::clone(&media.content_type),
-                    bytes: Arc::clone(&media.bytes),
-                });
-                self.names.insert(part);
-                self.count = self.count.saturating_add(1);
-                self.bytes = total;
-                self.held.entry(made.bytes.len()).or_default().unhashed.push(Arc::clone(&made));
-                made
-            }
-        };
-        self.given.insert(at, Arc::clone(&made));
-        Ok(made)
-    }
-
-    /// `shape` and its members showing the drawing's pictures.
-    fn shape(&mut self, shape: &Arc<Shape>, depth: usize) -> Result<Arc<Shape>, Problem> {
-        if depth >= MAX_SHAPE_DEPTH {
-            return Err(Problem::failed("shapes are nested too deeply"));
-        }
-        let mut changed: Option<Shape> = None;
-        if let Some(foreign) = &shape.foreign
-            && let Some(media) = &foreign.picture
-        {
-            let given = self.take(media)?;
-            if !Arc::ptr_eq(&given, media) {
-                let mut data = (**foreign).clone();
-                data.picture = Some(given);
-                changed.get_or_insert_with(|| (**shape).clone()).foreign = Some(Arc::new(data));
-            }
-        }
-        if !shape.children.is_empty() {
-            let members = shape.children.iter().map(|m| self.shape(m, depth + 1)).collect::<Result<Vec<_>, _>>()?;
-            if shape.children.iter().zip(&members).any(|(was, now)| !Arc::ptr_eq(was, now)) {
-                changed.get_or_insert_with(|| (**shape).clone()).children = ShapeList::from_vec(members);
-            }
-        }
-        Ok(changed.map_or_else(|| Arc::clone(shape), Arc::new))
-    }
+/// The bytes that the pictures of a drawing take, `held` so far, with one more of `more` bytes; `None` where they would pass what a drawing's pictures may hold.
+fn with_one_more(held: u64, more: usize) -> Option<u64> {
+    Some(held.saturating_add(more as u64)).filter(|total| *total <= MAX_DRAWING_MEDIA_BYTES)
 }
 
 /// `shape` and its members naming the drawing's masters: `map` gives the drawing's `ID` for each master of the copy. A shape whose master did not come names none, and neither do the members
@@ -176,7 +81,7 @@ fn masters(
     foreign: &Foreign,
     shapes: &[Arc<Shape>],
     notes: &mut Vec<String>,
-) -> Result<HashMap<u32, u32>, Problem> {
+) -> Result<(HashMap<u32, u32>, Copying), Problem> {
     let mut instanced: HashSet<u32> = HashSet::new();
     for shape in shapes {
         each_shape(shape, |s| {
@@ -184,8 +89,7 @@ fn masters(
             Ok(())
         })?;
     }
-    // The drawing's masters by their names, which a pattern named by `USE()` is looked for among (`USE` finds a master by `NameU` or `UniqueID`).
-    let names: HashSet<Arc<str>> = doc.masters.iter().flat_map(|m| [m.name_u.clone(), m.unique_id.clone()]).flatten().collect();
+    let patterns = patterns(doc, from, shapes, &instanced)?;
     let mut map = HashMap::new();
     let mut copying = Copying::of_pasted();
     for (position, master) in from.masters.iter().enumerate() {
@@ -193,21 +97,57 @@ fn masters(
         if data_graphic::definition::is_definition(master) {
             continue;
         }
-        let patterned =
-            !instanced.contains(&master.id) && [master.name_u.as_ref(), master.unique_id.as_ref()].into_iter().flatten().any(|n| names.contains(n));
-        if patterned {
+        if patterns.held.contains(&master.id) {
             continue;
         }
         let identity =
             foreign.identity(master.id).ok_or_else(|| Problem::failed("the shapes are damaged: a master of theirs says nothing of itself"))?;
-        let brought = copying.bring(doc, from, position, identity).map_err(|why| {
+        let brought =
+            if patterns.added.contains(&master.id) { copying.add(doc, from, position) } else { copying.bring(doc, from, position, identity) };
+        let brought = brought.map_err(|why| {
             let name = master.name_u.as_deref().or(master.name.as_deref()).unwrap_or("");
             Problem::failed(format!("the master \"{}\" cannot be pasted: {why}", crate::text::shown(name, 64)))
         })?;
         notes.extend(brought.notes);
         map.insert(master.id, brought.id);
     }
-    Ok(map)
+    Ok((map, copying))
+}
+
+fn patterns(doc: &Document, from: &Document, shapes: &[Arc<Shape>], instanced: &HashSet<u32>) -> Result<Patterns, Problem> {
+    let drawing = MasterKeys::of(doc.masters.iter());
+    let unfound = unfound_by_use(&drawing, from, shapes)?;
+    // A master whose `UniqueID` starts as one of the drawing's would be given another when added, so it is matched as any master is.
+    let taken: HashSet<String> = doc.masters.iter().filter_map(|m| m.unique_id.as_deref()).map(prefix_key).collect();
+    let has = |name: &Option<Arc<str>>| name.as_deref().is_some_and(|n| drawing.find(n).is_some());
+    let mut out = Patterns::default();
+    for master in from.masters.iter().filter(|m| !instanced.contains(&m.id)) {
+        if !unfound.contains(&master.id) {
+            if has(&master.name_u) || has(&master.unique_id) {
+                out.held.insert(master.id);
+            }
+        } else if master.unique_id.as_deref().is_none_or(|u| !taken.contains(&prefix_key(u))) {
+            out.added.insert(master.id);
+        }
+    }
+    Ok(out)
+}
+
+/// The masters of the copy that a `USE` text of the copy (of its shapes and of its masters) names, as the copy was made, and that the drawing holds no master for.
+fn unfound_by_use(drawing: &MasterKeys, from: &Document, shapes: &[Arc<Shape>]) -> Result<HashSet<u32>, Problem> {
+    let mut texts: BTreeSet<String> = BTreeSet::new();
+    let styles = StyleSheets::of(from);
+    for master in from.masters.iter() {
+        styles.add_sheet(&master.sheet, &mut texts);
+    }
+    for shape in shapes.iter().chain(from.masters.iter().flat_map(|m| m.shapes.iter())) {
+        each_shape(shape, |s| {
+            styles.add_sheet(&s.sheet, &mut texts);
+            Ok(())
+        })?;
+    }
+    let theirs = MasterKeys::of(from.masters.iter());
+    Ok(texts.iter().filter(|text| drawing.find(text).is_none()).filter_map(|text| theirs.find(text)).collect())
 }
 
 /// Gives the drawing back the styles, colours and faces that the shapes of a copy of its own name and it no longer holds, from `from`, what it held of them when the shapes were
@@ -267,6 +207,9 @@ pub(super) fn put_back(doc: &mut Document, from: &Document, entries: &[Entry], h
         })?;
     }
     let mut pictures = shows.then(|| Pictures::of(doc)).transpose()?;
+    if let Some(pictures) = &mut pictures {
+        pictures.bringing(&from.stand_ins);
+    }
     let (map, left_out) = super::ensure_masters(doc, held)?;
     let added: HashSet<u32> = map.values().copied().filter(|id| !had.contains(id)).collect();
     if added.is_empty() {
@@ -277,7 +220,7 @@ pub(super) fn put_back(doc: &mut Document, from: &Document, entries: &[Entry], h
     for at in places {
         let Some(mut master) = doc.masters.get(at).map(|m| Master::clone(m)) else { continue };
         if let Some(pictures) = &mut pictures {
-            master.shapes = ShapeList::from_vec(master.shapes.iter().map(|s| pictures.shape(s, 1)).collect::<Result<Vec<_>, _>>()?);
+            master.shapes = ShapeList::from_vec(master.shapes.iter().map(|s| pictures.shape(s, FileTies::Kept, 1)).collect::<Result<Vec<_>, _>>()?);
         }
         // The page sheet goes as a shape of its own, so that the colours of its layers are the drawing's too.
         let page_sheet = Arc::new(Shape { sheet: Arc::clone(&master.sheet), ..Shape::default() });
@@ -290,10 +233,14 @@ pub(super) fn put_back(doc: &mut Document, from: &Document, entries: &[Entry], h
         master.shapes = ShapeList::from_vec(brought.collect());
         doc.masters.set(at, Arc::new(master)).map_err(|_| Problem::failed("a master went away"))?;
     }
+    if let Some(pictures) = &pictures {
+        pictures.carry_stand_ins(&from.stand_ins, &mut doc.stand_ins);
+    }
     Ok((map, left_out))
 }
 
-/// The lists of layers of the shapes, rewritten to the drawing's layers of the same names, made where it has none.
+/// The lists of layers of the shapes, rewritten to the layers of page `page` that stand for theirs on page `from_page` of `from` ([`layers::Arrivals::layer_for`]), made where
+/// the page has none. A layer of theirs that the page does not take is left off the lists, and `notes` says why. → the shapes, and a word for each hidden layer they were put on.
 pub(crate) fn carry_layers(
     doc: &mut Document,
     page: u32,
@@ -301,7 +248,7 @@ pub(crate) fn carry_layers(
     from_page: u32,
     shapes: Vec<Arc<Shape>>,
     notes: &mut Vec<String>,
-) -> Result<Vec<Arc<Shape>>, Problem> {
+) -> Result<(Vec<Arc<Shape>>, Vec<String>), Problem> {
     let mut used: BTreeSet<u32> = BTreeSet::new();
     let mut budget = layers::MemberBudget::default();
     for shape in &shapes {
@@ -311,51 +258,31 @@ pub(crate) fn carry_layers(
         })?;
     }
     if used.is_empty() {
-        return Ok(shapes);
+        return Ok((shapes, Vec::new()));
     }
     let theirs = layers::read_layers(from, from_page)?;
-    let here = layers::read_layers(doc, page)?;
+    let repeated = layers::repeated_universals(&theirs);
+    let mut arrivals = layers::Arrivals::on(doc, page)?;
     let mut map: HashMap<u32, u32> = HashMap::new();
-    // The layers the page lacks, made together; which of them each of theirs asks for.
-    let mut wanted: Vec<layers::Settings> = Vec::new();
-    let mut asked: HashMap<&str, usize> = HashMap::new();
-    let mut waiting: Vec<(u32, usize)> = Vec::new();
+    let mut hidden = Vec::new();
     for layer in theirs.iter().filter(|l| used.contains(&l.ix)) {
-        if let Some(found) = here.iter().find(|l| l.name == layer.name) {
-            if found.lock {
-                notes.push(format!("the layer \"{}\" of the page is locked, and takes no new member", crate::text::shown(&found.name, 64)));
-            } else {
-                map.insert(layer.ix, found.ix);
+        match arrivals.layer_for(&layers::Arriving::of(layer, &repeated))? {
+            layers::Joined::On(ix) => {
+                map.insert(layer.ix, ix);
+                let word =
+                    |name: &str| format!("the layer \"{}\" of the page is hidden: a shape on it alone is not shown", crate::text::shown(name, 64));
+                hidden.extend(arrivals.hidden(ix).map(word));
             }
-            continue;
-        }
-        let slot = *asked.entry(layer.name.as_str()).or_insert_with(|| {
-            wanted.push(layers::Settings {
-                name: Some(layer.name.clone()),
-                visible: Some(layer.visible),
-                print: Some(layer.print),
-                active: Some(false),
-                lock: Some(layer.lock),
-                snap: Some(layer.snap),
-                glue: Some(layer.glue),
-                colour: Some(layer.colour),
-                transparency: Some(layer.transparency),
-            });
-            wanted.len() - 1
-        });
-        waiting.push((layer.ix, slot));
-    }
-    if !wanted.is_empty() {
-        let made = layers::add_layers(doc, page, &wanted)?;
-        for (their, slot) in waiting {
-            if let Some(Ok(ix)) = made.get(slot) {
-                map.insert(their, *ix);
+            layers::Joined::Locked(name) => {
+                notes.push(format!("the layer \"{}\" of the page is locked, and takes no new member", crate::text::shown(&name, 64)));
             }
+            // A name the page cannot take (one an OpenDocument drawing reserves, or none): the shapes are on no layer for it, and it is said.
+            layers::Joined::Refused(why) => notes.push(format!("a layer did not come with the shapes: {}", why.message)),
         }
-        // A name the page cannot take (one an OpenDocument drawing reserves, or none): the shapes are on no layer for it, and it is said.
-        notes.extend(made.iter().filter_map(|m| m.as_ref().err()).map(|why| format!("a layer did not come with the shapes: {}", why.message)));
     }
-    shapes.iter().map(|s| relayered(s, &map, 0)).collect()
+    arrivals.write_and_settle(doc)?;
+    let shapes = shapes.iter().map(|s| relayered(s, &map, 0)).collect::<Result<Vec<_>, _>>()?;
+    Ok((shapes, hidden))
 }
 
 fn relayered(shape: &Arc<Shape>, map: &HashMap<u32, u32>, depth: usize) -> Result<Arc<Shape>, Problem> {
@@ -438,25 +365,27 @@ fn frozen_names(shape: &Arc<Shape>, names: &HashSet<String>, stems: &HashMap<u32
 pub(super) fn adopt(doc: &mut Document, page: u32, c: &Contents, foreign: &Foreign) -> Result<Adopted, Problem> {
     let mut notes = Vec::new();
     let mut pictures = Pictures::of(doc)?;
-    let shapes = c.entries.iter().map(|e| pictures.shape(&e.shape, 0)).collect::<Result<Vec<_>, _>>()?;
+    pictures.bringing(&c.from.stand_ins);
+    let shapes = c.entries.iter().map(|e| pictures.shape(&e.shape, FileTies::Kept, 0)).collect::<Result<Vec<_>, _>>()?;
     let mut from = (*c.from).clone();
     let mut brought: Vec<Arc<Master>> = Vec::with_capacity(c.masters.len());
     for master in &c.masters {
-        let members = master.shapes.iter().map(|s| pictures.shape(s, 1)).collect::<Result<Vec<_>, _>>()?;
+        let members = master.shapes.iter().map(|s| pictures.shape(s, FileTies::Kept, 1)).collect::<Result<Vec<_>, _>>()?;
         let mut master = Master::clone(master);
         master.shapes = ShapeList::from_vec(members);
         brought.push(Arc::new(master));
     }
     from.masters = brought.into_iter().collect();
-    let map = masters(doc, &from, foreign, &shapes, &mut notes)?;
+    let (map, mut copying) = masters(doc, &from, foreign, &shapes, &mut notes)?;
+    let shapes = copying.rename_uses(doc, shapes);
     let shapes = shapes.iter().map(|s| with_masters(s, &map, false, 0)).collect::<Result<Vec<_>, _>>()?;
     let list =
         bring_shapes(doc, &from, &ShapeList::from_vec(shapes)).map_err(|why| Problem::failed(format!("the shapes cannot be pasted: {why}")))?;
-    let carried: Vec<Arc<Master>> = from.masters.iter().cloned().collect();
-    let shapes: Vec<Arc<Shape>> = data_graphic::bring_definitions(doc, &carried, list.iter().cloned().collect())?;
+    let shapes = data_graphic::bring_definitions(doc, &from, list.iter().cloned().collect(), &mut notes)?;
     // The members of a data graphic stand their gap from their shape by a row of the page they are on.
     data_graphic::carry_gap(doc, page, &shapes)?;
-    let shapes = carry_layers(doc, page, &from, c.page, shapes, &mut notes)?;
+    let (shapes, hidden) = carry_layers(doc, page, &from, c.page, shapes, &mut notes)?;
+    notes.extend(hidden);
     let mut names: HashSet<String> = HashSet::new();
     for shape in &shapes {
         each_shape(shape, |s| {
@@ -464,6 +393,7 @@ pub(super) fn adopt(doc: &mut Document, page: u32, c: &Contents, foreign: &Forei
             Ok(())
         })?;
     }
+    pictures.carry_stand_ins(&c.from.stand_ins, &mut doc.stand_ins);
     let stems = super::instance_stems(c)?;
     let shapes = shapes.iter().map(|s| frozen_names(s, &names, &stems, 0)).collect::<Result<Vec<_>, _>>()?;
     let entries = shapes.into_iter().zip(&c.entries).map(|(shape, e)| Entry { shape, lifted_by: e.lifted_by, leaves: e.leaves.clone() }).collect();
@@ -473,3 +403,7 @@ pub(super) fn adopt(doc: &mut Document, page: u32, c: &Contents, foreign: &Forei
 #[cfg(test)]
 #[path = "../../../../../../unit-tests/crates/engine/src/draw/copy/clipboard/adopt/tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "../../../../../../kani-tests/crates/engine/src/draw/copy/clipboard/adopt/kani_proofs.rs"]
+mod kani_proofs;

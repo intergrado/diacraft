@@ -1,7 +1,7 @@
-//! The way out of a connection point that has a direction: DiaCraft writes it out of the shape, files of the reference application write an ordinary point's into it. Of the
-//! direction and its opposite, the way out is the one that leaves the shape's box by the shorter way.
+//! The way out of a connection point that has a direction: an ordinary point faces into its shape, and a drawing of DiaCraft 0.3.0 and before has points that face out of it. Of
+//! the direction and its opposite, the way out is the one that leaves the shape's box by the shorter way.
 
-use diacraft_doc::ShapeRef;
+use diacraft_doc::{ShapeRef, SheetRef};
 
 use super::{AT_POINT, NEAR_SIDE, PointWay, on_segment};
 use crate::draw::read::{ConnectionPoint, Reader};
@@ -17,9 +17,9 @@ type Side = (P, P, P);
 /// sooner, on the box, inside it or outside, and `own` where both take as long. `None` for a point at the exact middle of the shape, whose direction says nothing of the way out: its end is a
 /// free end. A direction along the side the point stands on, and a point of a shape with no box, keep `own`.
 pub(super) fn of_direction(reader: &Reader<'_>, target: &ShapeRef, point: &ConnectionPoint, own: Dir) -> Option<PointWay> {
-    let as_written = Some(PointWay { dir: own, from_outline: false });
+    let as_written = Some(PointWay { dir: own, from_outline: false, inner: false });
     let corners = reader.corners(target);
-    if !has_area(&corners) || crate::draw::connector_glue::takes_places(reader, target) {
+    if has_no_box(reader, target, &corners) {
         return as_written;
     }
     let at = (point.x, point.y);
@@ -35,11 +35,17 @@ pub(super) fn of_direction(reader: &Reader<'_>, target: &ShapeRef, point: &Conne
     if runs_along(&sides, at, written) || way_in_box(&sides, at, back) + AT_POINT >= way_in_box(&sides, at, written) {
         return as_written;
     }
-    Dir::from_vector(back.0, back.1).map(|dir| PointWay { dir, from_outline: false })
+    Dir::from_vector(back.0, back.1).map(|dir| PointWay { dir, from_outline: false, inner: false })
+}
+
+/// Whether shape `target`, whose box has the four `corners`, has no side for a connector to leave by: a connector or another one-dimensional shape, or a box with no area. A symbol that draws open
+/// lines, such as an AC source, has its box as any other shape of two dimensions.
+pub(super) fn has_no_box(reader: &Reader<'_>, target: &ShapeRef, corners: &[P; 4]) -> bool {
+    !has_area(corners) || reader.is_one_d(&SheetRef::Shape(target.clone()))
 }
 
 /// Whether a box of four corners in order round it has an area: it is not a line or a point, and its corners are numbers.
-pub(super) fn has_area(corners: &[P; 4]) -> bool {
+fn has_area(corners: &[P; 4]) -> bool {
     let twice = crate::draw::route_clear::twice_the_area(corners);
     twice.is_finite() && twice.abs() > NEAR_SIDE
 }

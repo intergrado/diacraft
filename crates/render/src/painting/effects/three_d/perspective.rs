@@ -1,14 +1,16 @@
 //! A turned solid seen in perspective (`RotationType` 2 with a `Perspective` above 0: `shape-effects.md`
 //!). The looks are DiaCraft's own.
 //!
-//! The eye stands on the view axis through the pin (`Camera`). Each point of the solid is projected, and the front face, a plane, moves by a
-//! [`Homography`] that the shape's paint and text follow. Nothing is drawn nearer the eye than a tenth of its distance (`NEAR`): a solid that
-//! comes so close is drawn flat, and said.
+//! The eye stands on the view axis through the pin (`Camera`), at the distance `diacraft_doc::bevel::eye_distance` gives for the field of view. Each point of the solid
+//! is projected, and the front face, a plane, moves by a [`Homography`] that the shape's paint and text follow. Nothing is drawn nearer the eye
+//! than a tenth of its distance (`NEAR`): a solid that comes so close is drawn flat, and said.
 
 mod camera;
+mod grid;
 mod homography;
 
 use camera::Camera;
+pub(crate) use grid::Grid;
 pub(crate) use homography::Homography;
 
 use craft_effects::{Extrude, FillRule, MeshPart, View, extrude_mesh};
@@ -76,7 +78,7 @@ fn flat_points(path: &BezPath, tolerance: f64, limit: usize) -> Option<usize> {
 
 /// Where the front face of the solid of `look`, seen with half a field of view of `half` radians, goes.
 pub(super) fn place(look: &SolidLook, half: f64, site: &Site) -> Result<Placement, String> {
-    Camera::new(look, half, site.reach)?.placement(look, site)
+    Camera::new(look, half, &site.corners)?.placement(look, site)
 }
 
 /// The pairs of neighbours round a ring, the last with the first.
@@ -188,7 +190,7 @@ pub(super) fn build(look: &SolidLook, half: f64, silhouette: &BezPath, site: &Si
         if normal[2] < 0.0 {
             normal = normal.map(|v| -v);
         }
-        faces.push(Face { path: front, role: Role::Cap(look.lit_face.then(|| light_on(look, normal, 1.0))) });
+        faces.push(Face { path: front, role: Role::Cap(look.front_light(|| light_on(look, normal, 1.0))) });
     }
     Ok(Solid {
         faces,
@@ -208,7 +210,7 @@ pub(super) fn build(look: &SolidLook, half: f64, silhouette: &BezPath, site: &Si
 
 /// The camera and the outline's rings, after its bounds and the points they flatten to are checked.
 fn checked_rings(look: &SolidLook, half: f64, silhouette: &BezPath, site: &Site) -> Result<(Camera, Rings), String> {
-    let camera = Camera::new(look, half, site.reach)?;
+    let camera = Camera::new(look, half, &site.corners)?;
     let bounds = silhouette.control_box();
     if !(silhouette.is_finite() && [bounds.x0, bounds.y0, bounds.x1, bounds.y1].iter().all(|c| c.abs() <= FAR)) {
         return Err("its outline reaches too far".to_owned());
@@ -294,7 +296,7 @@ fn light_on(look: &SolidLook, normal: [f64; 3], along: f64) -> Light {
 /// part for each bevel as `build_straight` does; each corner is turned and projected here, the triangles turned away are left out, the
 /// rest are painted from the farthest, and each part's ends last.
 pub(super) fn build_bevelled(look: &SolidLook, half: f64, silhouette: &BezPath, site: &Site, place: &Placement) -> Result<Solid, String> {
-    let camera = Camera::new(look, half, site.reach)?;
+    let camera = Camera::new(look, half, &site.corners)?;
     let pin = site.pin;
     // In points about the pin, y down: what `craft-effects` builds in.
     let to_points = Affine::new([POINTS, 0.0, 0.0, -POINTS, -POINTS * pin.x, POINTS * pin.y]);
@@ -385,8 +387,7 @@ fn triangle_of(
     if !(size > 1.0e-18 && size.is_finite()) {
         return Ok(None);
     }
-    let mut normal = normal.map(|v| v / size);
-    let sign = if part.flipped { -1.0 } else { 1.0 };
+    let normal = normal.map(|v| v / size);
     let of = match kind {
         MeshPart::Front | MeshPart::Back => {
             // A part built upside down has its crate's front at its far end.
@@ -397,13 +398,7 @@ fn triangle_of(
                 End::Back => Of::Back,
             }
         }
-        MeshPart::FrontBevel | MeshPart::BackBevel => {
-            // A bevel's faces rise toward the part's own front: `craft-effects` turns the normal of a steep descent the other way.
-            if sign * normal[2] < 0.0 {
-                normal = normal.map(|v| -v);
-            }
-            Of::Band
-        }
+        MeshPart::FrontBevel | MeshPart::BackBevel => Of::Band,
         _ => Of::Wall,
     };
     let middle = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0, (a[2] + b[2] + c[2]) / 3.0];
@@ -421,7 +416,7 @@ fn triangle_of(
         corners.swap(1, 2);
     }
     let role = match of {
-        Of::Cap => Role::Cap(look.lit_face.then(|| light_on(look, turned, 1.0))),
+        Of::Cap => Role::Cap(look.front_light(|| light_on(look, turned, 1.0))),
         Of::Back => Role::Back(light_on(look, turned, 1.0)),
         Of::Wall => Role::Wall(light_on(look, turned, 0.0)),
         Of::Band => Role::Band(light_on(look, turned, normal[2])),

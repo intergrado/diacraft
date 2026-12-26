@@ -35,7 +35,8 @@ pub use eval::calls::setf::sheet_can_hold;
 pub use eval::dry_runs::entry::{EvalResult, Evaluated, evaluate_text, evaluate_text_with};
 pub use eval::dry_runs::expressions::{Evaluation, Expression, is_action_function, knows_function};
 pub use eval::reading::cells::{CellEval, CellKind};
-pub use eval::reading::chain::answering_cells;
+pub use eval::reading::chain::{answering_cells, formula_cells};
+pub use eval::reading::spelling::decimal_text;
 pub use eval::references::locate::Locator;
 pub use eval::references::parts::PartNames;
 pub use eval::references::refs::{MAX_REFERENCE_BYTES, RefError, cell_address, name_and_id, reference_name, shape_name_of};
@@ -48,13 +49,17 @@ pub use eval::values::value::{CellError, Constructor, ConstructorKind, Point, Rg
 pub use eval::{
     Budget, CellAddress, Clock, EvalCtx, EvalOptions, EvalStats, Evaluator, FileInfo, OperandMode, ScratchAllowance, SetfMode, with_scratch_allowance,
 };
+pub use functions::ellipse::{Resize, ecc, theta};
 pub use functions::field_text::{
-    Worker, clock_at, colour_as_number, field_picture, field_text, field_text_within, inherited_parts, inherited_text, inherited_text_with,
-    saved_field_text, saved_field_text_within, utc_iso,
+    Worker, clock_at, colour_as_number, field_picture, field_text, field_text_within, inherited_parts, inherited_parts_with, inherited_text,
+    inherited_text_with, saved_field_text, saved_field_text_within, utc_iso,
 };
-pub use functions::measure::Fonts;
+pub use functions::measure::{Fonts, width_for_words};
 pub use propagate::changes::{Changes, Since, changes_between, changes_between_with};
-pub use propagate::commit::{CommitReport, Scope, commit, commit_changed, commit_changed_with, commit_in, commit_scratch_estimate, write_value};
+pub use propagate::commit::{
+    CommitReport, Scope, commit, commit_changed, commit_changed_with, commit_in, commit_page_in_parts, commit_scratch_estimate,
+    largest_part_estimate, write_value,
+};
 pub use propagate::heirs::read_off_the_pages;
 pub use propagate::index::{MAX_KEPT_BYTES, ReaderIndex};
 pub use propagate::master_literal::{holds_new_literal, refresh_inherited_literals, update_master_literal_caches};
@@ -67,6 +72,8 @@ pub use recalc::{
 };
 pub use salt::{MAX_MISSES_KEPT, RealSalt, SaltClass, SaltMiss, SaltPolicy, SaltTally};
 pub use test_support::work;
+pub use theme::look_answers::names_no_property;
+pub use theme::page_words::PageWords;
 
 use diacraft_doc::Document;
 pub(crate) use functions::field_text::MAX_INHERITED_FIELDS;

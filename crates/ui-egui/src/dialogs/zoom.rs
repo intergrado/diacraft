@@ -7,11 +7,13 @@
 //! window's view, so it sends no engine command: OK runs `view.zoom`, `view.fitWidth` or `view.fitPage`, as the View tab's buttons do, and Cancel and
 //! Escape change nothing. That a click on the status bar's percentage opens it is DiaCraft's reading, one line to take out.
 
-use egui::{Context, Id, Key, Modifiers, RichText, Ui, vec2};
+use diacraft_i18n::{filled, n_, tl};
+use egui::{Context, Id, RichText, Ui, vec2};
 use serde_json::json;
 
 use crate::app::DiacraftApp;
 use crate::canvas::view::TOP_FLOOR;
+use crate::commands::refusal::refusal_words;
 use crate::window::theme::{self, Tokens, size};
 
 /// The nine choices in the order of the specification, each with the name it is known by to tests and agents (`zoom.choice.<name>`, and the dialog's value in
@@ -20,12 +22,12 @@ pub const CHOICES: [(Choice, &str, &str); 9] = [
     (Choice::Preset(400), "400", "400%"),
     (Choice::Preset(200), "200", "200%"),
     (Choice::Preset(150), "150", "150%"),
-    (Choice::Preset(100), "100", "100% (Actual size)"),
+    (Choice::Preset(100), "100", n_!("100% (Actual size)")),
     (Choice::Preset(75), "75", "75%"),
     (Choice::Preset(50), "50", "50%"),
-    (Choice::PageWidth, "page_width", "Page width"),
-    (Choice::WholePage, "whole_page", "Whole page"),
-    (Choice::Percent, "percent", "Percentage:"),
+    (Choice::PageWidth, "page_width", n_!("Page width")),
+    (Choice::WholePage, "whole_page", n_!("Whole page")),
+    (Choice::Percent, "percent", n_!("Percentage:")),
 ];
 
 /// The height of the list of nine choices, in points: a row is 20 and the space between two is 2.
@@ -93,11 +95,11 @@ impl DiacraftApp {
     fn apply_zoom_dialog(&mut self) {
         let Some((choice, text)) = self.ui.zoom_dialog.as_ref().map(|d| (d.choice, d.text.clone())) else { return };
         let result = match choice {
-            Choice::Preset(percent) => self.execute("view.zoom", &json!({ "percent": percent })).map(|_| ()).map_err(|e| e.to_string()),
-            Choice::PageWidth => self.execute("view.fitWidth", &json!({})).map(|_| ()).map_err(|e| e.to_string()),
-            Choice::WholePage => self.execute("view.fitPage", &json!({})).map(|_| ()).map_err(|e| e.to_string()),
+            Choice::Preset(percent) => self.execute("view.zoom", &json!({ "percent": percent })).map(|_| ()).map_err(|e| refusal_words(&e)),
+            Choice::PageWidth => self.execute("view.fitWidth", &json!({})).map(|_| ()).map_err(|e| refusal_words(&e)),
+            Choice::WholePage => self.execute("view.fitPage", &json!({})).map(|_| ()).map_err(|e| refusal_words(&e)),
             Choice::Percent => match parse_percent(&text, self.zoom_top_percent()) {
-                Ok(percent) => self.execute("view.zoom", &json!({ "percent": percent })).map(|_| ()).map_err(|e| e.to_string()),
+                Ok(percent) => self.execute("view.zoom", &json!({ "percent": percent })).map(|_| ()).map_err(|e| refusal_words(&e)),
                 Err(words) => Err(words),
             },
         };
@@ -112,7 +114,7 @@ impl DiacraftApp {
     }
 
     pub(crate) fn zoom_dialog(&mut self, ctx: &Context, t: Tokens) {
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(240.0, 340.0);
         // The list is as tall as its nine choices (a fixed height: a dialog that finds its size as its parts are drawn takes frames to settle in the middle of the
         // window), and in a window too short for that it scrolls.
@@ -122,11 +124,11 @@ impl DiacraftApp {
         let Some(mut dialog) = self.ui.zoom_dialog.take() else { return };
         let (mut ok, mut cancel) = (false, false);
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("zoom_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("zoom_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Zoom").font(theme::font(size::TAB + 1.0)).color(t.text));
+            ui.label(RichText::new(tl!("Zoom")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
-            ui.label(RichText::new("Magnification").font(theme::font(size::LABEL)).color(t.text_dim));
+            ui.label(RichText::new(tl!("Magnification")).font(theme::font(size::LABEL)).color(t.text_dim));
             ui.add_space(2.0);
             ui.style_mut().spacing.scroll = egui::style::ScrollStyle::solid();
             let content = egui::ScrollArea::vertical()
@@ -139,7 +141,10 @@ impl DiacraftApp {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     for (choice, name, words) in CHOICES {
                         ui.horizontal(|ui| {
-                            let r = ui.radio(dialog.choice == choice, RichText::new(words).font(theme::font(size::LABEL)).color(t.text));
+                            let r = ui.radio(
+                                dialog.choice == choice,
+                                RichText::new(diacraft_i18n::text(words)).font(theme::font(size::LABEL)).color(t.text),
+                            );
                             seen.push((format!("zoom.choice.{name}"), r.rect, true));
                             if r.clicked() {
                                 dialog.choice = choice;
@@ -160,7 +165,7 @@ impl DiacraftApp {
             }
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "zoom", None);
-                for (label, key, primary) in [("OK", "zoom.ok", true), ("Cancel", "zoom.cancel", false)] {
+                for (label, key, primary) in [(tl!("OK"), "zoom.ok", true), (tl!("Cancel"), "zoom.cancel", false)] {
                     let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                     seen.push((key.to_owned(), b.rect, true));
                     if b.clicked() {
@@ -173,13 +178,11 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) {
-            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-                cancel = true;
-            }
-            if !typing && crate::window::widgets::take_default_enter(ctx) {
-                ok = true;
-            }
+        if crate::window::widgets::take_escape(ctx, self.ui.menu_was_open) {
+            cancel = true;
+        }
+        if !typing && crate::window::widgets::take_default_enter(ctx, self.ui.menu_was_open) {
+            ok = true;
         }
         self.ui.zoom_dialog = Some(dialog);
         if cancel {
@@ -193,7 +196,7 @@ impl DiacraftApp {
 /// The zoom a typed text asks for, in percent: a whole number from 1 to `top` (the page's top, a whole percentage), with a percent sign or not. The refusal is the
 /// words the dialog says.
 pub(crate) fn parse_percent(text: &str, top: u32) -> Result<f64, String> {
-    let refuse = || format!("Type a whole number from 1 to {top} percent.");
+    let refuse = || filled(tl!("Type a whole number from 1 to {top} percent."), &[("top", &top.to_string())]);
     let number = text.trim().trim_end_matches('%').trim();
     let digits = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
     digits.then(|| number.parse::<u32>().ok()).flatten().filter(|p| (1..=top).contains(p)).map(f64::from).ok_or_else(refuse)

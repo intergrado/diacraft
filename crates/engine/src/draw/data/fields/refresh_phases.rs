@@ -12,7 +12,8 @@ use diacraft_doc::{CellAddr, CellEdit, Document, FormulaSlot, Resolver, Row, Row
 
 use self::text_room::TextRoom;
 use crate::draw::data::fields::{
-    Env, Found, MAX_STEPS, TextChanges, cache_edit, ev_exhausted, has_inherited_row, keeps_its_text, row_addr, value_formula, work_row, write_results,
+    Env, Found, MAX_STEPS, TextChanges, cache_edit, ev_exhausted, has_inherited_row, keeps_its_making, keeps_its_text, row_addr, value_formula,
+    work_row, write_results,
 };
 use crate::draw::worked::Worked as CellReader;
 use crate::draw::{Problem, shape_mut};
@@ -22,6 +23,8 @@ struct FieldContext<'a> {
     doc: &'a Document,
     env: &'a Env,
     names_only: bool,
+    /// The shapes are those an edit made ([`Scope::Made`](super::Scope::Made)).
+    made: bool,
     backgrounds: &'a HashSet<u32>,
     strict: bool,
     shared: bool,
@@ -55,14 +58,14 @@ pub(super) fn work_fields(
     doc: &Document,
     env: &Env,
     found: &[Found],
-    names_only: bool,
+    (names_only, made): (bool, bool),
     backgrounds: &HashSet<u32>,
     strict: bool,
     left: Option<&u64>,
 ) -> Result<FieldWork, Problem> {
     let evaldoc = env.document(doc);
     let steps = left.map_or(MAX_STEPS, |left| MAX_STEPS.min(*left));
-    let ctx = FieldContext { doc, env, names_only, backgrounds, strict, shared: left.is_some(), steps };
+    let ctx = FieldContext { doc, env, names_only, made, backgrounds, strict, shared: left.is_some(), steps };
     let mut eval_ctx = EvalCtx::new(env.options(), Budget::with_steps(steps));
     let res = Resolver::new(&evaldoc);
     let cells = CellReader::new(&evaldoc);
@@ -89,7 +92,8 @@ fn work_shape(
     let Some(shape) = ctx.doc.shape(&f.at) else { return Ok(false) };
     let sheet = SheetRef::Shape(f.at.clone());
     let rows = field_rows(ctx.doc, &sheet);
-    // What each field shows now: the shape's own text's, or for a text its master gives it, the shape's own rows as the readers show them.
+    // What each field's row holds now: the shape's own text's, or for a text its master gives it, the shape's own rows as they are saved. A row that holds another value than
+    // its field works out to is written, also where the picture already shows that value (the refresh writes the instance's row).
     let inherited_now: Cow<'_, [TextPart]> = if f.inherited {
         crate::draw::text_edit::master_text(res, &f.at).map_or(Cow::Borrowed(&[][..]), |m| diacraft_calc::inherited_parts(res, &f.at, &m.parts))
     } else {
@@ -105,7 +109,7 @@ fn work_shape(
     // The `IX` values the shape's master gives rows for, found once for the shape and only when a field has no row of its own.
     let mut inherited: Option<HashSet<u32>> = None;
     for ix in &f.fields {
-        let Some(own) = workable_row(ctx, res, f, &rows, &mut inherited, *ix) else { continue };
+        let Some(own) = workable_row(ctx, res, f, (&rows, shape), &mut inherited, *ix) else { continue };
         work.examined += 1;
         let worked = work_row(ev, res, cells, &f.at, *ix, room.most(*ix));
         if let Some(text) = &worked.shown {
@@ -117,7 +121,7 @@ fn work_shape(
             // A field of the master's text: the shape's own row keeps the value it shows (`F` `Inh` where the shape holds no formula of it, as the reference application
             // saves it), and the shape is given no `Text`.
             if let Some(text) = &worked.shown
-                && room.shown(*ix) != Some(text.as_str())
+                && !room.all_show(*ix, text)
                 && let Some(edit) = cache_edit(res, &sheet, row_addr(*ix, "Value"), &worked.value)
             {
                 work.results.push(edit);
@@ -125,7 +129,7 @@ fn work_shape(
                 row_written = true;
             }
         } else if let Some(text) = &worked.shown
-            && room.shown(*ix) != Some(text.as_str())
+            && !room.all_show(*ix, text)
         {
             new_texts.push((*ix, text.clone()));
             // The value the row shows is kept with it, where the row works its value out by a formula of its own.
@@ -170,7 +174,7 @@ fn workable_row<'a>(
     ctx: &FieldContext<'_>,
     res: &Resolver<'_>,
     f: &Found,
-    rows: &HashMap<u32, &'a Arc<Row>>,
+    (rows, shape): (&HashMap<u32, &'a Arc<Row>>, &diacraft_doc::Shape),
     inherited: &mut Option<HashSet<u32>>,
     ix: u32,
 ) -> Option<Option<&'a Arc<Row>>> {
@@ -181,6 +185,9 @@ fn workable_row<'a>(
     }
     let value_cell = own.and_then(|r| r.cells.get("Value"));
     if keeps_its_text(res, &f.at, ix, ctx.names_only, ctx.backgrounds.contains(&f.page)) {
+        return None;
+    }
+    if ctx.made && keeps_its_making(res, &f.at, ix, shape, (f.inherited, own)) {
         return None;
     }
     // A row that reads the file's name is left alone by a refresh that does not know it: its own formula's, or for a master's text the formula it inherits.

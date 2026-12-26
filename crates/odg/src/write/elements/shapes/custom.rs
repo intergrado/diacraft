@@ -1,10 +1,14 @@
 //! A new custom shape written as its `draw:custom-shape` element.
 
+pub(super) mod held_geometry;
+
 use diacraft_doc::Sheet;
 
+use crate::ext::names::is_drawn;
 use crate::ext::native::Display;
 use crate::ext::payload;
 use crate::read::Affine;
+use crate::read::styling::words::Holder;
 use crate::write::changes::compare::{NewShape, PageDiff};
 use crate::write::elements::drawn_frame::backward;
 use crate::write::elements::geometry::shown::stand_in;
@@ -15,6 +19,9 @@ use crate::write::model::shapes_as_read::{AsRead, HeadAttrs};
 use crate::write::splice;
 use crate::write::styling::stylemap::Op;
 
+use held_geometry::HeldGeometry;
+
+use super::word_block::{WordsIn, place_along};
 use super::{Editor, Element, NewWrote, Parents, TierCtx, WriteError, own_frame, rebuilt_connection, rows_are_own, static_name, turn_and_flips};
 
 /// What writing one custom shape carries from phase to phase.
@@ -38,7 +45,7 @@ struct Custom<'a, 'e, 'w, 't> {
     subpaths: usize,
     reader_form: bool,
     over_budget: bool,
-    held_geometry: Option<String>,
+    held_geometry: Option<HeldGeometry>,
     held_own: Option<bool>,
     extrusion: Option<crate::extrusion::Extrusion>,
     sides: Option<String>,
@@ -47,12 +54,16 @@ struct Custom<'a, 'e, 'w, 't> {
     kept_words: String,
     alt: (String, String),
     asread: Option<AsRead>,
+    /// The file's style of a shape with no `asread` whose words run down ([`Editor::down_style`]).
+    down: Option<AsRead>,
     paragraphs: String,
     holds_text: bool,
     read: Vec<(usize, String)>,
     plain: String,
     text_native: bool,
     ops: Vec<Op>,
+    /// The top that is written only beside the data of a shape that DiaCraft drew ([`Editor::say_block`]).
+    top: Option<Op>,
     style_names: Vec<&'static str>,
     display: Option<Display>,
     here: Pose,
@@ -116,12 +127,14 @@ impl<'a, 'e, 'w, 't> Custom<'a, 'e, 'w, 't> {
             kept_words: String::new(),
             alt: (String::new(), String::new()),
             asread: None,
+            down: None,
             paragraphs: String::new(),
             holds_text: false,
             read: Vec::new(),
             plain: String::new(),
             text_native: false,
             ops: Vec::new(),
+            top: None,
             style_names: Vec::new(),
             display: None,
             here: Pose { centre: (0.0, 0.0), lin: [1.0, 0.0, 0.0, 1.0], size: (0.0, 0.0) },
@@ -170,7 +183,7 @@ impl<'a, 'e, 'w, 't> Custom<'a, 'e, 'w, 't> {
     /// effect cells make**. A guide's, and a 1-D shape's, says none: their cells are DiaCraft's data only.
     fn geometry(&mut self) {
         let sheet = &*self.n.shape.sheet;
-        let held_geometry: Option<String> = self.ed.kept.geometry.take();
+        let held_geometry = self.ed.kept.geometry.take();
         let held_own = held_geometry.as_ref().and_then(|_| self.ed.kept.glue_own.take());
         let shown = self.ed.shown_effects(self.n).0;
         let extrusion = (held_geometry.is_none() && self.n.shape.kind != diacraft_doc::ShapeType::Guide && sheet.cell("BeginX").is_none())
@@ -215,17 +228,35 @@ impl<'a, 'e, 'w, 't> Custom<'a, 'e, 'w, 't> {
     }
 
     /// The style is made from what the shape shows ([`Editor::shown_style`]), with the colour of the sides of its extrusion.
-    fn style(&mut self) {
+    fn style(&mut self) -> Result<(), WriteError> {
         let sheet = &*self.n.shape.sheet;
-        let (mut ops, style_names, mut display) = self.ed.shown_style(self.n, sheet, self.asread.is_some());
+        let (mut ops, mut style_names, mut display) = self.ed.shown_style(self.n, sheet, self.asread.is_some())?;
         ops.extend(self.sides.take().map(crate::write::styling::stylemap::secondary_colour));
+        if self.asread.is_none() {
+            self.down = self.ed.down_style(&self.n.shape)?;
+        }
+        let of_file = self.asread.as_ref().or(self.down.as_ref());
+        self.ed.turn_words(of_file.and_then(|read| read.style.as_deref()), sheet, (&mut ops, &mut style_names))?;
+        if self.down.is_some() {
+            place_along(sheet, &mut ops);
+        }
         // The reader makes the four cells of a text's block from its rectangle: one that the shape lacks is its master's or the frame's, and goes again.
         if self.area.is_some() {
             display.adds.extend(crate::write::elements::geometry::text_block::BLOCK_CELLS);
         }
+        let words = WordsIn {
+            holder: Holder::Custom,
+            read: of_file,
+            holds_text: !self.plain.is_empty(),
+            mirrored: self.flip.0 != self.flip.1,
+            keeps_area: self.area.is_some() || self.held_geometry.as_ref().is_some_and(|held| held.text.contains("text-areas")),
+            has_height: true,
+        };
+        self.top = self.ed.say_block(self.n, words, &mut ops, &mut display)?;
         self.ops = ops;
         self.style_names = style_names;
         self.display = Some(display);
+        Ok(())
     }
 
     /// Where the shape is in its own parent's frame, which is where the reader rebuilds it (for a member of a group, measured from the group's box): the shape's own cells, and not the
@@ -259,7 +290,7 @@ impl<'a, 'e, 'w, 't> Custom<'a, 'e, 'w, 't> {
             geometry: self.held_geometry.is_some() || (self.outline_native && self.reader_form),
             outline_sections: self.subpaths,
             picture: false,
-            connection: rebuilt_connection(sheet, self.ed.work.model_path) && !self.ed.kept.rows_ride,
+            connection: rebuilt_connection(sheet, self.ed.work.model_path || self.held_geometry.is_some()) && !self.ed.kept.rows_ride,
             connector: false,
             route: None,
             glued: [None; 2],
@@ -270,12 +301,18 @@ impl<'a, 'e, 'w, 't> Custom<'a, 'e, 'w, 't> {
             expected: diacraft_doc::ShapeType::Shape,
             name: self.n.shape.name_u.as_deref(),
             layer: self.layer_row,
-            outline: if self.held_geometry.is_some() { None } else { Some(crate::ext::fingerprint::new_custom_outline_fp(&self.path)) },
+            outline: match &self.held_geometry {
+                Some(held) => held.outline,
+                None => Some(crate::ext::fingerprint::new_custom_outline_fp(&self.path)),
+            },
             object: false,
         };
         let (tier2, dia) = self.ed.extension_of(self.n, &native, self.tc)?;
         self.tier2 = tier2;
         self.dia = dia;
+        if is_drawn(&self.dia) {
+            self.ops.extend(self.top.take());
+        }
         Ok(())
     }
 
@@ -293,10 +330,17 @@ impl<'a, 'e, 'w, 't> Custom<'a, 'e, 'w, 't> {
 
     fn styles(&mut self) -> Result<(), WriteError> {
         let ops = std::mem::take(&mut self.ops);
-        let (graphic, paragraph) = match &self.asread {
+        let (graphic, paragraph) = match self.asread.as_ref().or(self.down.as_ref()) {
             Some(read) => {
                 let ops = self.ed.frame_held(read, self.holds_text, ops)?;
-                (self.ed.graphic_style((Some(read), &self.n.shape), ops, &self.dia, self.parents.graphic.as_deref())?, None)
+                // A shape written with no read of the file names a paragraph style of its own for its text, as every new one does.
+                let paragraph = if self.down.is_some() {
+                    self.ed.note_markers(&ops);
+                    Some(self.ed.plain_text_style(self.parents.text.as_deref())?)
+                } else {
+                    None
+                };
+                (self.ed.graphic_style((Some(read), &self.n.shape), ops, &self.dia, self.parents.graphic.as_deref())?, paragraph)
             }
             None => {
                 let (graphic, paragraph) = self.ed.new_styles_on(ops, self.holds_text, &self.dia, &self.parents)?;
@@ -382,7 +426,7 @@ impl<'a, 'e, 'w, 't> Custom<'a, 'e, 'w, 't> {
         let geometry = match &self.held_geometry {
             Some(held) => {
                 self.kid.clear();
-                held.clone()
+                held.text.clone()
             }
             None => format!(
                 "<{0}:enhanced-geometry{1}{2}{3}{4}/>",
@@ -439,7 +483,7 @@ pub(super) fn custom_text(
     custom.outline()?;
     custom.geometry();
     custom.paragraphs()?;
-    custom.style();
+    custom.style()?;
     custom.place()?;
     custom.native()?;
     custom.own_glue();

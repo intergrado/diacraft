@@ -76,17 +76,25 @@ pub(super) fn corners_of(
 
 fn leaf_corners(sheet: &Sheet, line: Option<crate::read::elements::connectors::Line>) -> Option<Box<Corners>> {
     if let Some(line) = line {
-        let (b, e) = (line.begin, line.end);
-        let slanted = (e.0 - b.0).abs() > NO_TURN && (e.1 - b.1).abs() > NO_TURN;
-        return slanted.then(|| Box::new([b, e, b, e]));
+        return line_corners(line.begin, line.end);
     }
-    let angle = number_of(sheet, "Angle").unwrap_or(0.0);
+    let (pin, w, h) = ((number_of(sheet, "PinX")?, number_of(sheet, "PinY")?), number_of(sheet, "Width")?, number_of(sheet, "Height")?);
+    turned_corners(pin, (w, h), number_of(sheet, "Angle").unwrap_or(0.0))
+}
+
+/// The two ends of a line twice over; `None` for a line along an axis, whose ends are corners of its box.
+pub(super) fn line_corners(b: (f64, f64), e: (f64, f64)) -> Option<Box<Corners>> {
+    let slanted = (e.0 - b.0).abs() > NO_TURN && (e.1 - b.1).abs() > NO_TURN;
+    slanted.then(|| Box::new([b, e, b, e]))
+}
+
+/// The corners of a frame of `w` by `h` turned `angle` about its middle; `None` for a turn by a multiple of a quarter, whose corners are those of its box.
+pub(super) fn turned_corners(middle: (f64, f64), (w, h): (f64, f64), angle: f64) -> Option<Box<Corners>> {
     if (angle * 2.0).sin().abs() <= 1e-12 {
         return None;
     }
-    let (pin, w, h) = ((number_of(sheet, "PinX")?, number_of(sheet, "PinY")?), number_of(sheet, "Width")?, number_of(sheet, "Height")?);
     let (s, c) = angle.sin_cos();
-    let corner = |u: f64, v: f64| (pin.0 + u * c - v * s, pin.1 + u * s + v * c);
+    let corner = |u: f64, v: f64| (middle.0 + u * c - v * s, middle.1 + u * s + v * c);
     let (x, y) = (w / 2.0, h / 2.0);
     Some(Box::new([corner(-x, -y), corner(x, -y), corner(x, y), corner(-x, y)]))
 }
@@ -202,12 +210,12 @@ fn into_frame(axes: &Axes, q: (f64, f64), p: (f64, f64)) -> (f64, f64) {
 }
 
 /// Puts the member `m`, read on the page, in the frame of the group round it: its pin and ends, and for a two-dimensional shape or a group what is left of the page's turn and flips once the
-/// group's are taken off. A line or a connector's route is mirrored once beside exactly one flip of the group (its frame is its ends, and a flip turns the route over across them). The places a
-/// formula of the member holds are judged in this frame ([`finish_member`]).
+/// group's are taken off. A line or a connector's route is mirrored once beside exactly one flip of the group (its frame is its ends, and a flip turns the route over across them), but a line that the
+/// file has as the outline it draws has its turn and its flips in DiaCraft's data ([`Carried::segment`]), as a two-dimensional shape has them. The places a formula of the member holds are judged in this frame ([`finish_member`]).
 fn move_member(r: &mut Reader, m: &mut Built, axes: &Axes, q: (f64, f64), (index, ordinal): (&mut PageShapes, u32)) -> Result<(), OdgError> {
-    let one_d = m.shape.sheet.cells.contains_key("BeginX");
+    let by_its_ends = m.shape.sheet.cells.contains_key("BeginX") && !m.carried.segment;
     take_places(&mut m.shape, axes, q);
-    if one_d {
+    if by_its_ends {
         turn_line(r, &mut m.shape, axes, m.carried)?;
     } else {
         take_turn(r, &mut m.shape, axes, m.carried)?;

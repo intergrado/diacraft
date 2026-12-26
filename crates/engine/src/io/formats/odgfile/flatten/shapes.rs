@@ -1,8 +1,10 @@
 //! The phases of flattening the pages of a drawing: which shapes are new or changed, the copy made for them, and the words of what is lost.
 
+use super::super::held_numbers::{OfFile, by_id};
+use super::empty_groups::changes_its_element;
 use super::entry::Entry;
 use super::flattened::theme_seen::ThemeSeen;
-use super::flattener::{Flattener, Members};
+use super::flattener::{Flattener, Members, Place, changed_masters};
 use super::group_names;
 use super::{
     Basis, Context, Flat, Flattened, Lost, Made, PageBasis, Placed, Swaps, Work, constants, formulas_lost_words, group_figures, held_again,
@@ -12,7 +14,7 @@ use crate::draw::{Reader as DrawReader, page_mut, path_style};
 use crate::formatting::LookReader;
 use diacraft_doc::{CellAddr, Document, Master, Owner, Shape, ShapeRef, SheetRef};
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 /// What the walk over the pages has gathered so far.
@@ -23,6 +25,8 @@ pub(super) struct Picked {
     swaps: Vec<Swaps>,
     sizes: Vec<usize>,
     kept: BTreeMap<(u32, u32), Made>,
+    /// The shapes with no members of their own that show their master's, by the page's `ID` and the shape's.
+    pub(super) shown: HashSet<(u32, u32)>,
     /// The names the groups of each page with none are given, by the page's place and the group's `ID`.
     names: HashMap<usize, HashMap<u32, Arc<str>>>,
 }
@@ -61,6 +65,9 @@ enum Choice {
     Swapped(Option<Arc<Shape>>),
 }
 
+/// The names of the groups of a page, by their `ID`s, for each page by its place in the drawing.
+type NamesOfPages = HashMap<usize, HashMap<u32, Arc<str>>>;
+
 /// The empty lists the page walk fills ([`super::flatten_shapes`]).
 pub(super) fn new_picked(before: &Flattened) -> Picked {
     Picked {
@@ -70,6 +77,7 @@ pub(super) fn new_picked(before: &Flattened) -> Picked {
         swaps: Vec::new(),
         sizes: Vec::new(),
         kept: BTreeMap::new(),
+        shown: HashSet::new(),
         names: HashMap::new(),
     }
 }
@@ -84,13 +92,14 @@ pub(super) fn figures<'d, 'c>(
     Ok(Arc::new(group_figures(doc, (look, draw, masters), work)?))
 }
 
-/// The hidden texts, the groups' side ids, the points of the groups connectors are glued to and the faces of the texts that name none ([`super::flatten_shapes`]).
+/// The hidden texts, the groups' side ids, the points of the groups connectors are glued to and the faces of the texts that name none ([`super::flatten_shapes`]). → The shapes that show their master's shapes and
+/// hold none.
 pub(super) fn hidden_walk<'d, 'c>(
     doc: &'d Document,
     (look, draw, masters): (&LookReader<'d, 'c>, &DrawReader<'d>, &HashMap<u32, &'d Arc<Master>>),
     flat: &mut Flat,
     work: &Work,
-) -> Result<(), String> {
+) -> Result<HashSet<(u32, u32)>, String> {
     // The walk for the hidden texts and the groups' side ids has an allowance of its own (the flattening's cap, from none): its steps are no part of the flattening's count, which a drawing with nothing
     // new is held to (two steps for each shape).
     let walked = super::walk::walk(doc, (look, draw, masters), &mut Work::new(work.cap, work.room))?;
@@ -98,7 +107,10 @@ pub(super) fn hidden_walk<'d, 'c>(
     flat.group_sides = Arc::new(walked.sides);
     flat.group_points = Arc::new(walked.points);
     flat.text_faces = super::faces::text_faces(doc, &mut Work::new(work.cap, work.room))?;
-    Ok(())
+    if !walked.figures.is_empty() {
+        Arc::make_mut(&mut flat.figures).extend(walked.figures);
+    }
+    Ok(walked.shown)
 }
 
 /// The bevel sheets the shapes of the drawing show, charged to the save ([`super::flatten_shapes`]).
@@ -113,12 +125,13 @@ pub(super) fn shown_bevels(doc: &Document, flat: &mut Flat, work: &mut Work) -> 
 pub(super) fn theme_and_vsdx(doc: &Document) -> (Option<u32>, bool) {
     // The `Theme` style, which a shape that follows it keeps the links to: the root is no style a shape follows.
     let theme = crate::theme::theme_style_id(doc).filter(|id| *id != 0);
-    let from_vsdx = doc.vsdx.as_ref().is_some_and(|held| !held.rels.is_empty());
+    let from_vsdx = doc.vsdx.as_ref().is_some_and(|held| !held.is_of_no_package());
     (theme, from_vsdx)
 }
 
 /// The shapes of each page the copy makes or swaps, and the copies an earlier save made ([`super::flatten_shapes`]).
 pub(super) fn pick_pages(ctx: &Ctx<'_, '_, '_, '_>, picked: &mut Picked, flat: &mut Flat, work: &mut Work) -> Result<(), String> {
+    work.flat_file = matches!(ctx.held, Basis::File(_, true, _));
     flat.made.theme = Some(ThemeSeen::of(ctx.doc));
     // Which shapes: by place on the page, one walk of each page's top level, a look in two maps for each. A shape that is not flattened is looked at for
     // the colours a person chose, which are `RGB(r,g,b)` in the model and constants in a file (`constants`).
@@ -130,7 +143,7 @@ pub(super) fn pick_pages(ctx: &Ctx<'_, '_, '_, '_>, picked: &mut Picked, flat: &
         // refuses a page cell it has no attribute for (`odg_flat`), so the copy a save into a flat file is given has none. (A save into a package
         // keeps it: without it, a drawing the model writer had saved with the cell, saved again with no edit, would have its document file written
         // again, an edit and a loss.)
-        if matches!(ctx.held, Basis::File(_, true)) && page.sheet.cell("DrawingSizeType").is_some() {
+        if matches!(ctx.held, Basis::File(_, true, _)) && page.sheet.cell("DrawingSizeType").is_some() {
             picked.sizes.try_reserve(1).map_err(|_| starved())?;
             picked.sizes.push(at);
         }
@@ -177,31 +190,56 @@ pub(super) fn pick_pages(ctx: &Ctx<'_, '_, '_, '_>, picked: &mut Picked, flat: &
     Ok(())
 }
 
-/// The names the groups of each page are written with, where theirs is none or another group's ([`group_names::of_page`]).
-pub(super) fn name_groups(ctx: &Ctx<'_, '_, '_, '_>, picked: &mut Picked, flat: &mut Flat, work: &mut Work) -> Result<(), String> {
-    let flat_file = matches!(ctx.held, Basis::File(_, true));
+/// The names the groups of each page are written with, where theirs is none or another group's ([`group_names::of_page`]). → Those of groups of the file that have none, for [`put_names`].
+pub(super) fn name_groups(ctx: &Ctx<'_, '_, '_, '_>, picked: &mut Picked, flat: &mut Flat, work: &mut Work) -> Result<NamesOfPages, String> {
+    let flat_file = matches!(ctx.held, Basis::File(_, true, _));
     let places: HashMap<usize, &[(usize, bool)]> = picked.picks.iter().map(|(at, positions)| (*at, positions.as_slice())).collect();
+    // A flat file gets no element for a member that a group leaves to its master.
+    let shown = if flat_file { HashSet::new() } else { std::mem::take(&mut picked.shown) };
     let mut drawn: HashMap<(u32, u32), Arc<str>> = HashMap::new();
-    let mut names: HashMap<usize, HashMap<u32, Arc<str>>> = HashMap::new();
+    let (mut names, mut of_the_file) = (NamesOfPages::new(), NamesOfPages::new());
     for (at, page) in ctx.doc.pages.iter().enumerate() {
         let Some(page_held) = ctx.held.of_page(at) else { continue };
         let positions = places.get(&at).copied().unwrap_or_default();
-        let found = group_names::of_page(page, positions, (page_held, flat_file), ctx.before, work)?;
+        let found = group_names::of_page(ctx.doc, page, positions, (page_held, flat_file), (ctx.before, &shown), work)?;
         drawn.try_reserve(found.drawn.len()).map_err(|_| starved())?;
         drawn.extend(found.drawn.into_iter().map(|(id, name)| ((page.id, id), name)));
         if !found.unnamed.is_empty() {
             names.insert(at, found.unnamed);
         }
+        if !found.of_the_file.is_empty() {
+            of_the_file.insert(at, found.of_the_file);
+        }
     }
     picked.names = names;
     flat.group_drawn = Arc::new(drawn);
+    Ok(of_the_file)
+}
+
+/// Puts the names that groups of the file are written with on them, in the copy or in one made for them: a name was taken away from each, and its data is found by one.
+pub(super) fn put_names(ctx: &Ctx<'_, '_, '_, '_>, names: &NamesOfPages, flat: &mut Flat, work: &mut Work) -> Result<(), String> {
+    let mut changed: Vec<Swaps> = Vec::new();
+    for (at, page) in flat.doc.as_ref().unwrap_or(ctx.doc).pages.iter().enumerate() {
+        let Some(names) = names.get(&at) else { continue };
+        let made = group_names::put(page, names, work)?;
+        changed.extend((!made.is_empty()).then_some((at, made)));
+    }
+    if !changed.is_empty() {
+        let mut out = flat.doc.take().unwrap_or_else(|| ctx.doc.clone());
+        put(&mut out, ctx.doc, changed);
+        flat.doc = Some(out);
+    }
+    flat.steps = work.steps;
     Ok(())
 }
 
 /// What the page walk does with one top-level shape of the page ([`pick_pages`]).
 fn pick_shape(ctx: &Ctx<'_, '_, '_, '_>, page_pick: &PagePick<'_, '_>, pos: usize, shape: &Arc<Shape>, work: &mut Work) -> Result<Choice, String> {
     let flattened_before = ctx.before.entries.get(&(page_pick.page.id, shape.id));
-    if written_as_new(shape, page_pick.page_held, flattened_before.is_some(), work)? {
+    let at = ShapeRef::top(Owner::Page(page_pick.page.id), u32::try_from(pos).map_err(|_| "a page has too many shapes".to_owned())?);
+    if written_as_new(shape, (page_pick.page.id, page_pick.page_held), flattened_before.is_some(), work)?
+        || changes_its_element(shape, &at, page_pick.page_held, ctx.look)
+    {
         return Ok(Choice::New(false));
     }
     if let Some(made) = flattened_before {
@@ -219,11 +257,7 @@ fn pick_shape(ctx: &Ctx<'_, '_, '_, '_>, page_pick: &PagePick<'_, '_>, pos: usiz
             && made.selection == page_pick.selection;
         if same && let Some(style) = made.style {
             work.tick(1)?;
-            let at = SheetRef::Shape(ShapeRef::top(
-                Owner::Page(page_pick.page.id),
-                u32::try_from(pos).map_err(|_| "a page has too many shapes".to_owned())?,
-            ));
-            same = path_style(ctx.draw, page_pick.page.id, &at) == style;
+            same = path_style(ctx.draw, page_pick.page.id, &SheetRef::Shape(at)) == style;
         }
         return Ok(if same { Choice::Given(Arc::clone(&made.flat), made.clone()) } else { Choice::New(false) });
     }
@@ -251,7 +285,6 @@ fn pick_shape(ctx: &Ctx<'_, '_, '_, '_>, page_pick: &PagePick<'_, '_>, pos: usiz
             from_vsdx: ctx.from_vsdx,
             members: None,
         };
-        let at = ShapeRef::top(Owner::Page(page_pick.page.id), u32::try_from(pos).map_err(|_| "a page has too many shapes".to_owned())?);
         if of_the_model {
             new = one.restated(new.as_ref().unwrap_or(shape), &at, work)?.or(new);
         }
@@ -280,17 +313,18 @@ pub(super) fn apply_page_cells(ctx: &Ctx<'_, '_, '_, '_>, picked: &mut Picked, f
             counted.remove_cell(&CellAddr::direct("DrawingSizeType"));
         }
     }
-    for (at, swapped) in std::mem::take(&mut picked.swaps).into_iter().chain(std::mem::take(&mut picked.gives)) {
-        let Some(page) = ctx.doc.pages.get(at) else { continue };
-        if let Some(target) = page_mut(&mut out, page.id) {
-            for (pos, shape) in swapped {
-                if let Some(slot) = target.shapes.get_mut(pos) {
-                    *slot = shape;
-                }
-            }
+    put(&mut out, ctx.doc, std::mem::take(&mut picked.swaps).into_iter().chain(std::mem::take(&mut picked.gives)));
+    Some(out)
+}
+
+/// Puts each shape of `made` at its place in the list of the page.
+fn put_at(out: &mut Document, page: u32, made: Vec<(usize, Arc<Shape>)>) {
+    let Some(target) = page_mut(out, page) else { return };
+    for (pos, shape) in made {
+        if let Some(slot) = target.shapes.get_mut(pos) {
+            *slot = shape;
         }
     }
-    Some(out)
 }
 
 /// The shapes the copy makes, flattened, with the pages and the words of what is lost ([`super::flatten_shapes`]).
@@ -353,6 +387,7 @@ pub(super) fn flatten_picked<'a, 'd, 'c, 'h>(
             // The shape of the model stays beside its copy: charged before the copy is made, the copy at what the original holds as an upper bound of a
             // shape that is flattened and is then charged again at what it came to.
             work.charge(before_shape, before_shape)?;
+            let left_before = work.of_masters.shown().len();
             let entry = one.shape(shape, work)?;
             let made_bytes = work.price(&entry.flat);
             let remembered = Entry { flat: work.looks.without_the_look(&entry.flat, page.id), ..entry };
@@ -361,27 +396,98 @@ pub(super) fn flatten_picked<'a, 'd, 'c, 'h>(
             note_lost(&mut dropped, ctx.before.said(page.id, shape.id), entry.lost, (page.id, shape.id));
             flat.flattened = flat.flattened.saturating_add(1);
             made.push((pos, Arc::clone(&entry.flat)));
-            kept.insert((page.id, shape.id), remembered.made(shape, one.master_of(shape), glued.get(&shape.id).copied(), selection));
+            let mut remembered = remembered.made(shape, one.master_of(shape), glued.get(&shape.id).copied(), selection);
+            remembered.left = work.of_masters.shown().get(left_before..).unwrap_or_default().to_vec();
+            kept.insert((page.id, shape.id), remembered);
         }
-        if let Some(target) = page_mut(&mut out, page.id) {
-            for (pos, shape) in made {
-                if let Some(slot) = target.shapes.get_mut(pos) {
-                    *slot = shape;
-                }
-            }
-        }
+        put_at(&mut out, page.id, made);
         inside.extend(members.noted.into_inner().into_iter().map(|(id, lost)| ((page.id, id), lost)));
     }
     flat.notes = lost_notes(&dropped, ctx.doc);
     flat.notes.extend(formulas_lost_words(work.formulas_lost));
+    let left = kept.values().flat_map(|made| &made.left).chain(work.of_masters.shown());
+    flat.left_sections = Arc::new(left.copied().collect());
     flat.made.entries = kept;
     flat.made.inside = inside;
     flat.made.context = Some(context);
+    flat.from_master = Arc::new(std::mem::take(&mut work.from_master).into_iter().collect());
     flat.looks = std::mem::take(&mut work.looks);
     flat.steps = work.steps;
     flat.replaced = work.replaced;
     flat.doc = Some(out);
     Ok(())
+}
+
+/// Gives the shapes of the file the outlines that they are to hold for it ([`Flattener::outlines_for_the_file`]), in the copy or in one made for them. A flat file has no words for an outline that is
+/// a master's, and every shape is as it was.
+pub(super) fn outlines_for_the_file(ctx: &Ctx<'_, '_, '_, '_>, flat: &mut Flat, work: &mut Work) -> Result<(), String> {
+    match ctx.held {
+        Basis::File(_, true, _) => return Ok(()),
+        Basis::File(_, false, was) => work.changed_masters = changed_masters(ctx.doc, was, work)?,
+        Basis::Model => {}
+    }
+    let mut changed: Vec<Swaps> = Vec::new();
+    for (at, page) in flat.doc.as_ref().unwrap_or(ctx.doc).pages.iter().enumerate() {
+        let Some(page_held) = ctx.held.of_page(at) else { continue };
+        let of_file = ctx.held.held_page(at, page.id);
+        // What is the very thing the file holds has no change, unless a master of its shapes has one.
+        let same_masters = work.changed_masters.is_empty();
+        if matches!(page_held, PageBasis::Index(_)) && of_file.is_none_or(|of_file| same_masters && Arc::ptr_eq(of_file, page)) {
+            continue;
+        }
+        let as_held = |pos: usize, shape: &Arc<Shape>| of_file.and_then(|page| page.shapes.get(pos)).is_some_and(|held| Arc::ptr_eq(held, shape));
+        let edited = ctx.held.edited_shapes(ctx.doc, at);
+        let mut by_number: Option<OfFile<'_>> = None;
+        let mut made: Placed = Vec::new();
+        for (pos, shape) in page.shapes.iter().enumerate() {
+            if same_masters && as_held(pos, shape) || shape.master.is_none() && shape.children.is_empty() {
+                continue;
+            }
+            let one = Flattener {
+                look: ctx.look,
+                draw: ctx.draw,
+                page: page.id,
+                pos,
+                glued: &HashMap::new(),
+                masters: ctx.masters,
+                theme: ctx.theme,
+                themed_page: false,
+                group_names: &HashMap::new(),
+                page_held,
+                from_vsdx: ctx.from_vsdx,
+                members: None,
+            };
+            let top = ShapeRef::top(Owner::Page(page.id), u32::try_from(pos).map_err(|_| "a page has too many shapes".to_owned())?);
+            let held = by_number.get_or_insert_with(|| by_id(of_file.map(|page| &**page)));
+            let place = Place { at: top, round: None, redrawn: false, edited: edited.contains(&shape.id) };
+            made.extend(one.outlines_for_the_file(shape, &place, held, work)?.map(|copy| (pos, copy)));
+        }
+        if !made.is_empty() {
+            changed.push((at, made));
+        }
+    }
+    if !changed.is_empty() {
+        let mut out = flat.doc.take().unwrap_or_else(|| ctx.doc.clone());
+        put(&mut out, ctx.doc, changed);
+        flat.doc = Some(out);
+        flat.left_sections = Arc::new(flat.left_sections.iter().chain(work.of_masters.shown()).copied().collect());
+    }
+    flat.steps = work.steps;
+    flat.replaced = work.replaced;
+    Ok(())
+}
+
+/// Puts each of `shapes` into `out`, the copy of `doc`, in the place of the one there.
+fn put(out: &mut Document, doc: &Document, shapes: impl IntoIterator<Item = Swaps>) {
+    for (at, placed) in shapes {
+        let Some(page) = doc.pages.get(at) else { continue };
+        let Some(target) = page_mut(out, page.id) else { continue };
+        for (pos, shape) in placed {
+            if let Some(slot) = target.shapes.get_mut(pos) {
+                *slot = shape;
+            }
+        }
+    }
 }
 
 /// The message of a copy the memory cannot hold.

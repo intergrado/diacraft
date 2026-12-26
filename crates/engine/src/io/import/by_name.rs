@@ -10,11 +10,12 @@ use diacraft_mxfile::limits::MAX_FILE_BYTES as MAX_DIAGRAM_BYTES;
 
 use crate::draw::pictures::svg::{self, HEAD_BYTES, MAX_SVG_PICTURE_BYTES};
 
-const NAMED: [Named; 5] = [
+const NAMED: [Named; 6] = [
     Named { ours: crate::dotfile::is_named, most: diacraft_dot::MAX_FILE_BYTES as u64 },
     Named { ours: crate::graphmlfile::is_named, most: diacraft_graphml::MAX_FILE_BYTES as u64 },
     Named { ours: crate::legacyxmlfile::is_named, most: MAX_LEGACY_BYTES },
     Named { ours: crate::bpmnfile::is_named, most: diacraft_bpmn::MAX_FILE_BYTES as u64 },
+    Named { ours: crate::bpmnfile::xpdl::is_named, most: diacraft_bpmn::MAX_FILE_BYTES as u64 },
     Named { ours: crate::mermaidfile::is_named, most: diacraft_mermaid::MAX_FILE_BYTES as u64 },
 ];
 

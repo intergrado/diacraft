@@ -85,6 +85,8 @@ const BUILDING_CORE: StencilScale = StencilScale {
         MasterScale::of("freight_elevator")
             .metric(data_sized(R1_100, "2,709 by 2,489 mm on the blank page: a size of its own data"))
             .metric_size(Box(2709.0, 2489.0)),
+        // The size read on a page of 1:1 was scaled twice; the older file's copy holds 5,500 by 1,400 mm by the same reading.
+        MasterScale::of("loading_dock").metric(data_sized(R1_100, "5,182 by 1,372 mm on a page of 1:100")).metric_size(Box(5182.0, 1372.0)),
     ],
     also: &["building-core-classic"],
     ..plan_sampled("building-core")
@@ -136,8 +138,18 @@ const PLUMBING: StencilScale = StencilScale {
         "all 22 metric drops on the 1:50 plan are fifty times their blank-page sizes, which replaces the estimate of 1:100",
     ),
     us: us_unknown(R1_50),
-    masters: &[MasterScale::of("boiler").us_size(Box(914.4, 1219.2))],
+    masters: &[MasterScale::of("boiler")
+        .us(UnitScale::drawing(QUARTER, Observed, "0.75 by 1 in on the blank US page and 36 by 48 in on the 1:48 plumbing page: 1:48"))
+        .us_size(Box(914.4, 1219.2))],
     ..plan_plausible("plumbing")
+};
+
+/// Drain, Waste and Vent Fittings, which is DiaCraft's own: every length of a part is a length of the world.
+const DWV_FITTINGS: StencilScale = StencilScale {
+    stencil: "dwv-fittings",
+    metric: UnitScale::drawing(Ratio::metric(20.0), Rule, "1:20, DiaCraft's own choice for a drawing of pipes"),
+    us: UnitScale::drawing(Ratio::inch_to_feet(1.0), Rule, "1 in = 1 ft, DiaCraft's own choice for a drawing of pipes"),
+    ..BASE
 };
 
 const IRRIGATION: StencilScale = StencilScale {
@@ -232,13 +244,16 @@ const CRIME_SCENE_OUTDOOR: StencilScale = StencilScale {
 /// A US Electrical and Telecom master that kept its drawing size on the 1:48 and 1:50 pages.
 const KEPT_48: UnitScale = UnitScale::drawing(QUARTER, Observed, "kept its drawing size on the US 1:48 Floor Plan and the 1:50 crime-scene page");
 
+/// The US Wire connecter: 96 in long on the 1:48 and 1:50 pages and 1 in on the blank page, which takes a scale past 1:8 and within eight of both pages.
+const WIRE_US: UnitScale = UnitScale::drawing(EIGHTH, Observed, "96 in long on the US 1:48 and 1:50 pages and 1 in on the blank page: 1:96");
+
 const ELECTRICAL_TELECOM: StencilScale = StencilScale {
     metric: UnitScale::paper(R1_50, Observed, "28 of 31 metric drops on the 1:50 Floor Plan are fifty times their blank-page sizes"),
     us: UnitScale::one(Observed, "29 of 35 US masters keep their size on paper on the 1:48 and 1:50 pages: 1:1, provisionally"),
     masters: &[
         hundredfold("batten_fluores"),
         hundredfold("modular_fluores"),
-        hundredfold("wire_connecter").us(KEPT_48).us_size(Line(2438.4)),
+        hundredfold("wire_connecter").us(WIRE_US).us_size(Line(2438.4)),
         MasterScale::of("multi_light_bar").us(KEPT_48).us_size(Box(609.6, 139.7)),
         MasterScale::of("service_panels").us(KEPT_48).us_size(Box(76.2, 304.8)),
         us_only("track_light", KEPT_48).us_size(Box(2438.4, 152.4)),
@@ -348,6 +363,10 @@ const KEPT_ON_BOTH: UnitScale = UnitScale::drawing(
 const ASSEMBLY_US: UnitScale = UnitScale::one(Rule, "the US size in drawing units on the 1:4 page, within the range of a 1:1 master");
 // Sources.
 
+/// A US master that the blank page and the 1:4 page both show at its size on paper: antiscaled on both, which takes a scale past 1:32.
+const PAPER_SIZED_US: UnitScale =
+    UnitScale::drawing(EIGHTH, Observed, "its size on paper on the blank US page and on the 1:4 page, which takes a scale past 1:32: 1:96");
+
 const ME_FASTENERS_1: StencilScale = StencilScale {
     masters: &[MasterScale::of("hex-head").metric(KEPT_ON_BOTH).us(ASSEMBLY_US).metric_size(Box(15.0, 5.0)).us_size(inches(0.75, 0.25))],
     ..assembly("me-fasteners-1")
@@ -359,9 +378,10 @@ const ME_SPRINGS_BEARINGS: StencilScale = StencilScale {
 };
 
 const ME_WELDING_SYMBOLS: StencilScale =
-    StencilScale { masters: &[MasterScale::of("fillet").us_size(inches(1.0, 1.0))], ..assembly("me-welding-symbols") };
+    StencilScale { masters: &[MasterScale::of("fillet").us(PAPER_SIZED_US).us_size(inches(24.0, 24.0))], ..assembly("me-welding-symbols") };
 
-const ME_GDT: StencilScale = StencilScale { masters: &[MasterScale::of("1-datum-frame").us_size(inches(6.0, 1.0))], ..assembly("me-gdt") };
+const ME_GDT: StencilScale =
+    StencilScale { masters: &[MasterScale::of("1-datum-frame").us(PAPER_SIZED_US).us_size(inches(144.0, 24.0))], ..assembly("me-gdt") };
 
 // ---- The table --------------------------------------------------------------------------------------------------------------------------------------
 
@@ -389,6 +409,7 @@ pub(crate) static TABLE: &[StencilScale] = &[
     StencilScale { also: &["office-equipment-classic"], ..plan_plausible("office-equipment") },
     HVAC_DUCTWORK,
     PLUMBING,
+    DWV_FITTINGS,
     StencilScale { also: &["vehicles-classic"], ..plan_plausible("vehicles") },
     StencilScale { also: &["planting-classic"], ..plan_plausible("planting") },
     IRRIGATION,

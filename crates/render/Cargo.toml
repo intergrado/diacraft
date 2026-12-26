@@ -15,6 +15,7 @@ workspace = true
 # The parallel walk's counts, the images decoded and the steps a cache spent, for the tests that read them. Never part of a program.
 test-support = []
 
+# Kani stubbing (`#[kani::stub]`): the proofs of the work of a decode stand in for the size that a TIFF's header says, whose reader catches a panic.
 [package.metadata.kani.flags]
 unstable = ["stubbing"]
 
@@ -35,8 +36,11 @@ diacraft-formula = { workspace = true }
 diacraft-geom = { workspace = true }
 diacraft-metafile = { workspace = true }
 diacraft-text = { workspace = true }
+# GIF pictures (the first frame) and TIFF ones (the first page), which the page draws.
+gif = { workspace = true }
 kurbo = { workspace = true }
 png = { workspace = true }
+tiff = { workspace = true }
 vello_cpu = { workspace = true }
 web-time = { workspace = true }
 zune-core = { workspace = true }

@@ -9,9 +9,10 @@ use diacraft_opc::Package;
 
 use super::Known;
 use crate::ahead::{Ahead, Closer, Hook, Lookahead};
-use crate::error::{LimitKind, VsdxError};
+use crate::error::VsdxError;
 use crate::limits::Limits;
 use crate::read::held::PendingPart;
+use crate::read::master_rows::WholeRows;
 use crate::read::reader::Reader;
 use crate::read::twin::Twin;
 use crate::report::ReadReport;
@@ -67,9 +68,9 @@ pub(super) fn read_in_scope<'p>(
         }
         reader.package_warnings(pkg_ref.warnings());
         // The model is whole; then the room for the move of the held parts is looked for, as the last thing the budget is asked.
-        let noted = reader.read_document().and_then(|mut doc| reader.note_leads(&mut doc).map(|()| doc));
+        let noted = reader.read_document(&mut WholeRows).and_then(|mut doc| reader.note_leads(&mut doc).map(|()| doc));
         let read = noted.and_then(|doc| if move_held { reader.room_to_move().map(|()| doc) } else { Ok(doc) });
-        match read {
+        match reader.answer(read) {
             Ok(doc) => {
                 let pending = std::mem::take(&mut reader.held.pending);
                 let report = reader.finish(Some(&doc), bytes.len());
@@ -81,11 +82,6 @@ pub(super) fn read_in_scope<'p>(
                     part: reader.current_part.as_deref().unwrap_or("").to_owned(),
                     section: reader.sheets.current_section(),
                 });
-                // A refusal for memory says the budget of the read, whichever of the charges made it (the pool is what is left of it).
-                let e = match e {
-                    VsdxError::Limit { kind: LimitKind::Memory, .. } => VsdxError::Limit { kind: LimitKind::Memory, max: limits.max_memory },
-                    other => other,
-                };
                 (Err(e), report, Vec::new())
             }
         }

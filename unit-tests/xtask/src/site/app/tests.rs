@@ -3,8 +3,7 @@
 //! check of what was copied.
 
 use super::super::app::{self, Web};
-use super::super::parts;
-use super::super::{Mode, headers, parse, tests::check};
+use super::super::{Mode, headers, parse, parts, tests::check};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -692,8 +691,8 @@ fn a_finished_app_folder_passes_and_reports_each_file_with_its_size() {
     let out = out_dir();
     let report = app::check_with(out.path(), &[]).unwrap();
     let names: Vec<&str> = report.files.iter().map(|(n, _)| n.as_str()).collect();
-    // The names with a hash in them are told by their shape: the module is one part (it is a header), and the data is nine files and one for each catalog; the search files are the three beside the page, and the page for a missing file is one more.
-    assert_eq!(names.len(), 26 + diacraft_i18n::CATALOG_ASSETS.len(), "{names:?}");
+    // The names with a hash in them are told by their shape: the module is one part (it is a header), and the data is fourteen files (the handwriting face, fetched when a drawing needs it, is one) and one for each catalog and each translated help; the search files are the three beside the page, and the page for a missing file is one more.
+    assert_eq!(names.len(), 31 + diacraft_i18n::CATALOG_ASSETS.len() + diacraft_i18n::HELP_ASSETS.iter().filter(|h| h.2).count(), "{names:?}");
     for plain in [
         ".well-known/mcp-registry-auth",
         "404.html",
@@ -722,6 +721,9 @@ fn a_finished_app_folder_passes_and_reports_each_file_with_its_size() {
         "assets/diacraft-splash-",
         "assets/third-party-licenses-web-",
         "assets/help-en-",
+        "assets/noto-sans-jp-",
+        "assets/noto-sans-sc-",
+        "assets/stencil-masters-",
         "parts/diacraft-web-1-",
         "diacraft-web-",
         "page-",
@@ -1034,14 +1036,10 @@ pub(in crate::site) fn repo() -> Dir {
     root.write("apps/diacraft-web/_headers", HEADERS);
     root.write("apps/diacraft-web/mcp-registry-auth", PROOF);
     root.write("apps/diacraft-web/404.html", NOT_FOUND);
-    root.write("assets/branding/diacraft-splash.png", b"splash picture");
-    for spot in ["empty-start", "empty-search", "empty-quick-shapes", "no-stencils", "imported-file"] {
-        root.write(&format!("assets/illustrations/{spot}.png"), spot);
-    }
-    root.write("assets/branding/diacraft-cover.png", b"cover picture");
+    super::super::parts::tests::data_files(&root);
     root.write("help/topics/start/home.md", "---\nid: home\ntitle: DiaCraft help\nsummary: The home.\nunlisted: yes\nsite: no\n---\nHelp.\n");
     root.write("help/topics/start/use-help.md", "---\nid: use-help\ntitle: Use help\nsummary: How.\nsite: no\n---\nRead.\n");
-    root.write("THIRD-PARTY-LICENSES-WEB.txt", "DiaCraft: third-party licences (the web build)\n");
+    root.write("THIRD-PARTY-LICENSES-WEB.txt", "DiaCraft: third-party licenses (the web build)\n");
     for (code, _) in diacraft_i18n::CATALOG_ASSETS {
         root.write(&format!("i18n/app/locales/{code}/diacraft.tsv"), format!("ribbon\tHome\t{code}\n"));
     }
@@ -1077,6 +1075,7 @@ pub(in crate::site) fn settings(app_url: &str) -> super::super::settings::Settin
         version: "0.2.0".into(),
         licences: vec!["LICENSE-MIT".into(), "LICENSE-APACHE".into()],
         comparison: None,
+        languages: None,
     }
 }
 
@@ -1135,8 +1134,8 @@ fn the_pages_folder_is_the_site_as_it_is_and_a_previews_links_to_the_app_are_the
     assert!(copy.contains("<a data-app=\"\" href=\"http://127.0.0.1:8100/\">Open the app</a>"), "{copy}");
     assert_eq!(fs::read_to_string(site.join("index.html")).unwrap(), PAGE);
     // The copy passes the check of the pages, for the preview's address and for no other.
-    super::super::check_pages(&root.path().join("dist/preview"), &preview).unwrap();
-    let error = super::super::check_pages(&root.path().join("dist/preview"), &settings("https://app.example.invalid")).unwrap_err();
+    super::super::check_pages(&root.path().join("dist/preview"), root.path(), &preview).unwrap();
+    let error = super::super::check_pages(&root.path().join("dist/preview"), root.path(), &settings("https://app.example.invalid")).unwrap_err();
     assert!(error.contains("unapproved") || error.contains("stale"), "{error}");
 }
 
@@ -1392,9 +1391,8 @@ fn a_hashed_file_the_page_does_not_name_two_that_come_to_one_name_and_too_many_a
 fn a_finished_folder_reports_what_is_kept_for_good_and_what_is_asked_about() {
     let out = out_dir();
     let report = app::check_with(out.path(), &[]).unwrap();
-    // The module's one part, the nine assets, the catalogs, the glue, the style and the icon are named by their hash; the page, the page for a missing file, the loader, the manifests, their icons, the snippet, `robots.txt`, `sitemap.xml` and the share picture are not.
-    // Both pages are sent with the app's policy.
-    let kept = 13 + diacraft_i18n::CATALOG_ASSETS.len();
+    // The module's one part, the fourteen assets (the handwriting face is one), the catalogs, the translated help, the glue, the style and the icon are named by their hash; the page, the page for a missing file, the loader, the manifests, their icons, the snippet, `robots.txt`, `sitemap.xml` and the share picture are not. Both pages are sent with the app's policy.
+    let kept = 18 + diacraft_i18n::CATALOG_ASSETS.len() + diacraft_i18n::HELP_ASSETS.iter().filter(|h| h.2).count();
     assert_eq!(report.caching, super::super::cache::Summary { kept, revalidated: 12, pages: 2 }, "{report:?}");
     assert!(
         report.lines().iter().any(|l| l.contains(&format!("{kept} files named by their own hash are kept for a year, 12 are asked about"))),

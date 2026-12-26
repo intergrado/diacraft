@@ -4,7 +4,8 @@
 use std::time::Instant;
 
 use diacraft_doc::RowKey;
-use diacraft_render::{Renderer, View};
+use diacraft_render::limits::{PREVIEW_MAX_WORK, WORK_PER_SILHOUETTE_ELEMENT};
+use diacraft_render::{Renderer, SkipKind, View};
 use diacraft_testkit::build::{MasterBuilder, PageBuilder, ShapeBuilder, StyleBuilder};
 use kurbo::Affine;
 
@@ -18,6 +19,12 @@ pub(crate) fn diagram(columns: u32, rows: u32, shadows: bool) -> diacraft_doc::D
 
 /// As [`diagram`] on a page of `page_w` by `page_h` inches.
 pub(crate) fn diagram_on(columns: u32, rows: u32, shadows: bool, page_w: f64, page_h: f64) -> diacraft_doc::Document {
+    let shadow: &[(&str, &str)] = if shadows { &[("ShapeShdwBlur", "0.04"), ("ShdwForegnd", "#808080")] } else { &[] };
+    diagram_shadowed(columns, rows, shadow, page_w, page_h)
+}
+
+/// As [`diagram_on`], every shape with a shadow 0.04 inch right and down that has these cells more; no cells, no shadow.
+pub(crate) fn diagram_shadowed(columns: u32, rows: u32, shadow: &[(&str, &str)], page_w: f64, page_h: f64) -> diacraft_doc::Document {
     let box_master = box_master();
     let line_master = line_master();
     let page = PageBuilder::new()
@@ -26,22 +33,17 @@ pub(crate) fn diagram_on(columns: u32, rows: u32, shadows: bool, page_w: f64, pa
         .cell("PageScale", "1")
         .cell("DrawingScale", "1");
     let page = place_grid(page, columns, rows);
-    let shadow = |s: StyleBuilder| {
-        if shadows {
-            s.cell("ShdwPattern", "1")
-                .cell("ShapeShdwType", "1")
-                .cell("ShapeShdwOffsetX", "0.04")
-                .cell("ShapeShdwOffsetY", "-0.04")
-                .cell("ShapeShdwBlur", "0.04")
-                .cell("ShdwForegnd", "#808080")
-        } else {
-            s
+    let shadowed = |s: StyleBuilder| {
+        if shadow.is_empty() {
+            return s;
         }
+        let s = s.cell("ShdwPattern", "1").cell("ShapeShdwType", "1").cell("ShapeShdwOffsetX", "0.04").cell("ShapeShdwOffsetY", "-0.04");
+        shadow.iter().fold(s, |s, (cell, value)| s.cell(cell, value))
     };
     base()
         .style(
             3,
-            shadow(StyleBuilder::new())
+            shadowed(StyleBuilder::new())
                 .cell("FillForegnd", "#C7D9F0")
                 .cell("FillPattern", "1")
                 .cell("LineColor", "#2F5597")
@@ -152,4 +154,41 @@ fn frame_time_with_a_blurred_shadow_on_every_shape() {
     let started = Instant::now();
     let first = renderer.render(&doc, 1, &view);
     eprintln!("FRAME TIME: blurred shadows, 2,130 shapes, first frame {:?}; skipped {:?}", started.elapsed(), first.skipped);
+}
+
+#[test]
+#[ignore = "a timing, run by hand"]
+fn frame_time_with_a_see_through_shadow_on_every_shape() {
+    let view = View { to_px: Affine::new([30.0, 0.0, 0.0, -30.0, 0.0, 1200.0]), width: 1800, height: 1200 };
+    let clear = [("ShdwForegnd", "#000000"), ("ShdwForegndTrans", "0.6")];
+    let dashed = [("ShdwForegnd", "#000000"), ("ShdwForegndTrans", "0.6"), ("LinePattern", "2")];
+    for (what, shadow) in [("opaque", &clear[..1]), ("see-through", &clear[..]), ("see-through, of dashed lines", &dashed[..])] {
+        let doc = diagram_shadowed(36, 30, shadow, 60.0, 40.0);
+        let mut renderer = untimed();
+        renderer.render(&doc, 1, &view);
+        let started = Instant::now();
+        let warm = renderer.render(&doc, 1, &view);
+        eprintln!("FRAME TIME: shadows {what}, 2,130 shapes, second frame on one thread {:?}; skipped {:?}", started.elapsed(), warm.skipped);
+    }
+}
+
+#[test]
+fn a_page_of_see_through_shadows_costs_little_more_work_than_one_of_opaque_ones() {
+    // 1,080 rounded boxes with a line, and 1,050 connectors with a filled head: 2,130 shapes. The boxes' shadows are what lies inside their lines' outer edges, worked out as a stroke is; the
+    // shaft and the head of a connector are made one outline, charged by their pieces of path. The page stays far inside the work of a preview.
+    let work = |shadow: &[(&str, &str)]| {
+        let mut renderer = untimed();
+        let view = View { to_px: Affine::new([30.0, 0.0, 0.0, -30.0, 0.0, 1200.0]), width: 1800, height: 1200 };
+        let drawn = renderer.render(&diagram_shadowed(36, 30, shadow, 60.0, 40.0), 1, &view);
+        assert_eq!(drawn.count(SkipKind::ShadowApproximate) + drawn.count(SkipKind::WorkLimit), 0, "{:?}", drawn.skipped);
+        renderer.work_done()
+    };
+    let (none, opaque, clear) = (work(&[]), work(&[("ShdwForegnd", "#000000")]), work(&[("ShdwForegnd", "#000000"), ("ShdwForegndTrans", "0.6")]));
+    eprintln!("WORK OF A FRAME: 2,130 shapes: {none} units with no shadow, {opaque} with opaque ones, {clear} with see-through ones");
+    assert_eq!(opaque, none, "an opaque shadow is two paths in one colour, and nothing is worked out for it");
+    let connectors = 35 * 30;
+    let each = (clear - opaque) / connectors;
+    assert_eq!(clear - opaque, each * connectors, "the connectors alone cost more, each the same");
+    assert!((1..=16 * WORK_PER_SILHOUETTE_ELEMENT).contains(&each), "{each} units for a connector: a few pieces of path");
+    assert!(clear < PREVIEW_MAX_WORK / 4, "{clear} of {PREVIEW_MAX_WORK}");
 }

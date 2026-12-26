@@ -1,5 +1,5 @@
 //! A paste of a drawing that another program's data was read into: the shapes of its first page, as a copy of another drawing's. The diagram,
-//! the scene and the Mermaid flowchart read their data each their own way and paste it here.
+//! the scene and the Mermaid diagrams read their data each their own way and paste it here.
 
 use std::sync::Arc;
 
@@ -7,7 +7,7 @@ use diacraft_doc::Document;
 
 use super::{Content, External, Read};
 
-/// The shapes of the first page of `doc` as content for a paste, with `notes` of what the read changed; `what` names the data in words ("diagram", "scene", "flowchart").
+/// The shapes of the first page of `doc` as content for a paste, with `notes` of what the read changed; `what` names the data in words ("diagram", "scene", "flowchart", "sequence diagram").
 /// The other pages are named in a note. A drawing with no shapes is nothing to paste.
 pub(super) fn shapes(doc: &Document, mut notes: Vec<String>, what: &str) -> Result<Read, String> {
     let Some(page) = doc.first_foreground_page().map(|page| page.id) else { return Ok(Read::Nothing(None)) };

@@ -2,35 +2,39 @@
 //! [`Reader`] its steps share, and what each piece of the model costs it ([`cost`]).
 //!
 //! A read takes the package, then `meta.xml` and `settings.xml`, `styles.xml` and `content.xml`, each tree parsed once and dropped before the next is
-//! parsed; [`read()`] gives the order. A part that is not XML the container accepts, or whose root is not its fixed one,
-//! refuses the file.
+//! parsed; [`read()`] gives the order. A part that is not XML the container accepts, or whose root is not its fixed one, refuses the file.
 //!
 //! Every cap is checked before what it counts is stored; nothing is truncated. What the model has no slot for is counted in the report (`kept`) and
 //! stays in the file's bytes, which the caller keeps.
 
+mod derived_glue;
 pub(crate) mod document;
 #[path = "read/drawing/steps.rs"]
 mod drawing;
 pub(crate) mod elements;
 pub(crate) mod kept;
+mod member_read;
 pub(crate) mod package_data;
+pub(crate) mod parts;
 pub(crate) mod scaled;
+pub(crate) mod scope;
 mod shapes_held;
 pub(crate) mod styling;
 pub(crate) mod values;
 
 pub use elements::shapes::TEXT_OBJECT_ROW;
+pub use parts::{PageRoll, ReadFrame, RollHead, ShapesPart, TakesParts, read_frame, read_parts};
 pub use scaled::{read, read_partial};
 
 pub(crate) use self::kept::held::{
     EXTRUSION as EXTRUSION_HELD, EXTRUSION_PARTS as EXTRUSION_PARTS_HELD, EXTRUSION_RECORD as EXTRUSION_RECORD_HELD, End as HeldEnd,
-    Value as HeldValue,
+    Value as HeldValue, cells_give_dash,
 };
 pub(crate) use document::pages::{FileMasters, LayoutSize, MasterInfo};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use diacraft_container::xml::{self, El};
+use diacraft_container::xml::El;
 use diacraft_doc::{Document, Value};
 
 use crate::error::{LimitKind, OdgError};
@@ -39,22 +43,18 @@ use crate::package::Package;
 use crate::report::ReadReport;
 use styling::styles::Tab;
 
-pub(crate) use elements::connectors::glue_formula;
-pub(crate) use elements::connectors::{Boxed, Place};
-pub(crate) use elements::connectors::{Placed, glue_row_beside};
-pub(crate) use elements::custom::reads_no_glue_points;
-pub(crate) use elements::shapes::MemberOutput;
-pub(crate) use elements::shapes::text_turn_beside_flips;
-pub(crate) use elements::shapes::{Affine, FrameRead, frame_read, transform_map, turn_beside_mirrors};
-pub(crate) use elements::shapes::{Kindof, glue_box};
-pub(crate) use elements::shapes::{is_dimension_line, is_scene};
+pub(crate) use elements::connectors::points::{place_said, side_steps};
+pub(crate) use elements::connectors::{Boxed, Place, Placed, glue_formula, glue_row_beside, quarter_turns};
+pub(crate) use elements::custom::{box_of_shape, has_box_of_the_frame, is_a_preset, reads_no_glue_points, sides_of_the_frame};
+pub(crate) use elements::equations::{starts_with_number, word_length};
+pub(crate) use elements::shapes::{Affine, FrameRead, Kindof, MemberOutput, frame_read, glue_box, is_dimension_line, is_scene};
+pub(crate) use elements::shapes::{says_a_turn, text_turn_beside_flips, transform_map, turn_beside_mirrors};
 pub(crate) use kept::spelled::size_is_positive;
-pub(crate) use styling::styles::reads as reads_text_attribute;
-pub(crate) use styling::styles::{MAX_CHAIN, mirrors_said};
+pub(crate) use member_read::{Outputs, WordsOutput, member_outputs};
+pub(crate) use styling::styles::{MAX_CHAIN, mirrors_said, reads as reads_text_attribute};
 
-/// The items a cell costs the document's total ([`Limits::max_items`]): what the VSDX reader charges for the same cell's markup (a `Cell`
-/// element and its `N`, `V` and `U` attributes, four XML items). At [`ITEM_BYTES`] an item that is 256 bytes: a cell's entry in its map
-/// (its name and the cell, 104 bytes) in a node at least half full, and its value's text.
+/// The items a cell costs the document's total ([`Limits::max_items`]): what the VSDX reader charges for the same cell's markup (a `Cell` element and its `N`, `V` and `U` attributes, four XML items).
+/// At [`ITEM_BYTES`] an item that is 256 bytes: a cell's entry in its map (its name and the cell, 104 bytes) in a node at least half full, and its value's text.
 pub(crate) const ITEMS_PER_CELL: usize = 4;
 
 /// The bytes of the model's memory one item stands for, where a thing is charged by its size (text, names, rows, shapes); see `limits.rs`.
@@ -81,8 +81,7 @@ pub(crate) mod cost {
     pub(crate) const SECTION: usize = (ARC + size_of::<Section>() + 8).div_ceil(ITEM_BYTES);
     /// The node of cells of a section that holds cells of its own (a `Geometry` section's `NoFill`).
     pub(crate) const SECTION_CELLS: usize = NODE.div_ceil(ITEM_BYTES);
-    /// The extension slot of a shape that holds `.odg` data (`Shape::ext`): the allocation behind its pointer, rounded up to whole items. The attributes and
-    /// the nodes it holds are charged on their own, where they are made.
+    /// The extension slot of a shape that holds `.odg` data (`Shape::ext`): the allocation behind its pointer, in whole items. What it holds is charged where it is made.
     pub(crate) const EXT_SHAPE: usize = (ARC + size_of::<diacraft_doc::ExtData<diacraft_doc::OdfShape>>()).div_ceil(ITEM_BYTES);
     /// The extension slot of a page that holds `.odg` data (`Page::ext`).
     pub(crate) const EXT_PAGE: usize = (ARC + size_of::<diacraft_doc::ExtData<diacraft_doc::OdfPage>>()).div_ceil(ITEM_BYTES);
@@ -229,8 +228,7 @@ pub(crate) struct Reader<'l> {
     pub(crate) master_copies: Vec<(String, String)>,
     /// Style names already warned of as held twice by one container (one warning per name), by a hash of the name.
     repeated: HashSet<u64>,
-    /// The `Layer` section a page with no layer set of its own was given (the document's), found at the first such page: `Some(None)` for a document whose layer set
-    /// holds no row, `None` while no page has been read without a layer set of its own.
+    /// The document's `Layer` section, as the first page with no layer set of its own was given it: `Some(None)` for a layer set of no row, and `None` before such a page.
     document_layers: Option<Option<std::sync::Arc<diacraft_doc::Section>>>,
     /// The font faces the two parts' `office:font-face-decls` declared, held as the document's font table (`keep.rs`).
     pub(crate) faces: kept::keep::Faces,
@@ -242,6 +240,8 @@ pub(crate) struct Reader<'l> {
     pub(crate) gather: document::comments::Gather,
     /// The shapes the read holds, and whether it keeps them (`shapes_held.rs`).
     shapes: shapes_held::ShapesHeld,
+    /// What is made of each shape, and what was noted (`scope.rs`).
+    pub(in crate::read) scope: scope::Scoped<'l>,
 }
 
 /// Page source and ordinal of the member to measure, or of its group when the group's box can have changed.
@@ -283,10 +283,11 @@ impl<'l> Reader<'l> {
             kept_styles: kept::style_names::StyleNames::default(),
             gather: document::comments::Gather::default(),
             shapes: shapes_held::ShapesHeld::default(),
+            scope: scope::Scoped::default(),
         }
     }
 
-    fn finish(mut self) -> ReadReport {
+    fn finish(&mut self) -> ReadReport {
         // One word for the document about the shapes drawn as boxes for want of a kind this reader knows: the box is all that is shown of
         // them, and a person is told, with how many (the renderer cannot tell such a shape from a rectangle).
         let unknown = self.report.boxed_shapes;
@@ -308,9 +309,8 @@ impl<'l> Reader<'l> {
             self.report.warnings.splice(0..0, lines);
             self.report.warnings.truncate(self.limits.max_report_entries.max(shown));
         }
-        let cost = self.report.work.cost();
-        self.report.index.set_read_cost(cost);
-        self.report
+        self.report.index.set_read_cost(self.report.work.cost());
+        std::mem::take(&mut self.report)
     }
 
     /// `n` more of `class` that the drawing does not hold ([`ReadReport::not_kept`]): counted where the read meets them, and said once, in the note.
@@ -367,28 +367,6 @@ impl<'l> Reader<'l> {
         *count = count.saturating_add(n);
     }
 
-    /// **The connections DiaCraft's own cells glue by formula**: a drawing DiaCraft saved from a VSDX file keeps a shape's glue
-    /// formulas in its own data, and the connection an end of a connector makes is written as the file's glue (and read back as a record of the file's); a pin glued by `LOCTOPAR` has
-    /// no ODF glue, so the open works it out again from the formulas, as a VSDX or a `.diacraft` open does ([`diacraft_doc::formula_glue`]). A file no DiaCraft wrote holds no such
-    /// formula and gets no record. Each record is charged as a `Connect` row the file holds is, before it is kept, and a page's records are charged before the next page's are made: a page makes no more of
-    /// them than the items left pay for and one.
-    fn derive_glue(&mut self, doc: &mut Document) -> Result<(), OdgError> {
-        let res = diacraft_doc::Resolver::new(doc);
-        let mut found = Vec::new();
-        for (at, page) in doc.pages.iter().enumerate() {
-            // One record more than the items left pay for is enough for the charge below to refuse by.
-            let most = (self.items_left / cost::CONNECT).saturating_add(1);
-            let records = diacraft_doc::formula_glue::derive_page_within(&res, page, most);
-            self.report.work.glue_records = self.report.work.glue_records.saturating_add(records.len() as u64);
-            self.take_items(records.len().saturating_mul(cost::CONNECT))?;
-            if !records.is_empty() || page.connects.has_derived() {
-                found.push((at, records));
-            }
-        }
-        diacraft_doc::formula_glue::put_derived(doc, found);
-        Ok(())
-    }
-
     /// Takes `n` items from the document's total, before what they pay for is stored.
     pub(crate) fn take_items(&mut self, n: usize) -> Result<(), OdgError> {
         // The formulas parsed since the last charge are paid for with these items: a cell's tree costs its nodes, whatever the text's length.
@@ -399,14 +377,11 @@ impl<'l> Reader<'l> {
             return Err(OdgError::Limit { kind: LimitKind::Items, max: self.limits.max_items as u64 });
         }
         let n = n.saturating_add(formula_bytes.div_ceil(ITEM_BYTES));
-        match self.items_left.checked_sub(n) {
-            Some(left) => {
-                self.items_left = left;
-                self.report.work.items = self.report.work.items.saturating_add(n as u64);
-                Ok(())
-            }
-            None => Err(OdgError::Limit { kind: LimitKind::Items, max: self.limits.max_items as u64 }),
-        }
+        let left = self.items_left.checked_sub(n).ok_or(OdgError::Limit { kind: LimitKind::Items, max: self.limits.max_items as u64 })?;
+        self.may_hold(n)?;
+        self.items_left = left;
+        self.report.work.items = self.report.work.items.saturating_add(n as u64);
+        Ok(())
     }
 
     /// Takes the items text of `n` bytes stands for ([`ITEM_BYTES`] each), before it is stored: text, names and other strings, by their length, **at nine eighths of it**
@@ -486,11 +461,6 @@ impl<'l> Reader<'l> {
             }
             None => Err(OdgError::Limit { kind: LimitKind::Cells, max: self.limits.max_cells as u64 }),
         }
-    }
-
-    /// What is left of the items a read may take: the room a decode of something the codec reads is given to spend, before it builds anything.
-    pub(crate) fn items_room(&self) -> usize {
-        self.items_left
     }
 
     /// Counts `n` cells against the document's cells and the figures of the read, and takes no items: for the cells of a sheet the codec decoded, which charged its own
@@ -609,8 +579,9 @@ impl<'l> Reader<'l> {
         let mut work = diacraft_container::Work::default();
         // The reader's trees have a tighter item cap than the package layer's (`Limits::max_read_xml_nodes`).
         let mut limits = self.limits.clone();
-        limits.container.xml.max_nodes = limits.container.xml.max_nodes.min(limits.max_read_xml_nodes);
-        let tree = package.parse_tree(name, &limits, &mut work);
+        limits.container.xml.max_nodes = limits.container.xml.max_nodes.min(self.next_part_nodes());
+        let mut tree = package.parse_tree(name, &limits, &mut work);
+        tree.iter_mut().flatten().for_each(|tree| self.takes_part(name, tree));
         self.report.work.package.xml_events = self.report.work.package.xml_events.saturating_add(work.xml_events);
         tree
     }
@@ -625,30 +596,24 @@ impl<'l> Reader<'l> {
             return Ok(None);
         }
         self.report.work.small_part_bytes = self.report.work.small_part_bytes.saturating_add(bytes.len() as u64);
-        let mut work = diacraft_container::Work::default();
-        let tree =
-            xml::parse_counted(bytes, &self.limits.container.xml, &mut work).map_err(|error| OdgError::Xml { part: name.to_owned(), error })?;
-        self.report.work.package.xml_events = self.report.work.package.xml_events.saturating_add(work.xml_events);
-        Ok(Some(tree))
+        self.small_part_tree(name, bytes).map(Some)
     }
 }
 
-/// The drawing in `bytes` within `limits`, whose places and sizes are read as they are written: [`read()`] is the read of a file, which has a scale perhaps.
-pub(crate) fn read_unscaled(bytes: &[u8], limits: &Limits) -> Result<(Document, ReadReport), OdgError> {
-    let (result, report) = read_unscaled_partial(bytes, limits);
-    result.map(|doc| (doc, report))
+/// The drawing in `bytes` within `limits`, whose places and sizes are read as they are written: [`read_partial`] is the read of a file, which has a scale perhaps. The report is given whether or not
+/// the drawing was read.
+pub(crate) fn read_unscaled_partial(bytes: &[u8], limits: &Limits) -> (Result<Document, OdgError>, ReadReport) {
+    read_by(&mut Reader::new(limits), bytes)
 }
 
-/// As [`read_unscaled`], and the report is given whether or not the drawing was read.
-pub(crate) fn read_unscaled_partial(bytes: &[u8], limits: &Limits) -> (Result<Document, OdgError>, ReadReport) {
-    let mut reader = Reader::new(limits);
+/// The whole read by `reader`, which has read nothing yet.
+fn read_by(reader: &mut Reader<'_>, bytes: &[u8]) -> (Result<Document, OdgError>, ReadReport) {
     let result = reader.read_drawing(bytes).and_then(|mut doc| reader.derive_glue(&mut doc).map(|()| doc));
-    let report = reader.finish();
+    let mut report = reader.finish().with_unrouted();
     match result {
         Ok(doc) => match doc.check_limits() {
             Ok(()) => {
                 // What the model holds, counted from the model, for the save's gate to compare the caller's model with later.
-                let mut report = report;
                 report.work.shape_figures = crate::figures::of(&doc);
                 report.index.set_read_cost(report.work.cost());
                 report.index.set_figures(report.work.shape_figures);
@@ -658,15 +623,6 @@ pub(crate) fn read_unscaled_partial(bytes: &[u8], limits: &Limits) -> (Result<Do
         },
         Err(e) => (Err(e), report),
     }
-}
-
-/// Measure selected native outputs after all markup edits, using the normal reader's coordinates and limits. Gives, beside the outputs or the refusal, the bytes the read inflated.
-pub(crate) fn member_outputs(bytes: &[u8], limits: &Limits, wanted: MemberSelection) -> (Result<Vec<MemberOutput>, OdgError>, u64) {
-    let mut r = Reader::new(limits);
-    r.member_outputs = Some((wanted, Vec::new()));
-    let result = r.read_drawing(bytes).and_then(|doc| doc.check_limits().map_err(OdgError::Model));
-    let inflated = r.report.work.package.inflated;
-    (result.map(|()| r.member_outputs.take().map(|(_, positions)| positions).unwrap_or_default()), inflated)
 }
 
 fn name_hash(name: &str) -> u64 {

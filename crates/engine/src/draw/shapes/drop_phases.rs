@@ -2,13 +2,16 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellAddr, Document, FormulaSlot, Links, ShapeRef, SheetRef, Text, Value};
+use diacraft_doc::{Cell, CellAddr, Document, FormulaSlot, Links, ShapeRef, SheetRef, Text, TextPart, Value};
 
 use super::{DropInfo, KEEPS_THE_MASTERS_FILL, LINK_FRAME, master_span, master_text, own_link};
 use crate::draw::drop_scale::{self, Follow, Scaling};
 use crate::draw::{End, Problem, checked, require_shape, shape_mut};
 use crate::stencil::link_frame::Frame;
 use crate::stencil::{self, MasterSpec};
+
+/// The cells of a line's text block that the drop of a connector writes.
+const TEXT_BLOCK: [&str; 6] = ["TxtPinX", "TxtPinY", "TxtLocPinX", "TxtLocPinY", "TxtWidth", "TxtHeight"];
 
 /// The master, its length and its height, as the drop has them.
 pub(super) struct Opened {
@@ -93,8 +96,14 @@ pub(super) fn ends(
     let master_says_no_fill =
         doc.master(opened.master).and_then(|m| m.shapes.get(0)).and_then(|shape| shape.sheet.cell("FillPattern")?.value.as_ref()?.number())
             == Some(0.0);
-    let own_text = own.and_then(|_| master_text(doc, opened.master));
+    // A text whose fields show something is the line's own too, as a dropped shape's is: the shown form of a field lives in the text that holds it.
+    let own_text = master_text(doc, opened.master).filter(|text| own.is_some() || shows_a_field(text));
     Ok(Ends { keeps_frame, scaling, half, before, info_id: info.id, at, master_says_no_fill, own_text })
+}
+
+/// Whether a field of the text shows characters.
+fn shows_a_field(text: &Text) -> bool {
+    text.parts.iter().any(|part| matches!(part, TextPart::Fld { text, .. } if !text.is_empty()))
 }
 
 /// The instance's name (`names.rs`): the connector it stands for is not counted among those that hold it.
@@ -145,21 +154,27 @@ pub(super) fn splittable(drop: &mut Drop<'_>) -> Result<(), Problem> {
     Ok(())
 }
 
-/// The fill of a fresh drop is the stock rule's, whatever the drawing's copy of the master holds (a person may have given it another). A link with a declared closed filled body holds a solid
-/// fill of its own. **The five routed dynamic connectors keep their master's fill cell** (`KEEPS_THE_MASTERS_FILL`): the instance holds no `FillPattern` of its own and reads
-/// the master's. Every other holds the connector tool's No Fill (`connector_shape`): inherited where the master says it too (`ConnectorLook` writes `FillPattern` 0 on every
-/// one-dimensional master), and else as the cell of its own the tool wrote.
+/// The fill of a fresh drop is the stock rule's, whatever the drawing's copy of the master holds (a person may have given it another). A link of the Extras with a closed filled body holds a solid
+/// fill of its own ([`holds_its_own_fill`]). **Any other figure along a line with a filled body reads its master's fill**, as a shape does (`stencil::drops_filled`).
+/// **The five routed dynamic connectors keep their master's fill cell** (`KEEPS_THE_MASTERS_FILL`). Neither instance holds a `FillPattern`. Every other holds the connector tool's No Fill
+/// (`connector_shape`): inherited where the master says it too (`ConnectorLook` writes `FillPattern` 0 on every one-dimensional master), and else as the cell of its own the tool wrote.
 pub(super) fn fill(drop: &mut Drop<'_>) -> Result<(), Problem> {
     let shape = shape_mut(drop.doc, drop.page, &drop.at.path).ok_or_else(|| Problem::failed("the connector went away"))?;
     let mut counted = shape.counted_sheet();
     let fill = CellAddr::direct("FillPattern");
-    if stencil::drops_filled(drop.spec) {
+    let filled = stencil::drops_filled(drop.spec);
+    if filled && (drop.master_says_no_fill || holds_its_own_fill(drop.spec)) {
         let solid = Cell::constant(Value::from_text("1"));
         counted.set_cell(&fill, solid).map_err(|e| Problem::failed(e.to_string()))?;
-    } else if drop.master_says_no_fill || KEEPS_THE_MASTERS_FILL.contains(&drop.spec.id) {
+    } else if filled || drop.master_says_no_fill || KEEPS_THE_MASTERS_FILL.contains(&drop.spec.id) {
         counted.remove_cell(&fill);
     }
     Ok(())
+}
+
+/// Whether a drop of `spec`, which has a filled body, holds the fill itself: a link of the two stencils of the Extras.
+fn holds_its_own_fill(spec: &MasterSpec) -> bool {
+    ["callouts.", "connectors."].iter().any(|stencil| spec.id.starts_with(stencil))
 }
 
 /// A master the frame table lists drops with what its row needs besides (`stencil/store/link_frame.rs`). A routed one in the frame of its run or rise, or level, reads the master's frame, in which the
@@ -192,6 +207,12 @@ pub(super) fn frame(drop: &mut Drop<'_>) -> Result<(), Problem> {
         counted.set_cell(&held, drop_scale::exact_length(inches)).map_err(|e| Problem::failed(e.to_string()))?;
     }
     if drop.spec.is_fixed_1d() {
+        // Words that the master places itself (a row of its places) are shown from the master, and not by the line's own block.
+        if stencil::word_places::places_block(drop.spec.id) {
+            for cell in TEXT_BLOCK {
+                counted.remove_cell(&CellAddr::direct(cell));
+            }
+        }
         // No route marker, and no route section: the geometry is the master's. And no routable flag or dynamic glue: a figure no one routes is no connector to the VSDX
         // application either, which would lay a route over its geometry.
         counted.remove_sections(|section| matches!(section.name.as_str(), "User" | "Geometry"));

@@ -209,9 +209,15 @@ fn view_whole_families(w: &mut Window, n: usize) {
         let id = format!("syn-{family:02}");
         run_command(w, "stencil.open", json!({ "id": id }));
         run_command(w, "window.stencil", json!({ "stencil": id }));
+        // The gallery lists the masters in their order, so the last master's tile is drawn only once the wheel has brought the end into view; the wheel goes no further.
+        let last = format!("{id}.m{:04}", synthetic::PER_FAMILY - 1);
         for _ in 0..40 {
+            if w.state().tile_art(None, &last).is_some() {
+                break;
+            }
             wheel(w, 500.0);
         }
+        assert!(w.state().tile_art(None, &last).is_some(), "{id} was wheeled through to its end");
     }
 }
 
@@ -221,6 +227,8 @@ fn the_window_keeps_a_bounded_number_of_tile_figures_however_many_masters_are_lo
     let mut w = edit_window(SIZE);
     view_whole_families(&mut w, 6);
     assert!(w.state().tiles_read() <= HELD, "{}", w.state().tiles_read());
+    // The six families hold more masters than the figures the window keeps, and none of their tiles is an icon.
+    assert!(w.state().tiles_read() <= MAX_FIGURES, "{}", w.state().tiles_read());
     assert!(w.state().tile_bytes() <= MAX_FIGURE_BYTES + MAX_ICON_PIXEL_BYTES, "{}", w.state().tile_bytes());
     // A master that was drawn long ago is drawn again when it comes back into view.
     run_command(&mut w, "window.stencil", json!({"stencil": "syn-00"}));

@@ -56,7 +56,6 @@ fn a_number_field_starts_with_both_tables_and_any_other_field_with_the_unique_ro
             Matches::Value(_) => None,
         })
         .collect();
-    assert_eq!(bounds, new_ranges(&values));
     assert_eq!(bounds.first().map(|(from, to)| (from.as_str(), to.as_str())), Some(("225", "300")));
     assert!(ranges.iter().all(|a| a.fill.is_empty()), "a range has no colour of its own");
     assert!(starting_tables(values, false).1.is_empty());

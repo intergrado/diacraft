@@ -1,6 +1,5 @@
 //! The phases of a replacement: the plan, the writes, the tally and the recalculation.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use diacraft_doc::{CellAddr, CellEdit, CellWrite, Document, Owner, ShapeRef, SheetRef, Value, WriteOrigin, WriteOutcome};
@@ -12,7 +11,7 @@ use crate::draw::find::walk::{Flow, Scope, Visit, walk};
 use crate::draw::find::{Cursor, MAX_FIND_STEPS, MAX_REPLACEMENTS, Spot, check_scope, too_big};
 use crate::draw::layers::Locks;
 use crate::draw::settle::settle_cells_on_pages;
-use crate::draw::text_edit::kept_over;
+use crate::draw::text_edit::{kept_over, locked_text_words, locks_text};
 use crate::draw::worked::Worked;
 use crate::draw::{Problem, Renames, shape_mut};
 
@@ -43,7 +42,7 @@ struct PlanState<'a> {
     at: Option<(&'a Spot, usize, usize)>,
     locks: Locks,
     locked: usize,
-    renames: Renames,
+    text_locked: usize,
     planned: usize,
     refusal: Option<Problem>,
     skipped_total: usize,
@@ -53,7 +52,8 @@ struct PlanState<'a> {
     places: Vec<PlacePlan>,
 }
 
-/// The matches on locked layers are left, and counted: each shape by its own list, a member of a group by its own.
+/// The matches on locked layers are left, and counted: each shape by its own list, a member of a group by its own. So are the matches in a locked text:
+/// each shape by its own `LockTextEdit`.
 pub(super) fn plan(
     doc: &Document,
     scope: &Scope,
@@ -74,12 +74,12 @@ pub(super) fn plan(
         at,
         locks: Locks::default(),
         locked: 0,
-        renames: Renames::default(),
+        text_locked: 0,
         planned: 0,
         refusal: None,
         skipped_total: 0,
         skipped: Vec::new(),
-        planning: Planning { remaining, given: BTreeMap::new() },
+        planning: Planning { remaining, renames: Renames::default() },
         plans: Vec::new(),
         places: Vec::new(),
     };
@@ -95,6 +95,8 @@ pub(super) fn plan(
         && state.plans.is_empty()
     {
         return Err(match state.skipped.first() {
+            // One match in a locked text is refused in the words that typing on the shape gets.
+            Some(left) if left.why == Why::TextLocked => Problem::failed(locked_text_words(spot.id)),
             Some(left) => Problem::failed(format!("that match is not replaced: {}", left.why.words())),
             None => Problem::failed(format!(
                 "the text at {start} to {end} is no longer a match: it changed, or the place ({}) is not there",
@@ -107,6 +109,7 @@ pub(super) fn plan(
         skipped: state.skipped,
         skipped_total: state.skipped_total,
         locked: state.locked,
+        text_locked: state.text_locked,
         steps,
         unread: work.unread(),
         ..Replaced::default()
@@ -117,7 +120,7 @@ pub(super) fn plan(
     Ok(Planned::Replace(Box::new(Run {
         plans: state.plans,
         result,
-        renames: Some(state.renames),
+        renames: Some(state.planning.renames),
         was: doc.clone(),
         guarded: Vec::new(),
         touched: Vec::new(),
@@ -203,11 +206,17 @@ fn plan_source<'a>(
     if matches.is_empty() {
         return Ok(Flow::Next);
     }
-    // A shape on a locked layer is not edited: every match of it is left, with nothing planned or charged for it.
-    let planned_place = if on_locked {
-        Ok((Vec::new(), matches.into_iter().map(|(s, e)| (s, e, Why::Locked)).collect(), None))
+    // What a lock keeps is left, with nothing planned or charged for it: every match of a shape on a locked layer, which is not edited, and the matches in a locked text.
+    let kept = if on_locked {
+        Some(Why::Locked)
+    } else if src.kind == Kind::Text && text_is_locked(worked, shape_ref) {
+        Some(Why::TextLocked)
     } else {
-        plan_place(state.doc, shape_ref, visit.shape.id, src, matches, state.with, &mut state.planning)
+        None
+    };
+    let planned_place = match kept {
+        Some(why) => Ok((Vec::new(), matches.into_iter().map(|(s, e)| (s, e, why)).collect(), None)),
+        None => plan_place(state.doc, shape_ref, visit.shape.id, src, matches, state.with, &mut state.planning),
     };
     let (apply, left, new_text) = match planned_place {
         Ok(planned_place) => planned_place,
@@ -216,8 +225,10 @@ fn plan_source<'a>(
             return Ok(Flow::Stop);
         }
     };
-    if on_locked {
-        state.locked = state.locked.saturating_add(left.len());
+    match kept {
+        Some(Why::TextLocked) => state.text_locked = state.text_locked.saturating_add(left.len()),
+        Some(_) => state.locked = state.locked.saturating_add(left.len()),
+        None => {}
     }
     // Every match counts towards the cap, those that are left as well as those that are replaced.
     state.planned = state.planned.saturating_add(apply.len()).saturating_add(left.len());
@@ -235,7 +246,7 @@ fn plan_source<'a>(
         };
         let renaming = matches!(&how, How::Name).then(|| {
             let name = new_text.as_deref().ok_or_else(|| Problem::failed("a shape name is planned with no new name"));
-            name.and_then(|name| state.renames.plan(state.doc, visit.page, shape_ref, name))
+            name.and_then(|name| state.planning.renames.plan(state.doc, visit.page, shape_ref, name))
         });
         let renaming = match renaming.transpose() {
             Ok(renaming) => renaming.map(Box::new),
@@ -247,6 +258,11 @@ fn plan_source<'a>(
         state.places.push(PlacePlan { kind: src.kind, row: src.row.clone(), how, apply, new_text, block, renaming });
     }
     Ok(Flow::Next)
+}
+
+/// Whether the text of the shape at `at` is locked, read through the walk's one reader.
+fn text_is_locked(worked: &Worked<'_>, at: &ShapeRef) -> bool {
+    worked.number_at(worked.resolver(), &SheetRef::Shape(at.clone()), &CellAddr::direct("LockTextEdit")).is_some_and(locks_text)
 }
 
 /// The writes. Names and texts are written to the shapes; cells go through the document's batch of writes, which judges a guard.

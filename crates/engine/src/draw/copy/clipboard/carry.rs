@@ -2,29 +2,33 @@
 //! and what they use, and nothing else of their drawing; and the copy a fragment read from another drawing is.
 //!
 //! Our rule. *What goes*: the shapes copied with everything inside them, the `Connect` rows between two of them (an end glued to a shape left behind
-//! is a plain point, as a paste makes it), the masters they use, the masters their formulas name by `USE()` (a line, fill or arrow pattern, say), the data graphic definitions they name, the styles those reach,
+//! is a plain point, as a paste makes it), the masters they use, the masters their formulas name by `USE()` (a line, fill or arrow pattern, say), the data graphic definitions they name and the style masters of their items, the styles those reach,
 //! the colour table entries and faces their cells name, the page's scale and size cells, the rows of the layers they are on, and their pictures. *What stays*:
 //! every other shape, master, style, layer and picture of the drawing, its comments, themes, document settings and package parts, and every relationship and
-//! package name the shapes held (`clean.rs`).
+//! package name the shapes held (`clean.rs`). A copy for a person takes one thing of the package with it: the documents of the embedded objects among the shapes, and the addresses of linked ones
+//! ([`write_with_objects`], `held_objects/crossing.rs`).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
+use diacraft_doc::standin::StandIns;
 use diacraft_doc::{CellAddr, ColorEntry, Connect, Document, FaceName, Master, Page, SectionKey, Shape, ShapeList, SharedVec, Sheet};
-use diacraft_native::fragment::{self, Fragment, Lifted, MasterIdentity};
-use diacraft_vsdx::{MasterNames, sheet_use_names};
+use diacraft_native::fragment::{self, Fragment, FragmentError, Lifted, MasterIdentity};
+use diacraft_vsdx::MasterNames;
 
-use super::held_objects::HeldObjects;
+use super::held_objects::Crossing;
 use super::{Contents, Entry, Foreign, MAX_COPY_SHAPES, clean, each_shape, end_of, unglued};
 use crate::draw::arrange::Rect;
 use crate::draw::lift::Affine;
 use crate::draw::{Problem, data_graphic, layers, pictures};
-use crate::stencil::{Identity, guid_key, used_by};
+use crate::solutions::process::{settings, simulation};
+use crate::stencil::{Identity, MAX_PATTERNS, StyleSheets, guid_key, masters_called, used_by};
 
 /// The cells of a page's sheet that say how its drawing units and its paper relate.
 const PAGE_CELLS: [&str; 6] = ["PageWidth", "PageHeight", "PageScale", "DrawingScale", "DrawingScaleType", "DrawingSizeType"];
-/// The most pattern masters named by `USE()` that are followed, one by way of another.
-const MAX_PATTERNS: usize = 1_024;
+
+/// Why the objects of a copy go to another drawing as pictures.
+const PICTURES_ALONE: &str = crate::said!("the documents of the objects pass 64 MiB, so another drawing gets the pictures they show");
 
 /// The identity each master of a drawing has among its own, counted in one pass over them (`Identity::within` for all at once).
 struct Identities {
@@ -53,56 +57,38 @@ impl Identities {
 }
 
 /// The masters a fragment carries: the ones the shapes are instances of, the masters their formulas (and those masters') name by `USE()`, by name or by `UniqueID` and in any letter case,
-/// and the data graphic definitions the shapes name, in the order the drawing lists them.
+/// and the data graphic definitions the shapes name with what their members name in turn, in the order the drawing lists them.
 fn masters_of(from: &Document, shapes: &[Arc<Shape>]) -> Result<Vec<Arc<Master>>, Problem> {
-    let mut wanted: HashSet<u32> = HashSet::new();
+    let mut instances: HashSet<u32> = HashSet::new();
     let mut names: BTreeSet<String> = BTreeSet::new();
+    let styles = StyleSheets::of(from);
     for shape in shapes {
         each_shape(shape, |s| {
-            wanted.extend(s.master);
-            sheet_use_names(&s.sheet, &mut names);
+            instances.extend(s.master);
+            styles.add_sheet(&s.sheet, &mut names);
             Ok(())
         })?;
     }
-    let mut by_id: HashMap<u32, &Arc<Master>> = HashMap::new();
-    for master in from.masters.iter() {
-        by_id.entry(master.id).or_insert(master);
+    let mut places: HashMap<u32, usize> = HashMap::new();
+    for (place, master) in from.masters.iter().enumerate() {
+        places.entry(master.id).or_insert(place);
     }
     let called = MasterNames::of(from.masters.iter());
-    // Each master is looked at once for the names it uses itself.
-    let mut pending: Vec<u32> = wanted.iter().copied().collect();
-    let mut looked: HashSet<u32> = HashSet::new();
-    let mut named: Vec<String> = names.into_iter().collect();
-    while !pending.is_empty() || !named.is_empty() {
-        for name in std::mem::take(&mut named) {
-            if let Some(master) = called.find(&name)
-                && wanted.insert(master.id)
-            {
-                pending.push(master.id);
-            }
-        }
-        for id in std::mem::take(&mut pending) {
-            let Some(master) = by_id.get(&id) else { continue };
-            if !looked.insert(id) {
-                continue;
-            }
-            if looked.len() > MAX_PATTERNS.saturating_add(shapes.len().min(MAX_COPY_SHAPES)) {
-                return Err(Problem::failed("the shapes use more masters through their patterns than a copy follows"));
-            }
-            let mut inside: BTreeSet<String> = BTreeSet::new();
-            sheet_use_names(&master.sheet, &mut inside);
-            for shape in master.shapes.iter() {
-                each_shape(shape, |s| {
-                    sheet_use_names(&s.sheet, &mut inside);
-                    Ok(())
-                })?;
-            }
-            named.extend(inside);
-        }
-    }
-    wanted.extend(data_graphic::definition_masters(from, shapes));
-    let mut taken: HashSet<u32> = HashSet::new();
-    Ok(from.masters.iter().filter(|m| wanted.contains(&m.id) && taken.insert(m.id)).cloned().collect())
+    // The definitions are looked at as the other masters are: their members name the masters of their styles.
+    let graphics = data_graphic::definition_masters(from, shapes);
+    instances.extend(&graphics);
+    let most = MAX_PATTERNS.saturating_add(shapes.len().min(MAX_COPY_SHAPES)).saturating_add(graphics.len());
+    let started = instances.iter().filter_map(|id| places.get(id).copied()).collect();
+    let wanted = masters_called(
+        names,
+        started,
+        most,
+        &styles,
+        |name| called.find(name).and_then(|master| places.get(&master.id).copied()),
+        |place| from.masters.get(place).cloned(),
+    )
+    .ok_or_else(|| Problem::failed("the shapes use more masters through their patterns than a copy follows"))?;
+    Ok(wanted.into_iter().filter_map(|place| from.masters.get(place).cloned()).collect())
 }
 
 /// `shape` and its members with the ends in `unglue` made plain points.
@@ -152,8 +138,42 @@ fn layers_used(shapes: &[Arc<Shape>]) -> Result<BTreeSet<u32>, Problem> {
     Ok(used)
 }
 
-/// The fragment of a copy.
+/// The fragment of a copy, its objects the pictures that they show.
 pub(super) fn write(c: &Contents, source: Option<&str>) -> Result<Vec<u8>, Problem> {
+    written(c, source, &Crossing::default()).map_err(|why| Problem::failed(why.to_string()))?
+}
+
+/// The fragment of a copy with its objects, and why they are the pictures they show, in words, when they are more than a fragment holds.
+pub(super) fn write_with_objects(c: &Contents, source: Option<&str>) -> Result<(Vec<u8>, Option<String>), Problem> {
+    let objects = Crossing::of(&c.objects, &c.entries)?;
+    if !objects.is_too_large() {
+        match written(c, source, &objects) {
+            Ok(fragment) => return Ok((fragment?, None)),
+            Err(FragmentError::TooLarge(_)) if !objects.is_empty() => {}
+            Err(why) => return Err(Problem::failed(why.to_string())),
+        }
+    }
+    Ok((write(c, source)?, Some(PICTURES_ALONE.to_owned())))
+}
+
+/// The bytes of the fragment of a copy that takes `objects` along. The outer refusal is the format's, the inner one that of the copy.
+fn written(c: &Contents, source: Option<&str>, objects: &Crossing) -> Result<Result<Vec<u8>, Problem>, FragmentError> {
+    let mut made = match made(c, source, objects) {
+        Ok(made) => made,
+        Err(problem) => return Ok(Err(problem)),
+    };
+    match fragment::encode(&made) {
+        // A copy too large for the PNGs beside its pictures goes without them: they are drawn again, where they can be, when it is pasted.
+        Err(FragmentError::TooLarge(_)) if !made.document.stand_ins.is_empty() => {
+            made.document.stand_ins = StandIns::default();
+            fragment::encode(&made).map(Ok)
+        }
+        other => other.map(Ok),
+    }
+}
+
+/// The fragment of a copy that takes `objects` along.
+fn made(c: &Contents, source: Option<&str>, objects: &Crossing) -> Result<Fragment, Problem> {
     let mut copied: HashSet<u32> = HashSet::new();
     for entry in &c.entries {
         each_shape(&entry.shape, |s| {
@@ -191,13 +211,15 @@ pub(super) fn write(c: &Contents, source: Option<&str>) -> Result<Vec<u8>, Probl
         })
         .collect();
     let root = clean::content_root(&c.from);
-    let shapes = c.entries.iter().map(|e| clean::page_shape(&without_glue(&e.shape, &unglue, 0), 0, root)).collect::<Result<Vec<_>, _>>()?;
+    let shapes = c.entries.iter().map(|e| clean::page_shape(&without_glue(&e.shape, &unglue, 0), root, objects)).collect::<Result<Vec<_>, _>>()?;
     let masters = masters.iter().map(|m| clean::master(m, root).map(Arc::new)).collect::<Result<Vec<_>, _>>()?;
     let list = ShapeList::from_vec(shapes);
     let used = used_by(&c.from, &list, &masters).map_err(|why| Problem::failed(format!("the shapes cannot be copied to another drawing: {why}")))?;
     let layers = layers_used(&originals)?;
 
     let mut document = Document::empty();
+    objects.put_into(&mut document);
+    document.stand_ins = c.from.stand_ins.clone();
     for style in used.styles {
         document.styles.push(style);
     }
@@ -206,6 +228,11 @@ pub(super) fn write(c: &Contents, source: Option<&str>) -> Result<Vec<u8>, Probl
     let faces: Vec<FaceName> = c.from.fonts.iter().filter(|f| used.faces.contains(&*f.name_u)).cloned().collect();
     document.fonts = Arc::new(faces);
     document.masters = masters.into_iter().collect();
+    // The values that the shapes have in the drawing's simulation go with them, and nothing else of it.
+    let shapes_copied: BTreeSet<(u32, u32)> = copied.iter().map(|id| (c.page, *id)).collect();
+    document.diacraft = simulation::carry::data_of(&c.from, &shapes_copied, c.foreign.is_some());
+    // The settings that the shapes name, and those these lead to.
+    settings::carry::put_into(&mut document, &c.from, &originals);
     let mut page = Page::new(c.page, "Clipboard");
     if let Some(held) = c.from.page(c.page) {
         page.sheet = page_sheet(&held.sheet, &layers)?;
@@ -225,20 +252,22 @@ pub(super) fn write(c: &Contents, source: Option<&str>) -> Result<Vec<u8>, Probl
             fragment::Entry { lift, leaves: e.leaves.clone() }
         })
         .collect();
-    let made = Fragment { document, bounds: [bounds.x0, bounds.y0, bounds.x1, bounds.y1], entries, masters: said, source: source.map(str::to_owned) };
-    fragment::encode(&made).map_err(|why| Problem::failed(why.to_string()))
+    Ok(Fragment { document, bounds: [bounds.x0, bounds.y0, bounds.x1, bounds.y1], entries, masters: said, source: source.map(str::to_owned) })
 }
 
 /// The copy a fragment read from another drawing is, from the bytes of the shapes format, within `limits`, and the source it names.
 pub(super) fn read(bytes: &[u8], limits: &diacraft_native::Limits) -> Result<(Contents, Option<String>), Problem> {
     let made = fragment::decode(bytes, limits).map_err(|why| Problem::failed(why.to_string()))?;
-    let document = made.document;
+    let mut document = made.document;
+    // All that the fragment held is on the budget of the process, the documents of its objects among it.
+    let foreign = Foreign::new(&document, made.masters);
+    let objects = Crossing::taken_from(&mut document);
     let Some(page) = document.pages.iter().next().cloned() else { return Err(Problem::failed("the shapes are damaged: they hold no page")) };
     let mut copied: HashSet<u32> = HashSet::new();
     let (mut count, mut has_pictures) = (0_usize, false);
     let mut entries = Vec::with_capacity(page.shapes.len());
     for (shape, said) in page.shapes.iter().zip(&made.entries) {
-        let shape = clean::page_shape(shape, 0, None)?;
+        let shape = clean::page_shape(shape, None, &objects)?;
         each_shape(&shape, |s| {
             count = count.saturating_add(1);
             copied.insert(s.id);
@@ -264,7 +293,6 @@ pub(super) fn read(bytes: &[u8], limits: &diacraft_native::Limits) -> Result<(Co
     let connects = page.connects.iter().filter(|c| copied.contains(&c.from_sheet) && copied.contains(&c.to_sheet)).cloned().collect();
     let [x0, y0, x1, y1] = made.bounds;
     let page_id = page.id;
-    let foreign = Foreign::new(&document, made.masters);
     let source = made.source;
     let contents = Contents {
         entries,
@@ -279,7 +307,9 @@ pub(super) fn read(bytes: &[u8], limits: &diacraft_native::Limits) -> Result<(Co
         foreign: Some(Arc::new(foreign)),
         taken: None,
         links: Vec::new(),
-        objects: HeldObjects::default(),
+        objects: objects.into_objects(),
+        holds: Vec::new(),
+        in_master_window: false,
     };
     Ok((contents, source))
 }

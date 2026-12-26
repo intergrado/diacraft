@@ -7,6 +7,7 @@
 //!   at a share of the square and its second, smaller, at a place of its own ([`Pair`]); both keep the one stroke of the set.
 //! * **Own drawing** (ours): DiaCraft's own drawing is made on a 24 by 24 grid, y down as a person draws it, with the set's stroke
 //!   of 2 units, round ends and joins, and turned into the same shares ([`Pen`]).
+//! * **A drawing with areas over one another** (ours): a file of `assets/stencil-art/`, which `stencil::art` puts on members of the group.
 
 mod pen;
 
@@ -28,14 +29,6 @@ pub(in crate::stencil) static BUG_UNDER_LENS: Pair = Pair {
     first_at: Place { scale: 0.72, x: 0.0, y: 0.28 },
     second: &crate::stencil::icon_data::tabler::SEARCH,
     second_at: Place { scale: 0.62, x: 0.38, y: 0.0 },
-};
-
-/// The two turning arrows with people at their lower right: the Cycle with people (`icons-process.cycle-with-people`).
-pub(in crate::stencil) static CYCLE_WITH_PEOPLE: Pair = Pair {
-    first: &crate::stencil::icon_data::tabler::REFRESH,
-    first_at: Place { scale: 0.75, x: 0.0, y: 0.25 },
-    second: &crate::stencil::icon_data::tabler::USERS,
-    second_at: Place { scale: 0.6, x: 0.4, y: 0.0 },
 };
 
 /// The light bulb with a gear at its lower right: the Lightbulb and gear (`icons-process.lightbulb-and-gear`).
@@ -97,10 +90,12 @@ pub(in crate::stencil) enum Art {
     Pair(&'static Pair),
     /// DiaCraft's own drawing.
     Own(fn(&mut Pen)),
+    /// DiaCraft's own drawing of `assets/stencil-art/`, with fills of its own over one another (`stencil::art`).
+    Drawing,
 }
 
 impl Art {
-    /// The picture the master draws.
+    /// The picture the master draws, of no run for a drawing that is no glyph.
     pub(in crate::stencil) fn glyph(&self) -> Glyph {
         match *self {
             Art::Tabler(def) => Glyph { runs: runs_of(def, Place { scale: 1.0, x: 0.0, y: 0.0 }), stroke: def.stroke / def.width },
@@ -114,6 +109,7 @@ impl Art {
                 draw(&mut pen);
                 Glyph { runs: pen.runs, stroke: STROKE / GRID }
             }
+            Art::Drawing => Glyph { runs: Vec::new(), stroke: STROKE / GRID },
         }
     }
 }

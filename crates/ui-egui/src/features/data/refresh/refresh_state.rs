@@ -1,11 +1,10 @@
 //! What the window keeps of refreshing, while a box is open and for the drawing on view.
 
-use std::collections::BTreeMap;
 use std::time::Duration;
 
 use serde_json::Value;
 
-use super::{Asked, Dialog, Due, Failure, Run, Web};
+use super::{Asked, Dialog, Due, Failure, Progress, Run, Web};
 
 #[derive(Default)]
 pub(crate) struct RefreshState {
@@ -13,7 +12,7 @@ pub(crate) struct RefreshState {
     pub(super) run: Option<Run>,
     pub(super) failures: Vec<Failure>,
     /// What the Progress column says of each data set refreshed in this window.
-    pub(super) progress: BTreeMap<u32, &'static str>,
+    pub(super) progress: Progress,
     /// Autolink After Refresh.
     pub(crate) autolink: bool,
     /// When, by the window's clock, the window last asked which data sets are due.
@@ -26,12 +25,13 @@ pub(crate) struct RefreshState {
 }
 
 impl RefreshState {
-    /// Whether a box or a question of refreshing is on the screen, or the browser's chooser is open.
+    /// Whether a box or a question of refreshing is on the screen, or the browser's chooser is open or about to be. A file the browser chose counts no longer once its read is asked for: its
+    /// rows may wait for a text box, which only a window that takes input can end. The read itself runs on the page's own thread, where the window takes nothing.
     pub(crate) fn is_open(&self) -> bool {
         self.dialog.is_some()
             || self.run.as_ref().is_some_and(|run| !run.asking.is_empty())
             || !self.failures.is_empty()
-            || self.web.is_some()
+            || self.web.as_ref().is_some_and(|web| web.reading.is_none())
             || self.configure.is_open()
             || self.conflicts.is_open()
     }

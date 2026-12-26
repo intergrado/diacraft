@@ -9,7 +9,7 @@ fn the_rows_of_a_kind_are_numbered_in_the_order_they_come_and_stop_at_what_a_rea
     for k in 1..MAX_ROWS {
         assert_eq!(full.row(u32::try_from(k).unwrap()), Some(u32::try_from(k).unwrap()));
     }
-    assert_eq!(full.row(MAX_ROWS as u32), None, "no room for the 65,537th");
+    assert_eq!(full.row(u32::try_from(MAX_ROWS).unwrap_or(u32::MAX)), None, "no room for the 65,537th");
     assert_eq!(full.row(5), Some(5), "a format that is there is found");
 }
 

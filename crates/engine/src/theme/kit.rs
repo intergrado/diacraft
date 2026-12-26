@@ -94,6 +94,8 @@ fn shadow(blur: i64, dist: i64, alpha: i32) -> EffectEntry {
             scale_y: 1.0,
             skew_x: 0,
             skew_y: 0,
+            align: Some("ctr".into()),
+            rotate_with_shape: Some(false),
             colour: ThemeColour { base: ThemeBase::Rgb(Rgba::BLACK), modifiers: vec![ColorTransform::Alpha(alpha)] },
         }),
         ..EffectEntry::default()
@@ -140,12 +142,13 @@ fn font(style: u32, colour: ThemeColour) -> FontProps {
 }
 
 /// The six font styles of the effect scheme and the three of the connector scheme. A shape's are 1 and 2 the colour its font colour cell picks, 3 the
-/// theme's first dark colour (`dk1`), 4 to 6 white (`lt1`), 6 bold.
+/// theme's first dark colour (`dk1`), 4 white (`lt1`), 5 black (`dk1` with a shade of 0, so that the list names no fixed colour) and 6 white, bold.
 pub(super) fn fonts() -> (Vec<Option<FontProps>>, Vec<Option<FontProps>>) {
     let own = || ph(vec![]);
     let dark = || slot(SchemeSlot::Dk1, vec![]);
+    let black = || slot(SchemeSlot::Dk1, vec![ColorTransform::Shade(0)]);
     let white = || slot(SchemeSlot::Lt1, vec![]);
-    let shape = [font(0, own()), font(0, own()), font(0, dark()), font(0, white()), font(0, white()), font(1, white())];
+    let shape = [font(0, own()), font(0, own()), font(0, dark()), font(0, white()), font(0, black()), font(1, white())];
     let connector = [font(0, own()), font(0, own()), font(0, own())];
     (shape.map(Some).to_vec(), connector.map(Some).to_vec())
 }
@@ -156,21 +159,29 @@ fn var_style(fill: u32, line: u32, effect: u32, font: u32) -> VarStyle {
 
 /// The four style variants, each four styles (the matrices 100 to 103), and the embellishment of each. **Lines 1 to 3 only**: a connector's list
 /// holds three entries, and an entry past a list reads the no-theme table, which would paint
-/// a connector in a colour that is none of the theme's. **Words read on their fill**: a shape's fill and font colour cells usually pick one colour
-/// (M13), so a style whose fill is that colour, plain or a gradient that reaches it, takes font 3, the dark colour; the
-/// pale and white fills keep the shape's colour for their words, and the dark ones white.
-pub(super) fn style_variants() -> Vec<Option<StyleVariant>> {
-    let variant = |embellishment: u32, styles: [VarStyle; 4]| Some(StyleVariant { embellishment: Some(embellishment), styles: styles.to_vec() });
-    vec![
-        // Original: a pale fill with the colour's outline, a dark fill with white text, a plain colour with dark text, white with a heavy outline.
-        variant(0, [var_style(2, 1, 1, 1), var_style(5, 1, 1, 4), var_style(1, 1, 1, 3), var_style(6, 2, 1, 1)]),
-        // Gradient: soft gradients with a soft shadow; the gradients that reach the colour carry dark text.
-        variant(1, [var_style(3, 1, 3, 3), var_style(4, 2, 3, 4), var_style(3, 2, 3, 3), var_style(6, 2, 3, 1)]),
-        // Outline: white or pale, thick outlines, no shadow, and a plain colour with dark text.
-        variant(2, [var_style(6, 3, 1, 1), var_style(2, 3, 1, 1), var_style(6, 2, 1, 1), var_style(1, 3, 1, 3)]),
-        // Raised: the first variant's fills and words with a deeper shadow.
-        variant(3, [var_style(2, 1, 4, 1), var_style(5, 1, 4, 4), var_style(1, 1, 5, 3), var_style(6, 1, 5, 1)]),
-    ]
+/// a connector in a colour that is none of the theme's.
+///
+/// **Words read on their fill**: `words` is the font entry of each of the four styles of each variant, and each is the first of dark, white and black
+/// that reads 4.5 to 1 on the fill, for the colour variant of the same number (a gradient at its middle). A pale or a white fill takes the dark one.
+pub(super) fn style_variants(words: [[u32; 4]; 4]) -> Vec<Option<StyleVariant>> {
+    // The fill, line and effect entries of the four styles of each variant; its embellishment is its place.
+    const FORMATS: [[[u32; 3]; 4]; 4] = [
+        // Original: a pale fill with the colour's outline, a dark fill, a plain colour, white with a heavy outline.
+        [[2, 1, 1], [5, 1, 1], [1, 1, 1], [6, 2, 1]],
+        // Gradient: soft gradients with a soft shadow.
+        [[3, 1, 3], [4, 2, 3], [3, 2, 3], [6, 2, 3]],
+        // Outline: white or pale, thick outlines, no shadow, and a plain colour.
+        [[6, 3, 1], [2, 3, 1], [6, 2, 1], [1, 3, 1]],
+        // Raised: the first variant's fills with a deeper shadow.
+        [[2, 1, 4], [5, 1, 4], [1, 1, 5], [6, 1, 5]],
+    ];
+    (0_u32..)
+        .zip(FORMATS.iter().zip(words))
+        .map(|(embellishment, (formats, words))| {
+            let styles = formats.iter().zip(words).map(|(&[fill, line, effect], font)| var_style(fill, line, effect, font)).collect();
+            Some(StyleVariant { embellishment: Some(embellishment), styles })
+        })
+        .collect()
 }
 
 /// A colour mixed with another, `share` (0 to 1) of the way from `a` to `b`, in sRGB: the colours of the single-hue variant.
@@ -204,14 +215,14 @@ pub(super) fn colour_variants(accents: [Rgba; 6], dk2: Rgba) -> Vec<Option<Colou
     vec![rotated(0), rotated(1), Some(ColourVariant { monotone: true, colours: tones.map(Some) }), rotated(3)]
 }
 
-/// Everything the theme functions read, for a look and a palette.
-pub(super) fn entries(look: &Look, background: Rgba, accents: [Rgba; 6], dk2: Rgba) -> ThemeEntries {
+/// Everything the theme functions read, for a look, a palette and the font entries of the style variants ([`style_variants`]).
+pub(super) fn entries(look: &Look, background: Rgba, accents: [Rgba; 6], dk2: Rgba, words: [[u32; 4]; 4]) -> ThemeEntries {
     let (shape_fonts, connector_fonts) = fonts();
     let connector_edge = |w: i64| line(w, "flat", "solid", solid(vec![]));
     ThemeEntries {
         background: Some(background),
         colour_variants: colour_variants(accents, dk2),
-        style_variants: style_variants(),
+        style_variants: style_variants(words),
         effect: StyleLists {
             fills: fills(look).into_iter().map(Some).collect(),
             lines: lines(look).into_iter().map(Some).collect(),
@@ -249,3 +260,7 @@ pub(super) fn background_gradient_fills(light: i32, degrees: f64) -> Vec<FillEnt
         solid(vec![ColorTransform::Shade(80_000)]),
     ]
 }
+
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/engine/src/theme/kit/tests.rs"]
+mod tests;

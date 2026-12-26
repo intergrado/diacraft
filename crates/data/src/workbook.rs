@@ -3,6 +3,7 @@
 //!
 //! The package is opened with caps of its own, and its relationships never lead outside it.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -10,8 +11,9 @@ use diacraft_opc::xml::{self, El, Node};
 use diacraft_opc::{Limits, Package, Rel, XmlLimits};
 
 use crate::dates::{DateStyle, builtin_is_date, code_is_date, serial_date};
+use crate::digits::loses_digits;
 use crate::range::{Address, Area, named_area};
-use crate::{Cell, Choice, Error, MAX_CELL_BYTES, MAX_CELL_STYLES, MAX_DEFINED_NAMES, MAX_SHEETS, MAX_TABLE_TEXT_BYTES, SourceKind};
+use crate::{Cell, Choice, Error, MAX_CELL_BYTES, MAX_CELL_STYLES, MAX_DEFINED_NAMES, MAX_SHEETS, MAX_TABLE_TEXT_BYTES, SourceKind, xstring};
 
 pub(crate) struct Workbook {
     package: Package,
@@ -77,7 +79,7 @@ impl Workbook {
                 }
                 selections.push((sheets.len(), None));
                 sheets.push(target.clone());
-                choices.push(Choice { name: name.to_owned(), kind: SourceKind::Worksheet, sheet: Some(name.to_owned()), scope: None });
+                choices.push(Choice { name: name.clone().into_owned(), kind: SourceKind::Worksheet, sheet: Some(name.into_owned()), scope: None });
             }
         }
         if sheets.is_empty() {
@@ -111,18 +113,18 @@ impl Workbook {
             if matches!(el.attr("hidden"), Some("1" | "true")) || name.starts_with("_xlnm.") {
                 continue;
             }
-            let Some((sheet, area)) = named_area(&el.text()) else { continue };
+            let Some((sheet, area)) = named_area(&xstring::unescaped(&el.text())) else { continue };
             let Some(index) = choices.iter().take(self.sheets.len()).position(|c| c.name.eq_ignore_ascii_case(&sheet)) else { continue };
             let scope = match el.attr("localSheetId") {
                 Some(id) => {
                     let scope =
                         id.parse::<usize>().ok().and_then(|i| sheets.children_named("sheet").nth(i)).ok_or(Error::Invalid("unknown name scope"))?;
-                    Some(source_name(scope)?.to_owned())
+                    Some(source_name(scope)?.into_owned())
                 }
                 None => None,
             };
             self.selections.push((index, Some(area)));
-            choices.push(Choice { name: name.to_owned(), kind: SourceKind::NamedRange, sheet: Some(sheet), scope });
+            choices.push(Choice { name: name.into_owned(), kind: SourceKind::NamedRange, sheet: Some(sheet), scope });
         }
         Ok(())
     }
@@ -204,12 +206,12 @@ fn date_styles(tree: &El) -> Result<Vec<DateStyle>, Error> {
     Ok(styles)
 }
 
-fn source_name(el: &El) -> Result<&str, Error> {
+fn source_name(el: &El) -> Result<Cow<'_, str>, Error> {
     let name = el.attr("name").filter(|s| !s.is_empty()).ok_or(Error::Invalid("missing source name"))?;
     if name.len() > 1024 {
         return Err(Error::Limit("source name bytes"));
     }
-    Ok(name)
+    Ok(xstring::unescaped(name))
 }
 
 fn rich_text(parent: &El) -> Result<Arc<str>, Error> {
@@ -223,7 +225,17 @@ fn rich_text(parent: &El) -> Result<Arc<str>, Error> {
             None
         };
         if let Some(t) = run {
+            let start = text.len();
             append_value(t, &mut text)?;
+            // An escape never spans two runs.
+            let read = match text.get(start..).map(xstring::unescaped) {
+                Some(Cow::Owned(read)) => Some(read),
+                _ => None,
+            };
+            if let Some(read) = read {
+                text.truncate(start);
+                text.push_str(&read);
+            }
         }
     }
     Ok(text.into())
@@ -259,7 +271,7 @@ fn cell_value(el: &El, values: &Values) -> Result<(Cell, bool), Error> {
         return Ok((Cell::Blank, true));
     }
     let cell = match kind {
-        "str" => Cell::Text(raw.into()),
+        "str" => Cell::Text(xstring::unescaped(&raw).into()),
         "d" => Cell::Date(raw.into()),
         "e" => Cell::Error(raw.into()),
         "b" => match raw.trim() {
@@ -279,6 +291,8 @@ fn cell_value(el: &El, values: &Values) -> Result<(Cell, bool), Error> {
             };
             match date {
                 Some(date) => Cell::Date(date.into()),
+                // An identifier that a program wrote as a number keeps its digits. A formula's result was a float before it was written.
+                None if !formula && loses_digits(raw.trim()) => Cell::Text(raw.trim().into()),
                 None => Cell::Number(number),
             }
         }

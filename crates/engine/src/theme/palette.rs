@@ -96,7 +96,7 @@ pub struct Palette {
 
 impl ThemeSlot {
     /// The name `THEMEVAL` is asked for the colour by (`AccentColor` is the first accent: there is no `AccentColor1`).
-    fn themeval_name(self) -> String {
+    pub(crate) fn themeval_name(self) -> String {
         match self {
             ThemeSlot::Light => "Light".to_owned(),
             ThemeSlot::Dark => "Dark".to_owned(),

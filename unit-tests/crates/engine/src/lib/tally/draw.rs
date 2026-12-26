@@ -17,6 +17,10 @@ thread_local! {
     static NODES_WALKED: Cell<usize> = const { Cell::new(0) };
     /// The times an edit was settled.
     static SETTLES: Cell<usize> = const { Cell::new(0) };
+    /// The shapes whose rows of Shape Data were compared with those of the first.
+    static SHAPES_COMPARED: Cell<usize> = const { Cell::new(0) };
+    /// The times what reads written values of Shape Data was worked out.
+    static VALUE_WORKINGS: Cell<usize> = const { Cell::new(0) };
     /// The sections the merge of two sheets looked at.
     static MERGE_STEPS: Cell<usize> = const { Cell::new(0) };
     /// The looks at a row by name in a `RowMap`.
@@ -33,14 +37,22 @@ thread_local! {
     static MARKS_SCANNED: Cell<usize> = const { Cell::new(0) };
     /// The pictures compared with one of the drawing's own.
     static PICTURES_COMPARED: Cell<usize> = const { Cell::new(0) };
+    /// The pictures whose bytes were hashed.
+    static PICTURES_HASHED: Cell<usize> = const { Cell::new(0) };
+    /// The walks of a drawing for its pictures.
+    static PICTURE_WALKS: Cell<usize> = const { Cell::new(0) };
     /// The times a page's layer table was read.
     static TABLES_READ: Cell<usize> = const { Cell::new(0) };
     /// The shapes read from chunks of the page index.
     static SHAPES_READ: Cell<usize> = const { Cell::new(0) };
     /// The `Connect` rows read for the ends glued.
     static CONNECT_ROWS_READ: Cell<usize> = const { Cell::new(0) };
+    /// The `Connect` rows read for the records of attached events in this thread.
+    static ATTACHED_ROWS_READ: Cell<usize> = const { Cell::new(0) };
     /// The shapes visited by a walk of a subtree.
     static SUBTREE_NODES: Cell<usize> = const { Cell::new(0) };
+    /// The walks of a shape and everything in it for its callouts.
+    static CALLOUT_WALKS: Cell<usize> = const { Cell::new(0) };
     /// The steps of the evaluator's budget handed to routings.
     static STEPS_GRANTED: Cell<u64> = const { Cell::new(0) };
     /// The connectors tried by a routing.
@@ -77,10 +89,30 @@ thread_local! {
     static ROUTE_CONNECT_ROWS_READ: Cell<usize> = const { Cell::new(0) };
     /// The rows of sections scanned by the check for a shown path in this thread.
     static PATH_ROWS_SCANNED: Cell<usize> = const { Cell::new(0) };
+    /// The shapes whose links the sub-process reader has read in this thread.
+    static LINK_SHAPES_READ: Cell<usize> = const { Cell::new(0) };
+    /// The looks at connectors to tell whether they move to a sub-process page in this thread.
+    static MOVING_LINES_LOOKED_AT: Cell<usize> = const { Cell::new(0) };
     /// The formulas parsed for the shapes they name by `ID` in this thread.
     static FORMULAS_PARSED: Cell<usize> = const { Cell::new(0) };
     /// The calls into sweeps of the path library in this thread.
     static SWEEPS_CALLED: Cell<usize> = const { Cell::new(0) };
+    /// The lists whose items were read to ask what is tied to them in this thread.
+    static ITEM_LISTS_READ: Cell<usize> = const { Cell::new(0) };
+    /// The shapes whose data graphic was drawn again for an edit of the shapes themselves.
+    static GRAPHICS_DRAWN_AGAIN: Cell<usize> = const { Cell::new(0) };
+    /// The shapes read to ask what kind a field of a data graphic is.
+    static KIND_SHAPES_READ: Cell<usize> = const { Cell::new(0) };
+    /// The connectors whose containers the step after an edit asked for in this thread.
+    static FLOWS_ASKED: Cell<usize> = const { Cell::new(0) };
+    /// The shapes looked at by passes for the labels of the connectors that go.
+    static LABELS_LOOKED: Cell<usize> = const { Cell::new(0) };
+    /// The shapes asked for the other one of their pair in this thread.
+    static TWINS_LOOKED_UP: Cell<usize> = const { Cell::new(0) };
+    /// The indexes of the unique ids of a drawing made in this thread.
+    static TWIN_INDEXES_MADE: Cell<usize> = const { Cell::new(0) };
+    /// The texts with a link read to say where their links stand after an edit.
+    static LINKED_TEXTS_READ: Cell<usize> = const { Cell::new(0) };
 }
 
 /// Sets every count back to zero.
@@ -92,6 +124,8 @@ pub(crate) fn reset() {
     POINTS_READ.with(|c| c.set(0));
     NODES_WALKED.with(|c| c.set(0));
     SETTLES.with(|c| c.set(0));
+    SHAPES_COMPARED.with(|c| c.set(0));
+    VALUE_WORKINGS.with(|c| c.set(0));
     MERGE_STEPS.with(|c| c.set(0));
     NAMED_LOOKS.with(|c| c.set(0));
     WALLS_WORKED.with(|c| c.set(0));
@@ -100,10 +134,13 @@ pub(crate) fn reset() {
     TIES_READ.with(|c| c.set(0));
     MARKS_SCANNED.with(|c| c.set(0));
     PICTURES_COMPARED.with(|c| c.set(0));
+    PICTURES_HASHED.with(|c| c.set(0));
     TABLES_READ.with(|c| c.set(0));
     SHAPES_READ.with(|c| c.set(0));
     CONNECT_ROWS_READ.with(|c| c.set(0));
+    ATTACHED_ROWS_READ.with(|c| c.set(0));
     SUBTREE_NODES.with(|c| c.set(0));
+    CALLOUT_WALKS.with(|c| c.set(0));
     STEPS_GRANTED.with(|c| c.set(0));
     CONNECTORS_ATTEMPTED.with(|c| c.set(0));
     CONNECTORS_ROUTED.with(|c| c.set(0));
@@ -122,8 +159,18 @@ pub(crate) fn reset() {
     MEMBER_REFS.with(|c| c.set(0));
     ROUTE_CONNECT_ROWS_READ.with(|c| c.set(0));
     PATH_ROWS_SCANNED.with(|c| c.set(0));
+    LINK_SHAPES_READ.with(|c| c.set(0));
+    MOVING_LINES_LOOKED_AT.with(|c| c.set(0));
     FORMULAS_PARSED.with(|c| c.set(0));
     SWEEPS_CALLED.with(|c| c.set(0));
+    ITEM_LISTS_READ.with(|c| c.set(0));
+    GRAPHICS_DRAWN_AGAIN.with(|c| c.set(0));
+    KIND_SHAPES_READ.with(|c| c.set(0));
+    FLOWS_ASKED.with(|c| c.set(0));
+    LABELS_LOOKED.with(|c| c.set(0));
+    TWINS_LOOKED_UP.with(|c| c.set(0));
+    TWIN_INDEXES_MADE.with(|c| c.set(0));
+    LINKED_TEXTS_READ.with(|c| c.set(0));
 }
 
 /// Counts a walk of the page as an edit found it, to look for shapes.
@@ -216,6 +263,26 @@ pub(crate) fn settles() -> usize {
     SETTLES.with(Cell::get)
 }
 
+/// Counts a shape whose rows of Shape Data were compared with those of the first.
+pub(crate) fn shape_compared() {
+    SHAPES_COMPARED.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// The shapes whose rows were compared.
+pub(crate) fn shapes_compared() -> usize {
+    SHAPES_COMPARED.with(Cell::get)
+}
+
+/// Counts a working out of what reads the values of Shape Data that were written.
+pub(crate) fn values_worked_out() {
+    VALUE_WORKINGS.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// The times values written were worked out.
+pub(crate) fn value_workings() -> usize {
+    VALUE_WORKINGS.with(Cell::get)
+}
+
 /// Counts a section looked at by the merge of two sheets.
 pub(crate) fn merge_step() {
     MERGE_STEPS.with(|c| c.set(c.get().saturating_add(1)));
@@ -256,6 +323,16 @@ pub(crate) fn ties_read() -> usize {
     TIES_READ.with(Cell::get)
 }
 
+/// Counts a list's items read to say what is tied to it.
+pub(crate) fn item_list_read() {
+    ITEM_LISTS_READ.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// The lists whose items were read to say what is tied to them.
+pub(crate) fn item_lists_read() -> usize {
+    ITEM_LISTS_READ.with(Cell::get)
+}
+
 /// Counts `n` marks of a call scanned while ties are changed.
 pub(crate) fn mark_scanned(n: usize) {
     MARKS_SCANNED.with(|c| c.set(c.get().saturating_add(n)));
@@ -274,6 +351,26 @@ pub(crate) fn picture_compared() {
 /// The pictures compared with one of the drawing's own.
 pub(crate) fn pictures_compared() -> usize {
     PICTURES_COMPARED.with(Cell::get)
+}
+
+/// Counts the bytes of a picture hashed, to find one that holds the same.
+pub(crate) fn picture_hashed() {
+    PICTURES_HASHED.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// The pictures whose bytes were hashed.
+pub(crate) fn pictures_hashed() -> usize {
+    PICTURES_HASHED.with(Cell::get)
+}
+
+/// Counts a walk of the drawing for its pictures.
+pub(crate) fn picture_walk() {
+    PICTURE_WALKS.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// The walks of a drawing for its pictures.
+pub(crate) fn picture_walks() -> usize {
+    PICTURE_WALKS.with(Cell::get)
 }
 
 /// Counts a page's layer table read.
@@ -306,6 +403,16 @@ pub(crate) fn connect_rows_read() -> usize {
     CONNECT_ROWS_READ.with(Cell::get)
 }
 
+/// Counts a `Connect` row read for the records of the attached events of a page.
+pub(crate) fn attached_row_read() {
+    ATTACHED_ROWS_READ.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// The `Connect` rows read for the records of attached events.
+pub(crate) fn attached_rows_read() -> usize {
+    ATTACHED_ROWS_READ.with(Cell::get)
+}
+
 /// Counts a shape visited by a walk of a subtree.
 pub(crate) fn subtree_node() {
     SUBTREE_NODES.with(|c| c.set(c.get().saturating_add(1)));
@@ -314,6 +421,16 @@ pub(crate) fn subtree_node() {
 /// The shapes visited by a walk of a subtree.
 pub(crate) fn subtree_nodes() -> usize {
     SUBTREE_NODES.with(Cell::get)
+}
+
+/// Counts a walk of a shape and everything in it for its callouts.
+pub(crate) fn callout_walk() {
+    CALLOUT_WALKS.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// The walks of shapes for their callouts.
+pub(crate) fn callout_walks() -> usize {
+    CALLOUT_WALKS.with(Cell::get)
 }
 
 /// Counts `steps` of the evaluator's budget handed to routings.
@@ -496,6 +613,26 @@ pub(crate) fn path_rows_scanned() -> usize {
     PATH_ROWS_SCANNED.with(Cell::get)
 }
 
+/// Counts a shape whose links are read for the sub-process page.
+pub(crate) fn link_shape_read() {
+    LINK_SHAPES_READ.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// The shapes whose links the sub-process reader has read in this thread.
+pub(crate) fn link_shapes_read() -> usize {
+    LINK_SHAPES_READ.with(Cell::get)
+}
+
+/// Counts a look at a connector to tell whether it moves to a sub-process page.
+pub(crate) fn moving_line_looked_at() {
+    MOVING_LINES_LOOKED_AT.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// The looks at connectors to tell whether they move to a sub-process page, in this thread.
+pub(crate) fn moving_lines_looked_at() -> usize {
+    MOVING_LINES_LOOKED_AT.with(Cell::get)
+}
+
 /// Counts a formula parsed for the shapes it names by `ID`.
 pub(crate) fn formula_parsed() {
     FORMULAS_PARSED.with(|c| c.set(c.get().saturating_add(1)));
@@ -514,4 +651,74 @@ pub(crate) fn sweep_called() {
 /// The calls into sweeps of the path library in this thread.
 pub(crate) fn sweeps_called() -> usize {
     SWEEPS_CALLED.with(Cell::get)
+}
+
+/// Counts the shapes whose data graphic is drawn again for an edit of the shapes themselves.
+pub(crate) fn graphic_drawn_again(n: usize) {
+    GRAPHICS_DRAWN_AGAIN.with(|c| c.set(c.get().saturating_add(n)));
+}
+
+/// The shapes whose data graphic was drawn again for an edit of the shapes themselves in this thread.
+pub(crate) fn graphics_drawn_again() -> usize {
+    GRAPHICS_DRAWN_AGAIN.with(Cell::get)
+}
+
+/// Counts a shape read to ask what kind a field of a data graphic is.
+pub(crate) fn kind_shape_read() {
+    KIND_SHAPES_READ.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// The shapes this thread has read to ask what kind a field of a data graphic is.
+pub(crate) fn kind_shapes_read() -> usize {
+    KIND_SHAPES_READ.with(Cell::get)
+}
+
+/// Counts a connector whose containers the step after an edit asks for.
+pub(crate) fn flow_asked() {
+    FLOWS_ASKED.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// The connectors whose containers the steps after edits of this thread have asked for.
+pub(crate) fn flows_asked() -> usize {
+    FLOWS_ASKED.with(Cell::get)
+}
+
+/// Counts a shape looked at by a pass for the labels of the connectors that go.
+pub(crate) fn label_looked() {
+    LABELS_LOOKED.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// The shapes looked at by passes for the labels of the connectors that go, on this thread.
+pub(crate) fn labels_looked() -> usize {
+    LABELS_LOOKED.with(Cell::get)
+}
+
+/// Counts a shape asked for the other one of its pair.
+pub(crate) fn twin_looked_up() {
+    TWINS_LOOKED_UP.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// The shapes asked for the other one of their pair in this thread.
+pub(crate) fn twins_looked_up() -> usize {
+    TWINS_LOOKED_UP.with(Cell::get)
+}
+
+/// Counts an index of the unique ids of a drawing made.
+pub(crate) fn twin_index_made() {
+    TWIN_INDEXES_MADE.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// The indexes of the unique ids of a drawing made in this thread.
+pub(crate) fn twin_indexes_made() -> usize {
+    TWIN_INDEXES_MADE.with(Cell::get)
+}
+
+/// Counts a text with a link read to say where its links stand after an edit.
+pub(crate) fn linked_text_read() {
+    LINKED_TEXTS_READ.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// The texts with a link read to say where their links stand after an edit, on this thread.
+pub(crate) fn linked_texts_read() -> usize {
+    LINKED_TEXTS_READ.with(Cell::get)
 }

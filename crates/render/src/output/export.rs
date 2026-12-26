@@ -6,9 +6,11 @@
 //! a frame of the window, an export draws no grid, ruler, guide or selection, and it reports what it draws by a stand-in in
 //! [`Exported::skipped`] as the window does, so a caller that warns its user has the same list.
 
+mod area_pixels;
 mod exported;
 mod page_layout;
 
+pub use area_pixels::{AreaPixels, AreaRequest, area_pixels};
 pub use exported::Exported;
 pub use page_layout::PageLayout;
 
@@ -60,7 +62,7 @@ impl fmt::Display for ExportError {
         match self {
             ExportError::NoSuchPage(id) => write!(f, "the document has no page {id}"),
             ExportError::NoPageSize => write!(f, "the page has no size, so there is nothing to export"),
-            ExportError::TooLarge(what) => write!(f, "too large to export: {what}"),
+            ExportError::TooLarge(what) => write!(f, "too large to export: {why}", why = what),
             ExportError::BadResolution => write!(f, "the resolution must be a positive number"),
             ExportError::Encode(why) => write!(f, "cannot write the file: {why}"),
             ExportError::Bug(why) => write!(f, "drawing the page failed: {why} (please report this bug)"),
@@ -170,26 +172,31 @@ pub fn pixmap_png(image: &Pixmap) -> Result<Vec<u8>, ExportError> {
 /// page). A page whose size is not a whole number of pixels covers its last row or column in part; on opaque white paper those pixels are laid
 /// on it, so every pixel is opaque. The size is the page's, rounded up. Thin strokes keep their paper coordinates and the raster's minimum width.
 pub fn export_png(renderer: &mut Renderer, doc: &Document, page: PageId, px_per_inch: f64) -> Result<Exported, ExportError> {
-    let mut drawn = page_pixels(renderer, doc, page, px_per_inch)?;
+    export_png_within(renderer, doc, page, px_per_inch, export_limits())
+}
+
+/// [`export_png`] within `limits`, for a caller that has less time than an export: a program that waits for a picture of the page.
+pub fn export_png_within(renderer: &mut Renderer, doc: &Document, page: PageId, px_per_inch: f64, limits: Limits) -> Result<Exported, ExportError> {
+    let mut drawn = page_pixels(renderer, doc, page, px_per_inch, limits)?;
     if renderer.paper() == Some(Rgba::WHITE) {
         lay_on_white(&mut drawn.rgba_premul);
     }
     let bytes = encode_png(drawn.width, drawn.height, &unpremultiply(&drawn.rgba_premul), Some(px_per_inch))?;
-    Ok(Exported { bytes, width: drawn.width, height: drawn.height, skipped: drawn.skipped })
+    Ok(Exported { bytes, width: drawn.width, height: drawn.height, skipped: drawn.skipped, hidden_shapes: 0 })
 }
 
 /// [`export_png`] laid on white, so that every pixel is opaque. A page whose size is not a whole number of pixels covers its last row or column in part, and what the picture lies
 /// on would show through there.
 pub fn export_png_on_white(renderer: &mut Renderer, doc: &Document, page: PageId, px_per_inch: f64) -> Result<Exported, ExportError> {
-    let mut drawn = page_pixels(renderer, doc, page, px_per_inch)?;
+    let mut drawn = page_pixels(renderer, doc, page, px_per_inch, export_limits())?;
     lay_on_white(&mut drawn.rgba_premul);
     let bytes = encode_png(drawn.width, drawn.height, &drawn.rgba_premul, Some(px_per_inch))?;
-    Ok(Exported { bytes, width: drawn.width, height: drawn.height, skipped: drawn.skipped })
+    Ok(Exported { bytes, width: drawn.width, height: drawn.height, skipped: drawn.skipped, hidden_shapes: 0 })
 }
 
 /// Lays premultiplied pixels on white: each channel gains the alpha's complement, which leaves drawn pixels as they are and makes every pixel
 /// opaque.
-fn lay_on_white(premul: &mut [u8]) {
+pub fn lay_on_white(premul: &mut [u8]) {
     for pixel in premul.as_chunks_mut::<4>().0 {
         let white = 255 - pixel[3];
         for channel in pixel {
@@ -198,8 +205,8 @@ fn lay_on_white(premul: &mut [u8]) {
     }
 }
 
-/// The pixels of a page for a PNG, with the limits of an export.
-fn page_pixels(renderer: &mut Renderer, doc: &Document, page: PageId, px_per_inch: f64) -> Result<Rendered, ExportError> {
+/// The pixels of a page for a PNG, within `limits`.
+fn page_pixels(renderer: &mut Renderer, doc: &Document, page: PageId, px_per_inch: f64, limits: Limits) -> Result<Rendered, ExportError> {
     if doc.page(page).is_none() {
         return Err(ExportError::NoSuchPage(page));
     }
@@ -218,7 +225,7 @@ fn page_pixels(renderer: &mut Renderer, doc: &Document, page: PageId, px_per_inc
     }
     let before = renderer.limits();
     let screen_snap = std::mem::replace(&mut renderer.snap_strokes, false);
-    renderer.set_limits(export_limits());
+    renderer.set_limits(limits);
     let rendered = renderer.render(doc, page, &view);
     renderer.set_limits(before);
     renderer.snap_strokes = screen_snap;

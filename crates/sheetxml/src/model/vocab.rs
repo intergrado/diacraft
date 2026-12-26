@@ -7,8 +7,10 @@
 //! XML 1.0 forbids, and as a child `s` with `n="x"` when it is longer than [`super::escape::ATTR_MAX_BYTES`]; a decoder reads any of the three (3.1). Within one kind of part a local name is
 //! unique, but for `page-ref` and `master-ref`, so that an element's meaning never depends on where it stands; the package manifest has `manifest` and `part` of its own.
 
+mod picture_attrs;
 mod shape_attrs;
-
+mod text_markup;
+use picture_attrs::{PICTURE_ATTRS, STAND_IN_ATTRS};
 use shape_attrs::SHAPE_ATTRS;
 
 /// The local names of the elements.
@@ -41,6 +43,7 @@ pub mod el {
     pub const FLD: &str = "fld";
     pub const FOREIGN: &str = "foreign";
     pub const PICTURE: &str = "picture";
+    pub const STAND_IN: &str = "stand-in";
     pub const CONNECT: &str = "connect";
     pub const ATTR: &str = "attr";
     pub const KEPT: &str = "kept";
@@ -98,12 +101,15 @@ pub mod el {
     pub const HELD: &str = "held";
     pub const LINK: &str = "link";
     pub const ODF_RAW: &str = "odf-raw";
+    pub const HIDDEN: &str = "hidden";
     pub const PARAGRAPH: &str = "paragraph";
     pub const RUN: &str = "run";
     pub const TEXT_STYLE: &str = "text-style";
     pub const HELD_STYLE: &str = "held-style";
     pub const ELEMENT: &str = "element";
     pub const LEVEL: &str = "level";
+    pub const TEXT_LINKS: &str = "text-links";
+    pub const TEXT_LINK: &str = "text-link";
     pub const LIST: &str = "list";
     pub const ITEM: &str = "item";
 }
@@ -202,6 +208,10 @@ pub mod at {
     pub const CHARACTERS: &str = "characters";
     pub const FROM: &str = "from";
     pub const TO: &str = "to";
+    pub const AT: &str = "at";
+    pub const LOST: &str = "lost";
+    pub const TEXT_PARAGRAPH: &str = "paragraph";
+    pub const TEXT_RUN: &str = "run";
     pub(crate) const SHOW_TAGS: &str = "show-tags";
     pub const INITIALS: &str = "initials";
     pub(crate) const PAGE_ID: &str = "page";
@@ -407,18 +417,10 @@ pub const ELEMENTS: &[ElDef] = &[
         name: el::FOREIGN,
         inside: &[el::SHAPE],
         attrs: &[text(at::REL_ID, None, "the relationship ID"), text(at::TEXT, None, "text inside the element")],
-        holds: "ext, attr (the element's attributes), picture and kept",
+        holds: "ext, attr (the element's attributes), picture, stand-in and kept",
     },
-    ElDef {
-        name: el::PICTURE,
-        inside: &[el::FOREIGN],
-        attrs: &[
-            text(at::PART, Some(""), "the picture part's name"),
-            text(at::TYPE, Some(""), "its content type"),
-            required(at::BLOB, Kind::Blob, "its bytes"),
-        ],
-        holds: "nothing",
-    },
+    ElDef { name: el::PICTURE, inside: &[el::FOREIGN], attrs: PICTURE_ATTRS, holds: "nothing" },
+    ElDef { name: el::STAND_IN, inside: &[el::FOREIGN], attrs: STAND_IN_ATTRS, holds: "nothing" },
     ElDef {
         name: el::CONNECT,
         inside: &[el::PAGE, el::MASTER],
@@ -658,44 +660,13 @@ pub const ELEMENTS: &[ElDef] = &[
             text(at::STYLE_NAME, None, "a shape's or a row's: its automatic style name"),
             flag(at::IN_STYLES, "a shape's: it was read from `styles.xml`, whose automatic styles its markup names"),
         ],
-        holds: "attr and kept (what the format kept); by owner: root, manifest-row, meta, settings, definition, layer, kept-style (a document), master-page-attrs, layout-props, drawing-page-style, units (a page), unmapped, units, held and held-style (a style), held and units (a shape), held (a row), paragraph (a text)",
+        holds: "attr and kept (what the format kept); by owner: root, manifest-row, meta, settings, definition, layer, kept-style (a document), master-page-attrs, layout-props, drawing-page-style, units (a page), unmapped, units, held and held-style (a style), held and units (a shape), held (a row), paragraph and text-links (a text)",
     },
-    ElDef {
-        name: el::PARAGRAPH,
-        inside: &[el::ODF],
-        attrs: &[AttrDef {
-            name: at::CHARACTERS,
-            kind: Kind::Stamp,
-            default: None,
-            required: false,
-            about: "the stamp of the paragraph's characters when read; absent for none",
-        }],
-        holds: "text-style (the style the paragraph names), element (its own element, when it is not a plain text:p), level (one for each list round it, outermost first) and run, in order",
-    },
-    ElDef {
-        name: el::RUN,
-        inside: &[el::PARAGRAPH],
-        attrs: &[
-            u32_(at::FROM, Some("0"), "where the run starts, in characters of its paragraph"),
-            u32_(at::TO, Some("0"), "where it ends, in characters of its paragraph"),
-        ],
-        holds: "text-style (the style the run names) and element (the element it is made of, when it is not a plain text:span)",
-    },
-    ElDef {
-        name: el::TEXT_STYLE,
-        inside: &[el::PARAGRAPH, el::RUN],
-        attrs: &[
-            text(at::NAME, None, "the style name a paragraph or run names; absent: it names none"),
-            AttrDef {
-                name: at::STAMP,
-                kind: Kind::Stamp,
-                default: None,
-                required: false,
-                about: "the stamp of the row's cells when read; absent for none",
-            },
-        ],
-        holds: "held-style, one for each held value; the element is absent for a style that names nothing, has no stamp and holds nothing",
-    },
+    text_markup::PARAGRAPH,
+    text_markup::RUN,
+    text_markup::TEXT_LINKS,
+    text_markup::TEXT_LINK,
+    text_markup::TEXT_STYLE,
     ElDef {
         name: el::HELD_STYLE,
         inside: &[el::TEXT_STYLE, el::ODF],
@@ -1106,30 +1077,11 @@ pub const ELEMENTS: &[ElDef] = &[
     },
     ElDef { name: el::LINK, inside: &[el::ODF], attrs: &[], holds: "attr and kept" },
     ElDef { name: el::ODF_RAW, inside: &[el::TEXT], attrs: &[], holds: "one of el, txt, comment and pi" },
-    ElDef {
-        name: el::ELEMENT,
-        inside: &[el::PARAGRAPH, el::RUN],
-        attrs: &[],
-        holds: "one el: the element of the paragraph or the run, with its name and attributes as the file had them and none of its children",
-    },
-    ElDef {
-        name: el::LEVEL,
-        inside: &[el::PARAGRAPH],
-        attrs: &[],
-        holds: "list and item, each one el, and each there only for the paragraph that opens that list or item",
-    },
-    ElDef {
-        name: el::LIST,
-        inside: &[el::LEVEL],
-        attrs: &[],
-        holds: "one el: a text:list, with its name and attributes as the file had them and none of its children",
-    },
-    ElDef {
-        name: el::ITEM,
-        inside: &[el::LEVEL],
-        attrs: &[],
-        holds: "one el: a text:list-item or text:list-header, with its name and attributes as the file had them and none of its children",
-    },
+    ElDef { name: el::HIDDEN, inside: &[el::TEXT], attrs: &[flag(at::B64, "the text is base64")], holds: "characters" },
+    text_markup::ELEMENT,
+    text_markup::LEVEL,
+    text_markup::LIST,
+    text_markup::ITEM,
     ElDef {
         name: el::LONG,
         inside: &[],
@@ -1162,8 +1114,7 @@ pub struct AttrDef {
     pub kind: Kind,
     /// The value the decoder assumes when the attribute is absent, and which the encoder then does not write. `None`: optional, and absent means the field is `None`.
     pub default: Option<&'static str>,
-    /// Whether the decoder refuses an element that has none: the attribute is required, and has no default (`default` is `None`, and absent does not mean
-    /// that the field is `None`). The encoder always writes it. A table that said otherwise would be the public spec's misstatement.
+    /// Whether the decoder refuses an element that has none: the attribute is required and has no default, and the encoder always writes it.
     pub required: bool,
     pub about: &'static str,
 }

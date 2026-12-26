@@ -4,9 +4,12 @@
 
 use diacraft_doc::Document;
 use diacraft_engine::Session;
+use diacraft_engine::draw::Pose;
+use diacraft_engine::draw::pen::vertices::{Draft, box_after};
 use serde_json::{Value as Json, json};
 
 use crate::draw::pen::draw_tools::{flag, kinds, local, near, near_p, num_of, num0, on_page, rows, shape_of};
+use crate::draw::pen::drawn_arcs::{as_arc_to, quarter_stroke, tool_bow};
 use crate::draw::shapeops::shapeops::{Build, session_with};
 use crate::draw::shapes::edit::{doc, drop_shape, id_of};
 use crate::{blank_session, check_session, run, snapshot};
@@ -17,7 +20,7 @@ use crate::{blank_session, check_session, run, snapshot};
 const MM: f64 = 1.0 / 25.4;
 
 /// The shape: an open path drawn with the Line tool through (1,1), (3,1), (3,2), (1,2).
-fn open_path(s: &mut Session) -> u32 {
+pub(crate) fn open_path(s: &mut Session) -> u32 {
     let first = id_of(&run(s, "shape.draw", json!({"page": 1, "tool": "line", "points": [[1, 1], [3, 1]]})));
     run(s, "shape.draw", json!({"page": 1, "tool": "line", "points": [[3, 1], [3, 2]], "continue": first}));
     run(s, "shape.draw", json!({"page": 1, "tool": "line", "points": [[3, 2], [1, 2]], "continue": first}));
@@ -25,34 +28,34 @@ fn open_path(s: &mut Session) -> u32 {
 }
 
 /// The shape: a closed triangle (1,1), (3,1), (2,2) with its closing row.
-fn triangle(s: &mut Session) -> u32 {
+pub(crate) fn triangle(s: &mut Session) -> u32 {
     let first = id_of(&run(s, "shape.draw", json!({"page": 1, "tool": "line", "points": [[1, 1], [3, 1]]})));
     run(s, "shape.draw", json!({"page": 1, "tool": "line", "points": [[3, 1], [2, 2]], "continue": first}));
     run(s, "shape.close", json!({"id": first}));
     first
 }
 
-fn row_of(listing: &Json, section: usize, row: u64) -> &Json {
+pub(crate) fn row_of(listing: &Json, section: usize, row: u64) -> &Json {
     listing["sections"][section]["rows"]
         .as_array()
         .and_then(|rows| rows.iter().find(|r| r["row"].as_u64() == Some(row)))
         .unwrap_or_else(|| panic!("no row {row}: {listing}"))
 }
 
-fn at(point: &Json) -> (f64, f64) {
+pub(crate) fn at(point: &Json) -> (f64, f64) {
     (point["x"].as_f64().unwrap(), point["y"].as_f64().unwrap())
 }
 
-fn vertices(s: &mut Session, id: u32) -> Json {
+pub(crate) fn vertices(s: &mut Session, id: u32) -> Json {
     run(s, "shape.vertices", json!({"id": id}))
 }
 
-fn undo_label(s: &Session) -> Option<String> {
+pub(crate) fn undo_label(s: &Session) -> Option<String> {
     s.history().and_then(|h| h.next_undo_label()).map(str::to_owned)
 }
 
 /// The words a refused call is given, and nothing changed (document, history, revision).
-fn refused(s: &mut Session, id: &str, params: Json) -> String {
+pub(crate) fn refused(s: &mut Session, id: &str, params: Json) -> String {
     let before = snapshot(s);
     let error = s.execute(id, &params).expect_err(&format!("{id} {params} should be refused"));
     assert_eq!(snapshot(s), before, "{id} {params}: a refusal changes nothing");
@@ -60,7 +63,7 @@ fn refused(s: &mut Session, id: &str, params: Json) -> String {
 }
 
 /// The formula of a cell of row `row` of the first section of shape `id`, as the shape holds it itself.
-fn row_formula(d: &Document, id: u32, row: u32, cell: &str) -> Option<String> {
+pub(crate) fn row_formula(d: &Document, id: u32, row: u32, cell: &str) -> Option<String> {
     let section = shape_of(d, id).sheet.sections.iter().find(|s| s.name.as_str() == "Geometry" && s.ix == Some(0))?;
     let found = section.rows.iter().find(|r| r.ix == Some(row))?;
     found.cells.get(&diacraft_doc::CellName::new(cell))?.formula.text().map(str::to_owned)
@@ -136,7 +139,7 @@ fn d1d_v8_moving_the_end_of_a_drawn_line_keeps_it_one_dimensional_and_its_formul
     let id = drawn_line(&mut s);
     let before = doc(&s).clone();
     run(&mut s, "shape.vertex_move", json!({"id": id, "section": 0, "row": 2, "x": 150.0 * MM, "y": 140.0 * MM}));
-    assert_eq!(undo_label(&s).as_deref(), Some("Move Vertex"));
+    assert_eq!(undo_label(&s).as_deref(), Some("Edit Segment"));
     let d = doc(&s);
     for (name, want) in [("BeginX", 50.0), ("BeginY", 80.0), ("EndX", 150.0), ("EndY", 140.0), ("PinX", 100.0), ("PinY", 110.0), ("Width", 116.6190)]
     {
@@ -184,7 +187,7 @@ fn d1d_v8_adding_a_vertex_to_a_drawn_line_makes_it_a_shape_with_a_box_and_one_un
 }
 
 #[test]
-fn bending_a_drawn_line_keeps_it_one_dimensional_with_the_curve_over_its_chord_and_straight_again_flat() {
+fn bending_a_drawn_line_keeps_it_one_dimensional_with_the_curve_over_its_chord_and_flat_again_an_arc_on_it() {
     let mut s = blank_session();
     let id = id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "line", "points": [[50.0 * MM, 80.0 * MM], [150.0 * MM, 80.0 * MM]]})));
     run(&mut s, "shape.segment_bend", json!({"id": id, "section": 0, "row": 2, "x": 100.0 * MM, "y": 100.0 * MM}));
@@ -197,10 +200,11 @@ fn bending_a_drawn_line_keeps_it_one_dimensional_with_the_curve_over_its_chord_a
     let nearest = path.windows(2).map(|w| segment_distance((100.0 * MM, 100.0 * MM), w[0], w[1])).fold(f64::INFINITY, f64::min);
     assert!(nearest < 0.005, "the curve passes the place: {nearest}");
     assert!(path.iter().all(|p| p.1 / MM >= 80.0 - 0.05));
-    // Bent back onto the chord it is a line again, flat.
+    // Bent back onto the chord it stays an arc, drawn flat.
     run(&mut s, "shape.segment_bend", json!({"id": id, "section": 0, "row": 2, "x": 100.0 * MM, "y": 80.0 * MM}));
     let d = doc(&s);
-    assert_eq!(kinds(d, id), ["MoveTo", "LineTo"]);
+    assert_eq!(kinds(d, id), ["MoveTo", "EllipticalArcTo"]);
+    assert!(on_page(d, id).iter().all(|p| close_to(p.1 / MM, 80.0)), "flat on the chord");
     assert_eq!(num_of(d, id, "Height"), 0.0);
     assert_eq!(local(d, id, "LocPinY").and_then(|c| c.0).as_deref(), Some("Height*0.5"));
     assert_eq!(check_session(&s), Ok(()));
@@ -209,7 +213,8 @@ fn bending_a_drawn_line_keeps_it_one_dimensional_with_the_curve_over_its_chord_a
 #[test]
 fn a_flipped_arc_whose_vertex_is_moved_stays_where_it_was_drawn() {
     let mut s = blank_session();
-    let id = id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "arc", "points": [[1, 1], [5, 1]]})));
+    // A quarter circle on a level chord: the Arc tool draws a level drag straight, so the Pencil draws it.
+    let id = id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "pencil", "points": quarter_stroke([1.0, 1.0], [5.0, 1.0])})));
     run(&mut s, "shape.flip", json!({"ids": [id], "axis": "vertical"}));
     let before = on_page(doc(&s), id);
     let (begin, end) = (before[0], *before.last().unwrap());
@@ -239,7 +244,7 @@ fn ep_v2_a_vertex_move_refits_the_box_keeps_the_rest_where_it_is_and_is_one_undo
     let r = run(&mut s, "shape.vertex_move", json!({"id": id, "section": 0, "row": 2, "x": 3.5, "y": 0.5}));
     assert_eq!((r["id"].as_u64(), r["row"].as_u64()), (Some(1), Some(2)));
     assert_eq!(s.history().unwrap().undo_len(), steps + 1, "one undo step");
-    assert_eq!(undo_label(&s).as_deref(), Some("Move Vertex"));
+    assert_eq!(undo_label(&s).as_deref(), Some("Edit Segment"));
     let d = doc(&s);
     let ends = on_page(d, id);
     for (g, w) in ends.iter().zip([(1.0, 1.0), (3.5, 0.5), (3.0, 2.0), (1.0, 2.0)]) {
@@ -385,9 +390,14 @@ fn a_vertex_is_added_to_the_section_nearest_when_none_is_named_and_the_rows_afte
 
 #[test]
 fn an_arc_split_by_a_new_vertex_becomes_two_arcs_of_the_same_kind_on_the_same_curve() {
-    for (kind, tool, bend) in [("ArcTo", "arc", false), ("EllipticalArcTo", "line", true)] {
+    // A drawn arc is an `EllipticalArcTo`; a shape from a file may hold an `ArcTo`. The curve on a level chord is the Pencil's: the Arc tool draws a level drag straight.
+    for (kind, tool, bend) in [("ArcTo", "pencil", false), ("EllipticalArcTo", "pencil", false), ("EllipticalArcTo", "line", true)] {
         let mut s = blank_session();
-        let id = id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": tool, "points": [[1, 1], [5, 1]]})));
+        let points = if bend { vec![[1.0, 1.0], [5.0, 1.0]] } else { quarter_stroke([1.0, 1.0], [5.0, 1.0]) };
+        let id = id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": tool, "points": points})));
+        if kind == "ArcTo" {
+            as_arc_to(&mut s, id, 2, tool_bow((1.0, 1.0), (5.0, 1.0)));
+        }
         if bend {
             run(&mut s, "shape.segment_bend", json!({"id": id, "section": 0, "row": 2, "x": 3, "y": 2.6}));
         }
@@ -407,7 +417,7 @@ fn an_arc_split_by_a_new_vertex_becomes_two_arcs_of_the_same_kind_on_the_same_cu
     }
 }
 
-fn segment_distance(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
+pub(crate) fn segment_distance(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
     let l2 = dx * dx + dy * dy;
     let t = if l2 == 0.0 { 0.0 } else { (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / l2).clamp(0.0, 1.0) };
@@ -421,7 +431,7 @@ fn ep_v5_a_vertex_deleted_leaves_the_next_segment_drawing_from_the_one_before() 
     let mut s = blank_session();
     let id = open_path(&mut s);
     run(&mut s, "shape.vertex_delete", json!({"id": id, "section": 0, "row": 3}));
-    assert_eq!(undo_label(&s).as_deref(), Some("Delete Vertex"));
+    assert_eq!(undo_label(&s).as_deref(), Some("Delete"));
     let ends = on_page(doc(&s), id);
     for (g, w) in ends.iter().zip([(1.0, 1.0), (3.0, 1.0), (1.0, 2.0)]) {
         assert!(near_p(*g, w), "{ends:?}");
@@ -446,12 +456,12 @@ fn deleting_the_first_vertex_of_an_open_path_makes_the_next_the_move_and_a_close
         assert!(near_p(*g, w), "{ends:?}");
     }
     assert_eq!(kinds(doc(&s), id), ["MoveTo", "LineTo", "LineTo"]);
-    // A closed triangle with its first vertex deleted: a path from (3,1) through (2,2) back to (3,1).
+    // A closed triangle with its first vertex deleted: the corner before it, (2,2), is the first one now.
     let mut s = blank_session();
     let id = triangle(&mut s);
     run(&mut s, "shape.vertex_delete", json!({"id": id, "section": 0, "row": 1}));
     let ends = on_page(doc(&s), id);
-    assert!(near_p(ends[0], (3.0, 1.0)) && near_p(*ends.last().unwrap(), (3.0, 1.0)), "{ends:?}");
+    assert!(near_p(ends[0], (2.0, 2.0)) && near_p(*ends.last().unwrap(), (2.0, 2.0)), "{ends:?}");
     assert_eq!(kinds(doc(&s), id), ["MoveTo", "LineTo", "LineTo"]);
     assert_eq!(flag(doc(&s), id, "NoFill"), 0.0, "still closed");
     assert_eq!(check_session(&s), Ok(()));
@@ -460,11 +470,11 @@ fn deleting_the_first_vertex_of_an_open_path_makes_the_next_the_move_and_a_close
 // ----: shape.segment_bend, shape.arc_eccentricity ------------------------------------------------------------------------
 
 #[test]
-fn ep_v6_a_straight_segment_bends_into_an_elliptical_arc_and_back_when_the_control_point_is_near_the_chord() {
+fn ep_v6_a_straight_segment_bends_into_an_elliptical_arc_that_stays_one_wherever_it_is_let_go() {
     let mut s = blank_session();
     let id = open_path(&mut s);
     run(&mut s, "shape.segment_bend", json!({"id": id, "section": 0, "row": 2, "x": 2, "y": 0.5}));
-    assert_eq!(undo_label(&s).as_deref(), Some("Change Segment"));
+    assert_eq!(undo_label(&s).as_deref(), Some("Edit Segment"));
     let d = doc(&s);
     assert_eq!(kinds(d, id), ["MoveTo", "EllipticalArcTo", "LineTo", "LineTo"]);
     let listing = vertices(&mut s, id);
@@ -479,9 +489,15 @@ fn ep_v6_a_straight_segment_bends_into_an_elliptical_arc_and_back_when_the_contr
     }
     // The box holds the bulge, and nothing else moved on the page.
     assert!(near(num_of(d, id, "Height"), 1.5), "{}", num_of(d, id, "Height"));
-    // Again, through a point within reach of the chord: a straight row.
-    run(&mut s, "shape.segment_bend", json!({"id": id, "section": 0, "row": 2, "x": 2, "y": 1.01}));
-    assert_eq!(kinds(doc(&s), id), ["MoveTo", "LineTo", "LineTo", "LineTo"]);
+    // Again, through a point near the chord and then on it: still an arc, its control point there.
+    for y in [1.01, 1.0] {
+        run(&mut s, "shape.segment_bend", json!({"id": id, "section": 0, "row": 2, "x": 2, "y": y}));
+        assert_eq!(kinds(doc(&s), id), ["MoveTo", "EllipticalArcTo", "LineTo", "LineTo"]);
+        let listing = vertices(&mut s, id);
+        assert!(near_p(at(&row_of(&listing, 0, 2)["control"]), (2.0, y)), "{listing}");
+    }
+    let flat = on_page(doc(&s), id);
+    assert!(flat.iter().take_while(|p| p.0 < 3.0 - 1.0e-6).all(|p| near(p.1, 1.0)), "drawn as the chord: {flat:?}");
     // A move row has no segment to bend.
     let words = refused(&mut s, "shape.segment_bend", json!({"id": id, "section": 0, "row": 1, "x": 2, "y": 3}));
     assert!(words.contains("segment"), "{words}");
@@ -490,7 +506,8 @@ fn ep_v6_a_straight_segment_bends_into_an_elliptical_arc_and_back_when_the_contr
 #[test]
 fn bending_a_circular_arc_takes_the_bow_of_the_point_from_the_chord_and_keeps_the_kind() {
     let mut s = blank_session();
-    let id = id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "arc", "points": [[1, 1], [5, 1]]})));
+    let id = id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "pencil", "points": quarter_stroke([1.0, 1.0], [5.0, 1.0])})));
+    as_arc_to(&mut s, id, 2, tool_bow((1.0, 1.0), (5.0, 1.0)));
     run(&mut s, "shape.segment_bend", json!({"id": id, "section": 0, "row": 2, "x": 3, "y": 2.5}));
     assert_eq!(kinds(doc(&s), id)[1], "ArcTo");
     let listing = vertices(&mut s, id);
@@ -499,9 +516,11 @@ fn bending_a_circular_arc_takes_the_bow_of_the_point_from_the_chord_and_keeps_th
     run(&mut s, "shape.segment_bend", json!({"id": id, "section": 0, "row": 2, "x": 4.2, "y": 2.0}));
     let listing = vertices(&mut s, id);
     assert!(near_p(at(&row_of(&listing, 0, 2)["control"]), (3.0, 2.0)), "{listing}");
-    // Near the chord it is a straight row.
+    // Near the chord it is an arc of a small bow still.
     run(&mut s, "shape.segment_bend", json!({"id": id, "section": 0, "row": 2, "x": 3, "y": 1.02}));
-    assert_eq!(kinds(doc(&s), id)[1], "LineTo");
+    assert_eq!(kinds(doc(&s), id)[1], "ArcTo");
+    let listing = vertices(&mut s, id);
+    assert!(near_p(at(&row_of(&listing, 0, 2)["control"]), (3.0, 1.02)), "{listing}");
 }
 
 #[test]
@@ -510,7 +529,7 @@ fn ep_v7_the_eccentricity_of_an_elliptical_arc_is_its_angle_and_ratio() {
     let id = open_path(&mut s);
     run(&mut s, "shape.segment_bend", json!({"id": id, "section": 0, "row": 2, "x": 2, "y": 0.5}));
     run(&mut s, "shape.arc_eccentricity", json!({"id": id, "section": 0, "row": 2, "angle": 0, "ratio": 2}));
-    assert_eq!(undo_label(&s).as_deref(), Some("Change Arc"));
+    assert_eq!(undo_label(&s).as_deref(), Some("Edit Segment"));
     let d = doc(&s);
     let arc = &rows(d, id)[1].1;
     assert!(near(arc["D"], 2.0) && near(arc["C"], 0.0), "{arc:?}");
@@ -644,6 +663,27 @@ fn ep_v9_an_instance_takes_the_edit_as_local_rows_and_the_master_is_never_change
     assert_eq!(check_session(&s), Ok(()));
 }
 
+/// An edit of an instance takes the section's `NoFill` with its rows: the master's flag no longer reaches the instance.
+#[test]
+fn a_vertex_edit_of_an_instance_makes_the_sections_nofill_local_with_the_rows() {
+    use crate::support::native_common::{Dir, opened};
+    let mut s = blank_session();
+    let id = drop_shape(&mut s, "rectangle", 3.0, 3.0);
+    let listing = vertices(&mut s, id);
+    let corner = listing["sections"][0]["rows"][1].clone();
+    let (x, y) = at(&corner);
+    run(&mut s, "shape.vertex_move", json!({"id": id, "section": 0, "row": corner["row"], "x": x + 0.5, "y": y}));
+    let dir = Dir::new();
+    let path = dir.path("instance.vsdx");
+    run(&mut s, "file.save_as", json!({"path": path}));
+    let mut again = opened(&path);
+    let d = doc(&again);
+    let master = shape_of(d, id).master.expect("the shape is an instance");
+    let inside = d.master(master).and_then(|m| m.shapes.iter().next()).expect("the master has its shape").id;
+    run(&mut again, "sheet.set_cell", json!({"master": master, "id": inside, "cell": "Geometry1.NoFill", "formula": "1"}));
+    assert_eq!(flag(doc(&again), id, "NoFill"), 0.0, "the instance holds its own NoFill");
+}
+
 // ---- the limits -------------------------------------------------------------------------------------------------------------------
 
 #[test]
@@ -725,7 +765,7 @@ fn the_outline_of_a_draft_is_what_the_edit_would_make_and_changes_nothing() {
     for (g, w) in moved[0].iter().zip([(1.0, 1.0), (3.5, 0.5), (3.0, 2.0), (1.0, 2.0)]) {
         assert!(near_p(*g, w), "{:?}", moved[0]);
     }
-    let bent = outline(d, 1, id, &Draft::Bend { section: 0, row: 2, to: (2.0, 0.5), reach: 0.05 }).expect("an outline");
+    let bent = outline(d, 1, id, &Draft::Bend { section: 0, row: 2, to: (2.0, 0.5) }).expect("an outline");
     assert!(
         bent[0].len() > 4 && bent[0].iter().any(|p| near_p(*p, (2.0, 0.5)) || (p.0 - 2.0).abs() < 0.05 && (p.1 - 0.5).abs() < 0.01),
         "{:?}",
@@ -762,6 +802,8 @@ fn a_connection_point_tied_to_a_corner_stays_on_it_when_a_vertex_is_added_before
     let mut s = blank_session();
     let [shape, other] = [[[1, 1], [3, 3]], [[6, 6], [7, 7]]]
         .map(|points| id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "rectangle", "points": points}))));
+    // A drawn rectangle holds no connection point, and this vector needs its own rows of the Rectangle tool: it is given one point by hand.
+    run(&mut s, "sheet.add_section", json!({"id": shape, "section": "Connections"}));
     for (cell, formula) in [("Connections.X1", "Geometry1.X3*Width"), ("Connections.Y1", "Geometry1.Y3*Height")] {
         run(&mut s, "sheet.set_cell", json!({"id": shape, "cell": cell, "formula": formula}));
     }
@@ -799,4 +841,54 @@ fn a_guarded_end_or_size_of_a_drawn_line_keeps_its_formula_when_a_vertex_is_adde
         assert!(answer.is_err(), "{cell}: a vertex was added over {formula}: {answer:?}");
         assert_eq!(snapshot(&s), before, "{cell}: a refusal changes nothing");
     }
+}
+
+// ----: the box a drag would give ----------------------------------------------------------------------------------------------
+
+/// The corners of the box of shape `id` on the page, going round it from the lower left of its own frame.
+fn box_corners(d: &Document, id: u32) -> [(f64, f64); 4] {
+    let cell = |name: &str| num0(d, id, name);
+    let pose = Pose {
+        pin: (cell("PinX"), cell("PinY")),
+        loc: (cell("LocPinX"), cell("LocPinY")),
+        angle: cell("Angle"),
+        flip_x: cell("FlipX") != 0.0,
+        flip_y: cell("FlipY") != 0.0,
+    };
+    let (w, h) = (cell("Width"), cell("Height"));
+    [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)].map(|p| pose.up(p))
+}
+
+#[test]
+fn the_box_a_drag_would_give_is_the_box_the_release_writes() {
+    for (angle, flipped) in [(0.0, false), (30.0, false), (90.0, true)] {
+        let mut s = blank_session();
+        let id = id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[2, 2], [4, 3]]})));
+        if angle != 0.0 {
+            run(&mut s, "shape.rotate", json!({"ids": [id], "angle": angle}));
+        }
+        if flipped {
+            run(&mut s, "shape.flip", json!({"ids": [id], "axis": "horizontal"}));
+        }
+        let listing = vertices(&mut s, id);
+        let from = at(row_of(&listing, 0, 3));
+        let still = Draft::Move { section: 0, row: 3, to: from };
+        assert_eq!(box_after(doc(&s), 1, id, &still), None, "the box of the path is the one it had, at {angle} deg");
+        let to = (from.0 + 1.0, from.1 + 0.5);
+        let shown = box_after(doc(&s), 1, id, &Draft::Move { section: 0, row: 3, to }).expect("the box changes");
+        run(&mut s, "shape.vertex_move", json!({"id": id, "section": 0, "row": 3, "x": to.0, "y": to.1}));
+        for (got, want) in shown.iter().zip(box_corners(doc(&s), id)) {
+            assert!(near_p(*got, want), "at {angle} deg: {shown:?} against {:?}", box_corners(doc(&s), id));
+        }
+    }
+}
+
+#[test]
+fn a_drag_gives_no_other_box_to_a_shape_with_its_size_held() {
+    let mut s = blank_session();
+    let id = id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[2, 2], [4, 3]]})));
+    let draft = Draft::Move { section: 0, row: 3, to: (5.0, 3.0) };
+    assert!(box_after(doc(&s), 1, id, &draft).is_some(), "the box changes while it is free");
+    run(&mut s, "sheet.set_cell", json!({"id": id, "cell": "LockCalcWH", "formula": "1"}));
+    assert_eq!(box_after(doc(&s), 1, id, &draft), None);
 }

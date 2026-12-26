@@ -422,16 +422,16 @@ fn a_segment_let_go_over_the_first_vertex_closes_the_path_and_it_takes_the_fill(
     assert_eq!(no_fill(&w, id), 0.0, "a closed shape is filled");
 }
 
-/// Arc draws a curved segment: a move and an ArcTo.
+/// Arc draws a curved segment, a move and an EllipticalArcTo: a quarter of the ellipse of the drag's two sides (a level drag has no curve).
 #[test]
 fn a_drag_with_the_arc_tool_draws_an_arc() {
     let mut w = edit_window([1280.0, 900.0]);
     run_command(&mut w, "tool.arc", json!({}));
-    drag_with(&mut w, (2.0, 3.0), (6.0, 3.0), Modifiers::NONE);
+    drag_with(&mut w, (2.0, 3.0), (6.0, 5.0), Modifiers::NONE);
     let id = shape_ids(&w)[0];
-    assert_eq!(kinds(&w, id), ["MoveTo", "ArcTo"]);
+    assert_eq!(kinds(&w, id), ["MoveTo", "EllipticalArcTo"]);
     let (_, _, width, height) = frame_of(&w, id);
-    assert!(near(width, 4.0) && height > 0.5 && height < 1.0, "{width} x {height}");
+    assert!(near(width, 20.0_f64.sqrt()) && height > 0.5 && height < 1.0, "{width} x {height}");
 }
 
 // ---- the tools that read the stroke -------------------------------------------------------------------------------------------------------
@@ -451,7 +451,7 @@ fn the_pencil_makes_lines_and_arcs_from_the_stroke() {
         (0..=24).map(|i| (7.0 + 2.5 * (f64::from(i) * 3.75).to_radians().cos(), 3.0 + 2.5 * (f64::from(i) * 3.75).to_radians().sin())).collect();
     stroke(&mut w, &arc, Modifiers::NONE);
     let second = shape_ids(&w)[1];
-    assert_eq!(kinds(&w, second), ["MoveTo", "ArcTo"], "an arc");
+    assert_eq!(kinds(&w, second), ["MoveTo", "EllipticalArcTo"], "an arc");
     assert!(w.state().window_state()["drawing"].is_null());
 }
 

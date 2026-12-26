@@ -17,6 +17,9 @@ pub(crate) const TOLERANCE: f64 = 1e-12;
 /// The most digits at which a candidate within [`TOLERANCE`] is taken for the value.
 const SHORT: usize = 11;
 
+/// The digits of [`rounded`]: half of the last is within [`TOLERANCE`] scaled by the size of the length, whatever that is.
+const TOLD: usize = 13;
+
 /// The largest size, in the attribute's own unit, the writer writes: a length of more digits than this is no drawing's, and writing it
 /// would give an attribute of hundreds of digits.
 const LARGEST: f64 = 1e15;
@@ -25,6 +28,11 @@ const LARGEST: f64 = 1e15;
 /// calculation made as the file's own and tells a move of a hundredth of a millimetre from none.
 pub(crate) fn same(a: f64, b: f64) -> bool {
     (a - b).abs() <= TOLERANCE * (1.0 + a.abs().max(b.abs()))
+}
+
+/// `inches` in the digits that a save tells one length from another by: within [`TOLERANCE`] scaled by its size, so that two sums that come to one length but for their last bit are one number.
+pub(crate) fn rounded(inches: f64) -> f64 {
+    round_to(inches, TOLD).and_then(|text| text.parse().ok()).unwrap_or(inches)
 }
 
 /// Whether the length `found` is the length `wanted` mirrored across a frame `extent` inches across: how a save writes a callout's own point for a flip given since the drawing was read

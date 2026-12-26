@@ -88,7 +88,7 @@ pub(crate) fn pages_sharing_one_part(n: usize, shapes: usize) -> Vec<u8> {
 #[test]
 fn a_thousand_pages_that_name_one_part_parse_it_once_and_share_it_but_pay_for_it_a_thousand_times() {
     // 1,000 rows, one part of 1,200 shapes: one parse and one list, and a document of 1,200,000 shapes by the count a walker meets (9.6 million items, under the
-    // 12 million of the items budget: with 1,500 shapes the file is refused as `too_many_items`, which the next test holds).
+    // 48 million of the items budget).
     let bytes = pages_sharing_one_part(1_000, 1_200);
     let (doc, report) = timed("1,000 pages, one part of 1,200 shapes", &bytes, &Limits::default()).unwrap();
     assert_eq!((doc.pages.len(), report.stats.shapes), (1_000, 1_200_000), "the shapes are charged for each use");
@@ -100,8 +100,9 @@ fn a_thousand_pages_that_name_one_part_parse_it_once_and_share_it_but_pay_for_it
 
 #[test]
 fn a_thousand_pages_that_name_a_part_of_fifteen_hundred_shapes_are_refused_by_the_items_budget_which_each_use_is_charged_to() {
-    // 8 items a shape, 1,500 shapes, 1,000 uses: 12,004,022 items against the budget of 12 million, though the model holds one list of 1,500 shapes.
-    let e = timed("1,000 pages, one part of 1,500 shapes", &pages_sharing_one_part(1_000, 1_500), &Limits::default()).err().unwrap();
+    // 8 items a shape, 1,500 shapes, 1,000 uses: 12,004,022 items against a budget of 12 million, though the model holds one list of 1,500 shapes.
+    let limits = Limits { max_items: 12_000_000, ..Limits::default() };
+    let e = timed("1,000 pages, one part of 1,500 shapes", &pages_sharing_one_part(1_000, 1_500), &limits).err().unwrap();
     assert_eq!(e.class(), "too_many_items");
 }
 
@@ -110,7 +111,7 @@ fn a_thousand_pages_that_name_a_part_of_fifty_thousand_shapes_are_refused_when_t
     // 50 million shapes of walking for a file of 150 KB: the shapes budget (2,000,000) is spent at the forty-first page, and the file is refused
     // there, long before the thousandth.
     let e = timed("1,000 pages, one part of 50,000 shapes", &pages_sharing_one_part(1_000, 50_000), &Limits::default()).err().unwrap();
-    // The items budget (12 million, about ten to a shape here) runs out well before the shapes one does.
+    // The items budget (48 million, eight to a shape here) is not spent by then.
     assert!(matches!(e.class(), "too_many_items" | "too_many_shapes"), "{}", e.class());
 }
 

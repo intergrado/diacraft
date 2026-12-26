@@ -46,8 +46,12 @@ diacraft-help = { workspace = true }
 kurbo = { workspace = true }
 # Write the screenshot file atomically.
 craft-atomic = { workspace = true }
+# The lists, the first states and the bounds of the output options of a picture export (`files/picture_options.rs`).
+diacraft-picture = { workspace = true }
 # The window's languages: their catalogs, the lookups and the choice from the system's preferences (`i18n.rs`).
 diacraft-i18n = { workspace = true }
+# The blocks a documentation read as Markdown is made of, which its preview shows (`features/documentation/preview.rs`); the reading is the engine's.
+diacraft-report = { workspace = true, features = ["markdown"] }
 # No `default_fonts` feature: it registers an icon font with the Windows and Apple logos and embeds its bytes
 # whatever the app installs. The two text typefaces are taken from `epaint_default_fonts` instead (src/fonts.rs).
 egui = { workspace = true }
@@ -74,6 +78,10 @@ eframe = { workspace = true, features = ["wgpu"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tiff = { workspace = true }
 
+# Activating the window with the token of another start (`files/document_opens/front.rs`), which eframe has no call for: the winit that eframe uses, with its features.
+[target.'cfg(target_os = "linux")'.dependencies]
+winit = { workspace = true }
+
 [dev-dependencies]
 # This crate's own tests read the seams behind `test-support`, so they turn it on, whichever package is tested.
 diacraft-ui-egui = { workspace = true, features = ["test-support"] }
@@ -87,8 +95,11 @@ diacraft-doc = { workspace = true, features = ["test-support"] }
 # Faces of known names, for the tests of the face the Font box names when the scan of the machine's faces ends (`integration-tests/crates/ui-egui/it/features/format/formatting.rs`): no face of the
 # machine is relied on.
 diacraft-fonts = { workspace = true, features = ["test-support"] }
+diacraft-i18n = { workspace = true, features = ["test-support"] }
 diacraft-testkit = { workspace = true }
 diacraft-testkit-base = { workspace = true }
+# The plain values of a process model, for the stand-in of the reading of a drawing's elements (`integration-tests/crates/ui-egui/it/files/export/bpmn.rs`).
+diacraft-bpmn = { workspace = true }
 # Dictionaries made in the test and given to the spelling engine as bytes (`integration-tests/crates/ui-egui/it/features/proof/proof_marks.rs`), so that no test reads the system's.
 diacraft-proof = { workspace = true }
 # Packages the tests read back (the parts of a saved file: `integration-tests/crates/ui-egui/it/files/macros_card.rs`, `integration-tests/crates/ui-egui/it/edit/text/text_edit.rs`), and the manifest of a `.diacraft` they change.

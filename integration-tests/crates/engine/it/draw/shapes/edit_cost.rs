@@ -3,7 +3,7 @@
 //! The recalculation of the whole page (`calc::commit_in` with `Scope::Page`) gives the number the cost of an edit is set against. The cost is
 //! counted (`diacraft_calc::work`: the commits an edit makes and the steps they take), not timed: a time moves with the load on the machine.
 
-use diacraft_engine::draw::{End, attach_connector_above, drop_shape, settle};
+use diacraft_engine::draw::{End, attach_connector_above, drop_shape, facing_ends, settle};
 use diacraft_engine::stencil::find_master;
 use diacraft_engine::{EngineError, Session};
 use serde_json::json;
@@ -14,8 +14,22 @@ pub(crate) const COLUMNS: u32 = 25;
 pub(crate) const ROWS: u32 = 20;
 pub(crate) const CONNECTORS: usize = 300;
 
-/// A page of `COLUMNS` by `ROWS` rectangles (500) joined left to right by `CONNECTORS` connectors, made in one edit.
+/// What the connectors of a big page are glued to.
+#[derive(Clone, Copy)]
+enum Joined {
+    /// The connection points of the two rectangles that face each other.
+    AtPoints,
+    /// The whole of each rectangle.
+    ToTheWhole,
+}
+
+/// A page of `COLUMNS` by `ROWS` rectangles (500) joined left to right, at the points that face each other, by `CONNECTORS` connectors, made in one edit.
 pub(crate) fn big_page() -> Session {
+    page_joined(Joined::AtPoints)
+}
+
+/// [`big_page`] with its connectors glued as `joined` says.
+fn page_joined(joined: Joined) -> Session {
     let mut s = blank_session();
     let rectangle = find_master("rectangle").unwrap();
     s.edit("build", |doc| {
@@ -35,7 +49,11 @@ pub(crate) fn big_page() -> Session {
                     break 'rows;
                 }
                 let (a, b) = (ids[(r * COLUMNS + c) as usize], ids[(r * COLUMNS + c + 1) as usize]);
-                let info = attach_connector_above(doc, 1, &End::Shape { id: a, point: None }, &End::Shape { id: b, point: None }, 0).map_err(fail)?;
+                let (begin, end) = match joined {
+                    Joined::AtPoints => facing_ends(doc, 1, a, b).map_err(fail)?,
+                    Joined::ToTheWhole => (End::Shape { id: a, point: None }, End::Shape { id: b, point: None }),
+                };
+                let info = attach_connector_above(doc, 1, &begin, &end, 0).map_err(fail)?;
                 connectors.push(info.id);
             }
         }
@@ -91,6 +109,21 @@ fn one_move_on_a_page_of_500_shapes_and_300_connectors() {
     let d = s.document().unwrap();
     let connector_ends = d.page(1).unwrap().connects.iter().filter(|c| c.to_sheet == moved).count();
     assert_eq!(connector_ends, 2);
+}
+
+/// An end glued to the whole of a shape is put again each time either shape changes: the commit of the move, and one more for the ends that were put.
+#[test]
+fn one_move_of_a_shape_its_connectors_are_glued_to_as_a_whole_takes_one_commit_more_for_their_ends() {
+    let mut s = page_joined(Joined::ToTheWhole);
+    let moved = 5 * COLUMNS + 4 + 1;
+    let whole = steps_of_the_whole_page(&s);
+    for dy in [0.1, -0.1, 0.1] {
+        let (commits, steps) = recalculation_of(&mut s, "shape.move", &json!({"ids": [moved], "dx": 0.05, "dy": dy}));
+        eprintln!("one move, the connectors glued to whole shapes: {commits} commits of {steps} steps; the whole page is {whole} steps");
+        assert!(commits <= 2, "{commits} commits");
+        assert!(steps * 3 < whole, "a move took {steps} steps against {whole} for the whole page");
+    }
+    assert_eq!(check_session(&s), Ok(()));
 }
 
 #[test]

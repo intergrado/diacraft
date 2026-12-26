@@ -1,12 +1,13 @@
 //! The words of an org chart card: on every card of the ten families with a `name` member, in US and in metric units, made by the Organization Chart Wizard and by a drop of
 //! each kind of position, **the title and the name stand apart**, a title of two lines included; **no decoration of the card's own look crosses either**; **both stand inside the card**;
 //! **no word is broken inside itself**; and while the card holds no picture **the words take the card** instead of standing beside the empty place of one. With a picture shown, the
-//! words stand beside it and clear of it.
+//! words stand beside it and clear of it. The one line of a Staff card has no end at the foot: where a picture leaves it a
+//! column too narrow for the name, the card holds its first line and the other lines run over the foot.
 //!
 //! The words are checked where the renderer puts them: each text block in page inches, and the renderer's own layout of its lines ([`with_text_measurer`]), which says whether the
 //! lines overflow their block or end inside a word.
 
-use diacraft_doc::{CellAddr, Document, Owner, Resolver, ShapeRef, SheetRef};
+use diacraft_doc::{CellAddr, Document, Owner, Resolver, RowKey, ShapeRef, SheetRef};
 use diacraft_engine::Session;
 use diacraft_engine::draw::relayout::org_group::{self, Part};
 use diacraft_engine::draw::shape_corners;
@@ -27,37 +28,44 @@ const STAFF: &str = "ID,Manager,Name,Title\n\
 
 /// The eleven families, by the word `orgchart.change_family` takes: the ten of the Change Style gallery and Compact, which holds its words on members of its own,
 /// has no Position and no place for a picture.
-const FAMILIES: [&str; 11] = ["outline", "shaded", "round", "tab", "stack", "raised", "spacious", "side-bar", "underline", "split", "compact"];
+pub(crate) const FAMILIES: [&str; 11] =
+    ["outline", "shaded", "round", "tab", "stack", "raised", "spacious", "side-bar", "underline", "split", "compact"];
 
 /// The seven kinds of position, by their masters' keys.
-const KINDS: [&str; 7] = ["executive", "manager", "position", "assistant", "consultant", "vacancy", "staff"];
+pub(crate) const KINDS: [&str; 7] = ["executive", "manager", "position", "assistant", "consultant", "vacancy", "staff"];
+
+/// The families that draw a rule under the name (`rule_across`), which moves down as the name's block grows. The bars, strips and lines of the others stand still.
+pub(crate) const RULED: [&str; 3] = ["outline", "spacious", "underline"];
+
+/// The height of the one line of a Staff card at its first size: 6 pt at the line of 1.2 (inches).
+const STAFF_LINE: f64 = 6.0 * 1.2 / 72.0;
 
 /// How far two boxes may share an edge without counting as one over the other (inches).
-const TOUCH: f64 = 1e-6;
+pub(crate) const TOUCH: f64 = 1e-6;
 
 /// A box on the page in inches: left, bottom, right, top.
-type Rect = (f64, f64, f64, f64);
+pub(crate) type Rect = (f64, f64, f64, f64);
 
-fn overlap(a: Rect, b: Rect) -> bool {
+pub(crate) fn overlap(a: Rect, b: Rect) -> bool {
     a.0 < b.2 - TOUCH && b.0 < a.2 - TOUCH && a.1 < b.3 - TOUCH && b.1 < a.3 - TOUCH
 }
 
-fn inside(a: Rect, b: Rect) -> bool {
+pub(crate) fn inside(a: Rect, b: Rect) -> bool {
     a.0 >= b.0 - TOUCH && a.1 >= b.1 - TOUCH && a.2 <= b.2 + TOUCH && a.3 <= b.3 + TOUCH
 }
 
-fn at_of(d: &Document, id: u32) -> ShapeRef {
+pub(crate) fn at_of(d: &Document, id: u32) -> ShapeRef {
     d.find_shape(Owner::Page(1), id).unwrap_or_else(|| panic!("no shape {id}"))
 }
 
 /// The number the cell of shape `id` holds, its own or inherited, if it holds one.
-fn held(d: &Document, id: u32, name: &str) -> Option<f64> {
+pub(crate) fn held(d: &Document, id: u32, name: &str) -> Option<f64> {
     let found = Resolver::new(d).resolve(&SheetRef::Shape(at_of(d, id)), &CellAddr::direct(name));
     found.and_then(|f| f.value.cell).and_then(|c| c.value.as_ref()).and_then(|v| v.number())
 }
 
 /// The number the cell of shape `id` holds, its own or inherited.
-fn number(d: &Document, id: u32, name: &str) -> f64 {
+pub(crate) fn number(d: &Document, id: u32, name: &str) -> f64 {
     held(d, id, name).unwrap_or_else(|| panic!("{id}: {name} is no number"))
 }
 
@@ -74,12 +82,12 @@ fn on_page(d: &Document, id: u32, (x0, y0, x1, y1): Rect) -> Rect {
 }
 
 /// Shape `id`'s own box on the page.
-fn box_of(d: &Document, id: u32) -> Rect {
+pub(crate) fn box_of(d: &Document, id: u32) -> Rect {
     on_page(d, id, (0.0, 0.0, number(d, id, "Width"), number(d, id, "Height")))
 }
 
 /// Shape `id`'s text block on the page.
-fn block_of(d: &Document, id: u32) -> Rect {
+pub(crate) fn block_of(d: &Document, id: u32) -> Rect {
     // A shape with no text block cells has the default block, its whole box (Compact's members hold none).
     let (w, h) = (number(d, id, "Width"), number(d, id, "Height"));
     let n = |name: &str, or: f64| held(d, id, name).unwrap_or(or);
@@ -88,8 +96,20 @@ fn block_of(d: &Document, id: u32) -> Rect {
     on_page(d, id, (x0, y0, x0 + tw, y0 + th))
 }
 
+/// The part of the text block of the Staff card `id` that its card holds. The block grows from its top as far as its words need, so one that is as tall as its words, and taller than
+/// the card's one line, is held by its first line only. Any other block is held whole: one that did not grow, and one that is taller or lower than its words need.
+pub(crate) fn staff_line(d: &Document, id: u32) -> Rect {
+    let block = block_of(d, id);
+    let row = CellAddr::in_row("User", None, RowKey::name("DiaCraftOrgTextHeight"), "Value");
+    let found = Resolver::new(d).resolve(&SheetRef::Shape(at_of(d, id)), &row);
+    let words = found.and_then(|f| f.value.cell).and_then(|c| c.value.as_ref()).and_then(|v| v.number());
+    let height = block.3 - block.1;
+    let grown = height > STAFF_LINE + TOUCH && words.is_some_and(|words| (words - height).abs() <= TOUCH);
+    if grown { (block.0, block.3 - STAFF_LINE, block.2, block.3) } else { block }
+}
+
 /// Whether the shape's text lines overflow their block or end inside a word, as the renderer lays them out in the bundled faces.
-fn fit(d: &Document, id: u32) -> (bool, bool) {
+pub(crate) fn fit(d: &Document, id: u32) -> (bool, bool) {
     let at = at_of(d, id);
     with_text_measurer(d, &FontDb::bundled(), |m| m.fit(&at, &[], 1.0)).map_or((false, false), |f| (f.overflow, f.broken_word))
 }
@@ -123,6 +143,9 @@ fn faults(d: &Document, id: u32, family: &str, picture: bool) -> Vec<String> {
     let mut homes = vec![("title", parts.title().map_or(id, |m| m.id))];
     homes.extend(name.map(|n| ("name", n)));
     let blocks: Vec<(&str, u32, Rect)> = homes.iter().map(|(what, at)| (*what, *at, block_of(d, *at))).collect();
+    // Beside a picture the one line of a Staff may be too long for its column: the card then holds its first line. While the card shows no picture it holds the whole block.
+    let staff = name.is_none() && parts.title().is_none();
+    let held_part = |at: u32, block: Rect| if staff && picture { staff_line(d, at) } else { block };
     // Two limits. Whether the words fit is checked only on a card that shows no picture: beside an inserted picture the words keep
     // the widths they have, which a long name or title outgrows. And only on a card at least 0.5 in wide: the Shaded Vacancy keeps 0.375 in, too narrow for a
     // word at 8 pt. Overlap, crossing and bounds are checked on every card.
@@ -135,13 +158,14 @@ fn faults(d: &Document, id: u32, family: &str, picture: bool) -> Vec<String> {
         if broken {
             out.push(format!("the {what} \"{}\" is broken inside a word", shown(d, *at)));
         }
-        if !inside(*block, area) {
+        let kept = held_part(*at, *block);
+        if !inside(kept, area) {
             out.push(format!("the {what}'s block {block:.3?} stands outside the card {area:.3?}"));
         }
         if round {
             let (cx, cy, rx, ry) = ((card.0 + card.2) / 2.0, (card.1 + card.3) / 2.0, w / 2.0, h / 2.0);
             let out_of = |x: f64, y: f64| ((x - cx) / rx).powi(2) + ((y - cy) / ry).powi(2) > 1.0 + 1e-9;
-            if [(block.0, block.1), (block.2, block.1), (block.0, block.3), (block.2, block.3)].iter().any(|p| out_of(p.0, p.1)) {
+            if [(kept.0, kept.1), (kept.2, kept.1), (kept.0, kept.3), (kept.2, kept.3)].iter().any(|p| out_of(p.0, p.1)) {
                 out.push(format!("the {what}'s block {block:.3?} stands outside the round card {card:.3?}"));
             }
         }
@@ -170,8 +194,11 @@ fn faults(d: &Document, id: u32, family: &str, picture: bool) -> Vec<String> {
         if deco.2 - deco.0 <= TOUCH || deco.3 - deco.1 <= TOUCH || inside(card, deco) {
             continue;
         }
-        for (what, _, block) in &blocks {
-            if overlap(deco, *block) {
+        // A rule under the name moves down with it, so it is clear of the whole block, as the frame beside it is. What stands still is clear of a Staff's first line.
+        let stands_still = member.part == Part::Look && !RULED.contains(&family);
+        for (what, at, block) in &blocks {
+            let clear = if stands_still { held_part(*at, *block) } else { *block };
+            if overlap(deco, clear) {
                 out.push(format!("the {:?} member {} {deco:.3?} crosses the {what}'s block {block:.3?}", member.part, member.id));
             }
         }
@@ -193,7 +220,7 @@ fn chart_faults(s: &Session, family: &str, case: &str, picture: bool) -> Vec<Str
     out
 }
 
-fn wizard(units: &str, path: &str) -> Session {
+pub(crate) fn wizard(units: &str, path: &str) -> Session {
     let mut s = Session::isolated();
     let mapping = json!({"identifier": 0, "reports_to": 1, "name": 2, "title": 3});
     run(
@@ -270,7 +297,7 @@ fn every_kind_of_every_family_keeps_its_words_apart_inside_its_card_and_clear_of
 }
 
 /// A small PNG, `w` by `h` pixels, written to `dir` → its path.
-fn png_file(dir: &Dir, name: &str, w: u32, h: u32) -> String {
+pub(crate) fn png_file(dir: &Dir, name: &str, w: u32, h: u32) -> String {
     let mut out = Vec::new();
     let mut encoder = png::Encoder::new(&mut out, w, h);
     encoder.set_color(png::ColorType::Rgba);

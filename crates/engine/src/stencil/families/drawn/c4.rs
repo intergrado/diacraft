@@ -139,7 +139,7 @@ const HEAD: f64 = 0.14;
 
 /// A person's connection points: the top of the head, and the middle of each side of the body.
 static PERSON_POINTS: [Point; 4] =
-    [pc(fw(0.5), H, 0.0, 1.0), pc(Z, fh(BODY_TOP / 2.0), -1.0, 0.0), pc(fw(0.5), Z, 0.0, -1.0), pc(W, fh(BODY_TOP / 2.0), 1.0, 0.0)];
+    [pc(fw(0.5), H, 0.0, -1.0), pc(Z, fh(BODY_TOP / 2.0), 1.0, 0.0), pc(fw(0.5), Z, 0.0, 1.0), pc(W, fh(BODY_TOP / 2.0), -1.0, 0.0)];
 
 /// The text of a person is in the body, under the head.
 const PERSON_BOX: TextBox = TextBox { x: 0.04, y: 0.04, w: 0.92, h: 0.62 };

@@ -8,6 +8,7 @@ pub(crate) mod graph_memory;
 pub(crate) mod inheritance;
 pub(crate) mod inherited_readers;
 pub(crate) mod inherited_values;
+pub(crate) mod large_page;
 pub(crate) mod linked_reads;
 pub(crate) mod name_edits;
 pub(crate) mod only_if_read;

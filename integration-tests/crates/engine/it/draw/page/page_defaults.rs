@@ -4,6 +4,8 @@
 //! listed on it. A search for the page that holds a shape's `ID` looks at the pages that are not backgrounds first, since a shape's `ID` is the page's own and a background page and
 //! another may both have a shape 1.
 
+mod page_add_measure;
+
 use diacraft_engine::Session;
 use serde_json::json;
 

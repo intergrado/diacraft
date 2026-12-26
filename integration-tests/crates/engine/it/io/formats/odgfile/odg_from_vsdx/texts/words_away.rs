@@ -8,7 +8,7 @@ use super::super::{Trip, lines, page, root_style, shape, text};
 use crate::support::odg_build::part_of;
 
 /// The outline of a square of 2 inches.
-const SQUARE: [(f64, f64); 5] = [(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0), (0.0, 0.0)];
+pub(super) const SQUARE: [(f64, f64); 5] = [(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0), (0.0, 0.0)];
 
 /// The cells of a frame of `side` inches with its middle at (`at`, `at`).
 fn frame(at: f64, side: f64) -> String {
@@ -25,7 +25,7 @@ fn frame(at: f64, side: f64) -> String {
 
 /// A drawing of two instances of a master that is a group with words, whose member has words too: `outline` is the group's own, `of_the_group` and `of_the_member` are what the first instance says of the
 /// text of each, and the second instance says nothing of either.
-fn drawn(outline: &str, of_the_group: &str, of_the_member: &str) -> Vec<u8> {
+pub(super) fn drawn(outline: &str, of_the_group: &str, of_the_member: &str) -> Vec<u8> {
     let small: Vec<(f64, f64)> = SQUARE.iter().map(|(x, y)| (x / 2.0, y / 2.0)).collect();
     let member = shape(6, r#"Type="Shape""#, &format!("{}{}<Text>member words</Text>", frame(1.0, 1.0), lines(&small)));
     let master = shape(5, r#"Type="Group""#, &format!("{}{outline}<Text>made words</Text><Shapes>{member}</Shapes>", frame(1.0, 2.0)));
@@ -69,13 +69,16 @@ fn words_a_shape_took_away_from_its_master_do_not_come_back() {
                 assert_eq!(trip.classes(), Vec::<String>::new(), "{}", trip.said["checked"]);
                 let moved = trip.holds_after("shape.move", json!({ "page": 1, "ids": [1], "dx": 0.5, "dy": 0.25 }));
                 for doc in [&trip.after(), &moved] {
-                    for (id, away, words) in [
-                        (1, !group.is_empty(), "made words"),
-                        (2, !member.is_empty(), "member words"),
-                        (3, false, "made words"),
-                        (4, false, "member words"),
-                    ] {
-                        assert_eq!(text(doc, id), if away { "" } else { words }, "shape {id}");
+                    for (id, away) in [(1, !group.is_empty()), (3, false)] {
+                        assert_eq!(text(doc, id), "", "group {id}");
+                        assert_eq!(
+                            has_a_text(doc, id),
+                            away,
+                            "group {id} says itself that it shows none, or shows its master's words and says nothing"
+                        );
+                    }
+                    for (id, away) in [(2, !member.is_empty()), (4, false)] {
+                        assert_eq!(text(doc, id), if away { "" } else { "member words" }, "shape {id}");
                         assert!(has_a_text(doc, id), "shape {id} says itself what it shows");
                     }
                 }
@@ -96,7 +99,7 @@ fn a_group_that_shows_no_words_says_so_in_the_file() {
     for other in ["", r#" words="some""#] {
         let read = trip.with_part("DiaCraft/document.xml", entries.replacen(mark, other, 1));
         assert!(!has_a_text(&read, 1), "{other:?}");
-        assert_eq!(text(&read, 3), "made words");
+        assert!(!has_a_text(&read, 3), "{other:?}: the other group shows its master's words");
         let found = diacraft_engine::check::explain(&trip.before, &read);
         assert!(found.iter().any(|line| line.contains("shows none of its master's words")), "the check counts it: {found:?}");
     }
@@ -109,5 +112,5 @@ fn words_taken_away_after_the_save_stay_away() {
     let trip = Trip::of(&drawn(&lines(&SQUARE), "", ""));
     let after = trip.holds_after("shape.set_text", json!({ "page": 1, "id": 1, "text": "" }));
     assert_eq!(text(&after, 1), "");
-    assert_eq!(text(&after, 3), "made words");
+    assert!(!has_a_text(&after, 3), "the other group shows its master's words");
 }

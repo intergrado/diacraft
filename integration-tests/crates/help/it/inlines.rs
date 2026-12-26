@@ -73,6 +73,24 @@ fn a_link_has_text_and_a_target_of_one_of_the_kinds() {
 }
 
 #[test]
+fn a_link_to_a_stencil_is_read_with_its_id() {
+    assert_eq!(link("[Open Pipes and Valves - Valves 1](stencil:valves-1)"), Target::Stencil("valves-1".to_owned()));
+    assert_eq!(link("[x](stencil:a)"), Target::Stencil("a".to_owned()));
+    let longest = format!("a{}", "-".repeat(63));
+    assert_eq!(link(&format!("[x](stencil:{longest})")), Target::Stencil(longest.clone()));
+}
+
+#[test]
+fn an_id_with_other_characters_is_a_problem() {
+    let too_long = format!("stencil:{}", "a".repeat(65));
+    for bad in ["stencil:", "stencil:A", "stencil:1a", "stencil:-a", "stencil:../x", too_long.as_str()] {
+        assert_eq!(problems(&format!("[x]({bad})\n")), [(1, Code::TargetId)], "{bad}");
+    }
+    // White space is refused for every target before its kind is read.
+    assert_eq!(problems("[x](stencil:a b)\n"), [(1, Code::TargetSyntax)]);
+}
+
+#[test]
 fn a_link_text_holds_emphasis_and_code_and_a_target_holds_escaped_parentheses() {
     let got = spans("[**bold** and `code`](topic:a)");
     match &got[0] {

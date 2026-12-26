@@ -10,6 +10,8 @@
 //! grid and the rulers are not in the image: neither is page content.
 
 mod coverage;
+mod limits;
+mod lost;
 mod page_image;
 mod pending;
 mod source;
@@ -19,6 +21,7 @@ pub use coverage::Coverage;
 pub use page_image::PageImage;
 pub use want::{MAX_SIDE_PX, Want};
 
+use limits::limits_for;
 use pending::Pending;
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -26,7 +29,7 @@ use std::time::Duration;
 
 use diacraft_engine::Session;
 use diacraft_engine::doc::Document;
-use diacraft_render::{Limits, Rendered, SkipKind, Skipped, View};
+use diacraft_render::{Rendered, SkipKind, Skipped, View};
 use egui::{Context, Rect, TextureOptions, vec2};
 use kurbo::Affine;
 
@@ -66,10 +69,6 @@ const FAILURE_BACKOFF: Duration = Duration::from_secs(1);
 
 /// The most requests whose answers are still awaited. An answer for a request no longer in the list is dropped.
 const MAX_PENDING: usize = 8;
-
-/// What the page says when the drawing of it failed and no picture came: the renderer met a bug and the frame is lost.
-pub(crate) const LOST_FRAME: &str = "This page could not be drawn. DiaCraft met an internal problem while drawing it. \
-    Your drawing is not changed. Please report this bug.";
 
 /// The image to ask for and the part of the page it covers.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -295,8 +294,20 @@ impl Pictures {
         failure
     }
 
+    /// Takes in the answers that have arrived and asks for nothing: for a view that asks when it chooses. → the message of a drawing that failed.
+    pub(crate) fn collect(&mut self, ctx: &Context, now: Duration) -> Option<String> {
+        self.now = now;
+        self.receive(ctx)
+    }
+
+    /// Takes `want` as the view that stands still, so that the next [`Pictures::update_doc`] asks for it in full at once, not as a moving picture.
+    pub(crate) fn hold_still(&mut self, want: &Want) {
+        self.last_view = Some((want.scale, want.page_rect.min.x, want.page_rect.min.y));
+        self.moved_at = None;
+    }
+
     /// Whether a picture is drawn on the window's own thread where that freezes the window: the web, whose worker is inline.
-    fn drawn_on_the_ui_thread(&self) -> bool {
+    pub(crate) fn drawn_on_the_ui_thread(&self) -> bool {
         inline_limits_apply(self.worker.as_ref().is_some_and(RenderWorker::is_inline))
     }
 
@@ -412,7 +423,7 @@ impl Pictures {
                 self.failed_at = Some(self.now);
                 self.frames_lost += 1;
                 self.unreported += 1;
-                self.lost = Some((pending.page, pending.generation, LOST_FRAME.to_owned()));
+                self.lost = Some((pending.page, pending.generation, lost::frame_lost()));
                 return Some(msg);
             }
         };
@@ -478,14 +489,9 @@ impl Pictures {
         self.shapes_lost = self.shapes_lost.saturating_add(shapes_u64);
         self.unreported = self.unreported.saturating_add(u64::from(recovered > 0)).saturating_add(shapes_u64);
         if recovered > 0 {
-            self.lost = Some((page, generation, LOST_FRAME.to_owned()));
+            self.lost = Some((page, generation, lost::frame_lost()));
         } else if shapes > 0 && lit == 0 {
-            let which = if shapes == 1 { "the shape on it" } else { "any of its shapes" };
-            let words = format!(
-                "This page could not be drawn: DiaCraft could not draw {which}, because of an internal problem. \
-                 Your drawing is not changed. Please report this bug."
-            );
-            self.lost = Some((page, generation, words));
+            self.lost = Some((page, generation, lost::shapes_lost(shapes)));
         } else if self.lost.as_ref().is_some_and(|(p, g, _)| *p == page && *g == generation) {
             // A picture that drew is the answer to an earlier failure of the same page.
             self.lost = None;
@@ -570,24 +576,6 @@ fn next_asking(attempt: u8, progress: bool, for_time: bool) -> Option<(u8, Durat
     let last = attempt.max(MAX_REASKS);
     let wait = LATE_REASKS.get(usize::from(last.saturating_sub(MAX_REASKS))).filter(|_| for_time)?;
     Some((last.saturating_add(1), *wait))
-}
-
-/// The limits a picture is drawn within. The picture at rest has the renderer's defaults; one asked for again (`attempt` above 0) has twice
-/// the time for each asking before it, up to [`MAX_REASKS`] of them, for the frame and for its text; one drawn on the window's own thread
-/// has [`INLINE_FRAME_TIME`] and is not given more.
-fn limits_for(rough: bool, on_the_ui_thread: bool, attempt: u8) -> Limits {
-    let mut limits = Limits::default();
-    if rough {
-        limits.frame_time = Some(MOVING_FRAME_TIME);
-        limits.text_time = Some(MOVING_TEXT_TIME);
-    } else if on_the_ui_thread {
-        limits.frame_time = Some(INLINE_FRAME_TIME);
-    } else if attempt > 0 {
-        let times = 1u32.checked_shl(u32::from(attempt.min(MAX_REASKS))).unwrap_or(u32::MAX);
-        limits.frame_time = limits.frame_time.map(|t| t.saturating_mul(times));
-        limits.text_time = limits.text_time.map(|t| t.saturating_mul(times));
-    }
-    limits
 }
 
 /// Whether page `id` or a background page behind it has a shape.

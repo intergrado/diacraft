@@ -4,16 +4,16 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::design;
-use super::fit::{Fitted, refit};
+use super::fit::{Cause, Fitted, refit};
 use super::items;
-use super::membership::{Graph, underlying};
+use super::membership::{Graph, beneath, lane_ties};
 use super::page::Page;
-use super::settings::{BAND_INCHES, DEFAULT_MARGIN_INCHES};
+use super::settings::{BAND_INCHES, DEFAULT_MARGIN_INCHES, number_cell};
 use super::{Add, Added, Look, Problem, box_round, checked, locked_holder, locked_words, not_here, page_mut, refuse_frozen_holder};
 use crate::stencil::Units;
 use crate::stencil::container::designs::{self, PADDING_UNITS, Parts, UNIT_INCHES};
 use crate::stencil::container::{Side, reference};
-use diacraft_doc::{Document, MAX_SHAPES_PER_PAGE, Shape};
+use diacraft_doc::{CellName, Document, MAX_SHAPES_PER_PAGE, Shape};
 
 /// A container made and ready to put on the page.
 pub(super) struct ContainerParts {
@@ -74,7 +74,7 @@ pub(super) fn make_container(doc: &Document, page: u32, req: &Add<'_>, id: u32, 
         }
     };
     let mut ids = design::Ids::above(id);
-    let shape = match style {
+    let mut shape = match style {
         Look::Older(style) => {
             let made = crate::stencil::container::Made {
                 id,
@@ -102,12 +102,15 @@ pub(super) fn make_container(doc: &Document, page: u32, req: &Add<'_>, id: u32, 
             &mut ids,
         )?,
     };
+    // A container takes glue at its connection points only: `GlueType` 8.
+    Arc::make_mut(&mut shape.sheet).cells.insert(CellName::new("GlueType"), number_cell(8.0));
     Ok(ContainerParts { id, style, members, shape, highest: ids.highest() })
 }
 
 /// Puts the container at the back of the page, joins its members to it and fits the container over it.
 pub(super) fn insert_container(doc: &mut Document, page: u32, parts: ContainerParts) -> Result<Added, Problem> {
     let ContainerParts { id, style, members, shape, highest } = parts;
+    let before = doc.clone();
     // At the back, behind what it holds (and behind everything else: a container is a background frame).
     page_mut(doc, page)
         .ok_or_else(|| Problem::failed("the page went away"))?
@@ -141,16 +144,19 @@ pub(super) fn insert_container(doc: &mut Document, page: u32, parts: ContainerPa
             graph.join(&p, id, *m, None)?;
         }
         // The container it goes in is looked for with the shapes it holds now counted: read from the page alone, it held nothing yet, and a container it was put
-        // round, under its middle, took it, so that each held the other.
-        let inside = underlying(&p, &mut graph, id, None)?;
-        if let Some(outer) = inside {
+        // round, under its middle, took it, so that each held the other. In a lane it takes the three ties of its place.
+        let under = beneath(&p, &mut graph, id, None)?;
+        if let Some(frozen) = under.frozen {
+            p.pass_over(frozen);
+        }
+        for outer in lane_ties::wanted(&p, &mut graph, id, &under)? {
             graph.join(&p, outer, id, None)?;
         }
-        (inside, graph, p.passed_over())
+        (under.takes, graph, p.passed_over())
     };
     graph.write(doc, page)?;
     let fitted = match inside {
-        Some(outer) => refit(doc, page, &[outer], false)?,
+        Some(outer) => refit(doc, page, &[outer], Cause::Edit(&before))?,
         None => Fitted::default(),
     }
     .passed(passed);

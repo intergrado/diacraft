@@ -11,8 +11,10 @@
 use std::collections::HashSet;
 
 use diacraft_engine::doc::{Document, Owner, Resolver, ShapeType, TextPart};
+use diacraft_engine::draw::worked::Worked;
 use diacraft_engine::draw::{self, find_named, layers, shown_parts_with};
 use diacraft_engine::{EngineError, Result};
+use diacraft_i18n::{reason, tl};
 use serde_json::{Value, json};
 
 use crate::answer::{id_of, ids_of};
@@ -165,11 +167,24 @@ impl DiacraftApp {
         self.copy_diagram_text("edit.copy_page_excalidraw", &json!({"page": page}))
     }
 
+    /// `clipboard.copyMermaid`: `edit.copy_mermaid` of the selection, as [`DiacraftApp::clipboard_copy_excalidraw`] copies it: with nothing selected it is refused.
+    pub(crate) fn clipboard_copy_mermaid(&mut self) -> Result<()> {
+        let (page, ids) = self.selection_target("clipboard.copyMermaid")?;
+        self.copy_diagram_text("edit.copy_mermaid", &json!({"ids": ids, "page": page}))
+    }
+
+    /// `clipboard.copyPageMermaid`: `edit.copy_page_mermaid` of the page on view.
+    pub(crate) fn clipboard_copy_page_mermaid(&mut self) -> Result<()> {
+        let refused = || EngineError::BadParams { cmd: "clipboard.copyPageMermaid".to_owned(), msg: "no document open".to_owned() };
+        let page = self.current_page().ok_or_else(refused)?;
+        self.copy_diagram_text("edit.copy_page_mermaid", &json!({"page": page}))
+    }
+
     /// Runs a command that answers a copy for another editor, puts the text on the system clipboard, and says what was not kept.
     fn copy_diagram_text(&mut self, command: &str, params: &Value) -> Result<()> {
         let answer = self.execute(command, params)?;
         let text = answer.get("text").and_then(Value::as_str).unwrap_or_default().to_owned();
-        let notes: Vec<&str> = answer.get("notes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+        let notes: Vec<_> = answer.get("notes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(reason).collect();
         self.ui.copy_note = (!notes.is_empty()).then(|| notes.join("; "));
         if !text.is_empty() {
             self.ui.system_copy =
@@ -197,8 +212,15 @@ impl DiacraftApp {
         self.session.clipboard_handed_over();
         let serial = self.session.copy_serial();
         self.ui.system_copy =
-            Some(SystemCopy { labels: String::new(), label: None, shapes: false, serial, cut: None, page: Some(PageCopy { picture, name }) });
+            Some(SystemCopy { labels: String::new(), label: None, shapes: false, serial, cut: None, page: Some(PageCopy { page, picture, name }) });
         Ok(())
+    }
+
+    /// The pictures of the session's copy, with its bitmaps at the pixels to the inch of the screen the window stands on: 96 times its pixels to a point.
+    /// `None` with nothing copied.
+    pub(crate) fn picture_of_the_copy(&self, ctx: &egui::Context) -> Option<draw::ClipboardPicture> {
+        let ppi = draw::PICTURE_PPI * f64::from(ctx.pixels_per_point());
+        self.session.clipboard_picture().map(|picture| picture.at_density(ppi))
     }
 
     /// `edit.copy` of the whole page `page`, and the text of the labels it shows.
@@ -296,7 +318,12 @@ impl DiacraftApp {
     pub(crate) fn clipboard_duplicate(&mut self, dx: Option<f64>, dy: Option<f64>) -> Result<()> {
         let (page, ids) = self.selection_target("clipboard.duplicate")?;
         let mut params = json!({"ids": ids, "page": page});
+        // The band below a classifier list is a length of the screen.
+        let zoom = self.cx_of(page).map(|cx| cx.view.scale());
         if let Some(map) = params.as_object_mut() {
+            if let Some(zoom) = zoom {
+                map.insert("zoom".to_owned(), json!(zoom));
+            }
             if let Some(dx) = dx {
                 map.insert("dx".to_owned(), json!(dx));
             }
@@ -348,12 +375,12 @@ impl DiacraftApp {
         let answer = match self.execute("shape.remove_from_group", &json!({"ids": ids, "page": page})) {
             Ok(answer) => answer,
             Err(e) => {
-                self.set_notice(&e.to_string());
+                self.say_failure(&e);
                 return Err(e);
             }
         };
         self.select(&ids_of(&answer, "ids"));
-        self.ui.change_note = answer.get("says").and_then(Value::as_str).map(str::to_owned);
+        self.ui.change_note = answer.get("says").and_then(Value::as_str).map(|says| reason(says).into_owned());
         Ok(())
     }
 
@@ -369,7 +396,7 @@ impl DiacraftApp {
         let answer = match self.execute("shape.convert_to_group", &json!({"ids": ids, "page": page, "break_master": break_master})) {
             Ok(answer) => answer,
             Err(e) => {
-                self.set_notice(&e.to_string());
+                self.say_failure(&e);
                 return Err(e);
             }
         };
@@ -380,7 +407,7 @@ impl DiacraftApp {
             .iter()
             .filter_map(Value::as_str)
             .chain(rows("skipped").iter().filter_map(|row| row.get("says")?.as_str()))
-            .map(str::to_owned)
+            .map(|says| reason(says).into_owned())
             .collect();
         self.ui.change_note = (!said.is_empty()).then(|| said.join("; "));
         Ok(())
@@ -392,9 +419,9 @@ impl DiacraftApp {
         let Some(asking) = self.ui.break_master.clone() else { return };
         let card = Card {
             id: "card_break_master",
-            heading: "Break the link to the master?",
-            detail: "Converting to a group breaks the link between a shape and its master. The shape looks the same afterwards.",
-            buttons: &[("OK", "breakmaster.ok", true), ("Cancel", "breakmaster.cancel", true)],
+            heading: tl!("Break the link to the master?"),
+            detail: tl!("Converting to a group breaks the link between a shape and its master. The shape looks the same afterwards."),
+            buttons: &[(tl!("OK"), "breakmaster.ok", true), (tl!("Cancel"), "breakmaster.cancel", true)],
             cancel: 1,
         };
         let Some(answer) = self.show_card(ctx, t, &card) else { return };
@@ -404,7 +431,7 @@ impl DiacraftApp {
                 // A refusal is said in the status bar by the command itself.
                 let _ = self.execute("arrange.convert_to_group", &json!({"break_master": true}));
             } else {
-                self.set_notice("The drawing changed while the question was open: choose Convert to Group again.");
+                self.set_notice(tl!("The drawing changed while the question was open: choose Convert to Group again."));
             }
         }
         ctx.request_repaint();
@@ -420,8 +447,10 @@ impl DiacraftApp {
 /// The text of the labels that the shapes `ids` of `page` show and, after each, of the shapes inside it: one non-empty label to a line. A shape shows its own
 /// text, and when it holds none its master's ([`shown_parts_with`]); a shape on hidden layers shows none.
 pub fn labels_of(doc: &Document, page: u32, ids: &[u32]) -> String {
-    // One reader for the whole copy: it maps the pages, the masters and the shapes of each master once, however many shapes inherit their text.
+    // One reader for the whole copy: it maps the pages, the masters and the shapes of each master once, however many shapes inherit their text. The members are walked with a resolver of
+    // their own, which the reader of the texts does not give away.
     let res = Resolver::new(doc);
+    let worked = Worked::new(doc);
     // A shape on layers that are all hidden shows no label. A page whose table is past what is read has no standing, and every shape shows.
     let standing = layers::page_standing(doc, page).unwrap_or_default();
     let mut labels = Labels::new();
@@ -449,7 +478,7 @@ pub fn labels_of(doc: &Document, page: u32, ids: &[u32]) -> String {
                 break 'copy;
             }
             if !standing.get(&shape.id).is_some_and(|s| s.hidden) {
-                labels.add(&shown_parts_with(&res, &at));
+                labels.add(&shown_parts_with(&worked, &at));
             }
             levels.push(shape.children.iter().enumerate());
             next = loop {

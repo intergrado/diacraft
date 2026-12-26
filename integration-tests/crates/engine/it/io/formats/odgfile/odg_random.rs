@@ -4,10 +4,15 @@
 //! sized) are the kind it is for.
 
 use diacraft_engine::{EngineError, Session};
+use diacraft_testkit_base::parts::Part;
 use serde_json::{Value, json};
 
 use crate::check_session;
-use crate::io::formats::odgfile::odg_file::{assert_reopens_as_saved, assert_saves_again_as_no_edit, four};
+use crate::draw::group::group_geometry::values;
+use crate::draw::shapes::edit::doc;
+use crate::io::formats::odgfile::odg_file::{assert_reopens_as_saved, assert_reopens_with_text, assert_saves_again_as_no_edit, four, shown_at};
+use crate::io::formats::odgfile::odg_many_tasks::{drop_tasks, formula_cell, save_as, shapes as shapes_at_every_depth};
+use crate::support::native_common::{Dir as Folder, opened, pinned};
 use crate::support::odg_build::{Dir, open_drawing};
 
 /// A small deterministic generator, so that a failure is a seed and a step number.
@@ -98,12 +103,12 @@ fn save_or_take_back(s: &mut Session, log: &mut Vec<String>) -> Option<Value> {
     None
 }
 
-#[test]
-fn random_walks_save_or_are_refused_in_words_and_what_is_saved_reads_back_and_saves_again_as_no_edit() {
+fn random_walks_save_or_are_refused_in_words_and_what_is_saved_reads_back_and_saves_again_as_no_edit(part: Part) {
     let mut saved = 0;
     let mut refused = 0;
     let seeds: u64 = std::env::var("ODG_SEEDS").ok().and_then(|n| n.parse().ok()).unwrap_or(6);
-    for seed in 1..=seeds {
+    let walked: Vec<u64> = part.of(1..=seeds).collect();
+    for &seed in &walked {
         let dir = Dir::new();
         let mut s = open_drawing(&dir, &four());
         let mut rng = Rng(seed * 7_919);
@@ -147,5 +152,90 @@ fn random_walks_save_or_are_refused_in_words_and_what_is_saved_reads_back_and_sa
         }
     }
     eprintln!("RANDOM saved={saved} refused_and_taken_back={refused}");
-    assert!(saved >= 20, "the walks saved {saved} times: they are not walking");
+    // Each part's walks save their share of twenty, so that all the walks save twenty times or more.
+    assert!(saved * seeds >= 20 * u64::try_from(walked.len()).unwrap(), "the walks saved {saved} times: they are not walking");
+}
+
+diacraft_testkit_base::in_parts!(
+    random_walks_save_or_are_refused_in_words_and_what_is_saved_reads_back_and_saves_again_as_no_edit:
+        part_1, part_2, part_3, part_4, part_5, part_6
+);
+
+/// One random command of a person who works on Tasks, whose shapes take their outlines from the group master. What it asks may be refused, which is no matter.
+fn step_on_tasks(s: &mut Session, rng: &mut Rng) -> String {
+    let tasks: Vec<u32> = shapes(s).iter().map(|(id, _)| *id).collect();
+    let id = tasks.get(rng.below(tasks.len())).copied().unwrap_or(1);
+    let master = doc(s).masters.iter().next().unwrap().clone();
+    let factor = 0.125 * f64::from(u32::try_from(1 + rng.below(6)).unwrap());
+    let (command, params): (&str, Value) = match rng.below(12) {
+        0 => ("shape.move", json!({ "ids": [id], "dx": rng.unit(), "dy": rng.unit() })),
+        1 | 2 => (
+            "shape.resize",
+            json!({ "id": id, "x": 1.0 + rng.unit(), "y": 1.0 + rng.unit(), "width": 1.0 + rng.unit(), "height": 0.75 + rng.unit() }),
+        ),
+        3 => ("shape.rotate", json!({ "ids": [id], "by": 15 + 15 * rng.below(5) })),
+        4 | 5 => {
+            let kind = ["Service", "User", "None", "Script"][rng.below(4)];
+            ("sheet.set_cell", json!({ "page": 1, "id": id, "cell": "Prop.BpmnTaskType.Value", "formula": format!("\"{kind}\"") }))
+        }
+        6 => {
+            // (A Task whose outlines were all given formulas of their own has another cell to give one to.)
+            let (member, cell) = formula_cell(shapes_at_every_depth(doc(s)).into_iter().skip_while(|shape| shape.id != id));
+            ("sheet.set_cell", json!({ "page": 1, "id": member, "cell": cell, "formula": format!("Width*{factor}") }))
+        }
+        7 => {
+            let (of, cell) = formula_cell(master.shapes.get(0).unwrap().children.iter().map(|member| &**member));
+            ("sheet.set_cell", json!({ "master": master.id, "id": of, "cell": cell, "formula": format!("Width*{factor}") }))
+        }
+        8 => {
+            let axis = ["horizontal", "vertical"][rng.below(2)];
+            ("shape.flip", json!({ "ids": [id], "axis": axis }))
+        }
+        9 => ("shape.duplicate", json!({ "ids": [id] })),
+        _ => ("edit.undo", json!({})),
+    };
+    let _ = s.execute(command, &params);
+    format!("{command} {params}")
+}
+
+/// Every shape of the file stands for the same shape of a master as in the session, and shows the same outline. (The formulas of an outline that a person edited are written out in the file.)
+#[track_caller]
+fn assert_same_outlines(s: &Session, read: &Session) {
+    let (made, read) = (doc(s), doc(read));
+    for (a, b) in shapes_at_every_depth(made).iter().zip(shapes_at_every_depth(read)) {
+        assert_eq!((a.id, a.master, a.master_shape), (b.id, b.master, b.master_shape));
+        assert_eq!(values(made, a.id), values(read, b.id), "the outline of shape {}", a.id);
+    }
+}
+
+/// The same walks over instances of a group master in an opened file, each save of which is read back whole.
+#[test]
+fn random_walks_over_tasks_of_an_opened_file_save_every_outline_as_it_is() {
+    let seeds: u64 = std::env::var("ODG_SEEDS").ok().and_then(|n| n.parse().ok()).unwrap_or(4);
+    let mut saved = 0;
+    for seed in 1..=seeds {
+        let folder = Folder::new();
+        let mut first = pinned();
+        drop_tasks(&mut first, 3);
+        save_as(&mut first, &folder, "tasks.odg");
+        let dir = Dir::new();
+        dir.write("a.odg", &folder.read("tasks.odg"));
+        let mut s = opened(&dir.path("a.odg"));
+        let mut rng = Rng(seed * 104_729);
+        let mut done: Vec<String> = Vec::new();
+        for round in 0..8 {
+            for _ in 0..1 + rng.below(3) {
+                done.push(step_on_tasks(&mut s, &mut rng));
+            }
+            if save_or_take_back(&mut s, &mut done).is_none_or(|said| said["edited"] != true) {
+                continue;
+            }
+            saved += 1;
+            eprintln!("seed {seed}, round {round}: {}", done.join(" ; "));
+            assert_reopens_with_text(&dir, &mut s, "a.odg", 0, shown_at);
+            assert_same_outlines(&s, &opened(&dir.path("a.odg")));
+            assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
+        }
+    }
+    assert!(saved >= 12, "the walks saved {saved} times: they are not walking");
 }

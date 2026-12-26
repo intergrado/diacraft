@@ -4,12 +4,15 @@
 //! place to read and change, and a colour cannot be picked per widget by accident (a test scans the
 //! sources for that). The values are DiaCraft's own: a light theme (the default) and a dark one.
 
+mod choice;
 mod sizes;
 mod visuals;
 
+pub use choice::ThemeChoice;
 pub use sizes::{select, size};
 pub use visuals::apply;
 
+pub(crate) use choice::follow;
 use egui::{Color32, Theme};
 
 /// The colours of one theme.
@@ -489,6 +492,11 @@ impl Tokens {
         self.grid_tone(level).gamma_multiply(share)
     }
 
+    /// The grey veil over a quiet tile that keeps its colours.
+    pub(crate) fn quiet_veil(&self) -> Color32 {
+        self.icon_fill_disabled.gamma_multiply(0.6)
+    }
+
     /// The accent's faint wash: the page's new outline while a Ctrl drag of its edge or corner resizes it.
     pub(crate) fn accent_wash(&self) -> Color32 {
         self.accent.gamma_multiply(0.06)
@@ -510,6 +518,12 @@ pub(crate) fn document_colour(r: u8, g: u8, b: u8) -> Color32 {
 /// drawing's colour and not the window's.
 pub(crate) fn document_colour_alpha(r: u8, g: u8, b: u8, a: u8) -> Color32 {
     Color32::from_rgba_unmultiplied(r, g, b, a)
+}
+
+/// A token's colour at `share` (0 to 1) of its strength: the parts of a drawn icon that fade, such as a glow's halo.
+pub(crate) fn faded(colour: Color32, share: f32) -> Color32 {
+    let share = if share.is_finite() { share.clamp(0.0, 1.0) } else { 0.0 };
+    colour.gamma_multiply(share)
 }
 
 /// The inks of the Quayside Folio template frame. A template's picture is a picture of a

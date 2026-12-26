@@ -1,0 +1,42 @@
+# DiaCraft's Help in German: the topic `stencils-building-plan-2`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Building Plan stencils: D to H	Schablonen unter „Gebäudeplan“: D bis H
+summary	Shapes for floor plans and building services: walls, doors, furniture, plumbing, pipes, valves, drain and vent fittings, ductwork, wiring, parking and plants.	Formen für Grundrisse und Gebäudetechnik: Wände, Türen, Möbel, Sanitärobjekte, Rohre, Ventile, Formstücke für Abwasser und Entlüftung, Luftkanäle, Leitungen, Parkplätze und Pflanzen.
+keywords	floor plan, building plan, house plan, office layout, walls, doors, windows, rooms, stairs, furniture, sofa, desk, kitchen, cabinets, bathroom, sinks, toilets, plumber, plumbing fittings, plumbing schematics, pipes, valves, taps, hvac ducts, light switches, outlets, irrigation, parking lot, site plan, security cameras, crime scene	grundriss, bauplan, gebäudeplan, hausplan, wohnungsgrundriss, büroplanung, wände, türen, fenster, räume, treppen, möbel, sofa, schreibtisch, küche, schränke, badezimmer, waschbecken, toilette, sanitär, rohre, ventile, lüftung, lichtschalter, steckdosen, bewässerung, parkplatz, geländeplan, überwachungskamera, tatort
+description	D to H: Every shape in DiaCraft's Building Plan stencils, for floor plans and building layouts: a picture of each stencil and the names of its shapes.	D bis H: Alle Formen der Schablonen unter „Gebäudeplan“ in DiaCraft, für Grundrisse und Gebäudepläne: ein Bild je Schablone und die Namen der Formen.
+para	Draw a building to scale, with its furniture, wiring, ducts and pipes. Start with [Walls, Shell and Structure](stencil:walls-shell-structure) or the template **Home Plan** in File, New. For plumbing, **Plumbing and Piping Plan** opens the pipes and valves, and **Drain, Waste and Vent Plan** the drain fittings. [Draw a floor plan, a site plan or a map](topic:floor-plans) explains walls and doors.	Zeichnen Sie ein Gebäude maßstäblich, mit Möbeln, Leitungen, Luftkanälen und Rohren. Beginnen Sie mit [Walls, Shell and Structure](stencil:walls-shell-structure) oder mit der Vorlage **Hausplan** unter Datei, Neu. Für Sanitärpläne öffnet **Sanitär- und Rohrleitungsplan** die Rohre und Ventile und **Plan für Abwasser und Entlüftung** die Formstücke für Abwasser. Mehr über Wände und Türen steht unter [Grundriss, Geländeplan oder Karte zeichnen](topic:floor-plans).
+heading	Drain, Waste and Vent Fittings	Drain, Waste and Vent Fittings
+para	20 shapes. [Open this stencil](stencil:dwv-fittings)	20 Formen. [Diese Schablone öffnen](stencil:dwv-fittings)
+alt	Shapes of Drain, Waste and Vent Fittings	Formen der Schablone Drain, Waste and Vent Fittings
+heading	Electrical and Telecom	Electrical and Telecom
+para	31 shapes. [Open this stencil](stencil:electrical-telecom)	31 Formen. [Diese Schablone öffnen](stencil:electrical-telecom)
+alt	Shapes of Electrical and Telecom	Formen der Schablone Electrical and Telecom
+heading	Evidence	Evidence
+para	40 shapes. [Open this stencil](stencil:crime-scene-evidence)	40 Formen. [Diese Schablone öffnen](stencil:crime-scene-evidence)
+alt	Shapes of Evidence	Formen der Schablone Evidence
+heading	Furniture	Furniture
+para	33 shapes. [Open this stencil](stencil:furniture)	33 Formen. [Diese Schablone öffnen](stencil:furniture)
+alt	Shapes of Furniture	Formen der Schablone Furniture
+heading	Furniture (Classic)	Furniture (Classic)
+para	25 shapes. [Open this stencil](stencil:furniture-classic)	25 Formen. [Diese Schablone öffnen](stencil:furniture-classic)
+alt	Shapes of Furniture (Classic)	Formen der Schablone Furniture (Classic)
+heading	Garden Accessories	Garden Accessories
+para	30 shapes. [Open this stencil](stencil:garden-accessories)	30 Formen. [Diese Schablone öffnen](stencil:garden-accessories)
+alt	Shapes of Garden Accessories	Formen der Schablone Garden Accessories
+heading	Garden Accessories (Classic)	Garden Accessories (Classic)
+para	17 shapes. [Open this stencil](stencil:garden-accessories-classic)	17 Formen. [Diese Schablone öffnen](stencil:garden-accessories-classic)
+alt	Shapes of Garden Accessories (Classic)	Formen der Schablone Garden Accessories (Classic)
+heading	HVAC Controls	HVAC Controls
+para	24 shapes. [Open this stencil](stencil:hvac-controls)	24 Formen. [Diese Schablone öffnen](stencil:hvac-controls)
+alt	Shapes of HVAC Controls	Formen der Schablone HVAC Controls
+heading	HVAC Controls Equipment	HVAC Controls Equipment
+para	32 shapes. [Open this stencil](stencil:hvac-controls-equipment)	32 Formen. [Diese Schablone öffnen](stencil:hvac-controls-equipment)
+alt	Shapes of HVAC Controls Equipment	Formen der Schablone HVAC Controls Equipment
+heading	HVAC Ductwork	HVAC Ductwork
+para	20 shapes. [Open this stencil](stencil:hvac-ductwork)	20 Formen. [Diese Schablone öffnen](stencil:hvac-ductwork)
+alt	Shapes of HVAC Ductwork	Formen der Schablone HVAC Ductwork
+heading	HVAC Equipment	HVAC Equipment
+para	19 shapes. [Open this stencil](stencil:hvac-equipment)	19 Formen. [Diese Schablone öffnen](stencil:hvac-equipment)
+alt	Shapes of HVAC Equipment	Formen der Schablone HVAC Equipment

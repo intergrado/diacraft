@@ -1,5 +1,6 @@
 //! The walk of [`unshared_bytes`](super::unshared_bytes).
 
+use super::kept_element::unshared_element;
 use super::{ARC, CHUNK_BYTES, NODE_BYTES, Sizer};
 use diacraft_doc::{Connect, Document, Master, Page, Section, Shape, ShapeList, SharedVec, Sheet, Style, Theme};
 use std::collections::{HashMap, HashSet};
@@ -17,8 +18,8 @@ impl Unshared {
         self.bytes = self.bytes.saturating_add(bytes);
     }
 
-    /// What the document holds besides its pages that `new` does not: its sheet, styles, masters, themes, tables, title, properties and package parts, each
-    /// when replaced or taken away.
+    /// What the document holds besides its pages that `new` does not: its sheet, styles, masters, themes, tables, title, properties, package parts and DiaCraft's data,
+    /// each when replaced or taken away.
     pub(super) fn document(&mut self, old: &Document, new: &Document) {
         self.sheet(&old.sheet, &new.sheet);
         // The replaced items are paired with the new ones by `ID` (a theme by its part name), in one map made once for the list.
@@ -60,11 +61,19 @@ impl Unshared {
         if !Arc::ptr_eq(&old.data_sets, &new.data_sets) {
             self.add(old.data_sets.unshared_bytes(&new.data_sets));
         }
+        if !Arc::ptr_eq(&old.shape_data_sets, &new.shape_data_sets) {
+            self.add(old.shape_data_sets.unshared_bytes(&new.shape_data_sets));
+        }
         if !Arc::ptr_eq(&old.props, &new.props) {
             self.add(
                 ARC + size_of::<diacraft_doc::DocProps>() as u64
                     + (old.props.custom.len() as u64).saturating_mul(size_of::<diacraft_doc::CustomProp>() as u64 + NODE_BYTES),
             );
+        }
+        if let Some(data) = &old.diacraft
+            && !new.diacraft.as_ref().is_some_and(|other| Arc::ptr_eq(data, other))
+        {
+            self.add(unshared_element(data, new.diacraft.as_deref()));
         }
         let gone = self.replaced(&old.parts, &new.parts);
         if !gone.is_empty() {

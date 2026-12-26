@@ -1,0 +1,194 @@
+master	reason
+audit.data-transmission	on purpose: the page gives the points at the middles of the sides of the box
+audit.i-o	on purpose: the page gives the points at the middles of the sides of the box
+audit.multi-document	open: the page gives the point and the drawing has nothing there yet
+audit.multi-proc-doc	open: the page gives the point and the drawing has nothing there yet
+banners.bulleted-text	on purpose: the page gives the points at the middles of the sides of the box
+banners.numbered-text	on purpose: the page gives the points at the middles of the sides of the box
+banners.paragraph-text-1	on purpose: the page gives the points at the middles of the sides of the box
+banners.paragraph-text-2	on purpose: the page gives the points at the middles of the sides of the box
+banners.rolled-ribbon	open: points stand at corners of the box, a little past the roll of the ribbon
+banners.signature-block	on purpose: the page gives the points at the middles of the sides of the box
+banners.title-and-sub-title-block-1	on purpose: the page gives the points at the middles of the sides of the box
+banners.title-and-sub-title-block-3	on purpose: the page gives the points at the middles of the sides of the box
+banners.up-ribbon	on purpose: the page gives the points at the middles of the sides of the box
+banners.vertical-banner	on purpose: the page gives the points at the middles of the sides of the box
+bath-kitchen-classic.sink-1	open: the upper point stands a little above the basin
+bath-kitchen.sink-1	open: the upper point stands a little above the basin
+brainstorming.topic	on purpose: the page gives the points at the middles of the sides of the box
+building-core-classic.toilet	on purpose: the page gives the points at the middles of the sides of the box
+building-core.toilet	on purpose: the page gives the points at the middles of the sides of the box
+cabinets-classic.base-end-angle	on purpose: the page gives the points at the middles of the sides of the box
+cabinets-classic.track-corner	on purpose: the page gives the points at the middles of the sides of the box
+cabinets-classic.track-end-bevel	on purpose: the page gives the points at the middles of the sides of the box
+cabinets.base-end-angle	on purpose: the page gives the points at the middles of the sides of the box
+cabinets.track-corner	on purpose: the page gives the points at the middles of the sides of the box
+cabinets.track-end-bevel	on purpose: the page gives the points at the middles of the sides of the box
+callouts.braces-with-text	on purpose: the page gives the points at the middles of the sides of the box
+cloud-ai.*	on purpose: the fourth point stands under the name, below the icon
+cloud-analytics.*	on purpose: the fourth point stands under the name, below the icon
+cloud-apps-media.*	on purpose: the fourth point stands under the name, below the icon
+cloud-compute.*	on purpose: the fourth point stands under the name, below the icon
+cloud-containers.*	on purpose: the fourth point stands under the name, below the icon
+cloud-databases.*	on purpose: the fourth point stands under the name, below the icon
+cloud-devtools.*	on purpose: the fourth point stands under the name, below the icon
+cloud-integration.*	on purpose: the fourth point stands under the name, below the icon
+cloud-iot.*	on purpose: the fourth point stands under the name, below the icon
+cloud-management.*	on purpose: the fourth point stands under the name, below the icon
+cloud-migration.*	on purpose: the fourth point stands under the name, below the icon
+cloud-networking.*	on purpose: the fourth point stands under the name, below the icon
+cloud-security.*	on purpose: the fourth point stands under the name, below the icon
+cloud-specialised.*	on purpose: the fourth point stands under the name, below the icon
+cloud-status.*	on purpose: the fourth point stands under the name, below the icon
+cloud-storage.*	on purpose: the fourth point stands under the name, below the icon
+cloud.*	on purpose: the fourth point stands under the name, below the icon
+com-ole.com-object	open: the page gives the point and the drawing has nothing there yet
+com-ole.folder	on purpose: the page gives the points at the middles of the sides of the box
+com-ole.open-folder	open: the page gives the point and the drawing has nothing there yet
+conceptual-web-site.home	on purpose: the page gives the points at the middles of the sides of the box
+conceptual-web-site.page-jump	on purpose: the page gives the points at the middles of the sides of the box
+conceptual-web-site.small-site-map-node	on purpose: the page gives the points at the middles of the sides of the box
+cycle.pie-arc	on purpose: the point stands at the centre the arc turns about
+data	on purpose: the page gives the points at the middles of the sides of the box
+data-flow.data-store	on purpose: the page gives the points at the middles of the sides of the box
+database	open: the page gives the point and the drawing has nothing there yet
+detailed-network.fiber-optic	on purpose: the point stands in the middle of the box, in the open middle of the figure
+ee-analog-digital-logic.operational-amplifier	on purpose: the page gives the points at the middles of the sides of the box
+ee-fundamental-items-classic.saw-tooth	on purpose: the point stands in the middle of the box, between the teeth
+ee-fundamental-items.ferrite-core	on purpose: the points stand at the ends, between the two bars, on the line of the conductor
+ee-fundamental-items.saw-tooth	on purpose: the point stands in the middle of the box, between the teeth
+ee-ic-components.1x-building-block-base	on purpose: the point where the next building block of the stack joins
+ee-ic-components.1x-building-block-middle	on purpose: the point where the next building block of the stack joins
+ee-ic-components.1x-building-block-top	on purpose: the point where the next building block of the stack joins
+ee-ic-components.4x-building-block-base	on purpose: the point where the next building block of the stack joins
+ee-ic-components.4x-building-block-middle	on purpose: the point where the next building block of the stack joins
+ee-ic-components.4x-building-block-top	on purpose: the point where the next building block of the stack joins
+ee-maps-charts.controlling-station	on purpose: the point stands in the open mouth of the antenna, between its two arms
+ee-maps-charts.direction-finding	on purpose: the point stands in the open mouth of the antenna, between its two arms
+ee-maps-charts.mobile-station	on purpose: the point stands in the open mouth of the antenna, between its two arms
+ee-maps-charts.portable-station	on purpose: the point stands in the open mouth of the antenna, between its two arms
+ee-maps-charts.radio-station-1	on purpose: the point stands in the open mouth of the antenna, between its two arms
+ee-maps-charts.radio-station-2	on purpose: the point stands in the open mouth of the antenna, between its two arms
+ee-maps-charts.space-station	open: the page gives the point and the drawing has nothing there yet
+ee-qualifying-symbols-classic.electret	on purpose: the page gives the points at the middles of the sides of the box
+ee-rotating-mechanical.brush	open: a point stands a tenth of the longer side off the brush; not looked at
+ee-switches-relays-classic.spring-return	on purpose: the point where the operator line joins the blade
+ee-switches-relays.circuit-breaker	open: the third point stands beside the blade of the open contact
+ee-switches-relays.make-contact	on purpose: the point where the operator line joins the blade
+ee-vhf-uhf-shf.e-h-tuner	on purpose: the points stand at the ends, between the two walls of the guide
+ee-vhf-uhf-shf.slide-screw-tuner	on purpose: the points stand at the ends, between the two walls of the guide
+electrical-telecom.socket-outlet	on purpose: the page gives the points at the middles of the sides of the box
+enterprise-application.laptop	open: the page gives the point and the drawing has nothing there yet
+enterprise-application.server	open: two points stand a little past the sides of the case
+enterprise-application.spare	open: two points stand a little past the sides of the case
+enterprise-application.user	open: the page gives the point and the drawing has nothing there yet
+enterprise-application.workstation	open: the page gives the point and the drawing has nothing there yet
+epc.component	on purpose: the left point stands between the two tabs, at their outer side
+epc.main-process	on purpose: the page gives the points at the middles of the sides of the box
+fault-tree.or-gate	open: the outer lower points stand a little below the arc of the gate
+fault-tree.voting-gate	open: the outer lower points stand a little below the arc of the gate
+flowchart-misc.output	on purpose: the page gives the points at the middles of the sides of the box
+flowchart-misc.transmittal-tape	open: the upper and lower points stand a little off the wave
+flowchart-misc.vertical-xor	open: a lower point stands a little below the second arc
+garden-accessories-classic.wood-gate	open: the page gives the point and the drawing has nothing there yet
+garden-accessories.wood-gate	open: the page gives the point and the drawing has nothing there yet
+graph-math.pie-arc	on purpose: the point stands in the middle of the box, in the open middle of the figure
+icons-accessibility.*	on purpose: the page gives the points at the middles of the sides of the box of a pictogram that keeps a margin
+icons-body-parts.*	on purpose: the page gives the points at the middles of the sides of the box of a pictogram that keeps a margin
+icons-bugs.*	on purpose: the page gives the points at the middles of the sides of the box of a pictogram that keeps a margin
+icons-games.*	on purpose: the page gives the points at the middles of the sides of the box of a pictogram that keeps a margin
+icons-holidays.*	on purpose: the page gives the points at the middles of the sides of the box of a pictogram that keeps a margin
+icons-landscape.*	on purpose: the page gives the points at the middles of the sides of the box of a pictogram that keeps a margin
+icons-process.*	on purpose: the page gives the points at the middles of the sides of the box of a pictogram that keeps a margin
+kubernetes.cronjob	open: points stand a little past the badge
+kubernetes.k-proxy	open: points stand a little past the badge
+kubernetes.kubelet	open: points stand a little past the badge
+ldap.*	on purpose: the page gives the points at the middles of the sides of the box of a pictogram that keeps a margin
+left_brace	on purpose: the point stands in the middle of the box, in the open middle of the figure
+me-welding-symbols.arrow	on purpose: the page gives the points at the middles of the sides of the box
+me-welding-symbols.arrow-with-bend	on purpose: the page gives the points at the middles of the sides of the box
+network-locations-3d.cloud	open: the page gives the point and the drawing has nothing there yet
+network-symbols.bridge	on purpose: the point stands in the middle of the box, in the open middle of the figure
+network.bridge	on purpose: the point stands in the middle of the box, in the open middle of the figure
+orgchart-underline.assistant	open: the test finds no painted frame on the card, so its points stand off what is drawn; not looked into
+orgchart-underline.consultant	open: the test finds no painted frame on the card, so its points stand off what is drawn; not looked into
+orgchart-underline.executive	open: the test finds no painted frame on the card, so its points stand off what is drawn; not looked into
+orgchart-underline.manager	open: the test finds no painted frame on the card, so its points stand off what is drawn; not looked into
+orgchart-underline.position	open: the test finds no painted frame on the card, so its points stand off what is drawn; not looked into
+orgchart-underline.staff	open: the test finds no painted frame on the card, so its points stand off what is drawn; not looked into
+orgchart-underline.vacancy	open: the test finds no painted frame on the card, so its points stand off what is drawn; not looked into
+parking-roads-classic.driveway-beveled	on purpose: the page of the stencil gives the corners of the box beside the narrower drive
+parking-roads-classic.driveway-rounded	on purpose: the page of the stencil gives the corners of the box beside the narrower drive
+parking-roads-classic.parking-stall-2	on purpose: the two points stand in the middle of a stall's open end
+parking-roads-classic.parking-strip-1	open: points stand at corners of the strip's box, an eighth of its length past what is drawn
+parking-roads-classic.parking-strip-2	open: points stand at corners of the strip's box, an eighth of its length past what is drawn
+parking-roads.parking-stall-2	on purpose: the two points stand in the middle of a stall's open end
+parking-roads.parking-strip-1	open: points stand at corners of the strip's box, an eighth of its length past what is drawn
+parking-roads.parking-strip-2	open: points stand at corners of the strip's box, an eighth of its length past what is drawn
+pe-equipment-general.boom-loader	open: the page gives the point and the drawing has nothing there yet
+pe-equipment-general.briquetting-machine	on purpose: the middle of the open mouth of the hopper
+pe-equipment-general.kneader	on purpose: the point stands in the middle of an open figure and in its open mouth
+pe-equipment-general.various-kneaders	on purpose: the point stands in the middle of an open figure and of its open mouth
+pe-heat-exchangers.extractor-hood	on purpose: the middle of an open tank or bell and of its open mouth
+pe-instruments.computer	open: the upper and lower points stand a little past the hexagon
+pe-instruments.computer-2	open: the upper and lower points stand a little past the hexagon
+pe-valves-fittings.bursting-disc	on purpose: the point stands in the middle, between the two parts of the disc
+pe-valves-fittings.electrically-insulated	on purpose: the point stands in the middle of an open figure, between its own lines
+pe-valves-fittings.flanged-bolted	on purpose: the point stands in the middle of an open figure, between its own lines
+pe-valves-fittings.liquid-seal-open-closed	on purpose: the point stands in the middle of an open figure, between its own lines
+pe-valves-fittings.socket-with-spigot	on purpose: the point stands in the middle of an open figure, between its own lines
+pe-vessels.carrying-vessel	on purpose: the middle of an open tank or bell and of its open mouth
+pe-vessels.clarifier	open: two points under the cone stand a little below its sides
+pe-vessels.covered-tank	on purpose: the middle of an open tank or bell and of its open mouth
+pe-vessels.gas-holder	on purpose: the middle of an open tank or bell and of its open mouth
+pe-vessels.open-tank	on purpose: the middle of an open tank or bell and of its open mouth
+process-improvement.data	on purpose: the page gives the points at the middles of the sides of the box
+process-improvement.database	open: the page gives the point and the drawing has nothing there yet
+process-steps.bending-chevron	open: a point stands a little off the outline of the bent chevron
+process-steps.numbered-caption	on purpose: the page gives the points at the middles of the sides of the box
+registers-grills-diffusers.grille-side	on purpose: the page gives the points at the middles of the sides of the box
+right_brace	on purpose: the point stands in the middle of the box, in the open middle of the figure
+road-shapes.3-way	on purpose: the points stand at the sides or ends of the thick road, off its middle line
+road-shapes.curve-2	on purpose: the points stand at the sides or ends of the thick road, off its middle line
+sdl.multi-document	open: the page gives the point and the drawing has nothing there yet
+timeline.2-triangle-milestone	on purpose: the points stand at the words of the milestone, over its leader
+timeline.bracket-interval-1	on purpose: the point stands above the words of the interval
+timeline.bracket-interval-2	on purpose: the point stands above the words of the interval
+timeline.circle-milestone	on purpose: the points stand at the words of the milestone, over its leader
+timeline.curly-bracket-interval	on purpose: the point stands above the words of the interval
+timeline.cylindrical-milestone	on purpose: the points stand at the words of the milestone, over its leader
+timeline.diamond-milestone	on purpose: the points stand at the words of the milestone, over its leader
+timeline.line-milestone	on purpose: the points stand at the words of the milestone, over its leader
+timeline.pin-milestone	on purpose: the points stand at the words of the milestone, over its leader
+timeline.square-bracket-interval	on purpose: the point stands above the words of the interval
+timeline.square-milestone	on purpose: the points stand at the words of the milestone, over its leader
+timeline.synchronized-milestone	on purpose: the points stand at the words of the marker, over its leader
+timeline.triangle-milestone	on purpose: the points stand at the words of the milestone, over its leader
+timeline.x-milestone	on purpose: the points stand at the words of the milestone, over its leader
+tqm.feedback-arrow	on purpose: the page gives the points at the middles of the sides of the box
+tqm.move	open: the upper and lower points stand a little past the head of the arrow
+tqm.work-flow-loop-1	open: a point beside the loop stands off it
+ui-common-icons.properties	on purpose: the point stands in the open middle of the icon
+ui-common-icons.sort	on purpose: the point stands in the open middle of the icon
+ui-common-icons.users	on purpose: the point stands in the open middle of the icon
+ui-controls.tree-control-item	open: a point stands between the box and the words
+ui-dialogs.resize-grabber	open: the page gives the point and the drawing has nothing there yet
+ui-toolbars.menu-item	open: the page gives the point and the drawing has nothing there yet
+ui-toolbars.redo	on purpose: the point stands in the middle of the box, in the open middle of the figure
+ui-toolbars.undo	on purpose: the point stands in the middle of the box, in the open middle of the figure
+ui-web-media-icons.fast-forward	on purpose: the point stands in the open middle of the icon
+ui-web-media-icons.music	on purpose: the point stands in the open middle of the icon
+ui-web-media-icons.pause	on purpose: the point stands in the open middle of the icon
+ui-web-media-icons.refresh	on purpose: the point stands in the middle of the box, in the open middle of the figure
+ui-web-media-icons.rewind	on purpose: the point stands in the open middle of the icon
+ui-web-media-icons.rotate-left	on purpose: the point stands in the middle of the box, in the open middle of the figure
+ui-web-media-icons.rotate-right	on purpose: the point stands in the middle of the box, in the open middle of the figure
+ui-web-media-icons.rss	on purpose: the point stands in the middle of the box, in the open middle of the figure
+uml-class.package-collapsed	on purpose: the page gives the points at the middles of the sides of the box
+uml-communication.actor	on purpose: the page gives the points at the middles of the sides of the box
+value-stream.timeline-segment	on purpose: the page gives the points at the middles of the sides of the box
+valves-1.relief-angle	open: the page gives the point and the drawing has nothing there yet
+work-flow-diagram.*	on purpose: the page gives the points at the middles of the sides of the box of a pictogram that keeps a margin
+workflow-departments.*	on purpose: the page gives the points at the middles of the sides of the box of a pictogram that keeps a margin
+workflow-objects.*	on purpose: the page gives the points at the middles of the sides of the box of a pictogram that keeps a margin
+workflow-steps.*	on purpose: the page gives the points at the middles of the sides of the box of a pictogram that keeps a margin

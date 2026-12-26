@@ -6,10 +6,12 @@ use std::sync::Arc;
 
 use diacraft_calc::rules::MAX_TEXT_BYTES;
 use diacraft_calc::{Budget, EvalCtx, Evaluator, Value as Calc, colour_as_number, field_text};
-use diacraft_doc::{Cell, CellAddr, CellEdit, Document, Ext, OdfText, Resolver, ShapeRef, SheetRef, Text, TextPart, Value};
+use diacraft_doc::{
+    Cell, CellAddr, CellEdit, Document, Ext, FormulaPages, OdfText, Resolver, ShapeRef, SheetRef, Text, TextPart, Value, breaks_kept_after,
+};
 
 use super::{
-    Env, Inserted, Kind, MAX_FIELDS, MAX_STEPS, Planned, cache_edit, default_format, lacks_input, next_ix, row_addr, with_part, work_row,
+    Env, Inserted, Kind, MAX_FIELDS, MAX_STEPS, Planned, cache_edit, default_format, lacks_input, next_ix, page_rows, row_addr, with_part, work_row,
     write_results,
 };
 use crate::draw::worked::Worked as CellReader;
@@ -81,6 +83,7 @@ pub fn sample(doc: &Document, page: u32, id: u32, plan: &Planned, env: &Env) -> 
 }
 
 fn put_fields(doc: &mut Document, page: u32, placings: &[Placing], env: &Env, was: &Document) -> Result<Vec<Inserted>, Problem> {
+    page_rows::make_missing(doc, page, placings)?;
     let (mut fillings, placed) = place(doc, placings)?;
     let cells = write_rows(doc, placings, &fillings, &placed)?;
     crate::draw::settle::settle_cells(doc, page, cells)?;
@@ -100,7 +103,8 @@ fn put_fields(doc: &mut Document, page: u32, placings: &[Placing], env: &Env, wa
     let mut texts = Vec::with_capacity(fillings.len());
     for filling in fillings {
         let shape = shape_mut(doc, page, &filling.at.path).ok_or_else(|| Problem::failed("the shape went away"))?;
-        shape.text = Some(Arc::new(Text { parts: filling.parts, ext: filling.ext }));
+        let parts = breaks_kept_after(filling.parts, || shown_parts(was, &filling.at));
+        shape.text = Some(Arc::new(Text { parts, ext: filling.ext }));
         texts.push(filling.at);
     }
     crate::draw::settle::settle_texts(doc, page, &texts, None)?;
@@ -190,13 +194,14 @@ fn work_out(doc: &Document, env: &Env, placings: &[Placing], fillings: &[Filling
         let mut shown = worked.shown.clone();
         let kind = match &worked.value {
             Calc::Error(e) => {
-                let words = format!("the field's formula {} gives {}", crate::error::shown(&plan.formula), e.text());
+                let words =
+                    format!(crate::said!("the field's formula {formula} gives {value}"), formula = said(doc, &plan.formula), value = e.text());
                 return Err(if plan.category == "custom" { Problem::bad(words) } else { Problem::failed(words) });
             }
             Calc::Unsupported(name) if !lacks_input(name) => {
                 return Err(Problem::bad(format!(
                     "the field's formula {} uses {}, which DiaCraft does not work out",
-                    crate::error::shown(&plan.formula),
+                    said(doc, &plan.formula),
                     crate::error::shown(name)
                 )));
             }
@@ -218,4 +223,9 @@ fn work_out(doc: &Document, env: &Env, placings: &[Placing], fillings: &[Filling
         out.made.push(Inserted { ix, at: field.at_char, formula: plan.formula.clone(), format, shown, kind });
     }
     Ok(out)
+}
+
+/// The formula of a field as a refusal names it: a page by the name of its tab.
+fn said(doc: &Document, formula: &str) -> String {
+    crate::error::shown(&FormulaPages::new(doc).shown(formula).unwrap_or_else(|| formula.to_owned()))
 }

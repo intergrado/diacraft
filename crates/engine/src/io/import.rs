@@ -5,10 +5,16 @@ pub mod org_import;
 mod by_name;
 pub(crate) mod data_import;
 pub(crate) mod data_refresh;
+mod parts;
+pub(crate) mod photo_folder;
 
 pub use by_name::{file_limit, probe_length};
+pub use parts::SentenceParts;
+pub(crate) use parts::of_count;
 
+use crate::said;
 use crate::shown;
+use crate::solutions::process::settings::without_user;
 pub(crate) use by_name::is_package;
 use diacraft_container::notes::{Classes, Notes};
 use serde_json::{Value, json};
@@ -17,7 +23,7 @@ use serde_json::{Value, json};
 const READ_ONLY: [fn(&str) -> Option<String>; 5] =
     [crate::legacyxmlfile::words::opened, crate::bpmnfile::words::opened, crate::mermaidfile::words::opened, dot_opened, graphml_opened];
 
-/// The cases of a class that the `imported` field keeps, and the most a sentence names.
+/// The cases of a class that the `imported` field keeps, and the most a sentence names, but for the classes `cases_kept` gives more.
 pub const CASES_KEPT: usize = 5;
 
 /// The most notes the field holds, whatever a result it is read from claims: the reader has fewer than sixty classes.
@@ -69,13 +75,16 @@ pub struct Note {
 impl Imported {
     /// The report of the open of the file called `name`, of which `notes` says what was not kept, in the order of the reader's classes. `refused` is the class of a layout the engine would not make, and why.
     pub(crate) fn of_notes<C: Classes>(name: &str, notes: &Notes<C>, refused: Option<(&'static str, &str)>) -> Imported {
-        let case = |text: &str| shown(text, CASE_CHARS);
+        let case = |text: &str| {
+            let kept = without_user(text);
+            shown(&kept, CASE_CHARS)
+        };
         let mut kept: Vec<Note> = notes
             .iter()
             .map(|(class, noted)| Note {
                 class: class.to_owned(),
                 count: noted.count,
-                cases: noted.cases.iter().take(CASES_KEPT).map(|text| case(text)).collect(),
+                cases: noted.cases.iter().take(cases_kept(class)).map(|text| case(text)).collect(),
                 libraries: Vec::new(),
             })
             .collect();
@@ -128,7 +137,8 @@ impl Imported {
         let mut notes = Vec::new();
         for entry in value.get("notes")?.as_array()?.iter().take(MAX_NOTES) {
             let class = shown(entry.get("class")?.as_str()?, CLASS_CHARS);
-            let cases = entry.get("cases")?.as_array()?.iter().take(CASES_KEPT).filter_map(Value::as_str).map(|c| shown(c, CASE_CHARS)).collect();
+            let cases =
+                entry.get("cases")?.as_array()?.iter().take(cases_kept(&class)).filter_map(Value::as_str).map(|c| shown(c, CASE_CHARS)).collect();
             // The libraries are optional, for a note that has none to name.
             let libraries = entry
                 .get("libraries")
@@ -146,8 +156,13 @@ impl Imported {
     }
 }
 
+/// The cases of `class` that are kept and named: [`CASES_KEPT`], but the reader of process models keeps every one of XPDL's kinds of detail.
+pub(crate) fn cases_kept(class: &str) -> usize {
+    <diacraft_bpmn::notes::Classes as Classes>::cases_kept(class)
+}
+
 /// Whether `file.open` reads `bytes`, the file at `path`, as a new drawing of another format than `.diacraft`, OpenDocument and VSDX: a draw.io file, a scene, a legacy XML drawing, an
-/// SVG, a DOT or GraphML graph, a Mermaid flowchart or a BPMN model. The readers' own sniffs decide, so a file a reader claims and then refuses counts.
+/// SVG, a DOT or GraphML graph, a Mermaid diagram or a BPMN or XPDL model. The readers' own sniffs decide, so a file a reader claims and then refuses counts.
 #[must_use]
 pub fn is_import(path: &str, bytes: &[u8]) -> bool {
     crate::cmd::file::openers::is_import(path, bytes)
@@ -155,7 +170,7 @@ pub fn is_import(path: &str, bytes: &[u8]) -> bool {
 
 /// The card's first sentence for the file called `name`, of a format DiaCraft never writes: no save replaces it.
 pub(crate) fn opened_for_good(name: &str) -> String {
-    format!("{name} was opened as a new drawing. Save asks for a new file, and {name} stays as it is.")
+    format!(said!("{name} was opened as a new drawing. Save asks for a new file, and {name} stays as it is."), name = name)
 }
 
 /// The card's first sentence for a DOT graph called `name`: `None` for any other file.
@@ -168,23 +183,22 @@ fn graphml_opened(name: &str) -> Option<String> {
     crate::graphmlfile::is_named(name).then(|| opened_for_good(name))
 }
 
-/// The card's first sentence for a file that DiaCraft opens but never writes, by its name: `None` for a format it writes.
+/// The card's first sentence for a file whose open gives a drawing with no file, by its name: `None` for one that is the drawing's own.
 pub(crate) fn opened_read_only(name: &str) -> Option<String> {
     READ_ONLY.iter().find_map(|opened| opened(name))
 }
 
 /// The cases of `note` as a sentence names them.
 pub(crate) fn cases_of(note: &Note) -> String {
-    let cases: Vec<String> = note.cases.iter().take(CASES_KEPT).map(|case| shown(case, CASE_CHARS)).collect();
+    let cases: Vec<String> = note.cases.iter().take(cases_kept(&note.class)).map(|case| shown(case, CASE_CHARS)).collect();
     cases.join(", ")
 }
 
-/// The sentence of `note`: its count, then what follows a count of one or what follows any other, and its cases when `named` says so.
-pub(crate) fn counted(note: &Note, (one, more, named): (&str, &str, bool)) -> String {
-    let said = if note.count == 1 { one } else { more };
+/// The sentence of a note that says nothing but its count, and the names of its cases when `named` says so. The full stop is [`SentenceParts::whole`]'s.
+pub(crate) fn counted_parts(note: &Note, (pair, named): ((&str, &str), bool)) -> SentenceParts {
     let cases = cases_of(note);
     let names = if named && !cases.is_empty() { format!(" ({cases})") } else { String::new() };
-    format!("{} {said}{names}.", note.count)
+    SentenceParts { sentence: of_count(pair, note.count), names, more: None }
 }
 
 /// Adds to `imported` the note of the shapes of `doc`'s pages that show a picture with no visible pixels, when there are any.
@@ -203,6 +217,16 @@ pub fn what_changed(imported: &Imported) -> Vec<String> {
 /// The import card including its save guidance.
 pub fn words(imported: &Imported) -> Vec<String> {
     crate::drawiofile::words::legacy_words(imported)
+}
+
+/// [`words`] apart: each sentence with the names it is about, for a window that translates the sentence and keeps the names.
+pub fn word_parts(imported: &Imported) -> Vec<SentenceParts> {
+    crate::drawiofile::words::word_parts(imported)
+}
+
+/// What the note of one class says, apart.
+pub fn sentence_parts(note: &Note) -> SentenceParts {
+    crate::drawiofile::words::note_parts(note)
 }
 
 #[cfg(test)]

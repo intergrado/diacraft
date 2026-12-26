@@ -154,7 +154,7 @@ fn an_empty_connects_or_shapes_of_a_page_or_a_group_is_the_same_as_none() {
     differs(&page("<Shapes a=\"1\"/>"), &page(""), "an attribute");
 }
 
-// ------------------------------------------------------------------------------------------------------------ a shape's children (F2)
+// ------------------------------------------------------------------------------------------------------------ a shape's children
 
 /// A page with one shape whose children are the cells, then `inner`.
 fn shape_with(inner: &str) -> Vec<u8> {

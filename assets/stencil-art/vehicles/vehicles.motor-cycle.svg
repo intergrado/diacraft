@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 75.98 27.99">
+<path class="solid" d="M 3.039 11.196 L 16.716 11.196 C 19.755 11.196 19.755 16.794 16.716 16.794 L 3.039 16.794 C 0 16.794 0 11.196 3.039 11.196 Z" fill="black" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="solid" d="M 61.544 11.196 L 72.941 11.196 C 75.98 11.196 75.98 16.794 72.941 16.794 L 61.544 16.794 C 58.505 16.794 58.505 11.196 61.544 11.196 Z" fill="black" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="line" d="M 10.637 10.076 L 31.152 9.237 L 54.706 10.636 L 66.862 10.356 M 10.637 17.914 L 31.152 18.753 L 54.706 17.354 L 66.862 17.634" fill="none" stroke="black" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="outline" d="M 30.392 11.756 C 35.711 11.196 39.51 5.878 45.588 6.158 C 52.426 6.438 54.706 9.237 54.706 13.995 C 54.706 18.753 52.426 21.552 45.588 21.832 C 39.51 22.112 35.711 16.794 30.392 16.234 Z" fill="white" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="outline" d="M 11.397 10.356 C 16.716 8.397 22.034 8.397 25.833 10.076 L 33.431 11.476 C 36.47 12.316 36.47 15.674 33.431 16.514 L 25.833 17.914 C 22.034 19.593 16.716 19.593 11.397 17.634 Z" fill="white" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="line" d="M 50.907 1.399 L 55.465 3.079 L 60.024 10.076 L 60.024 17.914 L 55.465 24.911 L 50.907 26.59" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

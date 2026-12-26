@@ -7,6 +7,7 @@ use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
 use diacraft_ui_egui::DiacraftApp;
 use diacraft_ui_egui::render_worker::bundled_drawer;
 use egui::{Key, Modifiers, Pos2, Rect};
+use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
 use crate::edit::text::editing::{at, edit_window_on, key};
@@ -111,6 +112,22 @@ fn undo_steps(w: &Window) -> usize {
 
 fn closed(w: &Window) -> bool {
     elements_named(w, "menu.").is_empty()
+}
+
+/// An item whose words are those of a built-in shape is in the window's language, with no letter that chooses it. One of a person's own shows as the drawing has it.
+#[test]
+fn an_item_of_a_built_in_shape_is_in_the_windows_language_and_a_persons_own_is_not() {
+    let rows: [Row<'_>; 3] = [
+        ("Known", "&Hide Text", "SETF(GETREF(User.n),5)", &[]),
+        ("Dots", "%&Properties...", "DOCMD(1312)", &[]),
+        ("Own", "Quorlet the Door", "SETF(GETREF(User.n),5)", &[]),
+    ];
+    let mut w = edit_window_on(session_of(&rows), [1280.0, 900.0]);
+    run_command(&mut w, "window.displayLanguage", json!({"code": "de"}));
+    open_menu(&mut w);
+    for words in ["Text ausblenden", "Eigenschaften...", "Quorlet the Door"] {
+        assert!(w.query_by_label(words).is_some(), "the menu has no item `{words}`");
+    }
 }
 
 /// A submenu opens beside its row and not over the menu, its items run and the whole menu closes.

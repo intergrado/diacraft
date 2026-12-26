@@ -6,30 +6,30 @@
 //! `has_points` and `points_left` spend nothing; `alive` is false exactly when records, items or work ran out, and names the first of
 //! them. All integers: each harness takes seconds.
 
-use super::{Budget, MAX_ITEMS, MAX_POINTS, MAX_RECORDS, MAX_TOTAL_PIXELS, MAX_WORK};
+use super::{Budget, MAX_ACTIONS, MAX_ITEMS, MAX_POINTS, MAX_RECORDS, MAX_TOTAL_PIXELS, MAX_WORK};
 
 /// The caps, in the order of [`left`].
-const CAPS: [u64; 5] = [MAX_RECORDS, MAX_ITEMS, MAX_POINTS, MAX_TOTAL_PIXELS, MAX_WORK];
+const CAPS: [u64; 6] = [MAX_RECORDS, MAX_ITEMS, MAX_POINTS, MAX_TOTAL_PIXELS, MAX_WORK, MAX_ACTIONS];
 
 /// The name each counter's cap is reported by, in the same order.
-const NAMES: [&str; 5] = ["records", "painted items", "path points", "bitmap pixels", "work"];
+const NAMES: [&str; 6] = ["records", "painted items", "path points", "bitmap pixels", "work", "actions"];
 
 /// Names a cap may already have been noted by: the counters' and two that `note_cap` gives.
-const NOTED: [&str; 7] = ["records", "painted items", "path points", "bitmap pixels", "work", "nested metafiles", "items"];
+const NOTED: [&str; 8] = ["records", "painted items", "path points", "bitmap pixels", "work", "actions", "nested metafiles", "items"];
 
 /// What is left of each counter.
-fn left(b: &Budget) -> [u64; 5] {
-    [b.records, b.items, b.points, b.pixels, b.work]
+fn left(b: &Budget) -> [u64; 6] {
+    [b.records, b.items, b.points, b.pixels, b.work, b.actions]
 }
 
 /// Whether no counter is above its cap: the invariant.
-fn within(l: [u64; 5]) -> bool {
-    l[0] <= CAPS[0] && l[1] <= CAPS[1] && l[2] <= CAPS[2] && l[3] <= CAPS[3] && l[4] <= CAPS[4]
+fn within(l: [u64; 6]) -> bool {
+    l[0] <= CAPS[0] && l[1] <= CAPS[1] && l[2] <= CAPS[2] && l[3] <= CAPS[3] && l[4] <= CAPS[4] && l[5] <= CAPS[5]
 }
 
 /// Whether two lists of counters are equal, counter by counter (an array `==` of integers is a byte comparison, a loop to the solver).
-fn same(a: [u64; 5], b: [u64; 5]) -> bool {
-    a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3] && a[4] == b[4]
+fn same(a: [u64; 6], b: [u64; 6]) -> bool {
+    a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3] && a[4] == b[4] && a[5] == b[5]
 }
 
 /// A reached cap as the address and length of its name: the very name kept, compared with no loop over its letters.
@@ -44,7 +44,15 @@ fn any_reached() -> Option<&'static str> {
 
 /// Any budget in which no counter is above its cap, with any cap reached or none.
 fn any_budget() -> Budget {
-    let b = Budget { records: kani::any(), items: kani::any(), points: kani::any(), pixels: kani::any(), work: kani::any(), reached: any_reached() };
+    let b = Budget {
+        records: kani::any(),
+        actions: kani::any(),
+        items: kani::any(),
+        points: kani::any(),
+        pixels: kani::any(),
+        work: kani::any(),
+        reached: any_reached(),
+    };
     kani::assume(within(left(&b)));
     b
 }
@@ -64,7 +72,7 @@ fn any_step_keeps_every_counter_within_its_cap_and_a_reached_cap_the_first() {
     let mut b = any_budget();
     let (before, first) = (left(&b), b.reached);
     let n: u64 = kani::any();
-    match kani::any_where(|op: &u8| *op < 8) {
+    match kani::any_where(|op: &u8| *op < 10) {
         0 => {
             b.record();
         }
@@ -86,11 +94,18 @@ fn any_step_keeps_every_counter_within_its_cap_and_a_reached_cap_the_first() {
         6 => {
             b.alive();
         }
+        7 => {
+            b.action();
+        }
+        8 => {
+            b.has_pixels(n);
+        }
         _ => b.note_cap(NOTED[kani::any_where(|i: &usize| *i < NOTED.len())]),
     }
     let after = left(&b);
     assert!(within(after));
     assert!(after[0] <= before[0] && after[1] <= before[1] && after[2] <= before[2] && after[3] <= before[3] && after[4] <= before[4]);
+    assert!(after[5] <= before[5]);
     if first.is_some() {
         assert!(id(b.reached) == id(first));
     }
@@ -117,7 +132,7 @@ fn take_grants_exactly_what_is_left_and_a_refusal_empties_the_counter_and_keeps_
     kani::cover!(!granted & first.is_none(), "the first cap reached");
 }
 
-/// `record`, `item`, `points`, `pixels` and `work`, from any state within the caps: each spends from its own counter alone (one for a
+/// `record`, `item`, `points`, `pixels`, `work` and `action`, from any state within the caps: each spends from its own counter alone (one for a
 /// record and an item, the count for the others), under its own name.
 #[kani::proof]
 #[kani::unwind(15)]
@@ -125,18 +140,19 @@ fn each_take_spends_from_its_own_counter_alone_under_its_own_name() {
     let mut b = any_budget();
     let (before, first) = (left(&b), b.reached);
     let n: u64 = kani::any();
-    let slot = kani::any_where(|s: &usize| *s < 5);
+    let slot = kani::any_where(|s: &usize| *s < 6);
     let (asked, granted) = match slot {
         0 => (1, b.record()),
         1 => (1, b.item()),
         2 => (n, b.points(n)),
         3 => (n, b.pixels(n)),
-        _ => (n, b.work(n)),
+        4 => (n, b.work(n)),
+        _ => (1, b.action()),
     };
     let after = left(&b);
     assert!(granted == (asked <= before[slot]));
     assert!(after[slot] == if granted { before[slot] - asked } else { 0 });
-    for other in 0..5 {
+    for other in 0..6 {
         if other != slot {
             assert!(after[other] == before[other]);
         }

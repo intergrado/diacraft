@@ -7,6 +7,7 @@ use diacraft_engine::{EngineError, Session};
 use diacraft_geom::{build_path, kurbo};
 use serde_json::{Value as Json, json};
 
+use crate::draw::pen::drawn_arcs::quarter_stroke; // A bowed arc on a level chord, which the Arc tool draws straight.
 use crate::draw::shapes::edit::{doc, id_of, num};
 use crate::support::native_common::{Dir, opened};
 use crate::{bad_params_msg, blank_session, check_session, run, snapshot};
@@ -158,8 +159,7 @@ fn a_rectangle_is_a_shape_with_no_master_whose_rows_are_shares_of_its_box_and_wh
     };
     assert_eq!((formula_of(1, "X"), formula_of(2, "Y"), formula_of(1, "Y")), (None, None, None), "plain numbers");
     assert_eq!(flag(d, 1, "NoFill"), 0.0, "a closed path takes the fill");
-    let points = connection_points(d, 1, 1);
-    assert_eq!(points.len(), 4);
+    assert!(connection_points(d, 1, 1).is_empty(), "No connection point of its own");
     let ends = on_page(d, 1);
     assert!(near_p(ends[0], (1.0, 2.0)) && near_p(ends[2], (4.0, 3.5)), "{ends:?}");
     assert_eq!(check_session(&s), Ok(()));
@@ -174,7 +174,7 @@ fn an_ellipse_is_the_ellipse_row_of_the_master_and_shift_makes_the_circle() {
     let row = &rows(d, 1)[0].1;
     assert_eq!([row["X"], row["Y"], row["A"], row["B"], row["C"], row["D"]], [2.0, 1.0, 4.0, 1.0, 2.0, 2.0]);
     assert_eq!(flag(d, 1, "NoFill"), 0.0);
-    assert_eq!(connection_points(d, 1, 1).len(), 4);
+    assert!(connection_points(d, 1, 1).is_empty());
     let r = run(&mut s, "shape.draw", json!({"page": 1, "tool": "ellipse", "points": [[6, 1], [10, 3]], "shift": true}));
     assert_eq!((r["width"].as_f64(), r["height"].as_f64()), (Some(4.0), Some(4.0)), "a circle");
     assert!(near(num(doc(&s), 2, "PinX"), 8.0) && near(num(doc(&s), 2, "PinY"), 3.0));
@@ -199,15 +199,14 @@ fn a_line_is_an_open_path_of_one_segment_that_takes_no_fill_and_runs_from_its_be
 #[test]
 fn an_arc_is_a_move_and_an_arc_row_bowed_to_the_left_of_the_way_the_pointer_went() {
     let mut s = blank_session();
-    let r = draw(&mut s, "arc", json!([[1, 1], [5, 1]]));
+    let r = draw(&mut s, "arc", json!([[1, 1], [5, 5]]));
     let d = doc(&s);
-    assert_eq!(kinds(d, 1), ["MoveTo", "ArcTo"]);
+    assert_eq!(kinds(d, 1), ["MoveTo", "EllipticalArcTo"]);
     let arc = &rows(d, 1)[1].1;
-    assert!(near(arc["A"], -0.207_106_781 * 4.0), "{arc:?}");
-    // The curve arches over the chord: its height is about a fifth of the chord, with the chord along the bottom.
-    assert!(near(r["width"].as_f64().unwrap(), 4.0) && (r["height"].as_f64().unwrap() - 0.828).abs() < 0.01, "{r}");
+    assert!(near(arc["A"], 8.0_f64.sqrt()) && near(arc["B"], 0.207_106_781 * 32.0_f64.sqrt()) && arc["C"] == 0.0 && near(arc["D"], 1.0), "{arc:?}");
+    assert!(near(r["width"].as_f64().unwrap(), 32.0_f64.sqrt()) && (r["height"].as_f64().unwrap() - 1.172).abs() < 0.01, "{r}");
     let path = on_page(d, 1);
-    assert!(path.iter().all(|p| p.1 >= 1.0 - 1.0e-6) && path.iter().any(|p| p.1 > 1.7), "{path:?}");
+    assert!(path.iter().all(|p| p.1 >= p.0 - 1.0e-6) && path.iter().any(|p| p.1 - p.0 > 1.5), "above the diagonal: {path:?}");
     assert_eq!(flag(d, 1, "NoFill"), 1.0);
 }
 
@@ -222,7 +221,7 @@ fn the_pencil_turns_a_stroke_into_lines_and_an_arc_and_the_freeform_tool_into_on
     }));
     let r = draw(&mut s, "pencil", json!(stroke));
     assert_eq!((r["tool"].as_str(), r["rows"].as_u64()), (Some("pencil"), Some(3)));
-    assert_eq!(kinds(doc(&s), 1), ["MoveTo", "LineTo", "ArcTo"]);
+    assert_eq!(kinds(doc(&s), 1), ["MoveTo", "LineTo", "EllipticalArcTo"]);
     // A smooth wave drawn freehand: a move and one NURBSTo row of degree 3.
     let wave: Vec<(f64, f64)> = (0..120).map(|i| (1.0 + f64::from(i) * 0.05, 6.0 + (f64::from(i) * 0.1).sin())).collect();
     let r = draw(&mut s, "freeform", json!(wave));
@@ -437,7 +436,7 @@ fn tools_are_mixed_in_one_shape_and_a_path_goes_on_down_and_to_the_left_of_where
     let stroke: Vec<(f64, f64)> = (0..=20).map(|i| (from.0 - f64::from(i) * 0.05, from.1 - f64::from(i) * 0.1)).collect();
     cont(&mut s, 1, "pencil", json!(stroke));
     let d = doc(&s);
-    assert_eq!(kinds(d, 1), ["MoveTo", "LineTo", "ArcTo", "NURBSTo", "LineTo"]);
+    assert_eq!(kinds(d, 1), ["MoveTo", "LineTo", "EllipticalArcTo", "NURBSTo", "LineTo"]);
     let path = on_page(d, 1);
     assert!(near_p(path[0], (4.0, 4.0)), "what was drawn first has not moved: {:?}", path[0]);
     let end = *path.last().unwrap();
@@ -467,13 +466,13 @@ fn going_on_from_a_shape_that_is_turned_leaves_what_was_drawn_where_it_was_on_th
     run(&mut m, "shape.flip", json!({"ids": [1], "axis": "horizontal"}));
     let before = on_page(doc(&m), 1);
     let end = *before.last().unwrap();
-    cont(&mut m, 1, "arc", json!([[end.0, end.1], [end.0, end.1 + 2.0]]));
+    cont(&mut m, 1, "arc", json!([[end.0, end.1], [end.0 + 3.0, end.1 + 3.0]]));
     let after = on_page(doc(&m), 1);
     assert!(near_p(after[0], before[0]) && near_p(after[1], before[1]), "{before:?} then {after:?}");
-    let upright_arc = {
+    let plain_arc = {
         let mut u = blank_session();
         draw(&mut u, "line", json!([[2, 2], [4, 2]]));
-        cont(&mut u, 1, "arc", json!([[4, 2], [4, 4]]));
+        cont(&mut u, 1, "arc", json!([[4, 2], [7, 5]]));
         on_page(doc(&u), 1)
     };
     // The arc part, relative to its own chord: the same side whether the shape was flipped or not (a flip of the line along its own axis changes nothing the arc has to follow).
@@ -482,7 +481,7 @@ fn going_on_from_a_shape_that_is_turned_leaves_what_was_drawn_where_it_was_on_th
         let mid = p[p.len() - 10];
         (b.0 - a.0) * (mid.1 - a.1) - (b.1 - a.1) * (mid.0 - a.0) > 0.0
     };
-    assert_eq!(side(&after), side(&upright_arc), "the bow is on the same side of the chord");
+    assert_eq!(side(&after), side(&plain_arc), "the bow is on the same side of the chord");
 }
 
 #[test]
@@ -615,7 +614,7 @@ fn d1d_v2_an_arc_is_one_dimensional_its_height_the_bow_and_its_chord_its_x_axis_
     // Left to right the arc arches over; right to left it is the same shape turned half round, arching under.
     for (from, to, angle, peak) in [((50.0, 80.0), (150.0, 80.0), 0.0, 100.7107), ((150.0, 80.0), (50.0, 80.0), 180.0, 59.2893)] {
         let mut s = blank_session();
-        draw(&mut s, "arc", json!([mm(from.0, from.1), mm(to.0, to.1)]));
+        draw(&mut s, "pencil", json!(quarter_stroke(mm(from.0, from.1), mm(to.0, to.1))));
         let d = doc(&s);
         for (name, want) in
             [("BeginX", from.0), ("BeginY", from.1), ("EndX", to.0), ("EndY", to.1), ("PinX", 100.0), ("PinY", 80.0), ("Width", 100.0)]
@@ -626,12 +625,12 @@ fn d1d_v2_an_arc_is_one_dimensional_its_height_the_bow_and_its_chord_its_x_axis_
         assert!(close_to(in_mm(d, 1, "Height"), 20.7107), "{}", in_mm(d, 1, "Height"));
         assert_eq!(formula(d, 1, "Height"), None, "Height is a value");
         assert_eq!(formula(d, 1, "LocPinY").as_deref(), Some("Height*0"));
-        assert_eq!(kinds(d, 1), ["MoveTo", "ArcTo"]);
+        assert_eq!(kinds(d, 1), ["MoveTo", "EllipticalArcTo"]);
         for (row, x) in [(1, "Width*0"), (2, "Width*1")] {
             assert_eq!(formula_of_row(d, 1, row, "X").as_deref(), Some(x));
             assert_eq!(formula_of_row(d, 1, row, "Y").as_deref(), Some("Height*0"));
         }
-        assert!(close_to(rows(d, 1)[1].1["A"] / MM, -20.7107));
+        assert!(close_to(rows(d, 1)[1].1["B"] / MM, 20.7107) && formula_of_row(d, 1, 2, "A").as_deref() == Some("Width*0.5"));
         let path = on_page(d, 1);
         let far = path.iter().map(|p| p.1 / MM).fold(80.0_f64, |m, y| if (y - 80.0).abs() > (m - 80.0).abs() { y } else { m });
         assert!((far - peak).abs() < 0.05, "the curve reaches y {far}, not {peak}");
@@ -661,7 +660,7 @@ fn d1d_v3_a_pencil_stroke_of_one_segment_is_one_dimensional_and_one_of_two_has_a
         .collect();
     draw(&mut s, "pencil", json!(arc));
     let d = doc(&s);
-    assert_eq!(kinds(d, 2), ["MoveTo", "ArcTo"]);
+    assert_eq!(kinds(d, 2), ["MoveTo", "EllipticalArcTo"]);
     assert!(close_to(in_mm(d, 2, "BeginX"), 50.0) && close_to(in_mm(d, 2, "EndX"), 150.0));
     assert!(close_to(in_mm(d, 2, "BeginY"), 40.0) && close_to(in_mm(d, 2, "EndY"), 40.0));
     assert!((in_mm(d, 2, "Height") - 20.0).abs() < 0.5, "{}", in_mm(d, 2, "Height"));
@@ -948,7 +947,7 @@ fn off(p: (f64, f64), line: &[(f64, f64)]) -> f64 {
 #[test]
 fn v156_a_drawn_arc_is_written_to_an_odg_as_a_path_that_rises_by_its_bow_and_reads_back_as_drawn() {
     let mut s = a4_landscape();
-    draw(&mut s, "arc", json!([mm(50.0, 80.0), mm(150.0, 80.0)]));
+    draw(&mut s, "pencil", json!(quarter_stroke(mm(50.0, 80.0), mm(150.0, 80.0))));
     let want = doc(&s).clone();
     let dir = Dir::new();
     let (content, path) = saved_as_odg(&mut s, &dir);
@@ -1048,10 +1047,10 @@ fn a_freeform_stroke_glued_at_an_end_is_written_to_an_odg_as_a_straight_connecto
 fn a_drawn_arc_glued_at_an_end_is_written_to_an_odg_as_a_straight_connector_and_reads_back_with_its_bow() {
     let mut s = a4_landscape();
     let rectangle = rectangle_at_100(&mut s);
-    let arc = id_of(&draw(&mut s, "arc", json!([mm(40.0, 160.0), mm(70.0, 160.0)])));
+    let arc = id_of(&draw(&mut s, "pencil", json!(quarter_stroke(mm(40.0, 160.0), mm(70.0, 160.0)))));
     let top = point_at(doc(&s), rectangle, 100.0, 115.0);
     run(&mut s, "connector.reconnect", json!({"id": arc, "end": "end", "target": {"id": rectangle, "point": top}}));
-    assert_eq!(kinds(doc(&s), arc), ["MoveTo", "ArcTo"], "the glued arc stays an arc");
+    assert_eq!(kinds(doc(&s), arc), ["MoveTo", "EllipticalArcTo"], "the glued arc stays an arc");
     let want = doc(&s).clone();
     let dir = Dir::new();
     let (content, path) = saved_as_odg(&mut s, &dir);
@@ -1061,7 +1060,7 @@ fn a_drawn_arc_glued_at_an_end_is_written_to_an_odg_as_a_straight_connector_and_
     let mut again = opened(&path);
     let id = the_one_d(doc(&again));
     assert_same_one_d(&want, arc, doc(&again), id, 1.0e-4, "odg");
-    assert_follows_unrouted(&mut again, id, &["MoveTo", "ArcTo"]);
+    assert_follows_unrouted(&mut again, id, &["MoveTo", "EllipticalArcTo"]);
 }
 
 /// The drawn line `id` of a drawing read from a file is one that nothing routes: it holds no route cell, and the shape its end is glued to, moved, takes the end with it while the line
@@ -1304,7 +1303,7 @@ fn an_arc_and_a_stroke_of_one_segment_are_glued_at_both_ends_as_a_line_is_and_ar
     let straight: Vec<[f64; 2]> = (0..=20).map(|i| mm(121.0 + 58.0 * f64::from(i) / 20.0, 100.0)).collect();
     for (tool, points, rows) in [
         // The first and the last point a millimetre off: the shape is drawn between the connection points named.
-        ("arc", json!([mm(121.0, 101.0), mm(179.0, 99.0)]), ["MoveTo", "ArcTo"]),
+        ("arc", json!([mm(121.0, 101.0), mm(179.0, 99.0)]), ["MoveTo", "EllipticalArcTo"]),
         ("pencil", json!(straight), ["MoveTo", "LineTo"]),
         ("freeform", json!(s_stroke(121.0, 179.0, 100.0, 10.0)), ["MoveTo", "NURBSTo"]),
     ] {
@@ -1408,7 +1407,7 @@ fn d1d_v7_flipping_a_drawn_line_or_arc_mirrors_its_ends_and_turns_it_over_so_the
     assert_eq!(doc(&s), &before, "one Undo gives back every cell");
     // An arc flipped left to right still arches above its chord, to y 100.7107 mm.
     let mut a = blank_session();
-    draw(&mut a, "arc", json!([mm(50.0, 80.0), mm(150.0, 80.0)]));
+    draw(&mut a, "pencil", json!(quarter_stroke(mm(50.0, 80.0), mm(150.0, 80.0))));
     run(&mut a, "shape.flip", json!({"ids": [1], "axis": "horizontal"}));
     let d = doc(&a);
     assert_mm(d, 1, &[("BeginX", 150.0), ("EndX", 50.0)]);
@@ -1418,7 +1417,7 @@ fn d1d_v7_flipping_a_drawn_line_or_arc_mirrors_its_ends_and_turns_it_over_so_the
     assert!((low - 80.0).abs() < 0.05 && (high - 100.7107).abs() < 0.05, "{low} to {high}");
     // Flipped top to bottom, about the middle of its box (y 90.3553): the chord goes to the top and the curve hangs under it.
     let mut b = blank_session();
-    draw(&mut b, "arc", json!([mm(50.0, 80.0), mm(150.0, 80.0)]));
+    draw(&mut b, "pencil", json!(quarter_stroke(mm(50.0, 80.0), mm(150.0, 80.0))));
     run(&mut b, "shape.flip", json!({"ids": [1], "axis": "vertical"}));
     let d = doc(&b);
     assert_eq!(num0(d, 1, "FlipY"), 1.0);
@@ -1470,7 +1469,7 @@ fn d1d_v10_a_line_an_arc_a_freeform_stroke_and_a_glued_line_save_and_open_again_
         let mut s = blank_session();
         let rectangle = rectangle_at_100(&mut s);
         draw(&mut s, "line", json!([mm(50.0, 80.0), mm(130.0, 140.0)]));
-        draw(&mut s, "arc", json!([mm(50.0, 40.0), mm(150.0, 40.0)]));
+        draw(&mut s, "arc", json!([mm(50.0, 40.0), mm(150.0, 90.0)]));
         let glued = id_of(&draw(&mut s, "line", json!([mm(40.0, 160.0), mm(70.0, 160.0)])));
         let top = point_at(doc(&s), rectangle, 100.0, 115.0);
         run(&mut s, "connector.reconnect", json!({"id": glued, "end": "end", "target": {"id": rectangle, "point": top}}));

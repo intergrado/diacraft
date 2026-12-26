@@ -1,6 +1,7 @@
 //! Master matching and the copy of a master between two documents. The documents are built here, with no session: the same calls are
 //! what a paste from one drawing into another makes.
 
+mod brought_pictures;
 mod kept;
 
 use std::sync::Arc;
@@ -9,7 +10,7 @@ use diacraft_doc::{
     Cell, CellName, ColorEntry, Document, FaceName, ForeignData, Links, Master, RawAttrs, Row, Section, Shape, ShapeList, Sheet, Style, Value,
 };
 
-use super::{Copying, Identity, MAX_BRING_NODES, Refusal, bring_master, bring_with, find_same_master};
+use super::{Copying, Identity, MAX_BRING_NODES, MAX_PASTE_NODES, NotBrought, Refusal, bring_master, bring_with, find_same_master};
 use crate::stencil::{ensure_master, find_master};
 
 // ------------------------------------------------------------------------------------------------------------- the work a copy does
@@ -193,22 +194,31 @@ fn a_copy_that_is_refused_leaves_the_target_as_it_was() {
     let mut from = source_with_parts();
     let mut doc = Document::new_blank();
     let before = doc.clone();
-    // A picture.
+    // A picture whose part the file lacks.
     let mut picture = master(2, "Logo", Some(C), Some(C));
     let mut shape = Shape::new(5);
     shape.foreign = Some(Arc::new(ForeignData { rel_id: Some(Arc::from("rId7")), ..ForeignData::default() }));
     picture.shapes = ShapeList::from_vec(vec![Arc::new(shape)]);
     from.add_master(picture).unwrap();
-    assert_eq!(bring_master(&mut doc, &from, 1, Identity::within(&from, 1)), Err(Refusal::Pictures(1)));
+    assert_eq!(bring_master(&mut doc, &from, 1, Identity::within(&from, 1)), Err(Refusal::Holds(NotBrought::Unreadable, 1)));
     assert_eq!(doc, before);
     // No such master.
     assert_eq!(bring_master(&mut doc, &from, 9, BOTH), Err(Refusal::NoSuchMaster));
     // A meter too small for what the master holds.
-    assert_eq!(bring_with(&mut doc, &from, 0, BOTH, 3), Err(Refusal::TooBig));
+    assert_eq!(bring_with(&mut doc, &from, 0, BOTH, 3), Err(Refusal::TooBig(3)));
     assert_eq!(doc, before);
     // The words say what is wrong.
-    assert!(Refusal::Pictures(2).to_string().contains("2 pictures"));
-    assert!(Refusal::TooBig.to_string().contains(&MAX_BRING_NODES.to_string()));
+    assert!(Refusal::Holds(NotBrought::Unreadable, 2).to_string().contains("2 pictures"));
+    assert!(Refusal::TooBig(MAX_BRING_NODES).to_string().contains(&MAX_BRING_NODES.to_string()));
+}
+
+/// A refusal for size names the bound of the copy that was refused: a drop's and a paste's are not the same.
+#[test]
+fn a_refusal_for_size_names_the_bound_of_the_copy_refused() {
+    for (mut copying, bound) in [(Copying::of_masters(), MAX_BRING_NODES), (Copying::of_pasted(), MAX_PASTE_NODES)] {
+        let refused = copying.meter.charge(usize::MAX).unwrap_err();
+        assert_eq!(refused.to_string(), format!("it is too large to copy (more than {bound} shapes, rows, cells and styles)"));
+    }
 }
 
 #[test]
@@ -231,7 +241,7 @@ fn the_meter_is_charged_for_rows_and_cells_and_not_for_calls() {
     m.shapes = ShapeList::from_vec(vec![Arc::new(shape)]);
     from.add_master(m).unwrap();
     let mut doc = Document::new_blank();
-    assert_eq!(bring_with(&mut doc, &from, 0, BOTH, 39_999), Err(Refusal::TooBig));
+    assert_eq!(bring_with(&mut doc, &from, 0, BOTH, 39_999), Err(Refusal::TooBig(39_999)));
     assert_eq!(doc, Document::new_blank());
     assert!(bring_with(&mut doc, &from, 0, BOTH, 45_000).unwrap().added);
 }
@@ -252,7 +262,7 @@ fn refuses_the_second(mut copying: Copying) {
     assert!(copying.bring(&mut doc, &from, 0, BOTH).unwrap().added);
     let before = doc.clone();
     let refused = copying.bring(&mut doc, &from, 1, BOTH).unwrap_err();
-    assert_eq!(refused, Refusal::TooBig);
+    assert_eq!(refused, Refusal::TooBig(copying.meter.budget));
     assert!(refused.to_string().starts_with("it is too large to copy"), "{refused}");
     assert_eq!(doc, before);
 }
@@ -372,7 +382,7 @@ fn a_formula_that_calls_use_is_noted_and_one_that_ends_in_use_is_not() {
     let mut doc = Document::new_blank();
     let brought = bring_master(&mut doc, &from, 0, BOTH).unwrap();
     assert_eq!(brought.notes.len(), 1);
-    assert!(brought.notes.first().unwrap().contains("USE()"));
+    assert!(brought.notes.first().unwrap().contains("the pattern Other"), "{:?}", brought.notes);
 }
 
 /// Styles whose links point anywhere among 0 to 15 (themselves, each other in cycles, nowhere), shapes whose links and colours point anywhere, and
@@ -572,6 +582,35 @@ fn a_great_many_colour_numbers_cost_the_two_tables_once_and_not_a_scan_each() {
     assert_eq!(crate::tally::stencil::colour_entries_examined(), 8_192, "each table once");
 }
 
+#[test]
+fn a_whole_copy_reads_the_names_of_the_source_once_and_not_for_each_master() {
+    let names_read = |count: u32| {
+        let mut from = Document::new_blank();
+        for k in 1..=count {
+            let unique = format!("{{{k:08X}-0000-4000-8000-000000000000}}");
+            let mut m = master(k, &format!("M{k}"), Some(&unique), Some(&unique));
+            let mut shape = Shape::new(5);
+            let mut sheet = Sheet::default();
+            sheet.cells.insert(CellName::new("FillPattern"), Cell::with_formula("USE(\"Other\")", Some(Value::from_text("1"))));
+            shape.sheet = Arc::new(sheet);
+            m.shapes = ShapeList::from_vec(vec![Arc::new(shape)]);
+            from.add_master(m).unwrap();
+        }
+        let mut doc = Document::new_blank();
+        let mut copying = Copying::of_masters();
+        crate::tally::stencil::reset();
+        for position in 0..count as usize {
+            let brought = copying.bring(&mut doc, &from, position, Identity::within(&from, position)).unwrap();
+            assert!(brought.added);
+        }
+        crate::tally::stencil::master_names_read_count()
+    };
+    let small = names_read(100);
+    let large = names_read(200);
+    assert_eq!(small, 300, "three names of each of 100 masters, read once");
+    assert!(large <= 3 * small, "200 masters read {large} names and 100 read {small}");
+}
+
 // ------------------------------------------------------------------------------------------------------ what a copy keeps of the stencil's text
 
 fn with_kept_element(element: diacraft_doc::RawElement) -> diacraft_doc::Passthrough {
@@ -644,7 +683,7 @@ fn a_relationship_kept_in_a_master_row_a_style_or_a_cell_refuses_the_master() {
     for (what, from) in cases {
         let mut doc = Document::new_blank();
         let before = doc.clone();
-        assert_eq!(bring_master(&mut doc, &from, 0, BOTH), Err(Refusal::Pictures(1)), "{what}");
+        assert_eq!(bring_master(&mut doc, &from, 0, BOTH), Err(Refusal::Holds(NotBrought::Other, 1)), "{what}");
         assert_eq!(doc, before, "{what}");
     }
 }

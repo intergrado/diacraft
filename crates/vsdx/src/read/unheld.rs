@@ -83,7 +83,7 @@ impl Reader<'_> {
     ///
     /// These entries say how the file spelt what the model holds as a field and not as a spelling, so that a save gives the same content: `NoPageSheet` on a row of the
     /// pages index or the masters index that had no `PageSheet`, `NoFaceNames` on the document whose part had no `FaceNames`, `NoName` on a row of the pages index that
-    /// had no `Name` (the model's name is then the `NameU`, and a writer writes no `Name` while it still is), `TextFirst` on a `ForeignData` whose text came before its
+    /// had no `Name` (the model's name is then the `NameU`, and a writer writes no `Name` while it still is), `NoID` on a shape of a master that had no `ID`, `TextFirst` on a `ForeignData` whose text came before its
     /// `Rel`, and `KeptOrder` ([`Reader::put_order`]). The entries of the property parts are in `VsdxHeld::props_rest` (`held.rs`).
     pub(crate) fn put_mark<T: Default + Clone + PartialEq>(&mut self, slot: &mut Ext<T>, key: &str, kept: Kept) -> Result<(), VsdxError> {
         let have = slot.get().map_or(0, |data| data.vsdx.0.len());
@@ -158,32 +158,38 @@ pub(crate) fn is_standard_declaration(name: &str, value: &str) -> bool {
 /// first child that grows by an eighth when it is full and is cut to its length when its element ends with two places or more to spare: this is what the tree
 /// holds and not what an average item costs. No recursion.
 pub(crate) fn tree_bytes(root: &El) -> u64 {
-    use diacraft_sheetxml::model::cost::chunk;
-    // An allocation of a string or a list: nothing when it has no room at all.
-    fn heap(capacity: usize, size: usize) -> u64 {
-        if capacity == 0 { 0 } else { chunk(capacity.saturating_mul(size)) as u64 }
-    }
     let mut total = std::mem::size_of::<El>() as u64;
     let mut stack: Vec<&El> = vec![root];
     while let Some(el) = stack.pop() {
-        total = total.saturating_add(heap(el.name.capacity(), 1)).saturating_add(heap(el.attrs.capacity(), std::mem::size_of::<(String, String)>()));
+        total = total
+            .saturating_add(allocated(el.name.capacity(), 1))
+            .saturating_add(allocated(el.attrs.capacity(), std::mem::size_of::<(String, String)>()));
         for (k, v) in &el.attrs {
-            total = total.saturating_add(heap(k.capacity(), 1)).saturating_add(heap(v.capacity(), 1));
+            total = total.saturating_add(allocated(k.capacity(), 1)).saturating_add(allocated(v.capacity(), 1));
         }
-        total = total.saturating_add(heap(el.children.capacity(), std::mem::size_of::<Node>()));
+        total = total.saturating_add(allocated(el.children.capacity(), std::mem::size_of::<Node>()));
         for node in &el.children {
-            let more = match node {
-                Node::El(child) => {
-                    stack.push(child);
-                    0
-                }
-                Node::Text(t) | Node::CData(t) | Node::Comment(t) => heap(t.capacity(), 1),
-                Node::Pi { target, data } => heap(target.capacity(), 1).saturating_add(heap(data.capacity(), 1)),
-            };
-            total = total.saturating_add(more);
+            match node {
+                Node::El(child) => stack.push(child),
+                other => total = total.saturating_add(string_bytes(other)),
+            }
         }
     }
     total
+}
+
+/// The bytes of memory behind a node that is no element: its strings. (Nothing for an element, which is a tree: [`tree_bytes`].)
+fn string_bytes(node: &Node) -> u64 {
+    match node {
+        Node::El(_) => 0,
+        Node::Text(t) | Node::CData(t) | Node::Comment(t) => allocated(t.capacity(), 1),
+        Node::Pi { target, data } => allocated(target.capacity(), 1).saturating_add(allocated(data.capacity(), 1)),
+    }
+}
+
+/// The bytes of the allocation of a string or a list of `capacity` items of `size` bytes: nothing when it has no room at all.
+fn allocated(capacity: usize, size: usize) -> u64 {
+    if capacity == 0 { 0 } else { diacraft_sheetxml::model::cost::chunk(capacity.saturating_mul(size)) as u64 }
 }
 
 /// A part name for a message or a `detail`, when it is one the format or the package structure names (a part reached by a relationship from the

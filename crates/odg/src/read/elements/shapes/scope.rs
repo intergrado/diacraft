@@ -1,8 +1,10 @@
 //! What reading one page's shapes keeps as it goes: the numbering, the ids connectors name, the index, and the `Connect` rows.
 
 use super::super::connectors::{self};
+use super::page_read::GivenNames;
 use crate::index::PageShapes;
 use crate::read::elements::shapes::Numbered;
+use crate::read::scope::PageNotes;
 use std::collections::{HashMap, HashSet};
 
 /// What reading one page's shapes keeps as it goes: the numbering, the ids connectors name, the index, and the `Connect` rows.
@@ -23,6 +25,10 @@ pub(crate) struct Scope<'a, 't> {
     pub(super) group_ordinal: Option<u32>,
     /// The ends of connectors that name another connector, glued to a row of it.
     pub(super) onto: super::super::onto::Onto,
+    /// The two names of the groups that the file holds under another name than they were given.
+    pub(super) given: GivenNames,
+    /// What was taken of the shapes that were noted and let go of.
+    pub(super) notes: PageNotes,
 }
 
 impl Scope<'_, '_> {

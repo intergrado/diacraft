@@ -6,24 +6,32 @@
 //! drawn, after its own, and becomes a group with `LockCalcWH` 1; an item reads a field by its label, or an expression worked out in the shape's own
 //! sheet through `User.DiaCraftDgValue`; a redraw keeps the member and `ID` of each item that stays, and a member a person moved keeps its pins.
 
+mod carried;
+mod field_kinds;
+mod grow;
 mod ids;
 pub(in crate::draw) mod locked;
 mod picture;
+pub(super) mod recoloured;
+pub(in crate::draw) mod redrawn;
+mod tie;
 mod write;
+
+pub(crate) use carried::{bring_definitions, carry_gap, definition_masters};
+pub(super) use field_kinds::{FieldKind, field_kinds};
 
 use self::ids::Ids;
 use self::picture::picture_of;
-
+use self::tie::{drawn_on, tie};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::{
-    Cell, Document, FormulaSlot, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Master, Owner, RowKey, SectionKey, Shape, ShapeList, ShapeRef, ShapeType,
-    SheetRef, Value,
+    Cell, Document, FormulaSlot, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Owner, SectionKey, Shape, ShapeRef, ShapeType, SheetRef, Value,
 };
 
 use super::board::Board;
-use super::build::{UNITS_PER_INCH, frame};
+use super::build::{UNITS_PER_INCH, formula, frame};
 use super::callout;
 use super::colour::{self, Kept};
 use super::definition::{self, Definition, Item, ItemType, Position, same_name};
@@ -38,7 +46,7 @@ use super::{
 };
 use crate::draw::names::instance_name;
 use crate::draw::settle::settle_cells;
-use crate::draw::shapedata::{Field, Kind};
+use crate::draw::shapedata::{Field, Kind, read_at};
 use crate::draw::shapes::{delete_shapes, page_stats, subtree_ids};
 use crate::draw::{Problem, fields, require_page, scan, shape_mut, units_per_inch};
 use crate::draw::{read::Reader, remap::sheet_refs};
@@ -46,17 +54,6 @@ use crate::stencil::{MasterSpec, Units};
 
 /// The room between the border and the items, in units of a design.
 const BORDER_GAP: f64 = 2.0;
-
-/// What kind of field an item's field is, for the text of a Color by Value row.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum FieldKind {
-    /// A number or a currency field.
-    Number,
-    /// Any other field.
-    Other,
-    /// No shape of the drawing holds the field, or the field is no label in braces.
-    Unknown,
-}
 
 /// A value of a data bar after its first.
 struct Further<'a> {
@@ -83,7 +80,7 @@ enum Look {
 // ---- the members a definition asks for, and the ones a shape holds -------------------------------------------------------------
 
 /// What a member stands for from one drawing of a graphic to the next: the border, or the item of a number.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Key {
     Border,
     Item(u32),
@@ -97,6 +94,8 @@ struct Slot {
     item: Option<usize>,
     /// The master it is an instance of.
     master: Option<u32>,
+    /// How far a file says an offset moves its item, in inches of paper.
+    amount: Option<f64>,
 }
 
 // ---- the members a shape held --------------------------------------------------------------------------------------------------
@@ -121,11 +120,14 @@ struct Old {
     name_u: Option<Arc<str>>,
     /// The number of the member's own `visDGField` row, kept when the member stays.
     suffix: Option<u32>,
+    /// How far a file says on the member that an offset moves it, in inches of paper, kept too.
+    amount: Option<f64>,
 }
 
-/// Where the item of a member stands, and how far a Callout Offset or a Heading's Vertical Offset moves it, in drawing units: what its pins are told by.
+/// The item of a member, where it stands, and how far a Callout Offset or a Heading's Vertical Offset moves it, in drawing units: what its pins are told by.
 #[derive(Clone, Copy)]
-struct Stands {
+struct Stands<'a> {
+    item: &'a Item,
     position: Position,
     step: f64,
 }
@@ -141,6 +143,8 @@ struct Drawn {
     default: bool,
     /// Which way it stands from its place up and down, in steps of [`settings::offset_amount`]: 1 above it, -1 under it, 0 for none (a Heading's Vertical Offset).
     lift: f64,
+    /// How far an offset moves it sideways, in inches of paper.
+    amount: f64,
     /// Whether its width is the shape's, a formula over it (a Text callout whose Callout Width is 0).
     wide: bool,
     /// The formula that reads its value, what it is now, and the field's label.
@@ -293,40 +297,6 @@ pub(super) fn field_named<'a>(fields: &'a [Field], label: &str) -> Option<&'a Fi
     fields.iter().find(|f| if f.label.is_empty() { f.row.to_lowercase() == wanted } else { f.label.to_lowercase() == wanted })
 }
 
-/// What kind of field `field` (a label in braces) is on the shapes of the drawing: the first shape that holds a field of that label says. The character after the field in the text of a
-/// colour item is the field's kind, `A` for a text field and `0` for a number field, in either method.
-pub(super) fn field_kind(doc: &Document, field: &str) -> FieldKind {
-    let Some(label) = braced(field) else { return FieldKind::Unknown };
-    for on_page in doc.pages.iter() {
-        let mut stack: Vec<ShapeRef> = (0..on_page.shapes.len())
-            .rev()
-            .filter_map(|i| u32::try_from(i).ok())
-            .map(|i| ShapeRef { owner: Owner::Page(on_page.id), path: vec![i] })
-            .collect();
-        let mut visits = 0_usize;
-        while let Some(at) = stack.pop() {
-            visits += 1;
-            if visits > MAX_SHAPES_PER_PAGE {
-                break;
-            }
-            let Some(shape) = doc.shape(&at).filter(|s| !s.del) else { continue };
-            let may_hold =
-                shape.master.is_some() || shape.master_shape.is_some() || shape.sheet.section(&SectionKey::new("Property", None)).is_some();
-            if may_hold
-                && !page::is_member(doc, shape)
-                && let Ok(listed) = crate::draw::shapedata::read_at(doc, &at)
-                && let Some(found) = field_named(&listed.fields, label)
-            {
-                return if found.known && matches!(found.kind, Kind::Number | Kind::Currency) { FieldKind::Number } else { FieldKind::Other };
-            }
-            if at.path.len() < MAX_SHAPE_DEPTH {
-                stack.extend((0..shape.children.len()).rev().filter_map(|i| u32::try_from(i).ok()).map(|i| at.child(i)));
-            }
-        }
-    }
-    FieldKind::Unknown
-}
-
 /// The design that draws the style of an item; `None` for a style that is not one of DiaCraft's designs.
 pub(super) fn drawer(item: &Item) -> Option<&'static Design> {
     let id = match (item.kind, item.style.as_str()) {
@@ -464,11 +434,11 @@ fn slots_now(doc: &Document, definition: &Definition) -> Vec<Slot> {
         .unwrap_or_default()
         .into_iter()
         .filter_map(|member| match member.item {
-            None => Some(Slot { key: Key::Border, item: None, master: border }),
+            None => Some(Slot { key: Key::Border, item: None, master: border, amount: None }),
             Some(at) => {
                 let item = definition.items.get(at)?;
                 let master = member.style_master.or_else(|| style_master::find(doc, &item.style));
-                Some(Slot { key: Key::Item(item.number), item: Some(at), master })
+                Some(Slot { key: Key::Item(item.number), item: Some(at), master, amount: member.offset })
             }
         })
         .collect()
@@ -476,56 +446,14 @@ fn slots_now(doc: &Document, definition: &Definition) -> Vec<Slot> {
 
 /// The slots of a definition as it was before an edit, which the drawing no longer holds so: the border, then the items that draw, in the reverse of the list.
 fn slots_then(doc: &Document, was: &Definition) -> Vec<Slot> {
-    let border = was.has_border().then(|| Slot { key: Key::Border, item: None, master: border_in(doc) });
+    let border = was.has_border().then(|| Slot { key: Key::Border, item: None, master: border_in(doc), amount: None });
     let items = was.items.iter().enumerate().rev().filter(|(_, item)| item.kind != ItemType::ColorByValue).map(|(at, item)| Slot {
         key: Key::Item(item.number),
         item: Some(at),
         master: style_master::find(doc, &item.style),
+        amount: None,
     });
     border.into_iter().chain(items).collect()
-}
-
-/// Whether item `at` of the definition draws on the shape `host`, whose data is `listed`.
-fn draws(host: u32, definition: &Definition, at: usize, listed: &[Field]) -> bool {
-    definition.items.get(at).filter(|item| item.kind != ItemType::ColorByValue).is_some_and(|item| {
-        source_of(host, &value_row(at + 1), &item.field, listed).is_some_and(|(source, field)| look_of(item, source, field, Vec::new()).is_some())
-    })
-}
-
-/// The slots that draw on the shape: the items that draw there, and the border where one of them stands at the default position.
-fn drawn_on(host: u32, definition: &Definition, slots: &[Slot], listed: &[Field]) -> Vec<Slot> {
-    let bordered = definition.items.iter().enumerate().any(|(at, item)| item.use_default_position && draws(host, definition, at, listed));
-    slots
-        .iter()
-        .copied()
-        .filter(|slot| match slot.item {
-            None => bordered,
-            Some(at) => draws(host, definition, at, listed),
-        })
-        .collect()
-}
-
-/// Whether the member is the one a slot asks for: an instance of the border's master, or of its item's style's.
-fn agrees(doc: &Document, definition: &Definition, member: &Shape, slot: &Slot) -> bool {
-    let Some(master) = member.master else { return false };
-    match slot.item {
-        None => doc.master(master).is_some_and(|m| page::is_border_master(m)),
-        Some(at) => slot.master == Some(master) || definition.items.get(at).is_some_and(|item| style_master::find(doc, &item.style) == Some(master)),
-    }
-}
-
-/// The members of the shape `host`, by their places among its shapes, each with the slot it draws: by order, as far as its master is the one the slot asks for. A
-/// shape that holds as many members as the definition has draws every one; else it draws those that draw on it.
-fn tie(doc: &Document, host: &Shape, definition: &Definition, slots: &[Slot], listed: &[Field]) -> Vec<(u32, Option<Slot>)> {
-    let members: Vec<(u32, &Shape)> = host
-        .children
-        .iter()
-        .enumerate()
-        .filter(|(_, member)| page::is_member(doc, member))
-        .filter_map(|(at, member)| Some((u32::try_from(at).ok()?, &**member)))
-        .collect();
-    let order = if members.len() == slots.len() { slots.to_vec() } else { drawn_on(host.id, definition, slots, listed) };
-    members.iter().enumerate().map(|(k, (at, member))| (*at, order.get(k).copied().filter(|slot| agrees(doc, definition, member, slot)))).collect()
 }
 
 /// The formula of a cell with no space, in capitals.
@@ -557,13 +485,12 @@ fn written_by_us(host: u32, x: &str, y: &str, border: bool) -> bool {
 }
 
 /// Where the pins of the member `member` of the shape `host`, whose members are `members`, say it stands. `stands` is where its item stands, which tells the forms DiaCraft writes for it.
-fn pins_of(host: u32, members: &HashSet<u32>, member: &Shape, border: bool, stands: Option<Stands>) -> Pins {
+fn pins_of(host: u32, members: &HashSet<u32>, member: &Shape, border: bool, stands: Option<Stands<'_>>) -> Pins {
     let (Some(x), Some(y)) = (member.sheet.cell("PinX"), member.sheet.cell("PinY")) else { return Pins::Ours };
     let reads = |cell: &Cell| match &cell.formula {
         FormulaSlot::Local(f) => sheet_refs(&f.source).iter().any(|r| r.2 == host || (r.2 != member.id && members.contains(&r.2))),
         _ => false,
     };
-    let held = || Box::new((x.clone(), y.clone()));
     let pin = |cell: &Cell| {
         let formula = match &cell.formula {
             FormulaSlot::Local(f) => Some(f.source.to_string()),
@@ -580,19 +507,19 @@ fn pins_of(host: u32, members: &HashSet<u32>, member: &Shape, border: bool, stan
         }
     }
     if !(reads(x) && reads(y)) {
-        return Pins::Hand(held());
+        let across = stands.map_or_else(|| x.clone(), |s| place::offset::without(member, s.item, s.step, x));
+        return Pins::Hand(Box::new((across, y.clone())));
     }
     match (formula_of(x), formula_of(y)) {
         (Some(across), Some(up)) if written_by_us(host, &across, &up, border) => Pins::Ours,
-        _ => Pins::Theirs(held()),
+        _ => Pins::Theirs(Box::new((x.clone(), y.clone()))),
     }
 }
 
-/// The members of the shape at `at`, drawn for the definition `was`.
-fn old_members(doc: &Document, at: &ShapeRef, was: &Definition) -> Result<Vec<Old>, Problem> {
+/// The members of the shape at `at`, drawn for the definition `was` while the shape had the data `listed`.
+fn old_members(doc: &Document, at: &ShapeRef, was: &Definition, listed: &[Field]) -> Result<Vec<Old>, Problem> {
     let host = doc.shape(at).ok_or_else(|| Problem::failed("the shape went away"))?;
-    let listed = crate::draw::shapedata::read_at(doc, at)?.fields;
-    let tied = tie(doc, host, was, &slots_then(doc, was), &listed);
+    let tied = tie(doc, host, was, &slots_then(doc, was), listed);
     let step = match at.owner {
         Owner::Page(page) => offset_step(Units::of_page(doc, page), units_per_inch(doc, page)),
         _ => offset_step(Units::of_drawing(Some(doc)), 1.0),
@@ -604,11 +531,11 @@ fn old_members(doc: &Document, at: &ShapeRef, was: &Definition) -> Result<Vec<Ol
         .filter_map(|(place, slot)| {
             let member = member_at(*place)?;
             let key = slot.map(|s| s.key);
-            let stands =
-                slot.and_then(|s| s.item).and_then(|at| was.items.get(at)).map(|item| Stands { position: item.place(was.default_position), step });
+            let item = slot.and_then(|s| s.item).and_then(|at| was.items.get(at));
+            let stands = item.map(|item| Stands { item, position: item.place(was.default_position), step });
             let pins = pins_of(host.id, &ids, member, key == Some(Key::Border), stands);
-            let suffix = saved::field_suffix(member);
-            Some(Old { id: member.id, key, master: member.master, pins, name: member.name.clone(), name_u: member.name_u.clone(), suffix })
+            let (suffix, amount) = (saved::field_suffix(member), place::offset::own_amount(member));
+            Some(Old { id: member.id, key, master: member.master, pins, name: member.name.clone(), name_u: member.name_u.clone(), suffix, amount })
         })
         .collect())
 }
@@ -650,19 +577,6 @@ fn without_gone(cell: &Cell, gone: &HashSet<u32>) -> Cell {
 /// drawing units: 1/8 in on a drawing in US units and 3 mm on a metric one.
 fn offset_step(units: Units, k: f64) -> f64 {
     settings::offset_amount(units) * k
-}
-
-fn number_cell(formula: String, value: f64) -> Cell {
-    Cell::with_formula(&formula, Some(Value::from_text(&crate::stencil::number_text(value)))).with_unit("IN")
-}
-
-/// The cell of a pin: a number where its place needs no cell (Left Edge, Bottom Edge), else a formula.
-fn pin_cell((formula, value): place::Written) -> Cell {
-    if formula.is_empty() {
-        Cell::constant(Value::from_text(&crate::stencil::number_text(value))).with_unit("IN")
-    } else {
-        number_cell(formula, value)
-    }
 }
 
 /// Names a member: as the member it takes the place of was named, else by its style while no shape of the page has that name, and else with its `ID` after a dot, and no `NameU`, as the
@@ -712,6 +626,7 @@ fn drawn_item(drawing: &Drawing<'_>, n: usize, look: Look, source: String, field
         position: item.place(drawing.definition.default_position),
         default: item.use_default_position,
         lift: text_styles::lift(item),
+        amount: slot.amount.unwrap_or_else(|| settings::offset_amount(drawing.units)),
         wide: callout::follows_shape(item),
         source,
         value: field.map(|f| f.value.clone()),
@@ -783,11 +698,11 @@ fn item_member(on: &Around<'_>, n: usize, given: &mut HashSet<String>) -> Result
     let Some((x, y)) = place::pins(on.host, on.size, d.position, &stack, place_in_stack, &drawing.gap) else { return Ok(None) };
     // An item at its own position stands as the reference's does: each pin refers only to the cells its place needs. An item under another at its place keeps the stack's
     // pin up, which refers to the others.
-    let lift = d.lift * offset_step(drawing.units, drawing.k);
+    let lift = b.lift;
     let (x, y) = if d.default {
         (x, place::raised(y, lift))
     } else {
-        let across = place::own_across(&format!("Sheet.{}!Width", on.host), (on.size.0, b.width), d.position.horizontal, b.offset, &drawing.gap);
+        let across = place::own_across(&format!("Sheet.{}!Width", on.host), (on.size.0, b.width), d.position.horizontal, &drawing.gap);
         let up = if stack.len() == 1 {
             place::own_up(&format!("Sheet.{}!Height", on.host), (on.size.1, b.height), d.position.vertical, lift, &drawing.gap)
         } else {
@@ -804,15 +719,21 @@ fn item_member(on: &Around<'_>, n: usize, given: &mut HashSet<String>) -> Result
     } else {
         (format!("{} in", crate::stencil::number_text(b.width)), b.width)
     };
-    saved::set_cell(&mut member, "Width", number_cell(across.0, across.1))?;
-    saved::set_cell(&mut member, "Height", number_cell(format!("{} in", crate::stencil::number_text(b.height)), b.height))?;
+    saved::set_cell(&mut member, "Width", formula(across.0, across.1, "IN"))?;
+    saved::set_cell(&mut member, "Height", formula(format!("{} in", crate::stencil::number_text(b.height)), b.height, "IN"))?;
+    if let Look::Board(board) = &d.look
+        && callout::is_text_callout(item)
+    {
+        grow::follow_words(&mut member, board, drawing.k)?;
+    }
     if !put_kept_pins(on, &mut member, d.slot.key)? {
-        saved::set_cell(&mut member, "PinX", pin_cell(x))?;
-        saved::set_cell(&mut member, "PinY", pin_cell(y))?;
+        saved::set_cell(&mut member, "PinX", saved::pin_cell(x))?;
+        saved::set_cell(&mut member, "PinY", saved::pin_cell(y))?;
     }
     let shows = Shows { source: &d.source, value: d.value.as_deref(), label: &d.label };
     let default = d.default.then_some(drawing.definition.default_position);
     instance::write_item_rows(on.doc, &mut member, d.master, item, default, &shows)?;
+    place::offset::put(&mut member, on.doc.master(d.master).and_then(|m| page::top_of(m)), item, d.amount, drawing.k)?;
     for (row, cell) in &d.own_rows {
         saved::set_user(&mut member, row, cell.clone())?;
     }
@@ -854,11 +775,14 @@ fn plan(
         if d.wide {
             width = place::callout_width("", size.0, d.position, callout::least_width(drawing.units) * drawing.k).1;
         }
-        let offset = d.look.way() * offset_step(drawing.units, drawing.k);
+        let old = reused(held.old, &d.slot);
+        d.amount = old.and_then(|o| o.amount).unwrap_or(d.amount);
+        let offset = d.look.way() * d.amount * drawing.k;
+        let lift = d.lift * offset_step(drawing.units, drawing.k);
         d.first = ids.take(d.look.ids(doc, d.master))?;
         d.own_rows = icon_rows(host.id, drawing, held, ids, d, &listed);
-        let id = reused(held.old, &d.slot).map_or(d.first, |o| o.id);
-        boxes.push(Boxed { id, width, height, offset });
+        let id = old.map_or(d.first, |o| o.id);
+        boxes.push(Boxed { id, width, height, offset, lift });
     }
     let on = Around { doc, drawing, held, host: host.id, size, drawn: &drawn, boxes: &boxes };
     let mut members = Vec::new();
@@ -1052,13 +976,6 @@ fn those_that_name(doc: &Document, page_id: u32, hosts: &[u32], name: &str) -> R
     Ok(named.map(|(id, _)| *id).collect())
 }
 
-/// The definition the shape at `at` names, if the drawing has it.
-fn definition_of(doc: &Document, at: &ShapeRef) -> Option<Definition> {
-    let known = Definitions::of(doc.masters.iter());
-    let master = known.named_by(doc.shape(at)?)?;
-    definition::read(master)
-}
-
 /// Gives the shapes `ids` of a page the definition called `name` and draws it, in place of any data graphic each had (a shape has one). A shape that had it keeps the members that
 /// stay, as a redraw does. New ids are above `above`.
 pub(crate) fn apply_definition(doc: &mut Document, page_id: u32, ids: &[u32], name: &str, above: u32) -> Result<Given, Problem> {
@@ -1077,7 +994,7 @@ pub(crate) fn apply_definition(doc: &mut Document, page_id: u32, ids: &[u32], na
     strip(doc, page_id, &others)?;
     let mut jobs = Vec::with_capacity(hosts.len());
     for (id, at) in hosts.iter().zip(places_of(doc, page_id, &hosts)?) {
-        let old = if had_it.contains(id) { old_members(doc, &at, &definition)? } else { Vec::new() };
+        let old = if had_it.contains(id) { old_members(doc, &at, &definition, &read_at(doc, &at)?.fields)? } else { Vec::new() };
         jobs.push(Job { host: *id, old });
     }
     let highest = draw(doc, page_id, &jobs, &definition, &definition, above)?;
@@ -1099,7 +1016,7 @@ pub(crate) fn redraw(doc: &mut Document, name: &str, was: Option<&Definition>, f
         }
         let mut jobs = Vec::with_capacity(ids.len());
         for (id, at) in ids.iter().zip(places_of(doc, page_id, &ids)?) {
-            jobs.push(Job { host: *id, old: old_members(doc, &at, was)? });
+            jobs.push(Job { host: *id, old: old_members(doc, &at, was, &read_at(doc, &at)?.fields)? });
         }
         let above = floors.get(&page_id).copied().unwrap_or(0);
         given.insert(page_id, draw(doc, page_id, &jobs, &definition, was, above)?);
@@ -1153,119 +1070,6 @@ pub(crate) fn holders(doc: &Document, page_id: u32, name: &str) -> Result<Vec<u3
         }
     }
     Ok(found)
-}
-
-/// Whether a change of the data of the shape at `at` is followed by writing its colours again: it has a row of DiaCraft's that works a value out (an expression, a text colour), or it holds
-/// the colour rows of the reference, whose formulas call THEME with a colour, which the calculation cannot work out, so that they are drawn by their saved values until then.
-fn follows(doc: &Document, at: &ShapeRef) -> bool {
-    let Some(shape) = doc.shape(at) else { return false };
-    let Some(section) = shape.sheet.section(&SectionKey::new("User", None)) else { return false };
-    let works_out = section.rows.iter().any(|r| !r.del && r.name.as_deref().is_some_and(|n| n.starts_with(super::VALUE_ROW)));
-    let theirs = section.row(&RowKey::name(colour::FILL_ROW)).and_then(|row| row.cells.get("Value")).is_some_and(|cell| match &cell.formula {
-        FormulaSlot::Local(f) => f.source.to_ascii_uppercase().contains("THEME("),
-        _ => false,
-    });
-    works_out || theirs
-}
-
-/// Colours the shapes at `hosts` of a page again where their data asks for it. The colour of a shape that DiaCraft drew follows by its own formulas, and the icons.
-pub(super) fn follow_values(doc: &mut Document, page_id: u32, hosts: &[ShapeRef]) -> Result<(), Problem> {
-    let mut written = Vec::new();
-    let chosen: Vec<&ShapeRef> = hosts.iter().filter(|at| follows(doc, at)).collect();
-    for at in chosen {
-        let Some(definition) = definition_of(doc, at) else { continue };
-        colour::restore(doc, page_id, at, Kept::Colours)?;
-        written.extend(colour::colour(doc, page_id, at, &definition.items)?);
-    }
-    if !written.is_empty() {
-        settle_cells(doc, page_id, written)?;
-    }
-    Ok(())
-}
-
-// ---- a definition travels with the shapes that name it --------------------------------------------------------------------------
-
-/// The shapes of `shapes` and every shape inside them.
-fn every_shape(shapes: &[Arc<Shape>]) -> Vec<&Shape> {
-    let mut found = Vec::new();
-    let mut stack: Vec<(usize, &Shape)> = shapes.iter().map(|s| (0, &**s)).collect();
-    while let Some((depth, shape)) = stack.pop() {
-        found.push(shape);
-        if depth < MAX_SHAPE_DEPTH {
-            stack.extend(shape.children.iter().map(|c| (depth + 1, &**c)));
-        }
-    }
-    found
-}
-
-/// The `ID`s of the definition masters of `from` that the shapes `shapes`, or those inside them, name: what a copy takes with them.
-pub(crate) fn definition_masters(from: &Document, shapes: &[Arc<Shape>]) -> HashSet<u32> {
-    let known = Definitions::of(from.masters.iter());
-    let named = every_shape(shapes).into_iter().filter_map(|s| known.named_by(s));
-    named.map(|m| m.id).collect()
-}
-
-/// Gives page `page` the row `User.msvDGCalloutGap` where any of `shapes`, or a shape inside them, holds members of a data graphic: their pins refer to the row of the page they stand on.
-pub(crate) fn carry_gap(doc: &mut Document, page: u32, shapes: &[Arc<Shape>]) -> Result<(), Problem> {
-    if every_shape(shapes).into_iter().any(|s| page::holds_members(doc, s)) {
-        page::callout_gap(doc, page)?;
-    }
-    Ok(())
-}
-
-/// `shape` and what is inside it, each shape that names a definition of the copy naming the one it is in the drawing instead.
-fn renamed(shape: &Arc<Shape>, theirs: &Definitions<'_>, ours: &HashMap<u32, Cell>, depth: usize) -> Result<Arc<Shape>, Problem> {
-    if depth >= MAX_SHAPE_DEPTH {
-        return Ok(Arc::clone(shape));
-    }
-    let mut changed: Option<Shape> = None;
-    if let Some(cell) = theirs.named_by(shape).and_then(|m| ours.get(&m.id)) {
-        super::saved::set_user(changed.get_or_insert_with(|| (**shape).clone()), page::FORMAT_ROW, cell.clone())?;
-    }
-    let members = shape.children.iter().map(|m| renamed(m, theirs, ours, depth + 1)).collect::<Result<Vec<_>, _>>()?;
-    if shape.children.iter().zip(&members).any(|(was, now)| !Arc::ptr_eq(was, now)) {
-        changed.get_or_insert_with(|| (**shape).clone()).edit_members(|list| *list = ShapeList::from_vec(members));
-    }
-    Ok(changed.map_or_else(|| Arc::clone(shape), Arc::new))
-}
-
-/// Brings the definitions among `carried` (the masters a copy from another drawing holds) into `doc`, and has the shapes naming them name the ones they are there: the drawing's definition
-/// of the same name when it is the same, or one it has that is the same under another name; else the one copied, under its name when the drawing has no master of it and under the next free
-/// `Data Graphic.<n>` when it has (ours).
-pub(crate) fn bring_definitions(doc: &mut Document, carried: &[Arc<Master>], shapes: Vec<Arc<Shape>>) -> Result<Vec<Arc<Shape>>, Problem> {
-    // By the `ID` a definition has in the copy, the row a shape that names it is given in the drawing.
-    let mut rows: HashMap<u32, Cell> = HashMap::new();
-    for master in carried {
-        let Some(definition) = definition::read(master) else { continue };
-        let same = |other: &Definition| {
-            let mut as_named = definition.clone();
-            as_named.name = other.name.clone();
-            as_named.same_content(other)
-        };
-        let held = definition::definitions(doc);
-        let found = held.iter().find(|d| same_name(&d.name, &definition.name) && same(d)).or_else(|| held.iter().find(|d| same(d)));
-        let name = match found {
-            Some(d) => d.name.clone(),
-            None => {
-                let mut copy = definition.clone();
-                let taken = doc.masters.iter().any(|m| [&m.name, &m.name_u].into_iter().flatten().any(|n| same_name(n, &copy.name)));
-                if taken {
-                    copy.name = definition::next_name(doc);
-                }
-                let name = copy.name.clone();
-                definition::put(doc, copy)?;
-                name
-            }
-        };
-        if let Some(here) = page::definition_master(doc, &name) {
-            rows.insert(master.id, page::format_cell(here));
-        }
-    }
-    if rows.is_empty() {
-        return Ok(shapes);
-    }
-    let theirs = Definitions::of(carried.iter());
-    shapes.iter().map(|s| renamed(s, &theirs, &rows, 0)).collect()
 }
 
 #[cfg(kani)]

@@ -1,5 +1,6 @@
 //! Asking for the name of a file that a save writes: the desktop's dialog, or the page's.
 
+use diacraft_i18n::tl;
 use egui::Context;
 
 use crate::app::DiacraftApp;
@@ -8,6 +9,15 @@ use crate::files::save_kinds::SaveRequest;
 use crate::host::file_host::Purpose;
 
 impl DiacraftApp {
+    /// Save As for a save that something waits on, as a close does. When nothing could ask for the name, no answer comes, and nothing waits any more. The window's own card for a name is a dialog as
+    /// any other: its answer is waited for.
+    pub(crate) fn save_as_waited_on(&mut self, ctx: &Context) {
+        self.save_as(ctx);
+        if !self.save_dialog_open() && !self.name_card_for(Purpose::Save) {
+            self.saving.after = None;
+        }
+    }
+
     /// Whether there is a way to ask for the name of a file to save: a dialog of the desktop's, or the page's.
     pub(crate) fn can_choose_a_file(&self) -> bool {
         self.saving.picker.is_some() || self.has_file_host()
@@ -23,7 +33,7 @@ impl DiacraftApp {
             return;
         }
         let Some(picker) = self.saving.picker.clone() else {
-            self.set_notice("Saving to a new file needs a file dialog, which this build does not have.");
+            self.set_notice(tl!("Saving to a new file needs a file dialog, which this build does not have."));
             return;
         };
         match self.start_chooser(ctx, FileDialog::Save, "diacraft-save-dialog", move || picker(request)) {

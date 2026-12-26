@@ -50,6 +50,18 @@ fn a_value_a_calculation_made_is_written_as_the_decimal_within_the_tolerance_of_
     assert!(!same(0.0, 5e-12));
 }
 
+/// Two sums that come to one length but for their last bit are one number, which is the same length to a save as either.
+#[test]
+fn a_length_is_told_in_the_digits_that_a_save_tells_lengths_by() {
+    assert_eq!((rounded(0.75), rounded(0.750_000_000_000_000_1), rounded(-0.1 - 0.2)), (0.75, 0.75, -0.3));
+    let third = 100.0 / 72.0;
+    assert_eq!(rounded(third), rounded(f64::from_bits(third.to_bits() + 1)));
+    for length in [0.0, 1e-9, 0.099_999_999_999_999_9, 1.0 / 3.0, 9.999_999_999_999_9, 41.7 / 2.54, 1_234.567_890_123_456_7, -7.0 / 3.0] {
+        assert!(same(rounded(length), length), "{length}");
+    }
+    assert!(rounded(f64::NAN).is_nan() && rounded(f64::INFINITY).is_infinite());
+}
+
 #[test]
 fn the_largest_length_written_is_a_quadrillion_of_the_unit() {
     assert_eq!(length_text(1e15, LenUnit::In).as_deref(), Some("1000000000000000in"));

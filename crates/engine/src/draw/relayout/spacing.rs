@@ -193,6 +193,7 @@ pub(super) fn gap_of(layout: &Current, asked: (Option<f64>, Option<f64>)) -> Res
     let gap = (asked.0.unwrap_or(layout.avenue.0), asked.1.unwrap_or(layout.avenue.1));
     for (name, v) in [("horizontal", gap.0), ("vertical", gap.1)] {
         if !(v.is_finite() && v >= 0.0) {
+            // i18n: name = horizontal | vertical
             return Err(Problem::bad(format!("the {name} space must be a number of at least 0")));
         }
         checked(name, v)?;

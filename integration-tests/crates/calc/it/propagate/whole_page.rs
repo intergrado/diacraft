@@ -101,6 +101,25 @@ fn a_master_formula_edited_gives_a_cell_only_to_the_instance_it_reaches_with_ano
 }
 
 #[test]
+fn an_instance_takes_no_copy_of_a_cell_whose_master_holds_the_theme_marker() {
+    // The marker says that a reader asks the theme: a copy of the answer on the instance would stay when the theme goes.
+    let marked = |formula: &str| CellEdit::Formula {
+        formula: std::sync::Arc::new(diacraft_formula::parse(formula)),
+        value: Some(diacraft_doc::Value::from_text("Themed")),
+    };
+    let mut before = drawing();
+    before.write_cell(&master_sheet(), &user("Span"), marked("Width"), WriteOrigin::Drawing).expect("a write");
+    let mut doc = before.clone();
+    doc.write_cell(&master_sheet(), &user("Span"), marked("Width*3"), WriteOrigin::Drawing).expect("a write");
+    let (changes, report) = commit_edit(&mut doc, &before);
+    assert!(changes.whole_page, "a master's cell is outside the page: {changes:?}");
+    // On the instance of `Width` 4 the edit changed the result from 4 to 12.
+    assert_eq!(held(&doc, &instance(1), &user("Span")), None);
+    assert_eq!(held(&doc, &master_sheet(), &user("Span")).and_then(|(_, v)| v).as_deref(), Some("Themed"));
+    assert_eq!((report.added, report.written), (0, 0), "{report:?}");
+}
+
+#[test]
 fn a_pass_over_the_whole_page_with_no_document_before_adds_no_inherited_cell() {
     // A caller that says the page is to be worked out whole and cannot say what the edit started from gives no inherited cell to any instance: nothing tells
     // which results are the edit's.

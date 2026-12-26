@@ -28,6 +28,8 @@ const LAYERS: &str = r#"<draw:layer draw:name="layout"/><draw:layer draw:name="b
 
 /// A graphic style the shapes name: a blue fill and a black line.
 pub const GR1: &str = r##"<style:style style:name="gr1" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#3465a4" draw:stroke="solid" svg:stroke-width="0.05cm" svg:stroke-color="#000000" draw:textarea-vertical-align="middle" draw:auto-grow-height="false"/></style:style>"##;
+/// A default graphic style that gives letters black. Where a file names no colour they are automatic, which no VSDX file holds: white letters come back from one with a colour of their own.
+pub const BLACK_LETTERS: &str = r##"<style:default-style style:family="graphic"><style:text-properties fo:color="#000000"/></style:default-style>"##;
 /// A second graphic style, red.
 pub const GR2: &str = r##"<style:style style:name="gr2" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#cc0000" draw:stroke="none"/></style:style>"##;
 /// An empty paragraph style.
@@ -208,6 +210,10 @@ pub fn package(media: &str, files: Vec<(String, Vec<u8>)>) -> Vec<u8> {
                 name.clone(),
                 if name.ends_with(".png") {
                     "image/png"
+                } else if name.ends_with(".svg") {
+                    "image/svg+xml"
+                } else if name.ends_with(".webp") {
+                    "image/webp"
                 } else if name.ends_with('/') {
                     ""
                 } else {
@@ -308,7 +314,16 @@ pub fn without_ours(bytes: &[u8]) -> Vec<u8> {
     w.finish().unwrap()
 }
 
-/// `xml` without the manifest rows of the parts under `DiaCraft/` and without the attributes written under the `diacraft` prefix.
+/// Where the first attribute of DiaCraft's namespace, or its declaration, begins in `text`: under the prefix `diacraft`, or one with a number after it, as a style that a save adds to a file has it.
+fn our_mark(text: &str) -> Option<usize> {
+    let ours = |(at, mark): &(usize, &str)| {
+        let rest = text[at + mark.len()..].trim_start_matches(|c: char| c.is_ascii_digit());
+        rest.starts_with(if mark.starts_with(" xmlns") { "=" } else { ":" })
+    };
+    [" diacraft", " xmlns:diacraft"].iter().filter_map(|mark| text.match_indices(mark).find(ours)).map(|(at, _)| at).min()
+}
+
+/// `xml` without the manifest rows of the parts under `DiaCraft/` and without the attributes written under a prefix of DiaCraft's.
 fn without_our_markup(xml: &str) -> String {
     let mut rows = String::new();
     let mut rest = xml;
@@ -323,7 +338,7 @@ fn without_our_markup(xml: &str) -> String {
     rows.push_str(rest);
     let mut out = String::new();
     let mut rest = rows.as_str();
-    while let Some(at) = [" diacraft:", " xmlns:diacraft="].iter().filter_map(|mark| rest.find(mark)).min() {
+    while let Some(at) = our_mark(rest) {
         out.push_str(&rest[..at]);
         let value = at + rest[at..].find("=\"").unwrap() + 2;
         rest = &rest[value + rest[value..].find('"').unwrap() + 1..];

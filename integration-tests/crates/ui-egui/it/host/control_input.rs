@@ -1,19 +1,22 @@
 //! The control channel's way to find a control and press it: `ui.elements`, and the synthetic input methods. Where a test can
 //! see their result, it does: the queue of events is handed to egui as a person's input would be.
 
-use egui::Event;
+use diacraft_engine::draw::shape_frame;
+use egui::{Event, Modifiers};
 use serde_json::{Value, json};
 
 use crate::support::{Rest, call, controlled_with, send};
 
+/// What a program's `ctrl` is to egui: the Control key, and the command key of a desktop that is not a Mac.
+const CTRL: Modifiers = Modifiers { ctrl: true, command: true, ..Modifiers::NONE };
+
 /// Hands the queued input to the window a frame at a time, as the desktop app does, until none is left.
 fn pump(window: &mut crate::support::Window) {
+    // The harness runs the window's `raw_input_hook` at each step, which takes the next frame of the queue itself.
     for _ in 0..40 {
-        let events = window.state_mut().next_input_frame();
-        let idle = events.is_empty();
-        window.input_mut().events.extend(events);
+        let idle = window.state().pending_input() == 0;
         window.step();
-        if idle && window.state().pending_input() == 0 {
+        if idle {
             break;
         }
     }
@@ -109,10 +112,15 @@ fn a_click_is_a_move_then_a_press_then_a_release_in_separate_frames() {
     let second = window.state_mut().next_input_frame();
     assert!(matches!(second.as_slice(), [Event::PointerButton { pressed: false, .. }]), "{second:?}");
     assert_eq!(window.state().pending_input(), 0);
-    // A wheel turn is a move and the turn together; a key is a press and then a release.
+    // A wheel turn is a move and the turn together, between the keys going down and, a frame later, up; a key is a press and then a release.
     call(&mut window, &tx, "ui.wheel", json!({"x": 100, "y": 100, "dy": 2, "ctrl": true})).unwrap();
     let wheel = window.state_mut().next_input_frame();
-    assert!(matches!(wheel.as_slice(), [Event::PointerMoved(_), Event::MouseWheel { modifiers, .. }] if modifiers.ctrl), "{wheel:?}");
+    assert!(
+        matches!(wheel.as_slice(), [Event::ModifiersChanged(keys), Event::PointerMoved(_), Event::MouseWheel { modifiers, .. }] if keys.ctrl && modifiers.ctrl),
+        "{wheel:?}"
+    );
+    let up = window.state_mut().next_input_frame();
+    assert!(matches!(up.as_slice(), [Event::ModifiersChanged(keys)] if keys.is_none()), "{up:?}");
     call(&mut window, &tx, "ui.key", json!({"key": "Escape"})).unwrap();
     assert!(matches!(window.state_mut().next_input_frame().as_slice(), [Event::Key { pressed: true, .. }]));
     assert!(matches!(window.state_mut().next_input_frame().as_slice(), [Event::Key { pressed: false, .. }]));
@@ -221,4 +229,111 @@ fn a_drag_is_a_press_then_the_moves_then_the_release() {
     let release = window.state_mut().next_input_frame();
     assert!(matches!(release.as_slice(), [Event::PointerButton { pressed: false, .. }]), "{release:?}");
     assert_eq!(window.state().pending_input(), 0);
+}
+
+/// The frame the queue gives next.
+fn next_frame(window: &mut crate::support::Window) -> Vec<Event> {
+    window.state_mut().next_input_frame()
+}
+
+/// Whether the frame begins with the keys `wanted` going down.
+fn holds(frame: &[Event], wanted: Modifiers) -> bool {
+    matches!(frame.first(), Some(Event::ModifiersChanged(keys)) if *keys == wanted)
+}
+
+/// Whether the frame is the letting go of the keys and nothing else.
+fn lets_go(frame: &[Event]) -> bool {
+    matches!(frame, [Event::ModifiersChanged(keys)] if keys.is_none())
+}
+
+/// The keys a request names are down in every frame that takes its input in, and let go in a frame of their own after it: a widget reads them as the frame's keys. A drag that is
+/// held keeps them until `ui.release`, which names none.
+#[test]
+fn the_keys_of_a_click_and_of_a_held_drag_are_down_until_the_frame_after_the_release() {
+    let (mut window, tx) = drawing_controlled();
+    window.rest();
+    call(&mut window, &tx, "ui.click", json!({"x": 100, "y": 100, "ctrl": true})).unwrap();
+    assert_eq!(window.state().pending_input(), 5);
+    let frame = next_frame(&mut window);
+    assert!(holds(&frame, CTRL) && matches!(frame.as_slice(), [_, Event::PointerMoved(_), Event::PointerButton { pressed: true, .. }]), "{frame:?}");
+    let frame = next_frame(&mut window);
+    assert!(matches!(frame.as_slice(), [Event::PointerButton { pressed: false, .. }]), "{frame:?}");
+    assert!(lets_go(&next_frame(&mut window)));
+    call(&mut window, &tx, "ui.drag", json!({"x": 100, "y": 100, "toX": 200, "toY": 100, "steps": 2, "hold": true, "shift": true})).unwrap();
+    assert!(holds(&next_frame(&mut window), Modifiers::SHIFT));
+    let frame = next_frame(&mut window);
+    assert!(frame.len() == 2 && frame.iter().all(|e| matches!(e, Event::PointerMoved(_))), "no key is let go yet: {frame:?}");
+    assert_eq!(window.state().pending_input(), 0);
+    call(&mut window, &tx, "ui.release", json!({})).unwrap();
+    let frame = next_frame(&mut window);
+    assert!(matches!(frame.as_slice(), [Event::PointerButton { pressed: false, .. }]), "{frame:?}");
+    assert!(lets_go(&next_frame(&mut window)));
+}
+
+/// A release that names keys of its own holds them for itself, and so does a key press; a request that names none queues nothing but its own events.
+#[test]
+fn the_keys_of_a_release_and_of_a_key_press_are_down_for_themselves_alone() {
+    let (mut window, tx) = drawing_controlled();
+    window.rest();
+    call(&mut window, &tx, "ui.release", json!({"x": 100, "y": 100, "alt": true})).unwrap();
+    let frame = next_frame(&mut window);
+    assert!(holds(&frame, Modifiers::ALT) && frame.len() == 2, "{frame:?}");
+    let frame = next_frame(&mut window);
+    assert!(matches!(frame.as_slice(), [Event::PointerButton { pressed: false, .. }]), "{frame:?}");
+    assert!(lets_go(&next_frame(&mut window)));
+    call(&mut window, &tx, "ui.key", json!({"key": "A", "ctrl": true})).unwrap();
+    assert_eq!(window.state().pending_input(), 4);
+    assert!(holds(&next_frame(&mut window), CTRL));
+    assert!(matches!(next_frame(&mut window).as_slice(), [Event::Key { pressed: false, .. }]));
+    assert!(lets_go(&next_frame(&mut window)));
+    call(&mut window, &tx, "ui.click", json!({"x": 100, "y": 100})).unwrap();
+    assert_eq!(window.state().pending_input(), 3);
+}
+
+/// A program's click with `ctrl` on a second tile adds it to the selection, as a person's does, and its next click without it takes that one alone.
+#[test]
+fn a_programs_ctrl_click_adds_a_second_tile_to_the_selection() {
+    let (mut window, tx) = controlled_with(|mut app| {
+        app.execute("file.new", &json!({"template": "basic_diagram"})).unwrap();
+        app
+    });
+    window.rest();
+    for (params, selected) in [
+        (json!({"element": "shapes.tile.Rectangle"}), json!(["rectangle"])),
+        (json!({"element": "shapes.tile.Circle", "ctrl": true}), json!(["rectangle", "circle"])),
+        (json!({"element": "shapes.tile.Square"}), json!(["square"])),
+    ] {
+        call(&mut window, &tx, "ui.click", params.clone()).unwrap();
+        pump(&mut window);
+        assert_eq!(window.state().window_state()["shapesSelection"], selected, "{params}");
+    }
+}
+
+/// A drag with `shift` on the page keeps a shape to one axis, as before.
+#[test]
+fn a_programs_shift_drag_on_the_page_keeps_a_shape_to_one_axis() {
+    let (mut window, tx) = controlled_with(|mut app| {
+        app.execute("file.new", &json!({"template": "basic_diagram"})).unwrap();
+        app.execute("view.zoom", &json!({"percent": 100})).unwrap();
+        app.execute("shape.drop", &json!({"master": "rectangle", "page": 1, "x": 3, "y": 4})).unwrap();
+        app
+    });
+    window.rest();
+    let pin = |window: &crate::support::Window| {
+        let doc = window.state().session().document().unwrap();
+        let id = doc.pages.get(0).unwrap().shapes.iter().next().expect("the shape").id;
+        let frame = shape_frame(doc, 1, id).expect("its frame");
+        [frame.pin_x, frame.pin_y]
+    };
+    let state = window.state().window_state();
+    let (rect, ppi) = (state["pageRect"].as_array().unwrap().clone(), state["pointsPerInch"].as_f64().unwrap());
+    let (left, top, height) = (rect[0].as_f64().unwrap(), rect[1].as_f64().unwrap(), rect[3].as_f64().unwrap());
+    let before = pin(&window);
+    let from = (left + before[0] * ppi, top + height - before[1] * ppi);
+    let params = json!({"x": from.0, "y": from.1, "toX": from.0 + 2.0 * ppi, "toY": from.1 - 0.4 * ppi, "shift": true});
+    call(&mut window, &tx, "ui.drag", params).unwrap();
+    pump(&mut window);
+    let after = pin(&window);
+    assert!(after[0] - before[0] > 1.0, "moved along x: {before:?} -> {after:?}");
+    assert!((after[1] - before[1]).abs() < 1.0e-6, "held on y: {before:?} -> {after:?}");
 }

@@ -1,21 +1,21 @@
 //! The help map covers the window. Every ribbon control that runs a command, every dialog
-//! and tab, pane, page of the File view, window area and command no control reaches has a row (a topic, or `none` with a note), or is listed in
-//! `help/not-yet-mapped.txt` while the content tasks write the rows; a row or a line for a place that is gone is refused. Every dialog of the window is in
-//! `DIALOGS`, has its help button, and F1 in it names the page or tab on view.
+//! and tab, pane, page of the File view, window area and command no control reaches has a row (a topic, or `none` with a note), a control its own or its group's;
+//! a row for a place that is gone is refused.
+//! Every dialog of the window is in `DIALOGS`, has its help button, and F1 in it names the page or tab on view.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use diacraft_engine::doc::data_sets::{Column, NewDataSet};
-use diacraft_help::tables::Place;
+use diacraft_help::tables::{MapTarget, Place};
 use diacraft_ui_egui::render_worker::bundled_drawer;
 use diacraft_ui_egui::ribbon::spec::EMPTY_CANVAS_MENU;
-use diacraft_ui_egui::{DIALOGS, DiacraftApp, help_places_there, help_places_to_cover};
+use diacraft_ui_egui::{DIALOGS, DiacraftApp, Need, help_link_label, help_places_there, help_places_to_cover};
 use egui::{Key, Modifiers};
 use serde_json::{Value, json};
 
-use crate::edit::text::editing::{edit_window, key, shape_ids};
-use crate::files::saving::ctrl;
+use crate::edit::text::editing::{drag_tile_to, edit_window, key, shape_ids};
+use crate::files::stencil_close::ask_to_close;
 use crate::support::{Rest, Window, click, elements_named, fast_window, run_command};
 
 const SIZE: [f32; 2] = [1280.0, 900.0];
@@ -23,20 +23,34 @@ const SIZE: [f32; 2] = [1280.0, 900.0];
 /// The dialogs `open` cannot open by a command: the questions of a save, of the File view and of a paste, the cards of drops, the browser's, and the Save as
 /// Web Page card, which follows the Export dialog's answer (`integration-tests/crates/ui-egui/it/files/web_page_export.rs` presses its help button and F1). Each draws its button in a function
 /// the source check above reads.
-const NOT_OPENED_HERE: [&str; 21] = [
+const NOT_OPENED_HERE: [&str; 29] = [
+    // The Export Process Model card follows the Export dialog's answer, and the card that asks before a model is replaced follows a refusal; `files/export/bpmn.rs` and
+    // `files/export/replace_model.rs` press their help buttons and F1 and see their buttons.
+    "bpmn_export",
     "card_bin",
     "card_bin_copy",
     "card_bin_permanent",
     "card_changed",
     "card_clear_recent",
+    // The two questions about kept versions need a version that a window kept; `integration-tests/crates/ui-egui/it/files/recovery_start/keep_last.rs` presses their help button and F1.
+    "card_kept_discard",
+    "card_kept_remove",
     "card_loading_stencils",
     "card_macros",
     "card_name",
     "card_opening",
     "card_paste_drawing",
     "card_replace",
+    "card_replace_model",
+    // It needs a save that is held; `integration-tests/crates/ui-egui/it/files/saving/under_way.rs` presses its help button.
+    "card_saving",
     "org_arrange",
     "paste_special",
+    // The output options card follows the Export dialog's answer; `files/picture_export.rs` presses its help button and F1.
+    "picture_options",
+    // The Publish as PDF card follows the Export dialog's answer, and its Options follow a press of the card; `files/publish_pdf.rs` asks both.
+    "publish_options",
+    "publish_pdf",
     // Recover drawings needs a copy that a window left in its store; `integration-tests/crates/ui-egui/it/files/recovery_start.rs` presses its help button and F1.
     "recovery",
     "repeat_plants",
@@ -48,29 +62,15 @@ const NOT_OPENED_HERE: [&str; 21] = [
     "web_page",
 ];
 
-fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
-/// The lines of `help/not-yet-mapped.txt`, none when the file is gone.
-fn not_yet_mapped() -> Vec<String> {
-    let Ok(text) = std::fs::read_to_string(root().join("help/not-yet-mapped.txt")) else { return Vec::new() };
-    text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(str::to_owned).collect()
-}
-
 fn mapped(place: &str) -> bool {
     Place::parse(place).is_some_and(|place| diacraft_help::embedded().map().get(&place).is_some())
 }
 
-/// The coverage test: every place that needs a row has one, or is on the list of those not yet mapped.
+/// The coverage test: every place that needs a row has one, without exception.
 #[test]
 fn every_place_of_the_window_has_a_row_of_the_help_map() {
-    let waiting: BTreeSet<String> = not_yet_mapped().into_iter().collect();
-    let missing: Vec<String> = help_places_to_cover()
-        .into_iter()
-        .filter(|need| !need.any_of.iter().any(|place| mapped(place)) && !waiting.contains(need.name()))
-        .map(|need| need.name().to_owned())
-        .collect();
+    let missing: Vec<String> =
+        help_places_to_cover().into_iter().filter(|need| !need.any_of.iter().any(|place| mapped(place))).map(|need| need.name().to_owned()).collect();
     assert!(
         missing.is_empty(),
         "these places have no row in help/map.tsv (give each a topic, or `none` with a note that says why):\n  {}",
@@ -78,12 +78,12 @@ fn every_place_of_the_window_has_a_row_of_the_help_map() {
     );
 }
 
-/// A row, or a line of the list of those not yet mapped, for a place that is gone is refused.
+/// A row for a place that is gone is refused.
 #[test]
 fn no_row_of_the_help_map_names_a_place_that_is_gone() {
     let there = help_places_there();
     let rows = diacraft_help::embedded().map().rows().iter().map(|row| written(&row.place));
-    let gone: Vec<String> = rows.chain(not_yet_mapped()).filter(|place| !there.contains(place)).collect();
+    let gone: Vec<String> = rows.filter(|place| !there.contains(place)).collect();
     assert!(gone.is_empty(), "these places are gone from the window:\n  {}", gone.join("\n  "));
 }
 
@@ -105,6 +105,143 @@ fn the_grid_submenu_of_the_menu_of_a_click_on_no_shape_and_each_item_of_it_has_a
     assert!(missing.is_empty(), "these controls have no row in help/map.tsv: {missing:?}");
 }
 
+/// The topic on simulation is long, so each command, control, card and pane of a simulation leads to the heading that is about it, and not to the top of a topic.
+#[test]
+fn every_command_and_control_of_a_simulation_leads_to_a_heading_of_its_topic() {
+    let bundle = diacraft_help::embedded();
+    let topic = bundle.topic("process-simulation").expect("the topic on simulation");
+    let anchors = topic.anchors();
+    let needs: Vec<_> = help_places_to_cover()
+        .into_iter()
+        .filter(|need| ["imulation", "scenario", "user_distribution"].iter().any(|word| need.name().contains(word)))
+        .collect();
+    let row_of = |need: &Need| need.any_of.iter().filter_map(|place| Place::parse(place)).find_map(|place| bundle.map().get(&place));
+    let has_heading = |need: &&Need| {
+        let target = row_of(need);
+        matches!(target, Some(MapTarget::Topic { id, anchor: Some(anchor) }) if id == "process-simulation" && anchors.contains(&anchor.as_str()))
+    };
+    let lost: Vec<&str> = needs.iter().filter(|need| !has_heading(need)).map(Need::name).collect();
+    let names: BTreeSet<&str> = needs.iter().map(Need::name).collect();
+    for there in [
+        "ribbon:SimulationView",
+        "ribbon:SimulationRun",
+        "ribbon:SimulationStop",
+        "ribbon:SimulationResults",
+        "ribbon:CanvasSimulationRows",
+        "ribbon:ConnectorSimulationRows",
+        "dialog:scenario_settings",
+        "dialog:card_delete_scenario",
+        "dialog:user_distribution",
+        "pane:simulation",
+        "cmd:simulation.scenario_add",
+        "cmd:window.simulationPace",
+        "cmd:window.scenarioSettings",
+    ] {
+        assert!(names.contains(there), "{there} is a place of the window: {names:?}");
+    }
+    assert!(lost.is_empty(), "these places lead to no heading of the topic process-simulation in help/map.tsv: {lost:#?}");
+}
+
+/// Every `ctl:` link of a topic is a link: it finds a control of the ribbon or a row of a right-click menu.
+#[test]
+fn every_link_to_a_control_in_a_topic_finds_a_control_or_a_row_of_a_menu() {
+    let bundle = diacraft_help::embedded();
+    let mut lost = BTreeSet::new();
+    let mut links = 0;
+    for id in bundle.ids() {
+        let Some(topic) = bundle.topic(id) else { continue };
+        for (_, target) in topic.links() {
+            if let diacraft_help::Target::Control(control) = target {
+                links += 1;
+                if help_link_label(control).is_none() {
+                    lost.insert(format!("{id}: ctl:{control}"));
+                }
+            }
+        }
+    }
+    assert!(links > 100, "the topics link to controls: {links}");
+    assert!(lost.is_empty(), "these links find nothing and read as plain words:\n  {}", lost.into_iter().collect::<Vec<_>>().join("\n  "));
+}
+
+/// The names of the `_MENU` tables of controls that `text` declares.
+fn menu_tables(text: &str) -> Vec<&str> {
+    text.lines()
+        .filter_map(|line| line.split_once("const "))
+        .filter_map(|(_, rest)| rest.split_once(':'))
+        .filter(|(name, kind)| name.ends_with("_MENU") && kind.trim_start().starts_with("&[Ctl]"))
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// Whether `text` declares a table that is one of `listed` and holds every row of the table `name`, as `with_last` makes it: the rows of `name` are then in the list with it.
+fn is_part_of_a_listed_table(text: &str, name: &str, listed: &BTreeSet<&str>) -> bool {
+    let declares = |line: &&str| line.contains(&format!("with_last::<{{ {name}.len() + 1 }}>({name},"));
+    text.lines().filter(declares).flat_map(menu_tables).any(|whole| listed.contains(whole))
+}
+
+/// A menu that a right click opens stands in the list of menus, which the help links, F1 and the help map read.
+#[test]
+fn every_table_of_a_right_click_menu_is_in_the_list_of_menus() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let listed = std::fs::read_to_string(src.join("ribbon/context_menus.rs")).unwrap();
+    let words: BTreeSet<&str> = listed.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).collect();
+    let mut files = Vec::new();
+    sources(&src, &mut files);
+    let (mut seen, mut lost) = (0, Vec::new());
+    for file in files {
+        let text = std::fs::read_to_string(&file).unwrap();
+        for name in menu_tables(&text) {
+            seen += 1;
+            if !words.contains(name) && !is_part_of_a_listed_table(&text, name, &words) {
+                lost.push(format!("{name} ({})", file.display()));
+            }
+        }
+    }
+    assert!(seen >= 7, "the menus are declared as `..._MENU: &[Ctl]`: {seen}");
+    assert!(lost.is_empty(), "add these to CONTEXT_MENUS (ribbon/context_menus.rs): {lost:?}");
+}
+
+/// A row of a right-click menu is a place of the window, so that the help map may name it, and a row that runs a command needs a topic of its own or of its command.
+#[test]
+fn the_rows_of_the_right_click_menus_are_places_of_the_window() {
+    let there = help_places_there();
+    for place in [
+        "ribbon:CanvasCopyDrawio",
+        "ribbon:CanvasCopyMermaid",
+        "ribbon:CanvasCopyPageMermaid",
+        "ribbon:CanvasSwimlaneBefore",
+        "ribbon:ConnectorReverseEnds",
+        "ribbon:RibbonCustomize",
+        "ribbon:CanvasShowShapeSheet",
+        "ribbon:CanvasPasteSpecial",
+        "ribbon:TextFont",
+        "ribbon:MiniStyles",
+        "group:MenuShape",
+        "group:MenuEmptyPage",
+        "group:MenuConnector",
+        "group:MenuLane",
+        "group:MenuPhase",
+        "group:MenuText",
+        "group:MenuRibbon",
+        "group:MenuQuickAccess",
+        "group:MiniToolbarShape",
+        "group:MiniToolbarText",
+    ] {
+        assert!(there.contains(place), "{place} is not among the places of the window");
+    }
+    let needs = help_places_to_cover();
+    for (row, command) in [
+        ("ribbon:CanvasContainer", "cmd:window.containerDo"),
+        ("ribbon:CanvasDefineShapeData", "cmd:window.defineShapeData"),
+        ("ribbon:CanvasShowShapeSheet", "cmd:window.shapesheet"),
+        ("ribbon:ConnectorRerouteFreely", "cmd:connector.reroute"),
+        ("ribbon:ConnectorStraightConnector", "cmd:connector.style"),
+    ] {
+        let need = needs.iter().find(|need| need.name() == row).unwrap_or_else(|| panic!("{row} is not among the places to cover"));
+        assert!(need.any_of.iter().any(|place| place == command), "{row} is covered by {command} too: {:?}", need.any_of);
+    }
+}
+
 /// A place as the map writes it.
 fn written(place: &Place) -> String {
     match place {
@@ -121,7 +258,7 @@ fn written(place: &Place) -> String {
 }
 
 /// Every `.rs` file under `dir`.
-fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
+pub(crate) fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).unwrap().flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -154,7 +291,8 @@ fn every_modal_of_the_window_is_a_dialog_with_a_help_button() {
         let text = std::fs::read_to_string(&file).unwrap();
         // The tests of a module make modals of their own.
         let text = text.split("#[cfg(test)]").next().unwrap_or_default();
-        for id in literals_after(text, "Modal::new(Id::unique(").into_iter().chain(literals_after(text, "Modal::new(egui::Id::unique(")) {
+        let openers = ["crate::modal(ctx, Id::unique(", "crate::modal(ctx, egui::Id::unique(", "crate::modal(&ctx, egui::Id::unique("];
+        for id in openers.into_iter().flat_map(|opener| literals_after(text, opener)) {
             modals.insert(id.strip_suffix("_dialog").unwrap_or(id).to_owned());
         }
         // The cards drawn by one function are named where they are made.
@@ -193,6 +331,62 @@ fn with_a_shape() -> Window {
 fn opened_by(command: &str, params: Value) -> Window {
     let mut w = with_a_shape();
     run_command(&mut w, command, params);
+    w
+}
+
+/// The card of the settings of a scenario, over a drawing with one.
+fn scenario_settings_card() -> Window {
+    let mut w = with_a_shape();
+    run_command(&mut w, "simulation.scenario_add", json!({}));
+    run_command(&mut w, "window.scenarioSettings", json!({}));
+    w
+}
+
+/// The question before a scenario that holds a value is deleted, asked from the Simulation pane.
+fn delete_scenario_card() -> Window {
+    let mut w = with_a_shape();
+    run_command(&mut w, "bpmn.resource_add", json!({"name": "Clerk"}));
+    run_command(&mut w, "simulation.set", json!({"resource": 1, "quantity": 2}));
+    run_command(&mut w, "window.simulation", json!({"on": true}));
+    // The pane shows what belongs to no shape.
+    run_command(&mut w, "edit.select", json!({"ids": []}));
+    press(&mut w, "simulation.scenario.menu");
+    press(&mut w, "simulation.scenario.delete");
+    w
+}
+
+/// The card of the resources of a task, over a drawing with one.
+fn activity_resources_card() -> Window {
+    let mut w = edit_window(SIZE);
+    run_command(&mut w, "shape.drop", json!({"master": "bpmn.task", "page": 1, "x": 3.0, "y": 4.0}));
+    let task = shape_ids(&w)[0];
+    run_command(&mut w, "window.resources", json!({"ids": [task]}));
+    w
+}
+
+/// The card of a user distribution, over the time of one task in the Simulation pane.
+pub(crate) fn user_distribution_card() -> Window {
+    let mut w = edit_window([1400.0, 1400.0]);
+    run_command(&mut w, "shape.drop", json!({"master": "bpmn.task", "page": 1, "x": 3.0, "y": 8.0}));
+    let task = *shape_ids(&w).last().unwrap();
+    run_command(&mut w, "simulation.scenario_add", json!({}));
+    run_command(&mut w, "simulation.scenario_set", json!({"scenario": "S1", "level": 2}));
+    run_command(&mut w, "window.simulation", json!({"on": true}));
+    run_command(&mut w, "edit.select", json!({"ids": [task]}));
+    w.rest();
+    press(&mut w, "simulation.value.time.kind");
+    press(&mut w, "simulation.value.time.kind.user");
+    w.rest();
+    w
+}
+
+/// The Off-Page Reference dialog, open after its tile is dragged onto the page.
+fn off_page_dialog() -> Window {
+    let mut w = edit_window(SIZE);
+    w.state_mut().execute("stencil.open", &json!({"id": "flowchart"})).unwrap();
+    assert!(w.state_mut().show_stencil("flowchart"));
+    w.rest();
+    drag_tile_to(&mut w, "Off-Page Reference", 5.5, 4.5);
     w
 }
 
@@ -246,25 +440,22 @@ fn right_press(w: &mut Window, name: &str) {
 /// paste), which the source check above holds to its button.
 pub(crate) fn open(id: &str, tab: Option<&str>) -> Option<Window> {
     Some(match id {
-        "add_shape_data_set" => shape_data_dialogs(id)?,
-        "card_data_set_name" => shape_data_dialogs(id)?,
-        "card_break_master" => shape_data_dialogs(id)?,
-        "card_delete_data_set" => shape_data_dialogs(id)?,
-        "card_shape_data_protected" => shape_data_dialogs(id)?,
-        "rename_data_graphic" => data_graphics_dialogs(id)?,
-        "card_delete_data_graphic" => data_graphics_dialogs(id)?,
-        "ask_shape_data" => shape_data_dialogs(id)?,
-        "assign_layer" => layers_dialogs(id)?,
+        "add_shape_data_set"
+        | "card_data_set_name"
+        | "card_break_master"
+        | "card_delete_data_set"
+        | "card_shape_data_protected"
+        | "ask_shape_data" => shape_data_dialogs(id)?,
+        "card_delete_scenario" => delete_scenario_card(),
+        "rename_data_graphic" | "card_delete_data_graphic" | "card_apply_new_graphic" => data_graphics_dialogs(id)?,
+        "assign_layer" | "layer_properties" | "new_layer" => layers_dialogs(id)?,
         "callout_fields" => callout_fields_dialog(),
-        "card_replace_link" => link_dialogs(id)?,
-        "card_change_source" => refresh_dialogs(id)?,
-        "card_refresh_error" => refresh_dialogs(id)?,
-        "card_refresh_trust" => refresh_dialogs(id)?,
-        "configure_refresh" => refresh_dialogs(id)?,
+        "card_close_wait" => crate::files::closing::during_export::question_open(),
+        "card_replace_link" | "hyperlink_target" | "hyperlinks" | "link_data" => link_dialogs(id)?,
+        "card_change_source" | "card_refresh_error" | "card_refresh_trust" | "configure_refresh" | "refresh_data" | "select_matching_row" => {
+            refresh_dialogs(id)?
+        }
         "custom_properties" => opened_by("window.customProperties", json!({})),
-        "refresh_data" => refresh_dialogs(id)?,
-        "select_matching_row" => refresh_dialogs(id)?,
-        "card_apply_new_graphic" => data_graphics_dialogs(id)?,
         "card_unsaved" => unsaved_dialog(),
         "colors" => colors_dialog(tab),
         "column_settings" => with_a_data_set(),
@@ -274,18 +465,25 @@ pub(crate) fn open(id: &str, tab: Option<&str>) -> Option<Window> {
         "field" => opened_by("window.field", json!({})),
         "find" => opened_by("window.find", json!({})),
         "fit_curve" => opened_by("operations.fitCurveDialog", json!({})),
-        "hyperlink_target" => link_dialogs(id)?,
-        "hyperlinks" => link_dialogs(id)?,
-        "layer_properties" => layers_dialogs(id)?,
         "licenses_window" => opened_by("app.licenses", json!({})),
-        "link_data" => link_dialogs(id)?,
-        "new_layer" => layers_dialogs(id)?,
+        "off_page_reference" => off_page_dialog(),
         "offset" => opened_by("operations.offsetDialog", json!({})),
         "options" => options_dialog(tab),
         "custom_dictionaries" => opened_by("window.customDictionaries", json!({})),
+        "auto_correct" => {
+            let tabs = [("autocorrect", "autocorrect"), ("autoformat-as-you-type", "autoformat")];
+            opened_by("window.autoCorrectOptions", json!({"tab": tab_label(tab, &tabs, "autocorrect")}))
+        }
+        "auto_correct_exceptions" => auto_correct_exceptions(tab),
         "spelling" => opened_by("window.spelling", json!({})),
         "page" => presentation_dialog(),
         "page_setup" => page_setup_dialog(tab),
+        "documentation" => opened_by("window.documentation", json!({})),
+        "process_document" => opened_by("window.processDocument", json!({})),
+        "process_properties" => opened_by("window.processProperties", json!({})),
+        "resources" => opened_by("window.resources", json!({})),
+        "activity_resources" => activity_resources_card(),
+        "user_distribution" => user_distribution_card(),
         "protection" => opened_by("window.protection", json!({})),
         "behavior" => opened_by("window.behavior", json!({})),
         "quick_import" => opened_by("window.quickImport", json!({})),
@@ -293,27 +491,32 @@ pub(crate) fn open(id: &str, tab: Option<&str>) -> Option<Window> {
         "reorder_pages" => reorder_pages_dialog(),
         "reports" => report_dialog(tab),
         "ruler_grid" => opened_by("window.rulerGrid", json!({})),
+        "scenario_settings" => scenario_settings_card(),
         "screen_tip" => opened_by("window.screenTip", json!({})),
         "select_by_type" => opened_by("window.selectByType", json!({})),
         "snap_glue" => opened_by("window.snapGlue", json!({"tab": tab_label(tab, &[("general", "General"), ("advanced", "Advanced")], "General")})),
         "spacing" => opened_by("window.spacingOptions", json!({})),
-        "array_shapes" => arrange_dialogs(id)?,
-        "move_shapes" => arrange_dialogs(id)?,
-        "distribute" => arrange_dialogs(id)?,
+        "array_shapes" | "move_shapes" | "distribute" => arrange_dialogs(id)?,
         "splash" => opened_by("app.about", json!({})),
-        "symbol" => opened_by("window.symbols", json!({})),
+        "symbol" => {
+            opened_by("window.symbols", json!({"tab": tab_label(tab, &[("symbols", "symbols"), ("special-characters", "special")], "symbols")}))
+        }
         "text" => text_dialog(tab),
-        "data_graphic_edit" => data_graphic_item_dialogs(id)?,
-        "data_graphic_field" => data_graphic_item_dialogs(id)?,
-        "data_graphic_item" => data_graphic_item_dialogs(id)?,
-        "theme_colours" => data_graphic_item_dialogs(id)?,
-        "types_and_units" => external_data_dialogs(id)?,
-        "source_properties" => external_data_dialogs(id)?,
+        "data_graphic_edit" | "data_graphic_field" | "data_graphic_item" | "theme_colours" => data_graphic_item_dialogs(id)?,
+        "types_and_units" | "source_properties" => external_data_dialogs(id)?,
         "zoom" => opened_by("window.zoomDialog", json!({})),
         "language" => opened_by("window.language", json!({})),
         "print_header_footer" => opened_by("window.headerFooter", json!({})),
         _ => return None,
     })
+}
+
+/// The Exceptions window over AutoCorrect Options, on its tab.
+fn auto_correct_exceptions(tab: Option<&str>) -> Window {
+    let mut w = opened_by("window.autoCorrectOptions", json!({}));
+    press(&mut w, "autocorrect.exceptions");
+    press(&mut w, &format!("autocorrect.exceptions.tab.{}", tab.unwrap_or("first-letter")));
+    w
 }
 
 fn tab_label(tab: Option<&str>, tabs: &[(&str, &str)], first: &str) -> String {
@@ -443,7 +646,8 @@ fn refresh_dialogs(id: &str) -> Option<Window> {
 
 fn unsaved_dialog() -> Window {
     let mut w = with_a_shape();
-    key(&mut w, Key::N, ctrl());
+    // New and Open ask nothing: closing the window does.
+    ask_to_close(&mut w);
     w
 }
 
@@ -474,7 +678,7 @@ fn link_dialogs(id: &str) -> Option<Window> {
 fn options_dialog(tab: Option<&str>) -> Window {
     opened_by(
         "window.options",
-        json!({"tab": tab_label(tab, &[("general", "General"), ("proofing", "Proofing"), ("save", "Save"), ("language", "Language"), ("advanced", "Advanced"), ("customize-ribbon", "Customize Ribbon")], "Advanced")}),
+        json!({"tab": tab_label(tab, &[("general", "General"), ("proofing", "Proofing"), ("save", "Save"), ("language", "Language"), ("advanced", "Advanced"), ("customize-ribbon", "Customize Ribbon"), ("quick-access-toolbar", "Quick Access Toolbar")], "Advanced")}),
     )
 }
 

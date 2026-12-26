@@ -10,6 +10,9 @@
 
 use serde_json::{Value, json};
 
+use crate::import::of_count;
+use crate::{counted, said};
+
 /// The class a shape's own carried data is in: it rides on the shape's own style. Every other class rides in DiaCraft's document data (`document_level`).
 pub const SHAPE_DATA: &str = "shape data";
 
@@ -77,23 +80,18 @@ impl Carried {
 pub fn words(target: Target, carried: &Carried) -> Vec<String> {
     let mut out = Vec::new();
     if !carried.classes.is_empty() {
-        let classes = carried.classes.join(", ");
-        out.push(match target {
-            Target::Vsdx => format!(
-                "This drawing has data a VSDX file has no place for ({classes}). DiaCraft keeps it inside the file and reads it back, but another program that saves the file may leave it out."
-            ),
-            // **What another program does with the data is said as measured**: a LibreOffice save keeps DiaCraft's own entries byte for byte in 129 of 145 null saves
-            // because the writer lists DiaCraft's folder in the manifest, so the note does not say it leaves them out; another program may keep them or not, and what it changes
-            // in the drawing wins where DiaCraft can tell (an item stands only while its stamp holds).
-            Target::Odg => format!(
-                "This drawing has data an OpenDocument drawing has no place for ({classes}). DiaCraft keeps it inside the file and reads it back. Another program that saves the file may keep this data or leave it out, and what that program changes in the drawing wins where DiaCraft can tell."
-            ),
-        });
+        out.push(data_words(target, &carried.classes.join(", ")));
     }
     let what = match (carried.macros, carried.objects) {
-        (true, true) => Some("a macro project and embedded objects"),
-        (true, false) => Some("a macro project"),
-        (false, true) => Some("embedded objects"),
+        (true, true) => Some(said!(
+            "This file carries a macro project and embedded objects that {programs} programs may not show. DiaCraft keeps them so that they come back when the file is opened in DiaCraft. DiaCraft never runs macros."
+        )),
+        (true, false) => Some(said!(
+            "This file carries a macro project that {programs} programs may not show. DiaCraft keeps them so that they come back when the file is opened in DiaCraft. DiaCraft never runs macros."
+        )),
+        (false, true) => Some(said!(
+            "This file carries embedded objects that {programs} programs may not show. DiaCraft keeps them so that they come back when the file is opened in DiaCraft. DiaCraft never runs macros."
+        )),
         (false, false) => None,
     };
     if let Some(what) = what {
@@ -101,12 +99,33 @@ pub fn words(target: Target, carried: &Carried) -> Vec<String> {
             Target::Vsdx => "VSDX",
             Target::Odg => "OpenDocument",
         };
-        out.push(format!(
-            "This file carries {what} that {programs} programs may not show. DiaCraft keeps them so that they come back when the file is opened in DiaCraft. DiaCraft never runs macros."
-        ));
+        out.push(what.replace("{programs}", programs));
     }
     if carried.signatures_stale > 0 {
-        out.push(format!("{} digital signature(s) in this file no longer match it.", carried.signatures_stale));
+        let signatures =
+            counted!("{n} digital signature(s) in this file no longer match it.", "{n} digital signature(s) in this file no longer match it.");
+        out.push(of_count(signatures, u64::from(carried.signatures_stale)));
     }
     out
+}
+
+/// The sentence of the data `classes` that a file of `target`'s kind has no place for.
+fn data_words(target: Target, classes: &str) -> String {
+    match target {
+        Target::Vsdx => format!(
+            said!(
+                "This drawing has data a VSDX file has no place for ({classes}). DiaCraft keeps it inside the file and reads it back, but another program that saves the file may leave it out."
+            ),
+            classes = classes
+        ),
+        // **What another program does with the data is said as measured**: a LibreOffice save keeps DiaCraft's own entries byte for byte in 129 of 145 null saves
+        // because the writer lists DiaCraft's folder in the manifest, so the note does not say it leaves them out; another program may keep them or not, and what it changes
+        // in the drawing wins where DiaCraft can tell (an item stands only while its stamp holds).
+        Target::Odg => format!(
+            said!(
+                "This drawing has data an OpenDocument drawing has no place for ({classes}). DiaCraft keeps it inside the file and reads it back. Another program that saves the file may keep this data or leave it out, and what that program changes in the drawing wins where DiaCraft can tell."
+            ),
+            classes = classes
+        ),
+    }
 }

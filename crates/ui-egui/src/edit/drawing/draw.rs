@@ -19,6 +19,7 @@ use crate::edit::drags::gesture::{Gesture, Landing, Mode, Target};
 use crate::edit::drags::snapping::Mark;
 use crate::edit::geom::{self, P};
 use crate::edit::{Cx, HANDLE_REACH, Tool, inch};
+use crate::host::prefs_host::MOST_FREEFORM_SMOOTHING;
 use crate::window::theme::Tokens;
 
 /// The least a point of a stroke is from the one before it, in screen points.
@@ -86,9 +87,9 @@ impl DiacraftApp {
         self.ui.edit.last_pen.unwrap_or(PenTool::Rectangle)
     }
 
-    /// The window's setting of how much a Freeform stroke is smoothed, 0 to 1.
+    /// How much a Freeform stroke is smoothed, 0 to 1: the person's setting, or this window's own for a window with no settings.
     pub fn freeform_smoothing(&self) -> f64 {
-        self.ui.freeform_smoothing
+        self.prefs().map_or(self.ui.freeform_smoothing, |profile| profile.get().interface.freeform_smoothing / f64::from(MOST_FREEFORM_SMOOTHING))
     }
 
     /// The one selected shape a stroke with `tool` goes on from when it is pressed at `p`: its path is open and the press is on its end vertex, or, with the Pencil, on the first vertex of
@@ -205,7 +206,7 @@ impl DiacraftApp {
             None => matches!(tool, PenTool::Pencil | PenTool::Freeform) && went > 3.0 * reach && geom::distance(last, first) <= reach,
         };
         let tolerance = (TOLERANCE_POINTS / cx.view.scale()).clamp(0.002, 0.5);
-        let settings = Settings { shift: g.shift, tolerance, smoothing: self.ui.freeform_smoothing };
+        let settings = Settings { shift: g.shift, tolerance, smoothing: self.freeform_smoothing() };
         let mut plan = Plan { points, settings, close, glue: [None, None] };
         let landed = [g.landing.start, g.landing.end];
         // A stroke too long to fit at every frame is asked whether it is a line only when the button comes up.
@@ -305,7 +306,7 @@ impl DiacraftApp {
             crate::edit::overlay::paint::paint_lit_point(painter, t, cx.screen_at(at));
         }
         if let Some(onto) = onto {
-            paint_vertices(painter, t, cx, onto.marked(), plan.close);
+            paint_vertices(painter, t, cx, onto.marked(), plan.close, (true, true));
         }
     }
 
@@ -319,7 +320,10 @@ impl DiacraftApp {
         let [id] = self.ui.edit.selection.as_slice() else { return };
         let Some(doc) = self.session.document() else { return };
         if let Some(v) = pen::continuable(doc, cx.page, *id) {
-            paint_vertices(painter, t, cx, v, false);
+            // The vertex selected is moved by a drag, not drawn on from, so its mark is left to show as selected.
+            let selected = self.points_selected_at();
+            let free = |at: P| selected.is_none_or(|s| geom::distance(s, at) > 1.0e-6);
+            paint_vertices(painter, t, cx, v, false, (free(v.end), free(v.start)));
         }
     }
 
@@ -336,12 +340,17 @@ impl DiacraftApp {
     }
 }
 
-/// The two ends of an open path: a filled mark at the end the next stroke goes on from, and a ring at the start, lit while a stroke would close the path.
-fn paint_vertices(painter: &Painter, t: &Tokens, cx: &Cx, v: Vertices, closing: bool) {
+/// The two ends of an open path: a filled mark at the end the next stroke goes on from, and a ring at the start, lit while a stroke would close the path. `shown` says which of
+/// the two, the end and the start, are painted.
+fn paint_vertices(painter: &Painter, t: &Tokens, cx: &Cx, v: Vertices, closing: bool, (end_shown, start_shown): (bool, bool)) {
     let (end, start) = (cx.screen_at(v.end), cx.screen_at(v.start));
-    painter.circle(end, VERTEX_RADIUS, t.edit_line, Stroke::new(1.5, t.handle_fill));
-    let (fill, ring) = if closing { (t.glue_halo, t.glue_on) } else { (t.handle_fill, t.edit_line) };
-    painter.circle(start, VERTEX_RADIUS + 0.5, fill, Stroke::new(1.5, ring));
+    if end_shown {
+        painter.circle(end, VERTEX_RADIUS, t.edit_line, Stroke::new(1.5, t.handle_fill));
+    }
+    if start_shown {
+        let (fill, ring) = if closing { (t.glue_halo, t.glue_on) } else { (t.handle_fill, t.edit_line) };
+        painter.circle(start, VERTEX_RADIUS + 0.5, fill, Stroke::new(1.5, ring));
+    }
 }
 
 /// The tool a window command names (`tool.rectangle` and the others), if it names one.

@@ -1,0 +1,42 @@
+# DiaCraft's Help in German: the topic `stencils-building-plan-5`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Building Plan stencils: R to V	Schablonen unter „Gebäudeplan“: R bis V
+summary	Shapes for floor plans and building services: walls, doors, furniture, plumbing, pipes, valves, drain and vent fittings, ductwork, wiring, parking and plants.	Formen für Grundrisse und Gebäudetechnik: Wände, Türen, Möbel, Sanitärobjekte, Rohre, Ventile, Formstücke für Abwasser und Entlüftung, Luftkanäle, Leitungen, Parkplätze und Pflanzen.
+keywords	floor plan, building plan, house plan, office layout, walls, doors, windows, rooms, stairs, furniture, sofa, desk, kitchen, cabinets, bathroom, sinks, toilets, plumber, plumbing fittings, plumbing schematics, pipes, valves, taps, hvac ducts, light switches, outlets, irrigation, parking lot, site plan, security cameras, crime scene	grundriss, bauplan, gebäudeplan, hausplan, wohnungsgrundriss, büroplanung, wände, türen, fenster, räume, treppen, möbel, sofa, schreibtisch, küche, schränke, badezimmer, waschbecken, toilette, sanitär, rohre, ventile, lüftung, lichtschalter, steckdosen, bewässerung, parkplatz, geländeplan, überwachungskamera, tatort
+description	R to V: Every shape in DiaCraft's Building Plan stencils, for floor plans and building layouts: a picture of each stencil and the names of its shapes.	R bis V: Alle Formen der Schablonen unter „Gebäudeplan“ in DiaCraft, für Grundrisse und Gebäudepläne: ein Bild je Schablone und die Namen der Formen.
+para	Draw a building to scale, with its furniture, wiring, ducts and pipes. Start with [Walls, Shell and Structure](stencil:walls-shell-structure) or the template **Home Plan** in File, New. For plumbing, **Plumbing and Piping Plan** opens the pipes and valves, and **Drain, Waste and Vent Plan** the drain fittings. [Draw a floor plan, a site plan or a map](topic:floor-plans) explains walls and doors.	Zeichnen Sie ein Gebäude maßstäblich, mit Möbeln, Leitungen, Luftkanälen und Rohren. Beginnen Sie mit [Walls, Shell and Structure](stencil:walls-shell-structure) oder mit der Vorlage **Hausplan** unter Datei, Neu. Für Sanitärpläne öffnet **Sanitär- und Rohrleitungsplan** die Rohre und Ventile und **Plan für Abwasser und Entlüftung** die Formstücke für Abwasser. Mehr über Wände und Türen steht unter [Grundriss, Geländeplan oder Karte zeichnen](topic:floor-plans).
+heading	Registers Grills and Diffusers	Registers Grills and Diffusers
+para	6 shapes. [Open this stencil](stencil:registers-grills-diffusers)	6 Formen. [Diese Schablone öffnen](stencil:registers-grills-diffusers)
+alt	Shapes of Registers Grills and Diffusers	Formen der Schablone Registers Grills and Diffusers
+heading	Resources	Resources
+para	9 shapes. [Open this stencil](stencil:space-plan-resources)	9 Formen. [Diese Schablone öffnen](stencil:space-plan-resources)
+alt	Shapes of Resources	Formen der Schablone Resources
+heading	Shop Floor - Machines and Equipment	Shop Floor - Machines and Equipment
+para	25 shapes. [Open this stencil](stencil:shop-floor-machines)	25 Formen. [Diese Schablone öffnen](stencil:shop-floor-machines)
+alt	Shapes of Shop Floor - Machines and Equipment	Formen der Schablone Shop Floor - Machines and Equipment
+heading	Shop Floor - Storage and Distribution	Shop Floor - Storage and Distribution
+para	27 shapes. [Open this stencil](stencil:shop-floor-storage)	27 Formen. [Diese Schablone öffnen](stencil:shop-floor-storage)
+alt	Shapes of Shop Floor - Storage and Distribution	Formen der Schablone Shop Floor - Storage and Distribution
+heading	Site Accessories	Site Accessories
+para	35 shapes. [Open this stencil](stencil:site-accessories)	35 Formen. [Diese Schablone öffnen](stencil:site-accessories)
+alt	Shapes of Site Accessories	Formen der Schablone Site Accessories
+heading	Site Accessories (Classic)	Site Accessories (Classic)
+para	26 shapes. [Open this stencil](stencil:site-accessories-classic)	26 Formen. [Diese Schablone öffnen](stencil:site-accessories-classic)
+alt	Shapes of Site Accessories (Classic)	Formen der Schablone Site Accessories (Classic)
+heading	Sport Fields and Recreation	Sport Fields and Recreation
+para	24 shapes. [Open this stencil](stencil:sport-fields-recreation)	24 Formen. [Diese Schablone öffnen](stencil:sport-fields-recreation)
+alt	Shapes of Sport Fields and Recreation	Formen der Schablone Sport Fields and Recreation
+heading	Sport Fields and Recreation (Classic)	Sport Fields and Recreation (Classic)
+para	19 shapes. [Open this stencil](stencil:sport-fields-recreation-classic)	19 Formen. [Diese Schablone öffnen](stencil:sport-fields-recreation-classic)
+alt	Shapes of Sport Fields and Recreation (Classic)	Formen der Schablone Sport Fields and Recreation (Classic)
+heading	Vehicles	Vehicles
+para	28 shapes. [Open this stencil](stencil:vehicles)	28 Formen. [Diese Schablone öffnen](stencil:vehicles)
+alt	Shapes of Vehicles	Formen der Schablone Vehicles
+heading	Vehicles (Classic)	Vehicles (Classic)
+para	27 shapes. [Open this stencil](stencil:vehicles-classic)	27 Formen. [Diese Schablone öffnen](stencil:vehicles-classic)
+alt	Shapes of Vehicles (Classic)	Formen der Schablone Vehicles (Classic)
+heading	Video Surveillance	Video Surveillance
+para	20 shapes. [Open this stencil](stencil:video-surveillance)	20 Formen. [Diese Schablone öffnen](stencil:video-surveillance)
+alt	Shapes of Video Surveillance	Formen der Schablone Video Surveillance

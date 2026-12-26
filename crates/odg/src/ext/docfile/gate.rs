@@ -1,22 +1,25 @@
 //! The memory a save holds for the trees the document file's writer makes: each tree's is taken from the save's room ([`WriteWork::hold`]) **before** the tree is made, and all of it is given back together once the file's bytes are made.
 
+use super::HeldUnits;
 use super::body::{self};
 use super::names::Gone;
 use super::section_order;
-use crate::delmarkers::Markers;
 use crate::ext::connects::KeptGlue;
+use crate::ext::docfile::Elements;
 use crate::ext::docfile::MAX_THEMES;
 use crate::ext::docfile::MOST_BYTES;
 use crate::ext::docfile::Native;
 use crate::ext::docfile::Steps;
-use crate::ext::docfile::WORDS_MEMORY;
 use crate::ext::docfile::WORDS_MORE_THAN_THE_FILE_HOLDS;
 use crate::ext::docfile::WORDS_STEPS;
 use crate::ext::docfile::el;
 use crate::ext::docfile::small;
+use crate::ext::units::members::Members;
 use crate::ext::units::{Of, entries};
-use crate::given::Given;
-use crate::write::{WriteError, WriteWork};
+use crate::members::delmarkers::Markers;
+use crate::members::from_master::FromMaster;
+use crate::members::given::Given;
+use crate::write::{HiddenText, WriteError, WriteWork};
 use diacraft_container::xml::{El, Node};
 use diacraft_doc::cells_of;
 use diacraft_doc::{Document, Sheet, SnapWords};
@@ -25,6 +28,10 @@ use diacraft_sheetxml::model::MemBlobs;
 use diacraft_sheetxml::sheet_delta;
 use diacraft_sort::SharedSort as _;
 use std::sync::Arc;
+
+/// The words of the refusal of a save that would hold more memory than it may for the trees of the document file.
+pub(crate) const WORDS_MEMORY: &str =
+    "bytes of memory a save holds (the trees of DiaCraft's document file, counted from the models before they are made)";
 
 /// The memory a save holds for the trees the document file's writer makes: each tree's is taken from the save's room ([`WriteWork::hold`]) **before** the tree is made, and
 /// all of it is given back together once the file's bytes are made. A comparison of two models by the elements they would make holds nothing, since it saves nothing
@@ -36,8 +43,13 @@ pub(super) struct Gate<'w> {
     pub(super) by_name: bool,
     /// For a flat drawing, the turned or flipped groups of the page whose face says their text block: their block cells are the markup's and no data.
     pub(super) face_said: std::collections::HashSet<u32>,
+    /// The shapes whose text the caller says is hidden ([`crate::write::WriteOptions::hidden_text`]), of the drawing and of the file read again alike: a group that takes the cell from its master has its
+    /// `ID` in its entry, and so in both.
+    pub(super) hidden_text: HiddenText,
     /// The entries are made for the check of a flat drawing ([`flat_group_data`]): a frame or pose cell that holds a formula is then no data, since a flat drawing keeps none.
     pub(super) flat_check: bool,
+    /// The groups with words on their faces among those whose entries were made: what the face says of the words is no data of a group in a flat drawing, nor of one with no key (`groups_write::face_says`).
+    pub(super) worded: std::collections::HashSet<u32>,
     /// The groups the save puts an `ID` on in their entries, by the page's `ID` and the group's (`WriteWork::stamped_groups`): an entry is made for each, with `nth` where its name is not its own.
     pub(super) stamped: std::collections::HashSet<(u32, u32)>,
     /// The deleted-member markers taken out of the drawing whose entries are made, and those of the file read again, for the entries made of it ([`Gate::of_base`]).
@@ -49,6 +61,13 @@ pub(super) struct Gate<'w> {
     /// The connections no element says as they are (`ext::connects`), of the drawing and of the file read again.
     pub(super) glue: Arc<KeptGlue>,
     pub(super) base_glue: Arc<KeptGlue>,
+    /// The shapes that stand for members a group leaves to its master (`crate::members::from_master`), of the drawing and of the file read again.
+    pub(super) from_master: FromMaster,
+    pub(super) base_from_master: FromMaster,
+    /// The units the file has for the first members of the drawing's groups ([`Gate::with`]). The file read again says its own.
+    pub(super) members: Arc<Members>,
+    /// The units that the entries of the file hold for its groups, where the save makes the file anew.
+    pub(super) held_units: HeldUnits,
     /// The pictures the markers show, which go in the file's list of pictures before the masters'.
     pub(super) blobs: MemBlobs,
 }
@@ -58,7 +77,21 @@ impl<'w> Gate<'w> {
         let (markers, base_markers) = (Arc::clone(&work.del_markers), Arc::clone(&work.base_del_markers));
         let (given, base_given) = (Arc::clone(&work.given), Arc::clone(&work.base_given));
         let (glue, base_glue) = (Arc::clone(&work.kept_glue), work.base_kept_glue.clone().unwrap_or_default());
-        Gate { work: Some(work), markers, base_markers, given, base_given, glue, base_glue, ..Gate::empty() }
+        let (from_master, base_from_master) = (Arc::clone(&work.from_master), Arc::clone(&work.base_from_master));
+        let hidden_text = Arc::clone(&work.hidden_text);
+        Gate {
+            work: Some(work),
+            hidden_text,
+            markers,
+            base_markers,
+            given,
+            base_given,
+            glue,
+            base_glue,
+            from_master,
+            base_from_master,
+            ..Gate::empty()
+        }
     }
 
     /// A gate that holds nothing, of drawings with no marker.
@@ -68,7 +101,9 @@ impl<'w> Gate<'w> {
             taken: 0,
             by_name: false,
             face_said: Default::default(),
+            hidden_text: Arc::default(),
             flat_check: false,
+            worded: Default::default(),
             stamped: Default::default(),
             markers: Arc::default(),
             base_markers: Arc::default(),
@@ -76,8 +111,17 @@ impl<'w> Gate<'w> {
             base_given: Arc::default(),
             glue: Arc::default(),
             base_glue: Arc::default(),
+            from_master: Arc::default(),
+            base_from_master: Arc::default(),
+            members: Arc::default(),
+            held_units: HeldUnits::default(),
             blobs: MemBlobs::new(),
         }
+    }
+
+    /// The gate for entries of the drawing whose shapes are the elements that `elements` says.
+    pub(super) fn with(self, elements: &Elements<'_>) -> Gate<'w> {
+        Gate { members: Arc::clone(elements.members), ..self }
     }
 
     /// What `run` makes of the file read again: the entries it makes hold that drawing's markers and connections and the names its groups were given.
@@ -85,10 +129,17 @@ impl<'w> Gate<'w> {
         std::mem::swap(&mut self.markers, &mut self.base_markers);
         std::mem::swap(&mut self.given, &mut self.base_given);
         std::mem::swap(&mut self.glue, &mut self.base_glue);
+        std::mem::swap(&mut self.from_master, &mut self.base_from_master);
+        // The groups found with words are the model's, whose numbers the file's groups may have too.
+        let worded = std::mem::take(&mut self.worded);
+        let members = std::mem::take(&mut self.members);
         let out = run(self);
+        self.worded = worded;
+        self.members = members;
         std::mem::swap(&mut self.markers, &mut self.base_markers);
         std::mem::swap(&mut self.given, &mut self.base_given);
         std::mem::swap(&mut self.glue, &mut self.base_glue);
+        std::mem::swap(&mut self.from_master, &mut self.base_from_master);
         out
     }
 
@@ -100,21 +151,25 @@ impl<'w> Gate<'w> {
     }
 
     /// The two gates of the comparison of the drawing of a save with the file read again ([`Gate::comparing`]), each with what was taken out of the two.
-    pub(super) fn of_both(work: &WriteWork) -> (Gate<'static>, Gate<'static>) {
+    pub(super) fn of_both(work: &WriteWork, elements: &Elements<'_>) -> (Gate<'static>, Gate<'static>) {
         let gate = || Gate {
+            hidden_text: Arc::clone(&work.hidden_text),
             markers: Arc::clone(&work.del_markers),
             base_markers: Arc::clone(&work.base_del_markers),
             given: Arc::clone(&work.given),
             base_given: Arc::clone(&work.base_given),
             glue: Arc::clone(&work.kept_glue),
             base_glue: work.base_kept_glue.clone().unwrap_or_default(),
+            from_master: Arc::clone(&work.from_master),
+            base_from_master: Arc::clone(&work.base_from_master),
             ..Gate::comparing()
         };
         let (now, mut then) = (gate(), gate());
         std::mem::swap(&mut then.markers, &mut then.base_markers);
         std::mem::swap(&mut then.given, &mut then.base_given);
         std::mem::swap(&mut then.glue, &mut then.base_glue);
-        (now, then)
+        std::mem::swap(&mut then.from_master, &mut then.base_from_master);
+        (now.with(elements), then)
     }
 
     /// Takes `bytes` of the room a save has left, or refuses the save in words.

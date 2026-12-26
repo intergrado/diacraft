@@ -7,19 +7,24 @@
 //! Our rule where the reference is silent. The Horizontal drawing is in metric units and the Shared Process and Vertical drawings in US units. Horizontal in
 //! US units takes the Shared Process sizes, Shared Process in metric units the Horizontal ones, and Vertical in metric units has four lanes 40 mm wide on a page with 10 mm margins.
 
+use diacraft_i18n::{Lang, nc_};
 use serde_json::{Value, json};
 
+use super::words;
 use crate::Session;
 use crate::error::{Result, internal};
 use crate::stencil::Units;
-use crate::stencil::swimlane::XF_BAND_MM;
+use crate::stencil::swimlane::lane_strip_inches;
+
+/// The id of the only template that has kinds.
+const CROSS_FUNCTIONAL: &str = "cross_functional_flowchart";
 
 /// The cross-functional flowchart's, in the order File > New shows them. **The first is the template's own drawing**, the one `file.new` makes with no `variant`.
 const CROSS_FUNCTIONAL_VARIANTS: [TemplateVariant; 4] = [
-    TemplateVariant { id: "cross_functional", name: "Cross-Functional Flowchart" },
-    TemplateVariant { id: "horizontal", name: "Horizontal Cross-Functional Flowchart" },
-    TemplateVariant { id: "shared_process", name: "Shared Process Cross-Functional Flowchart" },
-    TemplateVariant { id: "vertical", name: "Vertical Cross-Functional Flowchart" },
+    TemplateVariant { id: "cross_functional", name: nc_!("template", "Cross-Functional Flowchart") },
+    TemplateVariant { id: "horizontal", name: nc_!("template", "Horizontal Cross-Functional Flowchart") },
+    TemplateVariant { id: "shared_process", name: nc_!("template", "Shared Process Cross-Functional Flowchart") },
+    TemplateVariant { id: "vertical", name: nc_!("template", "Vertical Cross-Functional Flowchart") },
 ];
 
 /// Horizontal lanes in US units (read: Shared Process, three lanes 10.5 by 1.25 inches in a frame 10.5 by 4.5 centred at 5.5, 6).
@@ -34,8 +39,12 @@ const VERTICAL_METRIC: Size = Size { left: mm(10.0), top: mm(200.0), heading: mm
 const HORIZONTAL: Sample = Sample {
     horizontal: true,
     title: "Support request",
-    phase: "Handling",
-    lanes: &["Customer", "Service desk", "Specialist"],
+    phase: nc_!("template.cross_functional_flowchart", "Handling"),
+    lanes: &[
+        nc_!("template.cross_functional_flowchart", "Customer"),
+        nc_!("template.cross_functional_flowchart", "Service desk"),
+        nc_!("template.cross_functional_flowchart", "Specialist"),
+    ],
     steps: &[
         step("terminator", "Report a problem", 0, 0),
         step("process", "Log the request", 1, 0),
@@ -57,8 +66,12 @@ const HORIZONTAL: Sample = Sample {
 const SHARED_PROCESS: Sample = Sample {
     horizontal: true,
     title: "New product",
-    phase: "Delivery",
-    lanes: &["Sales", "Design", "Production"],
+    phase: nc_!("template.cross_functional_flowchart", "Delivery"),
+    lanes: &[
+        nc_!("template.cross_functional_flowchart", "Sales"),
+        nc_!("template.cross_functional_flowchart", "Design"),
+        nc_!("template.cross_functional_flowchart", "Production"),
+    ],
     steps: &[
         step("terminator", "Order received", 0, 0),
         step("process", "Note the needs", 0, 1),
@@ -84,8 +97,13 @@ const SHARED_PROCESS: Sample = Sample {
 const VERTICAL: Sample = Sample {
     horizontal: false,
     title: "Purchase request",
-    phase: "Buying",
-    lanes: &["Requester", "Manager", "Buyer", "Finance"],
+    phase: nc_!("template.cross_functional_flowchart", "Buying"),
+    lanes: &[
+        nc_!("template.cross_functional_flowchart", "Requester"),
+        nc_!("template.cross_functional_flowchart", "Manager"),
+        nc_!("template.cross_functional_flowchart", "Buyer"),
+        nc_!("template.cross_functional_flowchart", "Finance"),
+    ],
     steps: &[
         step("terminator", "Item needed", 0, 0),
         step("process", "Write the request", 0, 1),
@@ -171,7 +189,7 @@ type Link = (usize, At, usize, At, &'static str);
 
 /// The variants of the built-in template `id`: none for a template that has none.
 pub(crate) fn variants_of(id: &str) -> &'static [TemplateVariant] {
-    if id == "cross_functional_flowchart" { &CROSS_FUNCTIONAL_VARIANTS } else { &[] }
+    if id == CROSS_FUNCTIONAL { &CROSS_FUNCTIONAL_VARIANTS } else { &[] }
 }
 
 const fn mm(n: f64) -> f64 {
@@ -221,31 +239,31 @@ fn size_of(shape: &Step, sample: &Sample, size: &Size, along: f64) -> (f64, f64)
 }
 
 /// The whole number under `key` of a command's answer.
-fn id_of(cmd: &str, answer: &Value, key: &str) -> Result<u64> {
+pub(super) fn id_of(cmd: &str, answer: &Value, key: &str) -> Result<u64> {
     answer.get(key).and_then(Value::as_u64).ok_or_else(|| internal(cmd, format!("a step of the sample answered no `{key}`")))
 }
 
 /// Draws the variant `variant` on the first page of the empty drawing `drawing` holds: the lanes with their separator, the sample's shapes in them and the connectors between them.
-/// `cmd` names the command in an error.
-pub(crate) fn draw(cmd: &str, drawing: &mut Session, variant: &str, units: Units) -> Result<()> {
+/// The lanes' titles and the phase's are in `lang` where its catalog has a row, else in English; the sample's own words are English. `cmd` names the command in an error.
+pub(crate) fn draw(cmd: &str, drawing: &mut Session, variant: &str, units: Units, lang: Lang) -> Result<()> {
     let (sample, size) = layout(variant, units).ok_or_else(|| internal(cmd, "a variant with no layout"))?;
     let page =
         drawing.document().and_then(|d| d.first_foreground_page()).map(|p| p.id).ok_or_else(|| internal(cmd, "a new drawing without a page"))?;
     // Where the first lane's top left corner is: under the frame's heading, and past the separator's band.
     let (x, y) = if sample.horizontal { (size.left, size.top - size.heading - size.band) } else { (size.left + size.band, size.top - size.heading) };
+    let in_lang = |text: &'static str| words::content(lang, CROSS_FUNCTIONAL, text);
+    let lanes: Vec<&str> = sample.lanes.iter().copied().map(in_lang).collect();
     let made = drawing.execute(
         "swimlane.create",
         &json!({
-            "page": page, "orientation": if sample.horizontal { "horizontal" } else { "vertical" }, "labels": sample.lanes, "phases": 1, "phase_label": sample.phase,
+            "page": page, "orientation": if sample.horizontal { "horizontal" } else { "vertical" }, "labels": lanes, "phases": 1, "phase_label": in_lang(sample.phase),
             "x": x, "y": y, "length": size.length, "thickness": size.thickness, "phase_band": size.band,
-            // The frame is as wide as measured: Style No Fill 2 is No Fill 1 without the edge band, which would lie outside the lanes.
-            "style": "no-fill-2",
         }),
     )?;
     let frame = id_of(cmd, &made, "frame")?;
     drawing.execute("shape.set_text", &json!({"page": page, "id": frame, "text": sample.title}))?;
     // A lane's title strip takes the start of its length.
-    let strip = mm(XF_BAND_MM);
+    let strip = lane_strip_inches(units, false);
     let places = sample.steps.iter().map(|s| s.at.saturating_add(1)).max().unwrap_or(1);
     let along = (size.length - strip) / f64::from(places.max(1));
     let mut ids = Vec::with_capacity(sample.steps.len());

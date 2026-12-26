@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use crate::{lines, talk_on};
 
 /// The tools' names.
-const TOOLS: [&str; 6] = ["command_list", "command_run", "command_batch", "doc_inspect", "ui_inspect", "ui_screenshot"];
+const TOOLS: [&str; 7] = ["command_list", "command_run", "command_batch", "doc_inspect", "page_picture", "ui_inspect", "ui_screenshot"];
 
 /// Any JSON value, with hostile leaves (the shared junk values) among the random ones.
 fn arb_json() -> impl Strategy<Value = Value> {
@@ -44,15 +44,36 @@ fn arb_command_id() -> impl Strategy<Value = Value> {
 
 /// The arguments of one tool call: made for the tool (real keys, hostile values), or anything at all.
 fn arb_arguments(tool: &'static str) -> BoxedStrategy<Value> {
-    let key = proptest::sample::select(vec!["id", "params", "steps", "label", "filter", "enabled_only", "brief", "path", "depth", "extra"]);
+    let key = proptest::sample::select(vec![
+        "id",
+        "params",
+        "steps",
+        "label",
+        "filter",
+        "enabled_only",
+        "brief",
+        "path",
+        "depth",
+        "extra",
+        "drawing",
+        "page",
+        "max_side",
+    ]);
     let keyed =
         prop::collection::vec((key, arb_json()), 0..4).prop_map(|pairs| Value::Object(pairs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()));
     let for_run = (arb_command_id(), arb_json()).prop_map(|(id, params)| json!({"id": id, "params": params}));
     let for_batch = prop::collection::vec((arb_command_id(), arb_json()).prop_map(|(id, params)| json!({"id": id, "params": params})), 0..6)
         .prop_map(|steps| json!({"steps": steps}));
+    let run_in = (arb_command_id(), arb_json()).prop_map(|(id, drawing)| json!({"id": id, "drawing": drawing}));
+    let batch_in = arb_json().prop_map(|drawing| json!({"steps": [{"id": "page.add"}], "drawing": drawing}));
+    // Small sizes, so that a picture that is drawn costs little.
+    let side = prop_oneof![3 => 32..96_u32, 1 => Just(0), 1 => Just(4_097)].prop_map(Value::from);
+    let for_picture = (prop_oneof![Just(Value::from(1)), arb_json()], prop_oneof![side, arb_json()])
+        .prop_map(|(page, max_side)| json!({"page": page, "max_side": max_side}));
     match tool {
-        "command_run" => prop_oneof![3 => for_run, 1 => keyed, 1 => arb_json()].boxed(),
-        "command_batch" => prop_oneof![3 => for_batch, 1 => keyed, 1 => arb_json()].boxed(),
+        "page_picture" => prop_oneof![3 => for_picture, 1 => keyed, 1 => arb_json()].boxed(),
+        "command_run" => prop_oneof![3 => for_run, 1 => run_in, 1 => keyed, 1 => arb_json()].boxed(),
+        "command_batch" => prop_oneof![3 => for_batch, 1 => batch_in, 1 => keyed, 1 => arb_json()].boxed(),
         _ => prop_oneof![1 => Just(json!({})), 2 => keyed, 1 => arb_json()].boxed(),
     }
 }

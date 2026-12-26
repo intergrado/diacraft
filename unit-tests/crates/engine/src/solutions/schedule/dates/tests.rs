@@ -1,4 +1,5 @@
 use super::*;
+use crate::local_time::Now;
 
 #[test]
 fn serials_are_whole_days_from_the_end_of_1899() {
@@ -26,16 +27,27 @@ fn begin_week_on_numbers_go_both_ways() {
     assert_eq!(weekday_named("sunday"), Some(6));
 }
 
+/// Today's date at `unix` seconds, in a zone `utc_offset` seconds east.
+fn today_at(unix: i64, utc_offset: i32) -> Option<Date> {
+    today(Some(&Now { unix, utc_offset, zone: jiff::tz::TimeZone::UTC }))
+}
+
 #[test]
 fn today_reads_the_clock_in_utc() {
-    assert_eq!(today(Some(0)), Some(Date::constant(1970, 1, 1)));
-    assert_eq!(today(Some(1_827_619_200)), Some(Date::constant(2027, 12, 1)));
+    assert_eq!(today_at(0, 0), Some(Date::constant(1970, 1, 1)));
+    assert_eq!(today_at(1_827_619_200, 0), Some(Date::constant(2027, 12, 1)));
     assert_eq!(today(None), None);
+}
+
+#[test]
+fn today_is_the_day_of_the_clock_in_its_offset() {
+    assert_eq!(today_at(1_827_619_200, -1), Some(Date::constant(2027, 11, 30)));
+    assert_eq!(today_at(1_827_619_199, 1), Some(Date::constant(2027, 12, 1)));
 }
 
 #[test]
 fn a_clock_past_the_calendar_gives_no_date() {
     for now in [99_999_999_999_999, i64::MAX, i64::MIN] {
-        assert_eq!(today(Some(now)), None, "{now} seconds");
+        assert_eq!(today_at(now, 0), None, "{now} seconds");
     }
 }

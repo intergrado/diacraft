@@ -3,6 +3,7 @@
 pub(crate) mod shapeops;
 pub(crate) mod shapeops_cases;
 pub(crate) mod shapeops_fit;
+pub(crate) mod shapeops_fit_flat;
 pub(crate) mod shapeops_hostile;
 pub(crate) mod shapeops_join;
 pub(crate) mod shapeops_join_trim_hostile;

@@ -29,19 +29,19 @@ fn end_of(name: &str, weight: &str, width: &str) -> (f64, f64, u64) {
 fn odg_styles_a_marker_of_diacraft_s_name_gives_its_number_and_the_class_its_width_says() {
     // `EndArrow` 13 at 9.42 pt and 0.75 pt: 2 x (3.96 + 0.75) is class 4.
     assert_eq!(end_of("DiaCraft_20_end_20_13", "0.75pt", "9.42pt"), (13.0, 4.0, 0));
-    // 9.62 pt is 0.2 pt from class 4's width and farther from every other: the stand-in 2, and the width kept.
-    assert_eq!(end_of("DiaCraft_20_end_20_13", "0.75pt", "9.62pt"), (13.0, 2.0, 1));
-    // The name DiaCraft writes has no leading zero: `013` is another producer's, the stand-in 4, and the marker is kept.
+    // 9.62 pt is 0.2 pt from class 4's width and farther from every other: class 4 is the nearest, and the width is kept.
+    assert_eq!(end_of("DiaCraft_20_end_20_13", "0.75pt", "9.62pt"), (13.0, 4.0, 1));
+    // The name DiaCraft writes has no leading zero: `013` is another producer's, a marker of the outline's number 4, and the marker is kept.
     let (doc, report) = read(
         &marker("DiaCraft_20_end_20_013"),
         r#"svg:stroke-width="0.75pt" draw:marker-end="DiaCraft_20_end_20_013" draw:marker-end-width="9.42pt""#,
     );
-    assert_eq!((num(cell(only(&doc), "EndArrow")), num(cell(only(&doc), "EndArrowSize"))), (4.0, 2.0));
+    assert_eq!((num(cell(only(&doc), "EndArrow")), num(cell(only(&doc), "EndArrowSize"))), (4.0, 4.0));
     assert_eq!(report.kept("marker"), 1);
     // `DiaCraft_20_end_20_8` at 6.54 pt: gives 8 4's box, a spread of 2 (2 x 3.27): number 8, class 2. At 9 pt the nearest class, 4 at 9.42 pt, is 0.42 pt
-    // away: class 2 as the stand-in, and the width kept.
+    // away: class 4 is the nearest, and the width kept.
     assert_eq!(end_of("DiaCraft_20_end_20_8", "0.75pt", "6.54pt"), (8.0, 2.0, 0));
-    assert_eq!(end_of("DiaCraft_20_end_20_8", "0.75pt", "9pt"), (8.0, 2.0, 1));
+    assert_eq!(end_of("DiaCraft_20_end_20_8", "0.75pt", "9pt"), (8.0, 4.0, 1));
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn odg_styles_the_widths_libre_office_rounds_to_a_thousandth_of_a_centimetre_sti
 #[test]
 fn odg_styles_a_width_no_class_is_within_a_tenth_of_a_point_of_is_the_stand_in_with_the_width_kept() {
     // The same weight and 0.3 cm (8.503937 pt): class 3 predicts 7.954016 pt and class 4 9.394016 pt, both more than 0.1 pt away.
-    assert_eq!(end_of("DiaCraft_20_end_20_13", "0.026cm", "0.3cm"), (13.0, 2.0, 1));
+    assert_eq!(end_of("DiaCraft_20_end_20_13", "0.026cm", "0.3cm"), (13.0, 3.0, 1));
 }
 
 #[test]
@@ -140,10 +140,10 @@ fn a_width_is_a_class_up_to_a_tenth_of_a_point_either_way_and_no_class_past_it()
         ("7.89pt", 3.0, 0),
         ("8.0799pt", 3.0, 0),
         ("7.8801pt", 3.0, 0),
-        ("8.081pt", 2.0, 1),
-        ("8.09pt", 2.0, 1),
-        ("7.879pt", 2.0, 1),
-        ("7.8pt", 2.0, 1),
+        ("8.081pt", 3.0, 1),
+        ("8.09pt", 3.0, 1),
+        ("7.879pt", 3.0, 1),
+        ("7.8pt", 3.0, 1),
     ] {
         let got = end_of("DiaCraft_20_end_20_13", "0.75pt", width);
         assert_eq!((got.0, got.1, got.2), (13.0, class, kept), "{width}");

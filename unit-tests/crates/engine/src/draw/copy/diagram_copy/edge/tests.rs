@@ -37,6 +37,32 @@ fn the_label_is_taken_to_the_nearest_point_with_its_side() {
 }
 
 #[test]
+fn a_label_that_stands_off_an_end_or_a_corner_has_no_side_and_the_whole_way_as_its_offset() {
+    let path = [(100.0, 25.0), (200.0, 25.0), (200.0, 225.0), (300.0, 225.0)];
+    // Past the end, and before the begin.
+    assert_eq!(nearest(&path, (330.0, 215.0)).unwrap(), (1.0, 0.0, (30.0, -10.0)));
+    assert_eq!(nearest(&path, (70.0, 25.0)).unwrap(), (0.0, 0.0, (-30.0, 0.0)));
+    // Outside a corner: both legs are as near, and neither has the side.
+    assert_eq!(nearest(&path, (210.0, 15.0)).unwrap(), (0.25, 0.0, (10.0, -10.0)));
+    // Square to the leg that ends at a corner, and not to the one that begins there, which a reader may take.
+    assert_eq!(nearest(&path, (200.0, 15.0)).unwrap(), (0.25, 0.0, (0.0, -10.0)));
+}
+
+#[test]
+fn a_label_square_to_its_leg_keeps_its_side_and_no_offset() {
+    let path = [(100.0, 25.0), (200.0, 25.0), (200.0, 225.0), (300.0, 225.0)];
+    // Inside a leg, at the path's end and at its begin: left of the way of travel is up for a leg to the right.
+    assert_eq!(nearest(&path, (150.0, 5.0)).unwrap(), (0.125, 20.0, (0.0, 0.0)));
+    assert_eq!(nearest(&path, (300.0, 205.0)).unwrap(), (1.0, 20.0, (0.0, 0.0)));
+    assert_eq!(nearest(&path, (100.0, 45.0)).unwrap(), (0.0, -20.0, (0.0, 0.0)));
+    // A point of a line that goes on straight is no corner; one where it turns back has a side on each leg and takes neither.
+    let straight = [(0.0, 0.0), (100.0, 0.0), (200.0, 0.0)];
+    assert_eq!(nearest(&straight, (100.0, -10.0)).unwrap(), (0.5, 10.0, (0.0, 0.0)));
+    let back = [(0.0, 0.0), (100.0, 0.0), (50.0, 0.0)];
+    assert_eq!(nearest(&back, (100.0, -10.0)).unwrap().1, 0.0);
+}
+
+#[test]
 fn has_bends_tells_a_leg_from_a_route_that_turns() {
     assert!(!has_bends(&[]) && !has_bends(&[(0.0, 0.0)]) && !has_bends(&[(0.0, 0.0), (10.0, 0.0)]));
     // Repeats and points on the line are no bend.
@@ -59,4 +85,13 @@ fn a_mark_size_reads_back_as_its_class() {
     assert!((mark_size(2.0, 0.01, plain) - 8.0).abs() < 1e-9);
     assert!((mark_size(f64::NAN, f64::NAN, plain) - 8.0).abs() < 1e-9);
     assert!((mark_size(2.0, 0.01, PaperScale::of(50.0)) - 400.0).abs() < 1e-9, "as large on paper on a page of 1:50");
+}
+
+#[test]
+fn a_waypoint_on_the_one_before_it_is_left_out_and_every_other_point_stays() {
+    let route = vec![(0.0, 0.0), (50.0, 0.004), (50.004, 0.0), (50.0, 80.0), (50.0, 80.004)];
+    assert_eq!(without_repeats(route), [(0.0, 0.0), (50.0, 0.004), (50.0, 80.0), (50.0, 80.004)]);
+    let on_the_ends = vec![(0.0, 0.0), (0.0, 0.0), (10.0, 0.0), (10.0, 0.0)];
+    assert_eq!(without_repeats(on_the_ends.clone()), on_the_ends, "a waypoint at an end says which way the route leaves it");
+    assert!(without_repeats(Vec::new()).is_empty());
 }

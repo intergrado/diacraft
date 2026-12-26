@@ -116,7 +116,8 @@ fn a_drawing_with_the_identities_of_before_gets_no_second_master() {
         ("uml-usecase.actor", "{D1AC000A-0000-4000-8000-000000000001}"),
         ("embellishments.tide-spandrel", "{D1AC0028-0000-4000-8000-000000000001}"),
     ];
-    let renewed = [("data", "{D1AC0002-0000-4000-8000-000000000019}"), ("uml-usecase.actor", "{D1AC000A-0000-4000-8000-000000000019}")];
+    // Data has a US and a metric size, so the drop on the file's US page writes its US identity.
+    let renewed = [("data", "{D1AC0002-0001-4000-8000-000000000019}"), ("uml-usecase.actor", "{D1AC000A-0000-4000-8000-00000000001D}")];
     let dir = Dir::new();
     let mut package = VsdxBuilder::new();
     for (at, (_, guid)) in held.iter().enumerate() {
@@ -147,7 +148,7 @@ fn a_drawing_with_the_identities_of_before_gets_no_second_master() {
     run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": page, "x": 2.0, "y": 6.0 }));
     let after = identities(&s);
     assert_eq!(after[..with_renewed.len()], with_renewed[..], "the masters of before are unchanged");
-    let units = "{D1AC0001-0001-4000-8000-000000000039}";
+    let units = "{D1AC0001-0001-4000-8000-00000000007B}";
     assert_eq!(bases(&after[with_renewed.len()..]), [units], "the US page's own master");
 }
 
@@ -168,7 +169,7 @@ fn a_process_of_before_the_unit_sizes_stays_and_the_drop_copies_the_master_of_th
     let doc = s.document().unwrap();
     let held = doc.pages.get(0).unwrap().shapes.iter().find(|x| x.id == id).unwrap().master.unwrap();
     assert_ne!(held, 1, "the drop's master is the one of the page's units");
-    assert_eq!(doc.master(held).unwrap().raw.get("BaseID"), Some("{D1AC0002-0001-4000-8000-000000000001}"));
+    assert_eq!(doc.master(held).unwrap().raw.get("BaseID"), Some("{D1AC0002-0001-4000-8000-000000000028}"));
     let after = identities(&s);
     assert_eq!(after.len(), before.len() + 1);
     assert!(before.iter().all(|kept| after.contains(kept)), "the drawing's own master is as it was");

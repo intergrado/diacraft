@@ -3,10 +3,11 @@
 //! The window is thin: it reads the fields, turns the drawing's lengths into paper inches, sends one `shape.move_by` for the shapes selected on the page on view, and keeps the shapes
 //! selected, a copy made with Duplicate not. The engine holds the rules of the move; its words stay in the dialog.
 //!
-//! **It opens with an offer**: 1 in across and 0.5 in up, or 25 mm and 12.5 mm on a metric page, and the same offset as a distance of 1.11803 in at 26.56505 deg, with Duplicate
-//! clear. The distances count from where the shapes are. The offer is made afresh each time; only the Direction last chosen is kept for the session.
-//! **Apply** makes the move with the dialog still open. **OK** after an Apply with nothing changed only closes, since the move is made already; after a change it moves again. **Cancel** closes
-//! and takes nothing back (Undo does).
+//! **It opens on the size of what is selected**: the width of the box of the shapes selected across and its height up, as measures the box, and the same offset as a
+//! distance and an angle, with Duplicate clear; with nothing selected, 2 in across and 3 in up. The distances count from where the shapes are. The offer is made afresh each time; only the
+//! Direction last chosen is kept for the session, and a selection that changes while the dialog is open does not change the numbers.
+//! **Apply** makes the move with the dialog still open. **OK** after an Apply with nothing changed only closes, since the move is made already; after a change it moves again. With nothing
+//! selected then, both are refused in words. **Cancel** closes and takes nothing back (Undo does).
 
 mod draft;
 
@@ -14,14 +15,14 @@ use draft::Draft;
 
 use diacraft_engine::draw::ruler_grid::ruler_grid;
 use diacraft_engine::draw::units_per_inch;
-use diacraft_engine::stencil::Units;
 use diacraft_i18n::tl;
 use diacraft_units::Unit;
-use egui::{Context, Id, Key, Modifiers, Rect, RichText, Ui, vec2};
+use egui::{Context, Id, Rect, RichText, Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
 use crate::panes::measure::{parse_angle, parse_length};
+use crate::window::sentence::labelled;
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets;
 
@@ -48,11 +49,11 @@ impl MoveDialog {
     fn params(&self, ids: &[u32], page: u32) -> Result<Value, String> {
         let k = if self.k.is_finite() && self.k > 0.0 { self.k } else { 1.0 };
         let d = &self.draft;
-        let length = |text: &str, field: &str| parse_length(text, self.unit).map(|inches| inches / k).map_err(|words| format!("{field}: {words}"));
+        let length = |text: &str, field: &str| parse_length(text, self.unit).map(|inches| inches / k).map_err(|words| labelled(field, &words));
         let mut out = json!({"ids": ids, "page": page, "duplicate": d.duplicate});
         if d.polar {
             out["distance"] = json!(length(&d.distance, tl!("Distance"))?);
-            out["angle"] = json!(parse_angle(&d.angle).map_err(|words| format!("{}: {words}", tl!("Angle")))?);
+            out["angle"] = json!(parse_angle(&d.angle).map_err(|words| labelled(tl!("Angle"), &words))?);
         } else {
             out["dx"] = json!(length(&d.x, tl!("Horizontal"))?);
             out["dy"] = json!(length(&d.y, tl!("Vertical"))?);
@@ -83,17 +84,16 @@ impl DiacraftApp {
         })
     }
 
-    /// Opens the dialog on the shapes selected; one that is open stays as it is.
+    /// Opens the dialog on the shapes selected, or with none selected on the offset offered for that; one that is open stays as it is.
     pub(crate) fn open_move_dialog(&mut self) -> diacraft_engine::Result<()> {
         if self.ui.move_shapes.is_some() {
             return Ok(());
         }
-        let (page, _) = self.selection_target("arrange.move_shapes")?;
+        let (page, (width, height)) = self.arrange_dialog_size("arrange.move_shapes")?;
         let Some(doc) = self.session().document() else { return Ok(()) };
         let unit = ruler_grid(doc, page).map_or(Unit::Inch, |fields| fields.unit);
         let k = units_per_inch(doc, page);
-        let metric = Units::of_page(doc, page) == Units::Metric;
-        let draft = Draft::starting(self.ui.move_polar, unit, metric);
+        let draft = Draft::starting(self.ui.move_polar, unit, width, height);
         self.ui.move_shapes = Some(MoveDialog { unit, k, draft, applied: None, error: None });
         Ok(())
     }
@@ -104,12 +104,12 @@ impl DiacraftApp {
 
     /// Sends one `shape.move_by` of the selection with what the fields hold → whether it was made. A refusal stays in the dialog, which stays.
     fn send_move(&mut self) -> bool {
-        let target = self.selection_target("arrange.move_shapes").map_err(|e| crate::dialogs::shape_data::words(&e));
+        let target = self.arrange_dialog_target("arrange.move_shapes");
         let Some(d) = self.ui.move_shapes.as_ref() else { return false };
         let sent = target.and_then(|(page, ids)| d.params(&ids, page).map(|params| (page, ids, params)));
         let answer = sent.and_then(|(page, ids, params)| {
             self.commit_pending_text();
-            self.execute("shape.move_by", &params).map(|_| (page, ids)).map_err(|e| crate::dialogs::shape_data::words(&e))
+            self.execute("shape.move_by", &params).map(|_| (page, ids)).map_err(|e| crate::commands::refusal::refusal_words(&e))
         });
         match answer {
             Ok((page, ids)) => {
@@ -148,7 +148,7 @@ impl DiacraftApp {
         let Some(mut d) = self.ui.move_shapes.take() else { return };
         let (mut apply, mut ok, mut cancel) = (false, false, false);
         let mut seen: Vec<(String, Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("move_shapes_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("move_shapes_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(380.0);
             ui.label(RichText::new(tl!("Move Shapes")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
@@ -162,7 +162,10 @@ impl DiacraftApp {
             seen.push(("move.duplicate".to_owned(), copy.rect, true));
             ui.add_space(8.0);
             if let Some(error) = &d.error {
-                let said = ui.add(egui::Label::new(RichText::new(error).font(theme::font(size::LABEL)).color(t.notice_text)).wrap());
+                let said = ui.add(
+                    egui::Label::new(RichText::new(diacraft_i18n::reason(error).into_owned()).font(theme::font(size::LABEL)).color(t.notice_text))
+                        .wrap(),
+                );
                 seen.push(("move.error".to_owned(), said.rect, true));
                 ui.add_space(4.0);
             }
@@ -181,13 +184,11 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) {
-            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-                cancel = true;
-            }
-            if !typing && crate::window::widgets::take_default_enter(ctx) {
-                ok = true;
-            }
+        if crate::window::widgets::take_escape(ctx, self.ui.menu_was_open) {
+            cancel = true;
+        }
+        if !typing && crate::window::widgets::take_default_enter(ctx, self.ui.menu_was_open) {
+            ok = true;
         }
         self.ui.move_polar = d.draft.polar;
         self.ui.move_shapes = Some(d);

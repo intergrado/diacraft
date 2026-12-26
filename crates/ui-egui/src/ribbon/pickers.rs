@@ -7,6 +7,7 @@
 
 use diacraft_engine::formatting::Rgb;
 use diacraft_engine::line_styles::{DASH_STYLES, END_DESIGNS};
+use diacraft_i18n::context_text;
 use diacraft_i18n::tc;
 use egui::{Align2, CornerRadius, Painter, Rect, Sense, Stroke, StrokeKind, TextEdit, Ui, pos2, vec2};
 use serde_json::json;
@@ -16,6 +17,7 @@ use super::spec::{Ctl, Sample};
 use crate::app::DiacraftApp;
 use crate::features::format::{FONT_SIZES, Mix, thousandths};
 use crate::window::theme::{self, Tokens, size};
+use crate::window::widgets::menu_scroll::{self, Keys};
 use crate::window::widgets::{self, label_colour, paint_button_bg};
 
 const COLUMNS: usize = 10;
@@ -227,19 +229,15 @@ pub(crate) fn font_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl) {
             // The list is as tall as its rows, up to LIST_HEIGHT: a menu's first pass is a measuring one, and a scroll area left to shrink to
             // what it saw then stays two rows tall.
             let height = (shown.len() as f32 * (ROW + ui.spacing().item_spacing.y)).clamp(ROW, LIST_HEIGHT);
-            egui::ScrollArea::vertical().min_scrolled_height(height).max_height(height).auto_shrink([false, false]).show_rows(
-                ui,
-                ROW,
-                shown.len(),
-                |ui, range| {
-                    for name in shown.get(range).unwrap_or_default() {
-                        let is_current = current.as_deref() == Some(name.as_str());
-                        if list_row(app, ui, cx, name, format!("font.item.{name}"), is_current) {
-                            picked = Some((*name).clone());
-                        }
+            let area = egui::ScrollArea::vertical().min_scrolled_height(height).max_height(height).auto_shrink([false, false]);
+            menu_scroll::list_rows(ui, "fonts", Keys::Own, area, (ROW, shown.len()), |ui, range| {
+                for name in shown.get(range).unwrap_or_default() {
+                    let is_current = current.as_deref() == Some(name.as_str());
+                    if list_row(app, ui, cx, name, format!("font.item.{name}"), is_current) {
+                        picked = Some((*name).clone());
                     }
-                },
-            );
+                }
+            });
             if enter && picked.is_none() {
                 // Enter takes the first font found, or the name as it was typed (a face the machine lacks can still be named).
                 picked = shown.first().map(|name| (*name).clone()).or_else(|| (!typed.is_empty()).then(|| typed.clone()));
@@ -252,6 +250,10 @@ pub(crate) fn font_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl) {
     app.ui.format.filter = filter;
     if let Some(name) = picked {
         app.run_ribbon_params(&ctx, command, &json!({"font": name}));
+        // A window whose program carries no handwriting face asks for it as soon as it is picked, whether or not there is a label to draw in it yet.
+        if name.eq_ignore_ascii_case(diacraft_fonts::HANDWRITING_FAMILY) {
+            app.want_handwriting(&ctx);
+        }
         chosen(app, ui);
     }
 }
@@ -325,7 +327,7 @@ pub(crate) fn font_label(app: &DiacraftApp) -> Option<String> {
 /// Whether the menu row `item` stands for what the whole selection has (a weight, a dash pattern or a line end), so that it is marked.
 pub fn is_current(app: &DiacraftApp, item: &Ctl) -> bool {
     match item.sample {
-        Sample::Icon => app.mark_is_current(item.mark),
+        Sample::Icon => app.mark_is_current(item.mark) || app.sketch_row_is_current(item),
         Sample::Weight(points) => app.weight_mix() == Mix::One(thousandths(f64::from(points))),
         // A built-in dash is the selection's only where no shape of it wears one of DiaCraft's styles, which hold a built-in pattern as a stand-in.
         Sample::Dash(n) => app.pattern_mix() == Mix::One(u32::from(n)) && app.dash_style_mix() == Mix::One(None),
@@ -379,20 +381,20 @@ pub(crate) fn paint_sample(painter: &Painter, rect: Rect, sample: Sample, t: &To
                 x += run;
             }
         }
-        Sample::Marker { index, begin } => super::line_styles::paint_marker(&painter, rect, index, begin, ink),
-        Sample::Style(index) => super::line_styles::paint_dash(&painter, rect, index, ink),
+        Sample::Marker { index, begin } => super::lines::line_styles::paint_marker(&painter, rect, index, begin, ink),
+        Sample::Style(index) => super::lines::line_styles::paint_dash(&painter, rect, index, ink),
         Sample::Ends { begin, end } => paint_ends(&painter, rect, (begin, end), t, ink),
         Sample::Arrow { number, begin } => {
             // The mark is drawn as the page's renderer draws it (`line_ends.rs`), its tip on the end of the shaft; the shaft stops where the mark's back is, so that a
             // hollow mark shows nothing through it. A few points are left past the tip for a disc, which is centred on it.
             let unit = 4.0;
             let (tip, back) = if begin { (pos2(rect.left() + 5.0, y), 1.0) } else { (pos2(rect.right() - 5.0, y), -1.0) };
-            let art = super::line_ends::art(number);
+            let art = super::lines::line_ends::art(number);
             let stop = art.as_ref().map_or(0.0, |a| a.stop()) * unit;
             let (shaft_from, shaft_to) = if begin { (tip.x + stop, rect.right()) } else { (rect.left(), tip.x - stop) };
             painter.line_segment([pos2(shaft_from, y), pos2(shaft_to, y)], Stroke::new(1.5, ink));
             if let Some(art) = art {
-                super::line_ends::paint(&painter, tip, back, unit, &art, ink, t.stencil_fill);
+                super::lines::line_ends::paint(&painter, tip, back, unit, &art, ink, t.stencil_fill);
             }
         }
     }
@@ -402,16 +404,16 @@ pub(crate) fn paint_sample(painter: &Painter, rect: Rect, sample: Sample, t: &To
 fn paint_ends(painter: &Painter, rect: Rect, (begin, end): (u8, u8), t: &Tokens, ink: egui::Color32) {
     let unit = 4.0;
     let y = rect.center().y;
-    let (art_begin, art_end) = (super::line_ends::art(begin), super::line_ends::art(end));
+    let (art_begin, art_end) = (super::lines::line_ends::art(begin), super::lines::line_ends::art(end));
     let (tip_begin, tip_end) = (pos2(rect.left() + 5.0, y), pos2(rect.right() - 5.0, y));
     let from = tip_begin.x + art_begin.as_ref().map_or(0.0, |a| a.stop()) * unit;
     let to = tip_end.x - art_end.as_ref().map_or(0.0, |a| a.stop()) * unit;
     painter.line_segment([pos2(from, y), pos2(to, y)], Stroke::new(1.5, ink));
     if let Some(art) = art_begin {
-        super::line_ends::paint(painter, tip_begin, 1.0, unit, &art, ink, t.stencil_fill);
+        super::lines::line_ends::paint(painter, tip_begin, 1.0, unit, &art, ink, t.stencil_fill);
     }
     if let Some(art) = art_end {
-        super::line_ends::paint(painter, tip_end, -1.0, unit, &art, ink, t.stencil_fill);
+        super::lines::line_ends::paint(painter, tip_end, -1.0, unit, &art, ink, t.stencil_fill);
     }
 }
 
@@ -423,12 +425,13 @@ pub(crate) fn size_gallery(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
     let current = app.page_view().and_then(|s| s.size).map(|s| s.id);
     let height = (ui.ctx().content_rect().height() - 260.0).clamp(120.0, SIZES_HEIGHT);
     let mut picked: Option<&'static str> = None;
-    egui::ScrollArea::vertical().id_salt("size_gallery").max_height(height).auto_shrink([false, true]).show(ui, |ui| {
+    let area = egui::ScrollArea::vertical().id_salt("size_gallery").max_height(height).auto_shrink([false, true]);
+    menu_scroll::list(ui, "size_gallery", Keys::Menu, area, |ui| {
         let mut group = "";
         for preset in diacraft_engine::draw::paper::SIZES {
             if preset.group != group {
                 group = preset.group;
-                ui.label(egui::RichText::new(group).font(theme::font(size::GROUP)).color(cx.t.text_dim));
+                ui.label(egui::RichText::new(context_text("paper.family", group)).font(theme::font(size::GROUP)).color(cx.t.text_dim));
             }
             let (rect, resp) = ui
                 .allocate_exact_size(vec2(ui.available_width().max(SIZES_WIDTH - 16.0), 24.0), if enabled { Sense::click() } else { Sense::hover() });

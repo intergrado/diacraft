@@ -77,7 +77,9 @@ impl PageOutputs {
             let now = done.new_ord.get(change.ord as usize).copied().unwrap_or(0);
             let paras: Vec<(usize, String)> = change.text.iter().flat_map(|t| t.written()).collect();
             if now != 0 {
-                if let Some(t) = &change.text {
+                // (A read gives a hidden text from DiaCraft's data, which has a check of its own, and not from the paragraph that is left of it.)
+                let hidden = change.tier2.as_ref().is_some_and(|edit| edit.delta.hidden_text);
+                if let Some(t) = change.text.as_ref().filter(|_| !hidden) {
                     self.read_back.push(ReadBack {
                         page_at: diff.page_at,
                         ordinal: now,

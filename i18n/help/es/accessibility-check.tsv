@@ -1,0 +1,58 @@
+# DiaCraft's Help in Spanish: the topic `accessibility-check`, a row for every piece of help/topics/, in its order.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Spanish style note of docs/translating.md and
+# the glossary i18n/app/locales/es/glossary.tsv. No other program's translated window, help or documentation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Check a drawing's accessibility	Comprobar la accesibilidad de un dibujo
+summary	Find the shapes and pages a screen reader cannot describe, give them alt text, and fix the page names and links the Accessibility Assistant points out.	Encuentre lo que un lector de pantalla no puede describir, agregue texto alternativo y corrija los nombres de página y vínculos que señala el asistente.
+keywords	accessibility, accessible, check accessibility, accessibility checker, accessibility assistant, alt text, alternative text, screen reader, title, description, errors, warnings, recheck, page name, hyperlink, fix, a11y, read aloud, hear, selected shape	accesibilidad, accesible, comprobar accesibilidad, revisar accesibilidad, asistente de accesibilidad, texto alternativo, lector de pantalla, título, descripción, errores, advertencias, volver a comprobar, nombre de página, hipervínculo, corregir, a11y, leer en voz alta, escuchar, forma seleccionada, personas ciegas
+description	Find the shapes and pages a screen reader cannot describe, give them alt text, and fix the page names and links that the Accessibility Assistant points out.	Encuentre las formas y páginas que un lector de pantalla no puede describir, agrégueles texto alternativo y corrija los nombres de página y los vínculos.
+para	A person who uses a screen reader hears a drawing through its alternative text: a title and a description for each shape and page. The Accessibility Assistant finds what is missing, and takes you to each place to put it right.	Quien usa un lector de pantalla escucha un dibujo por medio de su texto alternativo: un título y una descripción de cada forma y de cada página. El Asistente de accesibilidad encuentra lo que falta y lleva a cada lugar para corregirlo.
+heading	Run the check	Hacer la comprobación
+para	On the Review tab, choose [Check Accessibility](ctl:AccessibilityChecker). The **Accessibility Assistant** pane opens with the other panes at the right of the drawing area: see [Open and arrange the task panes](topic:task-panes).	En la pestaña Revisar, elija [Comprobar accesibilidad](ctl:AccessibilityChecker). El panel **Asistente de accesibilidad** se abre con los demás paneles a la derecha del área de dibujo: vea [Abrir y organizar los paneles de tareas](topic:task-panes).
+para	At the top, a line counts the errors and warnings, such as *4 errors, 1 warning*. The findings stand under **Errors** and **Warnings**, which you can fold. Each finding has a count and, under it, the shapes and pages it concerns, such as *Rectangle (Page-1)*. When the check finds nothing, the pane says so.	Arriba, una línea cuenta los errores y las advertencias, como *4 errores, 1 advertencia*. Los resultados están bajo **Errores** y **Advertencias**, que se pueden plegar. Cada resultado tiene un recuento y, debajo, las formas y páginas a las que se refiere, como *Rectangle (Page-1)*. Cuando la comprobación no encuentra nada, el panel lo dice.
+heading	What the check looks for	Qué busca la comprobación
+cell	Finding	Resultado
+cell	Kind	Tipo
+cell	Why it matters	Por qué importa
+cell	A shape with no alt text	Una forma sin texto alternativo
+cell	Error	Error
+cell	A screen reader says a shape's alt text in place of the shape	Un lector de pantalla dice el texto alternativo de una forma en lugar de la forma
+cell	A page with no alt text	Una página sin texto alternativo
+cell	A screen reader says a page's alt text when it reaches the page	Un lector de pantalla dice el texto alternativo de una página cuando llega a ella
+cell	Alt text that is only a file name or a web address	Un texto alternativo que es solo un nombre de archivo o una dirección web
+cell	It says nothing about what is shown	No dice nada de lo que se muestra
+cell	A page that keeps its default name, such as Page-1	Una página que conserva su nombre predeterminado, como Page-1
+cell	Warning	Advertencia
+cell	The name does not say what the page holds	El nombre no dice qué contiene la página
+cell	A link whose description is empty or only repeats the address	Un vínculo con la descripción vacía o que solo repite la dirección
+cell	It tells a reader nothing about where the link leads	No le dice a quien lee adónde lleva el vínculo
+para	The check looks at every foreground page, in order, and at the shapes at the top of each page. A group answers for its members. Connectors, guides and shapes on hidden layers are left out.	La comprobación mira todas las páginas que no son de fondo, en orden, y las formas del nivel superior de cada página. Un grupo responde por sus miembros. Quedan fuera los conectores, las guías y las formas de capas ocultas.
+para	Background pages are left out too, since their shapes show on the pages that use them. A line names each one left out.	También quedan fuera las páginas de fondo, porque sus formas se ven en las páginas que las usan. Una línea nombra cada una de las omitidas.
+heading	Fix a finding	Corregir un resultado
+item	Click an item. DiaCraft shows its page and selects its shape.	Haga clic en un elemento. DiaCraft muestra su página y selecciona su forma.
+item	Read **Additional Information**: why the finding matters and how to put it right.	Lea **Información adicional**: por qué importa el resultado y cómo corregirlo.
+item	Choose the fix the pane offers.	Elija la corrección que ofrece el panel.
+item	**Add Alt Text** opens the Alt Text tab of the Format Shape pane for a shape, or of Page Setup for a page.	**Agregar texto alternativo** abre la pestaña Texto alternativo: la del panel Formato de forma para una forma, o la de Configuración de página para una página.
+item	**Rename Page** opens Page Setup on Page Properties, where you give the page a name that says what it shows.	**Cambiar nombre de la página** abre Configuración de página en Propiedades de página, donde puede darle a la página un nombre que diga lo que muestra.
+item	**Edit Hyperlink** opens the Hyperlinks dialog, where you give the link a description. See [Add hyperlinks to shapes](topic:add-hyperlinks).	**Editar hipervínculo** abre el cuadro de diálogo Hipervínculos, donde puede darle al vínculo una descripción. Vea [Agregar hipervínculos a las formas](topic:add-hyperlinks).
+para	The pane only finds and points: nothing in it changes the drawing. Each fix is made in the place it opens, as a step that [Undo](cmd:edit.undo) takes back.	El panel solo encuentra y señala: nada en él cambia el dibujo. Cada corrección se hace en el lugar que se abre, como un paso que [Deshacer](cmd:edit.undo) anula.
+heading	When it checks	Cuándo comprueba
+para	The pane checks the drawing when it opens, after each change to the drawing, and when you choose **Recheck**. A line under the button says how many pages and shapes it checked.	El panel comprueba el dibujo cuando se abre, después de cada cambio en el dibujo y cuando se elige **Volver a comprobar**. Una línea bajo el botón dice cuántas páginas y formas comprobó.
+para	On a very large drawing, the check stops after many findings or many shapes. The pane then says the list is cut, and does not check again by itself after each change: choose **Recheck**. The pane lists at most 200 items under a finding.	En un dibujo muy grande, la comprobación se detiene después de muchos resultados o de muchas formas. El panel dice entonces que la lista está cortada, y ya no comprueba por sí mismo después de cada cambio: elija **Volver a comprobar**. El panel muestra como máximo 200 elementos bajo un resultado.
+heading	Give a shape alt text	Dar texto alternativo a una forma
+item	Select the shape, or several shapes.	Seleccione la forma, o varias formas.
+item	Right-click and choose **Edit Alt Text...**, or open the Format Shape pane and its **Alt Text** tab.	Haga clic con el botón derecho y elija **Editar texto alternativo...**, o abra el panel Formato de forma y su pestaña **Texto alternativo**.
+item	Type a short **Title** and, if it helps, a longer **Description**. Each takes up to 255 characters.	Escriba un **Título** corto y, si ayuda, una **Descripción** más larga. Cada uno admite hasta 255 caracteres.
+para	The text is kept when you press [Enter](key:Enter) in the Title box or leave the box. [Esc](key:Escape) puts the old text back. **Clear Alt Text** empties both boxes. See [Format shapes in the Format Shape pane](topic:format-shape#alt-text).	El texto se guarda cuando presiona [Enter](key:Enter) en el cuadro Título o sale del cuadro. [Esc](key:Escape) devuelve el texto anterior. **Borrar texto alternativo** vacía los dos cuadros. Vea [Dar formato en el panel Formato de forma](topic:format-shape#alt-text).
+para	A shape dropped from a stencil may show its master's text in gray: the text it has until you type its own. **Use master's title** or **Use master's description** brings the master's back.	Una forma soltada desde un catálogo puede mostrar en gris el texto de su patrón: es el que tiene hasta que escriba uno propio. **Usar el título del patrón** o **Usar la descripción del patrón** recupera el del patrón.
+para	A page's alt text is on the Alt Text tab of [Page Setup](topic:page-setup#alt-text).	El texto alternativo de una página está en la pestaña Texto alternativo de [Configuración de página](topic:page-setup#alt-text).
+heading	Where alt text goes	Adónde va el texto alternativo
+para	Alt text is saved with the drawing. An SVG export writes each shape's title and description into the picture, where a screen reader finds them.	El texto alternativo se guarda con el dibujo. Una exportación a SVG escribe en la imagen el título y la descripción de cada forma, donde un lector de pantalla los encuentra.
+heading	What a screen reader says as you work	Qué dice un lector de pantalla mientras trabaja
+para	With a screen reader on, DiaCraft tells you what you select and what opens:	Con un lector de pantalla activado, DiaCraft dice qué se selecciona y qué se abre:
+item	A shape you select is said by its text or its name, then by what it is, such as *Pump, Rectangle*. A connector also names the two shapes it joins.	Una forma seleccionada se dice por su texto o su nombre, y luego por lo que es, como *Bomba, Rectangle*. Un conector nombra además las dos formas que une.
+item	With several shapes selected, you hear how many there are and what the first is called.	Con varias formas seleccionadas, se escucha cuántas son y cómo se llama la primera.
+item	A pane is said when it opens and when it closes, and the title of each pane is a heading. See [Open and arrange the task panes](topic:task-panes#open).	Un panel se dice cuando se abre y cuando se cierra, y el título de cada panel es un encabezado. Vea [Abrir y organizar los paneles de tareas](topic:task-panes#open).
+para	DiaCraft does not read the shapes of a page in order.	DiaCraft no lee en orden las formas de una página.
+heading	What the check leaves out	Qué no mira la comprobación
+para	The check does not look at the contrast of text, the reading order of shapes, or two shapes with the same alt text. A master's alt text cannot be changed in the window.	La comprobación no mira el contraste del texto, el orden de lectura de las formas ni si dos formas tienen el mismo texto alternativo. El texto alternativo de un patrón no se puede cambiar en la ventana.

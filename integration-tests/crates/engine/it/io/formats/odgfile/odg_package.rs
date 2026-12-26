@@ -5,6 +5,7 @@
 #[cfg(unix)]
 use diacraft_engine::Session;
 use diacraft_engine::{EngineError, OpenProblem};
+use diacraft_odg::Say;
 use serde_json::{Value, json};
 
 use crate::io::formats::odgfile::odg_file::{assert_reopens_as_saved, assert_saves_again_as_no_edit, four, refused, save, shift};
@@ -119,7 +120,7 @@ fn save_as_vsdx_document_keeps_vsdx() {
     // words and nothing is written.
     let before = snapshot(&s);
     let e = s.execute("file.save_as", &json!({ "path": dir.path("plan.odg") })).unwrap_err();
-    assert!(e.to_string().contains("two pages under one name") && e.to_string().contains("Nothing was written"), "{e}");
+    assert!(e.to_string().contains(Say::PageName.words()) && e.to_string().contains("Nothing was written"), "{e}");
     assert_eq!(dir.files(), ["plan.vsdx"], "nothing was written");
     assert_eq!(snapshot(&s), before);
     // Saved as a VSDX file it is a VSDX file.
@@ -138,7 +139,7 @@ fn save_as_vsdx_document_keeps_vsdx() {
     assert!(matches!(&e, EngineError::BadParams { .. }), "{e:?}");
     assert!(
         e.to_string().contains(
-            "the file name must end in .diacraft, .diacraft-stencil, .diacraft-template, .vsdx, .vsdm, .vssx, .vssm, .vstx, .vstm, .odg, .otg, .drawio, .drawio.svg, .drawio.png or .excalidraw"
+            "the file name must end in .diacraft, .diacraft-stencil, .diacraft-template, .vsdx, .vsdm, .vssx, .vssm, .vstx, .vstm, .bpmn, .odg, .otg, .drawio, .drawio.svg, .drawio.png or .excalidraw"
         ),
         "{e}"
     );
@@ -231,6 +232,18 @@ fn an_odg_that_cannot_be_opened_leaves_the_open_document_as_it_was() {
         assert_eq!(snapshot(&s), before, "{name}: a failed open changed the session");
         check_session(&s).unwrap();
     }
+}
+
+/// A package with no drawing part is told in plain words with the cause behind them, whole: a cause in DiaCraft's words alone holds nothing of the file.
+#[test]
+fn a_package_with_no_drawing_part_is_told_in_plain_words_with_the_whole_cause_behind_them() {
+    let dir = Dir::new();
+    let mut s = open_drawing(&dir, &four());
+    let no_content = package(DRAWING, vec![("styles.xml".to_owned(), four().styles_xml().into_bytes())]);
+    let path = dir.write("no_content.odg", &no_content);
+    let message = s.execute("file.open", &json!({ "path": path })).unwrap_err().to_string();
+    let told = "the file is damaged: a part of it is missing (the package holds no drawing: it has no content.xml)";
+    assert!(message.contains(told), "{message}");
 }
 
 /// An encrypted `.odg` is not a drawing this opens, and one with a part past a limit is too big to open: each by the kind of trouble it is, in words, with the

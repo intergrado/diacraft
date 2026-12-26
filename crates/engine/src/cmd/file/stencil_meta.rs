@@ -12,9 +12,7 @@ use std::sync::Arc;
 use diacraft_container::xml::xml_char;
 use diacraft_doc::{Document, Master, Owner, RawAttrs, Resolver, SheetRef, alt_text};
 
-use crate::Session;
 use crate::draw::alt_text::MAX_TEXT_CHARS;
-use crate::file::OpenFile;
 use crate::stencil::quick;
 
 /// The title a new drawing is given (`Document::new_blank`): a name no person chose.
@@ -146,14 +144,6 @@ pub(super) fn for_session(mut doc: Document, drawing: Option<&Document>) -> Docu
         doc.set_diacraft_child(quick::CHILD, Some(&attrs));
     }
     doc
-}
-
-/// Adopt the stencil reading with the live drawing's metadata. Keep the unmodified reading as the baseline for the next save.
-pub(super) fn adopt(s: &mut Session, reading: Document, file: OpenFile, drawing: Option<&Document>) {
-    if drawing.is_none() {
-        return s.adopt_saved(reading, file);
-    }
-    s.adopt_saved_with(for_session(reading.clone(), drawing), file, reading);
 }
 
 /// The title the file is given, when it is not the drawing's: for a drawing whose title is no name, none in a new file, and its own file's title in a save into it.

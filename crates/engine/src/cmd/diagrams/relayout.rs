@@ -31,11 +31,11 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
              BlockSizeY; depth: whole number, optional, 0 to 3, PlaceDepth; flip: whole number, optional, 0 to 15, PlaceFlip. These are kept in the page for a file and the layout does not read them; \
              connector_style: text, optional, right_angle or straight. It is the style of the connectors, written only with apply_routing; appearance: text, optional, straight or curved, written the same way; \
              apply_routing: true or false, optional (default false). It writes the style and the appearance, each the one given or the page's. On the whole page they go to the page's RouteStyle and \
-             LineRouteExt, so that the connectors follow it and a connector that holds a style of its own keeps it. With ids they go to the cells of the connectors of the selection (those named and those \
-             joining shapes named) and not to the page. With it false nothing of the routing style is written; enlarge_page: true or false, optional, the page's ResizePage. The page is enlarged to take the \
+             LineRouteExt, so that the connectors follow it and a connector that holds a style of its own keeps it. With ids they go to the cells of the connectors named and not to the \
+             page: a connector between two shapes named that is not named itself keeps its style. With it false nothing of the routing style is written; enlarge_page: true or false, optional, the page's ResizePage. The page is enlarged to take the \
              drawing in, by whole sheets of its paper; ids: array of whole numbers, optional, the shapes to lay out (default: every shape of the page); page: whole number, optional. The id of the page \
              (default: the first page that holds the shapes named, else the first page that is not a background). The shapes keep their sizes and none overlaps another, the corner of the diagram stays where \
-             it was, the connectors glued to the shapes are routed again, and the choice is written into the page's cells (PlaceStyle and the others). A shape on a locked layer is left where it is and said in \
+             it was, every glued end stays as it is, on its point or on the whole of its shape, and the connectors glued to the shapes are routed again, and the choice is written into the page's cells (PlaceStyle and the others). A shape on a locked layer is left where it is and said in \
              the answer's locked, and a call that changes nothing because every shape is on one fails. At most 20000 shapes and 10000 connectors are laid out at once, and a page with more is refused in words",
             has_shapes,
             relayout_page
@@ -227,7 +227,6 @@ fn request(p: &Value, cmd: &str, now: &Current, k: f64) -> Result<Request> {
         routing: routing_of(p, cmd, now)?,
         resize_page: optional_bool(p, "enlarge_page", cmd)?,
         org: false,
-        keep_glue: false,
         straight_bends: relayout::STRAIGHT_BENDS_AT_LANES,
     })
 }
@@ -247,7 +246,7 @@ fn settings_json(doc: &Document, page: u32, now: &Current) -> Value {
         "flip": now.flip,
         "enlarge_page": now.resize_page,
         "avoid_page_breaks": now.avoid_page_breaks,
-        "connector_style": if now.route.0 == 2 { "straight" } else { "right_angle" },
+        "connector_style": if draw::is_one_leg(f64::from(now.route.0)) { "straight" } else { "right_angle" },
         "appearance": if now.route.1 == 2 { "curved" } else { "straight" },
     })
 }
@@ -261,7 +260,7 @@ fn layout_settings(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(settings_json(doc, page, &now))
 }
 
-/// Lays out the shapes → `{page, style, direction, alignment, place_style, nodes, joins, moved, routed, not_reglued, locked, locked_connectors, inside_groups, followers, cells, enlarged, spacing}`. A layout that
+/// Lays out the shapes → `{page, style, direction, alignment, place_style, nodes, joins, moved, routed, locked, locked_connectors, inside_groups, followers, cells, enlarged, spacing}`. A layout that
 /// changes nothing is no undo step.
 fn relayout_page(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "page.relayout";
@@ -280,7 +279,6 @@ fn relayout_page(s: &mut Session, p: &Value) -> Result<Value> {
             map.insert("joins".into(), json!(done.joins));
             map.insert("moved".into(), json!(done.moved));
             map.insert("routed".into(), json!(done.routed));
-            map.insert("not_reglued".into(), json!(done.not_reglued));
             map.insert("locked".into(), json!(done.locked));
             map.insert("locked_connectors".into(), json!(done.locked_connectors));
             map.insert("inside_groups".into(), json!(done.inside_groups));
@@ -326,7 +324,7 @@ pub(in crate::cmd) fn settings_changed(before: &Document, after: &Document, page
 
 /// The failure of a layout, a spacing or a move whose every shape is on a locked layer.
 pub(in crate::cmd) fn layer_refusal(cmd: &str, locked: &[u32], done: &str) -> crate::error::EngineError {
-    failed(cmd, crate::cmd::protect::on_locked_layer(&crate::cmd::protect::shapes_are(locked), done))
+    failed(cmd, crate::cmd::protect::shapes_on_locked_layer(locked, done))
 }
 
 /// Spaces the shapes → `{page, shapes, moved, columns, rows, spacing: {x, y}, locked, inside_groups}`: those named, or with none named those of the page that connectors join. A call that
@@ -377,7 +375,7 @@ fn rotate_diagram(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let ids = optional_ids(p, ID)?;
     let page = target_page(s, p, ids.as_deref(), ID)?;
-    s.edit_always(if way.is_flip() { "Flip Diagram" } else { "Rotate Diagram" }, |doc| {
+    s.edit_always(if way.is_flip() { crate::step!("Flip Diagram") } else { crate::step!("Rotate Diagram") }, |doc| {
         let done = relayout::rotate_diagram(doc, page, ids.as_deref(), way).map_err(|e| e.into_engine(ID))?;
         if ids.is_none() && done.shapes == 0 && !done.locked.is_empty() {
             return Err(layer_refusal(ID, &done.locked, "turned"));

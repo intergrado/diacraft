@@ -76,7 +76,7 @@ fn a_quick_import_links_what_it_can_in_one_step_called_quick_link() {
     assert_eq!(value(&s, ids[1], "_VisDM_Count").as_deref(), Some("42"));
     assert_eq!(value(&s, ids[2], "_VisDM_Owner"), None, "C is as it was");
     assert!(linked_to(&mut s, set, 3).is_empty(), "row 3 is nobody's");
-    // One data graphic, Data - Items, of Flags on Owner (Ann, Bo and Cy) and a Progress bar on Count from 0 to 63.
+    // One data graphic, Data - Items, of Flags on Owner (Ann, Bo and Cy) and a Progress bar on Count from 0 to 70, its greatest value, 63, rounded up to one leading digit.
     let made = definitions(&mut s);
     assert_eq!(made.len(), 1, "{made:?}");
     assert_eq!(made[0]["name"], json!("Data - Items"));
@@ -86,7 +86,7 @@ fn a_quick_import_links_what_it_can_in_one_step_called_quick_link() {
     for (rule, owner) in items[0]["rules"].as_array().unwrap().iter().zip(["Ann", "Bo", "Cy"]) {
         assert!(rule["operands"][0].to_string().contains(owner), "{rule} is for {owner}");
     }
-    assert_eq!((items[1]["details"]["Minimum Value"].as_str(), items[1]["details"]["Maximum Value"].as_str()), (Some("0"), Some("63")));
+    assert_eq!((items[1]["details"]["Minimum Value"].as_str(), items[1]["details"]["Maximum Value"].as_str()), (Some("0"), Some("70")));
     assert_eq!(
         (definition_of(&mut s, ids[0]).as_deref(), definition_of(&mut s, ids[1]).as_deref(), definition_of(&mut s, ids[2])),
         (Some("Data - Items"), Some("Data - Items"), None)

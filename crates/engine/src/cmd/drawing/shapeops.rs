@@ -94,9 +94,10 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             ["Developer", "Shape Design", "Operations"],
             None,
             "ids: array of whole numbers, the shapes to trim, one at least, all on the page or all members of one group, \
-             the first named being the first shape. They make a shape for each stretch of their paths between the places \
-             where the paths cross or touch, in front, with the first shape's formatting and no text. The originals are \
-             gone; page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
+             the first named being the first shape. They make a shape for each stretch of each path between the places where \
+             it crosses or touches, and at the ends of the others that lie on it, nothing merged, in front, with the first \
+             shape's formatting and no text. The originals are gone; page: whole number, optional, the id of the page \
+             (default: the first page holding all the shapes)",
             has_document,
             trim
         ),
@@ -173,14 +174,14 @@ fn operate(s: &mut Session, p: &Value, op: Op, args: &ShapeOpsArgs) -> Result<Va
 }
 
 /// `shape.update_alignment_box {ids, page?}` → `{page, ids, unchanged, skipped}`: the `ID`s of the shapes whose frame was written, of those whose box fits already, and
-/// the shapes left as they were, each `{id, why}`. One undo step when anything was fitted.
+/// the shapes left as they were, each `{id, why}`. One undo step, made also when every box fits already; a call that leaves every shape is refused.
 fn update_alignment_box(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.update_alignment_box";
     let ids = required_ids(p, "ids", ID)?;
     let named = optional_whole(p, "page", ID)?;
     let doc = s.document_or(ID)?;
     let page = draw::page_holding(doc, named, &ids).ok_or_else(|| bad(ID, "the document has no pages"))?;
-    let done = s.edit_if("Update Alignment Box", |doc| {
+    let done = s.edit_or_empty_step("Update Alignment Box", |doc| {
         let done = draw::update_alignment_box(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
         if done.fitted.is_empty()
             && done.unchanged.is_empty()

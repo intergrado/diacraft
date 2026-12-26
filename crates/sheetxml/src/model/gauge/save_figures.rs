@@ -18,6 +18,8 @@ pub struct SaveFigures {
     pub part_items: u64,
     /// XML items of the largest top-level shape, with what it holds.
     pub child_items: u64,
+    /// Bytes of XML of the largest top-level shape, with what it holds.
+    pub child_bytes: u64,
     /// XML items of the document part.
     pub document_items: u64,
     /// Bytes of the blobs: the pictures, the themes, the parts of another format and the fill images, each allocation once.
@@ -42,6 +44,7 @@ impl SaveFigures {
             items: add(self.items, growth.items),
             part_items: add(self.part_items, growth.items),
             child_items: add(self.child_items, growth.items),
+            child_bytes: add(self.child_bytes, growth.bytes),
             document_items: add(self.document_items, growth.items),
             blob_bytes: add(self.blob_bytes, growth.blob_bytes),
             blobs: add(self.blobs, growth.blobs),

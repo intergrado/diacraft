@@ -241,6 +241,11 @@ pub(crate) fn without_relationships(raw: &RawAttrs, kept: &Passthrough) -> Optio
     Some((made.raw, made.kept))
 }
 
+/// How many relationship attributes the attributes and the kept nodes of one element hold, judged as [`without_relationships`] judges them. A list past the caps counts as one.
+pub(crate) fn relationships_in(raw: &RawAttrs, kept: &Passthrough) -> usize {
+    stripped(&Kept { raw: raw.clone(), kept: kept.clone() }, None).map_or(0, |(_, count)| count)
+}
+
 /// `kept` made again without its relationship attributes, and how many were taken out: `None` when it holds none (nothing to change), `Some((None, 1))` when its declarations are past
 /// the caps and it is left out whole.
 fn stripped(kept: &Kept, outer: Option<&RawAttrs>) -> Option<(Option<Kept>, usize)> {

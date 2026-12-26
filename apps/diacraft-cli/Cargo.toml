@@ -15,6 +15,10 @@ workspace = true
 name = "diacraft-cli"
 path = "src/main.rs"
 
+# Kani stubbing (`#[kani::stub]`): the proofs of a picture's choices stand in for `std::fmt::format` and for the standard library's reader of an `f64`.
+[package.metadata.kani.flags]
+unstable = ["stubbing"]
+
 [dependencies]
 anstream = { workspace = true }
 anstyle = { workspace = true }
@@ -29,12 +33,13 @@ diacraft-doc = { workspace = true }
 diacraft-engine = { workspace = true }
 diacraft-fonts = { workspace = true }
 diacraft-formula = { workspace = true }
+# The words of the help page, marked for translation (`n_!`), and the languages they are offered in.
+diacraft-i18n = { workspace = true }
 diacraft-mcp = { workspace = true }
 diacraft-odg = { workspace = true }
 diacraft-opc = { workspace = true }
-diacraft-pdf = { workspace = true }
 diacraft-render = { workspace = true }
-diacraft-svg = { workspace = true }
+diacraft-usage = { workspace = true }
 diacraft-vsdx = { workspace = true }
 log = { workspace = true }
 serde_json = { workspace = true }
@@ -53,7 +58,10 @@ mimalloc = { workspace = true }
 
 [dev-dependencies]
 # The tests open BPMN models, whose shapes come from a stencil that is a file beside an installed program; here the tables make them, as in the app's tests.
-diacraft-engine = { workspace = true, features = ["stencil-tables"] }
+diacraft-engine = { workspace = true, features = ["stencil-tables", "test-support"] }
+# The tests hold the pictures of `export` to the bytes these writers give.
+diacraft-pdf = { workspace = true }
+diacraft-svg = { workspace = true }
 diacraft-testkit = { workspace = true }
 diacraft-testkit-base = { workspace = true }
 proptest = { workspace = true }

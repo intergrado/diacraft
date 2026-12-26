@@ -2,6 +2,7 @@
 //! file's by `ID` and writes each change into the file, and the engine's flattening of the new shapes finds each page's entry of the index by the page's `ID`, not by its place.
 
 use diacraft_doc::Document;
+use diacraft_odg::Say;
 use serde_json::json;
 
 use crate::io::formats::odgfile::odg_file::{assert_saves_again_as_no_edit, refused, save};
@@ -137,7 +138,7 @@ fn the_last_page_cannot_be_taken_away_and_a_name_two_pages_would_share_is_refuse
     })
     .unwrap();
     let words = refused(&mut s);
-    assert!(words.contains("under one name") && words.contains("rename"), "{words}");
+    assert!(words.contains(Say::PageName.words()) && words.contains("Rename"), "{words}");
     // Renamed, the save is made.
     let ids = page_ids(s.document().unwrap());
     run(&mut s, "page.rename", json!({ "id": ids[1], "name": "page1 again" }));
@@ -214,7 +215,7 @@ fn a_page_put_back_by_an_undo_after_a_save_took_it_away_is_refused_with_a_redo_a
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(s.document().unwrap().pages.len(), 2, "the undo put the page back");
     let words = refused(&mut s);
-    assert!(words.contains("put back by an undo") && words.contains("edit.redo"), "{words}");
+    assert!(words.contains(Say::Page.words()) && words.contains("edit.redo"), "{words}");
     // Redone, the drawing is the one the file holds.
     run(&mut s, "edit.redo", json!({}));
     let saved = save(&mut s);

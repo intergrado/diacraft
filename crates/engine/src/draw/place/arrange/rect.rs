@@ -27,6 +27,11 @@ impl Rect {
         rect.ok_or_else(|| Problem::failed("there is nothing to take the box of"))
     }
 
+    /// The box round both.
+    pub(in crate::draw) fn union(self, other: Rect) -> Rect {
+        Rect { x0: self.x0.min(other.x0), y0: self.y0.min(other.y0), x1: self.x1.max(other.x1), y1: self.y1.max(other.y1) }
+    }
+
     pub(in crate::draw) fn middle(&self) -> P {
         ((self.x0 + self.x1) / 2.0, (self.y0 + self.y1) / 2.0)
     }

@@ -12,7 +12,7 @@ use diacraft_doc::{Document, ForeignData, Media, Page, Part, PartRole, RawAttrs,
 use diacraft_native::{Limits, State, WriteOptions, read, write};
 use libfuzzer_sys::fuzz_target;
 
-/// The seed: a drawing of two pages that show one picture and one of another, a held package part, and a part of an unknown role from a newer minor version.
+/// The seed: a drawing of two pages that show one picture and one of another with a PNG beside it, a held package part, and a part of an unknown role from a newer minor version.
 fn seed() -> Vec<u8> {
     let picture = |tag: u8| -> Arc<[u8]> { Arc::from([&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A][..], &[tag; 24][..]].concat()) };
     let shape = |id: u32, bytes: &Arc<[u8]>| {
@@ -28,6 +28,11 @@ fn seed() -> Vec<u8> {
     let mut two = Page::new(2, "Two");
     two.shapes = ShapeList::from_vec(vec![shape(1, &b)]);
     doc.pages = diacraft_doc::SharedVec::from_vec(vec![Arc::new(one), Arc::new(two)]);
+    // The second page's picture has a PNG that a file held beside it.
+    let held_beside = Media { part: Arc::from("media/b.png"), content_type: Arc::from("image/png"), bytes: picture(3) };
+    if let Some(shown) = doc.pages.get(1).and_then(|p| p.shapes.get(0)).and_then(|s| s.foreign.as_ref()?.picture.clone()) {
+        doc.stand_ins.insert(shown, Arc::new(held_beside), true);
+    }
     let held = Part {
         format: diacraft_doc::Format::Vsdx,
         name: Arc::from("/e/object.bin"),

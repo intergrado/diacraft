@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::draw::shapes::edit::doc;
 use crate::support::native_common::{Dir, opened, vsdx_drawing};
-use crate::{blank_session, check_session, run};
+use crate::{bad_params_msg, blank_session, check_session, run};
 
 fn first_page(s: &Session) -> u32 {
     doc(s).first_foreground_page().map_or(1, |p| p.id)
@@ -288,4 +288,29 @@ fn bad_calls_are_refused_in_words() {
     let mut none = Session::isolated();
     assert!(matches!(none.execute("document.next_format", &json!({"bold": true})), Err(EngineError::Disabled { .. })));
     assert!(matches!(none.execute("document.next_formatting", &json!({})), Err(EngineError::Disabled { .. })));
+}
+
+/// A double underline and a double strikethrough picked with nothing selected are the next shape's, each press a step named after its control.
+#[test]
+fn a_double_underline_with_nothing_selected_is_what_the_next_shape_takes() {
+    let mut s = blank_session();
+    let page = first_page(&s);
+    assert_eq!(run(&mut s, "document.next_format", json!({"double_underline": true}))["label"], "Double Underline");
+    assert_eq!(run(&mut s, "document.next_format", json!({"double_strike": true}))["label"], "Double Strikethrough");
+    let got = next(&mut s);
+    assert_eq!((got["double_underline"].clone(), got["double_strike"].clone()), (json!(true), json!(true)), "{got}");
+    let id = draw_rectangle(&mut s, page, (1.0, 1.0));
+    let got = look(&mut s, page, id);
+    assert_eq!(
+        (got["underline"].clone(), got["double_underline"].clone(), got["strike"].clone(), got["double_strike"].clone()),
+        (json!(false), json!(true), json!(false), json!(true)),
+        "{got}"
+    );
+    // The single line takes the place of the double one, and both kinds in one call are refused in words.
+    run(&mut s, "document.next_format", json!({"underline": true}));
+    let got = next(&mut s);
+    assert_eq!((got["underline"].clone(), got["double_underline"].clone()), (json!(true), json!(false)), "{got}");
+    let error = s.execute("document.next_format", &json!({"strike": true, "double_strike": true})).unwrap_err();
+    assert!(bad_params_msg(&error).contains("give `strike` or `double_strike`, not both"), "{error}");
+    assert_eq!(check_session(&s), Ok(()));
 }

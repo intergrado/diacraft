@@ -1,7 +1,7 @@
 //! Where the index of a `Pages[...]` qualifier sits in a formula's text (`page_index_spans`), for a program that rewrites the name a formula gives a page and must leave
 //! every other byte as it was. A reference to a page is `Pages[<page>]!`; the bracket holds a name, a whole number or a quoted name.
 
-use diacraft_formula::{Index, MAX_SOURCE_BYTES, page_index_spans, page_index_text, parse};
+use diacraft_formula::{Index, MAX_SOURCE_BYTES, page_index, page_index_spans, page_index_text, parse, with_page_names};
 
 fn name(text: &str) -> Index {
     Index::Name(text.into())
@@ -46,12 +46,22 @@ fn every_qualifier_of_a_formula_is_found_in_the_order_of_the_text_and_in_any_cas
 }
 
 #[test]
+fn page_qualifiers_follow_the_same_spaces_the_parser_skips() {
+    for space in [" ", "\u{00a0}", "\u{2003}"] {
+        let source = format!("1 +{space}Pages[A]!Sheet.1!Width");
+        assert!(parse(&source).is_parsed());
+        assert_eq!(found(&source), [("A".to_owned(), name("A"))]);
+    }
+}
+
+#[test]
 fn what_is_not_a_page_qualifier_is_not_found() {
     for source in [
         // A string, a quoted name, and the word inside a longer name or a path.
         r#"IF(1,"Pages[A]!Sheet.1!Width",0)"#,
         "'Pages[A]'!Width",
         "MyPages[A]!Width",
+        "éPages[A]!Width",
         "Prop.Pages[2]",
         "Sheet.5!Prop.Pages[1]",
         "_Pages[A]",
@@ -67,6 +77,15 @@ fn what_is_not_a_page_qualifier_is_not_found() {
         "",
     ] {
         assert_eq!(found(source), [], "{source}");
+    }
+}
+
+#[test]
+fn minute_and_second_marks_do_not_hide_a_page_reference() {
+    for angle in ["10°15'", r#"10°30""#, r#"10°15'30.5""#] {
+        let source = format!("{angle} + Pages[A]!Sheet.1!Angle");
+        assert!(parse(&source).is_parsed(), "{source}");
+        assert_eq!(found(&source), [("A".to_owned(), name("A"))], "{source}");
     }
 }
 
@@ -100,19 +119,62 @@ fn an_index_longer_than_the_parser_reads_is_not_found_and_hostile_text_is_bounde
 }
 
 #[test]
-fn the_index_text_of_a_name_reads_back_as_that_name_in_a_formula() {
+fn the_index_text_of_a_name_is_bare_wherever_it_reads_back_as_that_page() {
+    let (longest, past) = ("x".repeat(256), "x".repeat(257));
+    let (longest_bare, past_quoted) = (format!("[{longest}]"), format!("['{past}']"));
     for (page, written) in [
         ("Site-2", "[Site-2]"),
         ("Site 2", "[Site 2]"),
-        ("2024", "['2024']"),
-        ("It's", "['It''s']"),
-        ("A]B", "['A]B']"),
-        (" padded ", "[' padded ']"),
+        ("Bob's plan", "[Bob's plan]"),
+        ("Plan'", "[Plan']"),
+        ("6\" [x", "[6\" [x]"),
         ("Übersicht", "[Übersicht]"),
+        ("Ground\u{a0}floor", "[Ground\u{a0}floor]"),
+        ("99999999999", "[99999999999]"),
+        (longest.as_str(), longest_bare.as_str()),
+        // What the brackets would read as something else.
+        ("A]B", "['A]B']"),
+        ("It's [1]", "['It''s [1]']"),
+        ("'Plan'", "['''Plan''']"),
+        (" padded ", "[' padded ']"),
+        ("007", "['007']"),
+        (past.as_str(), past_quoted.as_str()),
     ] {
-        assert_eq!(page_index_text(page), written);
+        assert_eq!((page_index_text(page), page_index(page)), (written.to_owned(), name(page)));
         let source = format!("Pages{written}!ThePage!PAGENAME()");
         assert!(parse(&source).is_parsed(), "{source}");
         assert_eq!(found(&source).into_iter().map(|(_, index)| index).collect::<Vec<_>>(), [name(page)], "{source}");
     }
+    // A name of digits is a number there, which finds the page by its universal name.
+    assert_eq!((page_index_text("2024"), page_index("2024")), ("[2024]".to_owned(), Index::Number(2024)));
+    assert_eq!(found("Pages[2024]!X"), [("2024".to_owned(), Index::Number(2024))]);
+}
+
+#[test]
+fn other_names_go_between_the_brackets_and_every_other_byte_stays() {
+    let renamed = |source: &str| {
+        with_page_names(source, &mut |index, held| match index {
+            Index::Name(name) if &**name == "Plan" => Some("Bob's plan".to_owned()),
+            Index::Number(2) => Some(format!("Two was {held}")),
+            _ => None,
+        })
+    };
+    for (source, want) in [
+        ("Pages[Plan]!ThePage!PageWidth", "Pages[Bob's plan]!ThePage!PageWidth"),
+        ("1 in +  pages[ 'Plan' ]!Sheet.5!Width", "1 in +  pages[Bob's plan]!Sheet.5!Width"),
+        ("Pages[Plan]!X&\"Pages[Plan]\"&Pages[Other]!X&PAGES[2]!X", "Pages[Bob's plan]!X&\"Pages[Plan]\"&Pages[Other]!X&PAGES[Two was 2]!X"),
+    ] {
+        assert_eq!(renamed(source).as_deref(), Some(want), "{source}");
+    }
+    for stays in ["Pages[Other]!X", "Masters[Plan]!X", "\"Pages[Plan]\"", "'Pages[Plan]'!X", "Width", ""] {
+        assert_eq!(renamed(stays), None, "{stays}");
+    }
+}
+
+#[test]
+fn a_text_that_other_names_make_longer_than_a_formula_may_be_is_not_made() {
+    let source = "Pages[A]!X+".repeat(5_000);
+    let grown = |bytes: usize| with_page_names(&source, &mut |_, _| Some("n".repeat(bytes)));
+    assert_eq!(grown(100).map(|text| text.len()), Some(source.len() + 5_000 * 99));
+    assert_eq!(grown(1_000), None);
 }

@@ -6,7 +6,8 @@
 //! from 38 (the arrangement OpenDocument's Part 2, 3.3, describes for its own `mimetype`). [`sniff`] reads those places and nothing else, so it costs the same
 //! on a file of a kilobyte and one of a gigabyte, and a file manager's magic rule can say the same.
 
-use diacraft_doc::Document;
+use diacraft_doc::{Document, Shape};
+use diacraft_sheetxml::model::written_stand_in;
 
 /// The first part of every media type of a `.diacraft` file: a file whose `mimetype` starts with it is recognised as one (2.3).
 pub(crate) const MEDIA_TYPE_PREFIX: &str = "application/vnd.diacraft.";
@@ -15,9 +16,12 @@ pub(crate) const MEDIA_TYPE_PREFIX: &str = "application/vnd.diacraft.";
 /// is refused in words.
 pub const FORMAT: (u32, u32) = (1, 1);
 
-/// The newest version this build reads and writes, the one the public spec specifies: **1.2**, which added the source of a shape's relationship ids (3.4). It is stated for a drawing that uses it
+/// The newest version this build reads and writes, the one the public spec specifies: **1.3**, which added the PNG that a file held beside a picture (3.7). It is stated for a drawing that has one
 /// ([`format_of`]), so that a drawing that does not is the file it was.
-pub const NEWEST_FORMAT: (u32, u32) = (1, 2);
+pub const NEWEST_FORMAT: (u32, u32) = (1, 3);
+
+/// The version that added the source of a shape's relationship ids (3.4) and the places of the links of a changed text (3.15): stated for a drawing that uses either and no stand-in.
+const LINKS_FORMAT: (u32, u32) = (1, 2);
 
 /// The deflate level every entry of a package is written at: one fixed level, so that the same model gives the same bytes (2.9). A level for speed over size
 /// is [`diacraft_container::zip::ArchiveWriter::add_at_level`]'s to take, and a change of it changes every file's bytes and not what they hold.
@@ -161,6 +165,27 @@ pub fn sniff(bytes: &[u8]) -> Option<Kind> {
 
 /// The version the manifest of `doc` states: the lowest one that has everything the file says (5.1). A shape is looked at once.
 pub fn format_of(doc: &Document) -> (u32, u32) {
-    let mut lists = doc.pages.iter().map(|page| &page.shapes).chain(doc.masters.iter().map(|master| &master.shapes));
-    if lists.any(|shapes| shapes.walk().any(|(shape, _)| shape.rel_source().is_some())) { NEWEST_FORMAT } else { FORMAT }
+    let lists = doc.pages.iter().map(|page| &page.shapes).chain(doc.masters.iter().map(|master| &master.shapes));
+    let mut format = FORMAT;
+    for (shape, _) in lists.flat_map(|shapes| shapes.walk()) {
+        if has_stand_in(doc, shape) {
+            return NEWEST_FORMAT;
+        }
+        if uses_links_format(shape) {
+            format = LINKS_FORMAT;
+        }
+    }
+    format
+}
+
+/// Whether the file writes a `stand-in` after the picture of `shape`.
+fn has_stand_in(doc: &Document, shape: &Shape) -> bool {
+    let picture = shape.foreign.as_ref().and_then(|foreign| foreign.picture.as_ref());
+    picture.is_some_and(|picture| written_stand_in(&doc.stand_ins, picture).is_some())
+}
+
+/// Whether `shape` says something that [`LINKS_FORMAT`] added.
+fn uses_links_format(shape: &Shape) -> bool {
+    let holds_links = || shape.text.as_deref().and_then(|text| text.ext.get()).is_some_and(|data| data.odf.links.is_some());
+    shape.rel_source().is_some() || holds_links()
 }

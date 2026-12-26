@@ -10,10 +10,14 @@ diacraft-cli run [--cmd ID [--params JSON] | --commands FILE|-]... [--bundled-fo
 diacraft-cli commands
 diacraft-cli oracle FILE... [--json] [--source NAME]
 diacraft-cli oracle --aggregate REPORTS... [--cap N]
-diacraft-cli export FILE --out PATH [--page N] [--dpi N] [--text text|outlines] [--transparent] [--bundled-fonts]
+diacraft-cli export FILE --out PATH [--page N] [--dpi N] [--text text|outlines] [--transparent] [--no-simulation] [--no-details] [--drop-unread] [--bundled-fonts] [--part page|content|selection] [--shapes IDS] [--size SIZE] [--colors WORD] [--reduction WORD] [--compression WORD] [--quality N] [--interlace] [--no-interlace] [--progressive] [--background COLOR] [--transparent-color COLOR] [--rotate SIDE] [--flip WAY] [--pages PAGES] [--view AREA] [--color-as-black] [--no-background] [--no-properties] [--no-tags] [--pdf-a] [--minimum-size] [--contents-name TEXT]
+diacraft-cli stencil-sheet STENCIL --out FILE.png [--columns N] [--tile N] [--scale N] [--units us|metric] [--no-names] [--transparent] [--bundled-fonts]
 diacraft-cli report FILE --list
 diacraft-cli report FILE --report ID --out PATH [--all-pages | --page N] [--separator comma|semicolon|tab]
-diacraft-cli convert FILE --out PATH [--drop-macros] [--drop-objects] [--compressed] [--page N] [--dpi N] [--text text|outlines] [--transparent] [--bundled-fonts]
+diacraft-cli simulate FILE --list
+diacraft-cli simulate FILE [--scenario NAME|ID] [--level 1|2|3] [--page N] [--table processes|elements|resources|run] [--out PATH]
+diacraft-cli document FILE --out PATH [--page N]... [--title TEXT] [--subtitle TEXT] [--order flow|name|drawing] [--kinds LIST] [--portrait] [--no-notes] [--black-and-white] [--no-contents] [--no-shape-data] [--used-resources] [--paper a4|letter] [--no-saved]
+diacraft-cli convert FILE --out PATH [--drop-macros] [--drop-objects] [--compressed] [--drop-unread] [--page N] [--dpi N] [--text text|outlines] [--transparent] [--bundled-fonts] [--part page|content|selection] [--shapes IDS] [--size SIZE] [--colors WORD] [--reduction WORD] [--compression WORD] [--quality N] [--interlace] [--no-interlace] [--progressive] [--background COLOR] [--transparent-color COLOR] [--rotate SIDE] [--flip WAY] [--pages PAGES] [--view AREA] [--color-as-black] [--no-background] [--no-properties] [--no-tags] [--pdf-a] [--minimum-size] [--contents-name TEXT]
 diacraft-cli roundtrip FILE --out PATH [--move DX,DY] [--bundled-fonts]
 diacraft-cli roundtrip FILE --out PATH --via diacraft [--edit cell|move|retext|delete|add | --move DX,DY] [--bundled-fonts]
 diacraft-cli compare FIRST SECOND
@@ -22,8 +26,8 @@ diacraft-cli compare --changes OLDER NEWER [--results FILE.csv]
 diacraft-cli completions SHELL [--program diacraft|diacraft-cli]
 diacraft-cli man [--list | PAGE]
 diacraft-cli --color auto|always|never COMMAND ...
-diacraft-cli --version
-diacraft-cli --help
+diacraft-cli --version [--lang CODE]
+diacraft-cli --help [--lang CODE]
 ```
 
 Results go to standard output, and nothing else does. Messages for people, and the log, go to standard error.
@@ -40,7 +44,7 @@ Results go to standard output, and nothing else does. Messages for people, and t
 
 ## Help, colour and the terminal
 
-`diacraft-cli --help` prints one page, and `--help` anywhere on a line prints the same page, after a command too. When standard output is not a terminal, the page is plain text, the same bytes everywhere. At a terminal the same words are wrapped to its width, kept between 40 and 120 columns, and painted. Stripping the colour codes from the painted page gives the plain one.
+`diacraft-cli --help` prints one page, and `--help` anywhere on a line prints the same page, after a command too. When standard output is not a terminal, the page is plain text, and in English the same bytes everywhere. At a terminal the same words are wrapped to its width, kept between 40 and 120 columns, and painted. Stripping the colour codes from the painted page gives the plain one.
 
 `--color auto|always|never` is an option of every command, given once, and `auto` is the default. The first rule that matches decides:
 
@@ -54,7 +58,7 @@ Results go to standard output, and nothing else does. Messages for people, and t
 | the stream is a terminal and `TERM` is neither empty nor `dumb` (a Windows console has no `TERM` and needs none) | colour |
 | anything else (a pipe, a file, a dumb terminal) | plain |
 
-Each stream is judged on its own: the help page by standard output, the words of a failure by standard error. Only standard output is wrapped, and only at a terminal, so `diacraft-cli --help | grep ...` finds the same lines everywhere.
+Each stream is judged on its own: the help page by standard output, the words of a failure by standard error. Only standard output is wrapped, and in English only at a terminal, so `diacraft-cli --help | grep ...` finds the same lines everywhere.
 
 ```
 $ diacraft-cli --help | less -R                  # plain: a pipe
@@ -66,6 +70,24 @@ $ CLICOLOR_FORCE=1 diacraft-cli --help | less -R # painted, though a pipe
 **Colour is for people, never for programs.** It is on the help page and on the words that report a mistake or a failed step. The JSON lines, the MCP stream, the exit statuses and the MCP server's notes are the same bytes with every switch on. Every escape code is taken off a plain stream. On Windows a console is put in the mode that reads the codes, and a stream that is no console gets none.
 
 **Options.** An option may stand anywhere, and its value is the next word whatever it begins with: `--out --bundled-fonts` names a file called `--bundled-fonts`. An unknown option, a value left out and an option given twice are mistakes, with status 2. `--` ends the options of every command, so what follows is a file name, `--help` included. Before it, a word with one dash is an unknown option.
+
+## The language of the help
+
+`diacraft-cli --help` and `diacraft --help` are written in the person's language when DiaCraft has the words for it. What a program reads does not change with the language: every line of JSON, the exit statuses, the names of commands, options, values and variables, the usage lines, the log, the sentences of errors, and what `commands` and `run` print. When a mistake prints the page after its sentence, the sentence stays English and the page follows the language.
+
+The language is the first of these that is given:
+
+1. `--lang CODE`: beside `--help` or `--version` for `diacraft-cli`, on any start for `diacraft`.
+2. `DIACRAFT_LANG`.
+3. The language of the settings (`[interface] language` in `config.toml`). Asking for help only reads it: it makes no folder and writes nothing. A file that cannot be read gives English, and `DIACRAFT_NO_PREFS` leaves it out.
+4. The system's languages (on Linux, `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` and `LANG`).
+5. English.
+
+`CODE` is `en`, the code of a language DiaCraft is offered in (`da`, `de`, `es`, `fr`, `it`, `ja`, `pt-br`, `sv`, `zh-hans`), or `auto`, which is the system's. A code that no language fits gives English. So does a language whose catalog has fewer than half of the rows of the help. `DIACRAFT_I18N_DIR` names a folder of catalogs whose rows stand in for the built-in ones ([Translations](translating.md)).
+
+A page in another language has no line breaks of its own: it is broken at the terminal's width, or at 100 columns for anything else. Japanese and Chinese are broken between two wide characters.
+
+Completion scripts and manual pages are English whatever the computer's language: packages hold them, and a build of one commit gives the same bytes on every machine. They are in another language only when `DIACRAFT_LANG` asks for one.
 
 ## Shell completions
 
@@ -100,11 +122,15 @@ The tarball, the Windows zip and the macOS app install none, and their `README.t
 
 ## Fonts
 
-`run`, `export`, `roundtrip`, a `convert` to a picture or a presentation, and `mcp` in a session of its own read the machine's font folders once, before the first command. The faces found, with the bundled ones, are the faces text is measured and drawn in. `mcp --connect` reads none, because the app's session has its own faces.
+`run`, `export`, `stencil-sheet`, `roundtrip`, a `convert` to a picture or a presentation, and `mcp` in a session of its own read the machine's font folders once, before the first command. The faces found, with the bundled ones, are the faces text is measured and drawn in. `mcp --connect` reads none, because the app's session has its own faces.
 
 `--bundled-fonts` reads nothing from the machine and uses the bundled faces alone, which are the same everywhere. A run and the picture it exports can then be compared between machines. For `convert` the option applies only to a picture or a presentation, and for a drawing type it is a mistake.
 
-A letter the named face lacks is drawn in the first face that has it. A face that holds a glyph only as a picture, such as a colour emoji face, is passed over for that glyph. A letter that no face draws is counted in `skipped` as `MissingGlyphs`, and drawn as the named face's missing-glyph box.
+A letter the named face lacks is drawn in another face that has it. A face of the text's weight and slant goes before a face of another. Among those, a family that also has the letter in an upright face that is not bold goes first. So the regular and the bold words of a label take one family where one has both.
+
+A face that lacks an accented letter builds it from its own letter and accent, where it has both. The text's own face does so before another face is asked, so a word stays in one face. Among other faces of the same weight and slant, one that has the ready letter goes before one that builds it.
+
+The handwriting face comes after every other face, but on a page whose labels are handwritten (`page.handwriting`) it comes first. A face that holds a glyph only as a picture, such as a colour emoji face, is passed over for that glyph. A letter that no face draws is counted in `skipped` as `MissingGlyphs`, and drawn as the named face's missing-glyph box.
 
 To see why a letter is drawn in a face, run `cargo run --release -p diacraft-text --example explain_fonts -- --family NAME --text TEXT` in a checkout. It prints, for each letter, every face the search looks at and the face chosen.
 
@@ -162,6 +188,13 @@ A step that fails ends the run. Standard error names the failing step, and the s
 $ diacraft-cli run --cmd file.new --cmd page.rename --params '{"id":99,"name":"x"}' --cmd page.add
 {"command":"file.new","result":{"history":{"redo":0,"undo":0},"pages":[{"background":false,"id":1,"name":"Page-1"}],"title":"Untitled","version":1},"step":0}
 diacraft-cli: step 1 (page.rename): invalid parameters for `page.rename`: no page has id 99
+```
+
+A step that draws or moves a flow which BPMN forbids says why to a script too. Under the words stands a line of its own, one JSON object with `reason`, `kind`, `from` and `to` ([a flow that BPMN forbids](commands/connectors.md#a-flow-that-bpmn-forbids)):
+
+```
+diacraft-cli: step 2 (connector.add): `connector.add` failed: No sequence flow leaves an end event. For a message to another pool, set its result to Message and draw a message flow.
+{"from":1,"kind":"sequence","reason":"out_of_end","to":null}
 ```
 
 A step that a lock refuses whole fails in the same way, such as a delete or a move of locked shapes alone. A step that the lock refuses in part, and a Cut of locked shapes alone, print their line with `locked` and `says`.
@@ -268,7 +301,7 @@ Without `--json` the report is a few lines of words. A file that is no package g
 
 ## `export`
 
-Writes one page of a drawing as a picture, a vector file or a PDF, or every page as one web page or one presentation, by the extension of `--out`:
+Writes one page of a drawing, its content or chosen shapes as a picture, a vector file or a PDF, or one page as a Mermaid flowchart. It writes every page as one web page, one presentation or one BPMN process model. The extension of `--out` says which:
 
 ```
 $ diacraft-cli export drawing.vsdx --page 2 --out page2.svg
@@ -278,30 +311,122 @@ $ diacraft-cli export drawing.vsdx --page 2 --out page2.svg
 | Option | What it does |
 |---|---|
 | `FILE` | The drawing, read as `file.open` reads it. A file that cannot be opened is an error that names the kind of trouble, never the path. |
-| `--out PATH` | Where to write, and what: `.png`, `.svg`, `.pdf`, `.html` or `.htm`, or `.pptx`, in any case. The file is written whole or not at all, and is never the drawing itself. |
-| `--page N` | The page's number from 1: the foreground pages first, then the background pages, as the page tabs show them. The default is the first foreground page. A web page or a presentation holds every foreground page unless `--page` names one. |
-| `--dpi N` | PNG only: pixels to the inch, 96 by default, at most 2400. A page over 16,384 pixels a side or 64 million in all is an error. |
+| `--out PATH` | Where to write, and what: the extension says the [format](#what-each-format-holds). The file is written whole or not at all, and is never the drawing itself. |
+| `--page N` | The page's number from 1: the foreground pages first, then the background pages, as the page tabs show them. The default is the first foreground page, or for three formats [every one](#pages-of-an-export). |
+| `--dpi N` | A raster picture (PNG, JPG, GIF, TIFF or BMP): pixels to the inch, 96 by default, at most 2400. A page over 16,384 pixels a side or 64 million in all is an error. |
 | `--text MODE` | SVG, PDF and web page: `text`, the default, writes letters as text where the face allows it, and `outlines` writes them as paths. |
-| `--transparent` | PNG, SVG and PDF: no white paper under the drawing. |
+| `--transparent` | PNG, GIF, SVG and PDF: no white paper under the drawing. |
+| `--no-simulation` | A `.bpmn` file: leave the simulation out. |
+| `--no-details` | A `.bpmn` file: leave the Shape Data out. |
+| `--drop-unread` | A `.bpmn` file: replace a fuller file of the same model, and lose what the export does not hold. |
 | `--bundled-fonts` | Draw in the bundled faces alone ([Fonts](#fonts)). |
 
-What each format holds:
+### Choices of a picture
+
+These options say what part of the drawing a picture is of and how its type is written. Each goes with the types it names, and with no other type: the line is refused before the drawing is read. `convert` takes them too.
+
+| Option | Types | What it does |
+|---|---|---|
+| `--part PART` | PNG, JPG, GIF, TIFF, BMP, EMF, WMF, SVG, PDF | `page`, the default, is the page on its paper. `content` is the box round every shape of the page, those of its background pages counted. `selection` is the shapes of `--shapes`, alone (a PDF keeps their page's size). |
+| `--shapes ID,ID` | the same | The IDs of the chosen shapes. It goes with `--part selection`. With no `--page`, the page is the first that holds them all. |
+| `--size SIZE` | raster | The size in pixels, `800x600`, or with `in` or `cm` after it, `4x2in` or `10x5cm`. |
+| `--colors WORD` | PNG, TIFF, BMP: `bilevel`, `16`, `256`, `high`, `true`, `gray16`, `gray256`. JPG: `rgb`, `ycc`, `gray`, `cmyk` | The colors the file holds. |
+| `--reduction WORD` | PNG, GIF, TIFF, BMP | How fewer colors are chosen: `none`, `adaptive`, `diffusion` or `halftone`. |
+| `--compression WORD` | TIFF: `none`, `group3`, `packbits`, `group4`, `lzw`, `modified_huffman`. BMP: `none`, `rle` | How the file is packed. |
+| `--quality N` | JPG | From 0 to 100. |
+| `--interlace`, `--no-interlace` | PNG, GIF | An interlaced file, or one that is not. |
+| `--progressive` | JPG | A progressive file. |
+| `--background '#RRGGBB'` | raster | The color under the drawing. |
+| `--transparent-color '#RRGGBB'` | PNG, GIF | The color that is see-through. |
+| `--rotate SIDE` | raster | A quarter turn, `left` or `right`. |
+| `--flip WAY` | raster | Mirrored, `horizontal`, `vertical` or `both`. |
+
+An EMZ, a WMZ and an SVGZ take the choices of an EMF, a WMF and an SVG.
+
+### A published PDF
+
+A PDF is one page, unless the line asks for pages or a choice below. It is then published, as [Publishing a PDF](commands/file.md#publishing-a-pdf) says. It holds the links of the shapes, a contents list and the drawing's properties, and its pages have no paper. A layer is taken by its Print cell.
+
+| Option | What it does |
+|---|---|
+| `--pages PAGES` | `all` the pages that print, a range such as `2-3`, or one such as `2`, counted among the pages that print. |
+| `--view AREA` | A part of a page: `LEFT,BOTTOM,RIGHT,TOP` in inches from its lower left corner. The page is the one `--page` names, or the first. |
+| `--part selection` with `--shapes` | One page, as large as its page, with those shapes alone. |
+| `--color-as-black` | Every color but white is black. |
+| `--no-background` | No background pages. |
+| `--no-properties` | No title, subject, keywords or author. |
+| `--no-tags` | No structure tags for accessibility. |
+| `--pdf-a` | An archive file, PDF/A. |
+| `--minimum-size` | Fine pictures are made smaller, for a smaller file. |
+| `--contents-name TEXT` | The name that heads the contents list. Without it, the drawing's file name, else its title. |
+
+These go with a `.pdf` name alone. `--pages` goes without `--part` and `--page`, and `--view` without `--part`. `--transparent` is not for a published PDF, and the PDF choices do not go with `--part content`. Each such pair is refused before the drawing is read, with status 2. A page past the last is refused with status 1.
+
+The line of a published PDF has `scope`, `pages` (each with its `id` and `name`), `links_written` and `links_left_out`, and `archive` for an archive file. Its `width` and `height` are those of the first page, in points.
+
+Raster stands for PNG, JPG, GIF, TIFF and BMP. A choice that the type does not have, such as `--quality` with a PNG, is status 2. A pair of choices that do not go together, such as some colors with a compression, is refused by the engine with status 1.
+
+### Pages of an export
+
+A web page or a presentation holds every foreground page unless `--page` names one. So does a BPMN process model, of the pages
+that have a BPMN shape. A [published PDF](#a-published-pdf) holds the pages asked for. Every other format holds one page.
+
+### What each format holds
+
+The extension of `--out` says the format, in any case: `.png`, `.jpg` (or `.jpeg`, `.jpe`, `.jfif`), `.gif`, `.tif` (or `.tiff`),
+`.bmp`, `.emf`, `.emz`, `.wmf`, `.wmz`, `.svg`, `.svgz`, `.pdf`, `.html` (or `.htm`), `.pptx`, `.bpmn` and `.mmd` (or `.mermaid`). A name that ends in
+`.drawio.svg` or `.drawio.png` is refused: [`convert`](#convert) writes it, with every page.
 
 - **PNG**: the page as the window draws it, in straight RGBA, with the physical size in the file.
-- **SVG**: paths in CSS pixels, 96 to the inch, with gradients, clips, blurred shadows and pictures as PNG data. Each shape is a group whose title and description are its alt text. A run of letters is text where each glyph is one letter, and outlines elsewhere.
-- **PDF**: one page at the page's size, with vector paths, gradients and pictures. Text is in an embedded subset of the face where its licence allows it, and outlines elsewhere. Shadows, glows, soft edges and reflections are soft masks drawn at 300 dots to the inch.
+- **JPG, GIF, TIFF and BMP**: the same drawing, on white paper unless `--background` or `--transparent` says otherwise, with the resolution in the file.
+- **EMF and WMF**: metafiles at the page's true size, with vector paths and the letters kept as text.
+- **EMZ, WMZ and SVGZ**: the EMF, WMF or SVG file in one gzip stream, often much smaller. The line says `plain_bytes`, the size of the plain file, beside `bytes`. The same drawing gives the same bytes. `.drawio.svgz` and `.excalidraw.svgz` are refused.
+- **SVG**: paths in CSS pixels, 96 to the inch, with gradients, clips, blurred shadows and pictures as PNG data. Each shape is a group whose title and description are its alt text. Letters are text, each at its own place. Right-to-left and joined scripts, and letters that no face draws, are outlines, and the words beside them stay text.
+  - The shapes of a hidden layer are in the file and not drawn, as the window writes it. `hidden_shapes` in the line counts them, and a line on standard error says how many the file holds. The exit status does not change.
+  - Do not send an SVG with hidden layers to a reader who must not see them.
+- **PDF**: one page at the page's size, with vector paths, gradients and pictures. Text is in an embedded subset of the face where its licence allows it, and outlines elsewhere. A letter that no face draws is an outline, and the words beside it stay text. Shadows, glows, soft edges and reflections are soft masks drawn at 300 dots to the inch.
 - **Web page**: one self-contained `.html` file with each page as an inline SVG under its name. A shape's link wraps it, and a closed table holds its shown shape data. The file holds no script and loads nothing. `convert` does not write one.
 - **Presentation**: a wide slide for each page, with the page's name as its title and the page as one picture. The shapes, links and shape data cannot be edited in the presentation. A hidden page gives a hidden slide.
+- **BPMN process model**: the BPMN shapes and flows of the drawing with their places, names, colors and Shape Data. What the file does not hold is in `written`, and as sentences on standard error. A file at `--out` that is an earlier form of the model and holds what the export lacks is not replaced without `--drop-unread` ([BPMN models](commands/file.md#saving-and-exporting-a-model)).
+- **Mermaid flowchart**: one page as a text with its shapes, connectors, containers and swimlanes, and no places. The page is the one `--page` names, or the first that is not a background. `--dpi`, `--text` and `--transparent` are not for it. What the text could not keep is in `written`, and as sentences on standard error ([Export as Mermaid](commands/file.md#export-as-mermaid)).
 
 `skipped` lists what the page left out or drew by a stand-in, each kind with a count and the first case in words. Examples are an EMF picture whose header cannot be read, a bevel or a 3-D turn, a hand-drawn sketch left plain, and letters written as outlines. The grid, the rulers and the guides are not drawn, as in the window.
 
-The line escapes U+2028 and U+2029, so a program that splits lines at them still reads one line.
+The line escapes U+2028 and U+2029, so a program that splits lines at them still reads one line. Every line of JSON, and every message on standard error, writes a character that shows nothing as an escape too, and a variation selector that does not stand directly after a character that shows.
 
 **Printing.** `file.print_preview` and `file.print` run in `run` after a `file.open`. `file.print` writes what a printer would get: a PDF with a page for each sheet of paper. [Printing](commands/file.md#printing), on the file commands' page, says how, with the headers and footers.
 
 **Where it writes.** Exactly where `--out` says: the command line has no granted folders. The automation roots belong to `mcp` and to the app's control channel, and the engine's `file.export` keeps to them there.
 
-A mistake in the line, such as no `--out`, an unknown extension, an option for another format or a page below 1, is status 2. A drawing that cannot be opened, a missing page, a page too large and a file that cannot be written are status 1, named on standard error.
+A mistake in the line, such as no `--out`, an unknown extension, an option for another format, a value an option cannot take or a page below 1, is status 2. A drawing that cannot be opened, a missing page, a page too large and a file that cannot be written are status 1, named on standard error.
+
+## `stencil-sheet`
+
+Draws all the shapes of a stencil in one PNG picture, each in a tile of its own with its name under it:
+
+```
+$ diacraft-cli stencil-sheet basic --out basic.png
+```
+
+It prints one JSON line: `out`, `stencil`, `masters` (the number of tiles), `width` and `height` in pixels, `bytes`, and `skipped`.
+
+| Option | What it does |
+|---|---|
+| `STENCIL` | The id of a built-in stencil, such as `basic` (Basic Shapes), or the path of a stencil file: `.vssx`, `.vssm`, `.vsx` or `.diacraft-stencil`, in any case. An id that is not found names the three nearest ids. |
+| `--out FILE.png` | The picture. It is written whole or not at all, and is never the stencil itself. |
+| `--columns N` | The tiles in a row, 1 to 40, 8 by default. |
+| `--tile N` | The side of a tile in pixels, 32 to 512, 96 by default. The names grow with it: 9 points at 96. |
+| `--scale N` | Draws the picture N times larger, 1 to 4, 1 by default. |
+| `--units UNITS` | `us` or `metric`: the units of the blank drawing each shape is dropped into, which choose the size a shape has. `us` by default. |
+| `--no-names` | No names under the tiles. |
+| `--transparent` | No white paper behind the shapes and names. |
+| `--bundled-fonts` | Draw the shapes and the names in the bundled faces alone ([Fonts](#fonts)). |
+
+The shapes are the ones the Shapes window shows, in its order, so hidden ones are left out. A drop that makes several shapes draws all of them. A calendar or a timeline is drawn as of 1 March 2027, so the same stencil gives the same picture every day.
+
+A small shape is drawn up to four times its size, and a larger one is made to fit its tile. A name takes two lines at most, and a longer one ends in an ellipsis. A shape that cannot be drawn leaves an empty frame with its name, and `skipped` names it and says why.
+
+A sheet holds at most 2,000 shapes, 16,384 pixels a side and 64 million pixels in all. A sheet past a limit is refused with the numbers before anything is drawn. A mistake in the line is status 2. A stencil that cannot be opened, a sheet too large and a file that cannot be written are status 1.
 
 ## `report`
 
@@ -321,8 +446,8 @@ $ diacraft-cli report plan.diacraft --report inventory --all-pages --out invento
 | `FILE` | The drawing, opened as `file.open` opens it. A template is the file itself. |
 | `--list` | Prints each report's `id`, `name`, `description` and `columns`, and the limits. It writes nothing, and goes with no other option. |
 | `--report ID` | The report to run, by its id as `--list` gives it or by its name in any letter case. `inventory` counts the shapes of each page by the name of their master. |
-| `--out PATH` | The file to write, whose name ends in `.csv` in any letter case. It is written whole or not at all, and is never the drawing. A link at the path is refused unless it leads to the drawing. |
-| `--all-pages` | Read every foreground page in order, and put the page's name in a first column, **Page**. Without it one page is read. |
+| `--out PATH` | The file to write, whose name ends in `.csv` in any letter case. It is written whole or not at all, and is never the drawing itself. A link at the path is refused. |
+| `--all-pages` | Read every page, the foreground pages in order and then the background pages, and put the page's name in a first column, **Page**. Without it one page is read. |
 | `--page N` | Read page N, counted as `export` counts the pages; 1 by default. It does not go with `--all-pages`. |
 | `--separator WORD` | `comma`, the default, `semicolon` or `tab`, in any letter case. |
 
@@ -330,9 +455,101 @@ The line is the answer of `report.export`: the bytes, the pages read, the shapes
 
 The status is 0 when the file is written or nothing matched. It is 1 for a drawing that cannot be opened, a missing page or report, or a file that cannot be written, named on standard error without the path. It is 2 for a mistake in the line.
 
+## `simulate`
+
+Runs the process that a drawing's BPMN shapes make, and prints a table of the results or writes them to a file:
+
+```
+$ diacraft-cli simulate orders.diacraft --list
+S1	3	Today
+S2	1	Fast
+$ diacraft-cli simulate orders.diacraft > elements.tsv
+Ended: When nothing was left to do
+Length (min): 120
+$ diacraft-cli simulate orders.diacraft --scenario Fast --out results.xlsx
+{"bytes":...,"ended":"done","format":"xlsx","notes":[],"path":"results.xlsx","tables":[...]}
+```
+
+| Option | What it does |
+|---|---|
+| `FILE` | The drawing, of any kind that `export` opens, opened as `file.open` opens it. A template is the file itself. |
+| `--list` | Prints one line for each scenario, in three columns with a tab between: its id, its level and its name. It goes with no other option. A drawing with no scenario prints nothing. |
+| `--scenario NAME\|ID` | The scenario to run, by its id as `--list` gives it or by its name in any letter case. Without it, the first scenario that holds no results of a run. |
+| `--level 1\|2\|3` | 1 follows the flow, 2 adds times, and 3 adds resources and costs. Without it, the level of the scenario, and 1 with no scenario. |
+| `--page N` | The page that the process starts from, counted as `export` counts the pages. Without it, the first page with a start event. |
+| `--table WORD` | `processes`, `elements`, `resources` or `run`, in any letter case. Without it, the elements are printed or written to a `.csv` or `.tsv` file. A workbook holds every table, and takes no `--table`. |
+| `--out PATH` | The file to write, whose name ends in `.xlsx`, `.csv` or `.tsv` in any letter case. `simulation.export` writes it, and the line printed is its answer. |
+
+A drawing with no scenario runs on what its Shape Data rows and the defaults say.
+
+Without `--out`, standard output holds one table and nothing else: a line of headings, then a line for each row, with a tab between the cells. It is the text of the `.tsv` file of [`simulation.export`](commands/diagrams.md#exporting-the-results), with line feeds and no byte order mark, so a heading names the unit of its column. How the run ended, how long it lasted and its notes go to standard error.
+
+A table with no row is left out of a run, and resources have one at level 3. Asking for such a table is a failure.
+
+A script can read the table by the names of its headings. This lists the average time of each step, the longest first:
+
+```sh
+diacraft-cli simulate orders.diacraft 2>/dev/null |
+  awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) if ($i ~ /^Average time/) column = i; next } column { print $column "\t" $1 }' |
+  sort -rn
+```
+
+A process that cannot run is named on standard error, each finding that stops it on a line of its own, with its page and, for a shape with a name, the name:
+
+```
+$ diacraft-cli simulate draft.diacraft
+diacraft-cli: the process cannot run:
+Page-1, Check invoice: Check invoice never stops. Give it a number of arrivals, or give the scenario a duration.
+```
+
+A BPMN file brings its BPSim scenarios along, so `simulate` takes a `.bpmn` file too. One without a scenario runs after `simulation.set` gives it arrivals and the drawing is saved.
+
+The status says how it went:
+
+- **0**: the run ended and the table or the file is written. A run that ends at a limit of tokens, steps or time ends with 0 too, and standard error says so.
+- **1**: a process that cannot run, a drawing that cannot be opened, a missing page or scenario, or a file that cannot be written.
+- **2**: a mistake in the line.
+
+Ctrl+C stops a long run, as it stops the other commands. The drawing is read before the run and is not held open. The file of `--out` is written whole or not at all, never over the drawing.
+
+## `document`
+
+Writes the documentation of a drawing's BPMN processes as one web page, one PDF or one Word document:
+
+```
+$ diacraft-cli document order.diacraft --out order.html
+$ diacraft-cli document order.vsdx --out order.pdf --page 1 --order name --paper a4
+$ diacraft-cli document order.vsdx --out order.docx
+```
+
+It opens the drawing as `file.open` opens it and runs `process.document`. The choices that the drawing keeps are repeated, the
+options of the line come first, and the drawing is never written. What the file holds, and what each choice says, is on
+[the diagram commands' page](commands/diagrams.md#process-documentation).
+
+| Option | What it does |
+|---|---|
+| `FILE` | The drawing to read. A template is the file itself. |
+| `--out PATH` | The file to write, whose name ends in `.html`, `.htm`, `.pdf` or `.docx` in any letter case. It is written whole or not at all, never over the drawing. |
+| `--page N` | Tell page N, counted as `export` counts the pages. Give it again for more pages. |
+| `--title TEXT`, `--subtitle TEXT` | The title and the line under it. |
+| `--order WORD` | `flow`, `name` or `drawing`. |
+| `--kinds LIST` | `activities`, `gateways`, `events` and `data`, with a comma between them. |
+| `--portrait` | Upright sheets for the diagrams. |
+| `--no-notes` | Leave out text annotations. |
+| `--black-and-white` | Pictures in greys. |
+| `--no-contents` | No table of contents. |
+| `--no-shape-data` | Leave out the other Shape Data of each element. |
+| `--used-resources` | Tell only the resources that an activity names. |
+| `--paper WORD` | `a4` or `letter`, for a PDF or a Word document. |
+| `--no-saved` | Leave aside the choices that the drawing keeps. |
+
+The line is the answer of `process.document`: the `path` as given, the `format`, the `bytes`, the pages told and what was
+counted. The status is 0 when the file is written. It is 1 for a drawing that cannot be opened, a page that is not there or a
+file that cannot be written, named on standard error. It is 2 for a mistake in the line, such as no `--out` or another ending.
+
 ## `convert`
 
-Writes a drawing as another type, by the extension of `--out`. A drawing type is the engine's own Save As, so a refusal is in the engine's words. A picture or a presentation goes the way `export` goes.
+Writes a drawing as another type, by the extension of `--out`. A drawing type is the engine's own Save As, so a refusal is in the engine's words. A picture, a presentation or a Mermaid flowchart goes the way `export` goes.
 
 ```
 $ diacraft-cli convert drawing.vsdx --out drawing.diacraft
@@ -349,15 +566,17 @@ $ diacraft-cli convert drawing.diacraft --out page1.png --page 1
 |---|---|
 | `FILE` | The drawing, stencil or template, opened as `file.open` opens it, by its bytes. A template is converted as the file itself, not as a drawing made from it. |
 | `--out PATH` | Where to write. The extension, in any case, names the type, as the list below says. The file is written whole or not at all, and never over `FILE`, through a link or another spelling of its path. |
-| `--page N`, `--dpi N`, `--text MODE`, `--transparent`, `--bundled-fonts` | A picture's options, as `export` has them. A presentation takes `--page` and `--bundled-fonts` alone. For a drawing type each is a mistake in the line. |
+| `--page N`, `--dpi N`, `--text MODE`, `--transparent`, `--bundled-fonts`, and the [choices of a picture](#choices-of-a-picture) | A picture's options, as `export` has them. A presentation and a Mermaid flowchart take `--page` and `--bundled-fonts` alone. For a drawing type each is a mistake in the line. |
 | `--drop-macros`, `--drop-objects` | Drawing types only: leave out the macro project, or the embedded objects of the other format (a VSDX drawing's in an `.odg`). The same format and `.diacraft` keep the objects. Without `--drop-macros`, a type without macros refuses a project. |
 | `--compressed` | A draw.io file only: write its pages compressed. |
+| `--drop-unread` | A `.bpmn` file only: replace a fuller file of the same model, and lose what the converted file lacks. |
 
 The types:
 
-- **Drawings**: `.diacraft`, `.diacraft-stencil`, `.diacraft-template`, the six VSDX types, `.odg`, `.otg`, and draw.io's `.drawio`, `.dio`, `.drawio.svg` and `.drawio.png`. No type writes a `.fodg`.
-- **Pictures**: `.png`, `.svg` and `.pdf`, drawn as `export` draws them.
+- **Drawings**: `.diacraft`, `.diacraft-stencil`, `.diacraft-template`, the six VSDX types, `.odg`, `.otg`, draw.io's `.drawio`, `.dio`, `.drawio.svg` and `.drawio.png`, and the BPMN process model `.bpmn`. No type writes a `.fodg`.
+- **Pictures**: `.png`, `.jpg`, `.gif`, `.tif`, `.bmp`, `.emf`, `.emz`, `.wmf`, `.wmz`, `.svg`, `.svgz` and `.pdf`, drawn as `export` draws them.
 - **Presentation**: `.pptx`, a wide slide for each foreground page, as a picture.
+- **Mermaid flowchart**: `.mmd` and `.mermaid`, one page as a text, as `export` writes it.
 
 A convert to a drawing type is `file.open` and then `file.save_as`, run as `run` runs them, so it is exactly a Save As. Which pairs the engine writes is the engine's to say:
 
@@ -366,24 +585,29 @@ A convert to a drawing type is `file.open` and then `file.save_as`, run as `run`
 - An `.odg` or `.otg` goes to `.odg`, `.otg`, `.diacraft` and the VSDX types. A flat `.fodg` goes to every drawing type, and stays as it was.
 - A stencil to `.odg` or `.otg` is refused in the engine's words, with status 1.
 - A draw.io file holds every page and no stencil. What it cannot hold is said on standard error, one sentence to a line.
+- A BPMN process model holds every page that has a BPMN shape, and no stencil. Its line has `written`, what the file cannot hold is said on standard error, and a fuller file of the same model is not replaced without `--drop-unread`.
 
 The line is one object, with `in`, `out`, `format` and `bytes` for every type:
 
 | Field | What it says |
 |---|---|
-| `in` | The type of `FILE`, as `file.open` names it, such as `vsdx`, `diacraft`, `odg` or `drawio`. |
+| `in` | The type of `FILE`, as `file.open` names it, such as `vsdx`, `diacraft`, `odg` or `drawio`. The file itself says it and not its name: an OpenDocument template is `otg`, whatever is written. |
 | `out`, `format` | `--out` as it was given, and the type written. |
 | `bytes` | The size of the file written. |
 | `variant`, `macros_dropped` | A drawing type: the type the save wrote, and how many parts of a macro project it left out. |
 | `parts` | A VSDX type: how many parts of the package were kept, rewritten, added and removed. |
+| `written` | A `.bpmn` file or a Mermaid flowchart: what the file cannot hold, by class with its count and first cases. |
 | `copied` | A `.diacraft` type: how many entries were copied as they were from the file read. |
 | `carried` | A drawing type: what the file carries of the data of the other format, by class. [The format page](diacraft-format.md), section 7.7, says more. It is never a warning. |
 | `checked` | A drawing type: what the check after the save found. The file written is read back and compared with the drawing, class by class, and each class that differs is counted. |
 | `warning_count`, `warnings` | A drawing type: the count, and the first 20 warnings as `{class, words}`. `class` is a fixed word, and `other` only for a warning no class knows. |
 | `page`, `width`, `height`, `skipped` | A picture: the fields of `export`. |
+| `page`, `nodes`, `links`, `subgraphs` | A Mermaid flowchart: the page written, and how many nodes, links and subgraphs its text has. |
 | `slides`, `pages`, `hidden`, `properties_left_out` | A presentation: the fields of `export`. |
 
 **Where it writes.** Exactly where `--out` says, as `export` does. A convert never writes its input, and it makes one file. It converts one file at a time.
+
+Some network drives and mounted file systems never confirm that a folder is on the disk. A convert to a drawing type then writes the file and ends with status 0, and one line on standard error says that the folder does not confirm it ([Saving](commands/file.md#saving)).
 
 A mistake in the line, such as no `FILE`, no `--out`, an unknown extension, an option for another type or a page below 1, is status 2. A file that cannot be opened, a refusal, a missing page and a file that cannot be written are status 1, named on standard error without the path.
 
@@ -440,7 +664,7 @@ A part is named only when the format fixes its name, such as `content.xml`, and 
 
 ```
 $ diacraft-cli roundtrip drawing.vsdx --out visit.vsdx --via diacraft --edit retext
-{"content":{"class":null,"compared":true,"count":1,"differences":[{"found":"element","part":"/…/pages/page1.xml","path":"/PageContents[0]/Shapes[0]/Shape[0]/Text[0]"}],"expected":[{"found":"text","part":"/docProps/core.xml","path":"/coreProperties[0]/modified[2]/#text[0]","what":"save_time"}],"same":false},"diacraft":{"bytes":6287},"edit":{"kind":"retext","page":1,"shape":1},"format":"vsdx","input":{"bytes":7111,"sha256":"..."},"model":{"differ":[],"differ_count":0,"same":true},"opened":true,"output":{"bytes":7129,"sha256":"..."},"refusal":null,"variant":"vsdx","via":"diacraft"}
+{"content":{"cell_orders":0,"class":null,"compared":true,"count":1,"differences":[{"found":"element","part":"/…/pages/page1.xml","path":"/PageContents[0]/Shapes[0]/Shape[0]/Text[0]"}],"expected":[{"found":"text","part":"/docProps/core.xml","path":"/coreProperties[0]/modified[2]/#text[0]","what":"save_time"}],"same":false},"diacraft":{"bytes":6287},"edit":{"kind":"retext","page":1,"shape":1},"format":"vsdx","input":{"bytes":7111,"sha256":"..."},"model":{"differ":[],"differ_count":0,"same":true},"opened":true,"output":{"bytes":7129,"sha256":"..."},"refusal":null,"variant":"vsdx","via":"diacraft"}
 ```
 
 With `--via diacraft`, a VSDX package or an OpenDocument drawing makes the trip through DiaCraft's own format, in the engine and in two sessions:
@@ -471,6 +695,7 @@ Each salted edit acts on the first top-level shape of the first page that has on
 | `edit` | `null` with no edit, else the kind, page and shape, or an error such as `no_shape`. |
 | `diacraft` | The size of the `.diacraft` file, or `null` until it was made. |
 | `content` | The content check: `compared`, `same`, `count` and the first 200 `differences`, each a part, a path of element names and a kind. The time of the Save As is in `expected` and is not counted. |
+| `content.cell_orders` | How many of `count` are a sheet or a row whose cells stand in another order. |
 | `model` | Whether the file written reads back as the drawing saved as `.diacraft`, and what differs. |
 | `refusal` | `null` when every leg was made. Else the leg refused, such as `open` or `save_back`, the kind of error and the engine's words. |
 
@@ -489,10 +714,12 @@ Compares two OpenDocument drawings part by part and element by element, as `roun
 
 ```
 $ diacraft-cli compare --content before.vsdx after.vsdx
-{"content":{"class":null,"compared":true,"count":3,"differences":[{"found":"value","part":"/…/pages/page1.xml","path":"/PageContents[0]/Shapes[0]/Shape[0]/Cell#0/@V"},...],"same":false},"first":{"bytes":7111,"sha256":"..."},"format":"vsdx","second":{"bytes":7110,"sha256":"..."}}
+{"content":{"cell_orders":0,"class":null,"compared":true,"count":3,"differences":[{"found":"value","part":"/…/pages/page1.xml","path":"/PageContents[0]/Shapes[0]/Shape[0]/Cell#0/@V"},...],"same":false},"first":{"bytes":7111,"sha256":"..."},"format":"vsdx","second":{"bytes":7110,"sha256":"..."}}
 ```
 
-The content check of two files of one format: two VSDX packages, or two OpenDocument drawings, a flat one against a package. Spacing, attribute order, prefixes, comments and the way the archive is made are ignored, and a sheet's cells compare as a set. A few forms that say nothing are the same, such as an empty element against none; [the format page](diacraft-format.md), sections 4.4 and 4.5, lists them. The line has `content` as the `--via diacraft` trip has it.
+The content check of two files of one format: two VSDX packages, or two OpenDocument drawings, a flat one against a package. Spacing, attribute order, prefixes, comments and the way the archive is made are ignored, and a sheet's cells are compared by their names. A few forms that say nothing are the same, such as an empty element against none; [the format page](diacraft-format.md), sections 4.4 and 4.5, lists them.
+
+The order of the cells both files have counts. Another order is one difference for the sheet or the row, and `cell_orders` tells how many there are. The line has `content` as the `--via diacraft` trip has it.
 
 ### `compare --changes`
 
@@ -503,7 +730,7 @@ $ diacraft-cli compare --changes older.vsdx newer.odg
 
 Two drawings of any type `file.open` reads, OLDER first and NEWER second. The line is the answer of the engine's `drawing.compare` with NEWER as the drawing on view: each change with its kind, its words, its page and shape, and the values it was and is. **This line carries the files' own texts, names and values**, because the command is for reading what changed in a person's own files. Neither file is changed.
 
-`--results FILE.csv` also writes the changes to a CSV file: UTF-8 with a byte order mark, the header `Page,Shape ID,Shape name,Shape text,Kind,Item,Was,Now`, and one record for each change. It is written whole or not at all, never through a link.
+`--results FILE.csv` also writes the changes to a CSV file: UTF-8 with a byte order mark, the header `Page,Shape ID,Shape name,Shape text,Kind,Item,Was,Now`, and one record for each change. It is written whole or not at all, never through a link and never over one of the two drawings, whatever their names end in.
 
 The status is 0 when both files open, whether or not they differ, and 1 when a file cannot be read or opened. A mistake in the line is status 2: one file or three, `--changes` with `--content`, or a `--results` that is not a `.csv` name or goes without `--changes`. [Compare Drawings](commands/review.md#compare-drawings), on the review commands' page, says more.
 
@@ -520,9 +747,12 @@ The status is 0 when both files open, whether or not they differ, and 1 when a f
 | Graphviz DOT | `.dot` and `.gv` | Editable shapes and glued connectors, laid out when the file gives no layout. |
 | GraphML | `.graphml` | Editable shapes, containers and glued connectors, with the graph's data as Shape Data. A compressed `.graphmlz` file is refused. |
 | BPMN 2.0 | `.bpmn` | BPMN shapes, pools and glued connectors, with a page for each diagram. |
-| Mermaid flowcharts | `.mmd` and `.mermaid` | Editable shapes and glued connectors, laid out in the direction the text asks for. |
+| XPDL | `.xpdl`, and `.xml` with an XPDL root | BPMN shapes, pools and glued connectors, where the file puts them, else laid out. |
+| Mermaid flowcharts, sequence diagrams and class diagrams | `.mmd` and `.mermaid` | Editable shapes and glued connectors. A flowchart is laid out in the direction its text asks for, and UML classes by their relations. A sequence diagram has its lifelines and messages in the order of the text. |
 
-No type writes DOT, GraphML, BPMN or Mermaid. **An Excalidraw scene is written** by `convert` and `export` from any drawing but a stencil. `--out x.excalidraw` is one page, the first unless `--page` names another. `--out x.excalidraw.png` or `x.excalidraw.svg` is the picture of that page with the scene inside it, and takes the picture's options. What the file could not keep is said on standard error, one sentence to a line ([Excalidraw scenes](file-format-parity.md#excalidraw-scenes)).
+No type writes DOT, GraphML or XPDL. A Mermaid flowchart is written by `convert` and `export` ([the pages above](#convert)), and no Save As writes it. A BPMN model is written as the same pages say.
+
+**An Excalidraw scene is written** by `convert` and `export` from any drawing but a stencil. `--out x.excalidraw` is one page, the first unless `--page` names another. `--out x.excalidraw.png` or `x.excalidraw.svg` is the picture of that page with the scene inside it, and takes the picture's options. What the file could not keep is said on standard error, one sentence to a line ([Excalidraw scenes](file-format-parity.md#excalidraw-scenes)).
 
 ## The settings
 

@@ -133,6 +133,9 @@ pub fn set(doc: &mut Document, page: u32, id: u32, request: &Request) -> Result<
     if rows_text == now.chosen.join(";") && separator == now.separator && labels == now.labels {
         return Ok(false);
     }
+    if let Some(why) = crate::draw::text_edit::text_lock_refusal(doc, page, id) {
+        return Err(Problem::failed(why));
+    }
     let before = doc.clone();
     let at = require_shape(doc, page, id)?;
     {

@@ -45,7 +45,7 @@ impl Target for Strokes {
     }
     fn fill(&mut self, _: &BezPath, _: &Paint, _: bool) {}
     fn fill_with_paint_transform(&mut self, _: &BezPath, _: &Paint, _: bool, _: Affine) {}
-    fn stroke(&mut self, path: &BezPath, stroke: &Stroke, _: &Paint) {
+    fn stroke_with_paint_transform(&mut self, path: &BezPath, stroke: &Stroke, _: &Paint, _: Affine) {
         self.strokes.push((path.clone(), stroke.clone()));
     }
     fn blurred<F: FnOnce(&mut Self)>(&mut self, _: f64, draw: F) {
@@ -123,6 +123,8 @@ fn doc(line_matrix: &str, effects_matrix: &str) -> Document {
         .cell("LocPinY", "0.5")
         .cell("QuickStyleLineMatrix", line_matrix)
         .cell("QuickStyleEffectsMatrix", effects_matrix)
+        // A flat cap: the dashes of each band are its stroke's own. Those of a round one end in one cap over all the bands and are drawn as one outline.
+        .cell("LineCap", "1")
         .set(CellAddr::direct("LineWeight"), Cell::inherited(Some(Value::from_text("0.01388888888888889"))).with_unit("PT"));
     let sheet = FIVE.iter().fold(page(4.0, 3.0), |p, n| p.cell(n, "40"));
     let mut doc =

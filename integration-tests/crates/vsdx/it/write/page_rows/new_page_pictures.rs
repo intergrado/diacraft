@@ -16,6 +16,7 @@ use diacraft_testkit::package::{MasterSpec, OD, PageSpec, Pkg, VIS, VsdxBuilder,
 use diacraft_vsdx::{OriginalBytes, WriteOptions, Written, write_with};
 
 use crate::read_ok;
+use crate::support::spliced::save_into;
 use crate::write::model::model_writer::{CT_OLE, NOW, new_picture_shape, package, picture};
 
 const PNG: [u8; 8] = [0x89, b'P', b'N', b'G', 1, 2, 3, 4];
@@ -53,7 +54,7 @@ fn save(doc: &Document, original: &[u8], baseline: Option<&Document>, path: Path
     let opts = WriteOptions { now: Some(NOW), ..WriteOptions::default() };
     let result = match path {
         Path::Model => write_with(doc, None, &opts),
-        Path::Splice => write_with(doc, Some(&OriginalBytes { bytes: original, baseline }), &opts),
+        Path::Splice => save_into(doc, &OriginalBytes { bytes: original, baseline }, &opts),
     };
     result.unwrap_or_else(|e| panic!("{path:?}: the save refused: {e}"))
 }
@@ -280,7 +281,7 @@ fn a_picture_from_another_format_on_a_new_page_is_given_a_part_of_its_own_and_tw
         let (one, two) = (add(doc, "One"), add(doc, "Two"));
         let opts = WriteOptions { now: Some(NOW), ..WriteOptions::default() };
         let written = match original {
-            Some(bytes) => write_with(doc, Some(&OriginalBytes { bytes, baseline: None }), &opts),
+            Some(bytes) => save_into(doc, &OriginalBytes { bytes, baseline: None }, &opts),
             None => write_with(doc, None, &opts),
         }
         .unwrap_or_else(|e| panic!("{case}: the save refused: {e}"));

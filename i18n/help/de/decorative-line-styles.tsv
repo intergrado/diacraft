@@ -1,0 +1,27 @@
+# DiaCraft's Help in German: the topic `decorative-line-styles`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Decorative line ends and dashes	Dekorative Linienenden und Striche
+summary	DiaCraft's 30 line ends and 20 dash styles for connectors and lines, and how they save.	Die 30 Linienenden und 20 Stricharten von DiaCraft für Verbinder und Linien und was beim Speichern aus ihnen wird.
+keywords	arrow, arrowhead, line end, marker, dash, dashed line, dotted, connector style, decorative, teal	Pfeil, Pfeilspitze, Linienende, Markierung, Strich, Strichart, gestrichelt, gepunktet, Linienart, Verbinderstil, dekorativ, verziert, Verzierung
+para	DiaCraft has 30 line ends and 20 dash styles of its own for connectors and other lines. They sit beside the numbered line ends and patterns, which stay as they were.	DiaCraft hat 30 eigene Linienenden und 20 eigene Stricharten für Verbinder und andere Linien. Sie stehen neben den nummerierten Linienenden und Mustern, die unverändert bleiben.
+heading	Put a decorative end on a line	Linie mit einem dekorativen Ende versehen
+item	Select the connector or line.	Wählen Sie den Verbinder oder die Linie aus.
+item	On the Home tab, open [Line](ctl:LineColorGallery) and choose **Arrows**.	Öffnen Sie auf der Registerkarte „Start“ [Linie](ctl:LineColorGallery) und wählen Sie **Pfeile**.
+item	Choose [Decorative Begin](ctl:DecorativeBeginMenu) for the start of the line, or [Decorative End](ctl:DecorativeEndMenu) for its finish.	Wählen Sie [Dekorativer Anfang](ctl:DecorativeBeginMenu) für den Anfang der Linie oder [Dekoratives Ende](ctl:DecorativeEndMenu) für ihr Ende.
+item	Choose a design from the list. Each row shows its picture and name.	Wählen Sie eine Gestaltung aus der Liste. Jede Zeile zeigt Bild und Name.
+para	A design always points out of the line: the one at the start is turned half a turn. The size follows the line's weight, and the line's size setting for that end scales it as it does for a numbered end.	Eine Gestaltung weist immer von der Linie weg: Die am Anfang ist um eine halbe Drehung gedreht. Die Größe folgt der Stärke der Linie, und die Größe, die für dieses Ende der Linie eingestellt ist, skaliert sie wie ein nummeriertes Ende.
+para	A design's black parts follow your line color. Its teal and rust parts keep their color. Line transparency fades the whole design.	Die schwarzen Teile einer Gestaltung folgen Ihrer Linienfarbe. Ihre petrol- und rostfarbenen Teile behalten ihre Farbe. Die Transparenz der Linie lässt die ganze Gestaltung verblassen.
+heading	Choose a dash style	Strichart wählen
+item	Select the line.	Wählen Sie die Linie aus.
+item	Open [Line](ctl:LineColorGallery) and choose [Decorative Dashes](ctl:DecorativeDashMenu).	Öffnen Sie [Linie](ctl:LineColorGallery) und wählen Sie [Dekorative Striche](ctl:DecorativeDashMenu).
+item	Choose a style.	Wählen Sie eine Strichart.
+para	The marks and gaps are measured in line weights, so a heavy line dashes longer. A style runs on around corners without starting over. It sets the line's cap too; you can change the cap afterwards and each mark keeps its seen length.	Striche und Lücken werden in Linienstärken gemessen, sodass eine starke Linie längere Striche hat. Eine Strichart läuft um Ecken weiter, ohne neu zu beginnen. Sie legt auch den Linienabschluss fest; Sie können ihn danach ändern, und jeder Strich behält seine sichtbare Länge.
+para	To go back, choose one of the built-in [Dashes](ctl:LinePatternGallery) or No Line. A new line color keeps the style.	Um zurückzukehren, wählen Sie einen der integrierten [Striche](ctl:LinePatternGallery) oder „Keine Linie“. Eine neue Linienfarbe behält die Strichart bei.
+heading	Save and reopen	Speichern und wieder öffnen
+para	A drawing keeps its designs in DiaCraft's own format and in VSDX and OpenDocument drawing files, and shows them again when DiaCraft opens it.	Eine Zeichnung behält ihre Gestaltungen im eigenen Format von DiaCraft sowie in VSDX- und OpenDocument-Zeichnungsdateien und zeigt sie wieder, wenn DiaCraft sie öffnet.
+item	Another program draws a dash style as a close built-in pattern.	Ein anderes Programm zeichnet eine Strichart als ein ähnliches integriertes Muster.
+item	A design on a line end is a small hidden shape in the file. A program that follows the format's rules for custom ends draws it in the line's color. The OpenDocument file includes a plain filled triangle as the fallback marker.	Eine Gestaltung an einem Linienende ist in der Datei eine kleine verborgene Form. Ein Programm, das die Regeln des Formats für eigene Linienenden befolgt, zeichnet sie in der Farbe der Linie. Die OpenDocument-Datei enthält als Ersatz ein einfaches gefülltes Dreieck.
+heading	From a script	In einem Skript
+para	The command [shape.line_styles](cmd:shape.line_styles) lists every design with its id. `shape.format` takes `begin_marker`, `end_marker` and `dash_style` with an id from that list.	Der Befehl [shape.line_styles](cmd:shape.line_styles) listet jede Gestaltung mit ihrer Kennung auf. `shape.format` akzeptiert `begin_marker`, `end_marker` und `dash_style` mit einer Kennung aus dieser Liste.

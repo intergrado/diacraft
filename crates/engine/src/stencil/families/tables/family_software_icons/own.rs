@@ -68,13 +68,6 @@ pub(super) fn wireless(pen: &mut Pen) {
     pen.dot(12.0, 19.0);
 }
 
-/// Double tap: "a fingertip with two rings" — a fingertip under two ripples.
-pub(super) fn double_tap(pen: &mut Pen) {
-    pen.circle(12.0, 15.0, 3.0);
-    arc(pen, 12.0, 15.0, 6.5, 160.0, 380.0);
-    arc(pen, 12.0, 15.0, 10.0, 160.0, 380.0);
-}
-
 /// Touch and hold: "a fingertip with a filled ring" — a pressed fingertip in a ring of two lines.
 pub(super) fn touch_and_hold(pen: &mut Pen) {
     pen.circle(12.0, 12.0, 3.0);

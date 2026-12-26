@@ -40,9 +40,16 @@ pub struct DropPreview {
     categories: Vec<String>,
     /// Whether the page sizes the new shape and stands it on its middle, whatever the place of the drop.
     page_sized: bool,
+    /// Whether the new shape is a BPMN event, which a drag can attach to an activity.
+    is_event: bool,
 }
 
 impl DropPreview {
+    /// Whether the drop makes a BPMN event, which is attached to the activity whose outline it is let go on.
+    pub fn is_event(&self) -> bool {
+        self.is_event
+    }
+
     /// Whether the drop gives the shape the page's size and stands it on the page's middle (the title blocks' frames): its box is then the page's, no snap pulls it, and a
     /// window's preview is not snapped either.
     pub fn page_sized(&self) -> bool {
@@ -87,6 +94,17 @@ impl DropPreview {
 /// is not a number, a page that is not there, a master that is not in the stencil, and a drop the command would refuse (a page that is full, a master
 /// with no shape).
 pub fn drop_preview(doc: &Document, page: u32, master: DropMaster<'_>, centre: P) -> Option<DropPreview> {
+    preview(doc, page, master, centre, true)
+}
+
+/// [`drop_preview`] without the seat of a door, a window or an opening in the wall under `centre`: the shape the drop makes off every wall, wherever `centre` is. For a
+/// window that draws the seat itself (`snap::Seats`), so that its ghost is as thick as a wall only while the pointer is over it.
+pub fn drop_preview_unseated(doc: &Document, page: u32, master: DropMaster<'_>, centre: P) -> Option<DropPreview> {
+    preview(doc, page, master, centre, false)
+}
+
+/// The drop on a copy that both previews read, with the wall's seat when `seated`.
+fn preview(doc: &Document, page: u32, master: DropMaster<'_>, centre: P, seated: bool) -> Option<DropPreview> {
     if !(centre.0.is_finite() && centre.1.is_finite()) || doc.page(page).is_none() {
         return None;
     }
@@ -94,8 +112,9 @@ pub fn drop_preview(doc: &Document, page: u32, master: DropMaster<'_>, centre: P
     // What the new shape names as its categories, read off the shape the drop makes ([`DropPreview::categories`]).
     let mut categories = Vec::new();
     let mut page_sized = false;
+    let mut is_event = false;
     let ((width, height), points) = match master {
-        DropMaster::Stock(spec) if spec.part_kind() == Some(PartKind::Pool) => structure(spec, centre, k),
+        DropMaster::Stock(spec) if spec.part_kind() == Some(PartKind::Pool) => structure(spec, centre, k, drop_scale::drop_units(doc, page)),
         _ => {
             let mut scratch = bare_copy(doc, page)?;
             let (info, built_in) = dropped_on(doc, &mut scratch, page, master, centre)?;
@@ -109,14 +128,15 @@ pub fn drop_preview(doc: &Document, page: u32, master: DropMaster<'_>, centre: P
                 (width, height) = (frame.width, frame.height);
             }
             // A door, a window or an opening over a wall takes the wall's thickness in the walls' step, which follows the drop.
-            if let Some(seated) = draw::floorplan::seat_on_copy(doc, &mut scratch, page, info.id).ok()? {
-                (width, height) = seated;
+            if seated && let Some(taken) = draw::floorplan::seat_on_copy(doc, &mut scratch, page, info.id).ok()? {
+                (width, height) = taken;
             }
             categories = draw::container::shape_categories(&scratch, page, info.id).unwrap_or_default();
+            is_event = draw::attached::is_event(&scratch, page, info.id);
             ((width / k, height / k), own_points(&scratch, page, &[info.id], (0.0, 0.0)))
         }
     };
-    (width.is_finite() && height.is_finite()).then_some(DropPreview { centre, width, height, points, categories, page_sized })
+    (width.is_finite() && height.is_finite()).then_some(DropPreview { centre, width, height, points, categories, page_sized, is_event })
 }
 
 /// The drop itself on `scratch`, a [`bare_copy`] of `doc`, centred at `centre` (paper inches), counted ([`super::Counts::drops`]): what it made, and the id of the built-in master it was made of
@@ -182,9 +202,9 @@ fn bare_copy(doc: &Document, page: u32) -> Option<Document> {
 
 /// The preview of a master whose drop is a structure made by code (BPMN's Pool): the master's size by the range of eight (`drop_scale::built_in_size`, which the command takes too) and
 /// its connection points at that size, the box centred at `centre`. The pin is the centre, in drawing units, and the box's lower left is half its size from it; a point is its offset from that
-/// corner.
-fn structure(spec: &MasterSpec, centre: P, k: f64) -> ((f64, f64), Vec<P>) {
-    let (width, height) = drop_scale::built_in_size(spec.width, spec.height, k);
+/// corner. `k` is the drawing units to a paper inch the page is drawn at, `by` the ones a drop follows ([`drop_scale::drop_units`]).
+fn structure(spec: &MasterSpec, centre: P, k: f64, by: f64) -> ((f64, f64), Vec<P>) {
+    let (width, height) = drop_scale::built_in_size(spec.width, spec.height, by);
     let (low_x, low_y) = (centre.0 * k - width / 2.0, centre.1 * k - height / 2.0);
     let points = crate::stencil::hooks::connection_offsets(spec, width, height)
         .into_iter()
@@ -194,11 +214,12 @@ fn structure(spec: &MasterSpec, centre: P, k: f64) -> ((f64, f64), Vec<P>) {
     ((width / k, height / k), points)
 }
 
-/// The size on paper, in inches, of a master drawn at 1:1 of `width` by `height` drawing inches, dropped on a page of `k` drawing inches to a paper inch, **by the range of eight alone**:
-/// its drawing size over `k` within the range, its own beyond it. What a window draws for a master whose drop it cannot make on a copy ([`drop_preview`] says none), and
-/// no more than that: a group that follows its text has the height of its text.
-pub fn size_on_paper(width: f64, height: f64, k: f64) -> (f64, f64) {
-    let (w, h) = drop_scale::built_in_size(width, height, k);
+/// The size on paper, in inches, of a master drawn at 1:1 of `width` by `height` drawing inches, dropped on page `page` of `doc`, **by the range of eight alone**: its drawing size as
+/// the page is drawn within the range, its own beyond it. What a window draws for a master whose drop it cannot make on a copy ([`drop_preview`] says none), and no more than that:
+/// a group that follows its text has the height of its text.
+pub fn size_on_paper(doc: &Document, page: u32, (width, height): (f64, f64)) -> (f64, f64) {
+    let k = units_per_inch(doc, page);
+    let (w, h) = drop_scale::built_in_size(width, height, drop_scale::drop_units(doc, page));
     if k.is_finite() && k > 0.0 { (w / k, h / k) } else { (w, h) }
 }
 

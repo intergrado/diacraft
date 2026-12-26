@@ -7,6 +7,9 @@ pub struct ReadWork {
     pub package: diacraft_container::Work,
     /// Elements of the trees the reader visited.
     pub elements: u64,
+    /// The most items (elements, attributes, texts) of parsed trees held at once: DiaCraft's document file's, which is held until the read ends, that of one part of the drawing, and that of the data on
+    /// one shape's style.
+    pub tree_nodes: u64,
     /// Attributes the reader resolved, each once.
     pub attributes: u64,
     /// Steps along `style:parent-style-name` links, and lookups of a property along a chain of styles.
@@ -72,6 +75,8 @@ pub struct ReadWork {
     /// The items of [`ReadWork::items`] that DiaCraft's document file cost: its bytes, the entries it holds for groups (read ahead of the pages) and the rest of it, read over the
     /// document. A save asks for it: what the rest of the file costs is `items` less this, and what is left of the reader's items for a document file the save writes.
     pub docfile_items: u64,
+    /// Shapes the read built, each group and each member counted, those it let go of and those of a drawing it refused among them.
+    pub shapes_built: u64,
     /// The most shapes held at once, each group and each member counted: every shape of the pages and the master pages for a read that makes a model, and those of one top-level shape for a read of the
     /// package data alone ([`crate::read_package_data`]), which lets go of each once it is read.
     pub most_shapes_held: u64,
@@ -80,6 +85,9 @@ pub struct ReadWork {
     pub shape_items: u64,
     /// The most of [`ReadWork::shape_items`] that one child of a page cost: a group with all its members.
     pub largest_shape_items: u64,
+    /// The most items that the read gave back at once, which are not in [`ReadWork::items`]: of a thing that was made to be judged and let go of (the route of a connector's markup, where DiaCraft's
+    /// data has the rows).
+    pub most_items_given_back: u64,
     /// What the model that those items were counted for holds ([`crate::ReadCost::shape_figures`]).
     pub shape_figures: crate::figures::Figures,
     /// Places of the document's user-defined properties looked at when the properties DiaCraft's data holds are put back over them: each
@@ -92,21 +100,23 @@ pub struct ReadWork {
     /// Bytes looked at to tell the kind of a picture by its first bytes (at most 64 KiB of one): once for each picture part, however
     /// many frames name it, and for each inline picture.
     pub scanned_bytes: u64,
+    /// Edges looked at to tell whether a set of an outline's subpaths lies whole on one before it (the faces of a cube, a can and a sheet): none for an outline of one set, and at most a fixed
+    /// number in one read, past which no set is found to lie on another.
+    pub face_steps: u64,
 }
 
 impl ReadWork {
-    /// What the read cost, as a save's memory estimate counts it ([`crate::index::ReadCost`]): the tree is the larger of what the read
-    /// counted (its elements and attributes, and the events it parsed), at most the reader's cap.
+    /// What the read cost, as a save's memory estimate counts it ([`crate::index::ReadCost`]).
     pub(crate) fn cost(&self) -> crate::index::ReadCost {
-        let nodes = self.elements.saturating_add(self.attributes).saturating_add(self.package.xml_events);
         crate::index::ReadCost {
             items: self.items,
             media_bytes: self.media_bytes,
-            tree_nodes: nodes.min(crate::limits::MAX_READ_XML_NODES as u64),
+            tree_nodes: self.tree_nodes,
             inflated_bytes: self.package.inflated,
             figures: crate::figures::Figures::default(),
             shape_items: self.shape_items,
             largest_shape_items: self.largest_shape_items,
+            most_items_given_back: self.most_items_given_back,
             shape_figures: self.shape_figures,
         }
     }

@@ -11,6 +11,7 @@
 
 mod arcs;
 mod beziers;
+mod cubic;
 mod ellipse;
 mod elliptical;
 mod fill;

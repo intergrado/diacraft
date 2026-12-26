@@ -4,12 +4,16 @@ use diacraft_doc::Sheet;
 
 use super::{AsRead, HeadAttrs, PLAIN, held_text, text_box_keeps_element};
 use crate::ext::payload::Tier2;
+use crate::read::styling::words::Holder;
 use crate::read::values::names::Ns;
 use crate::write::WriteError;
 use crate::write::changes::compare::PageDiff;
 use crate::write::elements::geometry::plain_form::circle_form;
 use crate::write::elements::own::{self, Pose};
-use crate::write::elements::shapes::{Editor, Element, NewShape, NewWrote, Parents, TierCtx, native, rebuilt_connection, refuse, turn_and_flips};
+use crate::write::elements::picture::{reading_unflipped, with_unsaid_cells};
+use crate::write::elements::shapes::{
+    Editor, Element, NewShape, NewWrote, Parents, TierCtx, WordsIn, native, rebuilt_connection, refuse, turn_and_flips,
+};
 use crate::write::markup::emit::Pfx;
 use crate::write::markup::lengths::same;
 
@@ -67,15 +71,8 @@ impl Editor<'_, '_> {
     pub(super) fn plain_shape_head(&mut self, input: &PlainInput<'_>, tc: &TierCtx<'_>, frame: &PlainFrame) -> Result<PlainBuilt, WriteError> {
         let data_flips = text_box_keeps_element(input.read);
         let frame_now = if data_flips {
-            let (own_turn, _) = turn_and_flips(input.sheet, &frame.here, crate::write::elements::own::PageTurn::NONE)?;
-            native::Frame::TwoD {
-                cx: frame.here.centre.0,
-                cy: frame.here.centre.1,
-                w: frame.pose.size.0,
-                h: frame.pose.size.1,
-                angle: own_turn,
-                flip: (false, false),
-            }
+            let (angle, flip) = reading_unflipped(frame.angle, input.n.outer_turn);
+            native::Frame::TwoD { cx: frame.here.centre.0, cy: frame.here.centre.1, w: frame.pose.size.0, h: frame.pose.size.1, angle, flip }
         } else {
             crate::write::elements::shapes::own_frame(input.sheet, &frame.here, frame.pose.size)?
         };
@@ -84,7 +81,14 @@ impl Editor<'_, '_> {
         let kept_after = std::mem::take(&mut self.kept.after);
         let alt = std::mem::take(&mut self.kept.alt);
         let (paragraphs, holds_text, paras, plain, text_native) = self.paragraphs_text(input.n, input.pfx)?;
-        let (ops, style_names, display) = self.shown_style(input.n, input.sheet, true);
+        let (mut ops, mut style_names, mut display) = self.shown_style(input.n, input.sheet, true)?;
+        self.turn_words(input.read.style.as_deref(), input.sheet, (&mut ops, &mut style_names))?;
+        if let Some(holder) = Holder::of_element(&input.read.element) {
+            let mirrored = !data_flips && frame.flip.0 != frame.flip.1;
+            let has_height = holder != Holder::Connector && input.read.element != "line";
+            let words = WordsIn { holder, read: Some(input.read), holds_text: !plain.is_empty(), mirrored, keeps_area: false, has_height };
+            self.say_block(input.n, words, &mut ops, &mut display)?;
+        }
         let (layer_text, layer_row) = self.read_layer(input.read.layer_as_read(), input.sheet, &input.diff.layers)?;
         let native = native::Native {
             alt: Some((alt.0.as_str(), alt.1.as_str())),
@@ -108,7 +112,9 @@ impl Editor<'_, '_> {
             picture_bytes: None,
             expected: diacraft_doc::ShapeType::Shape,
         };
-        let (tier2, dia) = self.extension_of(input.n, &native, tc)?;
+        // In a flipped group the markup, which says no flips, gives the box the group's: those the model lacks are carried at 0.
+        let said = if data_flips { with_unsaid_cells(input.n, reading_unflipped(frame.angle, input.n.outer_turn)) } else { None };
+        let (tier2, dia) = self.extension_of(said.as_ref().unwrap_or(input.n), &native, tc)?;
         let graphic = self.graphic_style((Some(input.read), &input.n.shape), ops, &dia, frame.parents.graphic.as_deref())?;
         let mut wrote: Vec<(Ns, &'static str)> = Vec::new();
         let element = element_name(input, frame);

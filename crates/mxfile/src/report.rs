@@ -16,6 +16,9 @@ pub use reading::{Reading, Unit};
 
 pub(crate) use cap::Cap;
 use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use diacraft_doc::FileLine;
 
 use crate::error::shown;
 
@@ -27,8 +30,13 @@ pub mod warn {
     pub const LIBRARY_SHAPE_DRAWN: &str = "drawio_library_shape_drawn";
     /// A shape that is drawn as a rectangle because the model has no outline for its name, the 20 most frequent names with their counts (S-R13).
     pub const SHAPE_APPROXIMATED: &str = "drawio_shape_approximated";
-    /// A swimlane whose body had a colour of its own, which is lost unless it is the header's.
+    /// A shape of one of draw.io's libraries with a setting of its own that is not kept for a save: its key or its value may not stand in the drawing, or it is past the most a shape keeps
+    /// (M-KEEP). Counted once for the shape.
+    pub const PARAMS_NOT_KEPT: &str = "drawio_params_not_kept";
+    /// A swimlane or a frame whose body had a colour of its own, which is lost unless it is the header's or the tab's.
     pub const SWIMLANE_FILL_DROPPED: &str = "drawio_swimlane_fill_dropped";
+    /// A lifeline whose stem draw.io dashes or draws in a colour of its own, and that has the line of its head here.
+    pub const LIFELINE_STEM_PLAIN: &str = "drawio_lifeline_stem_plain";
     /// A cell that turns on an effect the model draws plain: `glass`, `sketch`, `comic` or `rough`, counted once for each it turns on.
     pub const EFFECT_DROPPED: &str = "drawio_effect_dropped";
     /// A shape drawn from an inline stencil that sets colours, line styles, text, pictures or other shapes of its own inside, which are lost (M-STENCIL).
@@ -133,6 +141,16 @@ pub struct OnConnector {
     pub targets: [Option<u32>; 2],
 }
 
+/// What a file that DiaCraft wrote gives one connector ([`FileLine`]), for the engine to keep beside the drawing it finishes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LineRead {
+    /// The page, by its position in the drawing (from 0, which is not the model's page `id`).
+    pub page: u32,
+    /// The connector's shape id on that page.
+    pub id: u32,
+    pub line: Arc<FileLine>,
+}
+
 /// What a read tells beside the drawing it makes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Report {
@@ -148,6 +166,8 @@ pub struct Report {
     pub on_connectors: Vec<OnConnector>,
     /// The turned labels of connectors, for the engine to lay along their lines.
     pub label_turns: Vec<LabelTurn>,
+    /// What the file gives its connectors, when DiaCraft wrote it; empty for any other file.
+    pub lines: Vec<LineRead>,
     /// What the read cost.
     pub work: ReadWork,
     /// The bytes the model holds of what was read.
@@ -156,7 +176,7 @@ pub struct Report {
     pub page_units: Vec<PageUnits>,
 }
 
-/// What the file says of one page's measurement units, for the engine, which decides them (`drawiofile::show_in`).
+/// What the file says of one page's measurement units and its paper, for the engine, which decides the units and the printer paper.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct PageUnits {
     /// The code of DiaCraft's units attribute, one of [`crate::file::PAGE_UNIT_CODES`]; `None` when the page has none or its value is no code.
@@ -164,6 +184,8 @@ pub struct PageUnits {
     /// The paper: `pageWidth` and `pageHeight` in px as the file gives them, when it gives both and both were read with no repair. A page the mapping adds (the colour page)
     /// has the entry of the first page that takes it as its background page.
     pub paper: Option<(f64, f64)>,
+    /// The page has a drawing scale of DiaCraft's, so that `paper` is how large it is on paper and names no paper that it prints on.
+    pub scaled: bool,
 }
 
 impl Report {
@@ -175,6 +197,7 @@ impl Report {
             to_route: Vec::new(),
             on_connectors: Vec::new(),
             label_turns: Vec::new(),
+            lines: Vec::new(),
             work: ReadWork::default(),
             model_bytes: 0,
             page_units: Vec::new(),

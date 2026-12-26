@@ -1,39 +1,36 @@
 //! Pasted pictures (ours). PNG, JPEG, BMP, GIF, EMF and WMF are kept as they are, judged by their bytes as Insert, Pictures judges them
 //! (a size past the most is refused from the header, before anything is decoded). A metafile is also read whole by the
 //! metafile reader, so that a broken one is refused here and not shown as a placeholder. A device-independent bitmap and a TIFF are decoded to straight RGBA
-//! and kept as a PNG, so that they are drawn as pictures; a TIFF of a form this does not decode is kept as it is (it is drawn as a placeholder). A device-independent bitmap's
+//! (a TIFF by the renderer's reader, `diacraft_render::tiff_pixels`, which the page draws with) and kept as a PNG; a TIFF of a form that reader does not draw
+//! is kept as it is (it is drawn as a placeholder). A device-independent bitmap's
 //! alpha is its alpha mask's; one whose alpha is nothing anywhere is opaque (many programs leave that byte clear). A BMP file is no such bitmap:
-//! its fourth byte is alpha, and a paste of one whose every pixel is see-through says that it has no visible pixels. A GIF, and a TIFF that is
-//! kept as it is, say that they show as a placeholder, as an insertion of them does.
+//! its fourth byte is alpha, and a paste of one whose every pixel is see-through says that it has no visible pixels. A TIFF that is kept as it
+//! is says that it shows as a placeholder, as an insertion of it does.
 
-use std::io::Cursor;
+use crate::said;
 use std::sync::Arc;
 
-use tiff::decoder::{Decoder, DecodingResult, Limits};
-use tiff::tags::Tag;
-
 use super::{Content, Kind, Picture, Read, content};
-use crate::draw::pictures::{self, Format, MAX_PICTURE_BYTES, MAX_PICTURE_PIXELS};
+use crate::draw::pictures::{self, Format, MAX_PICTURE_BYTES};
 
-/// A picture's pixels as straight RGBA, rows from the top.
-pub(crate) struct Decoded {
-    pub(crate) width: u32,
-    pub(crate) height: u32,
-    pub(crate) rgba: Vec<u8>,
-}
+// What the reader of a packed bitmap says of one it does not take (`diacraft_metafile::packed_dib`), as `dib` words it: two sentences a person reads.
+const _: &str = said!("the bitmap is broken, or of a kind that is not read (a header under 40 bytes, or run-length, JPEG or PNG data)");
+const _: &str = said!("the bitmap is larger than the 40 megapixels a bitmap may have");
 
 /// A picture kept as its bytes are.
 pub(super) fn as_is(kind: Kind, bytes: &[u8]) -> Result<Read, String> {
+    // i18n: word = EMF picture | WMF picture | PNG picture | BMP picture | TIFF picture | JPEG picture | GIF picture
     let info = pictures::inspect(bytes).map_err(|problem| format!("the {} cannot be pasted: {}", kind.word(), problem.message))?;
     if matches!(info.format, Format::Emf | Format::Wmf) {
         let whole = (info.format != Format::Emf || emf_is_whole(bytes))
             && diacraft_metafile::parse(bytes).is_ok_and(|picture| picture.report.count(diacraft_metafile::Detail::CutShort) == 0);
         if !whole {
+            // i18n: word = EMF picture | WMF picture
             return Err(format!("the {} is broken", kind.word()));
         }
     }
     let no_visible = info.format == Format::Bmp && pictures::has_no_visible_pixels(bytes);
-    let placeholder = (!info.format.drawn()).then(|| pictures::placeholder_words(info.format));
+    let placeholder = (!info.format.drawn(bytes)).then(|| pictures::UNDRAWN_TIFF_NOTE.to_owned());
     let Read::Content(mut external) = content(Content::Picture(Picture { bytes: Arc::from(bytes), info })) else { return Ok(Read::Nothing(None)) };
     external.notes.extend(placeholder);
     // A BMP file whose every pixel is see-through is kept as it is and shows nothing, and the paste says so.
@@ -66,63 +63,10 @@ pub(super) fn dib(bytes: &[u8]) -> Result<Read, String> {
 pub(super) fn tiff(bytes: &[u8]) -> Result<Read, String> {
     // The size is asked of the header first, as an inserted file's is.
     pictures::inspect(bytes).map_err(|problem| problem.message)?;
-    match decoded_tiff(bytes, None) {
-        Some(Decoded { width, height, rgba }) => png_of(width, height, &rgba),
+    match diacraft_render::tiff_pixels(bytes, None) {
+        Some(diacraft_render::Raw { width, height, rgba }) => png_of(width, height, &rgba),
         None => as_is(Kind::Tiff, bytes),
     }
-}
-
-/// The pixels of a TIFF as straight RGBA, of the forms the decoder reads here: 8 or 16 bits a sample, grey or RGB, with or without alpha; `None` for any
-/// other, and for one it cannot read. One that is not of the size `expect`, which a caller counted from its header, is refused before its pixels are decoded.
-pub(crate) fn decoded_tiff(bytes: &[u8], expect: Option<(u32, u32)>) -> Option<Decoded> {
-    let mut limits = Limits::default();
-    // Four 16-bit samples a pixel at the most pixels.
-    limits.decoding_buffer_size = usize::try_from(MAX_PICTURE_PIXELS.checked_mul(8)?).ok()?;
-    limits.intermediate_buffer_size = limits.decoding_buffer_size;
-    limits.ifd_value_size = 1024 * 1024;
-    let mut decoder = Decoder::new(Cursor::new(bytes)).ok()?.with_limits(limits);
-    let (width, height) = decoder.dimensions().ok()?;
-    if expect.is_some_and(|size| size != (width, height)) {
-        return None;
-    }
-    let pixels = u64::from(width).checked_mul(u64::from(height)).filter(|p| *p > 0 && *p <= MAX_PICTURE_PIXELS)?;
-    let color = decoder.colortype().ok()?;
-    // Premultiplied ("associated") alpha is `ExtraSamples` 1.
-    let extra = decoder.find_tag_unsigned_vec::<u16>(Tag::ExtraSamples).ok().flatten();
-    let premultiplied = extra.is_some_and(|samples| samples.first() == Some(&1));
-    let samples: Vec<u8> = match decoder.read_image().ok()? {
-        DecodingResult::U8(samples) => samples,
-        DecodingResult::U16(samples) => samples.iter().map(|s| s.to_be_bytes()[0]).collect(),
-        _ => return None,
-    };
-    let channels = match color {
-        tiff::ColorType::Gray(8 | 16) => 1,
-        tiff::ColorType::GrayA(8 | 16) => 2,
-        tiff::ColorType::RGB(8 | 16) => 3,
-        tiff::ColorType::RGBA(8 | 16) => 4,
-        _ => return None,
-    };
-    let pixels = usize::try_from(pixels).ok()?;
-    if samples.len() < pixels.checked_mul(channels)? {
-        return None;
-    }
-    let mut rgba = Vec::with_capacity(pixels.checked_mul(4)?);
-    for pixel in samples.chunks_exact(channels).take(pixels) {
-        let [r, g, b, a] = match pixel {
-            [v] => [*v, *v, *v, 255],
-            [v, a] => [*v, *v, *v, *a],
-            [r, g, b] => [*r, *g, *b, 255],
-            [r, g, b, a] => [*r, *g, *b, *a],
-            _ => return None,
-        };
-        if premultiplied && a != 0 && a != 255 {
-            let straight = |c: u8| u8::try_from((u32::from(c) * 255 + u32::from(a) / 2) / u32::from(a)).unwrap_or(255);
-            rgba.extend_from_slice(&[straight(r), straight(g), straight(b), a]);
-        } else {
-            rgba.extend_from_slice(&[r, g, b, a]);
-        }
-    }
-    Some(Decoded { width, height, rgba })
 }
 
 /// A PNG of `rgba`, within the most bytes of a picture.

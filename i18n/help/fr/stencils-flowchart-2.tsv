@@ -1,0 +1,38 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	Flowchart stencils: W	Gabarits Logigramme : W
+summary	Shapes for flowcharts and workflows: process, decision and document boxes, swimlanes, BPMN tasks and events, arrows, IDEF0, SDL and department pictures.	Des formes pour les logigrammes et les flux de travail : processus, décisions, documents, couloirs, tâches et événements BPMN, flèches, IDEF0, SDL et images des services.
+keywords	flowchart, flow chart, process, decision, start, end, document, data, arrow, swimlane, cross-functional, bpmn, task, event, gateway, pool, workflow, department, people, idef0, sdl, pin, map marker, chevron, process steps	logigramme, diagramme de flux, algorigramme, processus, décision, début, fin, document, données, flèche, couloir, interfonctionnel, bpmn, tâche, événement, passerelle, pool, flux de travail, service, personnes, idef0, sdl, épingle, repère de carte, chevron, étapes de processus
+description	W: Every shape in DiaCraft's Flowchart stencils, for flowcharts and related process diagrams: a picture of each stencil and the names of its shapes.	W : toutes les formes des gabarits Logigramme de DiaCraft, pour les logigrammes et diagrammes de processus : une image par gabarit et le nom de ses formes.
+para	Show the steps of a process and the choices between them. Start with [Basic Flowchart](stencil:flowchart) or with the template **Basic Flowchart** in File, New. The template **Cross-Functional Flowchart** gives each team a lane, and **BPMN Diagram** opens the BPMN shapes. [Cross-functional flowcharts](topic:cross-functional-flowcharts) explains the lanes.	Montrez les étapes d’un processus et les choix entre elles. Commencez par [Basic Flowchart](stencil:flowchart) ou par le modèle **Logigramme simple** dans Fichier, Nouveau. Le modèle **Logigramme interfonctionnel** donne un couloir à chaque équipe, et **Diagramme BPMN** ouvre les formes BPMN. La rubrique [Logigrammes interfonctionnels](topic:cross-functional-flowcharts) explique les couloirs.
+heading	Work Flow Objects	Work Flow Objects
+para	25 shapes. [Open this stencil](stencil:workflow-objects)	25 formes. [Ouvrir ce gabarit](stencil:workflow-objects)
+alt	Shapes of Work Flow Objects	Formes du gabarit Work Flow Objects
+heading	Work Flow Objects - 3D	Work Flow Objects - 3D
+para	26 shapes. [Open this stencil](stencil:workflow-objects-3d)	26 formes. [Ouvrir ce gabarit](stencil:workflow-objects-3d)
+alt	Shapes of Work Flow Objects - 3D	Formes du gabarit Work Flow Objects - 3D
+heading	Work Flow Steps	Work Flow Steps
+para	22 shapes. [Open this stencil](stencil:workflow-steps)	22 formes. [Ouvrir ce gabarit](stencil:workflow-steps)
+alt	Shapes of Work Flow Steps	Formes du gabarit Work Flow Steps
+heading	Work Flow Steps - 3D	Work Flow Steps - 3D
+para	15 shapes. [Open this stencil](stencil:workflow-steps-3d)	15 formes. [Ouvrir ce gabarit](stencil:workflow-steps-3d)
+alt	Shapes of Work Flow Steps - 3D	Formes du gabarit Work Flow Steps - 3D
+heading	Workflow Actions	Workflow Actions
+para	42 shapes. [Open this stencil](stencil:workflow-actions)	42 formes. [Ouvrir ce gabarit](stencil:workflow-actions)
+alt	Shapes of Workflow Actions	Formes du gabarit Workflow Actions
+heading	Workflow Actions (Classic)	Workflow Actions (Classic)
+para	36 shapes. [Open this stencil](stencil:workflow-actions-classic)	36 formes. [Ouvrir ce gabarit](stencil:workflow-actions-classic)
+alt	Shapes of Workflow Actions (Classic)	Formes du gabarit Workflow Actions (Classic)
+heading	Workflow Conditions	Workflow Conditions
+para	8 shapes. [Open this stencil](stencil:workflow-conditions)	8 formes. [Ouvrir ce gabarit](stencil:workflow-conditions)
+alt	Shapes of Workflow Conditions	Formes du gabarit Workflow Conditions
+heading	Workflow Conditions (Classic)	Workflow Conditions (Classic)
+para	11 shapes. [Open this stencil](stencil:workflow-conditions-classic)	11 formes. [Ouvrir ce gabarit](stencil:workflow-conditions-classic)
+alt	Shapes of Workflow Conditions (Classic)	Formes du gabarit Workflow Conditions (Classic)
+heading	Workflow Stages and Steps	Workflow Stages and Steps
+para	9 shapes. [Open this stencil](stencil:workflow-stages-steps)	9 formes. [Ouvrir ce gabarit](stencil:workflow-stages-steps)
+alt	Shapes of Workflow Stages and Steps	Formes du gabarit Workflow Stages and Steps
+heading	Workflow Terminators (Classic)	Workflow Terminators (Classic)
+para	2 shapes. [Open this stencil](stencil:workflow-terminators-classic)	2 formes. [Ouvrir ce gabarit](stencil:workflow-terminators-classic)
+alt	Shapes of Workflow Terminators (Classic)	Formes du gabarit Workflow Terminators (Classic)

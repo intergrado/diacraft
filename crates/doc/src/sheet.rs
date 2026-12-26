@@ -9,6 +9,7 @@
 //! list of rows and the sheet's list of sections, and shares every other row and section with the older copy. A sheet is
 //! itself behind an `Arc` in its shape, page, master or style (`shape.rs`), so the older document keeps the old sheet.
 
+pub mod root_face;
 pub mod root_text;
 
 pub(crate) mod cached_unit;
@@ -61,15 +62,19 @@ pub const MAX_CELLS_PER_CONTAINER: usize = 4_096;
 pub const MAX_SECTIONS_PER_SHEET: usize = 8_192;
 /// Most rows one section may hold. **The most the sample-file run found in one section is 31,273** (a `Geometry` section of nearly all
 /// `RelLineTo` rows in a 17 MB master part; the next largest real one has 4,040), so this is about ten times that (a
-/// cap of 16,384 refuses 3 real files). A row is found by key in a table built the first time a lookup asks for one in a section of
-/// more than [`ROW_SCAN_LIMIT`] rows, never by a scan of them all, so the cap is not what a lookup costs.
+/// cap of 16,384 refuses 3 real files). In a section of more than [`ROW_SCAN_LIMIT`] rows a row is found by halving, where the rows
+/// stand in the order of their numbers, and else in a table built the first time a lookup asks for one, never by a scan of them all, so
+/// the cap is not what a lookup costs.
 pub const MAX_ROWS_PER_SECTION: usize = 320_000;
 /// Longest name of a cell, section or row, in bytes.
 pub const MAX_NAME_BYTES: usize = 1_024;
 
 #[derive(Clone, Debug)]
 struct Table {
+    /// The position of the first row with each key; empty where `ordered`.
     keys: HashMap<RowKey, usize>,
+    /// Whether every row has an `IX` and no name and the numbers rise through the list: a row, and the place of a new one, is then found by halving.
+    ordered: bool,
 }
 
 /// Where [`Sheet::row_slot`] found, or made, a row: the place of its section among the sheet's, and of the row among the section's.
@@ -259,7 +264,9 @@ impl Sheet {
     /// The section with this key, to change (to mark it deleted, to give it cells of its own), making it if the sheet has none. Only what
     /// is on the way to it is copied. Refuses a name that is empty or enormous and a section past the limit, and then changes nothing.
     ///
-    /// **The unknown nodes that stood among the sheet's children move with a section it makes**: it goes after the others, ahead of a node that trailed them (see the module
+    /// A section it makes goes after the others, but a `Geometry` section goes in the order of its number ([`Sheet::geometry_place`]).
+    ///
+    /// **The unknown nodes that stood among the sheet's children move with a section it makes**: it goes ahead of a node that trailed the section before it (see the module
     /// `places`). The nodes of the shape or the style that holds the sheet are not the sheet's: a writer that holds one uses [`Shape::counted_sheet`](crate::Shape::counted_sheet).
     pub fn section_mut(&mut self, key: &SectionKey) -> Result<&mut Section, DocError> {
         let at = self.section_slot(key)?;
@@ -272,7 +279,13 @@ impl Sheet {
         self.section_at_or_new(key)
     }
 
-    /// Where the section with this key is in the list, making it if it is not there: after the others, and the sheet's nodes move with it.
+    /// Where a new `Geometry` section numbered `ix` goes: before the first `Geometry` section of a higher `IX`, else after the others, so that the sections stand in the order of their numbers.
+    pub(crate) fn geometry_place(&self, ix: u32) -> usize {
+        self.sections.iter().position(|s| s.name.as_str() == "Geometry" && s.ix.is_some_and(|other| other > ix)).unwrap_or(self.sections.len())
+    }
+
+    /// Where the section with this key is in the list, making it if it is not there: a `Geometry` section in the order of its number ([`Sheet::geometry_place`]), any other after the others. The sheet's
+    /// nodes move with it.
     fn section_at_or_new(&mut self, key: &SectionKey) -> Result<usize, DocError> {
         if let Some(at) = self.sections.iter().position(|s| key.matches(s)) {
             return Ok(at);
@@ -280,10 +293,11 @@ impl Sheet {
         if self.sections.len() >= MAX_SECTIONS_PER_SHEET {
             return Err(DocError::Limit { what: "sections in a sheet", max: MAX_SECTIONS_PER_SHEET });
         }
-        let old_len = self.sections.len();
-        self.sections.push(Arc::new(Section::new(key.name.as_str(), key.ix)));
-        self.passthrough.children_inserted(self.cells.len(), old_len, &[old_len], false);
-        Ok(old_len)
+        let at = match key.ix {
+            Some(ix) if key.name.as_str() == "Geometry" => self.geometry_place(ix),
+            _ => self.sections.len(),
+        };
+        Ok(self.insert_section(at, Arc::new(Section::new(key.name.as_str(), key.ix))))
     }
 
     /// Puts `section` among the sheet's sections at `at` (at the end when that is past them), and moves the sheet's nodes: a node that stood after the section before it now stands after the

@@ -33,8 +33,8 @@ pub(crate) const TITLE: &str = "Document Stencil";
 /// The most stems a walk keeps that formulas read a shape by. Past it the walk says every stem may be read.
 const MAX_READ_STEMS: usize = 65_536;
 
-/// The `PatternFlags` that make a master a line pattern, a line end or a fill pattern.
-const PATTERN_FLAGS: [u32; 6] = [1, 65, 2, 1026, 4100, 20484];
+/// The bits of `PatternFlags` that make a master a line pattern (1), a line end (2) or a fill pattern (4); the other bits say how it covers.
+const PATTERN_BITS: u32 = 1 | 2 | 4;
 
 /// How the cells of one sheet call a master by `USE`.
 #[derive(Clone, Copy, Default)]
@@ -46,8 +46,8 @@ struct Called {
 }
 
 /// What one walk of a drawing knows: the names a `USE` can call a master by, and which masters are data graphic definitions.
-struct Walk<'d> {
-    known: MasterNames<'d>,
+struct Walk {
+    known: MasterNames,
     definitions: HashSet<u32>,
     walked: usize,
     /// The stems (`<stem>` of `<stem>.<digits>!`) that formulas read a shape by, and whether there were more than [`MAX_READ_STEMS`].
@@ -55,8 +55,8 @@ struct Walk<'d> {
     stems_full: bool,
 }
 
-impl<'d> Walk<'d> {
-    fn of(doc: &'d Document) -> Walk<'d> {
+impl Walk {
+    fn of(doc: &Document) -> Walk {
         let definitions = doc.masters.iter().filter(|m| definition::is_definition(m)).map(|m| m.id).collect();
         Walk { known: MasterNames::of(doc.masters.iter()), definitions, walked: 0, stems: HashSet::new(), stems_full: false }
     }
@@ -105,7 +105,7 @@ pub(crate) fn opened(doc: &Document) -> OpenedStencil {
 
 /// Whether the master `entry` stands for is a pattern or a line end by its `PatternFlags`.
 fn is_pattern(doc: &Document, entry: &MasterEntry) -> bool {
-    doc.masters.get(entry.position).and_then(|m| m.pattern_flags).is_some_and(|flags| PATTERN_FLAGS.contains(&flags))
+    doc.masters.get(entry.position).and_then(|m| m.pattern_flags).is_some_and(|flags| flags & PATTERN_BITS != 0)
 }
 
 /// What `stencil.list {document: true}` adds: `{id, name, builtin, document, editable, masters, masters_total}`, the masters as a stencil file's are listed. Hidden masters are left out unless

@@ -299,9 +299,32 @@ fn rpt_v21_the_inventory_is_written_from_the_line() {
     assert_eq!(
         file_text(&all),
         format!(
-            "{BOM}Page,Master Name,Quantity\r\nPlan,Circle,2\r\nPlan,Dynamic connector,1\r\nPlan,Rectangle,3\r\nPlan,Square,1\r\nPlan,Triangle,1\r\nStore,Rectangle,1\r\n"
+            "{BOM}Page,Master Name,Quantity\r\nPlan,Circle,2\r\nPlan,Dynamic connector,1\r\nPlan,Rectangle,3\r\nPlan,Square,1\r\nPlan,Triangle,1\r\nStore,Rectangle,1\r\nBG,Octagon,1\r\n"
         )
     );
     let line = &json_lines(&ran.stdout)[0];
-    assert_eq!((line["pages"].as_u64(), line["matched"].as_u64(), line["rows"].as_u64()), (Some(2), Some(9), Some(6)));
+    assert_eq!((line["pages"].as_u64(), line["matched"].as_u64(), line["rows"].as_u64()), (Some(3), Some(10), Some(7)));
+}
+
+/// A diagram read by its contents opens without a path. The input still belongs to the drawing, even with a CSV name.
+#[test]
+fn a_report_cannot_replace_its_own_imported_source() {
+    let dir = TempDir::new("report-import");
+    let diagram = dir.path("source.drawio");
+    let mut session = diacraft_testkit::fixtures::landscape_session_on(Budget::private());
+    for x in [2, 5] {
+        run(&mut session, "shape.drop", json!({"master":"rectangle","page":1,"x":x,"y":2}));
+    }
+    run(&mut session, "connector.add", json!({"from":{"id":1,"point":3},"to":{"id":2,"point":1}}));
+    run(&mut session, "file.save_as", json!({"path":s(&diagram)}));
+    let bytes = std::fs::read(diagram).unwrap();
+    let input = dir.write("source.csv", &bytes);
+    let copy = dir.path("different.csv");
+    let export = |out: &std::path::Path| cli(&["report", s(&input), "--report", "inventory", "--out", s(out)], None);
+    let control = export(&copy);
+    assert!(control.status.success() && copy.exists(), "{}", text(&control.stderr));
+    let same = export(&input);
+    assert_eq!(same.status.code(), Some(1), "{}", text(&same.stdout));
+    assert!(text(&same.stderr).contains("--out is the drawing itself"), "{}", text(&same.stderr));
+    assert_eq!(std::fs::read(input).unwrap(), bytes);
 }

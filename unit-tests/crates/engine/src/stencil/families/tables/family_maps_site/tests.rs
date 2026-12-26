@@ -2,6 +2,7 @@
 //! and reference name), SV2 (the units), every master's M20 vectors ([`vectors`], read from the vectors' sentences alone), the older files' stencils, the
 //! European Union plate left out, the garden tiles as fill patterns only, the roads' widths, the smart roads, the parking strips and the file round trips.
 
+mod road_tiles;
 mod vectors;
 
 use std::collections::BTreeMap;

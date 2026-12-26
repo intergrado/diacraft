@@ -1,7 +1,7 @@
 //! What `shape.rotation_3d` writes.
 
 /// What `shape.rotation_3d` writes. `rotation_type` is the file's number (0 none, 1 parallel, 2 perspective, 3 to 6 oblique), the angles and the perspective degrees, the
-/// distance from the ground points. Only a tile, "No Rotation" and Reset give a type; a perspective gives one by the coupling.
+/// distance from the ground points. Only a tile, "No Rotation" and Reset give a type; a perspective or an angle gives one by the coupling.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rotation3dFormat {
     pub rotation_type: Option<u8>,

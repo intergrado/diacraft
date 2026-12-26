@@ -18,10 +18,12 @@ pub(crate) use part::Part;
 pub(crate) use record::{MOST_RECORD_BYTES, Record};
 pub(crate) use said::Said;
 
-/// **The signs and axes that wait for a measurement** (the effects work's fifth research ask, gestures 4 to 7), in one place: a measured answer changes these and nothing else of the writer.
+/// **The signs and axes of the file**, in one place: a measured answer changes these and nothing else of the writer. The skew's and the light's still wait for one (the effects work's fifth
+/// research ask, gestures 4 to 7).
 pub(crate) mod provisional {
     /// What each of `draw:extrusion-rotation-angle`'s two angles is multiplied by: `RotationYAngle` (about ODF's x-axis), then `RotationXAngle` (about its y-axis). 1: the cell's own sign.
-    pub(crate) const ROTATION_SIGNS: [f64; 2] = [1.0, 1.0];
+    /// LibreOffice turns about the x-axis the other way than the cell: a positive angle there brings the bottom near.
+    pub(crate) const ROTATION_SIGNS: [f64; 2] = [-1.0, 1.0];
     /// The viewpoint a perspective is written with, where the file holds none: its x and y (inches), and what its distance along z is multiplied by.
     pub(crate) const VIEWPOINT: [f64; 3] = [0.0, 0.0, 1.0];
     /// The angle of `draw:extrusion-skew` for `RotationType` 3 to 6: top left, top right, bottom left, bottom right (degrees).
@@ -125,6 +127,9 @@ pub(crate) struct Extrusion {
     pub attrs: Vec<(Name, String)>,
     /// `draw:secondary-fill-color` of the shape's style, `None` when the cells give no colour as ODF writes one.
     pub colour: Option<String>,
+    /// `draw:extrusion-origin` of a perspective: the middle of the shape, over which DiaCraft's eye stands, where ODF's default puts it over a corner. No cell's: an element that comes to a
+    /// perspective takes it, and one that holds an origin keeps its own.
+    pub origin: Option<&'static str>,
 }
 
 /// An attribute, by its namespace and local name.
@@ -156,8 +161,10 @@ impl Extrusion {
         put(Ns::Draw, "extrusion", "true".to_owned());
         put(Ns::Draw, "extrusion-depth", format!("{thickness}pt 0"));
         put(Ns::Draw, "extrusion-rotation-angle", turned.join(" "));
+        let mut origin = None;
         match (turn == 2).then(|| distance(sheet)).flatten() {
             Some(d) => {
+                origin = Some("0 0");
                 put(Ns::Dr3d, "projection", "perspective".to_owned());
                 put(Ns::Draw, "extrusion-viewpoint", viewpoint(d, held_viewpoint));
             }
@@ -203,7 +210,7 @@ impl Extrusion {
             let shade = if material.surface == bevel::Surface::Wireframe { "draft" } else { "flat" };
             put(Ns::Dr3d, "shade-mode", shade.to_owned());
         }
-        Some(Extrusion { attrs, colour })
+        Some(Extrusion { attrs, colour, origin })
     }
 
     /// The value the extrusion gives the attribute `name`.
@@ -292,6 +299,8 @@ fn cells_digest(part: Part, sheet: &Sheet) -> Fp {
     let cell = |digest: &mut Digest, name: &str| {
         match sheet.cell(name).and_then(|c| c.value.as_ref()) {
             Some(v) => match v.number() {
+                // What the light's angle means depends on its unit.
+                Some(_) if name == "BevelLightingAngle" => digest.text(&decimal(lighting_angle(sheet), 6)),
                 Some(n) => digest.text(&decimal(n, 6)),
                 None => digest.text(&v.text().to_ascii_lowercase()),
             },
@@ -306,17 +315,7 @@ fn cells_digest(part: Part, sheet: &Sheet) -> Fp {
         Part::Depth => {
             digest.text(&decimal(number(sheet, "BevelDepthSize").max(0.0) + bevel_heights(sheet), 6));
         }
-        Part::Turn => {
-            for name in part.cells() {
-                cell(&mut digest, name);
-            }
-            // A perspective's viewpoint is made from the size.
-            if kind(sheet, "RotationType") == 2 {
-                cell(&mut digest, "Width");
-                cell(&mut digest, "Height");
-            }
-        }
-        Part::Colour | Part::Light | Part::Material => {
+        Part::Turn | Part::Colour | Part::Light | Part::Material => {
             for name in part.cells() {
                 cell(&mut digest, name);
             }
@@ -412,22 +411,24 @@ fn turn_cells(said: &Said<'_>) -> [Option<Read>; 4] {
     let [first, second] = said.get(Ns::Draw, "extrusion-rotation-angle").and_then(|t| numbers::<2>(&t)).unwrap_or([0.0, 0.0]);
     let [about_x, about_y] = provisional::ROTATION_SIGNS;
     let angle = if perspective { perspective_angle(said) } else { 0.0 };
+    // The model's angle from the file's: from 0 to a whole turn, never `-0`.
+    let held = |angle: f64, sign: f64| ((angle % 360.0 * sign).rem_euclid(360.0) + 0.0).to_radians();
     [
         read_cell("RotationType", kind, ""),
-        read_cell("RotationXAngle", (second % 360.0 * about_y).to_radians(), "DEG"),
-        read_cell("RotationYAngle", (first % 360.0 * about_x).to_radians(), "DEG"),
+        read_cell("RotationXAngle", held(second, about_y), "DEG"),
+        read_cell("RotationYAngle", held(first, about_x), "DEG"),
         read_cell("Perspective", angle, "DEG"),
     ]
 }
 
-/// The angle of view of a perspective: 2 atan(s / 2d), s the shape's larger side and d the viewpoint's distance.
+/// The angle of view of a perspective: the one in which DiaCraft's eye stands at the viewpoint's distance d, 2 atan(`EYE_IN_A_RIGHT_ANGLE` of paper / d).
 fn perspective_angle(said: &Said<'_>) -> f64 {
     let along = said
         .get(Ns::Draw, "extrusion-viewpoint")
         .and_then(|t| t.trim().strip_suffix(')')?.split_ascii_whitespace().next_back().and_then(crate::read::values::units::length))
         .map_or(crate::paper::of_paper(odf_default::VIEWPOINT_INCHES), |l| l.inches);
     let d = along / provisional::VIEWPOINT[2];
-    if d > 0.0 && said.side > 0.0 { 2.0 * (said.side / (2.0 * d)).atan() } else { 0.0 }
+    if d > 0.0 { 2.0 * (crate::paper::of_paper(bevel::EYE_IN_A_RIGHT_ANGLE) / d).atan() } else { 0.0 }
 }
 
 /// `BevelDepthColor`: the style's colour of the sides while the extrusion uses it, else the fill's.
@@ -475,12 +476,6 @@ fn light_cells(said: &Said<'_>) -> [Option<Read>; 2] {
 /// The distance of the viewpoint of the shape's perspective, `None` for a view that has none.
 fn perspective_distance(sheet: &Sheet) -> Option<f64> {
     (kind(sheet, "RotationType") == 2).then(|| distance(sheet)).flatten()
-}
-
-/// Whether an edit that changed no cell of [`CELLS`] changed the perspective's viewpoint all the same: the shape's size did, and the viewpoint's distance is made from it.
-pub(crate) fn viewpoint_moved(was: &Sheet, now: &Sheet) -> bool {
-    let along = |sheet: &Sheet| perspective_distance(sheet).map(|d| decimal(d, 6));
-    along(was) != along(now)
 }
 
 /// Whether the distance of the viewpoint `held` is another than the one of the shape's perspective now (never for a view that has none).
@@ -545,15 +540,14 @@ fn direction(azimuth: f64) -> String {
     format!("({} {} {})", decimal(x * sx, 6), decimal(y * sy, 6), decimal(z * sz, 6))
 }
 
-/// The distance of the viewpoint of a perspective of `Perspective` radians on a shape of the sheet's size, in inches: the larger side over 2 tan of half the angle. `None` when that is no
-/// distance (an angle of 0 or of a half turn and more, a shape of no size).
+/// The distance of the viewpoint of a perspective of `Perspective` radians, in lengths of the drawing made: where DiaCraft's own eye stands (`bevel::eye_distance`, on paper), so that another
+/// program sees what DiaCraft draws. `None` when that is no distance (an angle of 0 or of a half turn and more).
 fn distance(sheet: &Sheet) -> Option<f64> {
     let angle = number(sheet, "Perspective");
     if !(angle > 0.0 && angle < std::f64::consts::PI) {
         return None;
     }
-    let side = number(sheet, "Width").abs().max(number(sheet, "Height").abs());
-    let d = side / (2.0 * (angle / 2.0).tan());
+    let d = crate::paper::of_paper_made(bevel::eye_distance(angle / 2.0), 1.0);
     (d.is_finite() && d > 0.0).then(|| d.min(MOST))
 }
 

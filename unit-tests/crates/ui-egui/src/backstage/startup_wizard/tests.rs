@@ -11,7 +11,7 @@ fn wizard_host_stop_keeps_listening_for_the_completed_result() {
     let progress = Arc::new(Progress::default());
     progress.report("Scanning a controlled source", true);
     let (send, done) = mpsc::channel();
-    setup.job = Some(Job { progress: progress.clone(), revision: app.session.revision(), done, params: Arc::new(json!({})), waits: 0 });
+    setup.job = Some(Job { progress: progress.clone(), done, params: Arc::new(json!({})), waits: 0 });
     app.ui.new_page.wizard = Some(setup);
     let mut w = egui_kittest::Harness::builder().with_size([800.0, 600.0]).build_eframe(|_| app);
     w.step();
@@ -22,7 +22,7 @@ fn wizard_host_stop_keeps_listening_for_the_completed_result() {
     assert!(progress.stop_requested() && !progress.cancelled());
     assert!(w.state().wizard_working());
     assert_eq!(w.state().session().stencils().open_builtins(), ["flowchart", "cross-functional"]);
-    let ready = Prepared::create(json!({"template":"organization_chart_wizard","wizard":{"empty":true}}), progress).unwrap();
+    let ready = Prepared::create(json!({"template":"organization_chart_wizard","wizard":{"empty":true}}), progress, true).unwrap();
     assert!(send.send(Ok(ready)).is_ok());
     w.step();
     assert!(!w.state().wizard_working());
@@ -70,7 +70,7 @@ fn cancel_behind_a_master_window_leaves_the_worked_on_drawing() {
     let mut app = DiacraftApp::new(session, None);
     let master = app.session().document().and_then(|doc| doc.masters.iter().next().map(|master| master.id)).expect("a master");
     app.execute("master.edit", &json!({"master": master})).unwrap();
-    app.ui.new_page.initial_blank = Some(app.session.revision());
+    app.ui.initial_blank = Some(app.session.revision());
     let setup = Setup::new(&app, "organization_chart_wizard", Units::Metric, None).unwrap();
     app.wizard_cancel(setup);
     assert_eq!(app.notice(), None, "a new drawing was asked for, and refused");

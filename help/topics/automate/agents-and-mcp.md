@@ -29,12 +29,21 @@ To let an agent work in the window, start DiaCraft with its control channel on: 
 
 ## What the agent can do {#tools}
 
-The server offers six tools:
+The server offers seven tools:
 
 - `command_list` lists DiaCraft's commands, with what each takes and whether it can run now.
 - `command_run` runs one command, and `command_batch` runs several as one step you can undo.
 - `doc_inspect` describes the open drawing: its title and pages.
+- `page_picture` shows the agent a page as an image, as an export draws it. It needs no window and no folder.
 - `ui_inspect` and `ui_screenshot` look at the window, and need the window.
+
+The picture goes to the agent that asked, which may hand it to the service it runs on; DiaCraft sends it nowhere else.
+
+With several drawings open in the window, the agent can work in one you are not looking at, and the drawing in front stays as it is. See [Work in a drawing you are not looking at](topic:control-channel#drawings). A session of its own has one drawing.
+
+The command `bpmn.graph` tells an agent what process a BPMN page holds. It lists the steps, the flows, the pools and lanes, and the order in which the process runs.
+
+The command `container.attach_edge` attaches an event to a side of a task or a sub-process, so that it moves with it. The command `bpmn.detach_event` takes it off.
 
 An agent can learn what DiaCraft does by searching DiaCraft's help: see [Ask for help from a program](topic:help-from-programs).
 
@@ -60,7 +69,7 @@ What you copy in one document you can paste in another: the clipboard goes with 
 
 ## Keep its files to your folders {#folders}
 
-With no limits, the agent's commands can open and save any file you can, except one on a network share or a device path. The agent reaches a share only when you give a folder that lies on it; what you do yourself reaches it as usual.
+With no limits, the agent's commands can open and save any file you can, except one on a network share or a device path. The agent reaches a share only when you give a folder that lies on it or holds a place where one is mounted. What you do yourself reaches it as usual.
 
 To keep the agent's files to folders you choose, add these arguments after `--headless`, each followed by a folder:
 

@@ -23,3 +23,30 @@ fn a_transparency_is_held_within_its_range() {
     assert!((0. ..=1.).contains(&held));
     kani::cover!((held > 0.25) & (held < 0.5), "a transparency is kept");
 }
+
+/// For **every** pair of numbers: the roughness is 0, 1 or 2; 0 just for a sketch that moves neither its line nor its fill, and 2 just from the middle of the two changes up.
+#[kani::proof]
+fn a_sketch_has_one_of_three_strengths() {
+    let line: f64 = kani::any();
+    let fill: f64 = kani::any();
+    let rough = roughness(line, fill);
+    assert!(rough <= 2);
+    assert!((rough == 0) == ((held(line) <= 0.) & (held(fill) <= 0.)));
+    assert!((rough == 2) == (held(line) >= ROUGH_FROM));
+    kani::cover!(rough == 1, "a light sketch");
+    kani::cover!(rough == 2, "a rough one");
+}
+
+/// For **every** number: a pattern is a hatch or none; a hatch is no solid fill, and one that is only near is a `hachure`.
+#[kani::proof]
+fn a_pattern_is_a_hatch_or_none() {
+    let pattern: f64 = kani::any();
+    let found = hatch(pattern);
+    if let Some((style, near)) = found {
+        assert!(style != FillStyle::Solid);
+        assert!(!near | (style == FillStyle::Hachure));
+        assert!((2. ..=16.).contains(&pattern));
+    }
+    kani::cover!(matches!(found, Some((FillStyle::CrossHatch, false))), "a grid");
+    kani::cover!(matches!(found, Some((FillStyle::Hachure, true))), "a level line");
+}

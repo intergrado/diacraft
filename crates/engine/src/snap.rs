@@ -34,7 +34,7 @@ mod target;
 
 pub use anchor::Anchor;
 pub use angles::{Angles, MAX_ANGLES, NotAngles};
-pub use dropped::{DropMaster, DropPreview, drop_copy, drop_preview, size_on_paper};
+pub use dropped::{DropMaster, DropPreview, drop_copy, drop_preview, drop_preview_unseated, size_on_paper};
 pub use extend::Extension;
 pub use extend::hover::{Hovered, Looked, MAX_HOVERED, Over, hover};
 pub use geometry::{
@@ -53,6 +53,7 @@ pub use subject::{BoxAt, MAX_OWN_SHAPES, MAX_SNAPPED_SHAPES, SubjectBounds, boun
 pub use subject::{resized_by, snap_resize, snap_resize_ext, snap_resize_set, snaps_in_its_own_axes};
 pub use target::Target;
 
+pub use crate::draw::floorplan::{Seat, Seats};
 use diacraft_doc::Document;
 pub(crate) use geometry::{Budget, Purpose, outline_for};
 pub(crate) use subject::{bounds_each, own_points_each};
@@ -61,8 +62,9 @@ pub(crate) use subject::{bounds_each, own_points_each};
 pub const MAX_CANDIDATES: usize = 64;
 
 /// The most library queries one call of [`snap`] makes: a box or a point is asked, then, when it snapped on one axis only, the other axis alone, and, when the
-/// moving shapes have places of their own, the outlines apart; a resize that moves both sides of an axis is asked side by side. The engine's budgets (points,
-/// pieces, pairs, outlines, connection rows) are the call's, not each query's.
+/// moving shapes have places of their own, the outlines apart; a box with a guide in reach is asked by the lines first, then by the handles or the other axis;
+/// a resize that moves both sides of an axis is asked side by side. The engine's budgets (points, pieces, pairs, outlines, connection rows) are the call's, not
+/// each query's.
 pub const MAX_LIBRARY_QUERIES: usize = 3;
 
 /// The most times a call reads the index for the shapes near a window: the library's own bound for one query (`craft_snap::MAX_GATHERS`: five windows to find
@@ -136,8 +138,8 @@ pub struct Query<'a> {
     /// The screen points to a paper inch: the zoom (it sets a variable grid's pitch, and how far a target pulls in inches). [`DEFAULT_ZOOM`] if it is
     /// not a positive number.
     pub zoom: f64,
-    /// For a box: places of the shapes that move (their connection points, at most [`MAX_OWN_POINTS`] are used) that may be pulled to the connection points,
-    /// vertices, outlines and intersections of other shapes, as the corners and middles of the box are. Empty for a point.
+    /// For a box: places of the shapes that move (their connection points, at most [`MAX_OWN_POINTS`] are used) that may be pulled to the guides and to the
+    /// handles of other shapes, as the corners and middles of the box are. Empty for a point.
     pub own_points: &'a [P],
 }
 
@@ -186,7 +188,8 @@ pub struct Snapped {
     /// What to add to the subject, in paper inches.
     pub dx: f64,
     pub dy: f64,
-    /// What it snapped to: one hit for each axis that moved, or one for a place.
+    /// What it snapped to: one hit for each axis that moved, or one for a place. A handle that gives a box its place on one axis, beside a guide on the other, is
+    /// a hit on that axis.
     pub hits: Vec<Hit>,
     /// What a connector's end landed on, for [`Use::Connect`].
     pub glue: Option<Glue>,
@@ -225,7 +228,8 @@ pub struct Snapped {
     pub flattened: usize,
     /// The containers the query looked at to find the one the subject would join (the dynamic grid inside a container), at most [`crate::draw::container::MAX_ROOMS`].
     pub rooms_looked: usize,
-    /// The pairs of a line guide and a connection point of the moving shapes the query weighed, at most [`MAX_GUIDES`] times [`MAX_OWN_POINTS`].
+    /// The pairs of a guide and a place of the box or a connection point of the moving shapes the query weighed, at most [`MAX_GUIDES`] times the nine
+    /// places and [`MAX_OWN_POINTS`].
     pub guide_pairs: usize,
     /// The queries the call made of the library: those of the page's targets and the one of a container's room, at most [`MAX_LIBRARY_QUERIES`].
     pub queries: usize,

@@ -10,22 +10,27 @@
 //! save may scan is refused as `write_limit`, with nothing written.
 
 mod edited;
+mod own_elements;
 mod save;
 mod text;
+mod whole;
 
 use std::borrow::Cow;
 
 use diacraft_container::xml::is_name;
 use diacraft_doc::{Document, RawElement, RawNode};
 
-use super::super::super::bookkeeping::meta::{self, FlatPlan};
+use super::super::super::bookkeeping::meta::{self, FlatMeta, FlatPlan};
 use super::super::super::markup::scan::PartKind;
 use super::super::super::{Saving, WriteError, WriteOptions, WriteWork, Written, new_index};
 use super::super::{escape_value, has_bad_char};
-use crate::index::{Fingerprint, ITEM_BYTES, OriginalPackage};
+use crate::ext::flat_document;
+use crate::index::{Fingerprint, OriginalPackage};
 use crate::limits::Limits;
 use crate::package::flat::{self as shape, Claim, Head};
+use crate::write::save::scanned_made::ScannedMade;
 use crate::{Form, Variant};
+use own_elements::{Change, Places, Wrote};
 
 /// The most bytes of DiaCraft's extension a save writes: it is cells in attribute values, and the reader's cap on one attribute is 1 MiB.
 const MOST_EXTENSION_BYTES: usize = 16 * 1024 * 1024;
@@ -39,13 +44,11 @@ const THE_DOCUMENT: &str = "the document";
 /// The words of a refusal of a change of the master pages of a flat drawing's background pages.
 const WORDS_FLAT_BACKGROUND: &str = "a change of a background page, or of a page that names one, that changes the master pages of a flat drawing (a package is saved with such a change)";
 
-/// What the last pass writes: the generator, the root's media type and DiaCraft's extension.
+/// What the last pass writes: what goes into `office:meta`, the root's media type and DiaCraft's two elements.
 #[derive(Default)]
 struct Housekeeping<'a> {
-    /// DiaCraft's generator in `office:meta`: an edited save writes it, an unedited one does not.
-    generator: bool,
-    /// The time of the save, written as `dc:date` beside the generator (`WriteOptions::modified`).
-    modified: Option<&'a str>,
+    /// The generator, the time of the save, and the title and the properties when they changed.
+    meta: FlatMeta<'a>,
     /// The kind asked for, when the root does not say it.
     media: Option<Variant>,
     /// What the root says now, which [`Head`] found in the document as it was given: where its start tag and its `office:mimetype` value lie, and the
@@ -54,11 +57,19 @@ struct Housekeeping<'a> {
     /// DiaCraft's extension as the model has it, written when `write_extension` says it differs from the document's.
     extension: Option<&'a RawElement>,
     write_extension: bool,
+    /// The drawing whose data goes into the element of what a package keeps in DiaCraft's document file, when that data is not the document's.
+    document: Option<&'a Document>,
 }
 
-/// The fingerprint of a flat document for the index a save makes: the whole document is the one part, so it takes the content's place.
+/// The document the last pass made, and what it wrote of that element.
+struct Made {
+    bytes: Vec<u8>,
+    wrote: Wrote,
+}
+
+/// The fingerprint of a flat document for the index of a read or of a save: the whole document is the one part, so it takes the content's place.
 pub(crate) fn flat_fingerprint(bytes: &[u8]) -> Fingerprint {
-    Fingerprint { content: shape::fingerprint(bytes), styles: (0, 0) }
+    Fingerprint { content: shape::fingerprint(bytes), ..Fingerprint::default() }
 }
 
 /// The element `root` as XML text, written as it is held: its name, each attribute in order (the `xmlns` declarations among them), and each child in order
@@ -87,15 +98,15 @@ fn element_text(root: &RawElement, work: &mut WriteWork, limits: &Limits) -> Res
 
 /// The document with the last pass made: `None` when nothing is to be written. One scan and one sweep write DiaCraft's generator in `office:meta`
 /// (made as the first child, holding only `meta:generator`, when the document has none, with the meta namespace declared on it when the root does not
-/// declare it), the media type on the root when a kind is asked for (the rule for a template), and DiaCraft's extension, the one child
-/// in DiaCraft's namespace, as the last child of the root, after `office:body`, or where the document already has it.
-fn housekeeping(bytes: &[u8], wants: &Housekeeping<'_>, limits: &Limits, work: &mut WriteWork) -> Result<Option<Vec<u8>>, WriteError> {
-    if !wants.generator && wants.modified.is_none() && wants.media.is_none() && !wants.write_extension {
+/// declare it), or the whole element when the title or a property changed, the media type on the root when a kind is asked for (the
+/// rule for a template), and DiaCraft's two elements ([`own_elements::put`]).
+fn housekeeping(bytes: &[u8], wants: &Housekeeping<'_>, limits: &Limits, work: &mut WriteWork) -> Result<Option<Made>, WriteError> {
+    let own = wants.write_extension || wants.document.is_some();
+    if !wants.meta.generator && wants.meta.modified.is_none() && wants.media.is_none() && !own {
         return Ok(None);
     }
     let words = "a change to a flat document that cannot be scanned (it is written in UTF-16, or its XML is not well-formed)";
-    let FlatPlan { mut splicer, root_open_end, root_close_start, root_bound, extension } =
-        meta::plan_flat(bytes, wants.generator, wants.modified, limits, work)?.ok_or(WriteError::Unsupported(words))?;
+    let mut plan = meta::plan_flat(bytes, wants.meta, limits, work)?.ok_or(WriteError::Unsupported(words))?;
     // The kind asked for, on the root's `office:mimetype`: its value replaced where it lies, or the attribute added to the root's start tag.
     if let Some(variant) = wants.media {
         let media = escape_value(variant.media_type(), b'"');
@@ -103,49 +114,74 @@ fn housekeeping(bytes: &[u8], wants: &Housekeeping<'_>, limits: &Limits, work: &
             wants.head.ok_or(WriteError::MediaType("the document's root cannot be read within its first 64 KiB, so the kind cannot be stated"))?;
         work.charge_attribute(limits)?;
         match head.mimetype {
-            Some((from, to)) => splicer.replace(from, to, media),
+            Some((from, to)) => plan.splicer.replace(from, to, media),
             None => {
                 let prefix = match head.prefix() {
                     "" => head.attr_prefix.clone(),
                     own => Some(own.to_owned()),
                 }
                 .ok_or(WriteError::MediaType("the document's root binds no prefix to the office namespace to write office:mimetype under"))?;
-                splicer.insert(head.tag.1.saturating_sub(1), format!(" {prefix}:mimetype=\"{media}\""));
+                plan.splicer.insert(head.tag.1.saturating_sub(1), format!(" {prefix}:mimetype=\"{media}\""));
             }
         }
     }
-    // DiaCraft's extension: replaced where the document has it, put last when it has none, taken out when the model has none.
-    if wants.write_extension {
-        let (name, text) = match wants.extension {
-            Some(el) => (Some(&*el.name), Some(element_text(el, work, limits)?)),
-            None => (None, None),
-        };
-        match (extension, text) {
-            (Some((_, start, end)), Some(text)) => splicer.replace(start, end, text),
-            (Some((lead, _, end)), None) => splicer.remove(lead, end),
-            (None, Some(text)) => {
-                // After the document's last child, on a line of its own when the document is laid out in lines.
-                let lines = bytes.get(root_close_start.saturating_sub(1)) == Some(&b'\n');
-                splicer.insert(root_close_start, if lines { format!(" {text}\n") } else { text });
-            }
-            (None, None) => {}
-        }
-        // The element's own prefix must be bound where it is written: on itself, or on the root, which gets the declaration when it has none.
-        if let (Some(name), Some(el)) = (name, wants.extension)
-            && let Some((prefix, _)) = name.split_once(':')
-        {
-            let declared = el.attrs.get(&format!("xmlns:{prefix}")).is_some();
-            let on_root = wants.head.and_then(|h| h.declarations.iter().find(|(p, _)| p == prefix)).map(|(_, uri)| uri.as_str());
-            let known = root_bound.contains(prefix);
-            if !declared && !known {
-                work.charge_attribute(limits)?;
-                splicer.insert(root_open_end.saturating_sub(1), format!(" xmlns:{prefix}=\"{}\"", diacraft_doc::DIACRAFT_URN));
-            } else if !declared && on_root.is_some_and(|uri| uri != diacraft_doc::DIACRAFT_URN) {
-                return Err(WriteError::Unsupported("DiaCraft's extension in a prefix that the document's root binds to another namespace"));
-            }
-        }
+    let wrote = if own { put_own(bytes, wants, &mut plan, limits, work)? } else { Wrote::Nothing };
+    let bytes = plan.splicer.apply(work, limits)?;
+    // The drawing is one part, and the reader takes none of more bytes.
+    let most = limits.container.max_part_bytes.min(limits.max_xml_bytes);
+    if own && bytes.len() as u64 > most {
+        return Err(WriteError::Limit { what: "bytes in a flat drawing with DiaCraft's data in it", max: most });
     }
-    Ok(Some(splicer.apply(work, limits)?))
+    Ok(Some(Made { bytes, wrote }))
+}
+
+/// Puts DiaCraft's two elements in the document: its extension as the model has it, and what a package keeps in DiaCraft's document file, each when the save writes it.
+fn put_own(bytes: &[u8], wants: &Housekeeping<'_>, plan: &mut FlatPlan<'_>, limits: &Limits, work: &mut WriteWork) -> Result<Wrote, WriteError> {
+    let data = match wants.extension {
+        _ if !wants.write_extension => Change::Stays,
+        Some(el) => Change::Is(element_text(el, work, limits)?),
+        None => Change::Goes,
+    };
+    let document = match wants.document {
+        Some(doc) => {
+            let old = plan.document.and_then(|at| bytes.get(at.start..at.end));
+            // With the first taken out, one that repeats it would be read in its place: an empty one keeps it.
+            Change::of(flat_document::text(doc, old, limits, work)?.or_else(|| plan.document_repeats.then(flat_document::empty)))
+        }
+        None => Change::Stays,
+    };
+    let wrote = document.wrote();
+    own_elements::put(
+        &mut plan.splicer,
+        bytes,
+        &Places { data: plan.extension, document: plan.document, close: plan.root_close_start },
+        (data, document),
+    );
+    if wants.write_extension
+        && let Some(el) = wants.extension
+    {
+        declare_prefix(el, wants.head, plan, limits, work)?;
+    }
+    Ok(wrote)
+}
+
+/// The prefix of the extension `el` must be bound where it is written: on itself, or on the root, which gets the declaration when it has none.
+fn declare_prefix(el: &RawElement, head: Option<&Head>, plan: &mut FlatPlan<'_>, limits: &Limits, work: &mut WriteWork) -> Result<(), WriteError> {
+    let Some((prefix, _)) = el.name.split_once(':') else { return Ok(()) };
+    if el.attrs.get(&format!("xmlns:{prefix}")).is_some() {
+        return Ok(());
+    }
+    // (The title and the properties may have been given the prefix on the root by the same pass.)
+    let just_made = plan.declared.iter().find(|(name, _)| name.strip_prefix("xmlns:") == Some(prefix)).map(|(_, uri)| uri.as_str());
+    let on_root = just_made.or_else(|| head.and_then(|h| h.declarations.iter().find(|(p, _)| p == prefix)).map(|(_, uri)| uri.as_str()));
+    let known = just_made.is_some() || plan.root_bound.contains(prefix);
+    if !known {
+        work.charge_attribute(limits)?;
+        plan.splicer.insert(plan.root_open_end.saturating_sub(1), format!(" xmlns:{prefix}=\"{}\"", diacraft_doc::DIACRAFT_URN));
+    } else if on_root.is_some_and(|uri| uri != diacraft_doc::DIACRAFT_URN) {
+        return Err(WriteError::Unsupported("DiaCraft's extension in a prefix that the document's root binds to another namespace"));
+    }
+    Ok(())
 }
 
 /// The kind a save writes, and why: what the root says, and what [`WriteOptions::variant`] asks for. `None` when nothing is written of the kind (nothing was
@@ -192,46 +228,60 @@ pub(in crate::write) fn write(
         let limits = &options.limits;
         let mut opened = crate::package::open(original.bytes, limits, &mut work.package).map_err(WriteError::Original)?;
         if original.index.fingerprint().is_some_and(|f| *f != super::super::super::fingerprint_of(&opened)) {
-            return Err(WriteError::Mismatch(
-                "the index is the one a save made for other bytes than these: a save's index goes with the package that save gave",
-            ));
+            return Err(WriteError::Mismatch(super::super::super::save::splice_into_phases::WORDS_OTHER_BYTES));
         }
         let (converted, notes) = super::super::package::convert::flatten(&mut opened, limits, work)?;
         drop(opened);
         // The document the parts were put together as: each prefix of the root's declarations once, which a flat document is.
         super::super::unique::check_part(THE_DOCUMENT, &converted, limits, work)?;
-        // The package's index is the flat document's: the elements are the same, in the same order. It goes with the bytes made.
-        let index = original.index.clone().with_fingerprint(flat_fingerprint(&converted));
-        let mut done = write_flat(doc, &OriginalPackage { bytes: &converted, index: &index }, options, work)?;
+        // The package's index is the flat document's: the elements are the same, in the same order. It goes with the bytes made, which no page was read from.
+        let mut index = original.index.clone().with_fingerprint(flat_fingerprint(&converted));
+        index.let_go_of_pages_as_read();
+        let mut done = write_flat(doc, &OriginalPackage { bytes: &converted, index: &index }, true, options, work)?;
         done.notes.splice(0..0, notes);
         return Ok(done);
     }
-    write_flat(doc, original, options, work)
+    write_flat(doc, original, false, options, work)
 }
 
-/// [`write()`] of a flat original.
-fn write_flat(doc: &Document, original: &OriginalPackage<'_>, options: &WriteOptions, work: &mut WriteWork) -> Result<Written, WriteError> {
+/// [`write()`] of a flat original, which this save put together from the parts of a package (`converted`) or was given.
+fn write_flat(
+    doc: &Document,
+    original: &OriginalPackage<'_>,
+    converted: bool,
+    options: &WriteOptions,
+    work: &mut WriteWork,
+) -> Result<Written, WriteError> {
     let limits = &options.limits;
     if options.form == Some(Form::Package) {
         return Err(WriteError::Unsupported(
             "a flat drawing saved as a package (the pictures would move to Pictures/ and the automatic styles split by the part that uses them: no rule says which)",
         ));
     }
-    let bytes = original.bytes;
-    let head = shape::head(bytes);
-    let save::Begun { media, figures, grown, beside, baseline, report } = save::begin(doc, original, options, work, head.as_ref())?;
-    let save::Compared { baseline, diff, cost } = save::compare_flat(doc, original, options, work, baseline, &report, &beside)?;
+    let head = shape::head(original.bytes);
+    let save::Begun { media, figures, grown, old } = save::begin(doc, original, options, work, head.as_ref())?;
+    let whole = whole::Whole::of(original, &old.report)?;
+    let declared = whole.as_ref().map(whole::Whole::original);
+    let spliced = declared.as_ref().unwrap_or(original);
+    let diff = save::compare_flat(doc, spliced, options, &old, work)?;
+    crate::test_support::edits::note(&diff);
     save::check_background(&diff)?;
-    save::check_group_data(doc, original.index, &report.index, &baseline, &diff, work)?;
-    let copies = save::copy_notes(&report);
-    let extension_changed = save::extension_differs(doc, baseline);
-    if !diff.any() && !extension_changed {
+    save::check_group_data(doc, original.index, &old.report.index, &old.doc, &diff, work)?;
+    let mut copies = save::copy_notes(&old.report);
+    let (own, lost) = save::own_data(doc, &old.doc, old.report.carry.other_version, options.drop_macros);
+    copies.extend(lost);
+    // A document that was given and that nothing edited is written as it is, also where it lacks the declaration of DiaCraft's prefix.
+    let original = if converted || diff.any() || own.any() { spliced } else { original };
+    let bytes = original.bytes;
+    let head = if whole.is_some() { shape::head(bytes) } else { head };
+    if !diff.any() && !own.any() {
         // The document as given, and only the root's media type changed when a kind was asked for: the model is not edited either way.
         // An unedited Save As writes the save's time all the same.
         let modified = options.modified.as_deref().filter(|_| options.save_as);
-        let wants = Housekeeping { media, modified, head: head.as_ref(), ..Housekeeping::default() };
+        let meta = FlatMeta { modified, ..FlatMeta::default() };
+        let wants = Housekeeping { media, meta, head: head.as_ref(), ..Housekeeping::default() };
         let (out, index) = match housekeeping(bytes, &wants, limits, work)? {
-            Some(made) => {
+            Some(Made { bytes: made, .. }) => {
                 if let Some(variant) = media {
                     check_media(&made, variant)?;
                 }
@@ -247,13 +297,10 @@ fn write_flat(doc: &Document, original: &OriginalPackage<'_>, options: &WriteOpt
         };
         return Ok(Written { bytes: out, index, notes: copies, edited: false, work: work.clone() });
     }
-    let version = report.office_version.clone();
-    drop(report);
-    let mut cost = cost;
-    cost.items = cost.items.saturating_add(grown / ITEM_BYTES);
-    cost.figures = figures;
+    let version = old.report.office_version.clone();
+    let cost = old.cost.of_drawing_saved(grown, figures);
     let saving = Saving { doc, diff: &diff, options, version: version.as_deref(), cost, retype: None, copies };
-    edited(original, saving, media, head.as_ref(), extension_changed, work)
+    edited(original, saving, media, head.as_ref(), own, work)
 }
 
 /// An edited save of a flat document, in two passes, as the package writer splices `content.xml` and then `styles.xml`: the document is scanned as
@@ -267,7 +314,7 @@ fn edited(
     saving: Saving<'_>,
     media: Option<Variant>,
     head: Option<&Head>,
-    extension_changed: bool,
+    own: save::OwnChanges,
     work: &mut WriteWork,
 ) -> Result<Written, WriteError> {
     let Saving { doc, diff, options, cost, copies, .. } = saving;
@@ -282,18 +329,29 @@ fn edited(
     };
     let mut current = edited::run_passes(doc, original, diff, limits, work, &mut notes, &mut passes)?;
     let mut outs = std::mem::take(&mut passes.outs);
-    let modified = options.modified.as_deref();
-    let wants = Housekeeping { generator: true, modified, media, head, extension: doc.diacraft.as_deref(), write_extension: extension_changed };
+    let meta = FlatMeta { generator: true, modified: options.modified.as_deref(), fields: diff.metadata.then_some(doc) };
+    let extension = doc.diacraft.as_deref();
+    let wants = Housekeeping { meta, media, head, extension, write_extension: own.extension, document: own.document.then_some(doc) };
+    let mut wrote = Wrote::Nothing;
     if let Some(made) = housekeeping(&current, &wants, limits, work)? {
-        current = Cow::Owned(made);
+        current = Cow::Owned(made.bytes);
+        wrote = made.wrote;
     }
     let bytes: Vec<u8> = current.into_owned();
     if let Some(variant) = media {
         check_media(&bytes, variant)?;
     }
     let fingerprint = flat_fingerprint(&bytes);
-    let mut index =
-        new_index(original.index, &outs, cost, (doc, diff), (fingerprint, &super::super::super::GroupGlues::default(), &Default::default()));
+    let mut index = new_index(
+        original.index,
+        &outs,
+        cost,
+        (doc, diff),
+        (fingerprint, &super::super::super::GroupGlues::default(), &Default::default(), &Default::default()),
+    );
+    // (The pictures of a flat drawing are written in it, four letters for three bytes, and nothing is planned for them.)
+    let pictures = cost.figures.media_bytes.saturating_add(cost.figures.media_bytes / 3);
+    work.let_go_of_the_edit((bytes.len() as u64).saturating_sub(pictures), super::super::super::save::edited_phases::planned_shapes(diff));
     let stamped = super::super::shapes::member_places::stamp(&bytes, true, doc, &index, &outs, limits, work)?;
     if stamped.left_out {
         notes.insert(0, crate::SaveNote::MemberPlacesNotRecorded);
@@ -304,7 +362,8 @@ fn edited(
     } else {
         bytes
     };
-    super::super::super::check_pages(&bytes, true, pages_plan, limits, work)?;
+    let mut scanned = ScannedMade::of(&bytes, true, &outs, pages_plan, limits, work)?;
+    super::super::super::check_pages(&mut scanned, pages_plan, limits, work)?;
     let mut tags: Vec<super::super::super::EditedTag> = Vec::new();
     let held: usize = outs.iter().map(|(_, out)| out.edited.len()).sum();
     tags.try_reserve_exact(held).map_err(|_| WriteError::Limit { what: "memory for the attributes written", max: held as u64 })?;
@@ -312,22 +371,26 @@ fn edited(
         tags.append(&mut out.edited);
     }
     tags.sort_unstable_by_key(super::super::super::EditedTag::key);
-    super::super::super::self_check(&bytes, true, &index, &tags, limits, work)?;
-    super::super::super::check_made_styles(&bytes, true, &outs, limits, work)?;
-    super::super::super::check_made_texts(&bytes, true, &outs, limits, work)?;
+    super::super::super::self_check(&mut scanned, &index, &tags, limits, work)?;
+    super::super::super::check_made_styles(&mut scanned, &outs, limits, work)?;
+    super::super::super::check_made_texts(&mut scanned, &outs, work)?;
+    super::super::super::check_made_kids(&mut scanned, &outs, limits, work)?;
+    drop(scanned);
     let mut made = super::super::super::save::made_file::MadeFile::of(&bytes);
     super::super::super::check_read_back(&mut made, &outs, limits, work)?;
     super::super::super::check_tier2(&mut made, &outs, limits, work)?;
     super::super::super::check_glue(&mut made, &outs, limits, work)?;
     made.leave_formats(doc, work);
     drop(made);
-    super::super::super::check_made_kids(&bytes, true, &outs, limits, work)?;
     super::super::super::check_made_markers(&bytes, true, &outs, limits, work)?;
-    if extension_changed {
-        check_extension(&bytes, doc.diacraft.as_deref(), limits, work)?;
+    work.end_the_reads();
+    if own.extension {
+        check_extension(&bytes, extension, limits, work)?;
     }
+    own_elements::check(&bytes, wrote, limits, work)?;
     edited::check_unique_document(&bytes, limits, work)?;
     work.said_once.put(&mut notes, doc);
+    notes.extend(super::super::shapes::comments::notes(work));
     Ok(Written { bytes, index, notes, edited: true, work: work.clone() })
 }
 
@@ -361,12 +424,12 @@ fn ensure_styles<'a>(bytes: Cow<'a, [u8]>, limits: &Limits, work: &mut WriteWork
 /// model writes as, or there is none when the model has none.
 fn check_extension(bytes: &[u8], wanted: Option<&RawElement>, limits: &Limits, work: &mut WriteWork) -> Result<(), WriteError> {
     let failed = |words: &str| WriteError::SelfCheck(words.to_owned());
-    let plan = meta::plan_flat(bytes, false, None, limits, work)?.ok_or_else(|| failed("the document made does not scan"))?;
+    let plan = meta::plan_flat(bytes, FlatMeta::default(), limits, work)?.ok_or_else(|| failed("the document made does not scan"))?;
     match (plan.extension, wanted) {
         (None, None) => Ok(()),
-        (Some((_, start, end)), Some(el)) => {
+        (Some(at), Some(el)) => {
             let text = element_text(el, work, limits)?;
-            if bytes.get(start..end) == Some(text.as_bytes()) {
+            if bytes.get(at.start..at.end) == Some(text.as_bytes()) {
                 Ok(())
             } else {
                 Err(failed("DiaCraft's extension is not in the document made as the model has it"))

@@ -1,0 +1,41 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	Building Plan stencils: P	Gabarits Plan de bâtiment : P
+summary	Shapes for floor plans and building services: walls, doors, furniture, plumbing, pipes, valves, drain and vent fittings, ductwork, wiring, parking and plants.	Des formes pour les plans d’étage et les équipements d’un bâtiment : murs, portes, meubles, plomberie, tuyaux, vannes, évacuation, gaines, câblage, parking et plantes.
+keywords	floor plan, building plan, house plan, office layout, walls, doors, windows, rooms, stairs, furniture, sofa, desk, kitchen, cabinets, bathroom, sinks, toilets, plumber, plumbing fittings, plumbing schematics, pipes, valves, taps, hvac ducts, light switches, outlets, irrigation, parking lot, site plan, security cameras, crime scene	plan d’étage, plan de bâtiment, plan de maison, aménagement de bureau, murs, portes, fenêtres, pièces, escalier, meubles, canapé, bureau, cuisine, placards, salle de bain, lavabo, toilettes, plomberie, raccords de plomberie, tuyaux, vannes, robinets, gaines, cvc, interrupteurs, prises, arrosage, parking, plan de terrain, caméras, scène de crime
+description	P: Every shape in DiaCraft's Building Plan stencils, for floor plans and building layouts: a picture of each stencil and the names of its shapes.	P : toutes les formes des gabarits Plan de bâtiment de DiaCraft, pour les plans d’étage et de bâtiment : une image par gabarit et le nom de ses formes.
+para	Draw a building to scale, with its furniture, wiring, ducts and pipes. Start with [Walls, Shell and Structure](stencil:walls-shell-structure) or the template **Home Plan** in File, New. For plumbing, **Plumbing and Piping Plan** opens the pipes and valves, and **Drain, Waste and Vent Plan** the drain fittings. [Draw a floor plan, a site plan or a map](topic:floor-plans) explains walls and doors.	Dessinez un bâtiment à l’échelle, avec ses meubles, son câblage, ses gaines et ses tuyaux. Commencez par [Walls, Shell and Structure](stencil:walls-shell-structure) ou par le modèle **Plan de maison** dans Fichier, Nouveau. Pour la plomberie, **Plan de plomberie et de tuyauterie** ouvre les tuyaux et les vannes, et **Plan d’évacuation, d’eaux usées et de ventilation** les raccords d’évacuation. La rubrique [Dessiner un plan d’étage, de terrain ou d’accès](topic:floor-plans) explique les murs et les portes.
+heading	Parking and Roads	Parking and Roads
+para	25 shapes. [Open this stencil](stencil:parking-roads)	25 formes. [Ouvrir ce gabarit](stencil:parking-roads)
+alt	Shapes of Parking and Roads	Formes du gabarit Parking and Roads
+heading	Parking and Roads (Classic)	Parking and Roads (Classic)
+para	20 shapes. [Open this stencil](stencil:parking-roads-classic)	20 formes. [Ouvrir ce gabarit](stencil:parking-roads-classic)
+alt	Shapes of Parking and Roads (Classic)	Formes du gabarit Parking and Roads (Classic)
+heading	Pipes and Valves - Pipes 1	Pipes and Valves - Pipes 1
+para	42 shapes. [Open this stencil](stencil:pipes-1)	42 formes. [Ouvrir ce gabarit](stencil:pipes-1)
+alt	Shapes of Pipes and Valves - Pipes 1	Formes du gabarit Pipes and Valves - Pipes 1
+heading	Pipes and Valves - Pipes 2	Pipes and Valves - Pipes 2
+para	28 shapes. [Open this stencil](stencil:pipes-2)	28 formes. [Ouvrir ce gabarit](stencil:pipes-2)
+alt	Shapes of Pipes and Valves - Pipes 2	Formes du gabarit Pipes and Valves - Pipes 2
+heading	Pipes and Valves - Valves 1	Pipes and Valves - Valves 1
+para	21 shapes. [Open this stencil](stencil:valves-1)	21 formes. [Ouvrir ce gabarit](stencil:valves-1)
+alt	Shapes of Pipes and Valves - Valves 1	Formes du gabarit Pipes and Valves - Valves 1
+heading	Pipes and Valves - Valves 2	Pipes and Valves - Valves 2
+para	17 shapes. [Open this stencil](stencil:valves-2)	17 formes. [Ouvrir ce gabarit](stencil:valves-2)
+alt	Shapes of Pipes and Valves - Valves 2	Formes du gabarit Pipes and Valves - Valves 2
+heading	Planting	Planting
+para	25 shapes. [Open this stencil](stencil:planting)	25 formes. [Ouvrir ce gabarit](stencil:planting)
+alt	Shapes of Planting	Formes du gabarit Planting
+heading	Planting (Classic)	Planting (Classic)
+para	30 shapes. [Open this stencil](stencil:planting-classic)	30 formes. [Ouvrir ce gabarit](stencil:planting-classic)
+alt	Shapes of Planting (Classic)	Formes du gabarit Planting (Classic)
+heading	Plumbing	Plumbing
+para	22 shapes. [Open this stencil](stencil:plumbing)	22 formes. [Ouvrir ce gabarit](stencil:plumbing)
+alt	Shapes of Plumbing	Formes du gabarit Plumbing
+heading	Points of Interest	Points of Interest
+para	75 shapes. [Open this stencil](stencil:points-of-interest)	75 formes. [Ouvrir ce gabarit](stencil:points-of-interest)
+alt	Shapes of Points of Interest	Formes du gabarit Points of Interest
+heading	Points of Interest (Classic)	Points of Interest (Classic)
+para	53 shapes. [Open this stencil](stencil:points-of-interest-classic)	53 formes. [Ouvrir ce gabarit](stencil:points-of-interest-classic)
+alt	Shapes of Points of Interest (Classic)	Formes du gabarit Points of Interest (Classic)

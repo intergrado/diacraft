@@ -19,6 +19,14 @@ pub(super) enum Boxed {
     Edit(u32),
 }
 
+/// The boxes that hold text and so stay on view whatever the Filter by entry shows: the comment a reply is typed to, and the comment or reply whose text is
+/// changed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Typed {
+    pub(super) reply_to: Option<u32>,
+    pub(super) edit_of: Option<u32>,
+}
+
 impl DiacraftApp {
     /// Forgets what is typed and open about the drawing that was replaced. The Filter by entry is the window's and stays.
     pub(crate) fn forget_comments(&mut self) {
@@ -54,6 +62,14 @@ impl DiacraftApp {
         self.comment_text_of(*id).is_some_and(|was| was != text).then_some(Boxed::Edit(*id))
     }
 
+    /// The boxes of a reply that is not blank and of a change to a comment's text, as the listing has it.
+    pub(super) fn typed_boxes(&self) -> Typed {
+        let comments = &self.ui.comments;
+        let reply_to = comments.reply.as_ref().filter(|(_, text)| !text.trim().is_empty()).map(|(to, _)| *to);
+        let edit_of = comments.edit.as_ref().filter(|(id, text)| self.comment_text_of(*id).is_some_and(|was| was != text)).map(|(id, _)| *id);
+        Typed { reply_to, edit_of }
+    }
+
     /// Whether another comment than `id` has its text changed and not saved: its box must stay, so the box of `id` is not offered to type in.
     pub(super) fn another_text_typed(&self, id: u32) -> bool {
         self.ui.comments.edit.as_ref().is_some_and(|(other, text)| *other != id && self.comment_text_of(*other).is_some_and(|was| was != text))
@@ -72,7 +88,8 @@ impl DiacraftApp {
         let root = row.parent.unwrap_or(row.id);
         let Some(root) = listing.rows.iter().find(|r| r.id == root) else { return };
         let filter = &self.ui.comments.filter;
-        if !(filter.lists(root, listing.rows.iter().filter(|r| r.parent == Some(root.id)), on_view) && filter.shows(row)) {
+        let shown = filter.shows(row, self.ui.comments.expanded);
+        if !(shown && filter.lists(root, shown, on_view)) {
             self.ui.comments.filter = Filter::All;
         }
     }

@@ -3,11 +3,34 @@
 use diacraft_engine::formatting::Rgb;
 use diacraft_engine::{EngineError, Result};
 
-use super::TextTarget;
+use super::{ColorsDialog, Model, Tab, TextTarget, rgb_to_hsl};
 use crate::app::DiacraftApp;
 use crate::features::format::Mix;
+use crate::files::picture_options::PictureColour;
 
 impl DiacraftApp {
+    /// Opens the dialog on `held`, the color of a box of Export's output options card: OK gives the color to the card and sends no command.
+    pub(crate) fn open_picture_colour_dialog(&mut self, which: PictureColour, held: Rgb) {
+        let target = match which {
+            PictureColour::Background => "picture_background",
+            PictureColour::SeeThrough => "picture_transparent",
+        };
+        self.ui.colors_dialog = Some(ColorsDialog {
+            target,
+            command: "",
+            tab: Tab::Standard,
+            model: Model::Rgb,
+            current: Some(held),
+            new: held,
+            hsl: rgb_to_hsl(held),
+            hex: held.hex(),
+            error: None,
+            text: None,
+            theme_slot: None,
+            data_graphic: None,
+        });
+    }
+
     /// Checks that the command the target sends can run now, and reads the colour the selection has as the Current and the New swatch.
     pub(super) fn colours_target_start(&self, id: &str, command: &'static str, key: &str) -> Result<(Option<Rgb>, Rgb)> {
         // What the target sends must be able to run now: the dialog is no way round a quiet control.

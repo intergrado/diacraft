@@ -2,8 +2,10 @@
 
 use crate::ext::fingerprint::{Fp, plain_format_fp};
 use crate::ext::line_place::LinePlace;
+use crate::ext::native::frame_of_master::FrameOfMaster;
 use crate::ext::payload;
 use crate::ext::units::written::NewWriting;
+use crate::read::styling::words::is_given;
 use crate::write::elements::own::{self, PageTurn};
 use crate::write::elements::picture_words;
 use crate::write::splice::shapes::extrude;
@@ -17,6 +19,8 @@ struct Extension<'a, 'e, 'w, 'n, 't> {
     native: &'a native::Native<'n>,
     tc: &'a TierCtx<'t>,
     tier2: payload::Tier2,
+    /// The cells of the frame that have their formulas from the master.
+    frame: Option<FrameOfMaster>,
 }
 
 impl Extension<'_, '_, '_, '_, '_> {
@@ -37,17 +41,34 @@ impl Extension<'_, '_, '_, '_, '_> {
         };
         let own = page_id.filter(|_| n.shape.children.is_empty()).map_or(&[][..], |page| markers.of(page, Some(n.shape.id)));
         let above = native::gradient::Above::of(&ed.resolver, &diacraft_doc::SheetRef::Shape(n.at.clone()), &n.shape.sheet);
-        let look = page_id.and_then(|page| ed.work.style_looks.get(&(page, n.shape.id)));
         // The markup says each run's look, so a text too long for the data is left to it, and the save says what of it the file has not.
         let flags = (tc.referenced.contains(&n.shape.id), page_id.is_some() && !ed.kept.look_unsaid);
-        let (mut tier2, long) = native::tier2_with(&n.shape, native, above, flags, (own, look));
+        let look = page_id.and_then(|page| ed.work.style_looks.get(&(page, n.shape.id)));
+        // A flat drawing holds no masters for a shape to say its outline or its frame is of.
+        let mut outlines = std::mem::take(&mut ed.work.master_outlines);
+        let mut counterpart = page_id
+            .filter(|_| !ed.flat)
+            .and_then(|page| native::as_master::Counterpart::of(&ed.resolver, (&n.at, page), &ed.work.left_sections, &mut outlines));
+        let frame = counterpart.as_mut().filter(|_| matches!(native.frame, native::Frame::TwoD { .. })).and_then(|master| master.frame(&n.shape));
+        let judged = frame.as_ref().and_then(|frame| frame.judged(&n.shape));
+        let (mut tier2, long) = native::tier2_with(judged.as_ref().unwrap_or(&n.shape), native, above, flags, (own, look), counterpart);
+        let steps = std::mem::take(&mut outlines.steps);
+        ed.work.master_outlines = outlines;
+        ed.work.charge_steps(steps)?;
+        // The shell says the type the shape has in the drawing.
+        let of_drawing = page_id.and_then(|page| markers.type_of(page, n.shape.id));
+        if let (Some(kind), Some(shell)) = (of_drawing, tier2.vsdx.as_mut()) {
+            std::sync::Arc::make_mut(shell).kind = kind;
+        }
         if long && let Some(page) = ed.doc.pages.iter().position(|page| Some(page.id) == page_id) {
             ed.work.charge_copy(n.shape.text.as_deref().map_or(0, payload::Tier2::text_bytes), ed.limits)?;
             ed.notes.push(crate::SaveNote::LongText { page, shape: n.shape.id });
         }
-        // A line or a connector in a group: the reader measures its pin and its turn from its ends.
-        tier2.line_place =
-            (own::is_segment(&n.shape) && (n.parent.is_some() || n.in_group.is_some())).then(|| LinePlace::of(&n.shape.sheet)).flatten();
+        // A line or a connector in a group: the reader measures its pin and its turn from its ends. (The outline of a line has its whole frame in the data.)
+        let by_its_ends = own::is_segment(&n.shape) && native.frame != native::Frame::Segment;
+        tier2.line_place = (by_its_ends && is_member(n)).then(|| LinePlace::of(&n.shape.sheet)).flatten();
+        let given = native.display.map_or(&[][..], |display| &display.given);
+        tier2.block_of_markup = given.iter().any(|(name, text)| is_given(n.shape.sheet.cells.get(*name), Some(text)));
         tier2.image_words = native.picture && picture_words::in_image(&n.shape);
         if (tier2.line_place.is_some() || tier2.image_words) && tier2.id.is_none() {
             tier2.id = Some(n.shape.id);
@@ -58,7 +79,7 @@ impl Extension<'_, '_, '_, '_, '_> {
                 tier2.id = Some(n.shape.id);
             }
         }
-        Ok(Extension { ed, n, native, tc, tier2 })
+        Ok(Extension { ed, n, native, tc, tier2, frame })
     }
 
     /// The fingerprints of the cells an extrusion was written from, each for a cell the data carries.
@@ -84,7 +105,9 @@ impl Extension<'_, '_, '_, '_, '_> {
     /// What the element written takes nowhere rides beside the rest (a stand-in custom shape alone has any).
     fn carried_markup(&mut self) {
         self.tier2.markup = Some(std::mem::take(&mut self.ed.kept.carried)).filter(|kept| *kept != diacraft_doc::Kept::default());
-        if (self.n.parent.is_some() || self.n.in_group.is_some()) && crate::ext::member_positions::any_formula(&self.tier2.cells) {
+        // (The outline of a line has its places in the data alone, which no read of the markup measures.)
+        let is_measured = is_member(self.n) && self.native.frame != native::Frame::Segment;
+        if is_measured && crate::ext::member_positions::any_formula(&self.tier2.cells) {
             self.ed.work.member_positions = true;
         }
     }
@@ -114,18 +137,27 @@ impl Extension<'_, '_, '_, '_, '_> {
             model_path: self.ed.work.model_path,
             one_d: matches!(self.native.frame, native::Frame::OneD),
         };
-        self.tier2.units = writing.units(&self.tier2.sections);
+        self.tier2.units = writing.units(&self.tier2);
     }
 
     /// A text, or the rows of a text the file says in its characters, is stamped with the formatting its markup says: the save reads its first pass for it.
     fn carried(&mut self) {
         let rides = self.tier2.text.is_some() || self.tier2.carries_text_rows();
         self.ed.work.carried_texts = self.ed.work.carried_texts.saturating_add(u64::from(rides));
-        self.ed.work.words_unstamped |= rides && self.native.format.is_none() && !self.ed.work.model_path;
+        let unstamped = rides && self.native.format.is_none();
+        self.ed.work.words_unstamped |= unstamped && !self.ed.work.model_path;
+        if let diacraft_doc::Owner::Page(page) = self.n.at.owner
+            && unstamped
+            && self.ed.work.model_path
+            && !self.native.text_native
+        {
+            self.ed.work.texts_unstamped.insert((page, self.n.shape.id));
+        }
         if let diacraft_doc::Owner::Page(page) = self.n.at.owner {
             let palette = |index: i64| self.ed.doc.color(index).map(|c| format!("#{}", c.hex().to_ascii_lowercase()));
             let mut steps = 0;
-            let otherwise = crate::write::paragraphs::runs::shown_otherwise(&self.n.shape, &palette, &mut steps);
+            // (No program shows words that are hidden.)
+            let otherwise = !self.ed.hides_text(self.n) && crate::write::paragraphs::runs::shown_otherwise(&self.n.shape, &palette, &mut steps);
             self.ed.work.cells_compared = self.ed.work.cells_compared.saturating_add(steps);
             if otherwise {
                 self.ed.work.said_once.plain_words.insert((page, self.n.shape.id));
@@ -139,9 +171,13 @@ impl Extension<'_, '_, '_, '_, '_> {
     }
 
     /// A formula of a new shape that names a shape of the file which the save gives no `ID` is refused in words, and so is a pin that disagrees with its frame.
-    fn validate(&self) -> Result<(), WriteError> {
+    fn validate(&mut self) -> Result<(), WriteError> {
         if native::carried_pin_the_reader_drops(self.native, &self.tier2) {
             return refuse(WORDS_PIN_DISAGREES);
+        }
+        // The formulas of the master name shapes of the master.
+        if let Some(frame) = &self.frame {
+            frame.inherit(&mut self.tier2);
         }
         let mut named: Vec<u32> = Vec::new();
         for cell in self.tier2.cells.values() {
@@ -161,14 +197,21 @@ impl Extension<'_, '_, '_, '_, '_> {
     }
 
     /// A carried turn or flip of a member of a turned or flipped group is written as the page shows it. **Its place is not**: the pin and the ends a member carries are in the group's
-    /// frame, as the model holds them, for the reader takes the place from the markup and judges what is carried in the group's frame.
+    /// frame, as the model holds them, for the reader takes the place from the markup and judges what is carried in the group's frame. **But that of a line written as the outline it draws is**: the
+    /// reader holds the outline against what the data draws, and has the place from the data alone ([`native::segment_on_page`]).
     fn turn_on_page(&self, on_page: &mut Option<payload::Tier2>) {
-        if self.n.outer_turn != PageTurn::NONE && matches!(self.native.frame, native::Frame::TwoD { .. }) {
-            native::turn_cells_on_page(&mut on_page.get_or_insert_with(|| self.tier2.clone()).cells, self.n.outer_turn);
+        let turn = self.n.outer_turn;
+        if matches!(self.native.frame, native::Frame::TwoD { .. }) && turn != PageTurn::NONE {
+            native::turn_cells_on_page(&mut on_page.get_or_insert_with(|| self.tier2.clone()).cells, turn);
+        } else if self.native.frame == native::Frame::Segment && is_member(self.n) {
+            native::segment_on_page(&mut on_page.get_or_insert_with(|| self.tier2.clone()).cells, (&self.n.outer, turn));
         }
     }
 
-    fn encode(&self, on_page: Option<payload::Tier2>) -> Result<Vec<(String, String)>, WriteError> {
+    fn encode(&self, mut on_page: Option<payload::Tier2>) -> Result<Vec<(String, String)>, WriteError> {
+        if let Some(frame) = &self.frame {
+            frame.put(on_page.get_or_insert_with(|| self.tier2.clone()), &self.n.shape.sheet, self.n.outer_turn, None);
+        }
         match payload::encode(on_page.as_ref().unwrap_or(&self.tier2)) {
             Ok(Some(attrs)) => Ok(crate::fault::without_lost(attrs)),
             Ok(None) => refuse(crate::write::splice::WORDS_XML_CHAR),
@@ -189,7 +232,7 @@ impl super::Editor<'_, '_> {
     }
 
     /// [`Self::format_written`] for the words of the group `at`, written in its face: in a save into a file, a look that has no fingerprint yet asks for the pass that gives it one.
-    pub(super) fn face_format(&mut self, at: (usize, u32), plain: &str, look: bool) -> Option<Fp> {
+    pub(in crate::write) fn face_format(&mut self, at: (usize, u32), plain: &str, look: bool) -> Option<Fp> {
         if self.work.model_path {
             return None;
         }
@@ -225,5 +268,14 @@ pub(super) fn extension_of(
     let mut on_page = None;
     extension.turn_on_page(&mut on_page);
     let attrs = extension.encode(on_page)?;
-    Ok((extension.tier2, attrs))
+    let mut tier2 = extension.tier2;
+    if native.frame == native::Frame::Segment && is_member(n) {
+        tier2.measured = crate::ext::member_positions::AXES.map(diacraft_doc::CellName::new).to_vec();
+    }
+    Ok((tier2, attrs))
+}
+
+/// Whether the new shape is in a group, of the save's or of the file.
+fn is_member(n: &NewShape) -> bool {
+    n.parent.is_some() || n.in_group.is_some()
 }

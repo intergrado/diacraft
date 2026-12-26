@@ -24,7 +24,8 @@ pub use plow::Plow;
 
 use diacraft_doc::{CellAddr, CellEdit, Document, Owner, ShapeRef, ShapeType, SheetRef, Value};
 
-use self::behavior_tab::Field;
+use self::behavior_tab::{Field, Resize};
+use super::nested::untie_size;
 use super::obstacle::{self, HiddenLayers, NEITHER, PLACEABLE, ROUTABLE, flags_of, read_candidate};
 use super::read::Reader;
 use super::{Problem, scan, write_cells};
@@ -185,11 +186,13 @@ fn tab_refusal(reader: &Reader<'_>, id: u32, at: &ShapeRef, change: &BehaviorCha
 }
 
 /// Sets the Placement tab's boxes of the shapes `ids` of page `page`, written locally, each only where it differs from what the shape reads, and routes nothing.
+/// Choosing Reposition only also writes numbers over the size ties of a member of a group, which would else grow with it.
 /// → how many shapes were written. A shape that is not on the page, a connector, a line or a guide is an error and nothing changes (all or nothing).
 pub fn set_behavior(doc: &mut Document, page: u32, ids: &[u32], change: &BehaviorChange) -> Result<usize, Problem> {
     let (_, found) = scan::named(doc, page, ids)?;
     let mut writes: Vec<Write> = Vec::new();
-    let mut written = 0usize;
+    // Each shape with whether a cell of it is written.
+    let mut shapes: Vec<(ShapeRef, bool)> = Vec::new();
     {
         let reader = Reader::new(doc);
         for (id, at) in &found {
@@ -204,13 +207,18 @@ pub fn set_behavior(doc: &mut Document, page: u32, ids: &[u32], change: &Behavio
             let before = writes.len();
             plan(&reader, &SheetRef::Shape(at.clone()), change, &mut writes);
             behavior_tab::plan(&reader, at, &change.tab, &mut writes);
-            written += usize::from(writes.len() > before);
+            shapes.push((at.clone(), writes.len() > before));
         }
     }
     if !writes.is_empty() {
         write_cells(doc, writes)?;
     }
-    Ok(written)
+    if change.tab.in_group == Some(Resize::Reposition) {
+        for (at, written) in &mut shapes {
+            *written |= untie_size(doc, at)?;
+        }
+    }
+    Ok(shapes.iter().filter(|(_, written)| *written).count())
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 //! A dimension line of the Dimensioning stencils in the window: its ends are dragged to the shapes it measures and stay glued to them, its label is the
 //! distance between them, and its right-click menu opens its precision and units.
 
-use diacraft_engine::doc::{Owner, Resolver, TextPart};
+use diacraft_engine::doc::{Owner, TextPart};
 use diacraft_engine::draw::shown_parts_with;
 use egui::{Modifiers, Pos2};
 use serde_json::{Value, json};
@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use crate::edit::guides::guides::page_id;
 use crate::edit::text::editing::{at, drag_with, edit_window};
 use crate::support::{Rest, Window, click, move_to, run_command};
+use diacraft_engine::draw::worked::Worked;
 
 const HORIZONTAL: &str = "dimensioning-engineering.horizontal";
 
@@ -23,7 +24,7 @@ fn dropped(w: &mut Window, master: &str, x: f64, y: f64) -> u32 {
 fn words(w: &Window, id: u32) -> String {
     let doc = w.state().session().document().unwrap();
     let shape = doc.find_shape(Owner::Page(page_id(w)), id).unwrap();
-    let parts = shown_parts_with(&Resolver::new(doc), &shape).into_owned();
+    let parts = shown_parts_with(&Worked::new(doc), &shape).into_owned();
     parts
         .iter()
         .filter_map(|part| match part {

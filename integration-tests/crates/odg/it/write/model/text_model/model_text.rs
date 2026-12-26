@@ -99,7 +99,7 @@ fn round(doc: &Document) -> (Vec<u8>, Document, Vec<&'static str>) {
 }
 
 /// The package with DiaCraft's data taken off every element of `content.xml`: what a program that reads only the standard's markup is given.
-fn without_extension(bytes: &[u8]) -> Vec<u8> {
+pub(crate) fn without_extension(bytes: &[u8]) -> Vec<u8> {
     let package = Package::read(bytes, &Limits::default()).unwrap();
     let mut writer = ArchiveWriter::new();
     for entry in package.entries() {

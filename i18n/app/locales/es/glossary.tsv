@@ -193,3 +193,219 @@ general (a page of Options)	generales	Agrees with "opciones", the dialog's name:
 save (a page of Options)	guardado	The page is named by a noun: the saving of a drawing. "Guardar" is the command.
 advanced (a page of Options)	avanzadas	Agrees with "opciones", the dialog's name: the options few people change.
 Trust Center	centro de confianza	Word for word: the place where a person says what is trusted.
+pool	pool	English kept: people who draw processes in Spanish say "pool". "Piscina" and "calle" would be taken for other things.
+activity	actividad	The plain word for a step of a process, a task or a subprocess.
+task	tarea	The plain word.
+gateway	compuerta	A gate that the flow passes through. "Puerta de enlace" is said of computer networks.
+event	evento	The plain word.
+boundary event	evento de borde	An event that lies on the outline of an activity.
+sequence flow	flujo de secuencia	The plain words.
+message flow	flujo de mensaje	The plain words. Kept from the first rows.
+association	asociación	The plain word.
+data object	objeto de datos	The plain words.
+data store	almacén de datos	A place where data is kept.
+documentation	documentación	The text that explains an element of a process.
+participant	participante	Who takes part in a process.
+simulation	simulación	The plain word.
+run (of a simulation)	ejecución	One pass of the simulation. The command is "ejecutar".
+scenario	escenario	The plain word for a set of values that is tried out.
+token	token	English kept: people who simulate processes say "token". "Ficha" would be taken for a card.
+case	caso	One thing that goes through a process.
+arrival	llegada	A case that comes in.
+seed	semilla	The word for the number that random numbers start from.
+distribution (of statistics)	distribución	The term of statistics. The layout of shapes is "distribución" too: the two never stand in one place.
+sample	muestra	The plain word.
+resource	recurso	What a task needs: people or tools.
+cost	costo	Read easily in every country. "Coste" is said in Spain only.
+waiting time	tiempo de espera	The plain words.
+data source	origen de datos	Where data comes from. "Fuente" is the font.
+recordset	conjunto de registros	The rows read from a data source, said plainly.
+row	fila	The plain word.
+column	columna	The plain word.
+cell	celda	The everyday word in tables.
+section (of a ShapeSheet)	sección	The plain word.
+unique identifier	identificador único	The plain words.
+shape data set	conjunto de datos de forma	The plain words.
+master window	ventana del patrón	The window in which a master is edited.
+instance	copia	A shape on a page that was made from a master.
+Quick Shapes	Formas rápidas	The shapes at hand at the top of a stencil, said plainly.
+My Shapes	Mis formas	The plain words.
+pin	anclaje	The point that holds a shape to the page and around which it turns. "Eje" is an axis.
+alignment box	cuadro de alineación	The plain words. Kept from the ribbon.
+handle	tirador	The mark that a person pulls to change a shape.
+vertex	vértice	The term of geometry.
+segment	segmento	The plain word.
+selection net	recuadro de selección	The box drawn around shapes to select them. Kept from the first rows.
+drag	arrastrar	The everyday word.
+drop	soltar	The everyday word.
+dock	acoplar	To join a pane to a side of the window.
+float	dejar flotante	A pane that stands free of the sides of the window.
+collapse	contraer	The plain word. The opposite is "expandir".
+fold	plegar	To hide the rows of a section under its header. The opposite is "desplegar".
+status bar	barra de estado	The everyday word.
+title bar	barra de título	The everyday word.
+formula bar	barra de fórmulas	The plain words.
+KeyTips	letras de acceso	Said plainly: the letters over the ribbon that choose a command.
+tip	sugerencia	A short text beside the pointer.
+shortcut (keys)	combinación de teclas	Keys pressed together to run a command.
+check box	casilla	The everyday word.
+box (of a dialog)	cuadro	The place where a person types.
+greyed out	atenuado	Shown pale because it cannot be used now.
+click	hacer clic	The everyday words. A right click is "clic con el botón derecho".
+Shift, Enter, Delete (keys)	Mayús, Entrar, Supr	The names on a Spanish keyboard.
+File view	vista Archivo	The view that the File tab opens.
+AutoRecover	recuperación automática	A plain description of what it does.
+safety copy	copia de seguridad	The everyday words for a copy kept in case of loss.
+recovery copy	copia de recuperación	The copy that a drawing is recovered from.
+kept version	versión conservada	The version that is kept of a drawing closed without saving.
+recover	recuperar	The plain word.
+print preview	vista previa de impresión	The plain words.
+print tile	hoja	The part of a page that one sheet of paper takes.
+collated	intercaladas	Copies that come out whole, one after the other.
+hand-drawn	dibujado a mano	The look of a drawing as if made by hand.
+sketch	boceto	A drawing made by hand and in haste: the look that "dibujado a mano" gives.
+smart quotes	comillas tipográficas	The printer's name for the quotation marks that open and close.
+straight quotes	comillas rectas	The plain words.
+AutoFormat	formato automático	A plain description of what it does.
+Gantt chart	diagrama de Gantt	The name people use for it.
+milestone	hito	The plain word for a point reached in a project.
+timeline	línea de tiempo	The plain words.
+calendar	calendario	The plain word.
+schedule	programación	A plan of dates. A list of doors or windows is a "lista".
+manager (in an org chart)	superior	The person that others report to. "Jefe" would give the person a gender.
+employee	empleado	The plain word.
+phase	fase	A part of a process in time, across the lanes.
+lane	carril	The same word as swimlane.
+gradient stop	punto de degradado	A point of a gradient that has a colour.
+contour	contorno	The line around the edge of a shape.
+effect	efecto	The plain word.
+wildcard	comodín	A character that stands for any other.
+workbook	libro	The everyday word for a file of tables.
+worksheet	hoja	The everyday word for one table of a workbook.
+file dialog	cuadro de diálogo de archivos	The plain words. Kept from the first rows.
+read-only	solo lectura	The everyday words.
+metafile	metarchivo	A picture kept as drawing commands.
+bitmap	mapa de bits	A picture kept as points.
+undo	deshacer	The everyday word in programs.
+redo	rehacer	The everyday word in programs.
+fire rating	resistencia al fuego	How long a door or window withstands fire.
+floor plan	plano de planta	The name people use for it.
+topic (of Help)	tema de la ayuda	A page of Help. "Tema" alone is enough where no theme is near; the two words are the same in Spanish.
+guide (an article)	guía	A longer article on the website. A guide of the drawing is "guía" too: the two never stand in one place.
+release notes	notas de la versión	What changed in a release. The page of that name is "Novedades".
+undo step	paso de deshacer	One change that Undo takes back.
+greyed control	control atenuado	From "atenuado".
+page on view	página que se ve	The page that the drawing area shows.
+page tab	pestaña de página	The tab of a page under the drawing area.
+drawing area	área de dibujo	The part of the window that holds the page.
+desktop app	aplicación de escritorio	The program that is installed.
+browser version	versión para navegador	The program that runs in a tab.
+command line	línea de comandos	The plain words.
+script	script	English kept: people say "un script".
+AI agent	agente de IA	A program that acts by itself with an AI model.
+MCP server	servidor MCP	The name of the protocol stays.
+control channel	canal de control	The plain words.
+standard output, standard error	salida estándar, salida de error	The names people use for them.
+exit status	estado de salida	The number a command ends with.
+shell completion	autocompletado del shell	The help that a shell gives while a command is typed.
+issue (on the public repository)	problema público	What a person reports there. An issue that Check Diagram finds is "problema".
+request (for a feature)	petición	What a person would like the program to do.
+download	descarga	The plain word. The verb is "descargar".
+recovery card	tarjeta de recuperación	The card that lists the recovered drawings.
+card	tarjeta	A small window with a few boxes or buttons.
+scale (of a drawing)	escala	The plain word.
+title block	cuadro de rotulación	The box of a technical drawing that says what it is.
+dimension (on a drawing)	cota	The line that says a length on a plan.
+door schedule	lista de puertas	A table of the doors of a plan.
+fitting (of a pipe)	accesorio	A part that joins or turns pipes.
+duct	conducto	What carries air.
+valve	válvula	The plain word.
+pipeline	tubería	The plain word.
+vessel	recipiente	A tank of a process plant.
+rack	bastidor	The frame that holds network equipment.
+breaker	interruptor automático	The switch that cuts a circuit. "Interruptor" alone is a light switch.
+electrical panel	tablero eléctrico	Understood in every country.
+enclosure	gabinete	The box of an electrical panel.
+raised bed	bancal elevado	A bed of earth above the ground.
+crop	cultivo	A plant that is grown.
+crow's foot notation	notación de patas de gallo	The name people use for it.
+entity	entidad	The plain word.
+lifeline	línea de vida	The term of UML in Spanish.
+state machine	máquina de estados	The term of UML in Spanish.
+fault tree	árbol de fallos	A tree of what can go wrong.
+value stream map	mapa de flujo de valor	The name people use for it.
+mind map	mapa mental	The name people use for it.
+brainstorming	lluvia de ideas	The name people use for it.
+wireframe	esquema de pantalla	A plain drawing of a screen.
+infographic	infografía	The plain word.
+sticky note	nota adhesiva	The plain words.
+swimlane separator	separador de fase	The line between two phases.
+browse	explorar	To look through folders for a file. "Buscar" is Find, and "examinar" is to look at one thing closely.
+pipe (one piece)	tubo	One piece of pipe. "Tubería" is the whole pipeline.
+reducer (a pipe fitting)	reducción	The part that joins two sizes of pipe. "Reductor" is read as a gear box.
+link (in a Mermaid text)	enlace	The line between two nodes of a text. "Vínculo" is a hyperlink.
+bend (of a connector)	codo	A turn of a straight line, as of a pipe. "Curva" would be read as a curved connector.
+freehand stroke	trazo a mano alzada	The words of the drawing class.
+title (of a position)	cargo	What a person is in a company. "Título" is the title of a page.
+trigger (of an event)	desencadenante	What sets an event off.
+tile (of a gallery)	modelo	What a person picks in a gallery of the ribbon, as the window says it. "Diseño" is the Design tab.
+tile (of a stencil, a template or a sample)	recuadro	The small framed picture of one shape or drawing. "Mosaico" is a whole made of many pieces.
+tile (of a fill pattern)	pieza	What is laid side by side to fill a shape. "Trama" is the pattern itself.
+swatch	muestra de color	A small sample of a color. "Muestra" is enough where colors are the subject.
+color set	juego de colores	Colors that are made to go together. The window has it.
+color model	modelo de color	The plain words.
+hue	tono	The everyday word.
+saturation	saturación	The plain word.
+lightness	luminosidad	How light a color is. "Brillo" is brightness.
+start (a drawing)	empezar	What a person does with a new drawing. "Iniciar" is said of the program.
+start (the program, a run of it)	iniciar	The everyday word for a program.
+take back (a step, with Undo)	anular	What the command does to a step, as the window's tip says it. After the name of a key it is "deshacer".
+master shape	forma de patrón	A shape that a master holds.
+dashed line	línea de rayas	From "raya". "Discontinua" is any line that is not whole, also a dotted one.
+dotted line	línea de puntos	The plain words.
+hatching	rayado	The word of the drawing class.
+wobble	temblor	What a line drawn by hand does.
+handwriting typeface	letra manuscrita	The plain words.
+locked against	bloqueada contra	"Contra movimiento", "contra giro": the names of the locks follow it.
+refuse in words	rechazar con una explicación	DiaCraft says why it does not do a thing.
+rest the pointer on	dejar el puntero sobre	To point at a thing for a moment, with no click.
+point at	señalar	To move the pointer to a thing.
+arrow key	tecla de flecha	The everyday words. "Dirección" is where a connector goes.
+split button	botón doble	A button with a part of its own for its list.
+magnifier	lupa	The everyday word.
+trackpad	panel táctil	Understood in every country. A touch screen is "pantalla táctil".
+mouse	ratón	Understood in every country. "Mouse" is said in the Americas only.
+caret	cursor	What people call the mark where typing goes.
+rail (of the File view)	barra lateral	What it is: a bar at the side.
+dock (the place of the panes)	zona de acoplamiento	From "acoplar".
+cross (that closes a tab or a pane)	cruz	The plain word for the mark.
+star (of unsaved changes)	asterisco	The name of the sign.
+finding (of the accessibility check)	resultado	What that check lists.
+finding (of the check before a simulation)	aviso	The window's word: some are errors and some are good to know.
+warning	advertencia	The plain word. "Aviso" is a notice.
+ending (of a file's name)	extensión	The everyday word. An add-on is "extensión" too: the two never stand in one place.
+kind (of a file)	clase	"Tipo" is the file type, and one kind has several types.
+bin	papelera	The everyday word. "Papelera de reciclaje" is the name of one system's.
+own way (what a file keeps for DiaCraft alone)	a la manera propia de DiaCraft	Said plainly.
+route (a connector)	trazar la ruta	To find its path anew is "recalcular ruta".
+leg (of a connector)	tramo	A part of a path between two places.
+waypoint	punto de paso	A place the line passes through.
+cap (of a line)	remate	How the end of a line is cut.
+hanging indent	sangría francesa	The printer's words.
+role (who does what)	función	The plain word. "Rol" is a copy of the English.
+reporting line	línea de dependencia	Who depends on whom.
+title block (of an org chart)	cuadro de título	The box with the title of the chart. The one of a technical drawing is "cuadro de rotulación".
+guard, operand (UML)	condición, operando	The terms of UML in Spanish.
+graph, node, edge	grafo, nodo, arista	The terms of mathematics. A chart is "gráfico", and the side of a shape is "borde".
+plumbing	instalaciones sanitarias	Understood in every country, where "fontanería" and "plomería" are each said in some.
+schedule (of a pipe)	cédula	The class of a pipe's thickness.
+actuator (of a valve)	accionamiento	What moves the valve. "Actuador" is a cylinder or a motor.
+tag (of equipment)	código	What names one piece of equipment. "Etiqueta" is a label.
+filler plate	placa ciega	The plate that closes an empty space of a panel.
+backbone (of a network)	red troncal	The word of network people in every country.
+rail (of a rack)	riel	Understood in every country.
+router, switch, firewall	enrutador, conmutador, cortafuegos	Read in every country.
+feature	función	What a program can do.
+drill-down	desglose	The parts of a thing shown on a page of their own.
+embed	incrustar	To put a thing whole into a file.
+road	carretera	The window says it of every road shape. "Calle" is a street of a town.

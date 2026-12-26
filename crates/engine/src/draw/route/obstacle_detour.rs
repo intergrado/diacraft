@@ -11,11 +11,14 @@ mod lane;
 mod obstacle_routing;
 mod spot;
 
+use std::cmp::Ordering;
+
 use diacraft_doc::ShapeRef;
-use diacraft_route::{Dir, DirSet, End, Outcome, Point, Rect, Request, Wires, Work, enters_any, route};
+use diacraft_route::{Clearance, Dir, DirSet, End, Outcome, Point, Rect, Request, Settings, Wires, Work, enters_any, route};
 
 use crate::draw::connectors::EndFacts;
 use crate::draw::label;
+use crate::draw::line_end::{Leg, length_along};
 use crate::draw::read::Reader;
 use crate::draw::route::{self as first_try, P};
 use crate::draw::route_clear;
@@ -38,6 +41,8 @@ const SAME_COST: f64 = 1.0e-6;
 pub(in crate::draw) struct Asked<'a> {
     pub id: u32,
     pub style: PathStyle,
+    /// The way its routing style flows, which a way round a shape prefers to set out by. `None` for a style with no direction.
+    pub lean: Option<first_try::Dir>,
     /// The path the two ends give, in page coordinates, after resolving glue and routing round the glued shapes.
     pub path: &'a [P],
     pub ends: [&'a EndFacts; 2],
@@ -95,6 +100,9 @@ struct Field<'a, 'r> {
 
 /// A place an end of a search may be at, and the way it leaves by, if it has one.
 type Start = (Point, Option<Dir>);
+
+/// The best way found so far: whether it runs along a line it is glued to and how wide it passes, its cost, its bends and its corners.
+type Best = ((bool, Clearance), f64, usize, Vec<P>);
 
 impl<'a, 'r> Field<'a, 'r> {
     /// `None` for ends that are no places or one place.
@@ -185,27 +193,38 @@ impl<'a, 'r> Field<'a, 'r> {
         }
     }
 
-    /// The way round the obstacles that the router finds (item 5): from each place an end may leave from ([`starts`]), the cheapest, and of two as cheap the one of fewer
-    /// bends; the first found of two alike.
+    /// The way round the obstacles that the router finds (items 5 and 8): from each place an end may leave from ([`starts`]), the one that keeps the widest clearance, since a
+    /// smaller one is for where no place gives a way; of those the cheapest, and of two as cheap the one of fewer bends; the first found of two alike. A way that sets out against the
+    /// flow of the connector's style costs as much more here as in the router's own search: the settings of the one are the settings of the other. A way that runs along a line
+    /// that an end is on is for where every other way does too.
     fn round(&mut self, asked: &Asked<'_>) -> Result<Option<Vec<P>>, GivenUp> {
         let [begin, end] = self.ends;
         let [from, to] = asked.ends;
-        let bend = self.scene.settings().bend;
-        let mut best: Option<(f64, usize, Vec<P>)> = None;
+        let settings = self.scene.settings_leaning(asked.lean.map(router_way));
+        let lines: Vec<Leg> = asked.ends.iter().filter_map(|end| end.line.as_ref()).flat_map(|line| line.legs.iter().copied()).collect();
+        let mut best: Option<Best> = None;
         for first in starts(begin, from) {
             for last in starts(end, to) {
-                let Some(corners) = self.search([first, last], asked)? else { continue };
-                let (cost, bends) = price(&corners, bend);
-                if best.as_ref().is_none_or(|(least, fewest, _)| cost < least - SAME_COST || (cost <= least + SAME_COST && bends < *fewest)) {
-                    best = Some((cost, bends, corners));
+                let Some((clearance, corners)) = self.search([first, last], asked, &settings)? else { continue };
+                let (cost, bends) = price(&corners, settings.bend);
+                let cost = cost + lean_cost(&corners, settings.lean);
+                let kept = (length_along(&corners, &lines) > SAME_COST, clearance);
+                let is_better = best.as_ref().is_none_or(|(widest, least, fewest, _)| match kept.cmp(widest) {
+                    Ordering::Less => true,
+                    Ordering::Equal => cost < least - SAME_COST || (cost <= least + SAME_COST && bends < *fewest),
+                    Ordering::Greater => false,
+                });
+                if is_better {
+                    best = Some((kept, cost, bends, corners));
                 }
             }
         }
-        Ok(best.map(|(_, _, corners)| corners))
+        Ok(best.map(|(.., corners)| corners))
     }
 
-    /// One search of the router between the ends `starts`, each a place and the way it leaves, if any: the shapes that hold either of them are none for it.
-    fn search(&mut self, starts: [Start; 2], asked: &Asked<'_>) -> Result<Option<Vec<P>>, GivenUp> {
+    /// One search of the router with `settings` between the ends `starts`, each a place and the way it leaves, if any, and the clearance its way keeps: the shapes that hold either of
+    /// them are none for it.
+    fn search(&mut self, starts: [Start; 2], asked: &Asked<'_>, settings: &Settings) -> Result<Option<(Clearance, Vec<P>)>, GivenUp> {
         let mut exempt = self.exempt.clone();
         for (at, _) in starts {
             exempt.extend(holders(self.scene, self.work, at).ok_or(GivenUp::Work)?);
@@ -218,11 +237,11 @@ impl<'a, 'r> Field<'a, 'r> {
             Request { begin: end_of(begin, begin_way, asked.glued[0]), end: end_of(end, end_way, asked.glued[1]), exempt, glued: asked.glued };
         // The search avoids shapes only. The existing wires include this connector's previous path.
         let wires = Wires::new(Vec::new());
-        match route(self.scene.obstacles(), &wires, &request, &self.scene.settings(), self.work) {
-            Outcome::Routed { points, .. } => {
+        match route(self.scene.obstacles(), &wires, &request, settings, self.work) {
+            Outcome::Routed { points, clearance, .. } => {
                 let corners: Vec<P> = points.into_iter().map(|point| (point.x, point.y)).collect();
                 let ways = [begin_way.map(first_way), end_way.map(first_way)];
-                Ok(Some(corners).filter(|corners| !crosses_glued_leaving(corners, ways, asked)))
+                Ok((!crosses_glued_leaving(&corners, ways, asked)).then_some((clearance, corners)))
             }
             Outcome::NoWay => Ok(None),
             Outcome::OutOfWork => Err(GivenUp::Work),
@@ -259,9 +278,13 @@ fn crosses_glued_leaving(corners: &[P], ways: [Option<first_try::Dir>; 2], asked
 }
 
 /// Where an end at `at` may leave from (item 5): an end glued to the whole of a shape whose box is level and upright from where it is and from the middle of each other side of
-/// the box, outward; any other end from where it is, the way its point faces.
+/// the box, outward; an end on a line from where it is, by each way that does not run along the line; any other end from where it is, the way its point faces.
 fn starts(at: Point, facts: &EndFacts) -> Vec<Start> {
     let here = (at, facts.dir.map(router_way));
+    if let Some(line) = &facts.line {
+        let others = line.ways.iter().map(|way| Some(router_way(*way))).filter(|way| *way != here.1);
+        return std::iter::once(here).chain(others.map(|way| (at, way))).collect();
+    }
     let Some(sides) = facts.quad.as_ref().filter(|_| facts.whole).and_then(sides) else { return vec![here] };
     std::iter::once(here).chain(sides.into_iter().filter(|&(_, way)| Some(way) != here.1).map(|(at, way)| (at, Some(way)))).collect()
 }
@@ -283,6 +306,14 @@ fn price(corners: &[P], bend: f64) -> (f64, usize) {
     let length: f64 = corners.windows(2).filter_map(|leg| Some((leg.get(1)?.0 - leg.first()?.0).hypot(leg.get(1)?.1 - leg.first()?.1))).sum();
     let bends = corners.len().saturating_sub(2);
     (length + bend * bends as f64, bends)
+}
+
+/// What a route along `corners` costs more for a first leg against the flow of `lean`, the way and the cost of the router's settings: what the router counts for it.
+fn lean_cost(corners: &[P], lean: Option<(Dir, f64)>) -> f64 {
+    let (Some((flow, cost)), [first, second, ..], Some(last)) = (lean, corners, corners.last()) else { return 0.0 };
+    let way = first_try::Dir::from_vector(second.0 - first.0, second.1 - first.1).map(router_way);
+    let is_against = way.is_some_and(|way| way.is_against(flow, Point::new(first.0, first.1), Point::new(last.0, last.1)));
+    if is_against { cost } else { 0.0 }
 }
 
 /// A way of the router as the first try has it.

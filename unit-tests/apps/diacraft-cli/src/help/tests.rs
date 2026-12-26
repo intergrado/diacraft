@@ -1,6 +1,30 @@
-//! The help page: its layout as written, wrapped and painted, on small pages made for the purpose and on the real one.
+//! The help page of the command line: its words, and how they are written, wrapped and painted. The layout itself is tested in `diacraft-usage`, on small pages.
 
 use super::*;
+use diacraft_i18n::{Catalogs, HELP_CONTEXT, one_line};
+use diacraft_usage::{Joint, Palette};
+use sha2::{Digest, Sha256};
+use std::sync::LazyLock;
+
+/// Eight pieces of the page in German.
+const GERMAN: &[(&str, &str)] = &[
+    ("commands", "Befehle:"),
+    ("mcp.about", "Betreibt den MCP-Server an Standardeingabe und Standardausgabe (JSON-RPC-Zeilen; siehe docs/mcp.md)."),
+    ("mcp.headless", "eine eigene Sitzung ohne Fenster"),
+    ("mcp.connect", "der Steuerkanal der laufenden Anwendung, etwa 127.0.0.1:7997"),
+    (
+        "mcp.automation-read-root",
+        "die Dateien, die die Befehle lesen, auf diesen Ordner und seine Unterordner beschränken. Wird mit --connect abgewiesen (die Anwendung bleibt bei den Ordnern, mit denen sie gestartet wurde: `diacraft --control <port> --automation-read-root DIR`)",
+    ),
+    (
+        "run.about",
+        "Führt Befehle nacheinander in einer neuen Sitzung ohne Fenster aus und schreibt je Befehl eine JSON-Zeile. Am Anfang ist kein Dokument offen, also mit --cmd file.new beginnen.",
+    ),
+    ("run.cmd", "eine Befehlskennung, etwa file.new oder page.add"),
+    ("run.params", "ein JSON-Objekt: die Parameter des --cmd unmittelbar davor"),
+];
+
+const JAPANESE: &str = "--headless も --connect も指定しない場合は、127.0.0.1:7997 でアプリを一度だけ探し、DiaCraft が応答すればそれを使います。応答がないか、別のプログラムが応答した場合は、ウィンドウなしで実行します。ほかのプログラムを操作することは決してありません（終了ステータスは 1 です）。";
 
 fn look(width: Option<usize>, colour: bool) -> Look {
     Look { width, colour }
@@ -34,70 +58,49 @@ fn widest(text: &str) -> usize {
     text.lines().map(|line| line.chars().count()).max().unwrap_or(0)
 }
 
+// ------------------------------------------------------------------------------------------------------------------------ the English pages
+
+/// The length and the SHA-256 of `text`: a page is held to its bytes, and a change of its words or of its layout changes these two numbers.
+fn bytes_of(text: &str) -> (usize, String) {
+    (text.len(), Sha256::digest(text.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+/// The page a pipe gets, and a terminal of 80 columns, plain and painted, are these bytes. A change of the help on purpose writes the new length and digest here.
+#[test]
+fn the_english_page_is_the_page_of_before() {
+    for (look, length, digest) in [
+        (look(None, false), 33_588, "994d28c60f357fe9c099c7c623fb31e563e62e278e5f9f851214069502227060"),
+        (look(Some(80), false), 36_776, "b4de9edc76792be8c26e6381a8cf25958e71cf319d79a5c7d1431ee172cb9d50"),
+        (look(Some(80), true), 43_049, "ee78b9afc331acec0f37b08217901c96e413b4012867a4dfb0c99f7d8558ad8b"),
+    ] {
+        let page = render(PAGE, look);
+        assert_eq!(bytes_of(&page), (length, digest.to_owned()), "the page at {look:?} is:\n{page}");
+    }
+}
+
 // ------------------------------------------------------------------------------------------------------------------------ as written
-
-#[test]
-fn a_row_is_padded_to_its_column() {
-    let page = [row("t.out", 8, "--out PATH", 24, "where to write")];
-    assert_eq!(render(&page, look(None, false)), "        --out PATH      where to write\n");
-    // A label that just fits leaves one space; the column is where the words begin, not a number of spaces.
-    let page = [row("t.fonts", 8, "--bundled-fonts", 24, "the bundled faces")];
-    assert_eq!(render(&page, look(None, false)), "        --bundled-fonts the bundled faces\n");
-    // One row of the page has always been a space short of its column (`--via diacraft`, whose words begin at 23).
-    let page = [row("t.via", 8, "--via diacraft", 23, "the trip")];
-    assert_eq!(render(&page, look(None, false)), "        --via diacraft the trip\n");
-}
-
-#[test]
-fn a_label_too_long_for_its_column_leaves_the_words_to_the_next_line() {
-    let page = [row("t.root", 8, "--automation-read-root DIR", 24, "keep the files\nto this folder")];
-    assert_eq!(
-        render(&page, look(None, false)),
-        "        --automation-read-root DIR\n                        keep the files\n                        to this folder\n"
-    );
-}
-
-#[test]
-fn the_lines_of_a_description_hang_at_the_column() {
-    let page = [row("t.cmds", 8, "--commands SRC", 24, "a file, or - for standard input,\nholding steps")];
-    assert_eq!(render(&page, look(None, false)), "        --commands SRC  a file, or - for standard input,\n                        holding steps\n");
-}
-
-#[test]
-fn a_paragraph_keeps_the_line_breaks_its_text_has_at_its_indent() {
-    let page = [para("t.p", 6, "first line\nsecond line")];
-    assert_eq!(render(&page, look(None, false)), "      first line\n      second line\n");
-    let page = [blank(), heading("t.h", "Commands:"), synopsis("diacraft-cli mcp [--headless]")];
-    assert_eq!(render(&page, look(None, false)), "\nCommands:\n  diacraft-cli mcp [--headless]\n");
-}
-
-#[test]
-fn a_lead_puts_its_heading_before_its_words_and_hangs_the_rest_at_no_indent() {
-    let page = [lead("t.fonts", "Fonts:", "`run` and `export` read\nthe fonts once.")];
-    assert_eq!(render(&page, look(None, false)), "Fonts: `run` and `export` read\nthe fonts once.\n");
-    let page = [usage("t.usage", "Usage:", "diacraft-cli <command> [options]")];
-    assert_eq!(render(&page, look(None, false)), "Usage: diacraft-cli <command> [options]\n");
-}
-
-#[test]
-fn an_environment_variable_is_a_row_like_an_option() {
-    let page = [variable("t.env", 2, "RUST_LOG", 17, "what is logged")];
-    assert_eq!(render(&page, look(None, false)), "  RUST_LOG       what is logged\n");
-}
 
 /// The page as it is written is the entries' own text, line by line, which is what a pipe has always been given.
 #[test]
 fn the_real_page_as_written_has_the_text_of_every_entry_in_order() {
     let mut expected = String::new();
+    let mut open = String::new(); // a paragraph as far as its pieces have gone
     for entry in PAGE {
         match *entry {
             Entry::Blank => expected.push('\n'),
             Entry::Heading { text, .. } => expected.push_str(&format!("{text}\n")),
             Entry::Lead { label, text, .. } => expected.push_str(&format!("{label} {text}\n")),
             Entry::Synopsis { text } => expected.push_str(&format!("  {text}\n")),
-            Entry::Para { indent, text, .. } => {
-                for line in text.split('\n') {
-                    expected.push_str(&format!("{}{line}\n", " ".repeat(usize::from(indent))));
+            Entry::Para { indent, text, goes_on, .. } => {
+                open.push_str(text);
+                match goes_on {
+                    Some(Joint::Space) => open.push(' '),
+                    Some(Joint::Line) => open.push('\n'),
+                    None => {
+                        for line in std::mem::take(&mut open).split('\n') {
+                            expected.push_str(&format!("{}{line}\n", " ".repeat(usize::from(indent))));
+                        }
+                    }
                 }
             }
             Entry::Row { indent, label, col, text, .. } => {
@@ -123,67 +126,6 @@ fn the_real_page_as_written_has_the_text_of_every_entry_in_order() {
 // ------------------------------------------------------------------------------------------------------------------------ wrapped
 
 #[test]
-fn a_paragraph_is_wrapped_at_the_width_and_keeps_its_indent() {
-    let page = [para("t.p", 6, "one two three four five six seven eight nine ten\neleven twelve")];
-    let wrapped = render(&page, look(Some(24), false));
-    for line in wrapped.lines() {
-        assert!(line.starts_with("      ") && !line.starts_with("       "), "{line:?}");
-        assert!(line.chars().count() <= 24, "{line:?}");
-    }
-    assert!(wrapped.lines().count() > 2, "{wrapped}");
-    assert_eq!(words_of(&wrapped), words_of("one two three four five six seven eight nine ten eleven twelve"));
-    // The line break of the text is no break of the wrapped page: the words flow.
-    assert_eq!(render(&page, look(Some(200), false)), "      one two three four five six seven eight nine ten eleven twelve\n");
-}
-
-#[test]
-fn a_word_wider_than_the_room_is_left_to_overflow_on_a_line_of_its_own() {
-    let page = [para("t.p", 2, "see /a/very/long/path/that/does/not/fit/anywhere now")];
-    let wrapped = render(&page, look(Some(20), false));
-    assert_eq!(wrapped, "  see\n  /a/very/long/path/that/does/not/fit/anywhere\n  now\n");
-}
-
-#[test]
-fn a_wrapped_row_keeps_its_label_and_hangs_the_words_at_the_column() {
-    let page = [row("t.r", 8, "--out PATH", 24, "where to write (replaced if it is there; never the drawing itself)")];
-    let wrapped = render(&page, look(Some(50), false));
-    let lines: Vec<&str> = wrapped.lines().collect();
-    assert!(lines[0].starts_with("        --out PATH      where to write"), "{wrapped}");
-    for line in &lines[1..] {
-        assert!(line.starts_with(&" ".repeat(24)) && !line.starts_with(&" ".repeat(25)), "{line:?}");
-    }
-    assert!(widest(&wrapped) <= 50, "{wrapped}");
-}
-
-#[test]
-fn a_wrapped_label_that_is_too_long_still_leaves_its_words_to_the_next_line() {
-    let page = [row("t.r", 8, "--automation-read-root DIR", 24, "keep the files to this folder and the folders in it")];
-    let wrapped = render(&page, look(Some(50), false));
-    assert!(wrapped.starts_with("        --automation-read-root DIR\n                        keep the files"), "{wrapped}");
-}
-
-#[test]
-fn a_bracket_group_of_a_usage_line_is_not_broken_and_the_rest_hangs_at_6() {
-    let page = [synopsis("diacraft-cli roundtrip FILE --out PATH --via diacraft [--edit cell|move | --move DX,DY] [--bundled-fonts]")];
-    let wrapped = render(&page, look(Some(50), false));
-    assert!(wrapped.contains("[--edit cell|move | --move DX,DY]"), "a group is one word: {wrapped}");
-    let lines: Vec<&str> = wrapped.lines().collect();
-    assert!(lines[0].starts_with("  diacraft-cli roundtrip"), "{wrapped}");
-    for line in &lines[1..] {
-        assert!(line.starts_with("      ") && !line.starts_with("       "), "{line:?}");
-    }
-    assert!(lines.len() > 1 && widest(&wrapped) <= 50, "{wrapped}");
-}
-
-#[test]
-fn a_lead_is_wrapped_after_its_heading_with_the_rest_at_no_indent() {
-    let page = [lead("t.f", "Fonts:", "`run` and `export` and `convert` read the machine's fonts once, at the start")];
-    let wrapped = render(&page, look(Some(30), false));
-    assert!(wrapped.starts_with("Fonts: `run` and `export` and\n"), "{wrapped}");
-    assert!(wrapped.lines().skip(1).all(|line| !line.starts_with(' ')), "{wrapped}");
-}
-
-#[test]
 fn the_real_page_wrapped_has_the_words_of_the_page_and_fits_the_width() {
     let plain = plain();
     // Down to 40 columns the words are the page's; from 60 no line is wider than the terminal (the longest word of the page, a group of a usage line, is 51 columns and its indent 6).
@@ -198,82 +140,6 @@ fn the_real_page_wrapped_has_the_words_of_the_page_and_fits_the_width() {
 
 // ------------------------------------------------------------------------------------------------------------------------ painted
 
-fn roles(spans: &[(Role, &str)]) -> Vec<(Role, String)> {
-    spans.iter().map(|(role, text)| (*role, (*text).to_owned())).collect()
-}
-
-fn pair(role: Role, text: &str) -> (Role, String) {
-    (role, text.to_owned())
-}
-
-#[test]
-fn prose_marks_the_options_and_the_names_in_backticks_and_nothing_else() {
-    assert_eq!(
-        roles(&prose("use --out PATH and `diacraft-cli run`, not -x1, a-b, non-empty, JSON-RPC, -, -- or --9")),
-        [
-            pair(Role::Plain, "use "),
-            pair(Role::Literal, "--out"),
-            pair(Role::Plain, " PATH and "),
-            pair(Role::Literal, "`diacraft-cli run`"),
-            pair(Role::Plain, ", not -x1, a-b, non-empty, JSON-RPC, -, -- or --9"),
-        ]
-    );
-    assert_eq!(
-        roles(&prose("(--bundled-fonts) and -h, -V.")),
-        [
-            pair(Role::Plain, "("),
-            pair(Role::Literal, "--bundled-fonts"),
-            pair(Role::Plain, ") and "),
-            pair(Role::Literal, "-h"),
-            pair(Role::Plain, ", "),
-            pair(Role::Literal, "-V"),
-            pair(Role::Plain, "."),
-        ]
-    );
-    // `--out=PATH` is the option and then its value; a path with a dash in it is no option; a backtick with no mate marks nothing.
-    assert_eq!(roles(&prose("--out=a-b ./a/--b it's `loose")), [pair(Role::Literal, "--out"), pair(Role::Plain, "=a-b ./a/--b it's `loose")]);
-    assert_eq!(roles(&prose("")), []);
-    assert_eq!(roles(&prose("plain words")), [pair(Role::Plain, "plain words")]);
-}
-
-#[test]
-fn a_usage_line_marks_names_and_the_places_a_person_fills_in() {
-    let spans = usage_spans("diacraft-cli export FILE --out PATH [--text text|outlines] DX,DY <command> [options] FILE|- REPORTS...", 2);
-    let names: Vec<(Role, &str)> = spans.iter().copied().filter(|(role, _)| *role != Role::Plain).collect();
-    assert_eq!(
-        names,
-        [
-            (Role::Literal, "diacraft-cli"),
-            (Role::Literal, "export"),
-            (Role::Placeholder, "FILE"),
-            (Role::Literal, "--out"),
-            (Role::Placeholder, "PATH"),
-            (Role::Literal, "--text"),
-            (Role::Literal, "text"),
-            (Role::Literal, "outlines"),
-            (Role::Placeholder, "DX,DY"),
-            (Role::Placeholder, "<command>"),
-            (Role::Placeholder, "options"),
-            (Role::Placeholder, "FILE"),
-            (Role::Placeholder, "REPORTS"),
-        ]
-    );
-    // The brackets, bars, dashes and dots between are plain, and the text is all there, in order.
-    assert_eq!(
-        spans.iter().map(|(_, text)| *text).collect::<String>(),
-        "diacraft-cli export FILE --out PATH [--text text|outlines] DX,DY <command> [options] FILE|- REPORTS..."
-    );
-}
-
-#[test]
-fn an_option_label_marks_its_option_and_its_place_and_a_comma_is_plain() {
-    let spans = usage_spans("-V, --version", 0);
-    assert_eq!(roles(&spans), [pair(Role::Literal, "-V"), pair(Role::Plain, ","), pair(Role::Plain, " "), pair(Role::Literal, "--version")]);
-    // A variable's name is a name, wholly, and so are two of them.
-    let spans = usage_spans("A_ROOT, B_ROOT", usize::MAX);
-    assert_eq!(roles(&spans), [pair(Role::Literal, "A_ROOT"), pair(Role::Plain, ","), pair(Role::Plain, " "), pair(Role::Literal, "B_ROOT")]);
-}
-
 #[test]
 fn painting_adds_codes_and_only_codes() {
     let plain = plain();
@@ -287,17 +153,6 @@ fn painting_adds_codes_and_only_codes() {
     for style in [Palette::HEADING, Palette::LITERAL, Palette::PLACEHOLDER] {
         assert!(painted.contains(&format!("{style}")), "{style:?}");
     }
-}
-
-#[test]
-fn a_heading_is_painted_whole_and_a_backtick_name_with_its_backticks() {
-    let page = [heading("t.h", "Commands:"), para("t.p", 0, "run `diacraft-cli run` or --cmd now")];
-    let painted = render(&page, look(None, true));
-    let heading_style = Palette::HEADING;
-    let literal = Palette::LITERAL;
-    assert!(painted.starts_with(&format!("{heading_style}Commands:{heading_style:#}\n")), "{painted:?}");
-    assert!(painted.contains(&format!("{literal}`diacraft-cli run`{literal:#}")), "{painted:?}");
-    assert!(painted.contains(&format!("{literal}--cmd{literal:#}")), "{painted:?}");
 }
 
 // ------------------------------------------------------------------------------------------------------------------------ the table
@@ -360,4 +215,101 @@ fn the_paragraphs_of_a_command_are_its_own_and_in_order() {
 #[test]
 fn a_message_is_its_english_until_a_catalogue_stands_in() {
     assert_eq!(message("t.k", "English words"), "English words");
+}
+
+/// A row of a catalog holds a piece of the page, and a translator works on pieces of a readable size: a longer paragraph is written in several.
+#[test]
+fn no_piece_is_longer_than_a_translator_can_take() {
+    for entry in PAGE {
+        let text = match *entry {
+            Entry::Lead { text, .. } | Entry::Para { text, .. } | Entry::Row { text, .. } | Entry::Heading { text, .. } => text,
+            Entry::Blank | Entry::Synopsis { .. } => continue,
+        };
+        assert!(one_line(text).chars().count() <= 900, "{text:?}");
+    }
+}
+
+#[test]
+fn a_paragraph_in_pieces_is_one_paragraph_to_a_script_and_a_manual_page() {
+    let convert = paragraphs("convert");
+    assert_eq!(convert.len(), 2, "{convert:?}");
+    assert!(convert[0].starts_with("Converts the drawing") && convert[0].ends_with("is said in a sentence on standard error."), "{}", convert[0]);
+    assert_eq!(describe("convert.about"), convert[0]);
+    assert!(describe("compare.about").contains("With --results FILE.csv"), "the last piece is there too");
+    assert_eq!(
+        summary("export.about"),
+        "Writes one page of the drawing FILE as a picture, a vector file or a PDF, by the extension of PATH: .png, .jpg, .gif, .tif, .bmp, .emf, .wmf, .svg or .pdf"
+    );
+}
+
+// ------------------------------------------------------------------------------------------------------------------------ another language
+
+/// The words of the piece `key` of the page, as the table has them.
+fn english_of(key: &str) -> &'static str {
+    PAGE.iter()
+        .find_map(|entry| match *entry {
+            Entry::Heading { key: at, text } | Entry::Para { key: at, text, .. } | Entry::Row { key: at, text, .. } if at == key => Some(text),
+            _ => None,
+        })
+        .unwrap()
+}
+
+/// A catalog of `code` with a row of the help for each of `pieces`: the key of a piece of the page and its words.
+fn catalog(code: &str, pieces: &[(&str, &str)]) -> Catalogs {
+    let rows: String = pieces.iter().map(|(key, words)| format!("cli\t{}\t{words}\n", one_line(english_of(key)).replace('\\', "\\\\"))).collect();
+    Catalogs::from_owned(code, &rows)
+}
+
+/// What a lookup in `catalogs` gives for the English of a piece.
+fn looked_up(catalogs: &Catalogs, code: &str, english: &'static str) -> Cow<'static, str> {
+    let found = catalogs.lang(code).and_then(|lang| catalogs.get(lang, HELP_CONTEXT, &one_line(english)).map(str::to_owned));
+    found.map_or(Cow::Borrowed(english), Cow::Owned)
+}
+
+fn german(_key: &'static str, english: &'static str) -> Cow<'static, str> {
+    static CATALOGS: LazyLock<Catalogs> = LazyLock::new(|| catalog("de", GERMAN));
+    looked_up(&CATALOGS, "de", english)
+}
+
+fn japanese(_key: &'static str, english: &'static str) -> Cow<'static, str> {
+    static CATALOGS: LazyLock<Catalogs> = LazyLock::new(|| catalog("ja", &[("mcp.note1", JAPANESE)]));
+    looked_up(&CATALOGS, "ja", english)
+}
+
+/// The columns `line` takes on a terminal: what is at or past the ideographic space is two wide, as every character of the Japanese here.
+fn columns(line: &str) -> usize {
+    line.chars().map(|c| if c >= '\u{3000}' { 2 } else { 1 }).sum()
+}
+
+#[test]
+fn a_german_page_from_a_small_catalog() {
+    let painted = |width| diacraft_usage::render(PAGE, look(width, true), german);
+    for width in [60, 80, 120] {
+        let page = diacraft_usage::render(PAGE, look(Some(width), false), german);
+        assert!(page.contains("Befehle:") && page.contains("eine eigene Sitzung ohne Fenster"), "{page}");
+        assert!(page.lines().all(|line| columns(line) <= width), "width {width}: {page}");
+        assert_eq!(strip(&painted(Some(width))), page, "width {width}: paint adds codes and only codes");
+    }
+    // The names a person types keep their paint in the translated words: an option, and a command line in backticks.
+    let literal = Palette::LITERAL;
+    let page = painted(Some(120));
+    assert!(page.contains(&format!("{literal}--connect{literal:#} abgewiesen")), "{page}");
+    assert!(page.contains(&format!("{literal}`diacraft")), "{page}");
+}
+
+#[test]
+fn a_japanese_paragraph_is_broken_between_its_characters() {
+    for width in [60, 80] {
+        let page = diacraft_usage::render(PAGE, look(Some(width), false), japanese);
+        assert!(page.lines().all(|line| columns(line) <= width), "width {width}: {page}");
+        let lines: Vec<&str> = page.lines().skip_while(|line| !line.contains("指定しない")).take_while(|line| !line.trim().is_empty()).collect();
+        let para: Vec<&str> =
+            lines.iter().take_while(|line| line.starts_with("      ") && !line.contains("The other commands")).map(|line| line.trim()).collect();
+        assert!(para.len() >= 3, "width {width}: {page}");
+        let without_blanks = |text: &str| text.split_whitespace().collect::<String>();
+        assert!(without_blanks(&para.concat()).ends_with(&without_blanks("（終了ステータスは 1 です）。")), "width {width}: {para:?}");
+        for line in &para {
+            assert!(!line.starts_with(['、', '。', '）']) && !line.ends_with('（'), "width {width}: {line:?}");
+        }
+    }
 }

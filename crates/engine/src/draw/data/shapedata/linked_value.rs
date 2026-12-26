@@ -1,6 +1,7 @@
 //! A value of a data set as the cell of a linked field holds it.
 
 use diacraft_calc::{Value as Calc, decode};
+use diacraft_data::loses_digits;
 use diacraft_units::Unit;
 
 use super::{Kind, Stored, coerce, held, is_unset_date, shown_of, truth};
@@ -11,15 +12,23 @@ pub(crate) struct LinkedValue(pub(super) Stored);
 
 impl LinkedValue {
     /// `text`, the value of a column of type `kind` (`None` for a blank cell), as that type's value with that type's unit, as a typed Shape Data value is: a number
-    /// with no unit takes `unit` (the column's), an amount with no code takes `currency`. A text that is no value of the type is kept as text, and a text no file can hold is cut of what
-    /// it cannot.
+    /// with no unit takes `unit` (the column's), an amount with no code takes `currency`. A text that is no value of the type is kept as text, as is an identifier whose digits a number would
+    /// change ([`loses_digits`]), and a text no file can hold is cut of what it cannot.
     pub(crate) fn new(kind: Kind, text: Option<&str>, unit: Option<&str>, currency: Option<&str>) -> LinkedValue {
         let Some(text) = text.map(held).filter(|t| !t.is_empty()) else { return LinkedValue(Stored::clear(kind)) };
+        if loses_digits(&text) {
+            return LinkedValue(Stored::of(text, Some("STR")));
+        }
         let with_code = match currency.filter(|_| kind == Kind::Currency && !text.ends_with(|c: char| c.is_ascii_alphabetic())) {
             Some(code) => format!("{text} {code}"),
             None => text.clone(),
         };
         LinkedValue(coerce(kind, &with_code, unit, "", &[]).unwrap_or_else(|_| Stored::of(text, Some("STR"))))
+    }
+
+    /// The value the cell holds, and its unit.
+    pub(crate) fn held(&self) -> (&str, Option<&str>) {
+        (&self.0.v, self.0.u.as_deref())
     }
 
     /// What the field would show for the value: the form Link Data compares a value by.

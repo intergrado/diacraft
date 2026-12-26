@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use diacraft_doc::{CHUNK, Cell, CellAddr, Owner, RowKey, Shape, ShapeList, ShapeRef, ShapeType, SheetRef, Value};
+use diacraft_engine::stencil::{MasterSpec, all_masters, ensure_master};
 use diacraft_engine::{EngineError, Session};
 use serde_json::{Value as Json, json};
 
@@ -26,6 +27,23 @@ const REPEATS: usize = 5;
 /// How much more a drop on the bigger page may read than one on the smaller: the last chunk of the bigger page may be fuller, and a drop reads it a few times over.
 const CHUNKS_OVER: u64 = 6 * CHUNK as u64;
 
+/// The masters of the measured drawings: a large one, and a small one to compare with.
+const MANY_MASTERS: usize = 600;
+const FEW_MASTERS: usize = 10;
+
+/// The shapes of each of the two pages of the measured drawing that has them.
+const SHAPES_A_PAGE: u32 = 2_000;
+
+/// The drops each measured figure is the median of.
+const DROPS: usize = 21;
+
+/// What [`DROPS`] drops cost: the median time of one, in milliseconds, and the median of its list reads and of the resolvers it made.
+struct DropCost {
+    millis: f64,
+    list_reads: u64,
+    resolvers: u64,
+}
+
 /// Gives `shape` and every member of it an `ID` of its own, from `next` up.
 fn number_from(shape: &mut Shape, next: &mut u32) {
     shape.id = *next;
@@ -45,8 +63,13 @@ fn highest_in(shape: &Shape) -> u32 {
 
 /// Fills page 1 of `s` up to `n` shapes at the top of its list with copies of its first, in one edit, each shape and member with an `ID` and a name of its own.
 fn fill(s: &mut Session, n: u32) {
+    fill_page(s, 0, n);
+}
+
+/// [`fill`] for the page at place `at` of the drawing.
+fn fill_page(s: &mut Session, at: usize, n: u32) {
     s.edit("build", |doc| {
-        let page = doc.pages.get_mut(0).map(Arc::make_mut).ok_or_else(|| EngineError::Failed { cmd: "build".into(), msg: "no page".into() })?;
+        let page = doc.pages.get_mut(at).map(Arc::make_mut).ok_or_else(|| EngineError::Failed { cmd: "build".into(), msg: "no page".into() })?;
         let first = Arc::clone(page.shapes.get(0).unwrap());
         let mut next = highest_in(&first) + 1;
         let mut list: Vec<Arc<Shape>> = Vec::with_capacity(n as usize);
@@ -367,5 +390,99 @@ fn time_a_repeated_drop_on_pages_of_2000_and_20000_shapes() {
             times.sort_by(f64::total_cmp);
             eprintln!("{what}, {n} shapes: median {:.3} ms, min {:.3} ms, max {:.3} ms a drop", times[20], times[0], times[40]);
         }
+    }
+}
+
+/// The masters of the catalogue that a drop places a shape of on an empty page, in the catalogue's order.
+fn droppable() -> impl Iterator<Item = &'static MasterSpec> {
+    all_masters().filter(|spec| spec.report().is_none() && spec.built().is_none() && !spec.is_pattern_only())
+}
+
+/// A drawing of `masters` built-in masters (the rectangle's among them) with one rectangle dropped on page 1, and how many of [`droppable`] it took.
+fn drawing_of(masters: usize) -> (Session, usize) {
+    let mut s = blank_session();
+    run(&mut s, "shape.drop", plain());
+    let mut taken = 0;
+    s.edit("masters", |doc| {
+        for spec in droppable() {
+            if doc.masters.len() >= masters {
+                break;
+            }
+            ensure_master(doc, spec).map_err(|e| EngineError::Failed { cmd: "masters".into(), msg: e.to_string() })?;
+            taken += 1;
+        }
+        Ok(())
+    })
+    .unwrap();
+    (s, taken)
+}
+
+/// The drawing of [`MANY_MASTERS`] masters with a second page, each page holding [`SHAPES_A_PAGE`] rectangles.
+fn two_full_pages() -> (Session, usize) {
+    let (mut s, taken) = drawing_of(MANY_MASTERS);
+    fill_page(&mut s, 0, SHAPES_A_PAGE);
+    run(&mut s, "page.add", json!({}));
+    let second = doc(&s).pages.iter().next_back().unwrap().id;
+    run(&mut s, "shape.drop", json!({"master": "rectangle", "page": second, "x": 3.0, "y": 4.0}));
+    fill_page(&mut s, 1, SHAPES_A_PAGE);
+    (s, taken)
+}
+
+/// Drops of the masters that the drawing has no copy of: those of [`droppable`] after the `taken` first ones.
+fn drops_of_masters_it_lacks(taken: usize) -> impl Iterator<Item = Json> {
+    droppable().skip(taken).filter(|spec| spec.id != "rectangle").map(|spec| json!({"master": spec.id, "page": 1, "x": 5.0, "y": 5.0}))
+}
+
+/// Times and counts the drops of `params`, one after another, until [`DROPS`] of them are made, and gives the medians. A drop that the drawing refuses (a master that needs a shape the page
+/// lacks) is passed over and not counted.
+fn cost_of_drops(s: &mut Session, params: impl IntoIterator<Item = Json>) -> DropCost {
+    let (mut times, mut reads, mut resolvers) = (Vec::new(), Vec::new(), Vec::new());
+    for one in params {
+        if times.len() == DROPS {
+            break;
+        }
+        diacraft_doc::work::reset();
+        let started = std::time::Instant::now();
+        if s.execute("shape.drop", &one).is_err() {
+            continue;
+        }
+        times.push(started.elapsed().as_secs_f64() * 1_000.0);
+        reads.push(diacraft_doc::work::list_reads());
+        resolvers.push(diacraft_doc::work::resolver_builds());
+    }
+    assert_eq!(times.len(), DROPS, "the catalogue has enough masters to drop");
+    times.sort_by(f64::total_cmp);
+    reads.sort_unstable();
+    resolvers.sort_unstable();
+    let middle = DROPS / 2;
+    DropCost { millis: times[middle], list_reads: reads[middle], resolvers: resolvers[middle] }
+}
+
+/// The measurement of one `shape.drop` in a session, of a master the drawing has and of one it lacks, in a drawing of [`MANY_MASTERS`] masters with one page, in the same with two pages of
+/// [`SHAPES_A_PAGE`] shapes, and in a drawing of [`FEW_MASTERS`] masters. Printed, held to nothing. Run it alone:
+/// `cargo nextest run --release -p diacraft-engine --test it --run-ignored only --no-capture -E 'test(time_a_drop_in_drawings)'`.
+#[test]
+#[ignore = "a timing, for a person to read: run it alone"]
+fn time_a_drop_in_drawings_of_many_and_few_masters() {
+    type Drawing = (&'static str, fn() -> (Session, usize));
+    let drawings: [Drawing; 3] = [
+        ("600 masters, one page", || drawing_of(MANY_MASTERS)),
+        ("600 masters, two pages of 2000 shapes", two_full_pages),
+        ("10 masters, one page", || drawing_of(FEW_MASTERS)),
+    ];
+    for (what, build) in drawings {
+        let (mut s, taken) = build();
+        let masters = doc(&s).masters.len();
+        run(&mut s, "shape.drop", plain());
+        let of_known = cost_of_drops(&mut s, vec![plain(); DROPS]);
+        let of_lacked = cost_of_drops(&mut s, drops_of_masters_it_lacks(taken));
+        let after = doc(&s).masters.len();
+        for (kind, cost) in [("a master it has", of_known), ("a master it lacks", of_lacked)] {
+            eprintln!(
+                "{what} ({masters} masters before, {after} after): a drop of {kind}: median of {DROPS}: {:.3} ms, {} list reads, {} resolvers",
+                cost.millis, cost.list_reads, cost.resolvers
+            );
+        }
+        check_session(&s).unwrap();
     }
 }

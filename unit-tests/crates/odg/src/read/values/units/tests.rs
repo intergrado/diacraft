@@ -99,3 +99,32 @@ fn a_date_and_a_time_value_read_strictly() {
     assert_eq!(date_time(&"1".repeat(1 << 20), false), None);
     assert_eq!(date_time(&format!("2026-03-04T10:20:30.{}", "1".repeat(1 << 20)), false).as_deref(), Some("2026-03-04T10:20:30"));
 }
+
+/// A cell holds a day and whole seconds, so a value with a zone or a fraction says more than what is read of it.
+#[test]
+fn a_date_and_a_time_value_are_read_whole_without_a_zone_and_a_fraction() {
+    for (text, time) in [
+        ("2026-03-04", false),
+        ("2026-03-04T00:00:00", false),
+        ("2026-03-04T10:20:30", false),
+        ("15:28:00", true),
+        ("00:00:00", true),
+        ("1899-12-30T15:28:00", true),
+    ] {
+        assert!(is_date_time_read_whole(text, time), "{text}");
+    }
+    for (text, time) in [
+        ("", false),
+        ("2026-02-30", false),
+        ("15:28:00", false),
+        ("2026-03-04", true),
+        ("2026-03-04Z", false),
+        ("2026-03-04-05:00", false),
+        ("2026-03-04T10:20:30.0", false),
+        ("2026-03-04T10:20:30+14:00", true),
+        ("15:28:00Z", true),
+        ("15:28:00.25", true),
+    ] {
+        assert!(!is_date_time_read_whole(text, time), "{text}");
+    }
+}

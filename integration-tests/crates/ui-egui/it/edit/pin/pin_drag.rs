@@ -149,6 +149,7 @@ fn v18_the_pin_let_go_near_the_lower_left_corner_lands_on_it() {
     assert!(same_corners(corners, corners_of(&w, a)), "the rectangle stays where it is");
     assert_eq!(line, bounds(&w, connector), "and so does what is glued to it");
     assert_eq!(undo_steps(&w), steps + 1, "one undo step");
+    assert_eq!(w.state().session().history().and_then(|h| h.next_undo_label()), Some("Set pin position"), "under its name");
     run_command(&mut w, "edit.undo", json!({}));
     w.rest();
     let back = placement(&mut w, a);

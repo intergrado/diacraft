@@ -2,6 +2,7 @@
 //! is drawn in an area of its own at its place in the dock, kept above the dialog's layer (`Context::set_layer_order`): the wheel scrolls it, its links and
 //! buttons work, and a click in it gives it the keyboard until a click in the dialog takes it back. A press in the pane is no press outside the dialog, and
 //! the dialog keeps what was typed or chosen in it. The File view and Presentation Mode have no dock, so over them the pane is at the right edge of the window.
+//! The dialogs stand beside the pane (`window/widgets/modal_place.rs`), whose place this notes.
 
 use egui::{Context, Id, LayerId, Order, Rect, Sense, UiBuilder, pos2};
 
@@ -9,6 +10,7 @@ use crate::app::DiacraftApp;
 use crate::panes::Pane;
 use crate::window::splash::SplashKind;
 use crate::window::theme::Tokens;
+use crate::window::widgets::modal_place::note_dialog_room;
 
 /// How wide the pane is over the File view, which has no dock to take its width from, and how far below the top of the window it starts.
 const FILE_VIEW_WIDTH: f32 = 300.0;
@@ -28,7 +30,10 @@ impl DiacraftApp {
     /// Draws the pane above the dialog, before the dialogs of the frame are drawn.
     pub(crate) fn help_over_dialog(&mut self, ctx: &Context, t: Tokens) {
         let from_dock = self.ui.help.over.take();
-        let Some(rect) = from_dock.or_else(|| self.help_over_file_view(ctx)) else { return };
+        let over = from_dock.or_else(|| self.help_over_file_view(ctx));
+        // Where the pane is on view, for the dialogs of the frame: they stand beside it.
+        note_dialog_room(ctx, over.or_else(|| self.help_in_dock()));
+        let Some(rect) = over else { return };
         self.help_area(Some(rect));
         let first = !ctx.memory(|m| m.areas().visible_last_frame(&layer()));
         egui::Area::new(area_id()).order(Order::Foreground).fixed_pos(rect.min).constrain(false).fade_in(false).movable(false).show(ctx, |ui| {
@@ -55,6 +60,11 @@ impl DiacraftApp {
             // The order is known to the next frame, which is the first the pane takes input in.
             ctx.request_repaint();
         }
+    }
+
+    /// Where the dock drew the pane in this frame, when this frame has a dock: the File view and Presentation Mode have none, and the last one drawn is stale.
+    fn help_in_dock(&self) -> Option<Rect> {
+        if self.ui.backstage.is_some() || self.presenting() { None } else { self.ui.help.area }
     }
 
     /// The pane's place over a window with no dock (the File view, Presentation Mode), when a dialog is up there and the pane is open and on top of its space.

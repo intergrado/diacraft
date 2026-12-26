@@ -1,13 +1,17 @@
 //! Maps and Floor Plans template variants from the clean maps-floor-plans specification.
 
-use super::{LayerSpec, METRIC_PAGE, PageSpec, Start, TemplateSpec, US_PAGE, cm, foot, inch, layer, metre, metric, mm, us};
+mod social_distancing;
+
+use self::social_distancing::SOCIAL_DISTANCING;
+use super::own_plans::{DRAIN_WASTE_VENT_PLAN, RAISED_BED_GARDEN};
+use super::{METRIC_PAGE, PageSpec, TemplateSpec, US_PAGE, cm, foot, inch, layer, metre, metric, mm, nc_, us};
 
 pub(super) const TEMPLATES: &[TemplateSpec] = &[
     TemplateSpec {
         id: "crime_scene",
-        name: "Crime Scene Investigation",
-        category: "Maps and Floor Plans",
-        description: "Draw a scaled plan showing the positions of evidence, furnishings and outdoor features.",
+        name: nc_!("template", "Crime Scene Investigation"),
+        category: nc_!("template", "Maps and Floor Plans"),
+        description: nc_!("template", "Draw a scaled plan showing the positions of evidence, furnishings and outdoor features."),
         first: metric(
             "CRIME_SCENE_INVESTIGATION_M",
             &[
@@ -87,9 +91,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "directional_map",
-        name: "Directional Map",
-        category: "Maps and Floor Plans",
-        description: "A route map that gives directions: roads, junctions, metro lines, landmarks, recreation and transport symbols.",
+        name: nc_!("template", "Directional Map"),
+        category: nc_!("template", "Maps and Floor Plans"),
+        description: nc_!(
+            "template",
+            "A route map that gives directions: roads, junctions, metro lines, landmarks, recreation and transport symbols."
+        ),
         first: metric(
             "MAP_M",
             &["landmark-shapes", "metro-shapes", "road-shapes", "recreation-shapes", "transportation-shapes"],
@@ -104,18 +111,22 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "directional_map_3d",
-        name: "Directional Map 3D",
-        category: "Maps and Floor Plans",
-        description: "A directional map drawn in a three-dimensional view: roads, buildings, landmarks and vehicles in perspective.",
+        name: nc_!("template", "Directional Map 3D"),
+        category: nc_!("template", "Maps and Floor Plans"),
+        description: nc_!(
+            "template",
+            "A directional map drawn in a three-dimensional view: roads, buildings, landmarks and vehicles in perspective."
+        ),
         first: metric("MAP3D_M", &["directional-map-3d"], PageSpec { extent: (mm(210.0), mm(297.0)), print_orientation: 1, ..METRIC_PAGE }),
         second: Some(us("MAP3D_U", &["directional-map-3d"], PageSpec { extent: (inch(8.5), inch(11.0)), print_orientation: 1, ..US_PAGE })),
         seed: None,
     },
+    DRAIN_WASTE_VENT_PLAN,
     TemplateSpec {
         id: "electrical_telecom_plan",
-        name: "Electrical and Telecom Plan",
-        category: "Maps and Floor Plans",
-        description: "A scaled building plan with the electrical and telecom outlets, switches, lights and wiring over the walls.",
+        name: nc_!("template", "Electrical and Telecom Plan"),
+        category: nc_!("template", "Maps and Floor Plans"),
+        description: nc_!("template", "A scaled building plan with the electrical and telecom outlets, switches, lights and wiring over the walls."),
         first: metric(
             "ELETEL_M",
             &["annotations", "drawing-tools", "electrical-telecom", "walls-shell-structure"],
@@ -148,9 +159,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "floor_plan",
-        name: "Floor Plan",
-        category: "Maps and Floor Plans",
-        description: "A scaled floor plan of a building: walls, doors, windows, the building core, electrical symbols, dimensions and annotations.",
+        name: nc_!("template", "Floor Plan"),
+        category: nc_!("template", "Maps and Floor Plans"),
+        description: nc_!(
+            "template",
+            "A scaled floor plan of a building: walls, doors, windows, the building core, electrical symbols, dimensions and annotations."
+        ),
         first: metric(
             "FLRPLN_M",
             &[
@@ -199,9 +213,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "home_plan",
-        name: "Home Plan",
-        category: "Maps and Floor Plans",
-        description: "A scaled plan of a house and its garden: walls, appliances, bath and kitchen fittings, cabinets, furniture and garden accessories.",
+        name: nc_!("template", "Home Plan"),
+        category: nc_!("template", "Maps and Floor Plans"),
+        description: nc_!(
+            "template",
+            "A scaled plan of a house and its garden: walls, appliances, bath and kitchen fittings, cabinets, furniture and garden accessories."
+        ),
         first: metric(
             "HOMPLN_M",
             &[
@@ -258,9 +275,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "hvac_control_logic",
-        name: "HVAC Control Logic Diagram",
-        category: "Maps and Floor Plans",
-        description: "A control logic diagram of heating, ventilating and air-conditioning controls and the equipment they drive, on a large unscaled sheet.",
+        name: nc_!("template", "HVAC Control Logic Diagram"),
+        category: nc_!("template", "Maps and Floor Plans"),
+        description: nc_!(
+            "template",
+            "A control logic diagram of heating, ventilating and air-conditioning controls and the equipment they drive, on a large unscaled sheet."
+        ),
         first: metric(
             "CONLOG_M",
             &["annotations", "hvac-controls", "hvac-controls-equipment"],
@@ -291,9 +311,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "hvac_plan",
-        name: "HVAC Plan",
-        category: "Maps and Floor Plans",
-        description: "A scaled building plan with the heating, ventilating and air-conditioning ductwork, equipment, registers, grills and diffusers.",
+        name: nc_!("template", "HVAC Plan"),
+        category: nc_!("template", "Maps and Floor Plans"),
+        description: nc_!(
+            "template",
+            "A scaled building plan with the heating, ventilating and air-conditioning ductwork, equipment, registers, grills and diffusers."
+        ),
         first: metric(
             "HVAC_M",
             &[
@@ -342,9 +365,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "office_layout",
-        name: "Office Layout",
-        category: "Maps and Floor Plans",
-        description: "A scaled layout of an office: walls, doors and windows, cubicles, office furniture, equipment and accessories.",
+        name: nc_!("template", "Office Layout"),
+        category: nc_!("template", "Maps and Floor Plans"),
+        description: nc_!(
+            "template",
+            "A scaled layout of an office: walls, doors and windows, cubicles, office furniture, equipment and accessories."
+        ),
         first: metric(
             "OFFLYT_M",
             &["cubicles", "office-accessories", "office-equipment", "office-furniture", "walls-doors-windows"],
@@ -376,9 +402,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "plant_layout",
-        name: "Plant Layout",
-        category: "Maps and Floor Plans",
-        description: "A scaled layout of a factory floor: machines, storage and distribution, shipping and receiving, vehicles, walls and services.",
+        name: nc_!("template", "Plant Layout"),
+        category: nc_!("template", "Maps and Floor Plans"),
+        description: nc_!(
+            "template",
+            "A scaled layout of a factory floor: machines, storage and distribution, shipping and receiving, vehicles, walls and services."
+        ),
         first: metric(
             "PLTLYT_M",
             &[
@@ -433,9 +462,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "plumbing_piping_plan",
-        name: "Plumbing and Piping Plan",
-        category: "Maps and Floor Plans",
-        description: "A scaled building plan with the pipes, valves and plumbing fixtures over the walls.",
+        name: nc_!("template", "Plumbing and Piping Plan"),
+        category: nc_!("template", "Maps and Floor Plans"),
+        description: nc_!("template", "A scaled building plan with the pipes, valves and plumbing fixtures over the walls."),
         first: metric(
             "PLMPIP_M",
             &["annotations", "drawing-tools", "pipes-1", "pipes-2", "valves-1", "valves-2", "plumbing", "walls-shell-structure"],
@@ -466,37 +495,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
         )),
         seed: None,
     },
-    // DiaCraft's own: no reference file, a page at 1 inch to 1 foot (US) or 1 to 10 (metric) that an 8 ft by 4 ft bed and the key fit.
-    TemplateSpec {
-        id: "raised_bed_garden",
-        name: "Raised Bed Garden",
-        category: "Maps and Floor Plans",
-        description: "A scaled plan of raised beds and the crops in them, with the spacing you give each crop, a planting key and the expected germination dates.",
-        first: metric(
-            "",
-            &["garden-planning", "crops-vegetables", "crops-flowers"],
-            PageSpec { extent: (mm(2970.0), mm(2100.0)), scale: (mm(1.0), mm(10.0)), size_type: 5, scale_type: 4, resize_type: 2, ..METRIC_PAGE },
-        ),
-        second: Some(us(
-            "",
-            &["garden-planning", "crops-vegetables", "crops-flowers"],
-            PageSpec {
-                extent: (foot(11.0), foot(8.5)),
-                scale: (inch(1.0), foot(1.0)),
-                avenue: (inch(4.5), inch(4.5)),
-                size_type: 2,
-                scale_type: 1,
-                resize_type: 2,
-                ..US_PAGE
-            },
-        )),
-        seed: None,
-    },
+    RAISED_BED_GARDEN,
     TemplateSpec {
         id: "reflected_ceiling_plan",
-        name: "Reflected Ceiling Plan",
-        category: "Maps and Floor Plans",
-        description: "A scaled plan of the ceiling as seen from below: lights, registers and diffusers over the walls.",
+        name: nc_!("template", "Reflected Ceiling Plan"),
+        category: nc_!("template", "Maps and Floor Plans"),
+        description: nc_!("template", "A scaled plan of the ceiling as seen from below: lights, registers and diffusers over the walls."),
         first: metric(
             "CEILPL_M",
             &["annotations", "building-core", "drawing-tools", "electrical-telecom", "registers-grills-diffusers", "walls-shell-structure"],
@@ -529,9 +533,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "security_access_plan",
-        name: "Security and Access Plan",
-        category: "Maps and Floor Plans",
-        description: "A scaled building plan with alarms, access control, initiation and annunciation devices and video surveillance.",
+        name: nc_!("template", "Security and Access Plan"),
+        category: nc_!("template", "Maps and Floor Plans"),
+        description: nc_!(
+            "template",
+            "A scaled building plan with alarms, access control, initiation and annunciation devices and video surveillance."
+        ),
         first: metric(
             "SECACC_M",
             &["alarm-access-control", "annotations", "initiation-annunciation", "video-surveillance", "walls-shell-structure"],
@@ -564,9 +571,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "site_plan",
-        name: "Site Plan",
-        category: "Maps and Floor Plans",
-        description: "A scaled plan of a site: parking and roads, planting, irrigation, garden and site accessories, sport fields and vehicles.",
+        name: nc_!("template", "Site Plan"),
+        category: nc_!("template", "Maps and Floor Plans"),
+        description: nc_!(
+            "template",
+            "A scaled plan of a site: parking and roads, planting, irrigation, garden and site accessories, sport fields and vehicles."
+        ),
         first: metric(
             "SITPLN_M",
             &[
@@ -621,174 +631,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
         )),
         seed: None,
     },
-    TemplateSpec {
-        id: "social_distancing",
-        name: "Social Distancing",
-        category: "Maps and Floor Plans",
-        description: "Plan spacing between people and furnishings on a scaled floor plan.",
-        first: Start {
-            following: &[PageSpec {
-                extent: (metre(42.05), metre(29.7)),
-                name: "Read Me",
-                size: "a1",
-                scale: (cm(2.0), metre(1.0)),
-                route: 1,
-                avenue: (metre(0.0075), metre(0.0075)),
-                layers: &[
-                    layer("Social Distancing Dimensions"),
-                    layer("Non-Movable Furnishings"),
-                    layer("Furniture"),
-                    layer("Social Distancing"),
-                    layer("Container"),
-                    layer("Callout"),
-                    layer("Square"),
-                    layer("Circle"),
-                    layer("Triangle"),
-                ],
-                size_type: 5,
-                scale_type: 4,
-                resize_type: 2,
-                overrides: &[("XGridOrigin", metre(35.2)), ("XRulerOrigin", metre(35.2))],
-                ..METRIC_PAGE
-            }],
-            ..metric(
-                "SOCIAL_DISTANCING_M",
-                &[
-                    "annotations",
-                    "building-core",
-                    "dimensioning-engineering",
-                    "drawing-tools",
-                    "electrical-telecom",
-                    "points-of-interest",
-                    "walls-shell-structure",
-                ],
-                PageSpec {
-                    extent: (metre(42.05), metre(29.7)),
-                    name: "Diagram",
-                    size: "a1",
-                    scale: (cm(2.0), metre(1.0)),
-                    route: 1,
-                    avenue: (metre(0.0075), metre(0.0075)),
-                    layers: &[
-                        LayerSpec { colour: Some((175, 175, 175)), ..layer("Social Distancing Dimensions") },
-                        LayerSpec { snap: false, glue: false, ..layer("Non-Movable Furnishings") },
-                        LayerSpec { snap: false, glue: false, ..layer("Furniture") },
-                        layer("Social Distancing"),
-                        layer("Container"),
-                        layer("Callout"),
-                        layer("Square"),
-                        layer("Circle"),
-                        layer("Triangle"),
-                        LayerSpec { visible: false, print: false, snap: false, glue: false, ..layer("Boundary") },
-                        layer("#Space"),
-                        LayerSpec { visible: false, print: false, snap: false, glue: false, ..layer("Space") },
-                        LayerSpec { snap: false, glue: false, ..layer("CAD Drawing") },
-                        LayerSpec { snap: false, glue: false, ..layer("Building Envelope") },
-                        LayerSpec { snap: false, glue: false, ..layer("Column") },
-                        LayerSpec { snap: false, glue: false, ..layer("Door") },
-                        LayerSpec { snap: false, glue: false, ..layer("Wall") },
-                        LayerSpec { visible: false, print: false, snap: false, glue: false, ..layer("Movable Furnishings") },
-                        LayerSpec { snap: false, glue: false, ..layer("Computer") },
-                        LayerSpec { snap: false, glue: false, ..layer("Equipment") },
-                        LayerSpec { snap: false, glue: false, ..layer("Power/Comm.") },
-                        LayerSpec { snap: false, glue: false, ..layer("Electrical Appliance") },
-                        layer("Annotations"),
-                        LayerSpec { visible: false, ..layer("Toggle Layer Buttons") },
-                        LayerSpec { snap: false, glue: false, ..layer("Data Graphic") },
-                        LayerSpec { snap: false, glue: false, ..layer("Person") },
-                        LayerSpec { print: false, ..layer("Invisible") },
-                    ],
-                    size_type: 5,
-                    scale_type: 4,
-                    resize_type: 2,
-                    overrides: &[("XGridOrigin", metre(35.2)), ("XRulerOrigin", metre(35.2))],
-                    ..METRIC_PAGE
-                },
-            )
-        },
-        second: Some(Start {
-            following: &[PageSpec {
-                extent: (foot(144.0), foot(96.0)),
-                name: "Read Me",
-                size: "arch_d",
-                scale: (inch(0.25), foot(1.0)),
-                route: 1,
-                avenue: (foot(1.5), foot(1.5)),
-                layers: &[
-                    layer("Container"),
-                    layer("Social Distancing Dimensions"),
-                    layer("Non-Movable Furnishings"),
-                    layer("Furniture"),
-                    layer("Social Distancing"),
-                    layer("Square"),
-                    layer("Circle"),
-                    layer("Triangle"),
-                    layer("Callout"),
-                ],
-                size_type: 7,
-                scale_type: 1,
-                resize_type: 2,
-                ..US_PAGE
-            }],
-            ..us(
-                "SOCIAL_DISTANCING_U",
-                &[
-                    "annotations",
-                    "building-core",
-                    "dimensioning-architectural",
-                    "drawing-tools",
-                    "electrical-telecom",
-                    "points-of-interest",
-                    "walls-shell-structure",
-                ],
-                PageSpec {
-                    extent: (foot(144.0), foot(96.0)),
-                    name: "Diagram",
-                    size: "arch_d",
-                    scale: (inch(0.25), foot(1.0)),
-                    route: 1,
-                    avenue: (foot(1.5), foot(1.5)),
-                    layers: &[
-                        layer("Social Distancing"),
-                        LayerSpec { colour: Some((75, 172, 198)), ..layer("Social Distancing Dimensions") },
-                        LayerSpec { snap: false, glue: false, ..layer("Non-Movable Furnishings") },
-                        LayerSpec { snap: false, glue: false, ..layer("Furniture") },
-                        LayerSpec { visible: false, print: false, snap: false, glue: false, ..layer("Boundary") },
-                        layer("#Space"),
-                        LayerSpec { visible: false, print: false, snap: false, glue: false, ..layer("Space") },
-                        LayerSpec { snap: false, glue: false, ..layer("CAD Drawing") },
-                        LayerSpec { snap: false, glue: false, ..layer("Building Envelope") },
-                        LayerSpec { snap: false, glue: false, ..layer("Column") },
-                        LayerSpec { snap: false, glue: false, ..layer("Door") },
-                        LayerSpec { snap: false, glue: false, ..layer("Wall") },
-                        LayerSpec { visible: false, print: false, snap: false, glue: false, ..layer("Movable Furnishings") },
-                        LayerSpec { snap: false, glue: false, ..layer("Computer") },
-                        LayerSpec { snap: false, glue: false, ..layer("Equipment") },
-                        LayerSpec { snap: false, glue: false, ..layer("Power/Comm.") },
-                        LayerSpec { snap: false, glue: false, ..layer("Electrical Appliance") },
-                        layer("Annotations"),
-                        LayerSpec { visible: false, ..layer("Toggle Layer Buttons") },
-                        LayerSpec { snap: false, glue: false, ..layer("Data Graphic") },
-                        LayerSpec { snap: false, glue: false, ..layer("Person") },
-                        LayerSpec { print: false, ..layer("Invisible") },
-                        layer("Square"),
-                        layer("Circle"),
-                        layer("Triangle"),
-                    ],
-                    size_type: 7,
-                    scale_type: 1,
-                    resize_type: 2,
-                    ..US_PAGE
-                },
-            )
-        }),
-        seed: None,
-    },
+    SOCIAL_DISTANCING,
     TemplateSpec {
         id: "space_plan",
-        name: "Space Plan",
-        category: "Maps and Floor Plans",
-        description: "Plan how rooms and workspaces are used on a scaled floor plan.",
+        name: nc_!("template", "Space Plan"),
+        category: nc_!("template", "Maps and Floor Plans"),
+        description: nc_!("template", "Plan how rooms and workspaces are used on a scaled floor plan."),
         first: metric(
             "SPCPLN_M",
             &["cubicles", "office-equipment", "office-furniture", "space-plan-resources"],

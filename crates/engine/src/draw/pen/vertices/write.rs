@@ -1,20 +1,24 @@
 //! Writing an edit of points back as cells: the rows that changed (or every row, when the frame is refitted) as the shares of the box, local to the shape, the
 //! frame and the pin written so that nothing else moves on the page, and the document settled. **A drawn line** (1-D, `draw/pen/oned.rs`) is written in its own way:
-//! one segment keeps it 1-D, its ends, `Height` and `LocPinY` taking the new path; a second segment makes it 2-D first.
+//! one segment keeps it 1-D, its ends, `Height` and `LocPinY` taking the new path; a second segment makes it 2-D first. **A member of a group** is written in
+//! its parent's frame, and a cell that ties it to the group's size keeps its tie with a new share; the groups round it are fitted again after the edit.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use diacraft_doc::{CellName, Cells, Document, Row, Rows, Section, Shape, ShapeRef, SheetRef};
+use diacraft_doc::{Cell, CellAddr, CellName, Cells, Document, Row, Rows, Section, Shape, ShapeRef, SheetRef, Value};
 use kurbo::{Point, Rect};
 
 use super::read::{Model, Vr, WRITTEN};
+use crate::draw::nested::{Tie, keep_ties, ties_to};
 use crate::draw::pen::bounds::bounds;
+use crate::draw::pen::calls;
 use crate::draw::pen::oned::{self, OneD, is_one_segment};
 use crate::draw::pen::renumber::{follow_rows, settle_followed};
 use crate::draw::protect::end_refusal;
-use crate::draw::shapeops::{CRow, Frame, drawn_row_of, rel_row_of, tie_to_first};
+use crate::draw::shapeops::{CRow, Frame, drawn_row_of, rel_row_of, share_text, tie_to_first};
 use crate::draw::{Problem, Reader, checked, settle, shape_mut, write_length};
+use crate::stencil::number_text;
 
 /// What an edit of one section is: its rows as they are to be (in the order of the path, each with its `IX`), and the `IX` of the rows that went.
 pub(super) struct Change {
@@ -40,8 +44,44 @@ pub struct Done {
     pub changed: bool,
 }
 
+/// The ties of a member to the group it is directly in, as they were before an edit of its points.
+struct Tied {
+    group: u32,
+    at: ShapeRef,
+    ties: Vec<Tie>,
+}
+
 /// What `rows_to_write` gives: the section's place in the model, its `IX` and its rows.
 type Puts = Vec<(usize, u32, Vec<Arc<Row>>)>;
+
+impl Tied {
+    /// `None` for a shape of the page, and for a member with no tie.
+    fn read(doc: &Document, at: &ShapeRef) -> Option<Tied> {
+        let (_, up) = at.path.split_last().filter(|(_, up)| !up.is_empty())?;
+        let group_at = ShapeRef { owner: at.owner, path: up.to_vec() };
+        let group = doc.shape(&group_at)?.id;
+        let ties = ties_to(doc, group, std::slice::from_ref(at));
+        (!ties.is_empty()).then_some(Tied { group, at: group_at, ties })
+    }
+
+    /// Ties the cells the edit wrote over again, with their new shares of the group's size, or refuses the edit when one cannot be kept.
+    fn keep(&self, doc: &mut Document, before: &Document, section: u32, renumbered: &[(u32, u32)], id: u32) -> Result<(), Problem> {
+        let moved: Vec<(Tie, Tie)> = self.ties.iter().map(|tie| (tie.clone(), tie.renumbered(section, renumbered))).collect();
+        let sheet = SheetRef::Shape(self.at.clone());
+        let extent = {
+            let reader = Reader::new(doc);
+            (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"))
+        };
+        match keep_ties(doc, before, self.group, &moved, extent)? {
+            None => Ok(()),
+            Some(cell) => Err(Problem::failed(format!(
+                "shape {id} holds {} as a share of the size of group {}, which that size cannot give for the new value, so the tie cannot be kept and the edit is refused",
+                cell.cell.as_str(),
+                self.group
+            ))),
+        }
+    }
+}
 
 /// The box round the paths of the sections, each given as its rows; `None` when they draw nothing.
 fn box_of(sections: &[Vec<CRow>]) -> Option<Rect> {
@@ -54,14 +94,39 @@ fn same_box(a: Rect, b: Rect) -> bool {
     [(a.x0, b.x0), (a.y0, b.y0), (a.x1, b.x1), (a.y1, b.y1)].iter().all(|(p, q)| (p - q).abs() <= 1.0e-9 * scale)
 }
 
+/// The row with `D` a share of the box, `Width/Height*k`, that gives the ratio the row has now, when `D` follows the box. A box with a side of no length has no share to give,
+/// and `D` stays the number.
+fn stretching(row: Arc<Row>, vr: &Vr, frame: &Frame) -> Arc<Row> {
+    let CRow::EllipticalArc { ratio, .. } = vr.row else { return row };
+    if !(vr.aspect && ratio > 0.0 && frame.width > 0.0 && frame.height > 0.0) {
+        return row;
+    }
+    // The sides as their cells hold them, to nine places.
+    let side = |size: f64| (size * 1.0e9).round() / 1.0e9;
+    let formula = format!("Width/Height*{}", share_text(ratio * side(frame.height) / side(frame.width)));
+    let cell = Cell::with_formula(&formula, Some(Value::from_text(&number_text(ratio))));
+    let mut made = (*row).clone();
+    match made.put_cell(&CellName::new("D"), cell) {
+        Ok(_) => Arc::new(made),
+        // A row that cannot take another cell keeps its number.
+        Err(_) => row,
+    }
+}
+
+/// The row with the calls of a drawn arc, when it holds them: written again with the values `carried` has and the box `size`, so that the edit does not change the ellipse.
+fn drawn(row: Arc<Row>, vr: &Vr, carried: &CRow, size: (f64, f64), section: u32) -> Arc<Row> {
+    calls::hold(row, vr.calls, carried, size, section, vr.ix)
+}
+
 /// The row as it is written: a relative row stays relative, and a closing row keeps its references to the first row `first` of the section `section` ([`Vr::tied`]).
 fn written(vr: &Vr, frame: &Frame, section: u32, first: Option<u32>) -> Arc<Row> {
+    let size = (calls::side(frame.width), calls::side(frame.height));
     if vr.rel
         && let Some(row) = rel_row_of(&vr.row, vr.ix, frame)
     {
-        return row;
+        return drawn(stretching(row, vr, frame), vr, &vr.row, size, section);
     }
-    let row = drawn_row_of(&vr.row, vr.ix, frame);
+    let row = drawn(stretching(drawn_row_of(&vr.row, vr.ix, frame), vr, frame), vr, &vr.row, size, section);
     match first {
         Some(first) if !vr.tied.is_empty() => {
             let mut tied = (*row).clone();
@@ -107,6 +172,30 @@ fn inherited(doc: &Document, at: &ShapeRef, section: u32) -> BTreeSet<u32> {
         .unwrap_or_default()
 }
 
+/// The `NoFill` of each section written, as the instance shows it now, for [`keep_no_fill`]; empty for a shape with no master.
+fn no_fills(doc: &Document, at: &ShapeRef, puts: &Puts) -> Vec<(u32, f64)> {
+    let reader = Reader::new(doc);
+    if !matches!(reader.resolver().master_step(at), Ok(Some(_))) {
+        return Vec::new();
+    }
+    let sheet = SheetRef::Shape(at.clone());
+    puts.iter().map(|(_, ix, _)| (*ix, reader.addr_number(&sheet, &CellAddr::in_section("Geometry", Some(*ix), "NoFill")))).collect()
+}
+
+/// Writes `NoFill` into the instance's own section `ix` with the value it shows, when it holds no cell of its own for it: an edit of an instance takes it with the rows, so a later
+/// change of the master's flag does not reach a section it has edited.
+fn keep_no_fill(shape: &mut Shape, ix: u32, value: f64) -> Result<(), Problem> {
+    let name = CellName::new("NoFill");
+    let position = shape.sheet.sections.iter().position(|s| s.name.as_str() == "Geometry" && s.ix == Some(ix) && !s.del);
+    let Some(held) = position.and_then(|p| Arc::make_mut(&mut shape.sheet).sections.get_mut(p)) else { return Ok(()) };
+    if held.cells.get(&name).is_none() {
+        let mut section = (**held).clone();
+        section.put_cell(&name, Cell::constant(Value::from_text(&number_text(value))))?;
+        *held = Arc::new(section);
+    }
+    Ok(())
+}
+
 /// Puts `rows` into the shape's own section `ix` (made when the shape has none, as an instance has not), and takes `removed` out: a row the master holds is marked deleted here
 /// (`Del`), one the shape holds itself goes.
 fn put_rows(shape: &mut Shape, ix: u32, rows: &[Arc<Row>], removed: &[u32], inherited: &BTreeSet<u32>) {
@@ -134,7 +223,7 @@ fn put_rows(shape: &mut Shape, ix: u32, rows: &[Arc<Row>], removed: &[u32], inhe
             }
         }
         None => {
-            shape.counted_sheet().push_section(Arc::new(section));
+            shape.counted_sheet().insert_geometry_section(ix, Arc::new(section));
         }
     }
 }
@@ -183,7 +272,7 @@ pub(super) fn require_ends_free(doc: &Document, model: &Model, rows: &[Vr]) -> R
     let ends = [(true, rows.first(), "BeginX", "BeginY"), (false, rows.last(), "EndX", "EndY")];
     for (begin, row, x, y) in ends {
         let Some(vertex) = row.and_then(Vr::end) else { continue };
-        let to = model.up(vertex);
+        let to = model.in_parent(vertex);
         if (to.0 - reader.number(&sheet, x)).hypot(to.1 - reader.number(&sheet, y)) <= 1.0e-9 * model.k {
             continue;
         }
@@ -200,10 +289,14 @@ fn commit_line(doc: &mut Document, model: &Model, change: &Change, section: u32)
     let rows: Vec<CRow> = change.rows.iter().map(|v| v.row.clone()).collect();
     let line = OneD::of(&rows, &model.pose)
         .ok_or_else(|| Problem::failed(format!("the two ends of shape {} would be one place, and a line has a length", model.id)))?;
+    let frame = Frame { min: Point::ORIGIN, width: line.length, height: line.height };
     let mut put = Vec::with_capacity(change.rows.len());
     for (n, vr) in change.rows.iter().enumerate() {
         require_free(model, change.section, vr)?;
-        put.push(line.row(n, vr.ix, vr.rel).ok_or_else(|| Problem::failed("the path could not be drawn"))?);
+        let row = line.row(n, vr.ix, vr.rel).ok_or_else(|| Problem::failed("the path could not be drawn"))?;
+        // The line's frame turns the arc's axis, so the calls take what the new frame holds.
+        let carried = line.rows.get(n).unwrap_or(&vr.row);
+        put.push(drawn(stretching(row, vr, &frame), vr, carried, (line.length, line.height), section));
     }
     let before = doc.clone();
     {
@@ -279,9 +372,32 @@ pub(crate) fn held_frame(id: u32, (width, height): (f64, f64), path: Rect) -> Re
     Ok(Frame { min: Point::ORIGIN, width, height })
 }
 
-/// Commits an edit of one section to the document: the box is refitted to the path when it changed and the shape's size is not locked (`LockCalcWH`), and every row of every
-/// section is then written again as the shares of the new box (as `continue` writes them); otherwise only the rows that changed are written, as the shares of the kept box.
+/// The box round the paths of the shape, in the shape's own units, once `change` is made in one section of them, and whether the frame is written to it: not with the size of the shape held
+/// (`LockCalcWH`), and not when the box of the paths is the one they had, unless `converting` (a drawn line made 2-D takes the box of its path). `None` when the paths draw nothing.
+pub(super) fn refit_box(model: &Model, change: &Change, converting: bool) -> Option<(Rect, bool)> {
+    let new_rows = |si: usize, sec: &super::read::Sec| -> Vec<CRow> {
+        if si == change.section { change.rows.iter().map(|v| v.row.clone()).collect() } else { sec.rows.iter().map(|v| v.row.clone()).collect() }
+    };
+    let new_box = box_of(&model.sections.iter().enumerate().map(|(si, sec)| new_rows(si, sec)).collect::<Vec<_>>())?;
+    let old_box = box_of(&model.sections.iter().map(|sec| sec.rows.iter().map(|v| v.row.clone()).collect::<Vec<CRow>>()).collect::<Vec<_>>());
+    Some((new_box, !model.keep_frame && (converting || old_box.is_none_or(|old| !same_box(old, new_box)))))
+}
+
+/// Commits an edit of one section to the document ([`write_edit`]), and ties a member's cells to its group's size again where the edit wrote over them.
 pub(super) fn commit(doc: &mut Document, model: &Model, change: Change) -> Result<Done, Problem> {
+    let Some(tied) = Tied::read(doc, &model.at) else { return write_edit(doc, model, change) };
+    let before = doc.clone();
+    let renumbered = change.renumbered.clone();
+    let done = write_edit(doc, model, change)?;
+    if done.changed {
+        tied.keep(doc, &before, done.section, &renumbered, model.id)?;
+    }
+    Ok(Done { changed: *doc != before, ..done })
+}
+
+/// Writes an edit of one section to the document: the box is refitted to the path when it changed and the shape's size is not locked (`LockCalcWH`), and every row of every
+/// section is then written again as the shares of the new box (as `continue` writes them); otherwise only the rows that changed are written, as the shares of the kept box.
+fn write_edit(doc: &mut Document, model: &Model, change: Change) -> Result<Done, Problem> {
     let Some(old) = model.sections.get(change.section) else { return Err(Problem::failed("the section went away")) };
     let section = old.ix;
     let unchanged = change.removed.is_empty() && change.rows.len() == old.rows.len() && change.rows.iter().all(|vr| !differs(&old.rows, vr));
@@ -298,17 +414,11 @@ pub(super) fn commit(doc: &mut Document, model: &Model, change: Change) -> Resul
         return commit_line(doc, model, &change, section);
     }
     let converting = drawn_line && change.rows.len() > 2;
-    let rows_of = |si: usize, sec: &super::read::Sec| -> Vec<CRow> {
-        if si == change.section { change.rows.iter().map(|v| v.row.clone()).collect() } else { sec.rows.iter().map(|v| v.row.clone()).collect() }
-    };
-    let new_box = box_of(&model.sections.iter().enumerate().map(|(si, sec)| rows_of(si, sec)).collect::<Vec<_>>());
-    let old_box = box_of(&model.sections.iter().map(|sec| sec.rows.iter().map(|v| v.row.clone()).collect::<Vec<CRow>>()).collect::<Vec<_>>());
-    let Some(new_box) = new_box else { return Err(Problem::failed("the path could not be drawn")) };
+    // A drawn line made 2-D takes the box of its path in its own axes: its local pin changes with the cells, so its frame is written whatever the box.
+    let Some((new_box, refit)) = refit_box(model, &change, converting) else { return Err(Problem::failed("the path could not be drawn")) };
     for value in [new_box.x0, new_box.y0, new_box.x1, new_box.y1] {
         checked("coordinate", value)?;
     }
-    // A drawn line made 2-D takes the box of its path in its own axes: its local pin changes with the cells, so its frame is written whatever the box.
-    let refit = !model.keep_frame && (converting || old_box.is_none_or(|old| !same_box(old, new_box)));
     let frame = if refit { Frame::of(new_box) } else { held_frame(model.id, model.size, new_box)? };
     let puts = rows_to_write(model, &change, refit, &frame)?;
     // The rows that go are not overwritten either: a `GUARD` in one of them keeps it.
@@ -323,11 +433,15 @@ pub(super) fn commit(doc: &mut Document, model: &Model, change: Change) -> Resul
         oned::make_two_d(doc, model.page, &model.at)?;
     }
     let inherited_of: Vec<(u32, BTreeSet<u32>)> = puts.iter().map(|(_, ix, _)| (*ix, inherited(doc, &model.at, *ix))).collect();
+    let fills = no_fills(doc, &model.at, &puts);
     {
         let shape = shape_mut(doc, model.page, &model.at.path).ok_or_else(|| Problem::failed("the shape went away"))?;
         for ((si, ix, rows), (_, inherits)) in puts.iter().zip(&inherited_of) {
             let removed: &[u32] = if *si == change.section { &change.removed } else { &[] };
             put_rows(shape, *ix, rows, removed, inherits);
+        }
+        for (ix, value) in &fills {
+            keep_no_fill(shape, *ix, *value)?;
         }
     }
     let sheet = SheetRef::Shape(model.at.clone());

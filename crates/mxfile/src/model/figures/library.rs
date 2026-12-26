@@ -1,4 +1,4 @@
-//! The key table of draw.io's library shapes (S-R50): which names stand for one of DiaCraft's masters, or for an outline of M-GEO.
+//! The key table of draw.io's library shapes (S-R50): which names stand for one of DiaCraft's masters, or for an outline of M-GEO. A few shapes draw.io draws itself, whose names hold no library (`umlActor`), have rows too, read the same way.
 //!
 //! **One data file**, `library_keys.tsv`, parsed once: a header, then a row for each key. The **key** is a `shape` value as draw.io writes it, or `shape|icon` for
 //! a shape that names its icon by another key (`resIcon`, `prIcon`, `grIcon`); the **master** is the id of a built-in master (the engine's test holds every row
@@ -6,23 +6,46 @@
 //! (the module `test`), or `turns`, which turns the master by `direction`. No row of a name follows one with no condition or with `turns`. The file is
 //! read **only while a draw.io file is read**: no key is an alias, a search word, a listing or a tooltip of DiaCraft's.
 //!
-//! **What a save needs** stays in a `User` row, so that draw.io draws the shape again: a block arrow that stays a box keeps its `direction`, `dy` and `notch` in
-//! [`ARROW_VALUES_ROW`] (`arrow_values`), and a BPMN or C4 shape the values that drew it or chose its row in [`VALUES_ROW`] (`box_values`, `Row::kept_values`).
+//! **What a save needs** stays in a `User` row, so that draw.io draws the shape again: a block arrow keeps its `direction`, `dy` and `notch` in [`ARROW_VALUES_ROW`] (`arrow_values`), and
+//! a BPMN or C4 shape the values that drew it in [`VALUES_ROW`] (`box_values`), whether it is drawn as a master or stays a box. Every library shape keeps the settings that the reader
+//! does not read in [`PARAMS_ROW`] ([`params_of`]).
+//!
+//! **An outline draw.io draws itself** (a `cloud`, a `folder`) has a `figure` row of its own name: it keeps its name, and in [`VALUES_ROW`] the values that drew it. A save writes it back by
+//! its name while its outline is still the one that [`Figure`] builds from them.
 
+pub mod bpmn_words;
+mod figure;
+mod kept;
+mod params;
 mod row;
 mod test;
 
+pub use figure::{Built, Figure};
+pub use params::{PARAMS_ROW, Params, params_of};
 pub use row::{Kind, Row, rows, values_of};
 
+pub(crate) use kept::box_values;
+pub(crate) use params::is_library_shape;
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::io::Read as _;
+use std::sync::{LazyLock, OnceLock};
 
 use crate::style::keys::parse_decimal;
 use row::parse;
 use test::{Test, clause};
 
-/// The table's text.
-const TABLE: &str = include_str!("../library_keys.tsv");
+/// `library_keys.tsv`, deflated by `build.rs`.
+static PACK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/library-keys.bin"));
+
+/// The table's text, read from its pack the first time it is asked for.
+static TABLE: LazyLock<String> = LazyLock::new(|| {
+    let mut text = String::new();
+    let read = flate2::read::DeflateDecoder::new(PACK).take(MAX_TABLE_BYTES).read_to_string(&mut text);
+    read.map(|_| text).unwrap_or_default()
+});
+
+/// The most bytes the table is read to: it is about 48 KB.
+const MAX_TABLE_BYTES: u64 = 1024 * 1024;
 
 /// The marks a library shape that is to be drawn as a master carries until the engine's step after the read (S-R50) makes it the master's instance and removes them, as `User` rows
 /// of these names (not `drawio_` names: they are no warning class and no name a file keeps): its master's id, how many connection rows the style gave it of its own (`standard` for the four every shape has, else the number of the points it lists), and whether its label is in
@@ -38,9 +61,15 @@ pub const MARK_TEXT: &str = "library_master_text";
 pub const MARK_TEXT_INSIDE: &str = "inside";
 /// The value of [`MARK_TEXT`] for a label that has a place of its own (outside the box, or turned).
 pub const MARK_TEXT_OWN: &str = "own";
+/// See [`MARK_MASTER`]: the row, holding `1`, of a shape that draws no words of its own in draw.io, whose master has a form without them.
+pub const MARK_UNLABELLED: &str = "library_master_unlabelled";
+/// The draw.io name of the Kubernetes palette's icon that may or may not draw words, by [`LABEL_KEY`].
+pub const KUBERNETES_ICON: &str = "mxgraph.kubernetes.icon2";
+/// The key by which [`KUBERNETES_ICON`] draws the set's short name in the picture: on unless it is absent or off.
+pub const LABEL_KEY: &str = "kubernetesLabel";
 
-/// The `User` row of a block arrow that stays a box: the values of its style that drew it, as `arrow_values` writes them. A `static`: every public constant of this crate that begins
-/// `drawio_` is the name of a class of warning.
+/// The `User` row of a block arrow: the values of its style that drew it, as `arrow_values` writes them. A save writes them for one that stays a box. A `static`: every public constant of
+/// this crate that begins `drawio_` is the name of a class of warning.
 pub static ARROW_VALUES_ROW: &str = "drawio_arrow_values";
 
 /// The names of the block arrows begin so.
@@ -53,8 +82,12 @@ const ANNOTATIONS: &str = "mxgraph.flowchart.annotation_";
 /// crate that begins `drawio_` is the name of a class of warning.
 pub static TURNED_ROW: &str = "drawio_turned";
 
-/// The `User` row of a stand-in that `direction` turns in draw.io and that keeps it in none of the rows above (M-KEEP): `south`, `west` or `north`. A `static`, as [`TURNED_ROW`] is.
+/// The `User` row of a stand-in that `direction` turns in draw.io and that keeps it in none of the rows above, and of an outline draw.io draws itself that it turns in its box (M-KEEP):
+/// `south`, `west` or `north`. A `static`, as [`TURNED_ROW`] is.
 pub static DIRECTION_ROW: &str = "drawio_direction";
+
+/// The `User` row, `0`, of a shape whose `direction` turns its drawing and not its fixed points (`anchorPointDirection=0`; M-KEEP). A `static`, as [`TURNED_ROW`] is.
+pub static ANCHOR_ROW: &str = "drawio_anchor_direction";
 
 /// The keys of a block arrow's style that such a box keeps, in the order a save writes them.
 const ARROW_KEYS: [&str; 3] = ["direction", "dy", "notch"];
@@ -62,18 +95,8 @@ const ARROW_KEYS: [&str; 3] = ["direction", "dy", "notch"];
 /// The keys of a connector's style that its stand-in keeps, in the order a save writes them.
 const WIDTH_KEYS: [&str; 3] = ["width", "startWidth", "endWidth"];
 
-/// The `User` row of a BPMN or C4 shape that keeps values of its style for the save (`box_values`, `Row::kept_values`). A `static`, as [`ARROW_VALUES_ROW`] is.
+/// The `User` row of a BPMN or C4 shape that keeps values of its style for the save (`box_values`). A `static`, as [`ARROW_VALUES_ROW`] is.
 pub static VALUES_ROW: &str = "drawio_library_values";
-
-/// The libraries whose shapes keep values in [`VALUES_ROW`], by how their names begin, and the keys of the style they keep, in the order a save writes them.
-const KEPT_KEYS: [(&str, &[&str]); 3] = [
-    ("mxgraph.bpmn.", &["direction", "outline", "symbol", "bpmnShapeType", "taskMarker", "gwType"]),
-    ("mxgraph.c4.", &["direction"]),
-    (ANNOTATIONS, &["direction"]),
-];
-
-/// The most bytes of a kept value: far more than the longest of draw.io's words for these keys.
-const MOST_VALUE_BYTES: usize = 40;
 
 /// The condition every style meets.
 const ANY: &str = "any";
@@ -85,6 +108,11 @@ const TURNS: &str = "turns";
 struct Table {
     rows: Vec<Row>,
     by_key: HashMap<&'static str, Vec<usize>>,
+}
+
+/// Whether a `User` row named `name` is one of the marks ([`MARK_MASTER`] and the rest), which the step that reads them takes off.
+pub fn is_mark(name: &str) -> bool {
+    matches!(name, MARK_MASTER | MARK_POINTS | MARK_TEXT | MARK_UNLABELLED)
 }
 
 /// Whether `value` is one a style may hold for the key `key` of [`ARROW_KEYS`]: one of the four directions, or a number written in digits.
@@ -134,32 +162,6 @@ fn value_in<'k>(kept: &'k str, key: &str) -> Option<&'k str> {
     kept.split(';').find_map(|pair| pair.strip_prefix(key)?.strip_prefix('='))
 }
 
-/// The keys a shape named `shape` keeps; none for a shape of another library.
-fn keys_kept_of(shape: &str) -> &'static [&'static str] {
-    let found: Option<&'static [&'static str]> = KEPT_KEYS.into_iter().find(|(begins, _)| shape.starts_with(begins)).map(|(_, keys)| keys);
-    found.unwrap_or_default()
-}
-
-/// Whether `value` is one a style may hold for a kept key: one of the four directions, or a word of letters, digits, `_` and `-`, so that it cannot end its pair.
-fn is_kept_value(key: &str, value: &str) -> bool {
-    match key {
-        "direction" => is_arrow_value(key, value),
-        _ => !value.is_empty() && value.len() <= MOST_VALUE_BYTES && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'),
-    }
-}
-
-/// What a box of the shape name `shape` keeps of its style, when it is a BPMN or C4 shape: `key=value` for each of its library's keys that `value` gives a usable value of, joined by
-/// `;`. `None` for a shape of another library, and for one whose style sets none of them.
-pub(crate) fn box_values<'s>(shape: &str, value: impl Fn(&str) -> Option<&'s str>) -> Option<String> {
-    // An annotation's `direction=east` is draw.io's own value: it is not kept, and a save does not write it.
-    let own = |key: &str, v: &str| shape.starts_with(ANNOTATIONS) && key == "direction" && v == "east";
-    let kept: Vec<String> = keys_kept_of(shape)
-        .iter()
-        .filter_map(|key| value(key).filter(|v| is_kept_value(key, v) && !own(key, v)).map(|v| format!("{key}={v}")))
-        .collect();
-    (!kept.is_empty()).then(|| kept.join(";"))
-}
-
 /// The clauses of a condition, none for `any`; `None` for a text that is no condition.
 fn clauses(when: &'static str) -> Option<Vec<(&'static str, Test)>> {
     if when == ANY || when == TURNS {
@@ -182,7 +184,7 @@ fn default_of(name: &str) -> &'static str {
 /// row of a name that has a row with no condition already: it would never be chosen.
 fn table() -> &'static Table {
     static PARSED: OnceLock<Table> = OnceLock::new();
-    PARSED.get_or_init(|| parse(TABLE))
+    PARSED.get_or_init(|| parse(&TABLE))
 }
 
 /// The rows of the key that names a shape that draw.io names `shape`, with the icon it names by `icon` (`resIcon`, `prIcon` or `grIcon`), if it has one, in the file's order:

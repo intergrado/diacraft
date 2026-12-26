@@ -19,25 +19,32 @@ pub(super) mod build;
 mod check;
 mod colour;
 mod colour_text;
+mod compared_values;
 mod follows;
+mod going;
 pub(in crate::draw) mod host;
 mod icon_rule;
 mod instance;
+mod offered_ranges;
 mod page;
 mod place;
 mod removed;
 mod saved;
 mod settings;
 mod styles;
+mod typed_value;
+mod watched;
 
-pub use build::UNITS_PER_INCH;
+pub use build::{UNITS_PER_INCH, share_of};
 pub use colour::{offered_fill, open_fills, shown_fill};
+pub use compared_values::ascending;
 pub use follows::Follows;
+pub use offered_ranges::offered as offered_ranges;
 pub use own_sets::own_icon_page;
 pub use removed::Removed;
 pub use styles::{bar_styles, style_master, text_styles};
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use self::build::{GAP, Graphic, Part, Share, Stand, group, member, stand_formulas, user_formula, user_number, user_text};
@@ -48,12 +55,10 @@ use super::remap::sheet_refs;
 use super::shapedata::Kind;
 use super::shapes::subtree_ids;
 use super::{Problem, fields, page_mut, require_page, units_per_inch, write_cells};
-pub(crate) use colour::theme_of_rgb;
-use diacraft_doc::{
-    Cell, CellAddr, CellEdit, Document, FormulaSlot, MAX_SHAPES_PER_PAGE, Owner, Row, RowKey, Shape, ShapeRef, ShapeType, SheetRef, Value,
-};
-use diacraft_sort::SharedSort as _;
-pub(crate) use host::{apply_definition, bring_definitions, carry_gap, definition_masters, holders, redraw};
+pub(crate) use colour::is_own_row;
+use diacraft_doc::{Cell, CellAddr, CellEdit, Document, FormulaSlot, MAX_SHAPES_PER_PAGE, Owner, Row, Shape, ShapeRef, ShapeType, SheetRef, Value};
+pub(in crate::draw) use going::{Going, delete_extra, with_graphics};
+pub(crate) use host::{apply_definition, bring_definitions, carry_gap, definition_masters, holders, redraw, redrawn::late_fields::follow_fields};
 use page::user_cell;
 pub(crate) use page::{has_graphic, is_member, keep_icon_numbers, only_members};
 use styles::{board, callout, icon_set, own_sets, progress, recipes};
@@ -189,15 +194,6 @@ pub struct Info {
     pub share: Option<f64>,
 }
 
-// ---- what happens to a graphic when its shape is moved, copied or deleted --------------------------------------------------------
-
-/// The graphics a delete takes along.
-#[derive(Debug, Default)]
-pub(super) struct Going {
-    pub paths: Vec<Vec<u32>>,
-    pub gone: BTreeSet<u32>,
-}
-
 impl Design {
     /// The board the design was drawn from.
     pub fn board(&self) -> String {
@@ -225,19 +221,6 @@ pub fn design(id: &str) -> Option<&'static Design> {
 fn stored(n: f64) -> f64 {
     let rounded = (n * 1.0e9).round() / 1.0e9;
     if rounded.is_finite() && rounded == 0.0 { 0.0 } else { rounded }
-}
-
-/// The share of its range a value is: 0 at the minimum and 1 at the maximum, held between them. `None` where there is no range: a number that is not finite, a maximum that is not above the
-/// minimum, or a difference that is not finite.
-pub fn share_of(value: f64, min: f64, max: f64) -> Option<f64> {
-    if !(value.is_finite() && min.is_finite() && max.is_finite()) || max <= min {
-        return None;
-    }
-    let span = max - min;
-    if !span.is_finite() {
-        return None;
-    }
-    Some(((value - min) / span).clamp(0.0, 1.0))
 }
 
 // ---- what a graphic says ------------------------------------------------------------------------------------------------------
@@ -600,25 +583,13 @@ pub fn sample(id: &str) -> Result<Document, Problem> {
 
 // ---- a tag follows the data it shows ------------------------------------------------------------------------------------------
 
-/// Whether a cell works out the value of an item of a data graphic of a definition.
-fn is_value_cell(addr: &CellAddr) -> bool {
-    addr.section.as_ref().is_some_and(|s| s.name.as_str() == "User") && matches!(&addr.row, Some(RowKey::Name(name)) if name.starts_with(VALUE_ROW))
-}
-
-/// Whether a cell is a cell of Shape Data.
-fn is_data_cell(addr: &CellAddr) -> bool {
-    addr.section.as_ref().is_some_and(|s| s.name.as_str() == "Property")
-}
-
-/// The drawing before a commit, when the commit changes Shape Data (a cell of a `Property` section): the one change that can alter the text a tag shows.
+/// The drawing before a commit, when the commit changes Shape Data (a cell of a `Property` section), the one change that can alter the text a tag shows, or a cell that saved colour rows read.
 pub(super) fn watch(doc: &Document, changes: &diacraft_calc::Changes) -> Option<Document> {
-    let data = |addr: &CellAddr| addr.section.as_ref().is_some_and(|s| s.name.as_str() == "Property");
-    changes.cells.iter().any(|(_, addr)| data(addr)).then(|| doc.clone())
+    changes.cells.iter().any(|(sheet, addr)| watched::is_watched(doc, sheet, addr)).then(|| doc.clone())
 }
 
 /// After a commit that changed Shape Data: the text of each tag whose field the commit worked out is shown again. A field that reads another shape's cell is a cell of its own shape that no edit
 /// wrote, so the refresh of the edited shapes does not reach it. Only the members of data graphics and the data callouts that show rows are looked at.
-///
 /// `written` is what the commit was asked to work out: a cell of Shape Data it names is a change of data even where no formula of the shape worked out to another value (a colour row of the
 /// reference's, whose formula calls THEME with a colour, keeps its saved value).
 pub(super) fn refresh_tags(doc: &mut Document, page: u32, before: &Document, written: &diacraft_calc::Changes) -> Result<(), Problem> {
@@ -630,15 +601,13 @@ pub(super) fn refresh_tags(doc: &mut Document, page: u32, before: &Document, wri
         .iter()
         .chain(written.cells.iter())
         .filter_map(|(sheet, addr)| match sheet {
-            SheetRef::Shape(at)
-                if at.owner == Owner::Page(page) && (is_value_cell(addr) || is_data_cell(addr)) && seen.insert(at.path.as_slice()) =>
-            {
+            SheetRef::Shape(at) if at.owner == Owner::Page(page) && watched::colours(doc, sheet, addr) && seen.insert(at.path.as_slice()) => {
                 Some(at.clone())
             }
             _ => None,
         })
         .collect();
-    host::follow_values(doc, page, &coloured)?;
+    host::recoloured::follow_values(doc, page, &coloured)?;
     let tags: Vec<(SheetRef, CellAddr)> = worked
         .cells
         .into_iter()
@@ -655,41 +624,7 @@ pub(super) fn refresh_tags(doc: &mut Document, page: u32, before: &Document, wri
     fields::refresh_reached(doc, page, &tags, |wanted| wanted, &mut steps)
 }
 
-/// The graphics that show one of the shapes in `gone` and are not among them.
-pub(super) fn delete_extra(doc: &Document, page: u32, gone: &BTreeSet<u32>) -> Result<Going, Problem> {
-    let mut going = Going::default();
-    if gone.is_empty() {
-        return Ok(going);
-    }
-    for g in graphics_on(doc, page)? {
-        if g.host.is_some_and(|h| gone.contains(&h)) && !gone.contains(&g.id) {
-            going.gone.extend(subtree_ids(g.shape));
-            going.paths.push(g.path);
-        }
-    }
-    Ok(going)
-}
-
-/// The shapes to copy with the graphics that show any of them or what is inside them, in document order. A graphic inside a group is copied with its group.
-pub(super) fn with_graphics(doc: &Document, page: u32, shapes: Vec<(u32, ShapeRef)>) -> Result<Vec<(u32, ShapeRef)>, Problem> {
-    let graphics = graphics_on(doc, page)?;
-    if graphics.is_empty() {
-        return Ok(shapes);
-    }
-    let copied: HashSet<u32> = shapes.iter().filter_map(|(_, at)| doc.shape(at)).flat_map(|s| subtree_ids(s)).collect();
-    let more: Vec<(u32, ShapeRef)> = graphics
-        .iter()
-        .filter(|g| g.path.len() == 1 && !copied.contains(&g.id) && g.host.is_some_and(|h| copied.contains(&h)))
-        .map(|g| (g.id, ShapeRef { owner: Owner::Page(page), path: g.path.clone() }))
-        .collect();
-    if more.is_empty() {
-        return Ok(shapes);
-    }
-    let mut out = shapes;
-    out.extend(more);
-    out.shared_sort_by(|a, b| a.1.path.cmp(&b.1.path));
-    Ok(out)
-}
+// ---- what happens to a graphic when its shape is pasted or moved -----------------------------------------------------------------
 
 /// After a paste of the shapes in `copies`: a graphic copied with the shape it shows stands by formula below the copy again, where the paste left it in that place.
 pub(super) fn reanchor(doc: &mut Document, page: u32, copies: &HashSet<u32>) -> Result<(), Problem> {

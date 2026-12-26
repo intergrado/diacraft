@@ -1,12 +1,56 @@
 //! Building documents for the PDF tests, and exporting and reading back.
 
+use std::sync::Arc;
+
 use diacraft_doc::{Document, RowKey};
 use diacraft_pdf::{PdfOptions, export_page};
-use diacraft_render::Renderer;
 use diacraft_render::export::Exported;
+use diacraft_render::{Paint, Pixmap, Renderer, Target, TextRun};
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
+use kurbo::{Affine, BezPath, Point, Stroke};
 
 use crate::readback::{Seen, read};
+
+/// A target that keeps where the layout puts each glyph of a page's text, in the points of a PDF of the 4 by 4 inch page.
+#[derive(Default)]
+struct Places(Vec<Point>);
+
+impl Target for Places {
+    fn to_px(&self) -> Affine {
+        Affine::new([72.0, 0.0, 0.0, -72.0, 0.0, 288.0])
+    }
+    fn size(&self) -> (f64, f64) {
+        (288.0, 288.0)
+    }
+    fn fill(&mut self, _: &BezPath, _: &Paint, _: bool) {}
+    fn fill_with_paint_transform(&mut self, _: &BezPath, _: &Paint, _: bool, _: Affine) {}
+    fn stroke_with_paint_transform(&mut self, _: &BezPath, _: &Stroke, _: &Paint, _: Affine) {}
+    fn blurred<F: FnOnce(&mut Self)>(&mut self, _: f64, draw: F) {
+        draw(self);
+    }
+    fn push_clip(&mut self, _: &BezPath) {}
+    fn pop_clip(&mut self) {}
+    fn image(&mut self, _: &Arc<Pixmap>, _: Affine) {}
+    fn mark(&self) -> usize {
+        0
+    }
+    fn rewind(&mut self, _: usize) {}
+    fn wants_text(&self) -> bool {
+        true
+    }
+    fn text_run(&mut self, run: &TextRun<'_>) -> bool {
+        let to_points = self.to_px() * run.to_paper;
+        self.0.extend(run.glyphs.iter().map(|g| to_points * Point::new(g.x, g.y)));
+        true
+    }
+}
+
+/// Where the layout puts the glyphs of page 1's text, in points, in the order they are drawn.
+pub fn places(renderer: &mut Renderer, doc: &Document) -> Vec<Point> {
+    let mut target = Places::default();
+    renderer.draw_onto(doc, 1, &mut target);
+    target.0
+}
 
 /// A document builder whose root style holds what every real file's does: a solid white fill, a black round line of 0.01 inch, no shadow.
 pub fn base() -> DocBuilder {

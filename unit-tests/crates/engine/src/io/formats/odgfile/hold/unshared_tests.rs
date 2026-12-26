@@ -1,6 +1,6 @@
 use diacraft_doc::{
-    Cell, CellAddr, CellEdit, CellName, CellWrite, ForeignData, Format, Master, Media, Owner, Part, PartRole, RawAttrs, Row, Section, SharedVec,
-    Sheet, SheetRef, Style, Text, TextPart, Theme, Value, WriteOrigin,
+    Cell, CellAddr, CellEdit, CellName, CellWrite, ForeignData, Format, Master, Media, Owner, Part, PartRole, RawAttrs, RawElement, RawNode, Row,
+    Section, SetField, ShapeDataSet, ShapeDataSets, SharedVec, Sheet, SheetRef, Style, Text, TextPart, Theme, Value, WriteOrigin,
 };
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
 
@@ -74,6 +74,65 @@ fn a_version_that_the_next_shares_everything_with_holds_nothing() {
     let doc = page_of(10);
     assert_eq!(unshared_bytes(&doc, &doc.clone()), 0);
     assert_eq!(unshared_bytes(&doc, &doc), 0);
+}
+
+#[test]
+fn shape_data_sets_are_charged_when_replaced_and_not_when_the_next_version_shares_them() {
+    let fields = (0..200)
+        .map(|n| {
+            SetField::new(&format!("Field{n}"), |cell| match cell {
+                "Label" => format!("Label of field {n}"),
+                "Value" => format!("value number {n}"),
+                _ => String::new(),
+            })
+        })
+        .collect::<Vec<_>>();
+    let texts: u64 = fields
+        .iter()
+        .map(|field| {
+            (field.row.len() as u64)
+                + field.cells.iter().map(|cell| cell.name.len() as u64 + cell.result.as_deref().unwrap_or_default().len() as u64).sum::<u64>()
+        })
+        .sum();
+    let mut sets = ShapeDataSets::default();
+    sets.add(ShapeDataSet { name: Arc::from("Set"), fields: fields.clone(), kept: Default::default() }).unwrap();
+    let mut before = page_of(1);
+    before.shape_data_sets = Arc::new(sets);
+    let mut after = before.clone();
+    let mut changed = fields;
+    changed[0].put("Value", "changed value");
+    let mut replaced = (*before.shape_data_sets).clone();
+    replaced.sets[0] = Arc::new(ShapeDataSet { name: Arc::from("Set"), fields: changed, kept: Default::default() });
+    after.shape_data_sets = Arc::new(replaced);
+    let charged = unshared_bytes(&before, &after);
+    assert!(charged >= texts, "{charged} bytes for {texts} bytes of the old set's texts");
+    assert_eq!(unshared_bytes(&before, &before), 0, "both versions the same cost nothing");
+    let mut shared = (*before.shape_data_sets).clone();
+    shared.sets = vec![Arc::clone(&before.shape_data_sets.sets[0])];
+    let mut next = before.clone();
+    next.shape_data_sets = Arc::new(shared);
+    assert_eq!(unshared_bytes(&before, &next), 0, "a set the next version shares costs nothing");
+    assert_eq!(before.shape_data_sets.unshared_bytes(&next.shape_data_sets), 0);
+}
+
+#[test]
+fn the_data_of_the_drawing_that_an_edit_replaced_is_charged_and_the_data_that_two_versions_share_is_not() {
+    let mut before = page_of(1);
+    let entry = |n: u32| {
+        let attrs = RawAttrs::from_pairs([("of", n.to_string())]);
+        RawNode::Element(RawElement { name: Arc::from("entry"), attrs, children: Vec::new() })
+    };
+    assert!(before.set_diacraft_child_as_given("simulation", Some((0..1_000).map(entry).collect())));
+    let mut after = before.clone();
+    assert_eq!(unshared_bytes(&before, &after), 0);
+    assert!(after.set_diacraft_child("snap", Some(&[("glue", "0")])));
+    // The other version has nodes of its own, and shares the names and the attributes in them.
+    let nodes = 1_000 * size_of::<RawNode>() as u64;
+    let replaced = unshared_bytes(&before, &after);
+    assert!((nodes..2 * nodes).contains(&replaced), "{replaced} bytes for {nodes} bytes of nodes");
+    after.diacraft = None;
+    let gone = unshared_bytes(&before, &after);
+    assert!(gone >= replaced + 1_000 * NODE_BYTES, "{gone} bytes for data that no other version holds, and {replaced} for data that one shares");
 }
 
 #[test]

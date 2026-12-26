@@ -4,6 +4,11 @@
 use std::sync::Arc;
 
 use diacraft_engine::external::{self, Content, External, Kind, Picture, Read};
+use serde_json::json;
+
+use crate::blank_session;
+use crate::io::formats::drawiofile::drawio_paste::{paste, shapes_of, words_of};
+use crate::support::opened::Opened;
 
 const NS: &str = "http://www.w3.org/2000/svg";
 
@@ -218,6 +223,14 @@ fn html_gives_its_embedded_picture_else_its_text_and_fetches_nothing() {
     assert!(refused(Kind::Html, long.as_bytes()).contains("characters"));
 }
 
+/// A mail program or an old web page writes its accents and signs as character names.
+#[test]
+fn a_paste_of_html_reads_every_character_name() {
+    let fragment = "<p>caf&eacute; &euro;5 &rarr; home</p>";
+    assert_eq!(text_of(Kind::Html, fragment.as_bytes()), "caf\u{e9} \u{20ac}5 \u{2192} home");
+    assert_eq!(text_of(Kind::CfHtml, &cf_html(fragment, None, "\r\n")), "caf\u{e9} \u{20ac}5 \u{2192} home");
+}
+
 #[test]
 fn rich_text_gives_its_characters_and_breaks_and_none_of_its_tables() {
     let rtf = br"{\rtf1\ansi\ansicpg1252\deff0{\fonttbl{\f0\fswiss Helvetica;}{\f1\fcharset0 Other;}}{\colortbl;\red255\green0\blue0;}
@@ -427,6 +440,28 @@ fn diacraft_testkit_wmf() -> Vec<u8> {
     out
 }
 
+/// A compressed picture counts for what it unpacks to: four small `.emz` files of 40 MiB each are past the 128 MiB a paste holds.
+#[test]
+fn a_list_of_compressed_pictures_is_held_to_what_they_unpack_to() {
+    let scratch = Scratch::new("paste-compressed");
+    let mut emf = vec![0u8; 40 * 1024 * 1024];
+    emf[0..4].copy_from_slice(&1u32.to_le_bytes());
+    emf[32..36].copy_from_slice(&2_540u32.to_le_bytes());
+    emf[36..40].copy_from_slice(&2_540u32.to_le_bytes());
+    emf[40..44].copy_from_slice(b" EMF");
+    let packed = diacraft_testkit::picture::gzip(&emf);
+    assert!(packed.len() < 1024 * 1024, "{}", packed.len());
+    let list: String = (0..4)
+        .map(|n| {
+            let path = scratch.0.join(format!("{n}.emz"));
+            std::fs::write(&path, &packed).unwrap();
+            format!("file://{}\n", path.display())
+        })
+        .collect();
+    let why = refused(Kind::UriList, list.as_bytes());
+    assert!(why.contains("more than 128 MiB between them"), "{why}");
+}
+
 #[test]
 fn a_list_of_files_reads_the_local_pictures_and_names_the_drawings() {
     let scratch = Scratch::new("paste-files");
@@ -552,28 +587,27 @@ fn an_svg_comes_as_shapes_and_what_cannot_be_is_refused_or_passed_over() {
     assert!(matches!(content(Kind::Html, html.as_bytes()), Content::Shapes(_)));
 }
 
-/// A pasted GIF is kept as it came, as Insert, Pictures keeps one, and the paste says that it shows as a placeholder.
+/// A pasted GIF is kept as it came, as Insert, Pictures keeps one, and the paste says nothing of it.
 #[test]
-fn a_gif_is_kept_as_it_came_and_said_to_show_as_a_placeholder() {
+fn a_gif_is_kept_as_it_came_and_drawn_with_no_note() {
     let Ok(Read::Content(external)) = external::read(Kind::Gif, GIF) else { panic!("a GIF is read") };
     let Content::Picture(picture) = &external.content else { panic!("{:?}", external.content) };
     assert_eq!(picture.bytes.as_ref(), GIF);
     assert_eq!((picture.info.format.word(), picture.info.width, picture.info.height), ("gif", 2.0 / 96.0, 1.0 / 96.0));
-    assert_eq!(external.notes.len(), 1, "{:?}", external.notes);
-    assert!(external.notes[0].contains("a GIF") && external.notes[0].contains("placeholder"), "{}", external.notes[0]);
+    assert!(external.notes.is_empty(), "{:?}", external.notes);
     let why = refused(Kind::Gif, b"GIF89a\x02");
     assert!(why.contains("GIF picture"), "{why}");
 }
 
-/// A GIF file in a pasted list says the same.
+/// A GIF file in a pasted list is drawn too, and the list says nothing of it.
 #[test]
-fn a_gif_file_of_a_list_says_it_shows_as_a_placeholder() {
+fn a_gif_file_of_a_list_has_no_note() {
     let scratch = Scratch::new("gif-list");
     let file = scratch.0.join("a.gif");
     std::fs::write(&file, GIF).unwrap();
     let list = format!("file://{}\r\n", file.display());
     let Ok(Read::Content(external)) = external::read(Kind::UriList, list.as_bytes()) else { panic!("{list}") };
-    assert!(external.notes.iter().any(|note| note.starts_with("a.gif: a GIF") && note.contains("placeholder")), "{:?}", external.notes);
+    assert!(external.notes.is_empty(), "{:?}", external.notes);
 }
 
 /// Every type of drawing File, Open takes is named by a pasted list, and no paste opens it.
@@ -605,6 +639,7 @@ fn every_type_of_drawing_of_file_open_is_named_by_a_pasted_list() {
         "dot",
         "gv",
         "bpmn",
+        "xpdl",
         "mmd",
         "mermaid",
     ];
@@ -628,4 +663,44 @@ fn a_list_with_mermaid_and_old_binary_stencil_files_gives_drawings_to_open() {
     let Content::Files(files) = &external.content else { panic!("a list of files: {:?}", external.content) };
     assert_eq!(files.drawings, [std::path::PathBuf::from("/nowhere/a.mmd"), std::path::PathBuf::from("/nowhere/b.vss")], "{:?}", files.drawings);
     assert!(external.notes.iter().any(|note| note == "a.mmd and 1 more: a paste opens no drawing, open it with File, Open"), "{:?}", external.notes);
+}
+
+/// A sequence diagram is claimed when its header stands alone and names a participant, and is read as text on request.
+#[test]
+fn a_sequence_diagram_pastes_as_shapes_and_prose_that_begins_with_the_word_stays_text() {
+    let source = "sequenceDiagram\nA->>B: Hi";
+    assert!(matches!(content(Kind::Text, source.as_bytes()), Content::Shapes(_)));
+    for prose in ["sequenceDiagram shows calls", "sequenceDiagram", "sequenceDiagram\n%% nothing yet"] {
+        assert_eq!(text_of(Kind::Text, prose.as_bytes()), prose);
+    }
+    let Ok(Read::Content(words)) = external::read_words(source.as_bytes()) else { panic!("the words are read") };
+    assert_eq!(words.content, Content::Text(source.into()));
+}
+
+/// A class diagram pasted is the shapes it opens as, in one undo step, and prose that begins with the word stays text.
+#[test]
+fn a_class_diagram_pastes_as_shapes_and_prose_that_begins_with_the_word_stays_text() {
+    let source = "classDiagram\nA <|-- B\nC *-- D\nE o-- F\nG --> H\nI -- J\nK ..> L\nM ..|> N\nO .. P\nA \"1\" --> \"2\" C : uses";
+    let opened = Opened::file("t.mmd", source.as_bytes());
+    let mut s = blank_session();
+    let pasted = paste(&mut s, &shapes_of(Kind::Text, source.as_bytes()), json!({"page": 1}));
+    assert_eq!(s.history().unwrap().undo_len(), 1);
+    let doc = s.document().unwrap();
+    let mut words: Vec<String> = pasted.iter().map(|&id| words_of(doc, 1, id)).collect();
+    let mut wanted: Vec<String> = opened.shapes().map(|shape| words_of(opened.doc(), 1, shape.id)).collect();
+    words.sort();
+    wanted.sort();
+    assert_eq!(words, wanted);
+    assert!(!doc.page(1).unwrap().connects.is_empty());
+    for prose in ["classDiagram of the shop", "classDiagram", "classDiagram\n%% nothing yet"] {
+        assert_eq!(text_of(Kind::Text, prose.as_bytes()), prose);
+    }
+}
+
+/// A claimed diagram that cannot be read is refused in the words of its type, and nothing is pasted in its place.
+#[test]
+fn a_sequence_diagram_outside_the_syntax_is_refused_and_not_pasted_as_text() {
+    let why = refused(Kind::Text, b"sequenceDiagram\nA->>B");
+    assert!(why.starts_with("The pasted text is a Mermaid sequence diagram DiaCraft cannot read (line 2:"), "{why}");
+    assert!(why.ends_with("), so nothing was pasted."), "{why}");
 }

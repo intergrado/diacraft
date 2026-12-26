@@ -86,8 +86,8 @@ fn a_quick_style_does_not_write_what_a_shape_reads_from_the_theme_style_whether_
     // call. Counted in what the shape ends up holding: the same cells whichever way the file left the style.
     let style = QuickStyle::at(2, 3).unwrap();
     let (mut saved, mut unsaved) = (themed_shape(false), themed_shape(true));
-    format_quick_style(&mut saved, 1, &[1], style).unwrap();
-    format_quick_style(&mut unsaved, 1, &[1], style).unwrap();
+    format_quick_style(&mut saved, 1, &[1], style, &mut crate::Session::new().sketch_seeds()).unwrap();
+    format_quick_style(&mut unsaved, 1, &[1], style, &mut crate::Session::new().sketch_seeds()).unwrap();
     assert_eq!(local(&unsaved), local(&saved), "the same cells written to the shape");
 }
 
@@ -96,7 +96,7 @@ fn a_quick_style_leaves_scheme_cells_that_work_out_to_the_page_alone() {
     // `ThemeIndex` holds a formula and no value, and works out to 65534: the shape already reads the page's theme, and the cell is not written over.
     let mut doc = themed_shape(true);
     set(&mut doc, "ThemeIndex", Cell::with_formula("65530+4", None));
-    format_quick_style(&mut doc, 1, &[1], QuickStyle::at(1, 2).unwrap()).unwrap();
+    format_quick_style(&mut doc, 1, &[1], QuickStyle::at(1, 2).unwrap(), &mut crate::Session::new().sketch_seeds()).unwrap();
     let cell = cell_of(&doc, "ThemeIndex");
     assert_eq!(formula_text(&cell), Some("65530+4"), "the formula stands: {cell:?}");
 }

@@ -4,7 +4,7 @@
 //!
 //! A file the reader says is not a drawing of its kind (`NotMine`) goes on to the VSDX reader; any other refusal ends the open in words, and the
 //! drawing that was open stays as it was. **The memory** the read and the finish may use is what is left of the open's reservation after the file,
-//! and the finish is refused before it starts when the evaluator's estimate for the biggest page does not fit beside the model
+//! and the finish is refused before it starts when the evaluator's estimate for the most it works out at once does not fit beside the model
 //! (`room::Room::finish_fits`). [`finish`](mod@crate::io::formats::drawiofile::finish) routes and works out,
 //! [`words`](mod@crate::io::formats::drawiofile::words) says what the open did, `library` makes library shapes instances of masters, and `paper`
 //! tells a page's family of paper.
@@ -15,6 +15,7 @@ pub mod written;
 
 pub(crate) mod library;
 pub(crate) mod paper;
+pub(crate) mod printer_paper;
 pub(crate) mod room;
 
 pub use finish::{Finished, finish, finish_within};
@@ -22,12 +23,14 @@ pub use library::swap_library_shapes;
 pub use words::{CASES_KEPT, Imported, MAX_NOTES, Note, what_changed, words};
 pub use written::Written;
 
+pub(crate) use library::stencils_not_loaded;
 use std::path::Path;
 use std::sync::Arc;
 
 use diacraft_mxfile::error::class;
 use diacraft_mxfile::{DrawioError, ErrorKind, Limits, PageUnits, Read};
 use diacraft_units::Unit;
+use printer_paper::set_papers;
 
 use crate::error::{OpenProblem, Result, cannot_open};
 use crate::memory::Reservation;
@@ -62,6 +65,8 @@ pub(crate) struct Done {
     pub pages: usize,
     /// The size of the file.
     pub bytes: usize,
+    /// The type of diagram a file of several types held (`flowchart` or `sequence` of Mermaid), `None` for every other format.
+    pub diagram: Option<&'static str>,
 }
 
 /// Reads `bytes`, the file at `path`, as a draw.io file within `reservation`, finishes the drawing and makes it the session's. A file that is not a drawing of this reader's kind is given
@@ -86,6 +91,7 @@ pub(crate) fn open(s: &mut Session, cmd: &str, path: &str, bytes: Vec<u8>, reser
     drop(bytes);
     let Read { mut doc, mut report } = read;
     show_in(&mut doc, &report.page_units, crate::template::system_units());
+    set_papers(&mut doc, &report.page_units);
     let finished = finish_reserved(&mut doc, &mut report, reservation.bytes())
         .map_err(|e| cannot_open(cmd, problem(&e, &held), refused(&e, &held, reservation.beside_reads())))?;
     let file_name = Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or_default();
@@ -97,7 +103,7 @@ pub(crate) fn open(s: &mut Session, cmd: &str, path: &str, bytes: Vec<u8>, reser
     crate::import::note_no_visible_pixels(&mut imported, &doc);
     let pages = doc.pages.len();
     s.replace_document(cmd, doc)?;
-    Ok(Outcome::Done(Done { imported, form: report.form.as_str(), pages, bytes: size }))
+    Ok(Outcome::Done(Done { imported, form: report.form.as_str(), pages, bytes: size, diagram: None }))
 }
 
 /// Whether the file at `path` can be read again when the window opens it once more: a file on a disk can, and so can one the engine's memory holds; one the read took out of that memory
@@ -136,6 +142,7 @@ fn read_unattended_with(
     match diacraft_mxfile::read(bytes, limits) {
         Ok(Read { mut doc, mut report }) => {
             show_in(&mut doc, &report.page_units, crate::template::system_units());
+            set_papers(&mut doc, &report.page_units);
             let finished = finish_reserved(&mut doc, &mut report, live_room)?;
             let mut imported = Imported::from_report(name, &report, &finished);
             crate::import::note_no_visible_pixels(&mut imported, &doc);
@@ -172,12 +179,26 @@ pub(crate) fn finish_in_room(
         words: "the drawing needs more memory to calculate its values and route its connectors".to_owned(),
     };
     let room = room::Room::new(doc, live_room).ok_or_else(short)?;
-    // A drawing whose biggest page would not be worked out beside the model is refused before any page is: the refusal the finish gives half way, without the work.
-    if !room.finish_fits(doc, u64::MAX) {
+    // A drawing that would not be worked out beside the model, some shapes of a page at a time, is refused before any page is: the refusal the finish gives half way, without the work.
+    if !room.finish_fits(doc, room.at_once()) {
         return Err(short());
     }
-    let finished = room.enter(|| finish(doc, report));
+    let finished = room.enter(|| {
+        let mut finished = finish(doc, report);
+        keep_container_sizes(doc);
+        finished.steps = finished.steps.saturating_add(library::alike::share_after_finish(doc));
+        finished
+    });
     if room.accepted(doc) { Ok(finished) } else { Err(short()) }
+}
+
+/// Gives a frame of the file that a shape in it stands out of the setting None: the file has no setting that says how a frame follows its shapes. A page
+/// that takes more work than one command may do keeps its frames as they are.
+fn keep_container_sizes(doc: &mut diacraft_doc::Document) {
+    let pages: Vec<u32> = doc.pages.iter().map(|page| page.id).collect();
+    for page in pages {
+        crate::draw::container::keep_sizes(doc, page).ok();
+    }
 }
 
 /// The reader's pages are in inches, and each page takes its measurement

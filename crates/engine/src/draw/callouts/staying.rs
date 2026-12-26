@@ -5,12 +5,12 @@ use std::collections::{BTreeSet, HashSet};
 
 use diacraft_doc::{CellAddr, CellEdit, Document, MAX_SHAPES_PER_PAGE, Owner, ShapeRef, SheetRef};
 
-use super::{DeleteExtra, delete_extra, delete_extra_but, each_in, holds_tip, subtree_callouts, tip_addr, with_callouts};
+use super::leader::free_writes;
+use super::{DeleteExtra, delete_extra, delete_extra_but, each_in, holds_tip, subtree_callouts, with_callouts};
 use crate::draw::protect::{Lock, is_on};
 use crate::draw::scan::scan;
 use crate::draw::ties::{TARGET, Ties};
 use crate::draw::{Problem, read::Reader};
-use crate::stencil::free_tip_cells;
 
 /// [`delete_extra_but`] less the callouts locked against deletion: those stay, tied to nothing, and are given with their `ID`s and places.
 pub(crate) fn delete_extra_held(
@@ -47,6 +47,7 @@ pub(crate) fn delete_extra_held(
 /// Whether the shape at `at`, or a shape inside it, has a callout tied to it.
 pub(crate) fn has_callouts(doc: &Document, at: &ShapeRef) -> Result<bool, Problem> {
     let Some(shape) = doc.shape(at) else { return Ok(false) };
+    crate::tally::draw::callout_walk();
     let mut callouts = Vec::new();
     let mut visits = MAX_SHAPES_PER_PAGE;
     subtree_callouts(shape, &mut visits, &mut HashSet::new(), &mut callouts)?;
@@ -75,8 +76,7 @@ fn let_go_writes(
     ties.check_rewritable(callout)?;
     let mut writes = vec![ties.write(sheet.clone())];
     if ties.targets(TARGET).is_empty() && doc.shape(at).is_some_and(|shape| holds_tip(doc, at, shape)) {
-        let tip = (reader.addr_number(&sheet, &tip_addr("X")), reader.addr_number(&sheet, &tip_addr("Y")));
-        writes.extend(free_tip_cells(tip).into_iter().map(|(name, cell)| (sheet.clone(), tip_addr(name), CellEdit::Cell(cell))));
+        writes.extend(free_writes(reader, at, None));
     }
     Ok(writes)
 }

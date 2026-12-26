@@ -1,5 +1,6 @@
 //! The Layer Properties dialog while it is open.
 
+use diacraft_i18n::nc_;
 use std::ops::Range;
 
 use diacraft_engine::draw::layers::Layer;
@@ -50,26 +51,20 @@ impl PropertiesDialog {
         }
     }
 
-    /// The commands OK and Apply send, in one `command.batch`: `layer.delete` for each layer removed, `layer.set` for each layer changed, `layer.add`
-    /// for each layer made, and `layer.delete {unreferenced}` when that box is ticked. Layers are named by their names, which are unique on a page, so the
-    /// removals do not move the numbers the rest are found by.
-    pub(super) fn commands(&self) -> Vec<(&'static str, Value)> {
-        let mut out: Vec<(&'static str, Value)> = Vec::new();
-        for (name, shapes) in &self.removed {
-            out.push(("layer.delete", json!({"page": self.page, "layer": name, "shapes": if *shapes { "delete" } else { "keep" }})));
+    /// What OK and Apply send, the parameters of one `layer.apply`, or `None` when nothing changed: a removal for each layer removed, a change for
+    /// each layer changed, a new layer for each made, and the unreferenced ones when that box is ticked. Layers are named by their names, which are
+    /// unique on a page, so the removals do not move the numbers the rest are found by.
+    pub(super) fn changes(&self) -> Option<Value> {
+        let delete: Vec<Value> =
+            self.removed.iter().map(|(name, shapes)| json!({"layer": name, "shapes": if *shapes { "delete" } else { "keep" }})).collect();
+        let set: Vec<Value> = self.rows.iter().filter_map(Row::set_params).collect();
+        let add: Vec<Value> = self.rows.iter().filter(|r| r.was.is_none()).map(Row::add_params).collect();
+        if delete.is_empty() && set.is_empty() && add.is_empty() && !self.unreferenced {
+            return None;
         }
-        for row in &self.rows {
-            if let Some(params) = row.set_params(self.page) {
-                out.push(("layer.set", params));
-            }
-        }
-        for row in self.rows.iter().filter(|r| r.was.is_none()) {
-            out.push(("layer.add", row.add_params(self.page)));
-        }
-        if self.unreferenced {
-            out.push(("layer.delete", json!({"page": self.page, "unreferenced": true})));
-        }
-        out
+        Some(
+            json!({"page": self.page, "delete": delete, "set": set, "add": add, "unreferenced": self.unreferenced, "label": nc_!("command", "Layer Properties")}),
+        )
     }
 
     /// Rename... and a double press: row `at` gets the box that renames it.

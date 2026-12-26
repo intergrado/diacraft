@@ -94,9 +94,9 @@ pub struct RunFmt {
     pub script: Script,
     /// The first family `font face` or `font-family` names, quotes removed.
     pub family: Option<Arc<str>>,
-    /// `font size` (1 to 7, as HTML sizes them) or `font-size` in px, pt or em of the label's size, in px; always finite and above 0.
+    /// `font size` (1 to 7, as HTML sizes them) or `font-size` in px, pt or em of the label's size, in px; always finite, and 0 for letters the label gives no size, which draw nothing.
     pub size_px: Option<f64>,
-    /// `font color` or `color`.
+    /// `font color` or `color`, with the opacity of a `color` of a `style`.
     pub color: Option<Rgb>,
 }
 

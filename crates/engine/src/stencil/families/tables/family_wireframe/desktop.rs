@@ -10,7 +10,7 @@ use super::kit::{
     self, Bx, Kit, Span, Style, WHOLE, chevron, cross, disc, down, fill, fill_when, hide, line, noline, oval, part, poly, rect, rounded, tick, up,
 };
 use super::look::Wf;
-use crate::stencil::family_general::figure::Path;
+use crate::stencil::family_general::figure::{Path, f, mm, w};
 
 /// The height of a title bar, in millimetres (the observed 0.372 in).
 const TITLE_MM: f64 = 9.45;
@@ -132,10 +132,7 @@ pub(in crate::stencil) fn draw(wf: &Wf, k: &mut Kit) {
         "spinner" => arrow_button(k, &[(Span::S(0.5, 1.0), false), (Span::S(0.0, 0.5), true)]),
         "checkbox" => checkbox(k),
         "radio-button" => radio(k),
-        "tree-control" => {
-            k.path(rect(0.0, 0.0, 1.0, 1.0));
-            k.path(line(&[(0.0, 0.0), (0.0, 1.0), (1.0, 1.0)]));
-        }
+        "tree-control" => tree_control(k),
         "tree-control-item" => tree_item(k),
         "slider" => slider(k),
         "progress-bar" => progress(k),
@@ -320,6 +317,22 @@ fn radio(k: &mut Kit) {
         "IF(Sheet.5!User.State=2,RGB(232,234,238),IF(Sheet.5!User.State=1,RGB(226,232,242),RGB(255,255,255)))",
     ));
     k.add(hide(noline(fill(part("Dot", (Span::S(0.3, 0.7), Span::S(0.3, 0.7)), vec![disc()]), kit::INK)), "NOT(Sheet.5!User.Selected)"));
+}
+
+/// The tree control: a box like a text box's, holding three rows of a small square and a line, the second and third indented by a level. The rows stand where the
+/// items a drop fills it with stand: the squares under their expand marks, the lines under their words.
+fn tree_control(k: &mut Kit) {
+    k.path(rect(0.0, 0.0, 1.0, 1.0));
+    k.path(line(&[(0.0, 0.0), (0.0, 1.0), (1.0, 1.0)]));
+    // An item is 6 mm tall, its mark a 4 mm square at its left, a level 3.81 mm (0.15 in) farther right.
+    for (row, level) in [(0.0, 0.0), (1.0, 1.0), (2.0, 1.0)] {
+        let (left, middle) = (level * 3.81, 3.0 + 6.0 * row);
+        let at = |x: f64, below: f64| (f(mm(x)), f(format!("Height-{}", mm(below))));
+        let square = [at(left, middle + 2.0), at(left + 4.0, middle + 2.0), at(left + 4.0, middle - 2.0), at(left, middle - 2.0)];
+        k.path(Path::polygon(square.to_vec()).open());
+        let (x, y) = at(left + 5.0, middle + 2.6);
+        k.path(Path::from(x, y.clone()).line(w(0.9), y).open());
+    }
 }
 
 /// A tree control item: indented by its level, a plus or minus box, the placeholders its row asks for, and its text.

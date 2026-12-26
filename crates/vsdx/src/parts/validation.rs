@@ -3,10 +3,10 @@
 //!
 //! The part is found by the document's relationship of the type `validation` (never by name). Its `Validation` root holds `ValidationProperties`,
 //! `RuleSets` and `Issues` (`diacraft_doc::validation` names every attribute). A part the model cannot hold exactly stays a part held as bytes, and the read
-//! says why. [`root`] writes the part from the model, in the schema's order. A save into a file writes the part back **byte for byte while the model equals
-//! what was read**, and rewrites it from the model otherwise; a validation with nothing in it and no part read writes no part. The tree is held in the
-//! pool and its items are charged before a record is made, and every count is checked against the caps before a list is built
-//! ([`diacraft_doc::Validation::check`] checks them all again).
+//! says why. [`root`] writes the part from the model, in the schema's order. A save into a file writes the part back **byte for byte while the model says
+//! what was read** in a form that the reference application takes, and rewrites it from the model otherwise; a validation with nothing in it and no
+//! part read writes no part. The tree is held in the pool and its items are charged before a record is made, and every count is checked against the caps
+//! before a list is built ([`diacraft_doc::Validation::check`] checks them all again).
 
 use std::sync::Arc;
 
@@ -76,7 +76,7 @@ impl<'p> Reader<'p> {
     fn read_validation_part(&mut self, part: &str, doc: &mut Document) -> Result<bool, VsdxError> {
         let Some(bytes) = self.bytes_of(part) else { return Ok(false) };
         let kept = |what: &str| format!("the validation part is {what}, and is held as the bytes it is");
-        let Ok((root, tree)) = self.parse_held(part, bytes) else {
+        let Ok((root, tree)) = self.parse_held(part, &bytes) else {
             self.notes.warn("validation_unreadable", || kept("not read as XML or past the size of a small part"));
             return Ok(false);
         };
@@ -259,7 +259,8 @@ fn parse_sets(e: &El, v: &mut Validation, tally: &mut Tally) -> Result<(), Why> 
 }
 
 fn rule_set(e: &El, tally: &mut Tally) -> Result<RuleSet, Why> {
-    let mut set = RuleSet::default();
+    // A set with no `Enabled` is active: the reference application writes its own template sets with none.
+    let mut set = RuleSet { enabled: true, ..RuleSet::default() };
     let mut id = None;
     for (k, val) in &e.attrs {
         match k.as_str() {
@@ -475,12 +476,11 @@ pub fn root(v: &Validation) -> El {
     let mut children: Vec<Node> = Vec::new();
     if let Some(p) = &v.properties {
         let mut typed = Vec::new();
-        if let Some(t) = &p.last_validated {
-            typed.push(("LastValidated".to_owned(), t.to_string()));
+        // The reference application says that a drawing was never checked when the time has a `Z`, and sets the whole part aside, rules and issues, when `ShowIgnored` is left out.
+        if let Some(t) = p.last_validated_unzoned() {
+            typed.push(("LastValidated".to_owned(), t.to_owned()));
         }
-        if let Some(on) = p.show_ignored {
-            typed.push(("ShowIgnored".to_owned(), flag_text(on)));
-        }
+        typed.push(("ShowIgnored".to_owned(), flag_text(p.show_ignored.unwrap_or(false))));
         typed.extend(child_attrs(&v.kept, "ValidationProperties"));
         children.push(Node::El(El { name: "ValidationProperties".to_owned(), attrs: typed, children: Vec::new() }));
     }
@@ -498,17 +498,21 @@ pub fn root(v: &Validation) -> El {
     El { name: "Validation".to_owned(), attrs, children }
 }
 
+/// One `RuleSet`, `Rule` and `Issue` say only what the reference application would read as other than its default: no empty `Name`, `Enabled` only for a set that is off, `Hidden` only for a hidden
+/// set, `RuleTarget` only when not 0 and `Ignored` only when 1.
 fn rule_set_el(set: &RuleSet) -> El {
-    let typed = vec![
-        ("ID".to_owned(), set.id.to_string()),
-        ("Name".to_owned(), set.name.to_string()),
-        ("NameU".to_owned(), set.name_u.to_string()),
-        ("Description".to_owned(), set.description.to_string()),
-        ("Enabled".to_owned(), flag_text(set.enabled)),
-    ];
+    let mut typed = vec![("ID".to_owned(), set.id.to_string())];
+    if !set.name.is_empty() {
+        typed.push(("Name".to_owned(), set.name.to_string()));
+    }
+    typed.push(("NameU".to_owned(), set.name_u.to_string()));
+    typed.push(("Description".to_owned(), set.description.to_string()));
+    if !set.enabled {
+        typed.push(("Enabled".to_owned(), flag_text(false)));
+    }
     let mut children: Vec<Node> = Vec::new();
     if let Some(hidden) = set.hidden {
-        let mut attrs = vec![("Hidden".to_owned(), flag_text(hidden))];
+        let mut attrs = if hidden { vec![("Hidden".to_owned(), flag_text(true))] } else { Vec::new() };
         attrs.extend(child_attrs(&set.kept, "RuleSetFlags"));
         children.push(Node::El(El { name: "RuleSetFlags".to_owned(), attrs, children: Vec::new() }));
     }
@@ -518,14 +522,18 @@ fn rule_set_el(set: &RuleSet) -> El {
 }
 
 fn rule_el(r: &Rule) -> El {
-    let typed = vec![
+    let mut typed = vec![
         ("ID".to_owned(), r.id.to_string()),
         ("NameU".to_owned(), r.name_u.to_string()),
         ("Category".to_owned(), r.category.to_string()),
         ("Description".to_owned(), r.description.to_string()),
-        ("RuleTarget".to_owned(), r.target.to_string()),
-        ("Ignored".to_owned(), flag_text(r.ignored)),
     ];
+    if r.target != 0 {
+        typed.push(("RuleTarget".to_owned(), r.target.to_string()));
+    }
+    if r.ignored {
+        typed.push(("Ignored".to_owned(), flag_text(true)));
+    }
     let mut children =
         vec![text_el("RuleFilter", &r.filter, child_attrs(&r.kept, "RuleFilter")), text_el("RuleTest", &r.test, child_attrs(&r.kept, "RuleTest"))];
     children.extend(kept_children(&r.kept));
@@ -533,7 +541,10 @@ fn rule_el(r: &Rule) -> El {
 }
 
 fn issue_el(i: &Issue) -> El {
-    let typed = vec![("ID".to_owned(), i.id.to_string()), ("Ignored".to_owned(), flag_text(i.ignored))];
+    let mut typed = vec![("ID".to_owned(), i.id.to_string())];
+    if i.ignored {
+        typed.push(("Ignored".to_owned(), flag_text(true)));
+    }
     let mut children: Vec<Node> = Vec::new();
     let target = vec![("PageID".to_owned(), i.page.unwrap_or(NO_ID).to_string()), ("ShapeID".to_owned(), i.shape.unwrap_or(NO_ID).to_string())];
     children.push(Node::El(El { name: "IssueTarget".to_owned(), attrs: target, children: Vec::new() }));

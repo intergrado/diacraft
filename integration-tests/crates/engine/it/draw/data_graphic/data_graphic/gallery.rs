@@ -2,7 +2,8 @@
 //! (`data_graphic.rename`, `data_graphic.duplicate`, `data_graphic.delete`), through `Session::execute` as the control channel, the CLI and MCP call them.
 
 use diacraft_engine::Session;
-use diacraft_engine::draw::data_graphic::offered_fill;
+use diacraft_engine::draw::data_graphic::definition::ItemType;
+use diacraft_engine::draw::data_graphic::{offered_fill, style_master};
 use serde_json::{Value as Json, json};
 
 use crate::draw::shapes::edit::drop_shape;
@@ -181,7 +182,11 @@ fn a_color_by_value_tile_starts_with_four_ranges_for_numbers_and_a_row_for_each_
         .iter()
         .map(|r| (r["from"].as_str().unwrap().to_owned(), r["to"].as_str().unwrap().to_owned()))
         .collect();
-    assert_eq!(ranges, [("75", "100"), ("50", "75"), ("25", "50"), ("0", "25")].map(|(f, t)| (f.to_owned(), t.to_owned())));
+    assert_eq!(
+        ranges,
+        [("67.5", "90"), ("45", "67.5"), ("22.5", "45"), ("0", "22.5")].map(|(f, t)| (f.to_owned(), t.to_owned())),
+        "0 to 90, from 90"
+    );
     assert!(progress["assignments"].as_array().unwrap().iter().all(|r| r["fill"].is_null()), "a range row has no fill");
     assert_eq!(status["coloring_method"], "unique");
     let values: Vec<&str> = status["assignments"].as_array().unwrap().iter().map(|r| r["value"].as_str().unwrap()).collect();
@@ -382,4 +387,96 @@ fn delete_takes_the_graphic_off_every_shape_that_has_it_and_the_data_graphic_out
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(names(&mut s), ["Plan", "Spare"]);
     assert_eq!(hosts(&mut s).iter().map(|h| h.0).collect::<Vec<_>>(), [a, b], "one undo gives the data graphic back, on both shapes");
+}
+
+/// The names of the masters of data graphic styles (`MasterType` 34), in order of the alphabet.
+fn style_master_names(s: &Session) -> Vec<String> {
+    let doc = s.document().unwrap();
+    let mut found: Vec<String> =
+        doc.masters.iter().filter(|m| m.raw.get("MasterType") == Some("34")).filter_map(|m| m.name_u.as_deref().map(str::to_owned)).collect();
+    found.sort();
+    found
+}
+
+fn has_border_master(s: &Session) -> bool {
+    s.document().unwrap().masters.iter().any(|m| m.name_u.as_deref() == Some("Border rectangle"))
+}
+
+#[test]
+fn delete_takes_the_style_masters_and_the_border_master_that_nothing_else_names_in_the_same_step() {
+    let mut s = blank_session();
+    two_shapes_with_a_graphic(&mut s);
+    run(&mut s, "data_graphic.edit", json!({"name": "Plan", "show_border": true}));
+    // A style master that a file brought, which no data graphic and no shape names.
+    s.edit("test: a style master", |d| {
+        style_master::ensure(d, ItemType::Text, "Text callout 2").unwrap();
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(style_master_names(&s), ["Progress bar", "Text callout", "Text callout 2"]);
+    assert!(has_border_master(&s));
+    let steps = undo_steps(&s);
+    run(&mut s, "data_graphic.delete", json!({"name": "Plan"}));
+    check_session(&s).unwrap();
+    assert_eq!(undo_steps(&s), steps + 1, "one undo step");
+    assert_eq!(style_master_names(&s), ["Text callout 2"], "only the one nobody named before the delete stays");
+    assert!(!has_border_master(&s));
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(style_master_names(&s), ["Progress bar", "Text callout", "Text callout 2"]);
+    assert!(has_border_master(&s));
+}
+
+#[test]
+fn delete_keeps_the_masters_that_a_second_data_graphic_uses() {
+    let mut s = blank_session();
+    two_shapes_with_a_graphic(&mut s);
+    run(&mut s, "data_graphic.edit", json!({"name": "Plan", "show_border": true}));
+    run(&mut s, "data_graphic.define", json!({"name": "Other", "show_border": true, "items": [{"type": "text", "field": "{Progress}"}]}));
+    run(&mut s, "data_graphic.delete", json!({"name": "Plan"}));
+    check_session(&s).unwrap();
+    assert_eq!(style_master_names(&s), ["Text callout"], "Other names it, and nothing names the Progress bar's");
+    assert!(has_border_master(&s), "Other shows a border");
+}
+
+// ---- the two tiles of Color by Value take their rows from the values ----------------------------------------------
+
+/// Gives `Field` of three squares holding `values` the Color by Value tile of `method`, on the first square, and answers the item's rows.
+fn tile_rows(values: &[&str], kind: &str, method: &str) -> Vec<Json> {
+    let mut s = blank_session();
+    let ids: Vec<u32> = values.iter().zip(0_u8..).map(|(v, n)| with_fields(&mut s, 1.5 + 2.5 * f64::from(n), &[("Field", kind, v)])).collect();
+    run(&mut s, "data_graphic.field", json!({"field": "Field", "on": true, "type": "color_by_value", "coloring_method": method, "ids": [ids[0]]}));
+    let held = hosts(&mut s);
+    assert_eq!(held.len(), 1, "one shape, one graphic: {held:?}");
+    definition(&mut s, &held[0].1)["items"][0]["assignments"].as_array().unwrap().clone()
+}
+
+/// The rows of ranges as "bottom to top".
+fn spans(rows: &[Json]) -> Vec<String> {
+    rows.iter().map(|r| format!("{} to {}", r["from"].as_str().unwrap(), r["to"].as_str().unwrap())).collect()
+}
+
+fn row_values(rows: &[Json]) -> Vec<String> {
+    rows.iter().map(|r| r["value"].as_str().unwrap().to_owned()).collect()
+}
+
+#[test]
+fn the_unique_tile_lists_the_values_ascending_with_the_generators_first_colours_and_the_range_tile_the_offered_ranges() {
+    let unique = tile_rows(&["21", "42", "63"], "number", "unique");
+    assert_eq!(row_values(&unique), ["21", "42", "63"]);
+    let fills: Vec<&str> = unique.iter().map(|r| r["fill"].as_str().unwrap()).collect();
+    assert_eq!(fills, (1..=3).map(offered_fill).collect::<Vec<_>>());
+    assert_eq!(spans(&tile_rows(&["21", "42", "63"], "number", "range")), ["52.5 to 70", "35 to 52.5", "17.5 to 35", "0 to 17.5"]);
+}
+
+#[test]
+fn the_range_tile_fits_any_values_of_the_field() {
+    assert_eq!(spans(&tile_rows(&["0.8", "1.9", "3.4"], "number", "range")), ["3 to 4", "2 to 3", "1 to 2", "0 to 1"]);
+    assert_eq!(spans(&tile_rows(&["-30", "10", "40"], "number", "range")), ["22.5 to 40", "5 to 22.5", "-12.5 to 5", "-30 to -12.5"]);
+    assert_eq!(spans(&tile_rows(&["7"], "number", "range")), ["5.25 to 7", "3.5 to 5.25", "1.75 to 3.5", "0 to 1.75"]);
+}
+
+#[test]
+fn the_unique_tile_of_a_text_field_lists_its_texts_and_orders_numbers_by_value() {
+    assert_eq!(row_values(&tile_rows(&["On", "Off", "idle"], "string", "unique")), ["idle", "Off", "On"]);
+    assert_eq!(row_values(&tile_rows(&["100", "21", "3"], "number", "unique")), ["3", "21", "100"]);
 }

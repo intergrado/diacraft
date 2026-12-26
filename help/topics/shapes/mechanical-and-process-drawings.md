@@ -14,6 +14,8 @@ Sixteen stencils under **More Shapes**, **Engineering** draw machine parts and p
 
 A new drawing does not open them. Open one from **More Shapes**, or start from a template that opens it.
 
+To see each shape first, read [Mechanical Engineering stencils](topic:stencils-mechanical-engineering) or [Process Engineering stencils](topic:stencils-process-engineering).
+
 ## Fluid power {#fluid-power}
 
 - A valve is a row of squares, one for each position. Build one from **Fluid Power - Valve Assembly**:
@@ -26,8 +28,8 @@ A new drawing does not open them. Open one from **More Shapes**, or start from a
 ## Fasteners, springs and bearings {#fasteners}
 
 - A fastener is drawn to scale from its Shape Data. When you drop one by hand, DiaCraft asks for its **Thread Diameter**.
-- Choose another size in the **Shape Data** window, or with **Set Standard Sizes...** on its menu, and the part is drawn at that size. A new **Shaft Length** draws a longer or shorter shaft.
-- **Simplified** leaves out the thread and the centre line; **Hide Hidden Detail** leaves out the hidden lines of a top view or a nut.
+- Choose another size in the **Shape Data** window, or with **Set Standard Sizes...** on its menu, and the part is drawn at that size. **Hex head** and **Helical spring** on a page with US units keep their size. A new **Shaft Length** draws a longer or shorter shaft.
+- **Simplified** leaves out the thread and the center line; **Hide Hidden Detail** leaves out the hidden lines of a top view or a nut.
 - A bearing's menu turns its hatching on and off (**Hatched**, **Unhatched**).
 
 ## Welding and tolerances {#welding-gdt}
@@ -39,7 +41,7 @@ A new drawing does not open them. Open one from **More Shapes**, or start from a
 
 - Equipment, valves, pipelines and instruments carry the rows a process list reads: a description, a material, a maker and a model. A pipeline also has its size, schedule, and design pressure and temperature. The rows are empty until you fill them in the **Shape Data** window.
 - Each gets a tag when you drop it: **E-1**, **E-2** and so on for equipment, **P-1** for a pipeline, **I-1** for an instrument and **S-1** for a signal line. Each letter counts on its own, over all the pages of the drawing.
-- A copy gets the next number. A shape you cut and paste keeps its number while no other shape has it. **Hide Tag** on its menu hides the tag.
+- A copy gets the next number. A shape you cut and paste keeps its number while no other shape has it. The tag is not drawn on the shape: read it in the process lists.
 - A valve is not numbered: it keeps the tag its stencil gives it, **V-0**. A copy of a valve keeps the tag of the valve it was made from.
 - A **pipeline** is a connector: drag its ends to equipment. A pipeline drops on a slant and is drawn with right-angled legs.
 - Drop a valve of **Valves and Fittings** on a straight pipeline, and the pipeline splits. The valve turns to the line, and two pipelines run to and from it. **Undo** puts the one pipeline back.

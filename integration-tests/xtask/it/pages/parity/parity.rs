@@ -6,6 +6,10 @@ use xtask::pages::parity::{check, render, rows, summary};
 
 const ROWS: &str = "| Area | Feature | Priority | Status |\n|---|---|---|---|\n| A | x | P0 | D |\n| A | y | P2 | M |\n| B | z | P1 | P |\n";
 
+/// The evidence of the two scored rows of `ROWS`.
+const EVIDENCE: &str =
+    "## A\n\n1 of 2 rows are scored D or P.\n\n| x | P0 | D | e |\n\n## B\n\n1 of 1 rows are scored D or P.\n\n| z | P1 | P | e |\n";
+
 const EXTRA_LINE: usize = 12;
 
 fn checklist(summary: &str) -> String {
@@ -309,6 +313,7 @@ fn check_fails_without_a_checklist_and_on_a_stale_summary() {
     // The check never rewrites the file.
     assert!(std::fs::read_to_string(dir.path().join("docs/parity-checklist.md")).unwrap().contains("stale"));
     dir.write("docs/parity-checklist.md", &render(&checklist("stale\n")).unwrap());
+    dir.write("docs/parity-evidence.md", EVIDENCE);
     assert!(matches!(check(dir.path()).unwrap(), Outcome::Ok));
 }
 

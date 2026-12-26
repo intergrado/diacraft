@@ -1,5 +1,8 @@
 //! Writing the new shapes of a page: their styles and their elements.
 
+mod glued_now;
+mod placed_targets;
+
 use std::collections::{HashMap, HashSet};
 
 use diacraft_doc::Connect;
@@ -10,6 +13,7 @@ use crate::ext::native::named_sheets;
 use crate::ext::payload;
 use crate::index::PageShapes;
 use crate::read::values::names::Ns;
+use crate::write::bookkeeping::came_back::WORDS_NOT_WHOLE;
 use crate::write::changes::compare::{GlueEdit, GlueTo, NewShape, PageDiff, end_named};
 use crate::write::elements::{geometry, groups::Span, own};
 use crate::write::markup::emit::Pfx;
@@ -19,13 +23,15 @@ use crate::write::splice::shapes::poly::Placed as PolyPlaced;
 
 use super::super::groups::group_glue_id;
 use super::args::{ConnectorText, LineText};
+use super::connection_points::line_glue;
 use super::links;
 use super::objects;
 use super::segment;
 use super::{
-    Editor, Element, GLUE_CELLS, Kind, Names, NewWrote, Prepared, Target, TierCtx, WriteError, glue_on_frame, glue_onto_connectors, glue_point,
-    held_name, is_free_glue, is_new_picture, line_pattern_note, placed_new_targets, scope_of_new, unwritten,
+    Editor, Element, GLUE_CELLS, Kind, LineGlue, Names, NewWrote, Prepared, Target, TierCtx, WriteError, glue_on_frame, glue_onto_connectors,
+    glue_point, held_name, is_free_glue, is_new_frame, line_pattern_note, refuse, scope_of_new, unwritten,
 };
+use placed_targets::placed_new_targets;
 
 /// The data of the page's new shapes found before the elements are made.
 struct NewPlan<'a> {
@@ -33,7 +39,7 @@ struct NewPlan<'a> {
     by_connector: HashMap<u32, Vec<&'a Connect>>,
     new_ids: HashSet<u32>,
     polys: Vec<Option<PolyPlaced>>,
-    unnamed_lines: HashSet<usize>,
+    lines: HashMap<usize, LineGlue>,
     onto_glue: HashMap<u32, Vec<payload::Glue>>,
     glued_now: Vec<(GlueEdit, GlueTo)>,
 }
@@ -78,22 +84,22 @@ pub(super) fn write(
     let mut placed = ed.placed_targets(scan, diff, &target_of)?;
     placed_new_targets(&mut placed, news, &prepared, diff);
     let is_free = |id: u32, part: u32| match target_of(id) {
-        Ok(Target::New(i)) => is_free_glue(news, (i, part), (&plan.polys, &plan.unnamed_lines), &plan.by_connector),
+        Ok(Target::New(i)) => is_free_glue(news, (i, part), (&plan.polys, &plan.lines), &plan.by_connector),
         Ok(Target::Ord(ord)) => is_connector(scan, ord),
         Err(_) => false,
     };
     let (page_id, group_glue) = ed.page_group_glue(diff);
     let names = |c: u32| target_of(c).ok().and_then(|t| ids.get(&t).cloned());
     let flipped = |c: u32| {
-        diff.target_flips.get(&c).is_some_and(|(x, y)| x != y)
+        diff.target_poses.get(&c).is_some_and(|pose| pose.flips.0 != pose.flips.1)
             && match target_of(c) {
-                Ok(Target::New(i)) => news.get(i).is_some_and(|t| t.shape.children.is_empty() && t.shape.sheet.cell("BeginX").is_none()),
+                Ok(Target::New(i)) => news.get(i).is_some_and(|t| !own::is_drawn_group(&t.shape) && t.shape.sheet.cell("BeginX").is_none()),
                 Ok(Target::Ord(o)) => scan.shape(o).is_some_and(|t| glue_on_frame(t.kind)),
                 Err(_) => false,
             }
     };
     let glue_of = |c: u32, row: u32| glue_point(row, own_glue.contains(&c), group_glue_id(&group_glue, page_id, c, row), placed.get(&c), flipped(c));
-    ed.write_glued_now(scan, &plan.glued_now, (&names, &glue_of, &is_free))?;
+    ed.write_glued_now((scan, diff), &plan.glued_now, (&names, &glue_of, &is_free))?;
     let mut texts: Vec<String> = Vec::new();
     texts.try_reserve_exact(news.len()).map_err(|_| WriteError::Limit { what: "memory for the new shapes of a page", max: news.len() as u64 })?;
     let mut wrote_all = Vec::with_capacity(news.len());
@@ -124,7 +130,7 @@ pub(super) fn write(
 
 /// The note of the new groups of the page that are one-dimensional shapes: another program shows a group and not its ends, nor what they are joined to.
 fn line_groups_note(diff: &PageDiff) -> Option<crate::SaveNote> {
-    let groups = diff.new.iter().filter(|n| !n.shape.children.is_empty() && n.shape.sheet.cell("BeginX").is_some()).count();
+    let groups = diff.new.iter().filter(|n| own::is_drawn_group(&n.shape) && n.shape.sheet.cell("BeginX").is_some()).count();
     let glued = diff.new_connects.iter().filter(|c| diff.line_groups.contains(&c.from_sheet)).count();
     (groups > 0).then_some(crate::SaveNote::LineGroups { page: diff.page_at, groups, glued })
 }
@@ -152,21 +158,24 @@ fn plan<'a>(ed: &mut Editor<'_, '_>, (scan, held): (&ScanPage, &PageShapes), dif
     }
     // The segments of a geometry of their own that are written as the outline they draw, by the shape's place in the list: found before the elements are made. **Only a segment
     // that is glued at no end**: a polyline has no glue another program keeps, so a segment glued at an end, at one or at both, is a connector of the type `line`
-    // ([`Editor::connector_text`]), whose glue is the element's own. A polyline has no glue, so the connections of the page are all the glue the elements are written with.
+    // ([`Editor::connector_text`]), whose glue is the element's own; but an outline along a route is written so when it is glued, and its glue is carried. A polyline has no glue, so the connections of the page are all the glue the elements are written with.
     let new_ids: HashSet<u32> = news.iter().map(|n| n.shape.id).collect();
     let polys = ed.polys_of(news, diff, &by_connector)?;
-    let unnamed_lines = ed.unnamed_lines(news)?;
+    let lines = ed.line_glues(news, &polys, &by_connector)?;
     let onto_glue = glue_onto_connectors(
         &by_connector,
-        &|id, part| match target_of(id, &new_at, held) {
-            Ok(Target::New(i)) => is_free_glue(news, (i, part), (&polys, &unnamed_lines), &by_connector),
+        &|end, part| match target_of(end.to_sheet, &new_at, held) {
+            // The element of an outline has no glue: all of it is carried.
+            Ok(_) if new_at.get(&end.from_sheet).is_some_and(|i| polys.get(*i).is_some_and(Option::is_some)) => true,
+            Ok(Target::New(i)) => is_free_glue(news, (i, part), (&polys, &lines), &by_connector),
             Ok(Target::Ord(ord)) => is_connector(scan, ord),
             Err(_) => false,
         },
         (news, &new_at),
     );
+    by_connector.retain(|id, _| !new_at.get(id).is_some_and(|i| polys.get(*i).is_some_and(Option::is_some)));
     let glued_now: Vec<(GlueEdit, GlueTo)> = diff.glue.iter().filter_map(|e| e.to.map(|to| (*e, to))).collect();
-    Ok(NewPlan { new_at, by_connector, new_ids, polys, unnamed_lines, onto_glue, glued_now })
+    Ok(NewPlan { new_at, by_connector, new_ids, polys, lines, onto_glue, glued_now })
 }
 
 /// The ids, in the order the connectors name their shapes: the begin of each, then its end. **The model writer writes the ids a shape was read with** (
@@ -231,7 +240,7 @@ fn own_glue_numbering(
         .chain(plan.glued_now.iter().map(|(_, to)| (to.target, to.part)))
         .collect();
     let target_for = |id: u32| target_of(id, &plan.new_at, held);
-    let (own_glue, prepared) = ed.glue_numbering(scan, news, &glued_parts, &target_for)?;
+    let (own_glue, prepared) = ed.glue_numbering(scan, news, (&glued_parts, &plan.lines), &target_for)?;
     Ok((glued_parts, own_glue, prepared))
 }
 
@@ -295,12 +304,13 @@ fn write_one(ed: &mut Editor<'_, '_>, step: ShapeStep<'_, '_, '_>, targets: supe
     let id = if ed.work.model_path && held_name(&step.n.shape, ed.legacy).is_some() { None } else { step.ids.get(&Target::New(step.k)).cloned() };
     let z = step.zs.get(step.k).copied().flatten();
     let kind = shape_kind(step.n, step.k, step.plan);
+    let before = ed.reads_from(&step.n.shape);
     let (read, refused, kind, made) = prepare(ed, step.n, kind, step.scan, &pfx, &mut *step.prepared, step.k)?;
     ed.note_stand_in(step.n, kind, step.diff.page_at);
     ed.kept = made;
     ed.kept.read = read;
     ed.kept.left_attrs = ed.kept.left_attrs.saturating_add(refused);
-    if ed.work.model_path {
+    if ed.work.model_path || ed.kept.geometry.is_some() {
         let glued = step.standard_glued.get(&step.n.shape.id).map(Vec::as_slice).unwrap_or_default();
         ed.kept.rows_ride = ed.pose_since_read(step.n, kind, (glued, step.own_glue.contains(&step.n.shape.id)))?;
     }
@@ -310,6 +320,7 @@ fn write_one(ed: &mut Editor<'_, '_>, step: ShapeStep<'_, '_, '_>, targets: supe
     let was_read = ed.kept.read.is_some();
     let round = links::round(ed, step.n, step.scan, &pfx)?;
     let (text, mut wrote) = element_text(ed, &step, &pfx, kind, (id.as_deref(), z, area.as_deref()), targets)?;
+    ed.reads_on(before);
     // The hyperlinks the shape stands in go round its element: a group's end once its members are in it.
     let text = if kind == Kind::Group {
         wrote.link_end = round.end;
@@ -323,8 +334,8 @@ fn write_one(ed: &mut Editor<'_, '_>, step: ShapeStep<'_, '_, '_>, targets: supe
     // A line whose pattern is a master is solid in the file, and the save says so.
     ed.notes.extend(line_pattern_note(step.diff.page_at, &step.n.shape));
     // What the shape held that no element of this writer's can hold is said, and not dropped without a word.
-    let left =
-        (ed.work.model_path || kind == Kind::Object || (kind == Kind::Plain && was_read)).then_some((ed.kept.left_attrs, ed.kept.left_elements));
+    let writes_kept = ed.work.model_path || step.n.object.is_some() || super::AsRead::is_written_with(kind, was_read);
+    let left = writes_kept.then_some((ed.kept.left_attrs, ed.kept.left_elements));
     ed.notes.extend(unwritten(step.diff.page_at, &step.n.shape, ed.doc, (kind, round.left), left));
     ed.work.charge_copy(text.len(), ed.limits)?;
     Ok((text, wrote))
@@ -332,22 +343,15 @@ fn write_one(ed: &mut Editor<'_, '_>, step: ShapeStep<'_, '_, '_>, targets: supe
 
 /// The kind a shape is written as before its read element decides: a group, a picture, a custom shape, a segment written as its outline, a line, or a connector.
 fn shape_kind(n: &NewShape, k: usize, plan: &NewPlan<'_>) -> Kind {
-    let sheet = &*n.shape.sheet;
-    // A 1-D shape that has a route (a connector's route cells), or that is glued to a shape (`connector.add` makes one with neither route cell), is a
-    // connector; one that is neither is a line, drawn with the line tool.
-    // A new picture: a frame holding the picture, inline in a flat drawing and as a new entry of a package.
-    if !n.shape.children.is_empty() {
+    // A new picture: a frame holding the picture, inline in a flat drawing and as a new entry of a package. An object that an undo brought back is its frame again.
+    if own::is_drawn_group(&n.shape) {
         Kind::Group
-    } else if is_new_picture(&n.shape) {
+    } else if is_new_frame(n) {
         Kind::Picture
-    } else if sheet.cell("BeginX").is_none() {
+    } else if n.shape.sheet.cell("BeginX").is_none() {
         Kind::Custom
-    } else if plan.polys.get(k).is_some_and(Option::is_some) {
-        Kind::Poly
-    } else if sheet.cell("ShapeRouteStyle").is_none() && sheet.cell("ConLineRouteExt").is_none() && !plan.by_connector.contains_key(&n.shape.id) {
-        Kind::Line
     } else {
-        Kind::Connector
+        line_glue::kind_of(n, plan.polys.get(k).is_some_and(Option::is_some), plan.by_connector.contains_key(&n.shape.id))
     }
 }
 
@@ -368,6 +372,9 @@ fn prepare(
             let (read, refused, kind) = ed.as_read_kind(n, kind)?;
             let frame = kind == Kind::Picture || read.as_ref().is_some_and(|r| r.element == "frame");
             let made = ed.kept_markup(n, (kind, frame), scan, pfx, read.as_ref())?;
+            if n.object.is_some() && made.left_elements > 0 {
+                return refuse(WORDS_NOT_WHOLE);
+            }
             Ok((read, refused, kind, made))
         }
     }
@@ -393,8 +400,10 @@ fn element_text(
             // **A group with a face keeps its frame**: the face is written on it, and the reader puts the group back on it, with or without an entry.
             let faced = ed.has_face(n);
             // **A turned or flipped group's frame has no place but in the file's kept frame or its face**: it is said where it has neither, whatever its frame is.
-            let boxed = crate::write::elements::groups::check_frame(n, inside)?;
-            let turned = n.outer_turn.then(&n.shape.sheet).is_none_or(|turn| !turn.is_upright());
+            // The entry of a group that stands nowhere on the page holds its frame and its turn.
+            let nowhere = own::stands_nowhere(&n.shape);
+            let boxed = nowhere || crate::write::elements::groups::check_frame(n, inside)?;
+            let turned = !nowhere && n.outer_turn.then(&n.shape.sheet).is_none_or(|turn| !turn.is_upright());
             let kept = diff.kept_frames.get(&n.shape.id).copied();
             if (turned || !boxed) && !faced && kept.is_none() {
                 let (glued, glued_total) = crate::write::elements::groups::glued_to(&diff.glued_to_groups, n.shape.id);
@@ -403,7 +412,7 @@ fn element_text(
             // A flat drawing has no document file: its kept frame rides on the group's own style.
             ed.group_open(n, pfx, (id, z), kept.filter(|_| ed.flat))?
         }
-        Kind::Line => ed.line_text(LineText { n, diff, pfx, id, z, tc })?,
+        Kind::Line => ed.line_text(LineText { n, diff, pfx, id, z, tc, glue: plan.lines.get(&k) })?,
         Kind::Connector => ed.connector_text(ConnectorText {
             n,
             diff,
@@ -418,7 +427,7 @@ fn element_text(
         Kind::Poly => {
             let placed =
                 plan.polys.get(k).and_then(Option::as_ref).ok_or(WriteError::Mismatch("a segment written as its outline that was not placed"))?;
-            ed.poly_text(segment::PolyText { n, diff, pfx, id, z, tc, placed })?
+            ed.poly_text(segment::PolyText { n, diff, pfx, id, z, tc, placed, glue: plan.lines.get(&k) })?
         }
         Kind::Picture => ed.picture_text(n, diff, pfx, id, z, tc)?,
         Kind::Object => {

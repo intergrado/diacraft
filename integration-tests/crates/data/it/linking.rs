@@ -232,6 +232,15 @@ fn a_column_of_a_text_file_gets_the_type_all_its_fields_read_as() {
 }
 
 #[test]
+fn distinct_large_integer_ids_survive_type_inference() {
+    let source = open(b"ID,Count\r\n9007199254740992,10\r\n9007199254740993,20\r\n");
+    let preview = source.preview(0, true).unwrap();
+    assert_eq!(preview.types, [Words, Number]);
+    assert_eq!(preview.rows[0], [text("9007199254740992"), Cell::Number(10.)]);
+    assert_eq!(preview.rows[1], [text("9007199254740993"), Cell::Number(20.)]);
+}
+
+#[test]
 fn a_column_of_a_workbook_gets_the_type_of_its_cells() {
     let rows = r#"<row><c t="str"><v>N</v></c><c t="str"><v>D</v></c><c t="str"><v>B</v></c><c t="str"><v>T</v></c><c t="str"><v>E</v></c></row>
 <row><c><v>21</v></c><c s="1"><v>46085</v></c><c t="b"><v>1</v></c><c t="str"><v>12</v></c><c><v>1</v></c></row>
@@ -249,6 +258,7 @@ fn a_value_is_kept_in_its_columns_type_or_as_its_words() {
     let cases = [
         (text("12.5"), Number, Cell::Number(12.5)),
         (text("007"), Number, Cell::Number(7.)),
+        (text("9007199254740993"), Number, text("9007199254740993")),
         (text("n/a"), Number, text("n/a")),
         (Cell::Number(21.), Words, text("21")),
         (Cell::Boolean(true), Words, text("TRUE")),

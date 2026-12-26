@@ -17,6 +17,7 @@ use held::Held;
 
 use diacraft_engine::Result;
 use diacraft_engine::draw::{Op, check_shape_ops};
+use diacraft_i18n::{reason, tn};
 use serde_json::json;
 
 use crate::app::DiacraftApp;
@@ -75,15 +76,14 @@ impl DiacraftApp {
         let answer = self.execute("shape.update_alignment_box", &json!({"ids": ids, "page": page}))?;
         let left = answer["skipped"].as_array().map(Vec::as_slice).unwrap_or_default();
         if let Some(why) = left.first().and_then(|first| first["why"].as_str()) {
-            let more = if left.len() > 1 { format!(" ({} more shapes were left as they are)", left.len() - 1) } else { String::new() };
-            self.ui.change_note = Some(format!("{why}{more}"));
+            self.ui.change_note = Some(left_words(why, left.len() - 1));
         }
         Ok(())
     }
 
     /// `operations.union` and the other six that take nothing: the engine's command on the shapes selected, in the order they are kept in, on the page they are selected on
-    /// (`selection_target` refuses a selection that is not of the page on view). Nothing is selected after it, nor after an Undo of it: the
-    /// selection is the window's.
+    /// (`selection_target` refuses a selection that is not of the page on view). Nothing is selected after it, and an Undo of it selects
+    /// those shapes again, as an Undo of any step does.
     pub(crate) fn run_shape_op(&mut self, op: Op) -> Result<()> {
         self.run_shape_op_with(op, json!({}))
     }
@@ -122,6 +122,16 @@ pub(crate) const fn dialog_of(op: Op) -> Option<&'static str> {
         Op::FitCurve => Some("operations.fitCurveDialog"),
         Op::Union | Op::Combine | Op::Fragment | Op::Intersect | Op::Subtract | Op::Join | Op::Trim => None,
     }
+}
+
+/// What the status bar says when the engine left shapes as they were: why the first was, in the display language, and how many more.
+fn left_words(why: &str, more: usize) -> String {
+    let why = reason(why);
+    if more == 0 {
+        return why.into_owned();
+    }
+    let more = u64::try_from(more).unwrap_or(u64::MAX);
+    tn!(more, "{why} ({n} more shape was left as it is)", "{why} ({n} more shapes were left as they are)").replace("{why}", &why)
 }
 
 /// The operation whose verdict says whether the window command `id` can run: the command that runs it, or the one that opens its dialog (a dialog opens when the operation

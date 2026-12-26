@@ -1,29 +1,61 @@
-//! Desktop AutoRecover. Timers use the testable window clock; package work is a worker job.
+//! AutoRecover. Timers use the testable window clock. On the desktop package work is a worker job; in a page it is done between two frames (`page_store.rs`).
+//!
+//! Every open drawing has a copy, and on the desktop so has every stencil open for editing in one: each is written, let go and offered by itself. The changes of a master window are in the copy of
+//! what its master belongs to. A drawing closed without saving keeps its last version on the desktop for a while ([`keep_last`]), and a stencil does not.
 
+mod after_save;
+mod card_rows;
 mod cleaning;
+mod copy_of;
+mod drawing_copy;
+mod exit;
+mod finished;
+mod interval;
+mod keep_last;
+mod keeping;
+mod kept_drawing;
+mod kept_questions;
+mod not_written;
+mod opening;
+mod pace;
+mod page_store;
+mod place;
+mod retirement;
+mod rounds;
 mod running;
+mod stencil_copies;
 mod store;
+mod to_keep;
+mod writing;
 
+pub(crate) use drawing_copy::DrawingCopy;
+pub(crate) use interval::first_minutes;
+pub(crate) use stencil_copies::StencilCopies;
+
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, Weak, mpsc};
+use std::sync::mpsc;
 use std::time::Duration;
 
-use diacraft_engine::doc::Document;
+use diacraft_engine::Session;
 use diacraft_engine::file_access::{Access, ScopeHandle, allow_entry};
-use diacraft_engine::prefs::recent::{TimeZone, Timestamp, when_text};
-use egui::{Context, Id, RichText};
+use diacraft_i18n::{reason, tl};
+use egui::Context;
 
 use crate::app::DiacraftApp;
-use crate::host::prefs_host::{DEFAULT_RECOVERY_MINUTES, MOST_RECOVERY_MINUTES};
-use crate::window::theme::{self, Tokens, size};
+use crate::state::drawings::DrawingId;
 use cleaning::Cleaning;
+use copy_of::CopyOf;
+use finished::Finished;
+use keeping::Keeping;
+use kept_questions::Question;
+use not_written::NotWritten;
+use page_store::{PageCopy, PageStore};
+use place::Place;
+use retirement::Retirement;
+use rounds::Turn;
 use running::Running;
-use store::{Deadline, Record, Slot, Snapshot};
-
-/// How long a window that closes waits for the store's lock to take its copy away (the store's lock is held by a window that writes a copy, at most one at a time and
-/// for as long as it takes to stage a drawing of at most 64 MB). A person does not notice the close taking this long, and a copy that is still locked after it is left
-/// marked retired, which the next start removes without offering it.
-const EXIT_WAIT: Duration = Duration::from_secs(2);
+use store::{Deadline, Record};
 
 /// How long after a scan that failed the next one starts, on the window's clock. The copies are still on disk, and what stopped the scan (another window that holds the
 /// store for a long time, a folder that is not there yet) may be over.
@@ -32,38 +64,27 @@ const SCAN_RETRY: Duration = Duration::from_secs(30);
 /// How many times the scan of the store is tried in all: the failure of the last is said, and the next start lists the copies.
 const SCAN_TRIES: u8 = 3;
 
-enum Finished {
-    /// A job that found nothing to work on: its copy's folder was not handed to it.
-    Nothing,
-    Scan(Result<Vec<Record>, String>),
-    Write {
-        slot: Slot,
-        version: Weak<Document>,
-        result: Result<(), String>,
-    },
-    /// The drawing of a copy, read and locked: boxed, as it holds a whole model. `gone`: the read failed because the copy was no longer there.
-    Read {
-        record: Record,
-        result: Box<Result<(std::fs::File, diacraft_engine::recovery::Recovered), String>>,
-        gone: bool,
-    },
-    Discard {
-        path: PathBuf,
-        result: Result<(), String>,
-    },
-}
+/// How long after a copy could not be marked retired it is tried again, on the window's clock.
+const RETIRE_RETRY: Duration = Duration::from_secs(30);
 
 #[derive(Default)]
 pub(crate) struct Recovery {
-    root: Option<PathBuf>,
-    slot: Option<Slot>,
-    slot_path: Option<PathBuf>,
+    place: Option<Place>,
+    /// What the window asked of the store of its page.
+    pages: PageStore,
+    /// The copy of the drawing in front. Each of the others is with its drawing (`ParkedDrawing`).
+    copy: DrawingCopy,
+    /// The copies of the stencils open for editing in the drawing in front.
+    stencils: StencilCopies,
+    /// The one worker of the window, which writes the copies in turn.
     worker: Option<mpsc::Receiver<Finished>>,
-    deadline: Option<Duration>,
+    /// Whose turn it was.
+    turn: Turn,
+    /// The folder of a copy that was let go while the worker wrote it: the slot comes back when the write ends.
+    let_go: Option<PathBuf>,
     interval: u16,
     /// The minutes between copies of a window with no settings, set by `window.recoveryInterval` for its run.
     minutes: Option<u16>,
-    saved_version: Weak<Document>,
     records: Vec<Record>,
     scan: bool,
     /// When a scan that failed starts again, on the window's clock.
@@ -71,71 +92,39 @@ pub(crate) struct Recovery {
     /// How many scans have failed since one answered.
     scan_failures: u8,
     offers_open: bool,
-    opened_record: Option<(Record, std::fs::File)>,
     error: Option<String>,
-    /// How long a closing window waits for the store: `None` is [`EXIT_WAIT`], and a test sets a number of its own.
+    /// How long a closing window waits for the store: `None` is [`exit::EXIT_WAIT`], and a test sets a number of its own.
     exit_wait: Option<Duration>,
     /// How a job is started: `None` is [`start_thread`].
     starter: Option<Starter>,
     cleaning: Cleaning,
-}
-
-/// Where a retired copy is taken away.
-#[derive(Clone, Copy)]
-enum Removal {
-    /// On a thread of its own: the window goes on, and the marker already keeps the copy from being offered if the thread is cut short.
-    Later,
-    /// Before the call returns, waiting for the store's lock until this time at most.
-    Before(Deadline),
+    /// When the copies that could not be marked retired are tried again, on the window's clock.
+    retire_retry: Option<Duration>,
+    /// Whether the store has been listed: the card opens by itself only at the first list, for the copies that a crash left.
+    listed: bool,
+    /// The box of a window with no settings, set for its run.
+    keep: Option<bool>,
+    /// How long the end of the program waits for the versions of drawings closed without saving: `None` is [`keep_last::EXIT_KEEP_WAIT`], and a test sets a number of its own.
+    keep_wait: Option<Duration>,
+    keeping: Keeping,
+    /// The question before kept versions are taken away, when one is on the screen.
+    question: Option<Question>,
+    /// Set by the answer that takes them away, until the worker is free: the roots of the press.
+    remove_kept: Option<ScopeHandle>,
 }
 
 /// How a job is put on a thread of its own: [`start_thread`], or what a test puts in its place.
-type Starter = fn(Box<dyn FnOnce() + Send>) -> std::io::Result<()>;
+type Starter = fn(Box<dyn FnOnce() + Send>) -> io::Result<()>;
 
 impl Recovery {
-    fn purge(&self, slot: Slot, how: Removal) {
-        match how {
-            Removal::Later => self.cleaning.spawn(move || slot.purge()),
-            Removal::Before(until) => left_marked(slot.purge_within(until.left())),
-        }
-    }
-
-    fn discard(&self, root: PathBuf, record: Record, how: Removal) {
-        match how {
-            Removal::Later => self.cleaning.spawn(move || store::discard(&root, &record)),
-            Removal::Before(until) => left_marked(store::discard_within(&root, &record, until.left())),
-        }
+    /// Swaps the copies of the drawing in the window and of its stencils with those of a drawing that comes in its place.
+    pub(crate) fn swap_copies(&mut self, drawing: &mut DrawingCopy, stencils: &mut StencilCopies) {
+        std::mem::swap(&mut self.copy, drawing);
+        std::mem::swap(&mut self.stencils, stencils);
     }
 }
 
 impl DiacraftApp {
-    /// Enable desktop recovery under a private application state directory.
-    pub fn with_recovery(mut self, root: PathBuf) -> Self {
-        self.recovery.root = Some(root);
-        self.recovery.scan = true;
-        self
-    }
-
-    /// The minutes between recovery copies (File, Options, Save): 0 writes none. A window with no settings keeps the number for its run.
-    pub(crate) fn recovery_interval(&self) -> u16 {
-        let minutes = match self.prefs() {
-            Some(profile) => profile.get().interface.recovery_minutes,
-            None => self.recovery.minutes.unwrap_or(DEFAULT_RECOVERY_MINUTES),
-        };
-        minutes.min(MOST_RECOVERY_MINUTES)
-    }
-
-    /// Sets the minutes between recovery copies, 0 for none: kept with the person's settings, shortly after and when the window closes.
-    pub(crate) fn set_recovery_interval(&mut self, minutes: u16) {
-        let minutes = minutes.min(MOST_RECOVERY_MINUTES);
-        match self.prefs_mut() {
-            Some(profile) => {
-                profile.update(|prefs| prefs.interface.recovery_minutes = minutes);
-            }
-            None => self.recovery.minutes = Some(minutes),
-        }
-    }
-
     pub(crate) fn recovery_available(&self) -> bool {
         !self.recovery.records.is_empty()
     }
@@ -150,83 +139,144 @@ impl DiacraftApp {
     }
 
     pub(crate) fn recovery_modal_open(&self) -> bool {
-        self.recovery.offers_open
+        self.recovery.offers_open || self.recovery.question.is_some()
     }
 
-    /// The window's recovery as the window state says it: the minutes between copies (0: off), how many copies the list holds and whether its card is open.
+    /// The window's recovery as the window state says it: the minutes between copies (0: off), how many copies the list holds, how many of them are versions of drawings closed without saving, whether
+    /// the card is open, and for each row what it is a copy of and when its drawing was closed (null for a copy of a crash). **No row has a name or a file:** a program reads the state, and the drawings
+    /// may be outside the folders it may read.
     pub(crate) fn recovery_state(&self) -> serde_json::Value {
-        serde_json::json!({"interval": self.recovery_interval(), "copies": self.recovery.records.len(), "card": self.recovery.offers_open})
+        let row = |record: &Record| serde_json::json!({"kind": record.info.as_ref().map(|info| info.kind), "closed": record.closed.map(|at| at.to_string())});
+        let rows: Vec<serde_json::Value> = self.recovery.records.iter().map(row).collect();
+        serde_json::json!({
+            "interval": self.recovery_interval(),
+            "copies": rows.len(),
+            "kept": self.kept_versions(),
+            "rows": rows,
+            "card": self.recovery.offers_open,
+        })
     }
 
-    /// A saved or intentionally replaced drawing is no longer a recovery candidate. Its copy is marked retired at once and taken away on a thread of its own,
-    /// so that the window goes on at once.
+    /// A saved or intentionally replaced drawing is no longer a recovery candidate. Its copies are the window's no more at once: they are marked retired and taken away on a thread
+    /// of their own, so that no frame waits for the disk. Those of its stencils stay.
     pub(crate) fn retire_recovery(&mut self) {
-        self.retire_recovery_by(Removal::Later);
+        if let Some(id) = self.drawings.held() {
+            self.retire_copies_of(&id.into());
+        }
+        // What was said of the copies of the drawing that is gone is not said of the next one.
+        self.recovery.copy.page = PageCopy::default();
     }
 
-    /// The window is closing: its copy is taken away before this returns, as the process may end as soon as the window does and a thread would end
-    /// with it. The marker is written first, as for any retirement. Every step waits for the store's lock until the same time, `EXIT_WAIT` from now, and a copy
-    /// that is still locked then stays marked retired: the next start takes it away and offers nothing.
-    ///
-    /// **A drawing with unsaved changes keeps its copy when no question was answered** (a program's `app.quit`, or any way the window ends that asked nothing): nobody said to
-    /// throw it away, and the next start offers it. An answer to the question is `may_close` ([`DiacraftApp::watch_close`]).
-    pub(crate) fn retire_recovery_at_exit(&mut self) {
-        let until = Deadline::after(self.recovery.exit_wait.unwrap_or(EXIT_WAIT));
-        if self.saving.may_close || !self.session.drawing_is_dirty() {
-            // A copy that is being written has its slot with the worker. The marker keeps the write from publishing, and the slot comes back when the write ends.
-            let writing = self.recovery.slot_path.is_some() && self.recovery.slot.is_none();
-            self.retire_recovery_by(Removal::Before(until));
-            if writing {
-                self.take_back_slot(until);
-            }
+    /// [`DiacraftApp::retire_recovery`] of the drawing and of every stencil open in it, for a drawing that is taken out of the window.
+    pub(crate) fn retire_recovery_of_all(&mut self) {
+        let Some(id) = self.drawings.held() else { return };
+        for of in self.every_copied().into_iter().filter(|of| of.drawing == id) {
+            self.retire_copies_of(&of);
         }
-        // The removals a save or a new drawing began on threads of their own are waited for too: they would end with the process.
-        if !self.recovery.cleaning.wait(until) {
-            log::warn!("recovery cleanup still ran when the window closed: the next start finishes it");
-        }
+        self.recovery.copy.page = PageCopy::default();
     }
 
-    fn retire_recovery_by(&mut self, how: Removal) {
-        self.retire_checkpoint(how);
-        if let Some((record, lock)) = self.recovery.opened_record.take()
-            && let Some(path) = record.drawing.parent()
+    /// Lets the copies of `of` go and takes them away, in front or behind.
+    fn retire_copies_of(&mut self, of: &CopyOf) {
+        let copies = self.let_copies_go(of);
+        self.take_copies_away(copies);
+        if let Some(id) = &of.stencil
+            && let Some(stencils) = self.stencil_copies(of.drawing)
         {
-            match Slot::retire(path) {
-                Ok(()) => {
-                    self.recovery.records.retain(|item| item.drawing != record.drawing);
-                    drop(lock);
-                    if let Some(root) = self.recovery.root.clone() {
-                        self.recovery.discard(root, record, how);
-                    }
-                }
-                Err(why) => {
-                    self.recovery.opened_record = Some((record, lock));
-                    self.set_notice(&format!("Could not retire the opened recovery: {why}"));
-                }
+            stencils.forget(id);
+        }
+    }
+
+    /// Lets the copies of `of` go, its own and the one it was opened from. → the copies to mark and take away.
+    fn let_copies_go(&mut self, of: &CopyOf) -> Vec<Retirement> {
+        let own = self.let_checkpoint_go(of);
+        let opened = self.copy_of(of).and_then(DrawingCopy::retire_opened);
+        if let Some(opened) = &opened {
+            self.recovery.records.retain(|item| item.drawing.parent() != Some(opened.folder()));
+        }
+        own.into_iter().chain(opened).collect()
+    }
+
+    /// Lets the copy go that the window wrote of `of`. → the copy to mark and take away, none when a write holds it.
+    fn let_checkpoint_go(&mut self, of: &CopyOf) -> Option<Retirement> {
+        self.let_page_copy_go(of);
+        let copy = self.copy_of(of)?;
+        let written = copy.is_writing().then(|| copy.slot_path.clone()).flatten();
+        let own = copy.retire_checkpoint();
+        if written.is_some() {
+            self.recovery.let_go = written;
+        }
+        own
+    }
+
+    fn take_copies_away(&mut self, copies: impl IntoIterator<Item = Retirement>) {
+        for copy in copies {
+            self.recovery.cleaning.start(copy, self.board.context());
+        }
+    }
+
+    /// The session of the open drawing `id` and its recovery copy, in front or behind.
+    fn session_and_copy(&mut self, id: DrawingId) -> Option<(&Session, &mut DrawingCopy)> {
+        if self.drawings.held() == Some(id) {
+            return Some((&self.session, &mut self.recovery.copy));
+        }
+        self.drawings.parked_mut(id).map(|parked| parked.session_and_copy())
+    }
+
+    /// The copies of the stencils open for editing in the drawing `id`, in front or behind.
+    fn stencil_copies(&mut self, id: DrawingId) -> Option<&mut StencilCopies> {
+        if self.drawings.held() == Some(id) {
+            return Some(&mut self.recovery.stencils);
+        }
+        self.drawings.parked_mut(id).map(|parked| parked.stencil_copies_mut())
+    }
+
+    /// The copy of `of`: none when its drawing is not open.
+    fn copy_of(&mut self, of: &CopyOf) -> Option<&mut DrawingCopy> {
+        match &of.stencil {
+            Some(id) => self.stencil_copies(of.drawing).map(|stencils| stencils.of(id)),
+            None => self.session_and_copy(of.drawing).map(|(_, copy)| copy),
+        }
+    }
+
+    /// The copies of the window: those of the open drawings, and of their stencils.
+    fn every_copy(&mut self) -> impl Iterator<Item = &mut DrawingCopy> {
+        std::iter::once(&mut self.recovery.copy).chain(self.recovery.stencils.iter_mut()).chain(self.drawings.recovery_copies())
+    }
+
+    /// What the copies of the window are of: the open drawings in the order of the row, then the stencils that have a copy, those of the first drawing first.
+    fn every_copied(&mut self) -> Vec<CopyOf> {
+        let row = self.drawings.row().to_vec();
+        let mut all: Vec<CopyOf> = row.iter().copied().map(CopyOf::from).collect();
+        for drawing in row {
+            let stencils = self.stencil_copies(drawing);
+            all.extend(stencils.into_iter().flat_map(|stencils| stencils.ids().cloned().map(move |id| CopyOf::stencil(drawing, id))));
+        }
+        all
+    }
+
+    /// Says that a copy could not be marked retired, and tries again [`RETIRE_RETRY`] later. Until then it is no copy of the window: its folder is written no more.
+    fn retry_retirements(&mut self, ctx: &Context) {
+        let Some(why) = self.recovery.cleaning.failure() else { return };
+        let now = self.clock.now();
+        let at = match self.recovery.retire_retry {
+            Some(at) => at,
+            None => {
+                // i18n: {why}: the reason, from the system.
+                self.set_notice(&tl!("Could not retire the recovery copy: {why}").replace("{why}", &reason(&why)));
+                now.saturating_add(RETIRE_RETRY)
             }
-        }
-    }
-
-    fn retire_checkpoint(&mut self, how: Removal) {
-        if let Some(path) = self.recovery.slot_path.take()
-            && let Err(why) = Slot::retire(&path)
-        {
-            self.recovery.slot_path = Some(path);
-            self.set_notice(&format!("Could not retire the recovery copy: {why}"));
-            return;
-        }
-        if let Some(slot) = self.recovery.slot.take() {
-            self.recovery.purge(slot, how);
-        }
-        self.recovery.deadline = None;
-        self.recovery.saved_version = Weak::new();
-    }
-
-    /// The slot of a copy that was being written, which the worker gives back when the write ends: waited for until `until`, and taken away.
-    fn take_back_slot(&mut self, until: Deadline) {
-        let Some(worker) = self.recovery.worker.take() else { return };
-        if let Ok(Finished::Write { slot, .. }) = worker.recv_timeout(until.left()) {
-            self.recovery.purge(slot, Removal::Before(until));
+        };
+        match at.checked_sub(now).filter(|left| !left.is_zero()) {
+            Some(left) => {
+                self.recovery.retire_retry = Some(at);
+                ctx.request_repaint_after(left);
+            }
+            None => {
+                self.recovery.retire_retry = None;
+                let copies = self.recovery.cleaning.take_failed();
+                self.take_copies_away(copies);
+            }
         }
     }
 
@@ -246,14 +296,17 @@ impl DiacraftApp {
                 true
             }
             Err(_) => {
-                self.set_notice("The recovery worker could not start.");
+                self.set_notice(tl!("The recovery worker could not start."));
                 false
             }
         }
     }
 
     pub(crate) fn advance_recovery(&mut self, ctx: &Context) {
-        let Some(root) = self.recovery.root.clone() else { return };
+        if let Some(store) = self.recovery.page() {
+            return self.advance_page_copies(ctx, &store);
+        }
+        let Some(root) = self.recovery.root() else { return };
         if let Some(worker) = &self.recovery.worker {
             match worker.try_recv() {
                 Ok(loaded) => {
@@ -262,45 +315,24 @@ impl DiacraftApp {
                 }
                 Err(mpsc::TryRecvError::Disconnected) => {
                     self.recovery.worker = None;
-                    self.set_notice("The recovery worker stopped before it could finish.");
+                    self.set_notice(tl!("The recovery worker stopped before it could finish."));
                 }
                 Err(mpsc::TryRecvError::Empty) => {}
             }
         }
+        self.advance_keeping();
+        self.retry_retirements(ctx);
         self.rescan_when_due(ctx);
-        if self.recovery.scan {
+        if self.remove_the_kept_versions(ctx, &root) {
+            return;
+        }
+        if self.recovery.scan && self.recovery.worker.is_none() {
             self.recovery.scan = false;
-            self.recovery_work(ctx, move || Finished::Scan(store::list(&root).map_err(|why| why.to_string())));
+            let sweep = (!self.recovery.listed).then(|| self.recent().now());
+            self.recovery_work(ctx, move || Finished::Scan(scan(&root, sweep)));
             return;
         }
-        let interval = self.recovery_interval();
-        // The drawing's own changes decide, whichever document is active: a master window with no changes holds none of the drawing's.
-        if !self.session().drawing_is_dirty() {
-            self.retire_recovery();
-            return;
-        }
-        if interval == 0 {
-            self.retire_checkpoint(Removal::Later);
-            return;
-        }
-        let now = self.clock.now();
-        let wait = Duration::from_secs(u64::from(interval) * 60);
-        if self.recovery.interval != interval {
-            self.recovery.deadline = None;
-            self.recovery.interval = interval;
-        }
-        let deadline = *self.recovery.deadline.get_or_insert(now.saturating_add(wait));
-        if let Some(left) = deadline.checked_sub(now).filter(|left| !left.is_zero()) {
-            ctx.request_repaint_after(left);
-            return;
-        }
-        if self.recovery.worker.is_some() {
-            return;
-        }
-        self.recovery.deadline = Some(now.saturating_add(wait));
-        // The next attempt is asked for before this one can fail: a failure that comes before the worker starts gives no answer to wake the window.
-        ctx.request_repaint_after(wait);
-        self.write_checkpoint(ctx, root, now);
+        self.write_due_copies(ctx, &root);
     }
 
     /// Starts the scan that follows a failed one when its time has come, and asks for the frame that finds it so when it has not.
@@ -322,56 +354,8 @@ impl DiacraftApp {
         if self.recovery.scan_failures < SCAN_TRIES {
             self.recovery.scan_retry = Some(self.clock.now().saturating_add(SCAN_RETRY));
         } else {
-            self.set_notice(&format!("Recovery copies could not be listed: {error}"));
-        }
-    }
-
-    /// Writes a copy of the drawing on a worker when it changed since the last one: the interval is over and no worker is busy.
-    fn write_checkpoint(&mut self, ctx: &Context, root: PathBuf, now: Duration) {
-        let version = self.session().drawing_version();
-        if version.ptr_eq(&self.recovery.saved_version) {
-            return;
-        }
-        let Some(capture) = self.session().recovery_capture() else { return };
-        let snapshot = Snapshot {
-            title: diacraft_engine::shown(&self.drawing_name(), 128),
-            original: self.session().drawing_path().and_then(Path::to_str).map(|name| diacraft_engine::shown(name, 2048)),
-            saved: self
-                .session()
-                .now()
-                .and_then(|seconds| jiff::Timestamp::from_second(seconds).ok())
-                .unwrap_or_else(jiff::Timestamp::now)
-                .to_string(),
-        };
-        // Creating only an empty slot is cheap. Hold the slot while sending file bytes to the worker.
-        let slot = match self.recovery.slot.take().map(Ok).unwrap_or_else(|| Slot::create(&root)) {
-            Ok(slot) => slot,
-            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                let retry = Duration::from_secs(2);
-                self.recovery.deadline = Some(now.saturating_add(retry));
-                ctx.request_repaint_after(retry);
-                return;
-            }
-            Err(error) => {
-                self.set_notice(&format!("Could not create a recovery slot: {error}"));
-                return;
-            }
-        };
-        self.recovery.slot_path = Some(slot.path().to_path_buf());
-        // The slot goes to the job through a place that the window keeps a hold of: a job that does not start is dropped, and the slot with it, which would leave the copy in
-        // its folder with no window to retire it, and the next copy in a folder of its own.
-        let handed = Arc::new(Mutex::new(Some(slot)));
-        let job_slot = Arc::clone(&handed);
-        let started = self.recovery_work(ctx, move || {
-            let Some(mut slot) = take_slot(&job_slot) else { return Finished::Nothing };
-            let result = diacraft_engine::guard::catch_panic(|| {
-                slot.write(&snapshot, |path| capture.write(path).map_err(std::io::Error::other)).map_err(|why| why.to_string())
-            })
-            .unwrap_or_else(Err);
-            Finished::Write { slot, version, result }
-        });
-        if !started {
-            self.recovery.slot = take_slot(&handed);
+            // i18n: {error}: the reason, from the system.
+            self.set_notice(&tl!("Recovery copies could not be listed: {error}").replace("{error}", &reason(error)));
         }
     }
 
@@ -380,38 +364,17 @@ impl DiacraftApp {
             Finished::Nothing => {}
             Finished::Scan(Ok(records)) => {
                 self.recovery.scan_failures = 0;
-                self.recovery.offers_open = !records.is_empty();
+                if !self.recovery.listed {
+                    self.recovery.offers_open = records.iter().any(|record| record.closed.is_none());
+                }
+                self.recovery.listed = true;
+                self.recovery.offers_open &= !records.is_empty();
                 self.recovery.records = records;
             }
             Finished::Scan(Err(error)) => self.scan_failed(&error),
-            Finished::Write { slot, version, result } => {
-                if self.recovery.slot_path.as_deref() != Some(slot.path()) {
-                    self.recovery.purge(slot, Removal::Later);
-                    return;
-                }
-                self.recovery.slot = Some(slot);
-                match result {
-                    Ok(()) => self.recovery.saved_version = version,
-                    Err(error) => self.set_notice(&format!("Recovery copy could not be written: {error}")),
-                }
-            }
+            Finished::Write { slot, version, result } => self.write_finished(slot, version, result),
             Finished::Read { record, result, gone } => match *result {
-                Ok((lock, recovered)) if !self.session().drawing_is_dirty() => {
-                    let name = record.info.as_ref().map_or("Drawing", |info| info.title.as_str());
-                    match self.session.accept_recovery(recovered) {
-                        Ok(()) => {
-                            self.began_opened_drawing(&serde_json::json!({}), None);
-                            self.recent_menu.named_recovered(name);
-                            // The copy is the drawing on view now: listed, it would offer an Open and a Discard that its own lease refuses.
-                            self.recovery.records.retain(|item| item.drawing != record.drawing);
-                            self.recovery.opened_record = Some((record, lock));
-                            self.recovery.offers_open = false;
-                            self.set_notice("Recovered drawing. Use Save As to give it a file.");
-                        }
-                        Err(error) => self.recovery.error = Some(error.to_string()),
-                    }
-                }
-                Ok(_) => self.recovery.error = Some("Save or close the drawing on view before opening a recovery copy.".to_owned()),
+                Ok((lease, recovered)) => self.open_recovered(record, Some(lease), recovered),
                 Err(error) => {
                     // A copy that another window took away while its row was shown: the row goes, and the card with it when it was the last.
                     if gone {
@@ -423,10 +386,19 @@ impl DiacraftApp {
                     self.recovery.error = Some(error);
                 }
             },
+            Finished::PageRead { record, result } => self.page_copy_read(record, result),
             Finished::Discard { path, result } => match result {
                 Ok(()) => self.drop_row(&path),
                 Err(error) => self.recovery.error = Some(error),
             },
+            Finished::KeptRemoved(result) => {
+                if let Err(error) = result {
+                    // i18n: {error}: the reason, from the system.
+                    self.set_notice(&tl!("A kept version could not be removed: {error}").replace("{error}", &error));
+                    self.recovery.error = Some(error);
+                }
+                self.recovery.scan = true;
+            }
         }
     }
 
@@ -437,67 +409,21 @@ impl DiacraftApp {
             self.recovery.offers_open = false;
         }
     }
-
-    pub(crate) fn recovery_dialog(&mut self, ctx: &Context, t: Tokens) {
-        if !self.recovery.offers_open {
-            return;
-        }
-        let Some(root) = self.recovery.root.clone() else { return };
-        let busy = self.recovery.worker.is_some();
-        let dirty = self.session().drawing_is_dirty();
-        let (now, zone) = (self.recent().now(), self.time_zone());
-        let width = (ctx.content_rect().width() - 60.0).clamp(280.0, 480.0);
-        let mut selected = None;
-        let mut later = false;
-        let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("recovery_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
-            ui.set_width(width);
-            ui.label(RichText::new("Recover drawings").font(theme::font(size::TAB + 1.0)).color(t.text));
-            ui.add_space(6.0);
-            if dirty {
-                ui.add(egui::Label::new(words("Save the drawing on view before opening another recovery copy.", &t)).wrap());
-            }
-            egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
-                selected = copy_rows(ui, &t, &self.recovery.records, (!busy && !dirty, !busy), (now, &zone), &mut seen);
-            });
-            if let Some(error) = &self.recovery.error {
-                ui.add(egui::Label::new(RichText::new(error).font(theme::font(size::LABEL)).color(t.notice_text)).wrap());
-            }
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                crate::window::widgets::dialog_help(ui, "recovery", None);
-                let button = ui.add(egui::Button::new(words("Later", &t)).min_size(egui::vec2(84.0, 26.0)));
-                seen.push(("recovery.later".to_owned(), button.rect, true));
-                later = button.clicked();
-            });
-        });
-        crate::dialogs::ask::keep_centred(ctx, modal.response.rect);
-        for (name, rect, enabled) in seen {
-            self.note(name, rect, enabled);
-        }
-        if later || modal.should_close() {
-            self.recovery.offers_open = false;
-            return;
-        }
-        if let Some((index, discard)) = selected
-            && let Some(record) = self.recovery.records.get(index).cloned()
-        {
-            self.recovery.error = None;
-            // The thread works under the automation roots of the press: a program's reaches only the copies inside them.
-            let scope = ScopeHandle::capture();
-            self.recovery_work(ctx, move || scope.run(|| if discard { discard_copy(&root, record) } else { open_copy(&root, record) }));
-        }
-    }
 }
 
 /// Runs `job` on a thread of its own.
-fn start_thread(job: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
-    std::thread::Builder::new().name("diacraft-recovery".to_owned()).spawn(job).map(drop)
+fn start_thread(job: Box<dyn FnOnce() + Send>) -> io::Result<()> {
+    crate::host::file_thread::spawn("diacraft-recovery", job)
 }
 
-/// Takes the slot out of the place it was handed in.
-fn take_slot(place: &Mutex<Option<Slot>>) -> Option<Slot> {
-    place.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take()
+/// The list of the copies in the store, after the versions that are too old or too many have gone when `sweep` says the time.
+fn scan(root: &Path, sweep: Option<jiff::Timestamp>) -> Result<Vec<Record>, String> {
+    if let Some(now) = sweep
+        && let Err(why) = store::sweep_kept(root, now, None)
+    {
+        log::warn!("the kept versions could not be swept: {why}");
+    }
+    store::list(root).map_err(|why| why.to_string())
 }
 
 /// What a press of Discard does, on the worker: a copy that is gone already is discarded.
@@ -517,66 +443,6 @@ fn open_copy(root: &Path, record: Record) -> Finished {
     .unwrap_or_else(Err);
     let gone = result.is_err() && store::is_gone(&record);
     Finished::Read { record, result: Box::new(result), gone }
-}
-
-/// Words of the card in its font and the theme's colour of text.
-fn words(text: &str, t: &Tokens) -> RichText {
-    RichText::new(text).font(theme::font(size::LABEL)).color(t.text)
-}
-
-/// The card's row of each copy: its name, the file it came from and when it was written, then Open and Discard (`can`: whether each can be pressed).
-/// → the copy pressed, and whether to discard it.
-fn copy_rows(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    records: &[Record],
-    (can_open, can_discard): (bool, bool),
-    (now, zone): (Timestamp, &TimeZone),
-    seen: &mut Vec<(String, egui::Rect, bool)>,
-) -> Option<(usize, bool)> {
-    let mut selected = None;
-    for (index, record) in records.iter().enumerate() {
-        ui.push_id(index, |ui| {
-            if let Some(info) = &record.info {
-                ui.add(egui::Label::new(RichText::new(&info.title).font(theme::font_strong(size::LABEL)).color(t.text)).wrap());
-                let line = format!("{} — {}", info.original.as_deref().unwrap_or("Never saved"), saved_words(&info.saved, now, zone));
-                ui.add(egui::Label::new(RichText::new(line).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
-            } else {
-                ui.add(egui::Label::new(words("Recovery details unreadable", t)));
-            }
-            ui.horizontal(|ui| {
-                let can_open = can_open && record.bytes <= diacraft_engine::recovery::MAX_BYTES;
-                let open = ui.add_enabled(can_open, egui::Button::new(words("Open", t)));
-                seen.push((format!("recovery.open.{index}"), open.rect, can_open));
-                if open.clicked() {
-                    selected = Some((index, false));
-                }
-                let discard = ui.add_enabled(can_discard, egui::Button::new(words("Discard", t)));
-                seen.push((format!("recovery.discard.{index}"), discard.rect, can_discard));
-                if discard.clicked() {
-                    selected = Some((index, true));
-                }
-            });
-        });
-        ui.separator();
-    }
-    selected
-}
-
-/// When a copy was written, as the list of recent drawings tells a time (`when_text`): the time of day for today, Yesterday, or the date, in the
-/// window's time zone. Details whose time cannot be read show it as written, cut short.
-fn saved_words(saved: &str, now: Timestamp, zone: &TimeZone) -> String {
-    match saved.parse::<Timestamp>() {
-        Ok(at) => when_text(at, now, zone),
-        Err(_) => diacraft_engine::shown(saved, 40),
-    }
-}
-
-/// What a removal that could not finish says: the copy is marked retired, so the next start takes it away without offering it.
-fn left_marked(result: std::io::Result<()>) {
-    if let Err(why) = result {
-        log::warn!("recovery cleanup deferred to the next start: {why}");
-    }
 }
 
 #[cfg(test)]

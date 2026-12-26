@@ -6,9 +6,12 @@ use diacraft_doc::{CellAddr, Document, Owner, RowKey, Shape, SheetRef};
 use diacraft_engine::Session;
 use diacraft_engine::draw::actions::{Dialog, drop_dialog};
 use diacraft_engine::draw::shown_text_view;
+use diacraft_engine::draw::worked::Worked;
+use diacraft_geom::build_paths;
+use diacraft_geom::kurbo::{Shape as _, Size};
 use serde_json::json;
 
-use super::{blank, drop, page, run};
+use super::{blank, cell, drop, page, run};
 use crate::support::native_common::Dir;
 
 fn shape(doc: &Document, page: u32, id: u32) -> &Shape {
@@ -314,4 +317,67 @@ fn an_accordion_marks_its_first_button_current() {
     let plain = run(&mut s, "sheet.evaluate", json!({"id": second, "page": page, "formula": "RGB(240,241,245)"}))["value"].clone();
     assert_eq!(fill(&mut s, first), current, "the first accordion button is current");
     assert_eq!(fill(&mut s, second), plain, "the second is not");
+}
+
+/// The sections of the shape `id` that draw a box as wide as a tenth of its width, as `(left, bottom)` shares of its box: the lines beside them are longer and have no height.
+fn small_boxes(doc: &Document, page: u32, id: u32) -> Vec<(f64, f64)> {
+    let sheet = SheetRef::Shape(doc.find_shape(Owner::Page(page), id).unwrap());
+    let res = diacraft_doc::Resolver::new(doc);
+    let worked = Worked::new(doc);
+    let n = |name: &str| worked.number_at(&res, &sheet, &CellAddr::direct(name)).unwrap_or(0.0);
+    let (w, h) = (n("Width"), n("Height"));
+    let mut boxes = Vec::new();
+    for key in res.effective_sections(&sheet, "Geometry").unwrap_or_default() {
+        let rows = res.effective_rows(&sheet, &key).unwrap_or_default();
+        let (rows, _) = worked.geom_rows(&sheet, &key, &rows);
+        let drawn = build_paths(&rows, Size::new(w, h)).unwrap_or_else(|e| panic!("a section cannot be drawn: {e}")).stroke.bounding_box();
+        if drawn.width() < 0.11 * w && drawn.height() > 0.1 * h {
+            boxes.push((drawn.x0 / w, drawn.y0 / h));
+        }
+    }
+    boxes
+}
+
+#[test]
+fn a_tree_control_shows_three_rows_the_second_and_third_indented_by_a_level() {
+    let mut s = blank("metric");
+    let id = drop(&mut s, "ui-controls", "ui-controls.tree-control", 3.0, 3.0);
+    let p = page(&s);
+    let mut boxes = small_boxes(s.document().unwrap(), p, id);
+    boxes.sort_by(|a, b| b.1.total_cmp(&a.1));
+    assert_eq!(boxes.len(), 3, "three rows with a small square: {boxes:?}");
+    assert!((boxes[1].0 - boxes[2].0).abs() < 1e-9, "the second and third stand at one level: {boxes:?}");
+    let width = cell(s.document().unwrap(), p, id, "Width").unwrap();
+    assert!(((boxes[1].0 - boxes[0].0) - 0.15 / width).abs() < 0.002, "indented by a level of 0.15 in: {boxes:?}");
+}
+
+#[test]
+fn the_range_sliders_show_their_two_values_which_follow_the_handles() {
+    for stencil in ["wireframe-web-controls", "wireframe-mobile-controls"] {
+        for (kind, sign) in [("number-range-slider", ""), ("percentage-range-slider", "%")] {
+            let mut s = blank("metric");
+            let id = drop(&mut s, stencil, &format!("{stencil}.{kind}"), 3.0, 3.0);
+            let p = page(&s);
+            let values = |s: &Session| {
+                let doc = s.document().unwrap();
+                [1, 2].map(|n| text_of(doc, p, member(doc, p, id, &format!("Value {n}"))))
+            };
+            assert_eq!(values(&s), [format!("70{sign}"), format!("24{sign}")], "{stencil}.{kind} on drop");
+            run(&mut s, "sheet.set_cell", json!({"id": id, "page": p, "cell": "Controls.Row_1.X", "formula": "Width*0.5"}));
+            assert_eq!(values(&s), [format!("50{sign}"), format!("24{sign}")], "{stencil}.{kind} after its first handle moved");
+            run(&mut s, "sheet.set_cell", json!({"id": id, "page": p, "cell": "Controls.Row_2.X", "formula": "Width*2"}));
+            assert_eq!(values(&s), [format!("50{sign}"), format!("100{sign}")], "{stencil}.{kind}: a handle past the end reads the end");
+        }
+    }
+}
+
+#[test]
+fn the_items_a_tree_control_is_dropped_with_stand_under_its_rows_the_second_and_third_a_level_in() {
+    let mut s = blank("metric");
+    let id = drop(&mut s, "ui-controls", "ui-controls.tree-control", 3.0, 3.0);
+    let p = page(&s);
+    let members = list_members(&mut s, p, id);
+    let doc = s.document().unwrap();
+    let levels: Vec<String> = members.iter().map(|m| value(doc, p, *m, &user("Level"))).collect();
+    assert_eq!(levels, ["0", "1", "1"]);
 }

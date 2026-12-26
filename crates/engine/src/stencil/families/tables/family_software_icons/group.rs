@@ -18,7 +18,7 @@ use crate::stencil::maths::SameMaths;
 use crate::stencil::{MASTER_SHAPE_ID, number_text, put};
 
 /// The fill of a grouped master's body, with no theme: the theme's light colour, white.
-const BODY_FILL: &str = "THEMEVAL(\"Light\",RGB(255,255,255))";
+pub(super) const BODY_FILL: &str = "THEMEVAL(\"Light\",RGB(255,255,255))";
 /// Two points this close, as shares of the square, are one.
 const SAME: f64 = 1e-9;
 

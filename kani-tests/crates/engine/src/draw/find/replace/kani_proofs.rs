@@ -2,7 +2,7 @@
 use std::borrow::Cow;
 use std::mem::ManuallyDrop;
 
-use diacraft_doc::{RawAttrs, RawElement};
+use diacraft_doc::{Owner, RawAttrs, RawElement};
 
 use super::*;
 use crate::visits::MARKUP_VISITS;
@@ -116,7 +116,7 @@ fn copy_charge_field_only_place_leaves_zero_room_untouched() {
     src.how = How::Text { fields: vec![(0, 1)] };
     let doc = ManuallyDrop::new(Document::empty());
     let at = ShapeRef { owner: Owner::Page(1), path: Vec::new() };
-    let mut planning = Planning { remaining: 0, given: BTreeMap::new() };
+    let mut planning = Planning { remaining: 0, renames: Renames::default() };
     MARKUP_VISITS.set(0);
     let (apply, left, _) = plan_place(&doc, &at, 1, &src, vec![(0, 1)], "b", &mut planning).unwrap();
     assert!(apply.is_empty() && matches!(left.as_slice(), [(0, 1, Why::InField)]));

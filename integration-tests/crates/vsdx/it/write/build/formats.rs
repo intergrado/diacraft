@@ -82,7 +82,7 @@ fn types_of(bytes: &[u8]) -> TypeRows {
 
 /// A package of the variant `ext`: drawings and templates have a page with a shape and a part; a stencil has one page row with no part.
 /// All have two masters, a thumbnail, an unknown part, a solution of another writer and an image.
-fn package(ext: &str) -> Vec<u8> {
+pub(crate) fn package(ext: &str) -> Vec<u8> {
     let v = variant(ext);
     let mut builder = VsdxBuilder::new()
         .document_type(v.content_type())

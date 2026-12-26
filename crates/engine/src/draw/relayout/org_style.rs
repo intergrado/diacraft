@@ -14,6 +14,9 @@ mod member_plans;
 mod reading;
 mod restyle;
 mod sizes;
+mod words;
+
+use words::capped_words;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2};
@@ -28,7 +31,7 @@ use diacraft_render::{TextMeasurer, with_text_measurer};
 use diacraft_sort::SharedSort as _;
 
 use super::super::settle::settle;
-use super::super::{End, Problem, add_connector_above, drop_shape, shape_mut, units_per_inch, write_cells};
+use super::super::{Problem, add_connector_above, drop_shape, facing_ends, shape_mut, units_per_inch, write_cells};
 use super::org::{self, Position};
 use super::org_group::{self, Form, Member, Part, Parts, Role};
 use super::org_picture;
@@ -777,11 +780,8 @@ fn guarded(res: &Resolver<'_>, card: &Reading<'_>, addr: &CellAddr) -> Result<()
             .section
             .as_ref()
             .map_or_else(String::new, |s| format!("{}{}.", s.name.as_str(), s.ix.map_or_else(String::new, |i| (i + 1).to_string())));
-        return Err(Problem::bad(format!(
-            "{}: `{section}{}` is protected by GUARD, so a style cannot change it: nothing was changed",
-            card.name,
-            addr.cell.as_str()
-        )));
+        let cell = format!("{section}{}", addr.cell.as_str());
+        return Err(Problem::bad(format!("{}: `{cell}` is protected by GUARD, so a style cannot change it: nothing was changed", card.name)));
     }
     Ok(())
 }
@@ -1524,23 +1524,6 @@ fn chain_of(res: &Resolver<'_>, doc: &Document, group_at: &ShapeRef, at: &ShapeR
     Ok(chain)
 }
 
-/// The words a style change refuses a position whose tree is past what its parts are read to ((7)).
-fn capped_words(position: u32, parts: &Parts) -> String {
-    if parts.count > org_group::MAX_MEMBERS {
-        format!(
-            "position {position} is a group of {} members, more than the {} a style changes: nothing was changed",
-            parts.count,
-            org_group::MAX_MEMBERS
-        )
-    } else {
-        format!(
-            "position {position} holds more than {} shapes, or shapes more than {} levels deep, more than a style changes: nothing was changed",
-            org_group::MAX_PART_SHAPES,
-            org_group::MAX_PART_DEPTH
-        )
-    }
-}
-
 /// The words the style change refuses a position past [`MAX_POSITION_CELLS`] cells of members.
 fn too_many_member_cells(position: u32) -> Problem {
     Problem::bad(format!(
@@ -1910,7 +1893,7 @@ pub fn sample(id: &str) -> Result<Document, Problem> {
     settle(&mut doc, &before, page, &cards, &[])?;
     // The connectors are made as a drop makes them, and the cards stay where they were put (a link would move a report after its manager's others).
     for report in [left, right] {
-        add_connector_above(&mut doc, page, &End::Shape { id: boss, point: None }, &End::Shape { id: report, point: None }, 0)?;
+        facing_ends(&doc, page, boss, report).and_then(|(from, to)| add_connector_above(&mut doc, page, &from, &to, 0))?;
     }
     if worn.is_some() {
         change(&mut doc, page, worn, false)?;

@@ -53,13 +53,13 @@ mod visits;
 pub use diacraft_color::hsl_sectors;
 pub use diacraft_data as data;
 pub use formatting::line_styles;
+pub use formatting::local_time;
 pub use io::across;
 pub use io::check;
 pub use io::disk::file;
 pub use io::disk::file_access;
 pub use io::disk::memfs;
 pub use io::disk::memory;
-#[cfg(not(target_arch = "wasm32"))]
 pub use io::disk::recovery;
 pub use io::export::presentation;
 pub use io::export::print;
@@ -76,11 +76,18 @@ pub use io::formats::odgfile;
 pub use io::formats::svgfile;
 pub use io::import;
 pub use io::import::org_import;
+pub use language::autocorrect::{AutoCorrectSetup, Fix, MAX_REPLACEMENT_CHARS, MAX_ROWS, MAX_TYPED_CHARS, Replacements, TypedText};
 pub use language::proof;
+pub use language::{filter_words, keeps_language};
 pub use session::guard;
 pub use session::history;
 pub use session::journal;
 pub use session::undo_label;
+pub use solutions::process::documentation::{blocks_of as documentation_blocks, row_for as documentation_row};
+pub use solutions::process::flow_ask::FlowAsk;
+pub use solutions::process::settings::said_name;
+pub use solutions::process::simulation;
+pub use solutions::process_doc;
 pub use solutions::report;
 pub use solutions::schedule;
 pub use stencil::families::drawn::iconset;
@@ -89,7 +96,9 @@ pub use template::startup_wizard;
 pub use units::data_units;
 pub use units::lengths;
 
-pub use cmd::{Arrived, CommandInfo, CommandSpec, Enabled, FileWork, FilesRead, MAX_BATCH_STEPS, Run, command_specs, find_command, param_keys};
+pub use cmd::{
+    Arrived, CommandInfo, CommandSpec, Enabled, FileWork, FilesRead, MAX_BATCH_STEPS, MadeSave, Run, SaveJob, command_specs, find_command, param_keys,
+};
 pub use diacraft_doc as doc;
 /// The shapes format of the clipboard and its names on each system, for a window's host to offer it by.
 pub use diacraft_native::fragment as native_fragment;
@@ -98,14 +107,14 @@ pub use diacraft_native::fragment as native_fragment;
 pub use diacraft_prefs as prefs;
 pub use draw::data_linking::{data_cell_number, data_cell_shown, graphic_after_link};
 pub use drop_kind::{DropKind, drop_kind};
-pub use error::{EngineError, OpenProblem, Result};
+pub use error::{EngineError, ImportRefusal, OpenProblem, Result};
 pub use execute_args::{ParamWords, execute_args, only_keys};
 pub use history::History;
 pub use journal::{JOURNAL_LIMIT, JOURNAL_MAX_BYTES, JOURNAL_SLACK, Journal};
 pub use json_object::json_object;
 pub use picture_standin::draw_stand_ins;
 pub use session::{
-    ClipboardOffer, CommandPreview, CopiedShapes, HeldMemory, PREVIEWABLE_COMMANDS, PreviewAsk, PreviewWork, Received, Session,
+    Carried, ClipboardOffer, CommandPreview, CopiedShapes, HeldMemory, PREVIEWABLE_COMMANDS, PreviewAsk, PreviewWork, Received, Session,
     side::EditableStencil, side::MasterWindow,
 };
 pub use setf_note::dropped_words as setf_dropped_words;

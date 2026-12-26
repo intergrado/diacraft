@@ -7,6 +7,7 @@
 //! person's click only, and leaves the panel up. Only the scrim, the edge and the shadow follow the theme. About alone adds the GitHub link and
 //! the notice ([`TRADEMARK`], in [`LEGAL_ZONE`]), and the third-party licences link of both runs `app.licenses` (`licenses.rs`).
 
+mod licence;
 mod splash_kind;
 
 pub use splash_kind::SplashKind;
@@ -20,6 +21,7 @@ use egui::{
 use serde_json::json;
 
 use diacraft_engine::build_info::BuildInfo;
+use diacraft_i18n::{n_, tl};
 
 use crate::app::DiacraftApp;
 use crate::help::ScreenTips as _;
@@ -41,9 +43,9 @@ const PROJECT_URL: &str = diacraft_help::host::WEB_PREFIXES[2];
 
 /// What the link to the third-party licences says when the pointer rests on it.
 pub const LICENSES_HINT: &str = if cfg!(target_arch = "wasm32") {
-    "THIRD-PARTY-LICENSES-WEB.txt: the libraries the web version of DiaCraft is built from and the licences they are under"
+    n_!("THIRD-PARTY-LICENSES-WEB.txt: the libraries the web version of DiaCraft is built from and the licenses they are under")
 } else {
-    "THIRD-PARTY-LICENSES.txt: the libraries DiaCraft is built from and the licences they are under"
+    n_!("THIRD-PARTY-LICENSES.txt: the libraries DiaCraft is built from and the licenses they are under")
 };
 
 /// The picture's size in its own pixels.
@@ -92,7 +94,7 @@ const GROUP_GAPS: [f32; 3] = [2.0, 2.0, 1.0];
 const LINK_GAP: f32 = 12.0;
 
 /// What the panel says in the place of its picture while the picture is on its way (the web build fetches it).
-pub(crate) const PICTURE_WAIT: &str = "Loading the picture\u{2026}";
+pub(crate) const PICTURE_WAIT: &str = n_!("Loading the picture\u{2026}");
 
 /// The panel while it is up.
 #[derive(Debug)]
@@ -213,10 +215,12 @@ impl DiacraftApp {
     /// Draws the panel over the window, counts its time, and dismisses it on a click outside the links.
     pub(crate) fn splash(&mut self, ctx: &Context, t: Tokens) {
         let Some(mut splash) = self.ui.splash.take() else { return };
-        let size = panel_size(ctx.content_rect());
+        let about = splash.kind() == SplashKind::About;
+        // About stands beside the Help pane, as a dialog does; the splash at the start stays in the middle of the window.
+        let room = if about { crate::dialog_room(ctx) } else { ctx.content_rect() };
+        let size = panel_size(room);
         let over = splash.over(ctx.pointer_hover_pos());
         let Some(texture) = self.splash_picture(ctx, size, &mut splash, over) else { return };
-        let about = splash.kind() == SplashKind::About;
         let k = size.x / ART_SIZE.x;
         let mut shown = Shown::default();
         let frame = Frame::new()
@@ -225,10 +229,10 @@ impl DiacraftApp {
             .corner_radius(CornerRadius::ZERO)
             .inner_margin(Margin::ZERO)
             .shadow(egui::Shadow { offset: [0, 6], blur: 24, spread: 0, color: t.page_shadow });
-        let modal = Modal::new(Id::unique("splash")).backdrop_color(t.scrim).frame(frame).show(ctx, |ui| {
+        let modal = splash_modal(ctx, about).backdrop_color(t.scrim).frame(frame).show(ctx, |ui| {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             let (panel, response) = ui.allocate_exact_size(size, Sense::click());
-            response.widget_info(|| WidgetInfo::labeled(Role::Image, true, "DiaCraft, Diagramming software"));
+            response.widget_info(|| WidgetInfo::labeled(Role::Image, true, tl!("DiaCraft, Diagramming software")));
             match &texture {
                 Some(texture) => {
                     ui.painter().image(texture.id(), panel, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), t.image_tint);
@@ -240,7 +244,7 @@ impl DiacraftApp {
                     ui.painter().text(
                         at,
                         egui::Align2::CENTER_CENTER,
-                        PICTURE_WAIT,
+                        diacraft_i18n::text(PICTURE_WAIT),
                         FontId::proportional(((LINE_SIZE + 2.0) * k).max(1.0)),
                         t.splash_ink,
                     );
@@ -258,7 +262,7 @@ impl DiacraftApp {
                 ui.scope_builder(UiBuilder::new().max_rect(corner), |ui| crate::window::widgets::dialog_help(ui, "splash", None));
             }
         });
-        crate::dialogs::ask::keep_centred(ctx, modal.response.rect);
+        crate::dialogs::ask::keep_centred_in(ctx, modal.response.rect, room);
         splash.panel = shown.panel;
         let mut notes = std::mem::take(&mut shown.rects);
         if shown.waiting {
@@ -276,7 +280,7 @@ impl DiacraftApp {
             // The window of the third-party licences takes over from the panel: the link runs the command, as a program on the control channel does.
             ctx.request_repaint();
             if let Err(e) = self.execute("app.licenses", &json!({})) {
-                self.set_notice(&e.to_string());
+                self.say_failure(&e);
             }
             return;
         }
@@ -303,9 +307,8 @@ impl DiacraftApp {
                 Picture::Ready(texture) => Some(texture),
                 Picture::Waiting => None,
                 Picture::Failed(error) => {
-                    let message = format!("DiaCraft artwork could not load: {error}");
-                    log::error!("{message}");
-                    self.set_notice(&message);
+                    log::error!("DiaCraft artwork could not load: {error}");
+                    self.set_notice(&tl!("DiaCraft artwork could not load: {error}").replace("{error}", &error));
                     return None;
                 }
             },
@@ -338,13 +341,14 @@ impl DiacraftApp {
         let title_font = theme::font_strong((TITLE_SIZE * k).max(1.0));
         let build = &self.build;
         let (version, copyright) = (format!("DiaCraft {}", env!("CARGO_PKG_VERSION")), format!("© {} the DiaCraft contributors", build.year));
+        let [mit_row, apache_row] = licence::row_words();
         let rows = [
             (version.as_str(), &title_font),
             (build.git.as_str(), &font(LINE_SIZE)),
             (copyright.as_str(), &font(LINE_SIZE)),
-            ("Licensed under the MIT License", &font(LINE_SIZE)),
-            ("or the Apache License 2.0.", &font(LINE_SIZE)),
-            ("Third-party licences", &font(LINE_SIZE)),
+            (mit_row.as_str(), &font(LINE_SIZE)),
+            (apache_row.as_str(), &font(LINE_SIZE)),
+            (tl!("Third-party licenses"), &font(LINE_SIZE)),
         ];
         let height: f32 =
             ui.fonts_mut(|f| rows.iter().map(|(text, font)| f.layout_no_wrap((*text).to_owned(), (*font).clone(), t.splash_ink).size().y).sum());
@@ -374,27 +378,7 @@ impl DiacraftApp {
             // The line is as tall as its text, not as tall as a button.
             ui.spacing_mut().interact_size.y = 0.0;
             // "Licensed under the MIT License or the Apache License 2.0." in two rows that break where the sentence does (no "at your option").
-            let licence = ui.scope(|ui| {
-                ui.spacing_mut().item_spacing = vec2(0.0, LICENCE_ROW_GAP * k);
-                let mit = ui
-                    .horizontal(|ui| {
-                        ui.spacing_mut().item_spacing = Vec2::ZERO;
-                        ui.add(line("Licensed under the ".to_owned(), font(LINE_SIZE), t.splash_ink));
-                        link(ui, "MIT License", MIT_URL, font(LINE_SIZE), t.splash_link)
-                    })
-                    .inner;
-                let apache = ui
-                    .horizontal(|ui| {
-                        ui.spacing_mut().item_spacing = Vec2::ZERO;
-                        ui.add(line("or the ".to_owned(), font(LINE_SIZE), t.splash_ink));
-                        let apache = link(ui, "Apache License 2.0", APACHE_URL, font(LINE_SIZE), t.splash_link);
-                        ui.add(line(".".to_owned(), font(LINE_SIZE), t.splash_ink));
-                        apache
-                    })
-                    .inner;
-                (mit, apache)
-            });
-            let (mit, apache) = licence.inner;
+            let (whole, [mit, apache]) = licence::rows(ui, LICENCE_ROW_GAP * k, &font(LINE_SIZE), t.splash_ink, t.splash_link);
             rects.push(("splash.link.mit", mit.0));
             rects.push(("splash.link.apache", apache.0));
             if mit.1 {
@@ -402,12 +386,12 @@ impl DiacraftApp {
             } else if apache.1 {
                 *opened = Some(APACHE_URL);
             }
-            rects.push(("splash.licence", licence.response.rect));
+            rects.push(("splash.licence", whole));
             // The third-party licences: a link under the licence line that runs `app.licenses` (`licenses.rs`). About adds the GitHub link on the same row, so the block keeps
             // its six rows and its height.
             ui.add_space(GROUP_GAPS[2] * k);
             ui.horizontal(|ui| {
-                let third = link(ui, "Third-party licences", LICENSES_HINT, font(LINE_SIZE), t.splash_link);
+                let third = link(ui, tl!("Third-party licenses"), LICENSES_HINT, font(LINE_SIZE), t.splash_link);
                 rects.push(("splash.link.licenses", third.0));
                 *licenses = third.1;
                 if about {
@@ -472,6 +456,12 @@ pub(crate) fn fit_size(start: f32, least: f32, room: f32, mut height_at: impl Fn
     least
 }
 
+/// The splash or About panel as a modal: About in the room beside the Help pane, the splash of a start in the middle of the window.
+fn splash_modal(ctx: &Context, about: bool) -> Modal {
+    let id = Id::unique("splash");
+    if about { crate::modal(ctx, id) } else { crate::window::widgets::modal_place::modal_in_window(id) }
+}
+
 /// The panel's size in points in a window of `screen`: the picture's size in points, [`ART_SIZE`], **the same at every pixel density**,
 /// scaled down (never up) to fit with a margin. A window of no size, or of one that is no number, has a panel of a point or so, never one of no size or of NaN.
 pub(crate) fn panel_size(screen: Rect) -> Vec2 {
@@ -503,7 +493,7 @@ fn link(ui: &mut Ui, text: &str, url: &str, font: FontId, colour: Color32) -> (R
     let response: Response = ui.add(Label::new(RichText::new(text).font(font).color(colour).underline()).sense(Sense::click()).selectable(false));
     response.widget_info(|| WidgetInfo::labeled(Role::Link, true, text));
     let rect = response.rect;
-    let response = response.on_hover_cursor(CursorIcon::PointingHand).screen_tip(url);
+    let response = response.on_hover_cursor(CursorIcon::PointingHand).screen_tip(diacraft_i18n::text(url));
     (rect, response.clicked())
 }
 

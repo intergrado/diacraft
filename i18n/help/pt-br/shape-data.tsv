@@ -1,0 +1,49 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English topic, by the style note in docs/translating.md and the glossary
+# in i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted; see ATTRIBUTION.md.
+title	Keep data in a shape	Manter dados em uma forma
+summary	See and type a shape's data in the Shape Data window, add fields of your own of eight types, hide a field, and have a drop ask for its values.	Veja e digite os dados de uma forma na janela Dados da forma, adicione campos seus de oito tipos, oculte um campo e faça o DiaCraft pedir os valores ao soltar a forma.
+keywords	shape data, data, fields, properties, custom properties, values, cost, owner, date, number, list, currency, duration, define shape data, ask on drop, hidden, shape data window	dados da forma, dados, campos, propriedades, propriedades personalizadas, valores, custo, responsável, data, número, lista, moeda, duração, definir dados da forma, pedir ao soltar, oculto, janela dados da forma
+description	Keep facts such as a cost, an owner or a date in a shape: see and type them in the Shape Data window, add fields of your own and have a drop ask for values.	Guarde em uma forma um custo, um responsável ou uma data: veja e digite os dados na janela Dados da forma, adicione campos e peça os valores ao soltar a forma.
+para	A shape can hold data as well as a picture: a cost, an owner, a date, a status. Each piece is a field with a label and a value. Many shapes of DiaCraft's stencils come with fields of their own, and you can add more. A field can be shown on the shape as text or as a data graphic.	Uma forma pode conter dados além do desenho: um custo, um responsável, uma data, um status. Cada dado é um campo com um rótulo e um valor. Muitas formas dos estênceis do DiaCraft já vêm com campos, e você pode adicionar outros. Um campo pode aparecer na forma como texto ou como um gráfico de dados.
+heading	See and type a shape's data	Ver e digitar os dados de uma forma
+item	Select a shape.	Selecione uma forma.
+item	On the Data tab, tick [Shape Data Window](ctl:ShapeDataWindow). [Shape Data](ctl:ShapeDataWindowShowHide) in View, Task Panes does the same, and so does **Data**, **Shape Data...** on the shape's right-click menu.	Na aba Dados, marque [Janela Dados da forma](ctl:ShapeDataWindow). [Dados da forma](ctl:ShapeDataWindowShowHide), em Exibir, Painéis de tarefas, faz o mesmo, e também **Dados**, **Dados da forma...** no menu de contexto da forma.
+para	The Shape Data window opens at the right of the drawing area, titled with the shape's name. It lists the shape's fields, each with a box for its value. Rest the pointer on a box to read the field's prompt.	A janela Dados da forma abre à direita da área de desenho, com o nome da forma no título. Ela lista os campos da forma, cada um com uma caixa para o valor. Deixe o ponteiro parado sobre uma caixa para ler a instrução do campo.
+item	In a text box, type the value and press [Enter](key:Enter), or click elsewhere. If the text is no value of the field's type, the window says why under the box and nothing changes.	Em uma caixa de texto, digite o valor e pressione [Enter](key:Enter), ou clique em outro lugar. Se o texto não é um valor do tipo do campo, a janela diz por quê abaixo da caixa, e nada muda.
+item	A list or a true-or-false field is a drop-down. A list you can add to ends with **New value...**, which lets you type a new item.	Um campo de lista ou de verdadeiro ou falso é uma lista suspensa. Uma lista em que você pode acrescentar itens termina com **Novo valor...**, que permite digitar um novo item.
+item	For a date, you can pick the day instead of typing it: click the box, then the button **...** that appears beside it. See [Pick a date from a calendar](topic:shape-data-window#date).	Em uma data, você pode escolher o dia em vez de digitá-lo: clique na caixa e depois no botão **...** que aparece ao lado dela. Veja [Escolher uma data em um calendário](topic:shape-data-window#date).
+para	Each value is one step, so [Ctrl+Z](key:Cmd+Z) takes it back. With a guide point selected, the window names the point, which has no data.	Cada valor é uma etapa, então [Ctrl+Z](key:Cmd+Z) a reverte. Com um ponto de guia selecionado, a janela mostra o nome do ponto, que não tem dados.
+para	With several shapes selected, the window lists the fields of the first one that has any, and a value you enter goes to every one that has the field. A dot marks a field they hold differently.	Com várias formas selecionadas, a janela lista os campos da primeira que tem algum, e um valor que você digita vai para todas as que têm o campo. Um ponto marca um campo em que os valores delas são diferentes.
+heading	The kinds of value	Os tipos de valor
+cell	Type	Tipo
+cell	You type	Você digita
+cell	String	Texto
+cell	Any text	Qualquer texto
+cell	Number	Número
+cell	A number, with a unit if you like: `3 in`, `25 mm`	Um número, com uma unidade se quiser: `3 in`, `25 mm`
+cell	Currency	Moeda
+cell	An amount, with a code if you like: `$1,234.50`, `12.50 EUR`	Uma quantia, com um código se quiser: `$1,234.50`, `12.50 EUR`
+cell	Date	Data
+cell	`3/4/2026`, `2026-03-04`, with a time if you like: `2:30 pm`	`3/4/2026`, `2026-03-04`, com uma hora se quiser: `2:30 pm`
+cell	Duration	Duração
+cell	A number and a unit: `36 hours`, `30 min`, `2 d`, `1 week`	Um número e uma unidade: `36 hours`, `30 min`, `2 d`, `1 week`
+cell	Boolean	Booliano
+cell	TRUE or FALSE, from the drop-down	TRUE ou FALSE, na lista suspensa
+cell	Fixed list	Lista fixa
+cell	One of its items, from the drop-down	Um dos itens dela, na lista suspensa
+cell	Variable list	Lista variável
+cell	One of its items, or a new one	Um dos itens dela, ou um novo
+para	An empty box clears the field.	Uma caixa vazia limpa o campo.
+heading	Add or change fields	Adicionar ou alterar campos
+para	Choose **Define Shape Data...** on the window's button or right-click menu, or on the shape's own menu. The Define Shape Data dialog lists every field of the shape, hidden ones too. Choose **New** to add a field, give it a label and a type, and choose OK.	Escolha **Definir dados da forma...** no botão ou no menu de contexto da janela, ou no menu da própria forma. A caixa de diálogo Definir dados da forma lista todos os campos da forma, inclusive os ocultos. Escolha **Novo** para adicionar um campo, dê a ele um rótulo e um tipo e escolha OK.
+para	There you can also give a field a format, a prompt, a sort key, and the boxes **Hidden** and **Ask on drop**. The changes are one step.	Ali você também pode dar a um campo um formato, uma instrução, uma chave de classificação e marcar as caixas **Oculto** e **Pedir ao soltar**. As alterações são uma etapa.
+item	A **hidden** field keeps its value and leaves the window.	Um campo **oculto** mantém o valor e sai da janela.
+item	The fields are listed by their sort keys, then in the order they were made.	Os campos são listados pelas chaves de classificação e depois na ordem em que foram criados.
+item	When you drop a shape whose fields have **Ask on drop** ticked, DiaCraft asks for their values in a card at once.	Quando você solta uma forma cujos campos têm **Pedir ao soltar** marcado, o DiaCraft pede logo os valores deles em um cartão.
+para	A shape protected against changes to its data keeps its fields, though you can still type their values. See [Lock and protect shapes](topic:locked-shapes#dialog).	Uma forma protegida contra alterações nos dados dela mantém os campos, mas você ainda pode digitar os valores. Veja [Bloquear e proteger formas](topic:locked-shapes#dialog).
+para	To give the same fields to many shapes at once, keep them as a shape data set. When you change the set, the shapes that have it change too. See [Shape data sets](topic:shape-data-sets).	Para dar os mesmos campos a muitas formas de uma vez, guarde-os como um conjunto de dados da forma. Quando você altera o conjunto, as formas que o têm também mudam. Veja [Conjuntos de dados da forma](topic:shape-data-sets).
+heading	Show the data	Mostrar os dados
+para	[Data Graphics](ctl:DataGraphicCalloutsGallery) on the Data tab puts a graphic under the shape that shows a field. When you add a field that the shape's data graphic shows, its item appears in the same step. See [Show a shape's data as a graphic](topic:data-graphics). The fields of flowchart shapes are described in [Use a shape's own menu and data](topic:shape-menu-and-data).	[Gráficos de dados](ctl:DataGraphicCalloutsGallery), na aba Dados, coloca abaixo da forma um gráfico que mostra um campo. Quando você adiciona um campo que o gráfico de dados da forma mostra, o item dele aparece na mesma etapa. Veja [Mostrar os dados de uma forma como gráfico](topic:data-graphics). Os campos das formas de fluxograma são descritos em [Usar o menu e os dados de uma forma](topic:shape-menu-and-data).
+heading	Limits	Limites
+para	A paste or a duplicate of a shape does not ask for its values. A date shows in the Western calendar whatever calendar the field names.	Colar ou duplicar uma forma não pede os valores dela. Uma data aparece no calendário ocidental, seja qual for o calendário indicado no campo.

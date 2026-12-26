@@ -21,7 +21,7 @@ const FAMILY: &str = "Basic Flowchart";
 const KEYWORD: &str = "branch";
 const TILE: &str = "shapes.tile.Decision";
 /// The Decision's master identity for each unit, US then metric: its `UniqueID` and `BaseID`.
-const IDENTITIES: [&str; 2] = ["{D1AC0002-0001-4000-8000-000000000002}", "{D1AC0002-0002-4000-8000-000000000002}"];
+const IDENTITIES: [&str; 2] = ["{D1AC0002-0001-4000-8000-000000000029}", "{D1AC0002-0002-4000-8000-000000000029}"];
 const MM25: f64 = 25.0 / 25.4;
 const MM15: f64 = 15.0 / 25.4;
 

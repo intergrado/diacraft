@@ -1,13 +1,27 @@
 use crate::state::UiState;
+use crate::state::drawings::Drawings;
 
 use super::*;
+
+/// The views of the only drawing of a window, which gives them their ids.
+struct Set {
+    views: DrawingViews,
+    window: Drawings,
+    source: Arc<PictureSource>,
+}
+
+impl Set {
+    fn add(&mut self) -> Option<ViewId> {
+        self.views.add(parked(&self.source), || self.window.next_view())
+    }
+}
 
 fn parked(source: &Arc<PictureSource>) -> ParkedView {
     ParkedView::opened_like(&UiState::default(), source)
 }
 
-fn set() -> (DrawingViews, Arc<PictureSource>) {
-    (DrawingViews::new(), Arc::new(PictureSource::system()))
+fn set() -> Set {
+    Set { views: DrawingViews::new(), window: Drawings::new(true), source: Arc::new(PictureSource::system()) }
 }
 
 #[test]
@@ -22,50 +36,40 @@ fn a_new_set_has_one_view_in_front_and_numbered_one() {
 
 #[test]
 fn an_id_is_never_given_twice_and_a_number_is_given_again() {
-    let (mut views, source) = set();
-    let two = views.add(parked(&source)).unwrap();
-    let three = views.add(parked(&source)).unwrap();
+    let mut set = set();
+    let two = set.add().unwrap();
+    let three = set.add().unwrap();
     assert_eq!((two, three), (2, 3));
-    assert_eq!((views.number(two), views.number(three)), (Some(2), Some(3)));
-    assert!(views.remove(1).is_some());
-    let four = views.add(parked(&source)).unwrap();
+    assert_eq!((set.views.number(two), set.views.number(three)), (Some(2), Some(3)));
+    assert!(set.views.remove(1).is_some());
+    let four = set.add().unwrap();
     assert_eq!(four, 4, "the id 1 is not used again");
-    assert_eq!(views.number(four), Some(1), "but the number 1 is");
-    assert_eq!(views.ids().collect::<Vec<_>>(), [2, 3, 4], "in the order the views were opened");
+    assert_eq!(set.views.number(four), Some(1), "but the number 1 is");
+    assert_eq!(set.views.ids().collect::<Vec<_>>(), [2, 3, 4], "in the order the views were opened");
 }
 
 #[test]
 fn a_ninth_view_is_refused_and_leaves_the_set_as_it_was() {
-    let (mut views, source) = set();
+    let mut set = set();
     for expected in 2..=8 {
-        assert_eq!(views.add(parked(&source)), Some(expected));
+        assert_eq!(set.add(), Some(expected));
     }
-    assert_eq!(views.count(), MOST_VIEWS);
-    assert_eq!(views.add(parked(&source)), None);
-    assert_eq!(views.count(), MOST_VIEWS);
-    assert_eq!(views.ids().collect::<Vec<_>>(), (1..=8).collect::<Vec<_>>());
-}
-
-#[test]
-fn a_view_is_found_in_the_ring_after_and_before_the_one_given() {
-    let (mut views, source) = set();
-    views.add(parked(&source));
-    views.add(parked(&source));
-    assert_eq!(views.ring(1, true), Some(2));
-    assert_eq!(views.ring(3, true), Some(1), "the last is followed by the first");
-    assert_eq!(views.ring(1, false), Some(3), "the first is preceded by the last");
-    assert_eq!(views.ring(9, true), None, "a view that is not there has no neighbour");
+    assert_eq!(set.views.count(), MOST_VIEWS);
+    assert_eq!(set.add(), None);
+    assert_eq!(set.views.count(), MOST_VIEWS);
+    assert_eq!(set.views.ids().collect::<Vec<_>>(), (1..=8).collect::<Vec<_>>());
+    assert_eq!(set.window.next_view(), Some(9), "the refusal used up no id");
 }
 
 #[test]
 fn closing_all_but_the_one_in_front_leaves_it_numbered_one() {
-    let (mut views, source) = set();
-    views.add(parked(&source));
-    views.add(parked(&source));
-    views.close_all_but_active();
-    assert_eq!((views.count(), views.active()), (1, 1));
-    assert_eq!(views.number(1), Some(1));
-    assert!(!views.several());
+    let mut set = set();
+    set.add();
+    set.add();
+    set.views.close_all_but_active();
+    assert_eq!((set.views.count(), set.views.active()), (1, 1));
+    assert_eq!(set.views.number(1), Some(1));
+    assert!(!set.views.several());
 }
 
 /// Four hidden images of 8 million pixels leave the three hidden last.

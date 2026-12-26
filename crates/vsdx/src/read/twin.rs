@@ -1,8 +1,12 @@
 //! **A file read back beside the drawing it was written from holds the drawing's own shapes wherever they are equal**, page by page: the check of a save then holds the drawing, what the file says otherwise,
-//! and one page as it is read, and not a second copy of the drawing.
+//! and one page as it is read, and not a second copy of the drawing. Of a page that is read shape by shape it holds a run of shapes at a time (`twin/page_twin.rs`).
 //!
 //! The model that the read gives is the one it would give alone: what is shared is equal in every field and is written alike (`diacraft_sheetxml::model::hold_shapes_once`), so that a file
 //! that says something else is found to say it. **Nor does the budget of the read move**: a page is charged for as in any read, so that the check still says that the file is one that opens.
+
+mod page_twin;
+
+pub(super) use page_twin::PageTwin;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -34,9 +38,21 @@ impl<'p> Twin<'p> {
             most,
         }
     }
+
+    /// The drawing's shapes of the page or master `id`.
+    fn shapes_of(&self, is_master: bool, id: u32) -> Option<&'p ShapeList> {
+        let shapes = if is_master { &self.masters } else { &self.pages };
+        shapes.get(&id).copied()
+    }
 }
 
-impl Reader<'_> {
+impl<'p> Reader<'p> {
+    /// The drawing's own page or master `id`, beside the part of it that is about to be read shape by shape. `None` in a read with no drawing beside it, and for a page that the drawing does not have.
+    pub(super) fn page_twin(&self, is_master: bool, id: u32) -> Option<PageTwin<'p>> {
+        let held = self.twin.as_ref()?.shapes_of(is_master, id)?;
+        Some(PageTwin::new(held, self.sheets.units_met()))
+    }
+
     /// Puts the drawing's own shapes in the place of the equal ones of `parsed`, the part of the page or master `id` just read, whose units the reader has met since `since`. A read with no drawing
     /// beside it is left as it is.
     ///
@@ -44,8 +60,7 @@ impl Reader<'_> {
     /// What the pages and masters read hold beside the drawing is more than there is room for.
     pub(super) fn hold_the_drawings(&mut self, parsed: &mut Parsed, is_master: bool, id: u32, since: UnitsMet) -> Result<(), VsdxError> {
         let Some(twin) = &mut self.twin else { return Ok(()) };
-        let of_drawing = if is_master { &twin.masters } else { &twin.pages };
-        let Some(&held) = of_drawing.get(&id) else {
+        let Some(held) = twin.shapes_of(is_master, id) else {
             twin.own = twin.own.saturating_add(beside(&parsed.shapes, &SharedVec::new(), twin.most));
             return within(twin.own, twin.most);
         };

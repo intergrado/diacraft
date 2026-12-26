@@ -91,13 +91,13 @@ fn clear_takes_every_row_that_is_not_a_favourite() {
     change_list(&mut s, &root("b.vsdx"), RowAction::AddFavorite).unwrap();
     assert!(has_clearable(&s));
     let said = change_list(&mut s, "", RowAction::Clear).unwrap();
-    assert_eq!(said.words(), "2 recent drawings were cleared from the list. The files were not deleted, and the favourites stay.");
+    assert_eq!(said.words(), "2 recent drawings were cleared from the list. The files were not deleted, and the favorites stay.");
     assert_eq!(recent_names(&s), ["b.vsdx"]);
     assert_eq!(favorite_names(&s), ["b.vsdx"]);
     assert!(!has_clearable(&s));
     assert_eq!(
         change_list(&mut s, "", RowAction::Clear).unwrap().words(),
-        "There were no recent drawings to clear: every drawing on the list is a favourite."
+        "There were no recent drawings to clear: every drawing on the list is a favorite."
     );
 }
 

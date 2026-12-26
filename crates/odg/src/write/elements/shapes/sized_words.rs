@@ -63,7 +63,7 @@ impl Editor<'_, '_> {
     /// The paragraphs of a face's words (`w`, the shape [`crate::write::elements::groups::words_of`] gave), the plain characters written, and whether they say a look in a save into a file: runs,
     /// paragraphs, lists and fields, or plain characters for words of characters alone in a save into a file, as a new shape's text is written ([`Self::rich_text_of`]). **They say the size the
     /// words have when they state none**, as a shape's do ([`Self::paragraphs_sized`]); words read from a file are as that file has them.
-    pub(super) fn face_paragraphs(
+    pub(in crate::write) fn face_paragraphs(
         &mut self,
         (w, at): (&Shape, Option<&ShapeRef>),
         scan: &ScanPage,
@@ -96,7 +96,7 @@ fn rows_used(shape: &Shape) -> BTreeSet<u32> {
     for part in shape.text.iter().flat_map(|text| text.parts.iter()) {
         match part {
             TextPart::Cp(ix) => row = *ix,
-            TextPart::Chars(c) if !c.is_empty() => {
+            TextPart::Chars(c) | TextPart::Hidden(c) if !c.is_empty() => {
                 used.insert(row);
             }
             TextPart::Fld { text, .. } if !text.is_empty() => {

@@ -9,6 +9,10 @@ use super::{Editor, WriteError, refuse};
 const WORDS_LINKS: &str =
     "a new shape whose links name different style sheets (the file says one parent for its line and fill, and for its text only a paragraph style's)";
 
+/// The links of a group a file cannot say: a group names one graphic style and no paragraph style.
+const WORDS_GROUP_LINKS: &str =
+    "a new group on a style sheet for a part of its look alone (the file says one parent for the line, the fill and the text of a group)";
+
 /// The `style:name` of each parent: `graphic` for the shape's graphic style and `text` for its paragraph style. `text` is none where the text is on the style sheet of the
 /// line and fill, so that the reader finds it through the graphic style.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Hash)]
@@ -38,5 +42,15 @@ impl Editor<'_, '_> {
                 .ok_or(WriteError::Unsupported("a new shape on a style sheet whose name the file cannot say")),
         };
         Ok(Parents { graphic: name(line)?, text: if text == line { None } else { name(text)? } })
+    }
+
+    /// The parent of the style of a new group whose three links name one style sheet, as a shape's three do: a group that follows the theme follows it when the file is opened
+    /// again. None for a group on the root, which needs no style. **The style sets nothing itself**, so that no program gives the members a look by it.
+    pub(in crate::write) fn parent_of_a_group(&self, sheet: &Sheet) -> Result<Option<String>, WriteError> {
+        let [line, fill, text] = [sheet.links.line, sheet.links.fill, sheet.links.text].map(|l| l.unwrap_or(0));
+        if line != fill || fill != text {
+            return refuse(WORDS_GROUP_LINKS);
+        }
+        self.parents_of(sheet).map(|parents| parents.graphic)
     }
 }

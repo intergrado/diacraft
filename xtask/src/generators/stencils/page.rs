@@ -75,7 +75,7 @@ fn list(listed: &[Listed], facts: &Facts) -> Result<String, String> {
 }
 
 /// The folders from the category down to `id`, each with its id.
-fn path<'a>(facts: &'a Facts, id: &str) -> Result<Vec<(&'a str, &'a Folder)>, String> {
+pub(super) fn path<'a>(facts: &'a Facts, id: &str) -> Result<Vec<(&'a str, &'a Folder)>, String> {
     let mut found = Vec::new();
     let mut next = Some(id);
     while let Some(id) = next {

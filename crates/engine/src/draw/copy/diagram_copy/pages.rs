@@ -3,14 +3,11 @@
 use diacraft_doc::{CellAddr, Owner, Page, ShapeRef, ShapeType, SheetRef};
 use diacraft_geom::kurbo::Size;
 use diacraft_mxfile::write::share;
-use diacraft_mxfile::{PRINT_SCALE_ROW, PaperScale};
+use diacraft_mxfile::{COLOUR_PAGE_NAMES, PRINT_PAPER_ROW, PRINT_SCALE_ROW, PaperScale};
 
 use super::outline;
 use super::shape::{paint, user_text};
 use crate::draw::read::Reader;
-
-/// The name of the page a draw.io file's page colour became.
-const COLOUR_PAGE: &str = "Background colour";
 
 /// Positions and sizes within this, in inches, are the same.
 const NEAR: f64 = 0.01;
@@ -43,17 +40,31 @@ pub(super) fn sheet(reader: &Reader<'_>, page: u32) -> Sheet {
     let scale = drawing / paper;
     let kept = scale.is_finite() && (0.001..=1000.0).contains(&scale) && drawing > 0.0 && paper > 0.0;
     let scale = if kept { scale } else { 1.0 };
-    // A `.drawio` file's own scale is a print scale for as long as it is the page's (the reader's row): nothing is written times it.
     let written = share(scale);
-    let scaled = written != "1" && user_text(reader, &at, PRINT_SCALE_ROW).is_none_or(|held| held != written);
+    let row = |name: &str| user_text(reader, &at, name);
+    // A drawing may hold the print scale of its `.drawio` file as the page's scale, with the row that says so and none of the paper: nothing is written times it.
+    let of_a_print = row(PRINT_PAPER_ROW).is_none() && row(PRINT_SCALE_ROW).is_some_and(|held| held == written);
+    let scaled = written != "1" && !of_a_print;
     let paper = if scaled { PaperScale::as_written(scale) } else { PaperScale::default() };
     Sheet { width, height, scale, scale_lost: !kept, paper, scaled }
 }
 
-/// The colour of `page` when it is exactly what the import makes of a page colour: a background page called "Background colour" that holds one rectangle with no text, the size of the
+/// The colour of `page` when it is exactly what the import makes of a page colour: a background page named as a colour page is, "Background color" or its older spelling, with the number a second one has, that holds one rectangle with no text, the size of the
 /// page and centred on it, filled and not see-through, with no line, and not to be selected. Such a page is not written; each page that names it gets its colour.
 pub(super) fn colour_page(reader: &Reader<'_>, page: &Page, rows: &outline::RowBudget) -> Option<String> {
-    if &*page.name == COLOUR_PAGE { page_colour(reader, page, rows) } else { None }
+    if named_as_colour_page(&page.name) { page_colour(reader, page, rows) } else { None }
+}
+
+/// Whether `name` is one of [`COLOUR_PAGE_NAMES`], or one of them with the number a later colour page has in brackets, as "Background color (2)".
+fn named_as_colour_page(name: &str) -> bool {
+    COLOUR_PAGE_NAMES.iter().any(|&base| {
+        name == base
+            || name
+                .strip_prefix(base)
+                .and_then(|rest| rest.strip_prefix(" ("))
+                .and_then(|rest| rest.strip_suffix(')'))
+                .is_some_and(|number| !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()))
+    })
 }
 
 /// [`colour_page`] of a background page of any name: the colour of one that shows nothing but its colour.
@@ -76,7 +87,7 @@ pub(super) fn page_colour(reader: &Reader<'_>, page: &Page, rows: &outline::RowB
         || n("LockSelect") != 1.0
         || n("FillGradientEnabled") != 0.0
         || n("Angle") != 0.0
-        || !crate::draw::shown_parts_with(reader.resolver(), &at).iter().all(|p| match p {
+        || !crate::draw::shown_parts_with(reader.worked(), &at).iter().all(|p| match p {
             diacraft_doc::TextPart::Chars(c) => c.is_empty(),
             diacraft_doc::TextPart::Fld { .. } => false,
             _ => true,

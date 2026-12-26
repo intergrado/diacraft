@@ -2,17 +2,21 @@
 //!
 //! The decoder is chosen from the bytes ([`sniff`]). The image is stretched to its box, which moves, turns and flips with the shape, and cut
 //! to the frame or to `ClippingPath`; a box or a frame of no size draws nothing and says nothing. Metafiles are
-//! drawn by `metafile.rs`, BMPs read by `bmp.rs`, and a PNG that stops after its pixels is drawn (`with_png_end`). SVG and WebP are not
-//! decoded: the PNG stand-in the drawing holds is drawn (`diacraft_doc::standin`). A shape marked as ink draws its fallback picture, or
+//! drawn by `metafile.rs`, BMPs read by `bmp.rs`, a GIF's first frame by `gif.rs`, a TIFF's first page by `tiff.rs`, and a PNG that stops
+//! after its pixels is drawn (`with_png_end`). SVG and WebP are not decoded: the PNG stand-in the drawing holds is drawn
+//! (`diacraft_doc::standin`). A shape marked as ink draws its fallback picture, or
 //! nothing with a warning. Bytes are hostile: dimensions are checked before any pixel is allocated, and a picture past the limits, one
 //! with no stand-in, a header no reader takes and a decoder that panics are each a placeholder that says so. A picture of pixels
 //! is drawn with its `Transparency`; its other adjustments are named as not drawn (`adjust.rs`).
 
 mod adjust;
 pub(crate) mod bmp;
+mod cells;
+mod gif;
 mod kept;
 pub(crate) mod metafile;
 pub(crate) mod placeholder;
+mod tiff;
 
 use std::borrow::Cow;
 use std::io::Cursor;
@@ -31,6 +35,7 @@ use crate::frames::frame::{Frame, ShapeCtx};
 use crate::frames::limits::{BYTES_PER_WORK, MAX_PICTURE_BYTES, MAX_PICTURE_PIXELS, MAX_PICTURE_SIDE, PIXELS_PER_WORK};
 use crate::frames::skips::SkipKind;
 pub(crate) use crate::painting::picture::bmp::decode_bmp;
+pub(crate) use crate::painting::picture::cells::SeenPlane;
 pub(crate) use crate::painting::picture::kept::Pictures;
 use crate::painting::picture::metafile::{DecodeRoom, MetaPicture};
 use crate::painting::target::{Refused, Target};
@@ -48,6 +53,8 @@ pub(crate) enum Format {
     Tiff,
     Emf,
     Wmf,
+    /// A StarView metafile, in either form.
+    Svm,
     Unknown,
 }
 
@@ -55,58 +62,103 @@ pub(crate) enum Format {
 #[derive(Clone)]
 pub(crate) enum Decoded {
     Raster(Arc<Pixmap>),
-    /// An EMF, EMF+ or WMF, read: drawn by `metafile.rs`.
+    /// An EMF, EMF+, WMF or StarView metafile, read: drawn by `metafile.rs`.
     Meta(Arc<MetaPicture>),
-    /// An EMF or WMF whose header no reader takes: drawn as a placeholder.
+    /// A metafile whose header no reader takes, or the old form of a StarView metafile: drawn as a placeholder.
     Metafile,
     /// Bytes that could not be decoded, with the reason in words.
     Undecodable(String),
 }
 
-/// An image decoded to straight 8-bit RGBA.
-pub(crate) struct Raw {
-    pub(crate) width: u32,
-    pub(crate) height: u32,
-    pub(crate) rgba: Vec<u8>,
+/// An image decoded to straight 8-bit RGBA, its rows from the top.
+pub struct Raw {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
 }
 
 impl<T: Target> Frame<'_, '_, '_, T> {
     /// Draws the picture of the shape, if it is a `Foreign` one.
     pub(crate) fn draw_picture(&mut self, sc: &ShapeCtx<'_>, geom: &ShapeGeometry, who: &dyn Fn() -> String) {
+        self.draw_picture_on(sc, geom, None, who);
+    }
+
+    /// Draws the picture of the shape, if it is a `Foreign` one, on the face `plane` where that is seen in perspective: `sc` is then on the straight map that fits the face best at its middle.
+    /// Whether it follows the face: a picture of pixels does, in cells (`cells.rs`), and what goes by that straight map instead is said.
+    pub(crate) fn draw_picture_on(
+        &mut self,
+        sc: &ShapeCtx<'_>,
+        geom: &ShapeGeometry,
+        plane: Option<&SeenPlane<'_>>,
+        who: &dyn Fn() -> String,
+    ) -> bool {
         let cx = self.cx;
-        let Some(shape) = cx.res.shape(&sc.at) else {
-            return;
-        };
-        let is_foreign = shape.kind == ShapeType::Foreign;
-        let foreign = foreign_of(self, sc);
-        let (Some(foreign), true) = (foreign, is_foreign || shape.foreign.is_some()) else {
-            return;
-        };
-        let ink = foreign.attr("ForeignType") == Some("Ink");
-        let Some(media) = &foreign.picture else {
-            // An object that names what it is is drawn as a labelled box by `placeholder.rs`, which says so: a second word about a missing picture is not needed.
-            if !ink && crate::painting::picture::placeholder::label_of(cx, sc).is_some() {
-                return;
-            }
-            let kind = if ink { SkipKind::InkNoPicture } else { SkipKind::NoPicture };
-            cx.note(kind, who);
-            return;
-        };
-        // A picture that is not drawn from its own bytes (SVG, WebP) shows its PNG stand-in (the replacement).
-        let media = cx.doc.stand_ins.png(media).unwrap_or(media);
+        let Some(foreign) = self.foreign_shown(sc, who) else { return false };
+        let Some(media) = &foreign.picture else { return false };
+        // A picture that is not drawn from its own bytes (SVG, WebP) shows its PNG stand-in (the replacement). A
+        // StarView metafile is drawn from its own bytes, whatever stand-in it has for a writer.
+        let media = cx.doc.stand_ins.png(media).filter(|_| sniff(&media.bytes) != Format::Svm).unwrap_or(media);
         // The frame and the box, in the shape's own coordinates; a size of 0 or less draws nothing, and says nothing.
-        let Some((clip_local, box_local)) = frame_and_box(cx, sc, geom) else {
-            return;
-        };
+        let Some((clip_local, box_local)) = frame_and_box(cx, sc, geom) else { return false };
+        let Some(decoded) = self.decoded(media, who) else { return false };
+        let followed = plane.and_then(|plane| plane.carried(&clip_local).map(|cut| (plane, cut)));
+        let clip = sc.to_paper * clip_local.clone();
+        match self.canvas.check(followed.as_ref().map_or(&clip, |(_, cut)| cut), 0.0) {
+            Ok(true) => {}
+            Ok(false) => return false,
+            Err(Refused::OutOfRange) => {
+                cx.note(SkipKind::OutOfRange, || format!("{}: a picture", who()));
+                return false;
+            }
+        }
+        if let Decoded::Raster(raster) = &decoded {
+            self.canvas.image_file(raster, &media.bytes);
+        }
+        if let (Decoded::Raster(raster), Some((plane, cut))) = (&decoded, &followed) {
+            let in_frame = pixels_to(Affine::IDENTITY, box_local, raster);
+            let pixels = Rect::new(0.0, 0.0, f64::from(raster.width()), f64::from(raster.height()));
+            let part = in_frame.inverse().transform_rect_bbox(clip_local.bounding_box()).intersect(pixels);
+            if self.draw_in_cells((&sc.sheet, raster), (*plane, in_frame), (part, cut), who) {
+                self.note_adjustments(sc, who);
+                return true;
+            }
+        }
+        if plane.is_some() {
+            let what = "a picture on a face seen in perspective, placed by the straight map of the face's middle";
+            cx.note(SkipKind::Rotation3d, || format!("{}: {what}", who()));
+        }
+        self.draw_decoded(sc, (media, decoded), (&clip, box_local), who);
+        false
+    }
+
+    /// The foreign data the shape shows, where it has a picture to draw; one with none is said.
+    fn foreign_shown(&self, sc: &ShapeCtx<'_>, who: &dyn Fn() -> String) -> Option<Arc<ForeignData>> {
+        let cx = self.cx;
+        let shape = cx.res.shape(&sc.at)?;
+        let is_foreign = shape.kind == ShapeType::Foreign;
+        let foreign = foreign_of(self, sc).filter(|_| is_foreign || shape.foreign.is_some())?;
+        if foreign.picture.is_some() {
+            return Some(foreign);
+        }
+        let ink = foreign.attr("ForeignType") == Some("Ink");
+        // An object that names what it is is drawn as a labelled box by `placeholder.rs`, which says so: a second word about a missing picture is not needed.
+        if ink || crate::painting::picture::placeholder::label_of(cx, sc).is_none() {
+            cx.note(if ink { SkipKind::InkNoPicture } else { SkipKind::NoPicture }, who);
+        }
+        None
+    }
+
+    /// The picture of `media`, kept from before or decoded as far as the frame has room; `None` where the frame has no work left to decode it, or is a share of a parallel walk.
+    fn decoded(&mut self, media: &Arc<Media>, who: &dyn Fn() -> String) -> Option<Decoded> {
         if self.speculative {
             // The kept pictures and the one forced decode of the frame serve the shapes in order: this walk is done in order, on one thread.
             self.bail();
-            return;
+            return None;
         }
         // A decode is work, counted before it is made: a raster by the pixels its header gives, a metafile by its bytes, and the bitmaps in a
         // metafile by their pixels as the room decodes them, which it holds to the work left. A picture kept from before costs nothing to find.
         if !self.caches.pictures.holds(media, adjust::OPAQUE) && !self.charge(decode_work(&media.bytes), who) {
-            return;
+            return None;
         }
         let pixels = self.work_left().saturating_mul(PIXELS_PER_WORK);
         let mut room = DecodeRoom { left: self.time_left(), force: self.decode_forced_unused, clock: self.clock.clone(), pixels, short: false };
@@ -116,39 +168,38 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         if room.short {
             self.out_of_work(who);
         }
-        let clip = sc.to_paper * clip_local;
-        match self.canvas.check(&clip, 0.0) {
-            Ok(true) => {}
-            Ok(false) => return,
-            Err(Refused::OutOfRange) => {
-                cx.note(SkipKind::OutOfRange, || format!("{}: a picture", who()));
-                return;
-            }
-        }
+        Some(decoded)
+    }
+
+    /// Draws `decoded`, the picture of `media`, over `box_local` of the shape's frame, cut to `clip` on paper.
+    fn draw_decoded(
+        &mut self,
+        sc: &ShapeCtx<'_>,
+        (media, decoded): (&Arc<Media>, Decoded),
+        (clip, box_local): (&BezPath, Rect),
+        who: &dyn Fn() -> String,
+    ) {
+        let cx = self.cx;
         match decoded {
             Decoded::Raster(pixmap) => {
                 let Some(pixmap) = self.adjusted(sc, media, pixmap, who) else { return };
-                let (pw, ph) = (f64::from(pixmap.width()), f64::from(pixmap.height()));
-                // The image's pixel space (y down, first row at the top) onto the box: its top row along the box's upper edge.
-                let place = sc.to_paper
-                    * Affine::translate((box_local.x0, box_local.y1))
-                    * Affine::scale_non_uniform(box_local.width() / pw, -box_local.height() / ph);
+                let place = pixels_to(sc.to_paper, box_local, &pixmap);
                 // Drawing it is work, by the pixels it covers.
-                if !self.charge(self.image_work(pw, ph, place), who) {
+                if !self.charge(self.image_work(f64::from(pixmap.width()), f64::from(pixmap.height()), place), who) {
                     return;
                 }
-                self.canvas.push_clip(&clip);
+                self.canvas.push_clip(clip);
                 self.canvas.image(&pixmap, place);
                 self.canvas.pop_clip();
             }
-            Decoded::Meta(meta) => self.draw_metafile(sc, &meta, box_local, &clip, who),
+            Decoded::Meta(meta) => self.draw_metafile(sc, &meta, box_local, clip, who),
             Decoded::Metafile => {
-                cx.note(SkipKind::MetafilePlaceholder, || format!("{}: an EMF or WMF picture whose header cannot be read", who()));
-                self.placeholder(sc, box_local, &clip, who);
+                cx.note(SkipKind::MetafilePlaceholder, || format!("{}: a metafile whose header cannot be read", who()));
+                self.placeholder(sc, box_local, clip, who);
             }
             Decoded::Undecodable(why) => {
                 cx.note(SkipKind::PictureUndecoded, || format!("{}: {why}", who()));
-                self.placeholder(sc, box_local, &clip, who);
+                self.placeholder(sc, box_local, clip, who);
             }
         }
     }
@@ -156,23 +207,28 @@ impl<T: Target> Frame<'_, '_, '_, T> {
     /// `raster`, the picture of the shape as decoded, as its `Transparency` has it, with the adjustments that are not drawn noted.
     /// `None` when the frame has no work left to make it.
     fn adjusted(&mut self, sc: &ShapeCtx<'_>, media: &Arc<Media>, raster: Arc<Pixmap>, who: &dyn Fn() -> String) -> Option<Arc<Pixmap>> {
-        let cx = self.cx;
-        let opacity = adjust::opacity(cx, &sc.sheet);
+        let opacity = adjust::opacity(self.cx, &sc.sheet);
         let pixels = u64::from(raster.width()) * u64::from(raster.height());
         let held = opacity == adjust::OPAQUE || self.caches.pictures.holds(media, opacity);
         if !held && !self.charge(pixels.div_ceil(PIXELS_PER_WORK), who) {
             return None;
         }
-        if let Some(names) = adjust::left_out(cx, &sc.sheet) {
-            cx.note(SkipKind::PictureAdjustment, || format!("{}: {names} not drawn", who()));
-        }
+        self.note_adjustments(sc, who);
         Some(self.caches.pictures.faded(media, &raster, opacity))
+    }
+
+    /// Names the adjustments of the shape's picture that are not drawn.
+    fn note_adjustments(&self, sc: &ShapeCtx<'_>, who: &dyn Fn() -> String) {
+        if let Some(names) = adjust::left_out(self.cx, &sc.sheet) {
+            self.cx.note(SkipKind::PictureAdjustment, || format!("{}: {names} not drawn", who()));
+        }
     }
 
     /// `veil`, a light laid over the shape's picture, as clear as the picture is, so that what shows through the picture is not lit twice.
     pub(crate) fn through_picture(&self, sc: &ShapeCtx<'_>, veil: Rgba) -> Rgba {
-        let pixels =
-            foreign_of(self, sc).and_then(|f| f.picture.clone()).is_some_and(|media| !matches!(sniff(&media.bytes), Format::Emf | Format::Wmf));
+        let pixels = foreign_of(self, sc)
+            .and_then(|f| f.picture.clone())
+            .is_some_and(|media| !matches!(sniff(&media.bytes), Format::Emf | Format::Wmf | Format::Svm));
         if !pixels {
             return veil;
         }
@@ -211,6 +267,8 @@ pub(crate) fn sniff(bytes: &[u8]) -> Format {
         || bytes.starts_with(&[0xD7, 0xCD, 0xC6, 0x9A])
     {
         Format::Wmf
+    } else if bytes.starts_with(b"VCLMTF") || bytes.starts_with(b"SVGDI") {
+        Format::Svm
     } else {
         Format::Unknown
     }
@@ -221,7 +279,9 @@ pub(crate) fn sniff(bytes: &[u8]) -> Format {
 pub(crate) fn decode_work(bytes: &[u8]) -> u64 {
     let read = (bytes.len() as u64).div_ceil(BYTES_PER_WORK);
     let pixels = match sniff(bytes) {
-        Format::Png | Format::Jpeg | Format::Bmp => header_size(bytes).map_or(0, |(w, h)| u64::from(w).saturating_mul(u64::from(h))),
+        Format::Png | Format::Jpeg | Format::Bmp | Format::Gif | Format::Tiff => {
+            header_size(bytes).map_or(0, |(w, h)| u64::from(w).saturating_mul(u64::from(h)))
+        }
         _ => 0,
     };
     let decode = if pixels <= MAX_PICTURE_PIXELS { pixels.div_ceil(PIXELS_PER_WORK) } else { 0 };
@@ -233,7 +293,7 @@ fn decode(bytes: &[u8], room: &mut DecodeRoom) -> Decoded {
         return Decoded::Undecodable(format!("a part of {} bytes", bytes.len()));
     }
     let format = sniff(bytes);
-    if matches!(format, Format::Emf | Format::Wmf) {
+    if matches!(format, Format::Emf | Format::Wmf | Format::Svm) {
         return decode_metafile(bytes, room);
     }
     match raster(format, bytes, None) {
@@ -248,22 +308,30 @@ fn raster(format: Format, bytes: &[u8], expect: Option<(u32, u32)>) -> Result<Ra
         Format::Png => decode_png(bytes, expect),
         Format::Jpeg => decode_jpeg(bytes, expect),
         Format::Bmp => decode_bmp(bytes, expect),
-        Format::Emf | Format::Wmf => Err("a metafile, which holds no pixels of its own".to_owned()),
-        Format::Gif => Err("a GIF, which is not decoded yet".to_owned()),
-        Format::Tiff => Err("a TIFF, which is not decoded yet".to_owned()),
+        Format::Emf | Format::Wmf | Format::Svm => Err("a metafile, which holds no pixels of its own".to_owned()),
+        Format::Gif => self::gif::decode_gif(bytes, expect),
+        Format::Tiff => self::tiff::decode_tiff(bytes, expect),
         Format::Unknown => Err("bytes of no picture format".to_owned()),
     }));
     attempt.unwrap_or_else(|_| Err("a decoder that met a bug".to_owned()))
 }
 
-/// Whether the page would draw the bytes of a picture that holds pixels: a PNG, a JPEG or a BMP within the picture limits that decodes whole. One whose pixels are not of `size`, the width and
-/// height the caller read from its header and counted, is refused before its pixels are decoded.
+/// Whether the page would draw the bytes of a picture that holds pixels: a PNG, a JPEG, a BMP, a GIF or a TIFF within the picture limits
+/// that decodes. One whose pixels are not of `size`, the width and height the caller read from its header and counted, is refused before its
+/// pixels are decoded.
 #[must_use]
 pub fn pixels_decode(bytes: &[u8], size: (u32, u32)) -> bool {
     bytes.len() <= MAX_PICTURE_BYTES && raster(sniff(bytes), bytes, Some(size)).is_ok()
 }
 
-/// An EMF or WMF, by the metafile crate's own reading of the bytes, kept with its bitmaps decoded. A header it refuses is
+/// The pixels of a TIFF's first page as the page draws them, for a paste and Convert to Group, which keep them as a PNG. `None` for a form that is
+/// not drawn, for a file that does not read and, with `expect`, for one of another size.
+#[must_use]
+pub fn tiff_pixels(bytes: &[u8], expect: Option<(u32, u32)>) -> Option<Raw> {
+    (bytes.len() <= MAX_PICTURE_BYTES).then(|| raster(Format::Tiff, bytes, expect).ok()).flatten()
+}
+
+/// A metafile, by the metafile crate's own reading of the bytes, kept with its bitmaps decoded. A header it refuses is
 /// the placeholder's; a bug in either is caught and is the placeholder too.
 fn decode_metafile(bytes: &[u8], room: &mut DecodeRoom) -> Decoded {
     match catch_unwind(AssertUnwindSafe(|| diacraft_metafile::parse(bytes).map(|pic| metafile::MetaPicture::new(pic, room)))) {
@@ -419,8 +487,8 @@ pub(crate) fn pixmap_of(width: u32, height: u32, rgba: &[u8]) -> Decoded {
     Decoded::Raster(Arc::new(pixmap))
 }
 
-/// The size of a PNG, JPEG or BMP in pixels from its header, without decoding it. `None` for bytes that are not one of them, or whose
-/// header is cut short. A JPEG's is found by walking its segments to the first frame header, a bounded number of them.
+/// The size of a PNG, JPEG, BMP, GIF or TIFF in pixels from its header, without decoding it (a GIF's is its screen's, a TIFF's its first
+/// page's). `None` for bytes that are not one of them, or whose header is cut short. A JPEG's is found by walking its segments to the first frame header, a bounded number of them.
 pub(crate) fn header_size(bytes: &[u8]) -> Option<(u32, u32)> {
     let be32 = |at: usize| bytes.get(at..at + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
     let le32 = |at: usize| bytes.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
@@ -457,6 +525,8 @@ pub(crate) fn header_size(bytes: &[u8]) -> Option<(u32, u32)> {
             }
             None
         }
+        Format::Gif => le16(6).zip(le16(8)),
+        Format::Tiff => self::tiff::header(bytes),
         _ => None,
     }
 }
@@ -472,6 +542,12 @@ pub(crate) fn foreign_of<T: Target>(frame: &Frame<'_, '_, '_, T>, sc: &ShapeCtx<
         Ok(Some(step)) => cx.res.shape(&step.shape).and_then(|m| m.foreign.clone()),
         _ => None,
     }
+}
+
+/// The pixel space of `pixmap` (y down, its first row at the top) through `box_local` of the shape's frame, its top row along the box's upper edge, and on by `to_paper`.
+fn pixels_to(to_paper: Affine, box_local: Rect, pixmap: &Pixmap) -> Affine {
+    let (w, h) = (f64::from(pixmap.width()), f64::from(pixmap.height()));
+    to_paper * Affine::translate((box_local.x0, box_local.y1)) * Affine::scale_non_uniform(box_local.width() / w, -box_local.height() / h)
 }
 
 /// What a picture is clipped to (its frame, or the clipping path) and the box of its image, in the shape's own coordinates;

@@ -1,0 +1,77 @@
+place	name_u	category	target	words
+1	ImproperAssociation	Association	0	This association links two data or message shapes.
+2	CancelOutsideOfTransaction	Intermediate Events	0	This cancel event is not attached to a transaction.
+3	SequenceFlowCrossingPoolBoundary	Sequence Flow	0	This sequence flow runs between different pools, or into a pool from outside.
+4	MessageFlowSamePool	Message Flow	0	Both ends of this message flow are in one pool.
+5	StartEventTarget	Start Events	0	A sequence flow leads into this start event.
+6	MissingEndEvent	End Events	1	This page's top-level process has a start event and no end event.
+7	MissingEndEventInTask	End Events	0	This sub-process has a start event inside it and no end event.
+8	MissingEndEventOnBoundary	End Events	0	A start event sits on this sub-process's edge and no end event does.
+9	MissingStartEvent	Start Events	1	This page's top-level process has an end event and no start event.
+10	MissingStartEventInTask	Start Events	0	This sub-process has an end event inside it and no start event.
+11	MissingStartEventOnBoundary	Start Events	0	An end event sits on this sub-process's edge and no start event does.
+12	SequenceFlowCrossingSubProcessBoundary	Sequence Flow	0	This sequence flow crosses the edge of an expanded sub-process.
+13	SequenceFlowFromGateways	Gateways	0	This gateway has no sequence flow going out.
+14	SequenceFlowToGateways	Gateways	0	No sequence flow comes into this gateway.
+15	SequenceFlowFromActivities	Activities	0	This activity has no sequence flow going out.
+16	WrongNumberOfOutgoingSequenceFlows	Intermediate Events	0	This intermediate event does not have exactly one sequence flow going out.
+17	WrongNumberOfOutgoingSequenceFlows2	Intermediate Events	0	This throwing event does not have exactly one sequence flow going out.
+18	NoSequenceFlowFromStartEvent	Start Events	0	No sequence flow leaves this start event.
+19	SequenceFlowToActivities	Activities	0	No sequence flow comes into this activity.
+20	SequenceFlowToEvents	Intermediate Events	0	No sequence flow comes into this intermediate event.
+21	SequenceFlowToEvents2	Intermediate Events	0	No sequence flow comes into this throwing event.
+22	NoSequenceFlowToEndEvent	End Events	0	No sequence flow comes into this end event.
+23	WrongNumberOfIncomingSequenceFlowsIntermediateThrowing	Intermediate Events	0	This throwing event does not have exactly one sequence flow coming in.
+24	WrongNumberOfIncomingSequenceFlowsIntermediate1	Intermediate Events	0	This free compensation event does not have exactly one sequence flow coming in.
+25	WrongNumberOfIncomingSequenceFlowsIntermediate2	Intermediate Events	0	This plain intermediate event does not have exactly one sequence flow coming in.
+26	WrongNumberOfOutgoingSequenceFlows3	Intermediate Events	0	This non-interrupting event does not have exactly one sequence flow going out.
+27	CompensationOutgoingFlow	Intermediate Events	0	A sequence flow leaves this attached compensation event.
+28	SequenceFlowToBoundaryEvent	Intermediate Events	0	A sequence flow leads into this attached event.
+29	CancelButNoTransaction	End Events	0	This cancel end event is not inside a transaction.
+30	SequenceFlowFromEndEvent	End Events	0	A sequence flow leaves this end event.
+31	LinkOrNoneOnBoundary	Intermediate Events	0	A plain or link event is attached to an activity.
+32	LinkTargetAndSource	Intermediate Events	0	This link event has sequence flows both in and out.
+33	ReceiveTaskOutgoingFlow	Tasks	0	A message flow leaves this receive task.
+34	SendIncomingMessageFlow	Tasks	0	A message flow comes into this send task.
+35	ScriptManualMessageFlow	Tasks	0	A message flow touches this script or manual task.
+36	TooFewGates	Gateways	0	This gateway neither splits nor merges the flow.
+37	InconsistentGateIndicator	Gateways	1	This page mixes exclusive gateways with and without the X marker.
+38	InvalidGatewayTarget	Gateways	0	This flow from an event-based gateway does not lead to a receive task or to a message, timer or signal event.
+39	InconsistentGatewayTargets	Gateways	0	This event-based gateway leads both to tasks and to message events.
+40	OutgoingConditionalSequenceFlow	Activities	0	The only sequence flow leaving this activity is conditional.
+41	DataObjectNoAssociation	Artifacts	0	No association links this data object or data store.
+42	ImproperAssociation2	Association	0	This association links no data, message or note shape, and is not a compensation link.
+43	CompensationActivitySequenceFlow	Activities	0	A sequence flow touches this compensation activity.
+44	SameSourceAndTarget	Sequence Flow, Message Flow	0	This flow starts and ends on the same shape.
+45	NoTargetOrSource	Sequence Flow, Message Flow	0	An end of this flow is not glued to a shape.
+46	NoTargetOrSourceAssociation	Association	0	An end of this association is not glued to a shape.
+47	SequenceFlowBetweenNonFlowObjects	Sequence Flow	0	A sequence flow is glued to this shape, which takes no part in the flow.
+48	ImproperMessageFlowConnection	Message Flow	0	A message flow is glued to this shape, which cannot send or receive messages.
+49	MessageFlowToStartEvent	Start Events	0	A message flow comes into this start event, whose trigger is not Message or Multiple.
+50	MessageFlowFromStartEvent	Start Events	0	A message flow leaves this start event.
+51	MessageFlowToIntermediateEvent	Intermediate Events	0	A message flow comes into this intermediate event, whose trigger is not Message or Multiple.
+52	MessageFlowFromIntermediateEvent	Intermediate Events	0	A message flow leaves this catching event.
+53	MessageFlowToIntermediateThrowingEvent	Intermediate Events	0	A message flow comes into this throwing event.
+54	MessageFlowFromIntermediateThrowingEvent	Intermediate Events	0	A message flow leaves this throwing event, whose result is not Message or Multiple.
+55	MessageFlowToEndEvent	End Events	0	A message flow comes into this end event.
+56	MessageFlowFromEndEvent	End Events	0	A message flow leaves this end event, whose result is not Message or Multiple.
+57	TooManyIncomingMessageFlows	Start Events	0	Several message flows come into this start event, whose trigger is not Multiple.
+58	IntermediateThrowingOnBoundary	Intermediate Events	0	This throwing event is attached to an activity.
+59	IntermediateErrorOnBoundary	Intermediate Events	0	This error event is not attached to an activity.
+60	ImproperConditionalSequenceFlow	Events	0	A conditional flow leaves this event.
+61	ImproperConditionalSequenceFlow2	Gateways	0	A conditional flow leaves this parallel or complex gateway.
+62	SequenceFlowNotConditional	Gateways	0	A conditional flow leaves this gateway.
+63	EventSubProcessNoSequenceFlows	Sequence Flow, Sub-Process	0	A sequence flow touches this event sub-process.
+64	StartEventTriggerOfEventSubProcess	Start Events	0	This event sub-process does not hold exactly one event with a trigger it may start on.
+65	OneStartEventForEventSubProcess	Start Events	0	This event sub-process does not hold exactly one start event.
+66	CompensationStartEventNotForTopLevelProcess	Start Events	0	This compensation start event stands in the top-level process.
+67	CompensationAttachedToBoundary	Intermediate Events	0	This compensation event is not attached to an activity.
+68	EventGatewayTwoSequenceFlows	Gateways	0	This event-based gateway has fewer than two sequence flows going out.
+69	EventGatewayReceiveTasks	Gateways	0	An event is attached to this receive task, which follows an event-based gateway.
+70	TaskBpmn12NotValid	Tasks	0	This task comes from an older BPMN stencil; replace it with a current Task.
+71	EventGatewayMessageIntermediateEvents	Gateways	0	This event-based gateway leads both to message events and to receive tasks.
+72	FlowToFromMessages	Messages	0	This message needs an association, or a place on a message flow's middle, and no other link.
+73	AdHocRequirements	Sub-Process	0	This ad hoc sub-process holds no task.
+74	AdHocLimitations	Sub-Process	0	This ad hoc sub-process holds a start or end event.
+75	StartEventsInSubProcesses	Sub-Process	0	A start event in this sub-process has a trigger.
+76	NoninterruptingStartEvents	Start Events	0	This non-interrupting start event is not inside an event sub-process.

@@ -1,10 +1,12 @@
 //! Shapes: drop an instance of a master, move, resize, delete. (The text of a shape is `text_edit`.)
 
+mod bound;
 pub(super) mod deleted_part;
 mod drop_phases;
 pub(super) mod forget;
 mod guarded;
 mod labels;
+mod placed;
 mod resize;
 
 use std::collections::{BTreeSet, HashSet};
@@ -28,7 +30,7 @@ pub(crate) use guarded::left_words;
 use resize::{Asker, Rect};
 
 /// The cells of a connector's frame and text block that a link whose master holds them itself takes from its master.
-const LINK_FRAME: [&str; 13] =
+pub(crate) const LINK_FRAME: [&str; 13] =
     ["PinX", "PinY", "Width", "Height", "LocPinX", "LocPinY", "Angle", "TxtPinX", "TxtPinY", "TxtLocPinX", "TxtLocPinY", "TxtWidth", "TxtHeight"];
 
 /// The five routed dynamic connector masters whose drop keeps the master's fill cell: an instance of one takes `FillPattern` from its master and
@@ -88,8 +90,8 @@ pub(super) struct Resized {
     pub(super) size: (f64, f64),
 }
 
-/// The highest `ID` on a page, nested shapes counted, and how many shapes it holds, no deeper than the model allows. Asked of the index of the page's chunks that the session keeps
-/// ([`super::page_index`]), so that a drop reads the chunks an edit replaced and not the whole list.
+/// The highest `ID` on a page, nested shapes counted, as [`super::counted_ids::counted_highest`] answers it, and how many shapes it holds, no deeper than the model allows. Asked of the
+/// index of the page's chunks that the session keeps ([`super::page_index`]), so that a drop reads the chunks an edit replaced and not the whole list.
 pub(crate) fn page_stats(doc: &Document, page: u32) -> Option<(u32, usize)> {
     let top = &doc.page(page)?.shapes;
     Some(super::page_index::ask(|index| index.stats(top)))
@@ -112,9 +114,9 @@ pub(crate) fn subtree_ids(shape: &Shape) -> Vec<u32> {
 }
 
 /// Drops an instance of `spec` centred at (`x`, `y`) on a page: the master is copied into the document if it is not there, and the
-/// instance holds only its pin (what an instance can inherit it does not copy). Nothing needs recalculating: the
-/// instance has the master's size, so every inherited result is the master's own. The new shape's `ID` is the highest on the page plus 1; a
-/// caller that keeps the `ID`s it has given (the session does) uses [`drop_shape_above`].
+/// instance holds only its pin (what an instance can inherit it does not copy). The instance has the master's size, so
+/// every inherited result is the master's own but for the few that read the place or the page ([`placed::settle`]). The new shape's `ID`
+/// is the highest on the page plus 1; a caller that keeps the `ID`s it has given (the session does) uses [`drop_shape_above`].
 pub fn drop_shape(doc: &mut Document, page: u32, spec: &MasterSpec, x: f64, y: f64) -> Result<DropInfo, Problem> {
     drop_shape_above(doc, page, spec, x, y, 0)
 }
@@ -157,8 +159,8 @@ pub(crate) fn drop_shape_from(
         let passed = super::layers::join_named(doc, page, info.id, &spec.layers_in(stencil))?;
         stencil::join_page_data(doc, page, spec.page_data());
         super::page_sized::stand(doc, page, &mut info)?;
-        // A component of a process diagram takes its tag's number.
-        super::component_tags::arrive(doc, page, &[info.id])?;
+        // A component takes its tag's number, and a UML Node, Artifact, Deployment Spec or Component its page's next one.
+        super::arrival_numbers::arrive(doc, page, &[info.id], true)?;
         drop_phases::take_size(doc, page, spec, &mut info)?;
         if !passed.is_empty() {
             let passed = passed.join("; ");
@@ -183,7 +185,7 @@ fn place_shape(doc: &mut Document, page: u32, spec: &MasterSpec, (x, y): (f64, f
     if spec.is_hidden()
         && let Some(pattern) = spec.pattern()
     {
-        let key = if pattern.word() == "line" { "line_pattern_master" } else { "fill_pattern_master" };
+        let key = if pattern.word() == "line" { "line_pattern_master" } else { "fill_pattern_master" }; // i18n: word = fill | line
         return Err(Problem::bad(format!("{} is a {} pattern, not a shape: give its id to format.shape as {key}", spec.name, pattern.word())));
     }
     let (x, y) = (checked("x", x)?, checked("y", y)?);
@@ -229,15 +231,8 @@ fn place_shape(doc: &mut Document, page: u32, spec: &MasterSpec, (x, y): (f64, f
     writes.put(&mut sheet);
     shape.sheet = Arc::new(sheet);
     page_mut(doc, page).ok_or_else(|| Problem::failed("the page went away"))?.push_shape(Arc::new(shape));
-    let (mut width, mut height) = spec.size_in(units);
-    if writes.factor.is_some() {
-        // What reads the cells written is worked out again, and the pin is put where the new box has its middle at the drop point.
-        drop_scale::settle(doc, page, id, Some((x, y)), &writes.names())?;
-        let at = super::require_shape_indexed(doc, page, id)?;
-        let reader = Reader::new(doc);
-        let sheet = SheetRef::Shape(at);
-        (width, height) = (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"));
-    }
+    let scaled = placed::settle(doc, page, id, (x, y), &writes)?;
+    let (width, height) = scaled.unwrap_or_else(|| spec.size_in(units));
     Ok(DropInfo { id, master, name: name.to_string(), width, height, drop_scale: writes.factor, note: writes.note, page_sized: false })
 }
 
@@ -529,7 +524,7 @@ fn resize_cells_with(doc: &mut Document, page: u32, id: u32, Rect { x, y, width,
     let (group, old_size, mut kept);
     let mut held = None;
     let (mut width, mut height) = (width, height);
-    let ((x, y), pose) = {
+    let ((mut x, mut y), pose) = {
         let reader = Reader::new(doc);
         if reader.is_one_d(&sheet) {
             return Err(Problem::failed("a connector is resized by moving its ends"));
@@ -540,9 +535,9 @@ fn resize_cells_with(doc: &mut Document, page: u32, id: u32, Rect { x, y, width,
         group = doc.shape(&at).is_some_and(|s| !s.children.is_empty());
         old_size = (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"));
         kept = kept_sizes(&reader, &sheet);
-        let corner = reader.point_from_page(&at, (x, y));
+        kept.1 |= bound::stays(&reader, &sheet, old_size.1, height);
+        let mut corner = reader.point_from_page(&at, (x, y));
         let pose = reader.pose(&sheet);
-        let mut corner = corner;
         if matches!(asker, Asker::Person) {
             let locks = super::protect::SizeLocks::of(&reader, &sheet);
             if locks.any() {
@@ -576,6 +571,7 @@ fn resize_cells_with(doc: &mut Document, page: u32, id: u32, Rect { x, y, width,
     }
     if !kept.1 {
         write_length(doc, &sheet, "Height", height)?;
+        (x, y) = bound::corner(doc, &sheet, &pose, old_size, (x, y), (width, height));
     }
     // The local pin for the new size, worked out on its own: the pin is placed with it, and the page is recalculated once.
     let loc_x = evaluate_number(doc, &sheet, "LocPinX").unwrap_or_else(|| Reader::new(doc).number(&sheet, "LocPinX"));
@@ -583,7 +579,7 @@ fn resize_cells_with(doc: &mut Document, page: u32, id: u32, Rect { x, y, width,
     // The pin is the local pin carried from the corner by the turn and the flips (nothing for a shape that has neither).
     let (to_pin_x, to_pin_y) = pose.up_vector((loc_x, loc_y));
     let pin = (x + to_pin_x, y + to_pin_y);
-    let (pin_x, pin_y) = if kept.0 || kept.1 { held_pin(&pose, pin, kept) } else { pin };
+    let (pin_x, pin_y) = if kept.0 || kept.1 { bound::held_pin(&pose, pin, kept) } else { pin };
     write_length(doc, &sheet, "PinX", checked("x", pin_x)?)?;
     write_length(doc, &sheet, "PinY", checked("y", pin_y)?)?;
     Ok(Resized { at, group, old_size, kept, held, size: (width, height) })
@@ -618,15 +614,6 @@ fn keeps(reader: &Reader<'_>, sheet: &SheetRef, lock: &str, name: &str) -> bool 
             .resolver()
             .resolve(sheet, &CellAddr::direct(name))
             .is_some_and(|found| found.formula.cell.is_some_and(|cell| matches!(cell.formula, FormulaSlot::Local(_) | FormulaSlot::Inherit)))
-}
-
-/// The pin a resize puts a shape at when it keeps a size: the pin the box asks for, held where it is along each axis of the shape's own frame that is kept. A shape whose height is its text's keeps
-/// the pin it has on that axis (its top edge if the pin is there, its middle if it is in the middle), and the text that wraps differently in a new width moves nothing of it.
-fn held_pin(pose: &Pose, want: P, (width, height): (bool, bool)) -> P {
-    let (dx, dy) = pose.down_vector((want.0 - pose.pin.0, want.1 - pose.pin.1));
-    let (dx, dy) = (if width { 0.0 } else { dx }, if height { 0.0 } else { dy });
-    let (ux, uy) = pose.up_vector((dx, dy));
-    (pose.pin.0 + ux, pose.pin.1 + uy)
 }
 
 /// What a cell directly under `sheet` works out to now, if it is a number.

@@ -159,6 +159,36 @@ fn a_position_picture_is_read_only_inside_a_read_root() {
 }
 
 #[test]
+fn a_folder_of_pictures_is_read_only_inside_a_read_root() {
+    let w = World::new();
+    let mut s = session();
+    let boss = run(&mut s, "shape.drop", json!({"master": "orgchart.executive", "page": 1, "x": 4.25, "y": 9.5}))["id"].clone();
+    run(&mut s, "shapedata.set", json!({"id": boss, "row": "Name", "value": "pic"}));
+    let put = w.confined(|| s.execute("orgchart.pictures_from_folder", &json!({"folder": w.p("read")}))).unwrap();
+    assert_eq!(put["given"], 1, "{put}");
+    let command = "orgchart.pictures_from_folder";
+    let words = refused(&w, &mut s, command, json!({"folder": w.p("outside")}));
+    assert!(words.contains("reading"), "{words}");
+    // A folder that is not there, outside, is outside and nothing more.
+    assert_eq!(words, refused(&w, &mut s, command, json!({"folder": w.p("outside/gone")})));
+    refused(&w, &mut s, command, json!({"folder": w.p("write")}));
+    refused(&w, &mut s, command, json!({"folder": format!("{}/../outside", w.p("read"))}));
+    let writes = AutomationRoots::new(&[], &[&w.base.join("write")]).unwrap().unwrap();
+    let error = file_access::confine_automation(Some(&writes), || s.execute(command, &json!({"folder": w.p("read")}))).unwrap_err().to_string();
+    assert!(error.contains("not granted") && error.contains("--automation-read-root"), "{error}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_in_a_root_that_leads_out_is_no_folder_of_pictures() {
+    let w = World::new();
+    std::os::unix::fs::symlink(w.base.join("outside"), w.base.join("read/photos")).unwrap();
+    let mut s = session();
+    run(&mut s, "shape.drop", json!({"master": "orgchart.executive", "page": 1, "x": 4.25, "y": 9.5}));
+    refused(&w, &mut s, "orgchart.pictures_from_folder", json!({"folder": w.p("read/photos")}));
+}
+
+#[test]
 fn file_save_as_writes_only_inside_a_write_root() {
     let w = World::new();
     let mut s = session();

@@ -14,15 +14,16 @@ mod definitions;
 mod document_sets;
 mod given;
 mod glue;
+mod held_shapes;
 mod held_styles;
 mod links;
 mod named;
 mod on_purpose;
 mod order;
+mod parts;
 mod persons_text;
 mod place;
 mod rows_of_text;
-mod runs;
 mod shape;
 mod stretches;
 mod style_links;
@@ -31,9 +32,11 @@ mod tally;
 mod text;
 mod told;
 
+pub(crate) use parts::InParts;
 pub(crate) use tally::Tally;
 
 use named::Named;
+use parts::{Places, Seen, heads};
 use place::Place;
 use rows_of_text::text_rows;
 use std::cell::OnceCell;
@@ -41,8 +44,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use diacraft_doc::{
-    Cell, CellAddr, DefFamily, Definition, Document, Family, ForeignData, Format, MAX_SHAPE_DEPTH, Master, Owner, Page, PartRole, Resolver, Row,
-    RowKey, Section, Shape, ShapeList, ShapeRef, ShapeType, Sheet, SheetRef, Style, Text, TextPart, ValueKind, is_program_property,
+    Cell, CellAddr, DefFamily, Definition, Document, Family, Format, MAX_SHAPE_DEPTH, Master, Owner, Page, PartRole, Resolver, Row, RowKey, Section,
+    Shape, ShapeList, ShapeRef, ShapeType, Sheet, SheetRef, Style, Text, TextPart, ValueKind, is_program_property,
 };
 
 use super::cells::{self, Same, class_of, is_default, is_drawn_default, kind_of, own_formula, same_formula};
@@ -92,37 +95,29 @@ struct Effective<'a> {
     formula: Option<&'a str>,
 }
 
-/// A list of shapes of the drawing and of the file read back, to be paired, with where they are.
-struct Job<'d> {
-    before: &'d ShapeList,
-    after: &'d ShapeList,
+/// Shapes of the drawing and of the file read back, with where they are.
+struct Job<'a> {
+    before: &'a ShapeList,
+    after: &'a ShapeList,
+    /// Which of them stand for one another. `None` for lists still to be paired.
+    pairs: Option<Vec<Places>>,
     owners: (Owner, Owner),
     paths: (Vec<u32>, Vec<u32>),
     /// The group these lists are the members of was rewritten by a save into the file.
     inside: bool,
 }
 
-/// Two shapes that stand for one, and where each is in its list.
-struct Pair<'a> {
-    before: &'a Arc<Shape>,
-    after: &'a Arc<Shape>,
-    at: (usize, usize),
-}
-
-/// The shapes of two lists, paired.
-struct Paired<'a> {
-    pairs: Vec<Pair<'a>>,
-    /// Shapes of the drawing the file has none for.
-    lost: Vec<&'a Arc<Shape>>,
-    /// Shapes of the file the drawing has none for.
-    added: Vec<&'a Arc<Shape>>,
-}
-
 /// The comparison of two drawings.
-pub(crate) struct Compare<'d> {
+///
+/// The file may be read in parts (`compare/parts.rs`): `after` is then the file without the shapes of its pages, for all of `'d`, and what a shape's cells resolve to is asked of the part in hand,
+/// which lives for `'p`.
+pub(crate) struct Compare<'d: 'p, 'p> {
     before: &'d Document,
     after: &'d Document,
-    resolvers: (OnceCell<Resolver<'d>>, OnceCell<Resolver<'d>>),
+    resolver: OnceCell<Resolver<'d>>,
+    file_resolver: OnceCell<Resolver<'p>>,
+    /// What the parts of the file say, where it is read in parts.
+    parts: Option<Seen<'d>>,
     /// The faces of each drawing by `ID`, and its colours by `IX`: made when the first cell that names one by a number is compared, **charged a step for each before they are made** ([`Compare::same`]).
     faces: (OnceCell<cells::FaceTable<'d>>, OnceCell<cells::FaceTable<'d>>),
     colours: (OnceCell<cells::ColourTable<'d>>, OnceCell<cells::ColourTable<'d>>),
@@ -130,7 +125,7 @@ pub(crate) struct Compare<'d> {
     /// The caller chose to leave the macro project out of the file: it is no loss.
     macros_left_out: bool,
     meter: Meter,
-    /// Whether the root of the drawing is DiaCraft's own to state, worked out when a file first holds a cell of it that the drawing does not ([`Compare::states_the_root`]).
+    /// Whether the root of the drawing is DiaCraft's own to state, worked out when a file first holds a cell of it that the drawing does not (`cell.rs`).
     own_root: OnceCell<bool>,
     /// The first places that differ, in words with the names of cells and no more, for a test or a person who asks [`super::explain`]; at most [`MOST_TRACE`].
     pub(crate) trace: Vec<String>,
@@ -155,6 +150,8 @@ pub(crate) struct Compare<'d> {
     splice: Option<Splice<'d>>,
     /// Whether the file is an `.odg` the model writer made ([`Compare::for_odg_model`]).
     odg_model: bool,
+    /// Whether it is one, or one that such a file became by saves into it ([`super::Rewritten::of_the_model`]): the markup of a shape is asked for as that writer writes it.
+    model_file: bool,
     /// What the model writer said of the shapes it wrote ([`Compare::told`]), by (page `ID`, shape `ID`).
     told: HashMap<(u32, u32), u32>,
     /// What the writer was given beside the drawing ([`super::Beside`], [`Compare::with_beside`]).
@@ -170,6 +167,8 @@ pub(crate) struct Compare<'d> {
     pose_here: bool,
     /// Whether the group the shape in hand is a member of was rewritten by the save (the writer writes its members again with it).
     parent_rewritten: bool,
+    /// What is known of the shape in hand as a member of a group whose frame the file does not hold.
+    members: shape::members::Members<'d, 'p>,
     /// Whether the page in hand was rewritten by the save (a page resized: the paths of its connectors are shifted).
     on_rewritten_page: bool,
     /// Whether the shape in hand is a group, for a splice: the file reads its pin back as the box of its members.
@@ -180,6 +179,8 @@ pub(crate) struct Compare<'d> {
     shows_object: OnceCell<bool>,
     /// The paragraph styles of the drawing and of the file ([`Compare::markup_kept`]).
     paragraph_styles: OnceCell<(style_names::ParagraphStyles<'d>, style_names::ParagraphStyles<'d>)>,
+    /// Where the shapes of the page or master in hand lead ([`Compare::shown_by_shape`]).
+    leads: shape::leads::Leads<'d, 'p>,
 }
 
 /// What a save that splices into the drawing's own `.odg` file is compared by. The file keeps what the save did not touch byte for byte, so that part reads back as it was read;
@@ -193,8 +194,8 @@ struct Splice<'d> {
     /// The shapes the drawing held when the file was last read or saved, by where each is held: a shape of the drawing that is one of them is a shape the save did not touch. `None` when there is no
     /// such drawing to ask: every shape is then a shape the save left as it was.
     unedited: Option<std::collections::HashSet<usize>>,
-    /// The shapes of that drawing's pages, by the page and `ID` (a shape's `ID` is its page's own): a shape of the drawing that is none of them is new, and the save wrote it from its cells and its
-    /// kept markup. The shapes of masters are in none, so a master's shape is never taken for a page's.
+    /// The shapes of that drawing's pages and masters, by their page or master and `ID` (a shape's `ID` is its owner's own): a shape of the drawing that is none of them is new, and the save wrote
+    /// it from its cells and its kept markup.
     known: HashMap<(Owner, u32), &'d Shape>,
     /// The pages of that drawing by `ID`: a page whose own cells differ from its namesake's was rewritten by the save (its size sets the master page and the layout it names).
     pages: HashMap<u32, &'d Arc<Page>>,
@@ -204,13 +205,18 @@ struct Splice<'d> {
     said: super::Said,
 }
 
-impl<'d> Compare<'d> {
+/// The place of each page by `ID`, in the drawing and in the file.
+type PagePlaces = (HashMap<u32, usize>, HashMap<u32, usize>);
+
+impl<'d, 'p> Compare<'d, 'p> {
     /// A comparison of `before`, the drawing the writer was given, with `after`, the drawing its file reads back as.
-    pub(crate) fn new(before: &'d Document, after: &'d Document, macros_left_out: bool, max: u64) -> Compare<'d> {
+    pub(crate) fn new(before: &'d Document, after: &'d Document, macros_left_out: bool, max: u64) -> Compare<'d, 'd> {
         Compare {
             before,
             after,
-            resolvers: (OnceCell::new(), OnceCell::new()),
+            resolver: OnceCell::new(),
+            file_resolver: OnceCell::new(),
+            parts: None,
             faces: (OnceCell::new(), OnceCell::new()),
             colours: (OnceCell::new(), OnceCell::new()),
             tally: Tally::default(),
@@ -228,6 +234,7 @@ impl<'d> Compare<'d> {
             glued_here: [None; 2],
             splice: None,
             odg_model: false,
+            model_file: false,
             told: HashMap::new(),
             beside: Default::default(),
             rewritten_here: false,
@@ -235,41 +242,27 @@ impl<'d> Compare<'d> {
             muted: 0,
             pose_here: false,
             parent_rewritten: false,
+            members: Default::default(),
             on_rewritten_page: false,
             group_here: false,
             new_here: false,
             shows_object: OnceCell::new(),
             paragraph_styles: OnceCell::new(),
+            leads: shape::leads::Leads::default(),
         }
     }
 
     /// This comparison as that of a save that splices into the drawing's own `.odg` ([`Splice`]): `baseline` is the drawing as the file was last read or saved. The shapes it holds are
     /// found by where they are held, a step each; a drawing past the steps has none, and every shape is then compared whole.
-    pub(crate) fn for_splice(mut self, baseline: Option<&'d Document>, earlier: &super::Rewritten, said: &super::Said) -> Compare<'d> {
-        let mut known = HashMap::new();
-        let unedited = baseline.map(|base| {
-            let mut held = std::collections::HashSet::new();
-            let mut lists: Vec<(Owner, &ShapeList)> = base.pages.iter().map(|page| (Owner::Page(page.id), &page.shapes)).collect();
-            while let Some((owner, list)) = lists.pop() {
-                if !self.meter.charge(list.len().saturating_add(1)) {
-                    (held, known) = Default::default();
-                    break;
-                }
-                for shape in list.iter() {
-                    held.insert(std::ptr::from_ref::<Shape>(shape).addr());
-                    known.insert((owner, shape.id), &**shape);
-                    if !shape.children.is_empty() {
-                        lists.push((owner, &shape.children));
-                    }
-                }
-            }
-            held
-        });
+    pub(crate) fn for_splice(mut self, baseline: Option<&'d Document>, earlier: &super::Rewritten, said: &super::Said) -> Self {
+        let found = baseline.map(|base| held_shapes::of(base, &self.meter));
+        let (unedited, known) = found.map_or_else(Default::default, |(held, known)| (Some(held), known));
         let pages = baseline.map_or_else(HashMap::new, |base| base.pages.iter().map(|page| (page.id, page)).collect());
         let mut now = earlier.clone();
         for (shape, bits) in &said.muted {
             *now.muted.entry(*shape).or_default() |= *bits;
         }
+        self.model_file = earlier.of_the_model;
         self.splice = Some(Splice { unedited, known, pages, now, said: said.clone() });
         self
     }
@@ -278,14 +271,14 @@ impl<'d> Compare<'d> {
     /// forms are no loss: a number to the file's own precision, a colour of DiaCraft's own written as a constant, the formulas of a turned or flipped shape's outline and connection points
     /// written as their values, and the markup that only spells what the cells say ([`kept::spells_the_cells`]). **What the file is not asked for is only what the cells that came back say**:
     /// a difference of a cell is counted as ever.
-    pub(crate) fn for_odg_model(mut self) -> Compare<'d> {
-        self.odg_model = true;
+    pub(crate) fn for_odg_model(mut self) -> Self {
+        (self.odg_model, self.model_file) = (true, true);
         self
     }
 
     /// This comparison knowing what the writer was given beside the drawing: what the shapes show of the effect cells that they do not hold, from which it makes their extrusion (so what
     /// the drawing kept of an earlier one is not asked for), and the names it gave groups.
-    pub(crate) fn with_beside(mut self, (now, before, names, looks): super::Beside<'_>) -> Compare<'d> {
+    pub(crate) fn with_beside(mut self, (now, before, names, looks): super::Beside<'_>) -> Self {
         self.beside = (Arc::clone(now), Arc::clone(before), Arc::clone(names), Arc::clone(looks));
         self
     }
@@ -512,11 +505,11 @@ impl<'d> Compare<'d> {
     }
 
     fn resolver_before(&self) -> &Resolver<'d> {
-        self.resolvers.0.get_or_init(|| Resolver::new(self.before))
+        self.resolver.get_or_init(|| Resolver::new(self.before))
     }
 
-    fn resolver_after(&self) -> &Resolver<'d> {
-        self.resolvers.1.get_or_init(|| Resolver::new(self.after))
+    fn resolver_after(&self) -> &Resolver<'p> {
+        self.file_resolver.get_or_init(|| Resolver::new(self.after))
     }
 
     // ---------------------------------------------------------------------------------------------------------------------------------- cells
@@ -560,6 +553,8 @@ impl<'d> Compare<'d> {
             // The points of a path and of a connection point are stored in the file in a unit of their own (a hundredth of a millimetre): an `.odg` reads them back that near (about 0.01 mm).
             let verdict = match (verdict, local) {
                 (Same::No, Some(found)) if self.odg_same_number(place, wanted.text(), found.text()) => Same::InAnotherForm,
+                (Same::No, _) if self.members.says_place(place) || self.turns_no_label(place, before) => Same::InAnotherForm,
+                (Same::No, _) if self.reads_the_root_alike(place, wanted.text(), local.map(|v| v.text())) => Same::InAnotherForm,
                 _ => verdict,
             };
             let verdict = self.persons_text(verdict, place, before, after)?;
@@ -592,24 +587,6 @@ impl<'d> Compare<'d> {
     fn reads_default_formula(&self, place: &Place<'_>, before: &Cell) -> bool {
         let Some(default) = cells::default_formula(place.section.map(|(name, _)| name), place.name) else { return false };
         own_formula(before).is_some_and(|wanted| same_formula(wanted, default) != Same::No)
-    }
-
-    /// Whether the cell the file holds and the drawing does not is **what a writer states for the root style of a drawing of DiaCraft's own where nothing says**
-    /// (`diacraft_doc::root_text`): the value the renderer assumes, so that the file draws as the drawing does. The writer states it in the file and hands the drawing back as it was, and a later save into
-    /// that file reads it. A root that came from another program's file is the file's own, and a cell it gains is a difference.
-    fn states_the_root(&self, place: &Place<'_>, value: &str) -> bool {
-        if !matches!(place.sheets.0, SheetRef::Style(0)) {
-            return false;
-        }
-        let section = place.section.map(|(name, _)| name);
-        let stated = diacraft_doc::root_text::CELLS.iter().any(|cell| {
-            let in_row_zero = match cell.section {
-                Some(_) => matches!(place.row, Some(RowKey::Ix(0))),
-                None => place.row.is_none(),
-            };
-            cell.name == place.name && cell.section == section && in_row_zero && cell.value == value
-        });
-        stated && *self.own_root.get_or_init(|| diacraft_doc::root_text::rows_are_ours_to_state(self.before))
     }
 
     /// Whether what a section kept beside its rows is in the file's. **Only a Geometry section is numbered**: a writer writes no `IX` on any other section it writes anew,
@@ -669,6 +646,7 @@ impl<'d> Compare<'d> {
                 Some(_) => pairs.get(position).copied().flatten().and_then(|at| after.rows.get(at)),
                 None => after.rows.get(position).filter(|row| !row.del),
             };
+            let found = found.filter(|row| !self.is_renumbered(sheets, name, (wanted, row), after));
             let class = class_of(Some(name), "");
             let mut differs = 0u32;
             match found {
@@ -690,10 +668,10 @@ impl<'d> Compare<'d> {
                     let place = key.as_ref();
                     differs |= self.cells(sheets, Some((name, ix)), place, &wanted.cells, &row.cells)?;
                     // A glue point of the row that did not come back, or a paragraph's or a run's held style. **The `draw:glue-point` of a turned or flipped shape is written again** in the
-                    // page's axes for the pose it has now (a splice): the element the drawing holds is the file's old one, and the row's cells say where it is.
+                    // page's axes for the pose it has now (a splice), and that of a copy from its cells: the element the drawing holds is an older one, and the row's cells say where it is.
                     if let Some(data) = wanted.ext.get()
                         && let Some(held) = data.odf.held.as_ref()
-                        && !(self.pose_here && held.group == diacraft_doc::HeldGroup::Glue)
+                        && !((self.pose_here || self.new_here) && held.group == diacraft_doc::HeldGroup::Glue)
                     {
                         let have: Vec<diacraft_doc::Held> = row.ext.get().and_then(|f| f.odf.held.clone()).into_iter().collect();
                         let lost = self.held_lost(std::slice::from_ref(held), &have);
@@ -755,10 +733,10 @@ impl<'d> Compare<'d> {
             || (place.section.is_none() && matches!(place.name, "Angle" | "TxtAngle") && same_angle(wanted, found))
     }
 
-    /// Whether the row is one of text formatting that the file holds as another row of its section: the file's reader gives one row to formatting that is the same (**only for a splice**), so a row the
+    /// Whether the row is one of text formatting that the file holds as another row of its section: the reader of an `.odg` gives one row to formatting that is the same (**only for one**), so a row the
     /// drawing numbered anew for the same cells has no number of its own there.
     fn shared_row(&self, sheets: &(SheetRef, SheetRef), section: &str, wanted: &Row, after: &Section) -> bool {
-        if self.splice.is_none() || !matches!(section, "Character" | "Paragraph" | "Tabs") {
+        if !self.reads_odg() || !matches!(section, "Character" | "Paragraph" | "Tabs") {
             return false;
         }
         // The row is looked for in every row of the file's section, and each is asked each of its cells: **charged before the scan is made**. A walk past its budget answers "held" (never a
@@ -808,7 +786,7 @@ impl<'d> Compare<'d> {
         position: usize,
     ) -> Result<u32, Stop> {
         // A connection point the file holds beside the drawing's (the reader gives a new group its own) loses nothing the drawing holds (a splice).
-        if self.splice.is_some() && name == "Connection" {
+        if self.splice.is_some() && name == "Connection" || self.is_told_by_its_letters(name, key) {
             return Ok(0);
         }
         let mut differs = 0u32;
@@ -925,54 +903,17 @@ impl<'d> Compare<'d> {
     // ------------------------------------------------------------------------------------------------------------------------------- shapes
 
     /// The text of a shape: the characters paragraph by paragraph, the fields, and the formatting the paragraphs and runs held. → the classes (bits) that differ.
-    fn text(&mut self, before: &Text, after: Option<&Text>, moved: Option<&diacraft_doc::Kept>) -> Result<u32, Stop> {
+    fn text(&mut self, shape: &Shape, after: Option<&Text>, moved: Option<&diacraft_doc::Kept>) -> Result<u32, Stop> {
+        let Some(before) = shape.text.as_deref() else { return Ok(0) };
         self.step(before.parts.len())?;
         self.text_paragraphs(before, after)?;
         self.text_elements(before, after)?;
-        let mut flags = 0;
         let fields = fields_in(before);
         if fields > after.map_or(0, fields_in) {
             let lost = fields.saturating_sub(after.map_or(0, fields_in));
             self.count(Class::Fields, u64::try_from(lost).unwrap_or(u64::MAX), || format!("{fields} fields, {lost} of them not in the file"));
         }
-        if let Some(held) = before.ext.get() {
-            let found = after.and_then(|t| t.ext.get());
-            let have = found.map_or(&[][..], |f| f.odf.paragraphs.as_slice());
-            let held_paragraphs = &held.odf.paragraphs;
-            // The formatting a shape a save into the file rewrote held is the file's earlier text ([`Splice`]): it is not asked for, and its links are apart (`links`).
-            let earlier = self.rewritten_here || self.new_here;
-            let (wanted, count) = (kept::paragraphs_asked(held_paragraphs.len(), before), have.len());
-            if !earlier && wanted > count {
-                flags |=
-                    self.flag(Class::TextFormatting, || format!("the text held the formatting of {wanted} paragraphs, and the file's of {count}"));
-            }
-            for (at, (wanted, found)) in held_paragraphs.iter().zip(have.iter()).enumerate() {
-                let mut why: Option<&'static str> = None;
-                if !earlier && self.held_lost_text(&wanted.style.held, &found.style.held) {
-                    why = Some("a held value of its style");
-                }
-                // The runs, by the characters they cover and not by where one ends and the next begins: the writer joins neighbouring runs of one style.
-                let runs = self.runs_differ(&wanted.runs, &found.runs)?;
-                if let Some(runs) = runs.why.filter(|_| !earlier) {
-                    why = Some(runs);
-                }
-                let links = if earlier { 0 } else { runs.links };
-                self.count(Class::Hyperlinks, links, || format!("{links} links of the paragraph {at} are not in the file's"));
-                if !earlier && text::levels_differ(&wanted.levels, &found.levels) {
-                    why = Some("its list levels");
-                }
-                if !earlier && wanted.element != found.element && wanted.element.is_some() {
-                    why = Some("its element");
-                }
-                if let Some(why) = why {
-                    flags |= self.flag(Class::TextFormatting, || format!("the paragraph {at} differs in {why}"));
-                }
-            }
-            if !earlier {
-                self.beside_the_characters(held, found, moved);
-            }
-        }
-        Ok(flags)
+        self.held_formatting(shape, after, moved)
     }
 
     /// **The runs of a paragraph of the drawing against the file's, by the characters they cover**.
@@ -999,39 +940,10 @@ impl<'d> Compare<'d> {
         Ok(said)
     }
 
-    /// A picture or an object a shape shows, and the paragraphs a picture held.
-    fn foreign(&mut self, before: &ForeignData, after: Option<&ForeignData>) {
-        let object = before.attr("ForeignType") == Some("Object");
-        let class = if object { Class::Objects } else { Class::Pictures };
-        // **The paragraphs a picture's `draw:image` held** (the words LibreOffice draws on a picture, which the `.odg` reader keeps whole on the picture): each in the file's, or the
-        // paragraphs are counted as text that differs.
-        if let Some(wanted) = before.ext.get().map(|data| &data.odf.kept).filter(|kept| !kept.is_empty()) {
-            let none = diacraft_doc::Passthrough::new();
-            let have = after.and_then(|f| f.ext.get()).map_or(&none, |data| &data.odf.kept);
-            if !self.nodes_kept(wanted, have) {
-                let n = u64::try_from(wanted.len()).unwrap_or(u64::MAX);
-                self.count(Class::Text, n, || format!("the {n} paragraphs the picture held are not in the file's"));
-            }
-        }
-        let Some(found) = after else {
-            self.count(class, 1, || "the shape shows none in the file".to_owned());
-            return;
-        };
-        let same_picture = match (&before.picture, &found.picture) {
-            (Some(wanted), Some(have)) => Arc::ptr_eq(wanted, have) || wanted.bytes == have.bytes,
-            (Some(_), None) => false,
-            (None, _) => true,
-        };
-        let same_kind = !object || found.attr("ForeignType") == Some("Object");
-        if !same_picture || !same_kind {
-            self.count(class, 1, || if same_kind { "the picture's bytes differ" } else { "it is no object in the file" }.to_owned());
-        }
-    }
-
     /// Two shapes that stand for one: everything the drawing's holds. → the classes that differ, as bits.
     fn shape(&mut self, before: &Shape, after: &Shape, at: &(ShapeRef, ShapeRef)) -> Result<u32, Stop> {
         self.glued_here = [true, false].map(|begin| self.glued.get(&(before.id, begin)).copied());
-        self.begin_shape(before, at);
+        self.begin_shape((before, after), at)?;
         self.group_here = self.splice.is_some() && before.kind == ShapeType::Group;
         self.named_rows = self.rows_its_words_name(before, &at.0);
         let mut flags = 0;
@@ -1039,7 +951,7 @@ impl<'d> Compare<'d> {
             let (wanted, found) = (&before.kind, &after.kind);
             flags |= self.flag(Class::Shapes, || format!("a shape of the kind {wanted:?} is of the kind {found:?} in the file"));
         }
-        self.count_shape_number(before, after);
+        self.count_shape_number(before, after, at.0.owner);
         if self.name_lost(before, after, at.0.owner) {
             flags |= self.flag(Class::ShapeAttributes, || "the shape's name".to_owned());
         }
@@ -1070,65 +982,10 @@ impl<'d> Compare<'d> {
         Ok(flags)
     }
 
-    /// The shapes of two lists (a page's, a master's, a group's) paired: by `ID`, and what the file gave another number by its place among those left. The shapes of the drawing the file has
-    /// none for, and the shapes the file has that the drawing has none for, are left over.
-    fn pair<'a>(&mut self, before: &'a ShapeList, after: &'a ShapeList) -> Result<Paired<'a>, Stop> {
-        self.step(before.len().saturating_add(after.len()))?;
-        let mut paired = Paired { pairs: Vec::new(), lost: Vec::new(), added: Vec::new() };
-        // A file that is spliced into numbers its shapes by their place, and writes them in the order the drawing holds them: as many shapes as the drawing holds are paired by place ([`Splice`]).
-        // **So are an `.odg` the model writer made**, where a shape that shares its style keeps no number and the file numbers it by its place, when each pair is [`alike`].
-        let by_place = || {
-            self.splice.is_some()
-                || before.iter().zip(after.iter()).all(|(b, a)| b.id == a.id)
-                || self.odg_model && before.iter().zip(after.iter()).all(|(b, a)| alike(b, a))
-        };
-        if before.len() == after.len() && by_place() {
-            for (at, (b, a)) in before.iter().zip(after.iter()).enumerate() {
-                paired.pairs.push(Pair { before: b, after: a, at: (at, at) });
-            }
-            return Ok(paired);
-        }
-        // By `ID`: a file may hold an `ID` twice, and the first not yet taken is the one.
-        let mut ids: Vec<(u32, usize)> = after.iter().enumerate().map(|(at, shape)| (shape.id, at)).collect();
-        ids.sort_unstable();
-        // For each `ID`, the next place in `ids` not yet given to a shape of the drawing, and where its places end: the shapes of one `ID` are paired in order, each in one step, however many share it.
-        let mut cursors: HashMap<u32, (usize, usize)> = HashMap::new();
-        for (place, (id, _)) in ids.iter().enumerate() {
-            cursors.entry(*id).and_modify(|(_, end)| *end = place.saturating_add(1)).or_insert((place, place.saturating_add(1)));
-        }
-        let mut taken = vec![false; after.len()];
-        let mut lost: Vec<(usize, &'a Arc<Shape>)> = Vec::new();
-        for (at, shape) in before.iter().enumerate() {
-            let found = cursors.get_mut(&shape.id).and_then(|(next, end)| {
-                let place = (*next < *end).then(|| ids.get(*next).map(|(_, place)| *place)).flatten();
-                *next = next.saturating_add(1);
-                place
-            });
-            match found.and_then(|place| after.get(place).map(|other| (place, other))) {
-                Some((place, other)) => {
-                    if let Some(slot) = taken.get_mut(place) {
-                        *slot = true;
-                    }
-                    paired.pairs.push(Pair { before: shape, after: other, at: (at, place) });
-                }
-                None => lost.push((at, shape)),
-            }
-        }
-        let mut added: Vec<(usize, &'a Arc<Shape>)> = after.iter().enumerate().filter(|(at, _)| taken.get(*at) == Some(&false)).collect();
-        // What the file gave another number: the first of those left on each side, in order.
-        let renumbered = lost.len().min(added.len());
-        for ((at, shape), (place, other)) in lost.drain(..renumbered).zip(added.drain(..renumbered)) {
-            paired.pairs.push(Pair { before: shape, after: other, at: (at, place) });
-        }
-        paired.lost = lost.into_iter().map(|(_, shape)| shape).collect();
-        paired.added = added.into_iter().map(|(_, shape)| shape).collect();
-        Ok(paired)
-    }
-
     /// A shape and every shape in it counted as lost (the file has none like it) or as added (the drawing has none like it), with the formulas of the lost.
     fn whole(&mut self, root: &Shape, lost: bool) -> Result<(), Stop> {
         let mut stack: Vec<(&ShapeList, usize)> = Vec::new();
-        let visit = |this: &mut Compare<'d>, shape: &Shape| -> Result<(), Stop> {
+        let visit = |this: &mut Self, shape: &Shape| -> Result<(), Stop> {
             this.step(1)?;
             if !shape.del {
                 let (id, name) = (shape.id, shape.name_u.clone());
@@ -1176,20 +1033,32 @@ impl<'d> Compare<'d> {
     }
 
     /// The shapes of a page or a master part of the drawing against the file's, down every group.
-    fn shapes(&mut self, before: &'d ShapeList, after: &'d ShapeList, owners: (Owner, Owner)) -> Result<(), Stop> {
-        let mut jobs = vec![Job { before, after, owners, paths: (Vec::new(), Vec::new()), inside: false }];
-        while let Some(job) = jobs.pop() {
-            let paired = self.pair(job.before, job.after)?;
-            for shape in &paired.lost {
-                self.whole(shape, true)?;
-            }
-            for shape in &paired.added {
-                self.whole(shape, false)?;
-            }
-            self.drawn_order(&paired.pairs)?;
-            for pair in paired.pairs {
+    fn shapes(&mut self, before: &ShapeList, after: &ShapeList, owners: (Owner, Owner)) -> Result<(), Stop> {
+        self.shapes_of(Job { before, after, pairs: None, owners, paths: (Vec::new(), Vec::new()), inside: false })
+    }
+
+    /// The shapes of two lists: pairs them, and counts those that are lost or added, and those drawn in another order.
+    fn paired(&mut self, before: &ShapeList, after: &ShapeList) -> Result<Vec<Places>, Stop> {
+        let paired = self.pair(&heads(before), &heads(after))?;
+        for shape in paired.lost.iter().filter_map(|at| before.get(*at)) {
+            self.whole(shape, true)?;
+        }
+        for shape in paired.added.iter().filter_map(|at| after.get(*at)) {
+            self.whole(shape, false)?;
+        }
+        self.drawn_order(before, &paired.pairs)?;
+        Ok(paired.pairs)
+    }
+
+    /// The shapes of a job against one another, down every group.
+    fn shapes_of(&mut self, first: Job<'_>) -> Result<(), Stop> {
+        let mut jobs = vec![first];
+        while let Some(mut job) = jobs.pop() {
+            let pairs = job.pairs.take().map_or_else(|| self.paired(job.before, job.after), Ok)?;
+            for at in pairs {
                 self.step(1)?;
-                if pair.before.del {
+                let (Some(before), Some(after)) = (job.before.get(at.0), job.after.get(at.1)) else { continue };
+                if before.del {
                     continue;
                 }
                 if job.paths.0.len() >= MAX_SHAPE_DEPTH {
@@ -1197,21 +1066,22 @@ impl<'d> Compare<'d> {
                 }
                 self.step(job.paths.0.len())?;
                 let (mut path_b, mut path_a) = job.paths.clone();
-                path_b.push(u32::try_from(pair.at.0).unwrap_or(u32::MAX));
-                path_a.push(u32::try_from(pair.at.1).unwrap_or(u32::MAX));
+                path_b.push(u32::try_from(at.0).unwrap_or(u32::MAX));
+                path_a.push(u32::try_from(at.1).unwrap_or(u32::MAX));
                 let at = (ShapeRef { owner: job.owners.0, path: path_b.clone() }, ShapeRef { owner: job.owners.1, path: path_a.clone() });
-                self.paired_ids.insert(pair.before.id, pair.after.id);
-                self.note_linked(job.owners.0, pair.before.id, pair.after.id);
+                self.paired_ids.insert(before.id, after.id);
+                self.note_linked(job.owners.0, before.id, after.id);
                 let owner = job.owners.0;
-                let (id, name) = (pair.before.id, pair.before.name_u.as_deref());
+                let (id, name) = (before.id, before.name_u.as_deref());
                 self.here(|| format!("{owner:?}, shape {id} {:?}: ", name.map(cut)));
                 self.parent_rewritten = job.inside;
-                let flags = self.shape(pair.before, pair.after, &at)?;
+                let flags = self.shape(before, after, &at)?;
                 self.tally.flagged(flags);
-                if !pair.before.children.is_empty() {
+                if !before.children.is_empty() {
                     jobs.push(Job {
-                        before: &pair.before.children,
-                        after: &pair.after.children,
+                        before: &before.children,
+                        after: &after.children,
+                        pairs: None,
                         owners: job.owners,
                         paths: (path_b, path_a),
                         inside: job.inside || self.rewritten_here,
@@ -1225,7 +1095,15 @@ impl<'d> Compare<'d> {
     // --------------------------------------------------------------------------------------------------------------------------- the document
 
     /// A page of the drawing against the page of the file at its place.
-    fn page(&mut self, before: &'d Arc<Page>, after: &'d Arc<Page>, ids: &(HashMap<u32, usize>, HashMap<u32, usize>)) -> Result<(), Stop> {
+    fn page(&mut self, before: &'d Arc<Page>, after: &'p Arc<Page>, ids: &PagePlaces) -> Result<(), Stop> {
+        self.page_begins(before, after, ids)?;
+        self.leads_of_sheet((before.part_name.as_deref(), &before.ext, &before.shapes), (after.part_name.as_deref(), &after.ext, &after.shapes))?;
+        self.shapes(&before.shapes, &after.shapes, (Owner::Page(before.id), Owner::Page(after.id)))?;
+        self.page_ends(before, after)
+    }
+
+    /// What a page says beside its shapes, and what is asked of it before them.
+    fn page_begins(&mut self, before: &Arc<Page>, after: &Arc<Page>, ids: &PagePlaces) -> Result<(), Stop> {
         let page = before.id;
         self.here(|| format!("page {page}: "));
         let mut flags = 0;
@@ -1244,8 +1122,8 @@ impl<'d> Compare<'d> {
         self.on_rewritten_page = page_rewritten;
         if let Some(held) = before.ext.get().filter(|_| !page_rewritten) {
             let found = after.ext.get();
-            let master_page = found.and_then(|f| f.odf.master_page.clone());
-            if held.odf.master_page.is_some() && held.odf.master_page != master_page {
+            let chosen = self.master_chosen_by_background(before);
+            if !chosen && held.odf.master_page.is_some() && held.odf.master_page != found.and_then(|f| f.odf.master_page.clone()) {
                 flags |= self.flag(Class::Masters, || "the page's master page".to_owned());
             }
             // A writer names its page layouts anew: a layout is the page's by the cells it gives and by what it holds that no cell reads, not by its name.
@@ -1254,7 +1132,7 @@ impl<'d> Compare<'d> {
                 flags |= self.flag(Class::Masters, || "the page's layout".to_owned());
             }
             let empty = diacraft_doc::Kept::default();
-            if !self.kept_kept(&held.odf.kept, found.map_or(&empty, |f| &f.odf.kept)) {
+            if !self.page_markup_kept(&held.odf.kept, found.map_or(&empty, |f| &f.odf.kept), chosen) {
                 self.count(Class::KeptData, 1, || "the page's kept markup".to_owned());
             }
         }
@@ -1264,15 +1142,28 @@ impl<'d> Compare<'d> {
         self.tally.flagged(flags);
         // The shapes, which pair the drawing's with the file's.
         self.paired_ids.clear();
-        self.glued_ends_of_page(before)?;
-        self.shapes(&before.shapes, &after.shapes, (Owner::Page(before.id), Owner::Page(after.id)))?;
+        self.glued_ends_of_page(before)
+    }
+
+    /// What is asked of a page once its shapes are paired with the file's.
+    fn page_ends(&mut self, before: &Page, after: &Page) -> Result<(), Stop> {
         self.on_rewritten_page = false;
-        self.here(|| format!("page {page}: "));
+        self.here(|| format!("page {}: ", before.id));
         self.connections(&before.connects, &after.connects)
     }
 
     /// The pages: each of the drawing's against the file's at its place, and the pages that are missing or added.
     fn pages(&mut self) -> Result<(), Stop> {
+        let (before, after) = (self.before, self.after);
+        let ids = self.page_places()?;
+        for (wanted, found) in before.pages.iter().zip(after.pages.iter()) {
+            self.page(wanted, found, &ids)?;
+        }
+        self.pages_beyond()
+    }
+
+    /// The place of each page in each of the two drawings, by `ID`.
+    fn page_places(&mut self) -> Result<PagePlaces, Stop> {
         let (before, after) = (self.before, self.after);
         self.step(before.pages.len().saturating_add(after.pages.len()))?;
         let positions = |doc: &Document| -> HashMap<u32, usize> {
@@ -1282,15 +1173,15 @@ impl<'d> Compare<'d> {
             }
             map
         };
-        let ids = (positions(before), positions(after));
-        for (at, wanted) in before.pages.iter().enumerate() {
-            match after.pages.get(at) {
-                Some(found) => self.page(wanted, found, &ids)?,
-                None => {
-                    self.count(Class::Pages, 1, || format!("the page {at} is not in the file"));
-                    self.whole_list(&wanted.shapes, true)?;
-                }
-            }
+        Ok((positions(before), positions(after)))
+    }
+
+    /// The pages that one of the two drawings has and the other does not.
+    fn pages_beyond(&mut self) -> Result<(), Stop> {
+        let (before, after) = (self.before, self.after);
+        for (at, wanted) in before.pages.iter().enumerate().skip(after.pages.len()) {
+            self.count(Class::Pages, 1, || format!("the page {at} is not in the file"));
+            self.whole_list(&wanted.shapes, true)?;
         }
         let added = after.pages.len().saturating_sub(before.pages.len());
         self.count(Class::Pages, u64::try_from(added).unwrap_or(u64::MAX), || format!("the file has {added} pages more"));
@@ -1337,6 +1228,7 @@ impl<'d> Compare<'d> {
             self.tally.flagged(flags);
             self.paired_ids.clear();
             self.glued_ends(&wanted.connects)?;
+            self.leads_of_sheet((wanted.part_name.as_deref(), &wanted.ext, &wanted.shapes), (found.part_name.as_deref(), &found.ext, &found.shapes))?;
             self.shapes(&wanted.shapes, &found.shapes, (Owner::Master(wanted.id), Owner::Master(found.id)))?;
             self.here(|| format!("master {master}: "));
             self.connections(&wanted.connects, &found.connects)?;
@@ -1667,21 +1559,18 @@ impl<'d> Compare<'d> {
     /// The whole comparison.
     pub(crate) fn run(&mut self) -> Result<(), Stop> {
         self.pages()?;
+        self.beside_the_pages()
+    }
+
+    /// Everything but the pages.
+    fn beside_the_pages(&mut self) -> Result<(), Stop> {
         self.masters()?;
+        self.numbers_named()?;
         self.styles()?;
         self.definitions()?;
         self.parts()?;
         self.document_data()?;
         self.comments()
-    }
-
-    /// The comments of the drawing, each looked for in the file's (`comments.rs`).
-    fn comments(&mut self) -> Result<(), Stop> {
-        let (before, after) = (self.before, self.after);
-        let differs = super::comments::differing(before, after, &mut |n| self.step(n))?;
-        self.here(String::new);
-        self.count(Class::Comments, differs, || format!("{differs} comments of the drawing are not in the file as they were"));
-        Ok(())
     }
 }
 
@@ -1690,60 +1579,69 @@ impl<'d> Compare<'d> {
 /// a drawing is held to what a walk of a drawing of its size costs, and a dearer one (a scan of every item against every other, which a hostile file makes) still stops, in words.
 /// The items are counted in one pass over each drawing, a step each and no table: what the save that wrote the file walked already.
 pub(crate) fn budget(before: &Document, after: &Document) -> u64 {
-    MAX_STEPS.max(items_of(before).saturating_add(items_of(after)).saturating_mul(STEPS_PER_ITEM))
+    steps_for(items_of(before).saturating_add(items_of(after)))
+}
+
+/// The steps a comparison of drawings that hold `items` may take ([`budget`]).
+fn steps_for(items: u64) -> u64 {
+    MAX_STEPS.max(items.saturating_mul(STEPS_PER_ITEM))
 }
 
 /// The items a drawing holds, as [`budget`] counts them: every page's, master's and style sheet's sheet and shapes, the parts, the definitions and the document's own sheet.
 fn items_of(doc: &Document) -> u64 {
-    let mut items: u64 = 0;
+    let lists = doc.pages.iter().map(|page| &page.shapes).chain(doc.masters.iter().map(|master| &master.shapes)).collect();
+    let mut items = items_in(lists);
     let mut add = |n: usize| items = items.saturating_add(u64::try_from(n).unwrap_or(u64::MAX));
-    let sheet_items = |sheet: &Sheet| -> usize {
-        let mut n = 1usize.saturating_add(sheet.cells.len()).saturating_add(sheet.raw.len()).saturating_add(sheet.passthrough.len());
-        for section in &sheet.sections {
-            n = n.saturating_add(1).saturating_add(section.cells.len()).saturating_add(section.rows.len());
-            for row in section.rows.iter() {
-                n = n.saturating_add(row.cells.len());
-            }
-        }
-        n
-    };
-    let shape_items = |shape: &Shape| -> usize {
-        let text = shape.text.as_ref().map_or(0, |t| {
-            t.parts.len().saturating_add(text_bytes(t) >> 6).saturating_add(held_in_text(t).map(node_cost).fold(0, usize::saturating_add))
-        });
-        let kept = shape.ext.get().map_or(0, |e| e.odf.held.len().saturating_add(e.odf.kept.kept.len()).saturating_add(e.odf.kept.raw.len()));
-        given::LOOK_ITEMS.saturating_add(sheet_items(&shape.sheet)).saturating_add(text).saturating_add(kept).saturating_add(shape.passthrough.len())
-    };
     for set in doc.data_sets.iter() {
         add(set.rows().len().saturating_mul(set.columns().len().saturating_add(1)));
     }
-    let mut lists: Vec<&ShapeList> = Vec::new();
     for page in doc.pages.iter() {
         add(sheet_items(&page.sheet).saturating_add(page.connects.len()));
-        lists.push(&page.shapes);
     }
-    for master in doc.masters.iter() {
-        add(sheet_items(&master.sheet));
-        lists.push(&master.shapes);
+    for sheet in doc.masters.iter().map(|master| &master.sheet).chain(doc.styles.iter().map(|style| &style.sheet)).chain([&doc.sheet]) {
+        add(sheet_items(sheet));
     }
-    for style in doc.styles.iter() {
-        add(sheet_items(&style.sheet));
-    }
-    while let Some(list) = lists.pop() {
-        for shape in list.iter() {
-            add(shape_items(shape));
-            if !shape.children.is_empty() {
-                lists.push(&shape.children);
-            }
-        }
-    }
-    add(sheet_items(&doc.sheet));
     add(doc.parts.iter().map(|p| p.bytes.len() >> 12).fold(doc.parts.len(), usize::saturating_add));
     add(doc.fonts.len().saturating_add(doc.themes.len()).saturating_add(doc.props.custom.len()).saturating_add(doc.comments.iter().count()));
     if let Some(ext) = doc.ext.get() {
         add(ext.odf.definitions.len().saturating_add(ext.odf.styles.len()).saturating_add(ext.odf.layers.len()).saturating_mul(ELEMENT_STEPS));
     }
     items
+}
+
+/// The items of the shapes of `lists` and of what is in them.
+fn items_in(mut lists: Vec<&ShapeList>) -> u64 {
+    let mut items: u64 = 0;
+    while let Some(list) = lists.pop() {
+        for shape in list.iter() {
+            items = items.saturating_add(u64::try_from(shape_items(shape)).unwrap_or(u64::MAX));
+            if !shape.children.is_empty() {
+                lists.push(&shape.children);
+            }
+        }
+    }
+    items
+}
+
+/// The items of a shape without those in it.
+fn shape_items(shape: &Shape) -> usize {
+    let text = shape.text.as_ref().map_or(0, |t| {
+        t.parts.len().saturating_add(text_bytes(t) >> 6).saturating_add(held_in_text(t).map(node_cost).fold(0, usize::saturating_add))
+    });
+    let kept = shape.ext.get().map_or(0, |e| e.odf.held.len().saturating_add(e.odf.kept.kept.len()).saturating_add(e.odf.kept.raw.len()));
+    given::LOOK_ITEMS.saturating_add(sheet_items(&shape.sheet)).saturating_add(text).saturating_add(kept).saturating_add(shape.passthrough.len())
+}
+
+/// The items of a sheet: itself, its cells, its sections with their rows and cells, and what it keeps beside them.
+fn sheet_items(sheet: &Sheet) -> usize {
+    let mut n = 1usize.saturating_add(sheet.cells.len()).saturating_add(sheet.raw.len()).saturating_add(sheet.passthrough.len());
+    for section in &sheet.sections {
+        n = n.saturating_add(1).saturating_add(section.cells.len()).saturating_add(section.rows.len());
+        for row in section.rows.iter() {
+            n = n.saturating_add(row.cells.len());
+        }
+    }
+    n
 }
 
 /// The classes of rows, which count each row that differs and not the sheet that holds it.
@@ -1782,13 +1680,6 @@ fn is_on(sheet: &Sheet, name: &str) -> bool {
         .cell(name)
         .and_then(|c| c.value.as_ref())
         .is_some_and(|v| v.text().trim().eq_ignore_ascii_case("true") || v.number().is_some_and(|n| n != 0.0))
-}
-
-/// Whether the file's shape `after` can be the drawing's `before` at the same place: of its kind, and under its names where it has them.
-fn alike(before: &Shape, after: &Shape) -> bool {
-    (before.kind == ShapeType::Unspecified || before.kind == after.kind)
-        && (before.name_u.is_none() || before.name_u == after.name_u)
-        && (before.name.is_none() || before.name == after.name)
 }
 
 /// Whether a sheet is that of a shape turned or flipped.

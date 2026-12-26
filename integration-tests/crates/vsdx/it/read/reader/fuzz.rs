@@ -206,6 +206,7 @@ fn check(bytes: &[u8]) {
         (Ok((a, ra)), Ok((b, rb))) => {
             assert!(a == b && ra == rb, "reading twice gave two documents");
             a.check_limits().expect("a document that read passes the model's own caps");
+            crate::support::both_ways::check(bytes, &limits, &a, &ra);
             held_is_the_packages(bytes, &a, &ra);
             model_writer_holds(&a, ra.variant);
         }
@@ -213,6 +214,7 @@ fn check(bytes: &[u8]) {
             assert_eq!(a, b);
             // The message never holds a control character, whatever the file said.
             assert!(!a.to_string().chars().any(char::is_control), "{a:?}");
+            crate::support::both_ways::check_refused(bytes, &limits);
         }
         (a, b) => panic!("reading twice gave {} and {}", a.is_ok(), b.is_ok()),
     }

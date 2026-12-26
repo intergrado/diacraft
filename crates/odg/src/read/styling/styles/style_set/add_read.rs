@@ -36,6 +36,7 @@ pub(super) fn read_properties<'t>(r: &mut Reader, names: &mut Names<'t>, el: &'t
                 build.style.mirror = build.style.mirror.or_else(|| names.attrs(child).peek(Ns::Style, "mirror").map(super::mirrors_said));
                 build.style.secondary =
                     build.style.secondary.take().or_else(|| names.attrs(child).peek(Ns::Draw, "secondary-fill-color").map(Box::from));
+                names.attrs(child).iter().for_each(|a| build.style.words.take_graphic(a.ns, a.local, a.value));
                 if collecting {
                     build.collect.children.extend(child.elements().map(|inner| (child, inner)));
                 }
@@ -43,6 +44,7 @@ pub(super) fn read_properties<'t>(r: &mut Reader, names: &mut Names<'t>, el: &'t
             (Ns::Style, "paragraph-properties") => {
                 build.paragraph_el.get_or_insert(child);
                 build.style.props[1] = super::props_of(r, names, child, super::PARAGRAPH, None, collecting.then_some(&mut build.collect));
+                names.attrs(child).iter().for_each(|a| build.style.words.take_paragraph(a.ns, a.local, a.value));
                 for inner in child.elements() {
                     r.saw_element();
                     let inner_mark = names.enter(inner);

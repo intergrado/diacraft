@@ -90,6 +90,30 @@ fn the_cursor_gives_the_script_type_of_each_stretch_in_one_walk() {
     assert_eq!(SlotCursor::new("").slot(0, 5), FontSlot::Latin);
 }
 
+/// The letters of a field are no part of the letters of a stretch: at the start, at the end, and where a field runs from one stretch into the next.
+#[test]
+fn the_cursor_leaves_the_letters_of_fields_out() {
+    // A field of three Latin letters, two Hebrew ones, and a field of three Latin letters.
+    let text = "abc\u{5D0}\u{5D1}def";
+    let ends = [(0, 3), (7, 10)];
+    let mut cursor = SlotCursor::new(text).leaving_out(&ends);
+    assert_eq!(cursor.slot(0, 8), FontSlot::Complex);
+    assert_eq!(cursor.slot(0, 3), FontSlot::Latin, "no letter but a field's, so none");
+    assert_eq!(cursor.slot(3, 8), FontSlot::Complex);
+    // Two Hebrew letters, a field of four Latin ones across two stretches, two Hebrew letters.
+    let text = "\u{5D0}\u{5D1}abcd\u{5D2}\u{5D3}";
+    let across = [(4, 8)];
+    let mut cursor = SlotCursor::new(text).leaving_out(&across);
+    assert_eq!(cursor.slot(0, 4), FontSlot::Complex);
+    assert_eq!(cursor.slot(4, 8), FontSlot::Complex);
+    assert_eq!(cursor.slot(0, 8), FontSlot::Complex, "asked again from the start");
+    // Places that are not in the text, or out of order, take nothing out and read nothing outside it.
+    let wild = [(100, 200), (3, 1), (0, usize::MAX)];
+    let mut cursor = SlotCursor::new("ab").leaving_out(&wild);
+    let _ = cursor.slot(0, 2);
+    let _ = cursor.slot(1, usize::MAX);
+}
+
 #[test]
 fn the_characters_stamp_is_the_one_the_reader_made_when_the_pieces_are_the_same() {
     let a = text(vec![chars("ab"), TextPart::Cp(1), chars("cd")]);

@@ -7,6 +7,9 @@
 //! **While one of them is on the screen, the others are refused**: their buttons are greyed, their keys do nothing but say why, and a program that asks for one through a command is
 //! told which is open. `ui.inspect` names it (`fileDialog` in the window state).
 
+use diacraft_engine::said;
+use diacraft_i18n::{filled, n_, text, tl};
+
 use crate::app::DiacraftApp;
 use crate::host::file_host::Purpose;
 
@@ -39,6 +42,12 @@ pub enum FileDialog {
     ReportFile,
     /// The Language window, Add Dictionary: the dictionary file.
     Dictionary,
+    /// Process, Import Rules From, From a Drawing...: the drawing whose rule sets are imported.
+    RulesDrawing,
+    /// Org Chart, Export: the name of the file the people are written to.
+    OrgPeople,
+    /// Org Chart, Multiple Pictures: the folder of pictures.
+    PictureFolder,
 }
 
 impl FileDialog {
@@ -58,25 +67,31 @@ impl FileDialog {
             FileDialog::EmployeeTable => "employeeTable",
             FileDialog::ReportFile => "reportFile",
             FileDialog::Dictionary => "dictionary",
+            FileDialog::RulesDrawing => "rulesDrawing",
+            FileDialog::OrgPeople => "orgPeople",
+            FileDialog::PictureFolder => "pictureFolder",
         }
     }
 
     /// The dialog as a person names it, for a sentence.
     pub fn name(self) -> &'static str {
         match self {
-            FileDialog::Open => "The Open dialog",
-            FileDialog::Save => "The Save As dialog",
-            FileDialog::Export => "The Export dialog",
-            FileDialog::Picture => "The dialog that chooses a picture",
-            FileDialog::Stencil => "The dialog that chooses a stencil",
-            FileDialog::Print => "The dialog that names the PDF",
-            FileDialog::LinkFile => "The Link to File dialog",
-            FileDialog::CompareDrawing => "The dialog that chooses the drawing to compare",
-            FileDialog::CompareResults => "The Save Results dialog",
-            FileDialog::DataFile => "The dialog that chooses a data file",
-            FileDialog::EmployeeTable => "The dialog that chooses an employee file",
-            FileDialog::ReportFile => "The dialog that names the report's file",
-            FileDialog::Dictionary => "The dialog that chooses a dictionary",
+            FileDialog::Open => n_!("The Open dialog"),
+            FileDialog::Save => n_!("The Save As dialog"),
+            FileDialog::Export => n_!("The Export dialog"),
+            FileDialog::Picture => n_!("The dialog that chooses a picture"),
+            FileDialog::Stencil => n_!("The dialog that chooses a stencil"),
+            FileDialog::Print => n_!("The dialog that names the PDF"),
+            FileDialog::LinkFile => n_!("The Link to File dialog"),
+            FileDialog::CompareDrawing => n_!("The dialog that chooses the drawing to compare"),
+            FileDialog::CompareResults => n_!("The Save Results dialog"),
+            FileDialog::DataFile => n_!("The dialog that chooses a data file"),
+            FileDialog::EmployeeTable => n_!("The dialog that chooses an employee file"),
+            FileDialog::ReportFile => n_!("The dialog that names the report's file"),
+            FileDialog::Dictionary => n_!("The dialog that chooses a dictionary"),
+            FileDialog::RulesDrawing => n_!("The dialog that chooses a drawing with rules"),
+            FileDialog::OrgPeople => n_!("The dialog that names the organization data's file"),
+            FileDialog::PictureFolder => n_!("The dialog that chooses the folder of pictures"),
         }
     }
 }
@@ -89,7 +104,7 @@ impl DiacraftApp {
             Some(FileDialog::Open)
         } else if self.save_dialog_open() || self.name_card_for(Purpose::Save) || self.name_card_for(Purpose::SaveStencil) {
             Some(FileDialog::Save)
-        } else if self.export_dialog_open() || self.name_card_for(Purpose::Export) {
+        } else if self.export_dialog_open() || self.name_card_for(Purpose::Export) || self.name_card_for(Purpose::SimulationResults) {
             Some(FileDialog::Export)
         } else if self.picture_dialog_open() {
             Some(FileDialog::Picture)
@@ -99,6 +114,10 @@ impl DiacraftApp {
             Some(FileDialog::Print)
         } else if self.link_file_dialog_open() {
             Some(FileDialog::LinkFile)
+        } else if self.ui.rules_import.wanted() {
+            Some(FileDialog::RulesDrawing)
+        } else if let Some(dialog) = self.ui.org_jobs.dialog_wanted() {
+            Some(dialog)
         } else {
             // A chooser that no field above holds: one of a dialog of the window.
             self.chooser_up()
@@ -107,7 +126,9 @@ impl DiacraftApp {
 
     /// The sentence that says why another file dialog cannot be shown now, if one is open: what a refusal tells the person (a notice) or a program (the error of its command).
     pub(crate) fn file_dialog_busy(&self) -> Option<String> {
-        self.file_dialog().map(|open| format!("{} is open: finish it or cancel it first.", open.name()))
+        // i18n: {dialog}: the name of a file dialog, as "The Open dialog".
+        let busy = said!("{dialog} is open: finish it or cancel it first.");
+        self.file_dialog().map(|open| filled(busy, &[("dialog", open.name())]))
     }
 
     /// Writes to the log when a file dialog opens and when it closes. Runs before every frame. A dialog that never answers shows in the log as one that opened
@@ -122,9 +143,10 @@ impl DiacraftApp {
 
     /// Tells the person, in a notice, that another file dialog is open, when one is. → whether one is.
     pub(crate) fn refuse_while_a_file_dialog_is_open(&mut self) -> bool {
-        match self.file_dialog_busy() {
-            Some(words) => {
-                self.set_notice(&words);
+        match self.file_dialog() {
+            Some(open) => {
+                let busy = tl!("{dialog} is open: finish it or cancel it first.");
+                self.set_notice(&filled(busy, &[("dialog", text(open.name()))]));
                 true
             }
             None => false,

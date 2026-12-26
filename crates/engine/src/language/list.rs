@@ -1,7 +1,8 @@
 //! The languages a person can pick, the person's own first (`language.list`).
 //!
 //! **What is listed.** Every tag the table lists ([`diacraft_doc::lang::known`]), the person's editing languages and the languages the open drawing holds, each once, by its English name.
-//! The editing languages stand first, in the order the person keeps them, so the preferred one is the first entry. A filter keeps the entries whose tag or name holds its words, in any case.
+//! The editing languages stand first, in the order the person keeps them, so the preferred one is the first entry. A filter keeps the entries whose name or tag holds each of its words, in
+//! any order and case ([`keeps_language`]).
 
 use diacraft_doc::lang::{self, Tag};
 use diacraft_sort::SharedSort as _;
@@ -24,7 +25,7 @@ pub(crate) struct Ask<'a> {
     pub editing: &'a [Tag],
     /// The languages the open drawing holds, sorted.
     pub document: &'a [Tag],
-    /// Words the tag or the name must hold, in any case; none keeps every entry.
+    /// Words each of which the tag or the name must hold, in any order and case; none keeps every entry.
     pub filter: Option<&'a str>,
     /// Only the languages the open drawing holds.
     pub only_document: bool,
@@ -38,7 +39,7 @@ pub(crate) fn list_languages(ask: &Ask<'_>) -> Vec<ListedLanguage> {
             tags.push(tag.clone());
         }
     }
-    let needle = ask.filter.map(str::to_lowercase).filter(|words| !words.is_empty());
+    let words = ask.filter.map(filter_words).unwrap_or_default();
     let mut entries: Vec<(Option<usize>, ListedLanguage)> = tags
         .into_iter()
         .map(|tag| {
@@ -47,9 +48,7 @@ pub(crate) fn list_languages(ask: &Ask<'_>) -> Vec<ListedLanguage> {
             (rank, ListedLanguage { name: lang::english_name(&tag), editing: rank.is_some(), in_document, tag })
         })
         .filter(|(_, entry)| !ask.only_document || entry.in_document)
-        .filter(|(_, entry)| {
-            needle.as_deref().is_none_or(|words| entry.name.to_lowercase().contains(words) || entry.tag.as_str().to_lowercase().contains(words))
-        })
+        .filter(|(_, entry)| keeps_language(&words, &entry.name, entry.tag.as_str()))
         .collect();
     entries.shared_sort_by(|a, b| match (a.0, b.0) {
         (Some(x), Some(y)) => x.cmp(&y),
@@ -59,3 +58,24 @@ pub(crate) fn list_languages(ask: &Ask<'_>) -> Vec<ListedLanguage> {
     });
     entries.into_iter().map(|(_, entry)| entry).collect()
 }
+
+/// The words of a filter of a list of languages, in lower case, each once.
+pub fn filter_words(filter: &str) -> Vec<String> {
+    let mut words: Vec<String> = filter.split_whitespace().map(str::to_lowercase).collect();
+    words.shared_sort();
+    words.dedup();
+    words
+}
+
+/// Whether the entry of `name` and `tag` is kept by `words` ([`filter_words`]): each word is in the name or in the tag, in any case. No words keep every entry.
+pub fn keeps_language(words: &[String], name: &str, tag: &str) -> bool {
+    if words.is_empty() {
+        return true;
+    }
+    let (name, tag) = (name.to_lowercase(), tag.to_lowercase());
+    words.iter().all(|word| name.contains(word.as_str()) || tag.contains(word.as_str()))
+}
+
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/engine/src/language/list/tests.rs"]
+mod tests;

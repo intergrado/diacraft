@@ -784,7 +784,7 @@ pub fn parse(text: &str) -> Result<Stencil, String> {
     let mut s = Stencil::default();
     let mut started = false;
     for (at, line) in records(text)? {
-        parse_record(&mut s, &mut started, line).map_err(|why| format!("line {at}: {why}"))?;
+        parse_record(&mut s, &mut started, line).map_err(|why| line::numbered(at, &why))?;
     }
     if !started {
         return Err("the file holds no stencil".to_owned());

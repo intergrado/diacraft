@@ -1,10 +1,11 @@
 //! A drawing among the files a paste read ("a drawing offered to open"). A paste opens nothing by itself: when the list held no
-//! picture to insert, a card asks whether to open the first drawing, and **Open** goes the way a dropped file goes, after the question about unsaved
-//! changes. The card goes when the drawing in the window changes meanwhile.
+//! picture to insert, a card asks whether to open the first drawing, and **Open** goes the way a dropped file goes, into a tab of its own.
+//! The card goes when the drawing in the window changes meanwhile.
 
 use std::path::PathBuf;
 
 use diacraft_engine::external::{Content, External};
+use diacraft_i18n::tl;
 use egui::Context;
 
 use crate::app::DiacraftApp;
@@ -43,13 +44,13 @@ impl DiacraftApp {
             return;
         }
         let path = offered.path.clone();
-        let name = path.file_name().map_or_else(|| "this drawing".to_owned(), |n| diacraft_engine::shown(&n.to_string_lossy(), 64));
-        let heading = format!("Open {name}?");
+        let name = path.file_name().map_or_else(|| tl!("this drawing").to_owned(), |n| diacraft_engine::shown(&n.to_string_lossy(), 64));
+        let heading = tl!("Open {name}?").replace("{name}", &name);
         let card = Card {
             id: "card_paste_drawing",
             heading: &heading,
-            detail: "It is a drawing among the files on the clipboard. A paste does not open a drawing by itself.",
-            buttons: &[("Open", "paste_drawing.open", true), ("Cancel", "paste_drawing.cancel", true)],
+            detail: tl!("It is a drawing among the files on the clipboard. A paste does not open a drawing by itself."),
+            buttons: &[(tl!("Open"), "paste_drawing.open", true), (tl!("Cancel"), "paste_drawing.cancel", true)],
             cancel: 1,
         };
         match self.show_card(ctx, t, &card) {

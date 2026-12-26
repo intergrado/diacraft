@@ -7,10 +7,13 @@
 //! commands are the differences of the rounded points, so the path ends where the route does. The route is the `MoveTo`, `LineTo` and `NURBSTo` rows
 //! of the one `Geometry` section that draws a line, in the connector's own frame ([`LineFrame`]), taken to the page through its groups' map; any other row is
 //! [`Route::Unreadable`], and the file's path is kept with a note. A curve of one straight leg is that leg, and a new curved connector is written as its cubics
-//! ([`curve`]), as one of any other rows is as the one line it draws ([`one_path`]).
+//! ([`curve`]), as one of any other rows is as the one line it draws ([`path_of_other_rows`]).
 
 mod drawn_path;
 mod line_frame;
+mod skew;
+
+pub use skew::skewed_route;
 
 use diacraft_doc::{Row, Sheet, Value};
 use diacraft_geom::Nurbs;
@@ -20,11 +23,15 @@ use super::super::shapes::poly::spline_pieces;
 use crate::read::Affine;
 use crate::read::elements::geometry::Tokens;
 use crate::write::elements::shapes::{is_drawn_line_outline, is_fixed_figure};
-pub(crate) use drawn_path::{draws_no_line, in_model, one_path, path_ends, path_reads_back};
+pub(crate) use drawn_path::{draws_no_line, in_model, path_ends, path_of_other_rows, path_reads_back};
 pub(crate) use line_frame::{LineFrame, rows_read_back};
+pub(crate) use skew::line_skew;
 
 /// The most bytes of a constructor that is looked at for a straight curve: a curve of one leg lists two control points.
 const MOST_STRAIGHT_BYTES: usize = 2_048;
+
+/// How many numbers the constructor of one cubic holds: the last knot, the degree, the two types, and a point, a knot and a weight for each of its two control points.
+const ONE_CUBIC: usize = 12;
 
 /// How far two corners of a route may lie apart, inches, and still be one corner (the writer's own unit is 0.01 mm, 3.9E-4 of an inch).
 const SAME_CORNER: f64 = 1.0e-6;
@@ -83,18 +90,33 @@ enum Arg {
 /// The corners of a route, and for each the row (by its place in the section) whose end it is, rising.
 type Kept = (Vec<(f64, f64)>, Vec<usize>);
 
-/// The two control points of a cubic `NURBSTo` row's `E` cell, in the form the reader writes (`NURBS(1,3,1,1,x1,y1,0,1,x2,y2,0,1)`).
+/// The two control points of a `NURBSTo` row that is one cubic, in the form the reader writes (`A` 0, `B` 1, `C` 0, `D` 1 and `NURBS(1,3,1,1,x1,y1,0,1,x2,y2,0,1)` in `E`).
+/// **`None` for any other knot or weight**: the renderer draws another curve of such a row, or none.
 pub(crate) fn control_points(row: &diacraft_doc::Row) -> Option<[f64; 4]> {
     let cell = row.cells.get("E")?;
     let text = cell.formula.text().or_else(|| cell.value.as_ref().map(diacraft_doc::Value::text))?;
     let inside = text.trim().strip_prefix("NURBS(")?.strip_suffix(')')?;
     let numbers: Vec<f64> = inside.split(',').map(|n| n.trim().parse::<f64>().ok().filter(|v| v.is_finite())).collect::<Option<_>>()?;
-    match numbers.as_slice() {
-        [knot, degree, x_type, y_type, x1, y1, _, _, x2, y2, _, _] if (*knot, *degree, *x_type, *y_type) == (1.0, 3.0, 1.0, 1.0) => {
-            Some([*x1, *y1, *x2, *y2])
-        }
-        _ => None,
-    }
+    one_cubic(numbers.as_slice().try_into().ok()?, row_ends(row))
+}
+
+/// The control points of the cubic that the twelve numbers of a constructor and the cells `A` to `D` (`ends`) make, when every knot is 0 but the last, which is 1, and every weight is 1.
+fn one_cubic(numbers: &[f64; ONE_CUBIC], ends: [f64; 4]) -> Option<[f64; 4]> {
+    let [last_knot, degree, x_type, y_type, x1, y1, knot1, weight1, x2, y2, knot2, weight2] = *numbers;
+    let lengths = (last_knot == 1.0) & (degree == 3.0) & (x_type == 1.0) & (y_type == 1.0);
+    let plain = (knot1 == 0.0) & (weight1 == 1.0) & (knot2 == 0.0) & (weight2 == 1.0);
+    (lengths & plain & ends_are_plain(ends, 0.0)).then_some([x1, y1, x2, y2])
+}
+
+/// The cells `A` to `D` of a `NURBSTo` row, which its constructor does not say: the last knot but one, the weight of the end, the first knot and the weight of the
+/// pen. A cell that has no number is 0, as the renderer takes it, and a weight of 0 makes no curve.
+fn row_ends(row: &Row) -> [f64; 4] {
+    ["A", "B", "C", "D"].map(|name| row.cells.get(name).and_then(|cell| cell.value.as_ref()?.number()).unwrap_or(0.0))
+}
+
+/// Whether the cells `A` to `D` of a `NURBSTo` row go with a clamped spline of weights 1 whose first knot is 0 and whose last knot but one is `last_but_one`.
+fn ends_are_plain([knot, end_weight, first_knot, pen_weight]: [f64; 4], last_but_one: f64) -> bool {
+    (knot == last_but_one) & (end_weight == 1.0) & (first_knot == 0.0) & (pen_weight == 1.0)
 }
 
 /// The constructor of a `NURBSTo` row that is a cubic of weights 1 in the connector's own lengths, of at most `most` bytes of text.
@@ -108,10 +130,12 @@ fn local_cubic(row: &Row, most: usize) -> Option<Nurbs> {
     (nurbs.degree == 3.0 && !nurbs.x_is_share && !nurbs.y_is_share && nurbs.points.iter().all(|p| p.weight == 1.0)).then_some(nurbs)
 }
 
-/// Whether the `NURBSTo` row from `pen` to `end` (in the connector's frame) draws the straight leg between them: a cubic whose control points all lie on the leg.
+/// Whether the `NURBSTo` row from `pen` to `end` (in the connector's frame) draws the straight leg between them: a cubic whose control points all lie on the leg, and that the renderer draws from the
+/// one to the other.
 fn is_straight(row: &Row, pen: (f64, f64), end: (f64, f64)) -> bool {
     local_cubic(row, MOST_STRAIGHT_BYTES)
         .is_some_and(|nurbs| nurbs.points.iter().map(|p| (p.x, p.y)).all(|at| near(at, pen) || near(at, end) || on_leg(pen, at, end)))
+        && drawn_path::is_unbroken(row, pen)
 }
 
 /// The route of the connector whose own sheet is `sheet`, in a group whose map to the page is `outer`: `None` when it is not a route this writes.
@@ -182,7 +206,7 @@ pub(crate) fn without_hops(sheet: &Sheet, outer: &Affine, steps: &mut u64) -> Op
 
 /// The control points a quadratic `NURBSTo` row lists in its `E` cell as the engine writes a curved connector's route (`NURBS(k,2,1,1,x,y,k,1,...)`: the control points
 /// between the pen and the row's end, each with its knot and a weight of 1, and the last knot first), or `None` for a row that is not that form: a knot out of the clamped
-/// uniform list (`0, 0, 0, 1, 2, ..., n-2, n-2, n-2` for `n` control points counting the pen and the end), a weight other than 1, or another degree.
+/// uniform list (`0, 0, 0, 1, 2, ..., n-2, n-2, n-2` for `n` control points counting the pen and the end), a weight other than 1, or another degree, in the constructor or in the cells `A` to `D`.
 #[expect(clippy::cast_precision_loss, reason = "the control count is held to MOST_CONTROLS (4096), exact in f64")]
 fn quadratic_controls(row: &diacraft_doc::Row) -> Option<Vec<(f64, f64)>> {
     let cell = row.cells.get("E")?;
@@ -195,7 +219,7 @@ fn quadratic_controls(row: &diacraft_doc::Row) -> Option<Vec<(f64, f64)>> {
     }
     let n = rest.len() / 4 + 2;
     let knot = |place: usize| if place < 3 { 0.0 } else { place.saturating_sub(2).min(n.saturating_sub(2)) as f64 };
-    if *last != knot(n) {
+    if *last != knot(n) || !ends_are_plain(row_ends(row), knot(n - 1)) {
         return None;
     }
     let mut points = Vec::with_capacity(rest.len() / 4);
@@ -213,7 +237,7 @@ fn quadratic_controls(row: &diacraft_doc::Row) -> Option<Vec<(f64, f64)>> {
 /// an import makes: quadratic `NURBSTo` rows), as cubics. A clamped quadratic spline of `n` control points is `n - 2` quadratic pieces that join at the middles of the legs of its
 /// control polygon, and each piece raised to a cubic is the same curve; a cubic spline is the pieces the renderer cuts it into. `None` for a route of any other row, or of no
 /// curve. The result is not the rows the reader makes of a path, so the caller carries the model's own rows. Each control point of a cubic is a step of `steps`.
-pub(crate) fn curve(sheet: &Sheet, outer: &Affine, steps: &mut u64) -> Option<Vec<Seg>> {
+fn curve(sheet: &Sheet, outer: &Affine, steps: &mut u64) -> Option<Vec<Seg>> {
     let frame = LineFrame::of(sheet, outer)?.map();
     let section = line_frame::drawn_section(sheet)?;
     let mut out: Vec<Seg> = Vec::new();
@@ -559,3 +583,7 @@ pub(crate) fn text(route: &[Seg], height: f64) -> Option<(String, String)> {
 #[cfg(test)]
 #[path = "../../../../../../unit-tests/crates/odg/src/write/splice/shapes/route/tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "../../../../../../kani-tests/crates/odg/src/write/splice/shapes/route/kani_proofs.rs"]
+mod kani_proofs;

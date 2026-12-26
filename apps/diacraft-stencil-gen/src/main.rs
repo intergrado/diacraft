@@ -3,12 +3,16 @@
 //! says that only the engine knows ([`facts`]). Run by `cargo xtask stencils`, which copies the index into `crates/engine/stencil-index/`. It is no program of a person's and is never shipped.
 //!
 //! `diacraft-stencil-gen previews ...`: draws the pictures of the templates on the New screen from their recipes ([`previews`]), run by `cargo xtask previews`.
+//!
+//! `diacraft-stencil-gen sheets ...`: draws a picture of the shapes of each stencil for the website ([`sheets`]), run by
+//! `cargo xtask stencils --sheets`.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
 mod facts;
 mod output;
 mod previews;
+mod sheets;
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -53,6 +57,7 @@ fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let result = match args.split_first() {
         Some((first, rest)) if first == "previews" => previews::run(rest),
+        Some((first, rest)) if first == "sheets" => sheets::run(rest),
         _ => run(&args),
     };
     match result {

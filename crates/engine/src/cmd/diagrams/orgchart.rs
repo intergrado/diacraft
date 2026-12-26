@@ -27,13 +27,13 @@ const LAYOUT: &str = "Layout";
 
 #[expect(clippy::too_many_lines, reason = "command table")]
 pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
-    vec![
+    let mut specs = vec![
         cmd!(
             "orgchart.import",
             "Import Employee Data",
             ["Org Chart", "Organization Data"],
             None,
-            "path: employee file, CSV, TSV or XLSX; format: csv, tsv or xlsx (optional for matching extensions); choice: zero-based worksheet or named range, default 0; headers: use first row as headings, default true; fingerprint: optional file fingerprint from the selection step. It rejects changed input; mapping: column indices identifier, reports_to, name, optional title and properties (array); disconnected: reject (the default), yes, no or cancel. With yes the rooted branches are placed, and no or cancel leave the drawing alone; page: optional foreground page. An occupied page is kept and pages are added. Returns positions, links, page ids and zero-based data row to shape mappings. At most 512 employees, 32 selected properties and 64 executive pages.",
+            "path: employee file, CSV, TSV or XLSX; format: csv, tsv or xlsx (optional for matching extensions); choice: zero-based worksheet or named range, default 0; headers: use first row as headings, default true; fingerprint: optional file fingerprint from the selection step. It rejects changed input; mapping: column indices identifier, reports_to, name, optional title, properties (array) and master_shape (the kind of card: 0 Executive, 1 Manager, 2 Position, 3 Consultant, 4 Vacancy, 5 Assistant, 6 Staff, any other value leaving the kind to the place in the chart), optional when the file has the headings Unique_ID, Reports_To and Name in any letter case, which are then read with no mapping; disconnected: reject (the default), yes, no or cancel. With yes the rooted branches are placed, and no or cancel leave the drawing alone; page: optional foreground page. An occupied page is kept and pages are added. Returns positions, links, page ids and zero-based data row to shape mappings. At most 512 employees, 32 selected properties and 64 executive pages.",
             has_document,
             crate::org_import::import
         ),
@@ -140,7 +140,7 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Insert Picture on Position",
             ["Org Chart", "Picture"],
             None,
-            "id: whole number, the shape (a position, or any member of a position that is a group); path: text, the picture file. PNG, JPEG, BMP, EMF or WMF is drawn, GIF and TIFF are kept and drawn as a placeholder, and the budgets are those of insert.picture; page: whole number, optional, \
+            "id: whole number, the shape (a position, or any member of a position that is a group); path: text, the picture file. PNG, JPEG, BMP, GIF, TIFF, EMF, WMF, EMZ or WMZ is drawn (a GIF's first frame, a TIFF's first page, a TIFF of a form that DiaCraft does not draw is kept and drawn as a placeholder), and the budgets are those of insert.picture; page: whole number, optional, \
              the id of the page. The picture goes in a square at the left of a position that is one shape, its proportions kept, and the text moves to the right of it. On a position that is a group it goes in the group's picture frame member, its proportions kept, and the text stays where it is. A frame of no size keeps it undrawn (the answer's note says so), and a group with no frame is refused. A picture the position has is replaced (Change Picture) and shown. The answer's id is the position's, and its held is true when the picture is kept undrawn on a frame of no size",
             has_document,
             picture_set
@@ -163,18 +163,21 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             has_document,
             picture_hide
         ),
-    ]
+        super::org_photos::spec(),
+    ];
+    specs.extend(super::org_people::specs());
+    specs
 }
 
 /// Whether some page of the drawing has a position: what the commands of the tab work on.
-fn has_org_chart(s: &Session) -> std::result::Result<(), String> {
+pub(super) fn has_org_chart(s: &Session) -> std::result::Result<(), String> {
     let doc = s.document().ok_or_else(|| "no document open".to_owned())?;
     let (_, total, _) = org::summary(doc, SUMMARY_SHAPES, true);
     if total > 0 { Ok(()) } else { Err("the drawing has no org chart: drop a position from the Organization Chart Shapes".to_owned()) }
 }
 
 /// The page a call works on: the one named; else, for a call that names a shape, the page that holds it; else the first page with a position.
-fn target_page(s: &Session, p: &Value, shape: Option<u32>, cmd: &str) -> Result<u32> {
+pub(super) fn target_page(s: &Session, p: &Value, shape: Option<u32>, cmd: &str) -> Result<u32> {
     let doc = s.document_or(cmd)?;
     if let Some(id) = optional_whole(p, "page", cmd)? {
         return if doc.page(id).is_some() { Ok(id) } else { Err(bad(cmd, format!("there is no page {id}"))) };
@@ -320,13 +323,13 @@ fn layout(s: &mut Session, p: &Value) -> Result<Value> {
     let chosen = ChartLayout::parse(word)
         .ok_or_else(|| bad(ID, format!("`layout` must be one of {}", LAYOUTS.iter().map(|l| l.name()).collect::<Vec<_>>().join(", "))))?;
     let page = target_page(s, p, None, ID)?;
-    lay_out(s, "Org Chart Layout", ID, page, |_, k| Ok(ChartRequest { layout: Some(chosen), spacing: spacing_units(p, ID, k)? }))
+    lay_out(s, crate::step!("Org Chart Layout"), ID, page, |_, k| Ok(ChartRequest { layout: Some(chosen), spacing: spacing_units(p, ID, k)? }))
 }
 
 fn relayout(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "orgchart.relayout";
     let page = target_page(s, p, None, ID)?;
-    lay_out(s, "Re-Layout Org Chart", ID, page, |_, k| Ok(ChartRequest { layout: None, spacing: spacing_units(p, ID, k)? }))
+    lay_out(s, crate::step!("Re-Layout Org Chart"), ID, page, |_, k| Ok(ChartRequest { layout: None, spacing: spacing_units(p, ID, k)? }))
 }
 
 /// → the twelve style families. The list does not depend on the document.
@@ -457,8 +460,9 @@ fn link(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "orgchart.link";
     let (id, manager) = (required_u32(p, "id", ID)?, required_u32(p, "manager", ID)?);
     let page = target_page(s, p, Some(id), ID)?;
-    let above = s.id_floor(page);
+    let (above, follow) = (s.id_floor(page), s.apply_theme_to_new_shapes());
     let out = s.edit_if("Link Position to Manager", |doc| {
+        let floor = crate::theme::shapes_floor(doc, page);
         let (id, manager) = (position_id(doc, page, id, ID)?, position_id(doc, page, manager, ID)?);
         let linked = org::link(doc, page, id, manager, above).map_err(into(ID))?;
         let laid = org::lay_out(doc, page, &ChartRequest::default()).map_err(into(ID))?;
@@ -469,6 +473,7 @@ fn link(s: &mut Session, p: &Value) -> Result<Value> {
             map.insert("connector".into(), json!(linked.connector));
             map.insert("replaced".into(), json!(linked.replaced));
         }
+        crate::theme::new_shapes_above(doc, page, floor, follow).map_err(into(ID))?;
         Ok((out, linked.changed || laid.changed))
     })?;
     if let Some(connector) = out.get("connector").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()) {
@@ -499,9 +504,11 @@ fn picture_set(s: &mut Session, p: &Value) -> Result<Value> {
         ));
     }
     let bytes = crate::file::read_file(path, pictures::MAX_PICTURE_BYTES).map_err(|e| file_problem(ID, e))?;
+    let bytes = pictures::metafile::unpacked(bytes).map_err(into(ID))?;
     let info = pictures::inspect(&bytes).map_err(into(ID))?;
     let shared: std::sync::Arc<[u8]> = std::sync::Arc::from(bytes);
     let size = shared.len();
+    let drawn = info.format.drawn(&shared);
     s.edit_if(undo_label::INSERT_PICTURE, |doc| {
         let id = position_id(doc, page, id, ID)?;
         let done = org_picture::set_picture(doc, page, id, &info, shared).map_err(into(ID))?;
@@ -509,22 +516,22 @@ fn picture_set(s: &mut Session, p: &Value) -> Result<Value> {
             "page": page,
             "id": id,
             "format": info.format.word(),
-            "drawn": info.format.drawn(),
+            "drawn": drawn,
             "shared": done.shared,
             "replaced": done.replaced,
             "bytes": size,
             "held": done.held,
         });
         let mut notes = Vec::new();
-        if !info.format.drawn() {
-            notes.push(format!(
-                "a {} is kept in the drawing as it is and shown as a placeholder: DiaCraft does not decode that format yet",
-                info.format.word().to_ascii_uppercase()
-            ));
+        if !drawn {
+            notes.push(pictures::UNDRAWN_TIFF_NOTE.to_owned());
         }
         if done.held {
             // The Vacancy's frame is 0 by 0.
-            notes.push(format!("the picture frame of position {id} has no size: the picture is kept and nothing of it is drawn"));
+            notes.push(format!(
+                crate::said!("the picture frame of position {id} has no size: the picture is kept and nothing of it is drawn"),
+                id = &id
+            ));
         }
         if let (false, Some(map)) = (notes.is_empty(), out.as_object_mut()) {
             map.insert("note".to_owned(), json!(notes.join("; ")));

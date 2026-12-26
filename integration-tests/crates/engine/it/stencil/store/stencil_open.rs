@@ -1,6 +1,5 @@
-//! Opening a stencil file and dropping its masters. Every package is built in code from the specifications' XML;
-//! no stencil from another application is used. A saved drawing with shapes dropped from an
-//! opened stencil is checked with LibreOffice by hand and reported, not here.
+//! Opening a stencil file and dropping its masters. Every package is built in code from the specifications' XML; no stencil from another application is
+//! used. A saved drawing with shapes dropped from an opened stencil is checked with LibreOffice by hand and reported, not here.
 
 pub use diacraft_testkit_base::base64::base64;
 
@@ -256,8 +255,7 @@ fn a_stencil_is_named_by_its_core_title_else_by_its_file_name() {
     let bytes = VsdxBuilder::new().document_type(CT_STENCIL).core(&core(Some(&long))).build();
     let name = open(&mut s, &dir.write("Long.vssx", &bytes))["name"].as_str().unwrap().to_owned();
     assert!(name.chars().count() <= 65 && name.starts_with("tttt"), "{name}");
-    // The Quick Shapes of a stencil are kept by its file's name, whatever it is titled: a copy under another name starts with none, and the
-    // same title in two files is two stencils.
+    // The Quick Shapes of a stencil are kept by its file's name, whatever it is titled: a copy under another name starts with none, and the same title in two files is two stencils.
     let bytes = VsdxBuilder::new()
         .document_type(CT_STENCIL)
         .core(&core(Some("Shared Title")))
@@ -853,7 +851,7 @@ fn custom_colours_and_faces_come_along_and_a_clash_in_the_colour_table_is_renumb
 }
 
 #[test]
-fn a_master_that_holds_a_picture_is_refused_in_words_and_nothing_is_changed() {
+fn a_master_whose_picture_the_file_lacks_is_refused_in_words_and_nothing_is_changed() {
     let dir = Dir::new();
     let foreign = r#"<ForeignData ForeignType="Bitmap" CompressionType="PNG"><Rel r:id="rId7"/></ForeignData>"#;
     let m = MasterSpec::new(1, "Logo").shapes(&shape_with(5, r#" Type="Foreign""#, &format!("{}{foreign}", box_cells(1.0, 1.0)))).rel(
@@ -861,15 +859,11 @@ fn a_master_that_holds_a_picture_is_refused_in_words_and_nothing_is_changed() {
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image",
         "../media/image1.png",
     );
-    let pkg = VsdxBuilder::new().document_type(CT_STENCIL).master(m).master(decision_master()).pkg().part(
-        "/visio/media/image1.png",
-        "image/png",
-        [0x89u8, b'P', b'N', b'G'],
-    );
+    let pkg = VsdxBuilder::new().document_type(CT_STENCIL).master(m).master(decision_master()).pkg();
     let mut s = blank_session();
     open(&mut s, &dir.write("logos.vssx", &pkg.build()));
     let msg = refusal(&mut s, "shape.drop", json!({"master": "Logo", "stencil": "file-1", "page": 1, "x": 3, "y": 3}));
-    assert!(msg.contains("picture") && msg.contains("Logo"), "{msg}");
+    assert!(msg.contains("picture that is missing") && msg.contains("Logo"), "{msg}");
     assert!(s.document().unwrap().masters.is_empty());
     // Another master of the same stencil still drops.
     run(&mut s, "shape.drop", json!({"master": "Decision", "stencil": "file-1", "page": 1, "x": 3, "y": 3}));
@@ -915,7 +909,9 @@ fn a_drawing_with_shapes_from_a_stencil_saves_and_reads_back() {
     }
     assert_eq!(e.styles.len(), d.styles.len());
     assert_eq!(e.colors, d.colors);
-    assert_eq!(e.fonts, d.fonts);
+    // The root style of the written file names a face, so the file's table lists it behind the faces of the drawing.
+    assert_eq!(e.fonts[..d.fonts.len()], d.fonts[..]);
+    assert_eq!(e.fonts[d.fonts.len()..].iter().map(|face| &*face.name_u).collect::<Vec<_>>(), ["Calibri"]);
     let m = master_named(e, "Process").unwrap();
     assert_eq!(m.unique_id.as_deref(), Some(guid(101).as_str()));
     assert_eq!(check_session(&t), Ok(()));

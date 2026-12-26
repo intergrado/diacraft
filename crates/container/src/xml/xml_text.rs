@@ -1,12 +1,12 @@
-//! The text of a document, decoded: what [`XmlText::pull`] reads a stream from.
+//! The text of a document, decoded: what [`XmlText::pull`] and [`XmlText::walk`] read piece by piece.
 
 use std::borrow::Cow;
 
 use crate::limits::XmlLimits;
 
-use super::{El, Encoding, ParseOptions, Parser, Pull, XmlError, decode};
+use super::{El, Encoding, ParseOptions, Parser, Pull, Walk, XmlError, decode};
 
-/// The text of a document, decoded: what [`XmlText::pull`] reads a stream from. UTF-8 is read where it is, and UTF-16 is made into a string of its own, which is held
+/// The text of a document, decoded: what [`XmlText::pull`] and [`XmlText::walk`] read piece by piece. UTF-8 is read where it is, and UTF-16 is made into a string of its own, which is held
 /// as long as this is ([`ParseSize::copy_bytes`](crate::xml::ParseSize::copy_bytes) says how much).
 pub struct XmlText<'b> {
     text: Cow<'b, str>,
@@ -14,12 +14,12 @@ pub struct XmlText<'b> {
     mark: usize,
 }
 
-/// What a stream of an XML document may be ([`XmlText::pull`]): the limits of one tree, which apply to the root's start tag and to each child of the root on its own,
-/// and the items of the whole document.
+/// What an XML document read piece by piece may be: the limits of one tree, which apply to the root's start tag and to each child of the root on its own
+/// ([`XmlText::pull`]) or to each step ([`XmlText::walk`]), and the items of the whole document.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PullLimits {
-    /// The limits of a tree. `max_nodes` is the most items **one child of the root** may have (and the root's own start tag, with its attributes, counts toward the
-    /// document's); the depth is counted from the root, as a tree's is.
+    /// The limits of a tree. `max_nodes` is the most items **one child of the root** may have, or **one step** of a walk (the start tag of an element that is opened,
+    /// with its attributes, is held to it and counts toward the document's); the depth is counted from the root, as a tree's is.
     pub xml: XmlLimits,
     /// The most items the whole document may have: every element, attribute, text run, comment and instruction, in the children and outside them.
     pub max_document_nodes: usize,
@@ -42,10 +42,14 @@ impl<'b> XmlText<'b> {
     /// documents are well-formed, with the same refusals, at the child they are found in (a part that is damaged late has given its earlier children), and
     /// [`Pull::finish`] reads what follows the root.
     pub fn pull(&self, limits: &PullLimits, options: ParseOptions) -> Result<(Pull<'_>, El), XmlError> {
+        Pull::begin(self.walk(limits, options))
+    }
+
+    /// Begins a [`Walk`] over the document: its caller says which elements are opened, and is given each child of an open element whole, one at a time, so that a list of
+    /// any length that stands at any depth is read holding one entry of it, with everything beside the entries and with the place of each in the bytes.
+    pub fn walk(&self, limits: &PullLimits, options: ParseOptions) -> Walk<'_> {
         let mut parser = Parser::new(&self.text, self.encoding, self.mark, &limits.xml, options);
-        parser.stream = true;
         parser.max_total = limits.max_document_nodes;
-        let head = parser.root_head()?;
-        Ok((Pull { parser }, head))
+        Walk::new(parser)
     }
 }

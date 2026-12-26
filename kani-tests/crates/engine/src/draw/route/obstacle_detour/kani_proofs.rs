@@ -21,7 +21,7 @@ fn an_end_of_a_search_leaves_by_the_way_its_point_faces_or_any_way() {
     let (x, y): (f64, f64) = (kani::any(), kani::any());
     let at = Point::new(x, y);
     let dir = if kani::any() { Some(any_dir()) } else { None };
-    let found = starts(at, &EndFacts { dir, outline_point: kani::any(), quad: None, whole: kani::any() });
+    let found = starts(at, &EndFacts { dir, outline_point: kani::any(), whole: kani::any(), has_points: kani::any(), ..EndFacts::default() });
     assert!(found.len() == 1);
     let Some(&(place, way)) = found.first() else { return };
     assert!(place.x.to_bits() == x.to_bits() && place.y.to_bits() == y.to_bits());

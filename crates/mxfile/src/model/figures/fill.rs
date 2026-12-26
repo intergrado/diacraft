@@ -15,7 +15,7 @@ use diacraft_doc::{Cell, Row, Section, Sheet};
 use crate::PaperScale;
 use crate::style::{Colour, Direction, Key, Paints, SHADOW_COLOUR, SHADOW_OFFSET, SHADOW_OPACITY, Style};
 
-/// What a shape's paint came to: whether it has a fill and whether it has a line, which the outlines are marked with.
+/// What a shape's paint came to: whether it has a fill and whether it has a line. The patterns of the cells say so to every reader; this says it to the steps that build the outline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::model) struct Look {
     pub(in crate::model) fill: bool,

@@ -35,7 +35,8 @@ impl New {
         New::Unitless(number_text(n))
     }
 
-    /// `old` (the cell as the sheet holds it, or nothing) with this written into it: the unit, the other attributes and the text it had are kept.
+    /// `old` (the cell as the sheet holds it, or nothing) with this written into it: the unit, the other attributes and the text it had are kept, but for the mark of
+    /// an automatic colour, which a write ends.
     pub(crate) fn written_over(&self, old: Option<&Cell>) -> Cell {
         let mut cell = old.cloned().unwrap_or_default();
         match self {
@@ -64,7 +65,7 @@ impl New {
                 cell.value = fresh.value;
             }
         }
-        cell.error = None;
+        cell.begin_write();
         cell
     }
 }
@@ -82,7 +83,24 @@ pub(crate) fn resolved_number(reader: &look::Reader<'_, '_>, sheet: &SheetRef, a
 
 /// Our rule: whether a shape **reached through a group** draws nothing of a family, its `pattern` cell (`LinePattern`, `FillPattern`) reading 0. A command that is put on a group
 /// leaves such a member as it is for the pattern: a colour, a pattern or a gradient put on a figure does not turn on a line or a fill that a member of it was made without (the box of a name, the
-/// frame of a text), where the same colour put on the member itself does.
+/// frame of a text), where the same colour put on the member itself does. So does one that guards its pattern ([`guards`]).
 pub(crate) fn keeps_none(reader: &look::Reader<'_, '_>, sheet: &SheetRef, through_group: bool, pattern: &str) -> bool {
-    through_group && resolved_number(reader, sheet, &CellAddr::direct(pattern)) == Some(0.0)
+    through_group && (resolved_number(reader, sheet, &CellAddr::direct(pattern)) == Some(0.0) || guards(reader, sheet, pattern))
+}
+
+/// Whether the shape's `pattern` cell, its own or its master's, is a `GUARD`: the pattern is a part of the figure (the dotted leader of a BPMN note), and a format put on its group passes it over.
+pub(crate) fn guards(reader: &look::Reader<'_, '_>, sheet: &SheetRef, pattern: &str) -> bool {
+    reader.res.resolve(sheet, &CellAddr::direct(pattern)).and_then(|found| found.formula.cell).is_some_and(Cell::is_guarded)
+}
+
+/// Our rule: whether a shape reached through a group **is filled with its own line colour**: its `FillForegnd` is the formula `LineColor`, as the dark markers of the
+/// notation stencils are (a throwing event's marker, a send task's envelope: as dark as their outline). The fill commands leave such a member's fill to its line, which the line commands reach.
+pub(crate) fn fill_is_line(reader: &look::Reader<'_, '_>, sheet: &SheetRef, through_group: bool) -> bool {
+    through_group
+        && reader
+            .res
+            .resolve(sheet, &CellAddr::direct("FillForegnd"))
+            .and_then(|found| found.formula.cell)
+            .and_then(|cell| cell.formula.text())
+            .is_some_and(|formula| formula.trim().eq_ignore_ascii_case("LineColor"))
 }

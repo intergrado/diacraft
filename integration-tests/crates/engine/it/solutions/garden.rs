@@ -1413,10 +1413,10 @@ fn a_rule_that_puts_the_drawing_back_leaves_no_undo_step() {
     let mut g = Plot::new();
     let carrot = g.plant(CARROT, 1.0, 6.0);
     sown(&mut g, carrot, "2027-05-01", "7", "10");
-    let member = g.member(carrot, "Dates").id;
-    let before = snapshot(&g.s);
-    // Words typed over the dates are the rule's to put back: the drawing is what it was, and no step stays.
-    run(&mut g.s, "shape.set_text", json!({"id": member, "text": "typed over"}));
+    let (member, before) = (g.member(carrot, "Dates").id, snapshot(&g.s));
+    // Words typed over the dates are the rule's to put back: the drawing is what it was, and no step stays. A program may not type on the locked text, so the engine writes them.
+    assert!(g.s.execute("shape.set_text", &json!({"id": member, "text": "typed over"})).unwrap_err().to_string().contains("is locked"));
+    g.s.edit("test: typed over", |d| draw::set_text(d, 1, member, "typed over").map_err(|problem| problem.into_engine("test"))).unwrap();
     assert_eq!(g.dates(carrot), "May 8\u{2013}11");
     let after = snapshot(&g.s);
     assert_eq!((after.document, after.undo_steps), (before.document, before.undo_steps));

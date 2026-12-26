@@ -3,6 +3,7 @@
 //! **What it costs.** Each word is taken once. An object shares the defaults it was made under with every other object made under them, so a default costs nothing for each edge of a
 //! product; what the objects hold is added up at the end, against the limits. The nodes of a subgraph are looked for only when an edge names it as a side ([`Parser::nodes_of`]).
 
+mod defaults;
 mod members;
 
 use std::collections::HashMap;
@@ -15,6 +16,7 @@ use crate::limits::{MAX_ATTRIBUTES, MAX_DEPTH, MAX_EDGES, MAX_HELD_TEXT, MAX_ID_
 use crate::notes::class;
 use crate::spline;
 
+use defaults::{Defaults, Kind};
 use members::{Item, Subgraph};
 
 /// What the reader counts for an attribute it keeps, beside its text: the entry of the map and the two counted strings.
@@ -25,14 +27,6 @@ const OBJECT_BYTES: usize = 256;
 
 /// What the reader counts for a mention of a node: an end of an edge, a member of a subgraph.
 const MENTION_BYTES: usize = 48;
-
-/// The defaults in force at a place of the file.
-#[derive(Clone, Default)]
-struct Defaults {
-    graph: Arc<Map>,
-    node: Arc<Map>,
-    edge: Arc<Map>,
-}
 
 /// A node an edge statement names, with the port it gives.
 #[derive(Clone)]
@@ -62,7 +56,8 @@ pub(crate) struct Parser<'a> {
     /// The edge between two nodes of a `strict` graph.
     joined: HashMap<(usize, usize), usize>,
     subgraphs: Vec<Subgraph>,
-    named: HashMap<Arc<str>, usize>,
+    /// A name reopens a subgraph only within the same parent. The outer graph has no index.
+    named: HashMap<(Option<usize>, Arc<str>), usize>,
 }
 
 impl<'a> Parser<'a> {
@@ -281,9 +276,9 @@ impl<'a> Parser<'a> {
     }
 
     fn statement(&mut self, defaults: &mut Defaults, inside: Option<usize>, depth: usize) -> Result<(), Refusal> {
-        for (word, slot) in [("graph", 0), ("node", 1), ("edge", 2)] {
+        for (word, kind) in [("graph", Kind::Graph), ("node", Kind::Node), ("edge", Kind::Edge)] {
             if self.next.is(word) {
-                return self.defaults_statement(defaults, inside, slot);
+                return self.defaults_statement(defaults, inside, kind);
             }
         }
         if self.next.opens_subgraph() {
@@ -293,7 +288,7 @@ impl<'a> Parser<'a> {
         let name = self.id("a node, an edge, a subgraph or an attribute is expected here")?.text;
         if self.eat(&Token::Equals)? {
             let value = self.id("a value is expected after =")?;
-            return self.set_defaults(&mut defaults.graph, inside, Map::from([(name, value)]));
+            return self.set_defaults(defaults, inside, Kind::Graph, &Map::from([(name, value)]));
         }
         let nodes = self.node_list(name, defaults, inside)?;
         if matches!(self.next, Token::Edge(_)) {
@@ -307,26 +302,19 @@ impl<'a> Parser<'a> {
     }
 
     /// `graph [...]`, `node [...]` or `edge [...]`.
-    fn defaults_statement(&mut self, defaults: &mut Defaults, inside: Option<usize>, slot: u8) -> Result<(), Refusal> {
+    fn defaults_statement(&mut self, defaults: &mut Defaults, inside: Option<usize>, kind: Kind) -> Result<(), Refusal> {
         self.take()?;
         if self.next != Token::LBracket {
             return self.refuse("a list of attributes [ is expected here: a word of the language cannot be a name unless it is in quotation marks");
         }
         let attributes = self.attribute_lists()?;
-        match slot {
-            0 => self.set_defaults(&mut defaults.graph, inside, attributes),
-            1 => self.merge(&mut defaults.node, &attributes),
-            _ => self.merge(&mut defaults.edge, &attributes),
-        }
+        self.set_defaults(defaults, inside, kind, &attributes)
     }
 
-    /// Sets attributes of the graph, or of the subgraph `inside`, which are its own and the defaults of the subgraphs after them.
-    fn set_defaults(&mut self, graph: &mut Arc<Map>, inside: Option<usize>, attributes: Map) -> Result<(), Refusal> {
-        self.merge(graph, &attributes)?;
-        if let Some(subgraph) = inside.and_then(|at| self.subgraphs.get_mut(at)) {
-            subgraph.set.extend(attributes.into_keys());
-        }
-        Ok(())
+    /// Sets defaults that hold to the end of these braces. The subgraph `inside` keeps them for the next time its name opens it.
+    fn set_defaults(&mut self, defaults: &mut Defaults, inside: Option<usize>, kind: Kind, attributes: &Map) -> Result<(), Refusal> {
+        self.merge(defaults.of(kind), attributes)?;
+        self.keep_defaults(inside, kind, attributes)
     }
 
     /// Puts `more` into `map`, over what it holds. Another object that shares the map keeps it as it was.

@@ -1,23 +1,40 @@
-//! What DiaCraft's data says of a group member's place, size and turn, held against what the markup says: the markup's place stands, and a size or a turn that is the markup's stays the data's.
+//! What DiaCraft's data says of a group member's place, size and turn, held against what the markup says: the markup's place stands, and a size or a turn that is the markup's, or that the markup does not say, stays the data's.
 
 use diacraft_doc::Sheet;
 
-use super::{PLACES, cost, number_of};
+use super::shape_state::ShapeRead;
+use super::{FrameShows, PLACES, cost, number_of};
 use crate::OdgError;
 use crate::read::Reader;
+use crate::read::elements::shapes::Kindof;
+use crate::read::elements::shapes::data_pose::turn_rides_in_data;
 use crate::read::values::cells;
+
+/// **Which of the turn and the flips of a shape its markup says**, DiaCraft's data being what says the others: none for a callout or a 3-D scene that stands upright (the bullet on
+/// objects written again, items 5 and 6), the turn alone for one that does not and for a line or a connector (its markup says its ends) or a frame that shows no picture, and all three for any other.
+/// Asked while the sheet is what the markup gave.
+pub(super) fn said_by_the_markup(state: &ShapeRead<'_, '_, '_, '_>) -> &'static [&'static str] {
+    if turn_rides_in_data(state.kind, state.work.transform.as_ref()) {
+        &[]
+    } else if flips_ride_in_data(state.kind, state.shows) || state.sheet.cells.contains_key("BeginX") {
+        &["Angle"]
+    } else {
+        &["Angle", "FlipX", "FlipY"]
+    }
+}
 
 /// **A member's place is what the markup gives**: DiaCraft's data carries the formula of a member's pin (the frame its master gives it) with the value the model had, which is in
 /// the group's frame, and the group round the member measures what the markup gave on the page from its own corner ([`group_frame`]). So a carried cell of the place takes the value the markup
 /// gave it, and is measured with the rest: its formula and everything else it holds stay DiaCraft's. **A member's `Width` and `Height` with a formula take the markup's value too** (the members'
 /// bullet), while the value the data holds is the markup's at the precision; otherwise the markup's value stands without the formula (another program moved or resized the member, or a save into
-/// the file changed its group), and the names of such cells are returned. A shape of the page's top level (`member` false) keeps what is carried.
-pub(super) fn keep_markup_places((member, flips_in_data): (bool, bool), markup: &Sheet, tier2: &mut crate::ext::payload::Tier2) -> Vec<&'static str> {
+/// the file changed its group), and the names of such cells are returned. A shape of the page's top level (`member` false) keeps what is carried. `said` is what the markup says of the turn and the
+/// flips ([`said_by_the_markup`]).
+pub(super) fn keep_markup_places((member, said): (bool, &[&str]), markup: &Sheet, tier2: &mut crate::ext::payload::Tier2) -> Vec<&'static str> {
     let mut dropped = Vec::new();
     if !member {
         return dropped;
     }
-    keep_markup_turns(markup, tier2, flips_in_data);
+    keep_markup_turns(markup, tier2, said);
     let carried = &mut tier2.cells;
     for name in PLACES {
         let Some(value) = markup.cells.get(name).and_then(|c| c.value.clone()) else { continue };
@@ -66,13 +83,12 @@ pub(super) fn stale_sizes(r: &mut Reader, dropped: Vec<&'static str>, stale: &mu
 
 /// **A member's carried turn or flip that the markup says otherwise takes the markup's**: DiaCraft's data carries them as the page showed them, and a save that turns the group of the file
 /// writes the members turned and leaves their data, as another program that turns a member does. A turn that is the markup's, a whole turn apart or within what LibreOffice's grid rounds it to
-/// ([`crate::ext::tier3::TURN_TOLERANCE`]), stays as it is; its formula stays either way. **Data that says the markup's turn another way stands whole** ([`says_the_markups_pose`]).
-fn keep_markup_turns(markup: &Sheet, tier2: &mut crate::ext::payload::Tier2, flips_in_data: bool) {
+/// ([`crate::ext::tier3::TURN_TOLERANCE`]), stays as it is; its formula stays either way. **Data that says the markup's turn another way stands whole** ([`says_the_markups_pose`]), and so does what it
+/// says of a turn or a flip that is not among `said`, the ones the markup says.
+fn keep_markup_turns(markup: &Sheet, tier2: &mut crate::ext::payload::Tier2, said: &[&str]) {
     if says_the_markups_pose(markup, tier2) {
         return;
     }
-    // The markup of a line or a connector says no flips (it says its ends), nor does an element whose flips are DiaCraft's data: what its data carries of them stands.
-    let said: &[&str] = if flips_in_data || markup.cells.contains_key("BeginX") { &["Angle"] } else { &["Angle", "FlipX", "FlipY"] };
     let carried = &mut tier2.cells;
     for &name in said {
         let Some(cell) = carried.get_mut(name) else { continue };
@@ -103,4 +119,10 @@ fn says_the_markups_pose(markup: &Sheet, tier2: &crate::ext::payload::Tier2) -> 
     let (x, y) = (toggled("FlipX"), toggled("FlipY"));
     let half = if x && y { std::f64::consts::PI } else { 0.0 };
     x == y && crate::write::elements::own::wrap_turn(said("Angle") - marked("Angle") - half).abs() <= crate::ext::tier3::TURN_TOLERANCE
+}
+
+/// Whether a shape element says no flips in its markup, so that DiaCraft's data is what says them: a caption, a 3-D scene and a frame that shows no picture (the bullet on
+/// flips, item 6).
+pub(super) fn flips_ride_in_data(kind: Kindof, shows: Option<FrameShows<'_>>) -> bool {
+    matches!(kind, Kindof::Object("caption" | "scene_3d")) || (kind == Kindof::Frame && !matches!(shows, Some(FrameShows::Image(_))))
 }

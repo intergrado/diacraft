@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellAddr, CellEdit, Document, Lookup, Owner, RowKey, ShapeRef, SheetRef, Text, TextPart, Value};
 
+use self::group_words::Typed;
 use super::org::{self, ChartRequest, Position, marker};
 use super::org_group::{Role, data_words, is_line_break};
 use super::{org_group, org_locks, org_picture, org_style};
@@ -67,13 +68,6 @@ pub(crate) struct Dropping {
     pub positions: Option<Vec<Position>>,
 }
 
-/// A word a person typed that the position's data could not take.
-struct Typed {
-    text: Text,
-    /// Whether it stood on the position's own text, in place of the field that shows it (the title of the ten families), and not on a member of its own.
-    on_group: bool,
-}
-
 /// What a card holds before its master changes: read for every card first, so that the cards of one new master change together.
 struct Card<'a> {
     position: &'a Position,
@@ -82,6 +76,7 @@ struct Card<'a> {
     typed: [Option<Typed>; 2],
     name: Option<Arc<str>>,
     picture: Option<org_group::Carried>,
+    themed: bool,
 }
 
 fn family_addr() -> CellAddr {
@@ -241,13 +236,16 @@ fn member_of(doc: &Document, at: &ShapeRef, role: Role) -> Option<org_group::Mem
 /// `target`.
 fn typed_word(doc: &Document, at: &ShapeRef, role: Role, target: group_words::Target) -> Option<Typed> {
     let Some(member) = member_of(doc, at, role) else {
-        return group_words::typed(doc, at, role, target).map(|text| Typed { text, on_group: true });
+        return group_words::typed(doc, at, role, target).map(|text| Typed { text, on_group: true, rows: Vec::new() });
     };
     let text = doc.shape(&member.at)?.text.as_deref()?.clone();
     if fields_only(&text) {
         return None;
     }
-    (chars_of(&text) != data_words(doc, at, role)).then_some(Typed { text, on_group: false })
+    (chars_of(&text) != data_words(doc, at, role)).then(|| {
+        let (text, rows) = group_words::carried_rows(doc, &member.at, &text);
+        Typed { text, on_group: false, rows }
+    })
 }
 
 /// Whether a position's own text becomes the new master's: it is the old master's or fields alone (`now`; `old` is the old master's text), or a word typed on it is taken off it
@@ -261,16 +259,14 @@ fn takes_masters_text(now: Option<&Text>, old: Option<&Text>, typed: &[Option<Ty
 /// member, onto the card's own text in place of the field that shows the word, its other fields kept.
 fn put_typed_word(doc: &mut Document, page: u32, at: &ShapeRef, role: Role, typed: Typed) -> Result<(), Problem> {
     let Some(member) = member_of(doc, at, role) else {
-        // From a group's text to another's the marks go with the words; from a member's text they name that member's rows and are left.
+        // From a group's text to another's the marks go with the words; from a member's text to a group's they name rows the group does not hold and are left.
         let words = if typed.on_group { typed.text } else { group_words::plain(&chars_of(&typed.text)) };
         return group_words::put(doc, page, at, role, &words);
     };
     if typed.on_group {
         group_words::fit_line(doc.shape(at).map_or(0, |shape| shape.id), &typed.text)?;
     }
-    let shape = shape_mut(doc, page, &member.at.path).ok_or_else(|| Problem::failed("a member of the position went away"))?;
-    shape.text = Some(Arc::new(typed.text));
-    Ok(())
+    group_words::put_member(doc, page, &member.at, typed.text, &typed.rows)
 }
 
 /// Where the position `position` is now: its own place in the page's list, which a swap in place keeps, else found by its `ID`. The page's positions are not read again for each
@@ -310,7 +306,8 @@ fn swap(doc: &mut Document, page: u32, moves: &[(Position, &'static MasterSpec)]
             Some(batch) => batch.2.push(position.id),
             None => batches.push((master, spec, vec![position.id])),
         }
-        cards.push(Card { position, spec, old_text, typed, name, picture });
+        let themed = doc.shape(&position.at).is_some_and(|shape| crate::theme::reads_theme_style(doc, shape));
+        cards.push(Card { position, spec, old_text, typed, name, picture, themed });
     }
     let mut floor = above;
     let mut swapped = HashSet::new();
@@ -330,7 +327,7 @@ fn swap(doc: &mut Document, page: u32, moves: &[(Position, &'static MasterSpec)]
     let mut centres = Vec::with_capacity(cards.len());
     // Each position swapped, with the name a formula reached it by before: the swap gives an automatic name again.
     let mut named = Vec::with_capacity(cards.len());
-    for Card { position, spec, old_text, typed, name, picture } in cards {
+    for Card { position, spec, old_text, typed, name, picture, themed } in cards {
         if !swapped.contains(&position.id) {
             continue;
         }
@@ -367,10 +364,13 @@ fn swap(doc: &mut Document, page: u32, moves: &[(Position, &'static MasterSpec)]
                 org_group::Carry::Dropped => moved.pictures_dropped += 1,
             }
         }
+        crate::theme::keep_what_it_read(doc, page, position.id, themed)?;
     }
     // The formulas that named a position by its old name name the new one, before the recalculation.
     follow_names(doc, page, &named)?;
     crate::draw::settle::settle(doc, &before, page, &touched, &[])?;
+    let positions: Vec<(u32, u32)> = named.iter().map(|m| (m.was, m.now)).collect();
+    crate::draw::rename::follow_changed(doc, &before, page, &positions)?;
     recentre(doc, page, &centres)?;
     crate::draw::fields::refresh_all_after_edit(doc, &crate::draw::fields::Env::none());
     Ok(touched.len())
@@ -579,7 +579,7 @@ pub fn sample(id: &str) -> Result<Document, Problem> {
     let [boss, left, right] = cards;
     crate::draw::settle::settle(&mut doc, &before, page, &cards, &[])?;
     for report in [left, right] {
-        let (from, to) = (crate::draw::End::Shape { id: boss, point: None }, crate::draw::End::Shape { id: report, point: None });
+        let (from, to) = crate::draw::facing_ends(&doc, page, boss, report)?;
         crate::draw::add_connector_above(&mut doc, page, &from, &to, 0)?;
     }
     crate::draw::fields::refresh_all_after_edit(&mut doc, &crate::draw::fields::Env::none());

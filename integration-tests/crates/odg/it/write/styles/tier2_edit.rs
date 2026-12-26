@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellName, Row, Section, SectionKey, Text, TextPart, Value};
+use diacraft_doc::{Cell, CellName, RawAttrs, Row, Section, SectionKey, Text, TextPart, Value};
 
 use crate::support::drawing::Drawing;
 use crate::write::plan::write_core::{Open, custom, drawing_of, move_by, open, open_bytes, part, real, shape_mut};
@@ -230,9 +230,10 @@ fn rows_whose_words_another_program_changed_after_a_retext_are_stale() {
 
 /// A group's own data is the document file's, keyed by the page and the group's name and number: a cell added to a group
 /// is carried in a `group` entry and read back with the group, a move of the group is written, the same file saved again is no edit, and a cell taken away takes the
-/// entry (and the file) away. A change to a group's **name** is not written: the entry is found by the name, so a rename is refused in words and never dropped.
+/// entry (and the file) away. A new **name** is written on the group's element, and the entry is found by it. A `Name` that is changed alone has no place in the file: it is refused in words and never
+/// dropped.
 #[test]
-fn a_change_to_the_cells_of_a_group_is_carried_by_the_document_file_and_a_rename_is_refused_in_words() {
+fn a_change_to_the_cells_and_the_name_of_a_group_is_carried_and_a_name_in_one_language_is_refused_in_words() {
     let group = concat!(
         r#"<draw:g draw:name="Grp">"#,
         r#"<draw:rect draw:name="in1" svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="1cm"><text:p/></draw:rect>"#,
@@ -251,7 +252,15 @@ fn a_change_to_the_cells_of_a_group_is_carried_by_the_document_file_and_a_rename
     let read = back.doc.pages.get(0).unwrap().shapes.iter().find(|s| s.kind == diacraft_doc::ShapeType::Group).unwrap().clone();
     assert_eq!(read.sheet.cell("Comment").and_then(|c| c.value.as_ref().map(|v| v.text().to_owned())).as_deref(), Some("on a group"));
     assert!(!real(&back.doc, &saved.bytes, &back.index).unwrap().edited, "what was read is saved as no edit");
-    // A rename is refused, in words.
+    // A rename is written, and the data is found by the new name.
+    let mut renamed = back.doc.clone();
+    let group = shape_mut(&mut renamed, 0, id);
+    (group.name, group.name_u) = (Some(Arc::from("Renamed")), Some(Arc::from("Renamed")));
+    let written = real(&renamed, &saved.bytes, &back.index).unwrap_or_else(|e| panic!("a renamed group was refused: {e}"));
+    assert!(written.edited && part(&written.bytes, "content.xml").contains(r#"<draw:g draw:name="Renamed">"#));
+    let file = part(&written.bytes, "DiaCraft/document.xml");
+    assert!(file.contains(r#"name="Renamed""#) && !file.contains(r#"name="Grp""#) && file.contains("Comment"), "{file}");
+    // The name in one language alone is refused, in words.
     let mut renamed = o.doc.clone();
     shape_mut(&mut renamed, 0, id).name = Some(Arc::from("Renamed"));
     match real(&renamed, &o.bytes, &o.index) {
@@ -489,6 +498,26 @@ fn a_shape_of_the_file_renamed_by_a_person_is_saved_under_its_new_name() {
     assert!(content.contains(r#"draw:name="Box B""#) && !content.contains("Box A"), "{content}");
     let back = open_bytes(saved.bytes.clone());
     assert_eq!(back.doc.pages.get(0).unwrap().shapes.get(0).unwrap().name.as_deref(), Some("Box B"));
+}
+
+/// The `UniqueID` that the edit of a flowchart with lanes gives its parts (`docs/commands/containers.md`) is saved as the shape holds it: one that is new, another in its
+/// place, and none any more. Its name and what else its data says stay, and a save of the file read again is no edit. A group's are in its entry of DiaCraft's document file.
+#[test]
+fn a_unique_id_given_to_a_shape_or_a_group_of_the_file_is_saved_as_it_is_held() {
+    let member = custom("In", "8cm");
+    for (what, markup) in [("a shape", custom("Box", "1cm")), ("a group", format!(r#"<draw:g draw:name="Box">{member}</draw:g>"#))] {
+        let mut o = open(&Drawing::a4().page(&markup));
+        for unique in [Some("{D1AC0007-0000-4000-9000-000000000001}"), Some("{D1AC0007-0000-4000-9000-000000000002}"), None] {
+            let id = o.doc.pages.get(0).unwrap().shapes.get(0).unwrap().id;
+            shape_mut(&mut o.doc, 0, id).raw = RawAttrs::from_pairs(unique.map(|unique| ("UniqueID", unique)));
+            let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{what}, {unique:?}: the save is refused: {e}"));
+            o = open_bytes(saved.bytes.clone());
+            let back = o.doc.pages.get(0).unwrap().shapes.get(0).unwrap();
+            assert_eq!((back.raw.get("UniqueID"), back.name.as_deref()), (unique, Some("Box")), "{what}");
+            let again = real(&o.doc, &o.bytes, &o.index).unwrap();
+            assert!(!again.edited && again.bytes == saved.bytes, "{what}, {unique:?}: a second save is no edit");
+        }
+    }
 }
 
 /// The text `abcd` of the one shape, its rows set by `rows` and its parts made `parts`, saved into the file.

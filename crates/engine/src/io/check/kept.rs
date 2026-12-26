@@ -7,10 +7,11 @@
 //! (it found no difference) and leaves the walk to stop with [`super::meter::Stop`]. The usual case, the file's list the drawing's in the same order, is linear.
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 
 use diacraft_doc::{
     Document, Held, HeldGroup, Kept, Passthrough, Placed, REL_SOURCE, RawAttrs, RawElement, RawNode, SectionKey, Shape, Sheet, Text, TextPart,
-    VsdxRest, local_name,
+    VsdxRest, is_empty_text_record, local_name,
 };
 
 use super::class::Class;
@@ -145,8 +146,8 @@ pub(crate) fn held_lost(before: &[Held], after: &[Held], meter: &Meter) -> u32 {
 }
 
 /// Whether a held value only spells what the cells say: the frame as the file wrote it (a transform, a circle by its centre, the ends of a segment), the element a plain
-/// outline was, and its view box and path data. A writer that writes the shape from its cells writes these in another form, and the cells themselves are compared. **Nothing else is one**: a
-/// layer, a corner radius, an arc's angles and an object's element are asked for as ever.
+/// outline was, its view box and path data, and the record that a connector has no path. A writer that writes the shape from its cells writes these in another form, and the cells
+/// themselves are compared. **Nothing else is one**: a layer, a corner radius, an arc's angles and an object's element are asked for as ever.
 pub(crate) fn spells_the_cells(held: &Held) -> bool {
     let only = |names: &[&str]| !held.attrs.is_empty() && held.attrs.iter().all(|(name, _)| names.contains(&name));
     match held.group {
@@ -173,13 +174,15 @@ pub(crate) fn spells_the_cells(held: &Held) -> bool {
                 "draw:rect" | "draw:ellipse" | "draw:circle" | "draw:regular-polygon" | "draw:polygon" | "draw:polyline" | "draw:path" | "draw:frame"
             ))
         }),
-        HeldGroup::Geometry => only(&["svg:viewBox", "svg:d"]),
+        HeldGroup::Geometry => only(&["svg:viewBox", "svg:d"]) || diacraft_odg::says_no_path(held),
         _ => false,
     }
 }
 
 /// `kept` without the `draw:glue-point` elements that made a row of `sheet`'s `Connection` section (the element held beside the row has the same attributes): the row is compared, and the
 /// writer writes the element again for the pose the shape has. An element that made no row stays. A list the meter has no room to walk is given back whole.
+///
+/// **A line's rows hold no element where DiaCraft's data gave them**, so its elements are told by the numbers they name: a row's own, or the one four past it (`diacraft:glue="own"`).
 pub(crate) fn without_row_glue_points(kept: &Kept, sheet: &Sheet, meter: &Meter) -> Kept {
     let rows: Vec<&RawAttrs> = sheet
         .sections
@@ -188,11 +191,29 @@ pub(crate) fn without_row_glue_points(kept: &Kept, sheet: &Sheet, meter: &Meter)
         .flat_map(|s| s.rows.iter())
         .filter_map(|row| row.ext.get()?.odf.held.as_ref().filter(|held| held.group == HeldGroup::Glue).map(|held| &held.attrs))
         .collect();
-    if rows.is_empty() || !meter.charge(rows.len().saturating_mul(kept.kept.len().max(1))) {
+    let numbers = if sheet.cell("BeginX").is_some() { rows_by_number(sheet) } else { HashSet::new() };
+    // Each kept element is looked at once, and compared with the elements of all the rows.
+    let steps = rows.len().saturating_add(1).saturating_mul(kept.kept.len()).saturating_add(numbers.len());
+    if rows.is_empty() && numbers.is_empty() || !meter.charge(steps) {
         return kept.clone();
     }
-    let made_a_row = |node: &RawNode| matches!(node, RawNode::Element(el) if el.name.as_ref() == "draw:glue-point" && rows.iter().any(|attrs| same_attrs(attrs, &el.attrs, meter)));
+    let numbered = |attrs: &RawAttrs| {
+        let id = attrs.get("draw:id").and_then(|id| id.trim().parse::<u32>().ok());
+        id.is_some_and(|id| numbers.contains(&id) || id.checked_sub(4).is_some_and(|row| numbers.contains(&row)))
+    };
+    let made_a_row = |node: &RawNode| match node {
+        RawNode::Element(el) if el.name.as_ref() == "draw:glue-point" => {
+            rows.iter().any(|attrs| same_attrs(attrs, &el.attrs, meter)) || numbered(&el.attrs)
+        }
+        _ => false,
+    };
     Kept { raw: kept.raw.clone(), kept: Passthrough::from_nodes(kept.kept.iter().filter(|placed| !made_a_row(&placed.node)).cloned().collect()) }
+}
+
+/// The numbers of the connection points that `sheet` holds and does not delete.
+fn rows_by_number(sheet: &Sheet) -> HashSet<u32> {
+    let rows = sheet.sections.iter().filter(|s| s.name.as_str() == "Connection").flat_map(|s| s.rows.iter());
+    rows.filter(|row| !row.del).filter_map(|row| row.ix).collect()
 }
 
 /// `wanted` and `found` without a callout's point where the two say it mirrored, as a save writes it for a flip given since the drawing was read (the bullet on flips,
@@ -250,10 +271,34 @@ pub(crate) fn with_handles_stated(kept: &Kept, meter: &Meter) -> Option<Kept> {
     changed.then(|| Kept { raw: kept.raw.clone(), kept: Passthrough::from_nodes(nodes) })
 }
 
+/// `kept` without the geometry element of a custom shape.
+pub(crate) fn without_geometry(kept: &Kept, meter: &Meter) -> Kept {
+    if !meter.charge(kept.kept.len()) {
+        return kept.clone();
+    }
+    let is_geometry = |node: &RawNode| matches!(node, RawNode::Element(el) if el.name.as_ref() == "draw:enhanced-geometry");
+    Kept { raw: kept.raw.clone(), kept: Passthrough::from_nodes(kept.kept.iter().filter(|placed| !is_geometry(&placed.node)).cloned().collect()) }
+}
+
 /// `kept` with a custom shape's geometry element holding none of what a flip writes of it, its mirrors and the turn of its text: `FlipX`, `FlipY` and `TxtAngle` say them, and are compared.
 pub(crate) fn without_flip_attributes(kept: &Kept, meter: &Meter) -> Kept {
-    const FLIP: [&str; 3] = ["draw:mirror-horizontal", "draw:mirror-vertical", "draw:text-rotate-angle"];
-    let geometry = |node: &RawNode| matches!(node, RawNode::Element(el) if el.name.as_ref() == "draw:enhanced-geometry" && FLIP.iter().any(|name| el.attrs.get(name).is_some()));
+    without_geometry_attributes(kept, meter, |name| matches!(name, "draw:mirror-horizontal" | "draw:mirror-vertical" | "draw:text-rotate-angle"))
+}
+
+/// `kept` with a custom shape's geometry element holding none of what the writer makes from the cells of an outline: its path, the box that counts in and the kind that says it is one, and the places
+/// of the text and of the glue points in that box. The sections and the text block say them, and are compared.
+pub(crate) fn without_path_attributes(kept: &Kept, meter: &Meter) -> Kept {
+    without_geometry_attributes(kept, meter, |name| {
+        matches!(
+            name,
+            "svg:viewBox" | "draw:type" | "draw:enhanced-path" | "draw:text-areas" | "draw:glue-points" | "draw:glue-point-leaving-directions"
+        )
+    })
+}
+
+/// `kept` with a custom shape's geometry element holding none of the attributes that `gone` names.
+fn without_geometry_attributes(kept: &Kept, meter: &Meter, gone: impl Fn(&str) -> bool) -> Kept {
+    let geometry = |node: &RawNode| matches!(node, RawNode::Element(el) if el.name.as_ref() == "draw:enhanced-geometry" && el.attrs.iter().any(|(name, _)| gone(name)));
     if !meter.charge(kept.kept.len()) || !kept.kept.iter().any(|placed| geometry(&placed.node)) {
         return kept.clone();
     }
@@ -266,7 +311,7 @@ pub(crate) fn without_flip_attributes(kept: &Kept, meter: &Meter) -> Kept {
                 && let RawNode::Element(el) = &mut placed.node
                 && meter.charge(el.attrs.len())
             {
-                el.attrs = RawAttrs::from_pairs(el.attrs.iter().filter(|(name, _)| !FLIP.contains(name)));
+                el.attrs = RawAttrs::from_pairs(el.attrs.iter().filter(|(name, _)| !gone(name)));
             }
             placed
         })
@@ -276,17 +321,29 @@ pub(crate) fn without_flip_attributes(kept: &Kept, meter: &Meter) -> Kept {
 
 /// `kept` without the empty paragraphs that the words of `shape` stand in place of: a text with no characters is markup an `.odg`'s shape keeps, and once the shape holds words its element holds them and
 /// no empty paragraph beside them, which would be one more of the text. What else stands there (a bookmark in such a paragraph, an attribute of the text box) is asked for.
+///
+/// **A format set on a shape with no words gives the paragraph another style**, and the shape's rows, which are compared, say the format: the name of the style is then none of what is asked for.
 pub(crate) fn without_empty_paragraphs(kept: Kept, shape: &Shape, meter: &Meter) -> Kept {
-    if !holds_words(shape, meter) || !kept.kept.iter().any(|placed| says_nothing(&placed.node, meter)) {
+    let words = holds_words(shape, meter);
+    // (Rows that the paragraph itself says are those of the style it names, which is asked for.)
+    let rows = || shape.sheet.sections.iter().any(|section| diacraft_doc::EMPTY_TEXT_SECTIONS.contains(&section.name.as_str()));
+    let restyled = !words && diacraft_doc::empty_text_as_read(shape).map_or_else(rows, |as_read| !as_read);
+    let gone = |node: &RawNode| if words { says_nothing(node, meter) } else { restyled && names_a_style_alone(node) };
+    if !kept.kept.iter().any(|placed| gone(&placed.node)) {
         return kept;
     }
-    Kept { kept: Passthrough::from_nodes(kept.kept.iter().filter(|placed| !says_nothing(&placed.node, meter)).cloned().collect()), raw: kept.raw }
+    Kept { kept: Passthrough::from_nodes(kept.kept.iter().filter(|placed| !gone(&placed.node)).cloned().collect()), raw: kept.raw }
+}
+
+/// Whether `node` is an empty paragraph that says no more than the name of its style.
+fn names_a_style_alone(node: &RawNode) -> bool {
+    matches!(node, RawNode::Element(el) if el.name.as_ref() == "text:p" && el.children.is_empty() && el.attrs.iter().all(|(name, _)| name == "text:style-name"))
 }
 
 /// Whether `shape` has a text of its own that shows something.
 fn holds_words(shape: &Shape, meter: &Meter) -> bool {
     let words = |part: &TextPart| match part {
-        TextPart::Chars(chars) => !chars.is_empty(),
+        TextPart::Chars(chars) | TextPart::Hidden(chars) => !chars.is_empty(),
         TextPart::Fld { .. } | TextPart::OdfRaw(_) => true,
         _ => false,
     };
@@ -311,6 +368,16 @@ pub(crate) fn without_bare_paragraph<'a>(values: Cow<'a, [Held]>, shape: &Shape,
         held.kept = Passthrough::from_nodes(nodes);
     }
     Cow::Owned(values)
+}
+
+/// The held values `values` of `shape` without the shadow that the file said of it where the shape takes its shadow from its page, its master or its style sheet: a save writes the shadow the shape shows
+/// now, and the cells that say one are compared.
+pub(crate) fn without_followed_shadow<'a>(values: Cow<'a, [Held]>, shape: &Shape, meter: &Meter) -> Cow<'a, [Held]> {
+    let followed = |held: &Held| diacraft_odg::write::is_followed_shadow(held, &shape.sheet);
+    if !meter.charge(values.len()) || !values.iter().any(followed) {
+        return values;
+    }
+    Cow::Owned(values.iter().filter(|held| !followed(held)).cloned().collect())
 }
 
 /// The formatting of how many paragraphs is asked for of a text that holds that of `held`: no more than the text has paragraphs now, since words typed over the file's may make fewer than it had.
@@ -360,38 +427,10 @@ pub(crate) fn is_of_a_look(held: &Held) -> bool {
     matches!(held.group, HeldGroup::Fill | HeldGroup::Line | HeldGroup::LineEnds | HeldGroup::Shadow | HeldGroup::Text)
 }
 
-/// `kept` without the geometry element of a custom shape, whose outline the rows of the shape say.
-pub(crate) fn without_geometry_element(kept: &Kept, meter: &Meter) -> Kept {
-    let geometry = |node: &RawNode| matches!(node, RawNode::Element(el) if el.name.as_ref() == "draw:enhanced-geometry");
-    if !meter.charge(kept.kept.len()) || !kept.kept.iter().any(|placed| geometry(&placed.node)) {
-        return kept.clone();
-    }
-    Kept { raw: kept.raw.clone(), kept: Passthrough::from_nodes(kept.kept.iter().filter(|placed| !geometry(&placed.node)).cloned().collect()) }
-}
-
 /// `kept` with a custom shape's geometry element holding none of the attributes an extrusion's cells make, nor the declaration of their second namespace: the effect cells say them, and
 /// are compared.
 pub(crate) fn without_extrusion_attributes(kept: &Kept, meter: &Meter) -> Kept {
-    let made = |name: &str| diacraft_odg::write::is_extrusion_attribute(name) || name == "xmlns:dr3d";
-    let geometry = |node: &RawNode| matches!(node, RawNode::Element(el) if el.name.as_ref() == "draw:enhanced-geometry" && el.attrs.iter().any(|(name, _)| made(name)));
-    if !meter.charge(kept.kept.len()) || !kept.kept.iter().any(|placed| geometry(&placed.node)) {
-        return kept.clone();
-    }
-    let nodes = kept
-        .kept
-        .iter()
-        .map(|placed| {
-            let mut placed = placed.clone();
-            if geometry(&placed.node)
-                && let RawNode::Element(el) = &mut placed.node
-                && meter.charge(el.attrs.len())
-            {
-                el.attrs = RawAttrs::from_pairs(el.attrs.iter().filter(|(name, _)| !made(name)));
-            }
-            placed
-        })
-        .collect();
-    Kept { raw: kept.raw.clone(), kept: Passthrough::from_nodes(nodes) }
+    without_geometry_attributes(kept, meter, |name| diacraft_odg::write::is_extrusion_attribute(name) || name == "xmlns:dr3d")
 }
 
 /// A plain rectangle or ellipse can come back as a custom shape. Its reader records the new element name in this held value.
@@ -413,6 +452,10 @@ pub(crate) fn held_lost_with_outline(before: &[Held], after: &[Held], meter: &Me
         if wanted.group == HeldGroup::Frame && wanted.stamp.is_some() && wanted.attrs.get("draw:layer").is_some() {
             continue;
         }
+        // The record that an empty paragraph says the shape's rows is the reader's: the rows are compared, and words typed there stand in the paragraph's place.
+        if is_empty_text_record(wanted) {
+            continue;
+        }
         let found = after.iter().enumerate().find(|(at, have)| {
             used.get(*at) == Some(&false)
                 && have.group == wanted.group
@@ -427,6 +470,7 @@ pub(crate) fn held_lost_with_outline(before: &[Held], after: &[Held], meter: &Me
             }
             // A rounded rectangle flipped is written as a custom shape, whose mirrored path holds its corners.
             None if is_corner_radius_of_a_path(wanted, after) && *outline_matches => {}
+            None if is_skew_of_a_path(wanted, after) => {}
             None => lost |= held_class(wanted).bit(),
         }
     }
@@ -448,6 +492,12 @@ fn is_corner_radius_of_a_path(wanted: &Held, after: &[Held]) -> bool {
         && after
             .iter()
             .any(|have| have.group == HeldGroup::Geometry && recorded_element(have).is_some_and(|el| el.name.as_ref() == "draw:custom-shape"))
+}
+
+/// Whether `wanted` is the skew of a connector that its file held no path of, and that has one in the file now: the path says where the legs are, and the outline is compared.
+fn is_skew_of_a_path(wanted: &Held, after: &[Held]) -> bool {
+    let has = |held: &Held, name| held.group == HeldGroup::Geometry && held.attrs.get(name).is_some();
+    has(wanted, "draw:line-skew") && wanted.attrs.len() == 1 && after.iter().any(|have| has(have, "svg:d"))
 }
 
 /// The reader's element record has no attributes of its own. Keep comparing arc angles, corner radii, other held values and unknown content literally.

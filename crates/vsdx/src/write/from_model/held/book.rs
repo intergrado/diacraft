@@ -18,7 +18,7 @@ use crate::write::{CT_MASTERS, MACRO_NAMES_SHOWN, R, VBA_PROJECT, WriteError, Wr
 use super::{Body, Content, Item, MasterItem, PageItem, RowSet, TypeBook};
 
 pub(in crate::write) const CT_COMMENTS: &str = "application/vnd.ms-visio.comments+xml"; // brand-ok: a content type the format defines
-pub(in crate::write) const CT_VALIDATION: &str = "application/vnd.ms-visio.validation+xml"; // brand-ok: a content type the format defines
+pub(in crate::write) const CT_VALIDATION: &str = diacraft_doc::VALIDATION_CONTENT_TYPE;
 /// What a save holds beside the bytes of the parts and pictures: the process (its stacks and its arenas, 0.37 GB measured), the trees of the part it is making, the archive's tables, the room a
 /// file grows into and the read-back's model of the drawing. **Measured** under `ulimit -v 3000000` (`model_hostile::child`): a model of 671 MB of parts is written and read back at an address
 /// space of 2.52 GB, and one of 805 MB at 2.79 GB, which is the bytes of the model, the file and the package the check inflates (each as large as the parts are) and 0.4 to 0.5 GB beside them.
@@ -1086,10 +1086,10 @@ pub(in crate::write) fn wanted(doc: &Document) -> bool {
     doc.vsdx.is_some() || doc.parts.iter().any(|p| p.format == Format::Vsdx) || doc.holds_more_than_snap_words()
 }
 
-/// Whether the model is written as a new drawing: it came from no VSDX package. A model that holds a windows part and nothing else of a package came from no file, and is
-/// written as a new one with that part. Its first save gives the file the build number and the unit system a new drawing has (`props::new_custom`).
+/// Whether the model is written as a new drawing: it came from no VSDX package. A model that holds a windows part, or objects that a paste brought, and nothing else of a package came from no file,
+/// and is written as a new one with them. Its first save gives the file the build number and the unit system a new drawing has (`props::new_custom`).
 pub(in crate::write) fn written_new(doc: &Document) -> bool {
-    doc.vsdx.as_deref().is_none_or(VsdxHeld::holds_windows_alone)
+    doc.vsdx.as_deref().is_none_or(VsdxHeld::is_of_no_package)
 }
 
 /// The bytes a held row takes in the relationships part it is written in, near enough: its three attributes and the element around them.

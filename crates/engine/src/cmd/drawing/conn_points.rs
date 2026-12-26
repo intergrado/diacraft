@@ -239,8 +239,8 @@ fn points(s: &mut Session, p: &Value) -> Result<Value> {
         page_for(doc, named_page, &request.ids, ID)?
     };
     let label = match request.action {
-        Action::Double => "Double connection points",
-        Action::Halve => "Halve connection points",
+        Action::Double => crate::step!("Double connection points"),
+        Action::Halve => crate::step!("Halve connection points"),
     };
     let answer = s.edit_if(label, |doc| {
         let answer = change_points(doc, page, &request).map_err(|problem| problem.into_engine(ID))?;

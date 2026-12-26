@@ -4,8 +4,120 @@ use diacraft_engine::doc::WindowFlags;
 use diacraft_engine::{Result, shown};
 use serde_json::{Map, Value, json};
 
-use super::{bad, flag, number, text};
+use super::{UiCommand, bad, flag, number, text};
 use crate::app::DiacraftApp;
+use crate::canvas::view::{self, TOP_FLOOR, View};
+
+/// Zoom and Fit Page.
+pub(super) const ZOOM_ROWS: &[UiCommand] = &[
+    UiCommand { id: "view.zoomIn", label: "Zoom In", menu: &["View"], shortcut: Some("Cmd+="), params: "none" },
+    UiCommand { id: "view.zoomOut", label: "Zoom Out", menu: &["View"], shortcut: Some("Cmd+-"), params: "none" },
+    UiCommand {
+        id: "view.zoom",
+        label: "Zoom",
+        menu: &["View"],
+        shortcut: None,
+        params: "percent: number, the zoom in percent from 1 to the page's top, at least 1000. A number past either end stops there; x: number, a screen x to zoom about (optional); y: number, a screen y to zoom about (optional, with x)",
+    },
+    UiCommand { id: "view.fitPage", label: "Fit Page to Window", menu: &["View"], shortcut: None, params: "none" },
+];
+
+/// Page Width and Page Breaks.
+pub(super) const PAGE_WIDTH_ROWS: &[UiCommand] = &[
+    UiCommand { id: "view.fitWidth", label: "Page Width", menu: &["View"], shortcut: None, params: "none" },
+    UiCommand {
+        id: "view.pageBreaks",
+        label: "Page Breaks",
+        menu: &["View", "Show"],
+        shortcut: None,
+        params: "on: true or false, and without it the box is toggled (View, Show, Page Breaks). It is the drawing's own setting: one `page_breaks.set`, which a save keeps and which is no undo step. On draws the lines where the page passes the printer paper",
+    },
+];
+
+/// The Zoom and Ruler & Grid dialogs.
+pub(super) const VIEW_DIALOG_ROWS: &[UiCommand] = &[
+    UiCommand {
+        id: "window.zoomDialog",
+        label: "Zoom",
+        menu: &["View", "Zoom"],
+        shortcut: None,
+        params: "close: pass true to close the Zoom dialog without changing the zoom. Otherwise it opens at the current zoom. (OK runs `view.zoom` for a listed percentage or a typed one, \
+                 `view.fitWidth` for Page width and `view.fitPage` for Whole page, and Cancel changes nothing)",
+    },
+    UiCommand {
+        id: "window.rulerGrid",
+        label: "Ruler & Grid",
+        menu: &["View", "Show"],
+        shortcut: None,
+        params: "close: true to close the Ruler & Grid dialog without sending anything, and without it the dialog opens on the page on \
+                 view with what its cells say, per axis. OK sends one `page.ruler_grid` with the fields that were changed, and none \
+                 when nothing was. A value out of range is refused in words with the dialog left open. Cancel and Escape send nothing",
+    },
+];
+
+/// Pan, the view settings, AutoConnect and Snap & Glue.
+pub(super) const VIEW_SETTING_ROWS: &[UiCommand] = &[
+    UiCommand {
+        id: "view.pan",
+        label: "Pan",
+        menu: &["View"],
+        shortcut: None,
+        params: "dx: number, points to move the page to the right; dy: number, points to move it down",
+    },
+    UiCommand {
+        id: "view.grid",
+        label: "Grid",
+        menu: &["View", "Show"],
+        shortcut: None,
+        params: "on: true or false, and without it the grid is toggled",
+    },
+    UiCommand {
+        id: "view.rulers",
+        label: "Ruler",
+        menu: &["View", "Show"],
+        shortcut: None,
+        params: "on: true or false, and without it the rulers are toggled",
+    },
+    UiCommand {
+        id: "view.guides",
+        label: "Guides",
+        menu: &["View", "Show"],
+        shortcut: None,
+        params: "on: true or false, and without it the guides are toggled",
+    },
+    UiCommand {
+        id: "view.connectionPoints",
+        label: "Connection Points",
+        menu: &["View", "Visual Aids"],
+        shortcut: None,
+        params: "on: true or false, and without it the connection points are toggled. On, the connection points of the shapes in view \
+                 are marked whatever the tool. Off, they are marked only while the Connector tool is on or a connector's end is dragged",
+    },
+    UiCommand {
+        id: "view.autoConnect",
+        label: "AutoConnect",
+        menu: &["View", "Visual Aids"],
+        shortcut: None,
+        params: "on: true or false, and without it the box is toggled (View, Visual Aids, AutoConnect: the drawing's own setting, one `autoconnect.set` which a save keeps, and on means \
+                 the pointer resting on a shape shows its four arrows). Refused while the program-wide setting is off",
+    },
+    UiCommand {
+        id: "window.enableAutoConnect",
+        label: "Enable AutoConnect",
+        menu: &["File", "Options", "Advanced"],
+        shortcut: None,
+        params: "on: true or false, and without it the setting is toggled (File, Options, Advanced, Enable AutoConnect: the program-wide setting, on at first and kept with your settings, and off means no \
+                 drawing shows arrows and the View box is greyed out)",
+    },
+    UiCommand {
+        id: "window.snapGlue",
+        label: "Snap & Glue",
+        menu: &["View", "Visual Aids"],
+        shortcut: None,
+        params: "tab: text, General or Advanced: the Snap & Glue dialog opens on it with the document's settings (OK sends one `snap.set` with what was changed, the options and the six \
+                 snap strengths); close: true to close the dialog without sending anything",
+    },
+];
 
 impl DiacraftApp {
     /// Whether the view command `id` can run now, and if not why; `None` for an id of another area.
@@ -20,7 +132,7 @@ impl DiacraftApp {
             "window.rulerGrid" => self.command_enabled("page.ruler_grid"),
             "view.pageBreaks" => self.command_enabled("page_breaks.set"),
             "view.autoConnect" => {
-                if !self.ui.enable_autoconnect {
+                if !self.enable_autoconnect() {
                     Err("AutoConnect is turned off for the program (File, Options, Advanced, Enable AutoConnect)".to_owned())
                 } else {
                     self.command_enabled("autoconnect.set")
@@ -82,8 +194,8 @@ impl DiacraftApp {
                 self.execute("autoconnect.set", &json!({ "on": on }))?;
             }
             "window.enableAutoConnect" => {
-                self.ui.enable_autoconnect = flag(id, p, "on")?.unwrap_or(!self.ui.enable_autoconnect);
-                self.autoconnect_settings_changed();
+                let on = flag(id, p, "on")?.unwrap_or(!self.enable_autoconnect());
+                self.set_enable_autoconnect(on);
             }
             "window.snapGlue" => {
                 if flag(id, p, "close")?.unwrap_or(false) {
@@ -100,4 +212,59 @@ impl DiacraftApp {
         }
         Ok(Some(self.window_state()))
     }
+
+    /// View, Show's launcher (`window.rulerGrid {close?}`): opens the Ruler & Grid dialog, or closes it.
+    fn ruler_grid_command(&mut self, id: &str, p: &Map<String, Value>) -> Result<()> {
+        if flag(id, p, "close")?.unwrap_or(false) {
+            self.close_ruler_grid();
+            Ok(())
+        } else {
+            self.open_ruler_grid()
+        }
+    }
+
+    pub(crate) fn view_area(&self) -> egui::Rect {
+        self.ui.canvas_rect.unwrap_or_else(fallback_area)
+    }
+
+    /// Changes the current page's view with `f`, which is given the view and the drawing area. A page with no view yet
+    /// starts from Fit.
+    pub(crate) fn with_view(&mut self, f: impl FnOnce(&mut View, egui::Rect)) {
+        let Some(page) = self.current_page() else { return };
+        let area = self.view_area();
+        let size = self.current_page_size();
+        let view = self.ui.views.entry(page).or_insert_with(|| View::fit_page(area, size));
+        f(view, area);
+    }
+
+    /// The zoom of the current page, as a fraction.
+    pub fn zoom(&self) -> f64 {
+        self.ui.page.and_then(|p| self.ui.views.get(&p)).map_or(1.0, |v| v.zoom)
+    }
+
+    /// Zooms the current page to `zoom` about `anchor`, else the middle of the drawing area; the view holds it to 1% and the page's top (`View::zoom_about`).
+    pub(crate) fn zoom_to(&mut self, zoom: f64, anchor: Option<egui::Pos2>) {
+        self.with_view(|v, area| v.zoom_about(area, anchor.unwrap_or(area.center()), zoom));
+    }
+
+    /// The zoom keys (`view.zoomIn`, `view.zoomOut`): the next preset at least a quarter away, about the middle of the drawing area.
+    fn zoom_step(&mut self, up: bool) {
+        let (zoom, top) = self.ui.page.and_then(|p| self.ui.views.get(&p)).map_or((1.0, TOP_FLOOR), |v| (v.zoom, v.top));
+        self.zoom_to(view::key_step(zoom, up, top), None);
+    }
+
+    /// Fit Page and Page Width, keeping the page's top the view had.
+    pub(crate) fn fit(&mut self, width: bool) {
+        let size = self.current_page_size();
+        self.with_view(|v, area| {
+            let top = v.top;
+            *v = if width { View::fit_width(area, size) } else { View::fit_page(area, size) };
+            v.top = v.top.max(top);
+        });
+    }
+}
+
+/// The rectangle the zoom and fit commands work in before the window has drawn a frame to say how big the drawing area is.
+fn fallback_area() -> egui::Rect {
+    egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 600.0))
 }

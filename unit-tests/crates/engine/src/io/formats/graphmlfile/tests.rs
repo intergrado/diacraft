@@ -137,3 +137,11 @@ fn a_graph_the_memory_left_cannot_hold_is_refused_in_words() {
     assert!(refusal.said(&beside, 0).contains("not enough memory beside what is open (graphml_out_of_memory)"));
     assert!(matches!(refusal.problem(&beside), OpenProblem::OutOfMemory) && matches!(refusal.problem(&HeldMemory::default()), OpenProblem::TooBig));
 }
+
+#[test]
+fn a_file_that_is_no_graph_is_refused_and_a_broken_one_is_damaged() {
+    let kind = |text: &str, name: &str| read(text.as_bytes(), name, 1 << 30).unwrap_err().refusal(&HeldMemory::default());
+    assert_eq!(kind("<drawing/>", "a.graphml"), Some(crate::error::ImportRefusal::Refused));
+    assert_eq!(kind("<graphml/>", "a.graphmlz"), Some(crate::error::ImportRefusal::Refused));
+    assert_eq!(kind("<graphml><graph>", "a.graphml"), Some(crate::error::ImportRefusal::Damaged));
+}

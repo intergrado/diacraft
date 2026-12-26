@@ -1,3 +1,5 @@
+mod deep_groups;
+
 use super::support::*;
 use diacraft_scenejson::{Limits, read};
 use serde_json::json;
@@ -9,17 +11,24 @@ fn refuse(bytes: &[u8], l: &Limits, class: &str, word: &str) {
     assert!(e.words.contains(word), "{e}");
 }
 #[test]
-fn damaged_unicode_numbers_and_keys_refuse() {
+fn damaged_unicode_and_numbers_refuse() {
     for b in [
         b"\xff".as_slice(),
-        br#"{"type":"excalidraw","version":2,"elements":["\ud800"]}"#,
-        br#"{"type":"excalidraw","version":2,"elements":[],"elements":[]}"#,
+        br#"{"type":"excalidraw","version":2,"elements":[{"id":"a","type":"text","x":0,"y":0,"width":9,"height":9,"text":"\ud800"}]}"#,
     ] {
         refuse(b, &Limits::default(), "scenejson_malformed", "damaged");
     }
     let mut s = String::from_utf8(encoded(&[rect("a", 0., 0., 96., 96.)])).unwrap();
     s = s.replace("\"x\":0.0", "\"x\":1e999");
     refuse(s.as_bytes(), &Limits::default(), "scenejson_malformed", "damaged");
+}
+/// A broken escape in an entry that is no element is never read as text: the entry is left out as any other of its kind.
+#[test]
+fn a_broken_escape_in_an_entry_that_is_no_element_is_left_out_with_it() {
+    let scene = br#"{"type":"excalidraw","version":2,"elements":["\ud800",{"id":"a","type":"rectangle","x":0,"y":0,"width":96,"height":96}]}"#;
+    let r = read(scene, &Limits::default()).unwrap();
+    assert_eq!(r.report.notes["scenejson_element_dropped"].count, 1);
+    assert_eq!(r.doc.pages.get(0).unwrap().shapes.len(), 1);
 }
 #[test]
 fn decoded_text_link_and_name_caps_are_enforced() {
@@ -39,11 +48,28 @@ fn decoded_frame_and_file_ids_are_bounded() {
     }
 }
 #[test]
-fn duplicate_consumed_background_and_file_fields_refuse() {
-    let cases=[br##"{"type":"excalidraw","version":2,"elements":[],"appState":{"viewBackgroundColor":"#ffffff","viewBackgroundColor":"#000000"}}"##.as_slice(),br#"{"type":"excalidraw","version":2,"elements":[{"id":"a","type":"image","x":0,"y":0,"width":1,"height":1,"fileId":"pic"}],"files":{"pic":{"dataURL":"data:image/png;base64,","dataURL":"data:image/png;base64,"}}}"#];
+fn a_background_or_file_field_written_twice_takes_the_last() {
+    let cases = [
+        br##"{"type":"excalidraw","version":2,"elements":[],"appState":{"viewBackgroundColor":"#ffffff","viewBackgroundColor":"#000000"}}"##.as_slice(),
+        br#"{"type":"excalidraw","version":2,"elements":[{"id":"a","type":"image","x":0,"y":0,"width":1,"height":1,"fileId":"pic"}],"files":{"pic":{"dataURL":"data:image/png;base64,","dataURL":"data:image/png;base64,"}}}"#,
+        br#"{"type":"excalidraw","version":2,"elements":[{"id":"a","type":"image","x":0,"y":0,"width":1,"height":1,"fileId":"pic"}],"files":{"pic":{},"pic":{}}}"#,
+    ];
     for b in cases {
-        refuse(b, &Limits::default(), "scenejson_malformed", "conflicting");
+        let r = read(b, &Limits::default()).unwrap();
+        assert_eq!(r.report.notes["scenejson_key_repeated"].count, 1, "{}", String::from_utf8_lossy(b));
     }
+}
+#[test]
+fn of_two_pictures_of_one_id_the_second_is_the_picture() {
+    let mut scene: serde_json::Value =
+        serde_json::from_slice(&super::images::scene(&[super::images::image("a", "pic")], &super::images::png(), "image/png")).unwrap();
+    let good = serde_json::to_string(&scene["files"]["pic"]).unwrap();
+    scene["files"] = json!({});
+    let text =
+        serde_json::to_string(&scene).unwrap().replace("\"files\":{}", &format!("\"files\":{{\"pic\":{{\"dataURL\":\"nothing\"}},\"pic\":{good}}}"));
+    let r = read(text.as_bytes(), &Limits::default()).unwrap();
+    assert!(!r.report.notes.contains_key("scenejson_image_unavailable"), "{:?}", r.report.notes);
+    assert!(r.doc.pages.get(0).unwrap().shapes.get(0).unwrap().foreign.is_some());
 }
 #[test]
 fn escaped_strings_obey_decoded_byte_cap() {
@@ -68,9 +94,9 @@ fn caller_limits_accept_boundary_and_refuse_one_past() {
     wire["type"] = json!("arrow");
     wire["points"] = json!([[0, 0], [96, 96]]);
     let path = encoded(&[wire]);
-    let mut rough = rect("ab", 0., 0., 96., 96.);
-    rough["roughness"] = json!(1);
-    let notes = encoded(&[rough]);
+    let mut rounded = rect("ab", 0., 0., 96., 96.);
+    rounded["roundness"] = json!({"type":3});
+    let notes = encoded(&[rounded]);
     let picture = super::images::png();
     let image = super::images::scene(&[super::images::image("a", "pic")], &picture, "image/png");
     let cases = vec![
@@ -121,12 +147,12 @@ fn caller_limits_accept_boundary_and_refuse_one_past() {
 #[test]
 fn note_examples_obey_post_escape_caps() {
     let mut a = rect("\n\"ab", 0., 0., 96., 96.);
-    a["roughness"] = json!(1);
+    a["roundness"] = json!({"type":3});
     let mut z = a.clone();
     z["id"] = json!("z");
     let l = Limits { max_cases: 1, max_case_chars: 3, ..Default::default() };
     let r = read(&encoded(&[a, z]), &l).unwrap();
-    let n = &r.report.notes["scenejson_sketch_approximated"];
+    let n = &r.report.notes["scenejson_corner_approximated"];
     assert_eq!(n.count, 2);
     assert_eq!(n.cases.len(), 1);
     assert_eq!(n.cases[0].chars().count(), 3);

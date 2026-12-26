@@ -3,6 +3,7 @@
 //! while one of its members is selected. The pointer is given to egui as a person's would be; what is checked is the drawing the commands changed and what the window showed.
 
 mod designs;
+mod members;
 
 use diacraft_ui_egui::theme::Tokens;
 use egui::accesskit::{Role, Toggled};

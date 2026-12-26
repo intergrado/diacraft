@@ -241,7 +241,9 @@ pub(in crate::draw) fn read_path(reader: &Reader<'_>, at: &ShapeRef, budget: &mu
         Some(Ok(keys)) => keys,
     };
     let mut sections = Vec::with_capacity(keys.len());
-    for key in keys {
+    // The outline of a wide arrow follows its route, and is made again when the route's rows are written.
+    let outlined = keys.iter().any(|key| crate::draw::connectors::block::is_outline(reader, at, key.ix));
+    for key in keys.into_iter().filter(|key| !outlined || key.ix == Some(0)) {
         let room = MAX_SHAPE_ROWS.min(*budget);
         let rows = match reader.resolver().effective_rows_within(&sheet, &key, room) {
             None => continue,

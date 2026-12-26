@@ -2,17 +2,17 @@
 
 use super::MAX_ROWS;
 use crate::io::formats::odgfile::flatten::Work;
-use diacraft_doc::{Row, Rows, Shape, Sheet};
+use diacraft_doc::{Row, Rows, Section, Shape, Sheet};
 use std::collections::HashSet;
 use std::sync::Arc;
 
 /// Puts into `sheet`, whose `Geometry` and `Connection` sections are the ones `shape` resolves to, **the rows and the sections the shape deletes** (`Del`). The copy keeps the link to
 /// its master, which rides in the file, so a deletion that the file does not say gives the master's row back when the file is read, and a connector is drawn with a segment it does not have. A deleted
-/// row goes where its `IX` puts it among the rows, and a deleted section after the others. Each section and row looked at is a step.
-pub(super) fn keep(shape: &Shape, sheet: &mut Sheet, work: &mut Work) -> Result<(), String> {
+/// row goes where its `IX` puts it among the rows, and a deleted section after the others. Each section and row looked at is a step. The outlines that are the master's (`masters`) delete nothing.
+pub(super) fn keep(shape: &Shape, masters: &HashSet<Option<u32>>, sheet: &mut Sheet, work: &mut Work) -> Result<(), String> {
     // The first section of a name and an `IX` is the one that counts, as in a lookup.
     let mut seen: HashSet<(&str, Option<u32>)> = HashSet::new();
-    for own in shape.sheet.sections.iter().filter(|s| matches!(s.name.as_str(), "Geometry" | "Connection")) {
+    for own in merged_of(shape, masters) {
         work.tick((own.rows.len() as u64).saturating_add(1))?;
         if !seen.insert((own.name.as_str(), own.ix)) {
             continue;
@@ -38,6 +38,15 @@ pub(super) fn keep(shape: &Shape, sheet: &mut Sheet, work: &mut Work) -> Result<
         Arc::make_mut(section).rows = rows;
     }
     Ok(())
+}
+
+/// The shape's own `Geometry` and `Connection` sections, less the outlines whose numbers are in `masters`.
+pub(super) fn merged_of<'s>(shape: &'s Shape, masters: &HashSet<Option<u32>>) -> impl Iterator<Item = &'s Arc<Section>> {
+    shape.sheet.sections.iter().filter(|section| match section.name.as_str() {
+        "Geometry" => !masters.contains(&section.ix),
+        "Connection" => true,
+        _ => false,
+    })
 }
 
 /// `rows` with the rows `deleted` among them: each goes before the first row whose `IX` is above its own, and one that has none (a named row) after the others.

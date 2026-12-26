@@ -8,6 +8,7 @@ use diacraft_doc::{Document, Page, Shape, ShapeList};
 
 use crate::across::hold::rewrite_list;
 use crate::across::{MAX_STEPS, TOO_BIG};
+use crate::draw::counted_ids::counted_highest;
 
 /// The `ID`s of one page: those met so far, those any shape has, and the next one to try.
 struct PageIds {
@@ -19,7 +20,7 @@ struct PageIds {
 impl PageIds {
     /// The `ID`s of the live shapes of `list`, or `None` when no two are the same.
     fn repeated(list: &ShapeList, steps: &mut u64) -> Result<Option<PageIds>, &'static str> {
-        let (mut taken, mut repeats, mut most) = (HashSet::new(), false, 0);
+        let (mut taken, mut repeats) = (HashSet::new(), false);
         for (shape, _) in list.walk() {
             *steps = steps.saturating_add(1);
             if *steps > MAX_STEPS {
@@ -27,16 +28,15 @@ impl PageIds {
             }
             if !shape.del {
                 repeats |= !taken.insert(shape.id);
-                most = shape.id.max(most);
             }
         }
-        Ok(repeats.then(|| PageIds { met: HashSet::new(), taken, next: most.saturating_add(1) }))
+        let next = counted_highest(taken.iter().copied()).saturating_add(1);
+        Ok(repeats.then(|| PageIds { met: HashSet::new(), taken, next }))
     }
 
-    /// An `ID` no shape of the page has: the first past the greatest, or the first free one when that is the last of all. (The greatest number of all is no shape's: files give it to each marker of a
-    /// deleted member.)
+    /// An `ID` no shape of the page has ([`least_free`]), which is then in use.
     fn free(&mut self) -> Option<u32> {
-        let id = (self.next..u32::MAX).chain(1..self.next).find(|id| !self.taken.contains(id))?;
+        let id = least_free(self.next, |id| self.taken.contains(id))?;
         self.taken.insert(id);
         self.next = id.saturating_add(1);
         Some(id)
@@ -51,6 +51,12 @@ impl PageIds {
         self.met.insert(id);
         Some(Shape { id, ..shape.clone() })
     }
+}
+
+/// An `ID` that is not taken: the first from `next` on, which is past the greatest that is no stray's ([`counted_highest`]), or the first free one on a page with no room there. (The greatest number
+/// of all is given to no shape: files give it to each marker of a deleted member.)
+fn least_free(next: u32, is_taken: impl Fn(&u32) -> bool) -> Option<u32> {
+    (next..u32::MAX).chain(1..next).find(|id| !is_taken(id))
 }
 
 /// The drawing with an `ID` of its own for each shape that repeats one of its page, in the order of the page (a shape before its members, and those before the next shape), and how many got one;
@@ -95,3 +101,7 @@ fn words(given: usize) -> String {
 #[cfg(test)]
 #[path = "../../../../../../unit-tests/crates/engine/src/io/formats/odgfile/unique_ids/tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "../../../../../../kani-tests/crates/engine/src/io/formats/odgfile/unique_ids/kani_proofs.rs"]
+mod kani_proofs;

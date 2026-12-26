@@ -15,13 +15,12 @@ use crate::draw::{self, Problem};
 use crate::error::{Result, bad};
 use crate::undo_label;
 
-/// How far from an outline a place may be to be on it, and how far from a chord a control point may be to make the segment straight, in paper inches.
+/// How far from an outline a place may be to be on it, in paper inches.
 const DEFAULT_REACH: f64 = 0.05;
 
 /// The farthest reach a call may give, in paper inches.
 const MOST_REACH: f64 = 10.0;
 
-#[expect(clippy::too_many_lines, reason = "command table")]
 pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!(
@@ -84,7 +83,6 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
              row: whole number. It is the IX of the row that ends the segment, a LineTo, ArcTo or EllipticalArcTo row; \
              x: number, inches from the page's left edge. It is the place the segment passes through (its control point); \
              y: number, inches from the page's bottom edge; \
-             reach: number, optional, more than 0 and at most 10 inches (default 0.05). A place this near the chord makes the segment a LineTo; \
              page: whole number, optional, the id of the page (default: the first page with the shape)",
             has_document,
             bend_command
@@ -213,7 +211,7 @@ fn move_command(s: &mut Session, p: &Value) -> Result<Value> {
     let (section, row) = (required_u32(p, "section", ID)?, required_u32(p, "row", ID)?);
     let (page, k) = page_and_scale(s, p, id, ID)?;
     let to = place_of(p, ID, k)?;
-    let done = edited(s, ID, undo_label::MOVE_VERTEX, (page, id), |doc| vertices::move_vertex(doc, page, id, section, row, to))?;
+    let done = edited(s, ID, undo_label::EDIT_SEGMENT, (page, id), |doc| vertices::move_vertex(doc, page, id, section, row, to))?;
     Ok(answer(page, id, Some(row), &done, k))
 }
 
@@ -244,8 +242,8 @@ fn bend_command(s: &mut Session, p: &Value) -> Result<Value> {
     let id = required_u32(p, "id", ID)?;
     let (section, row) = (required_u32(p, "section", ID)?, required_u32(p, "row", ID)?);
     let (page, k) = page_and_scale(s, p, id, ID)?;
-    let (to, reach) = (place_of(p, ID, k)?, reach_of(p, ID, k)?);
-    let done = edited(s, ID, undo_label::CHANGE_SEGMENT, (page, id), |doc| vertices::bend_segment(doc, page, id, section, row, to, reach))?;
+    let to = place_of(p, ID, k)?;
+    let done = edited(s, ID, undo_label::EDIT_SEGMENT, (page, id), |doc| vertices::bend_segment(doc, page, id, section, row, to))?;
     Ok(answer(page, id, Some(row), &done, k))
 }
 
@@ -256,7 +254,8 @@ fn eccentricity_command(s: &mut Session, p: &Value) -> Result<Value> {
     let (section, row) = (required_u32(p, "section", ID)?, required_u32(p, "row", ID)?);
     let (angle, ratio) = (required_number(p, "angle", ID)?, required_number(p, "ratio", ID)?);
     let (page, k) = page_and_scale(s, p, id, ID)?;
-    let done =
-        edited(s, ID, undo_label::CHANGE_ARC, (page, id), |doc| vertices::set_eccentricity(doc, page, id, section, row, angle.to_radians(), ratio))?;
+    let done = edited(s, ID, undo_label::EDIT_SEGMENT, (page, id), |doc| {
+        vertices::set_eccentricity(doc, page, id, section, row, angle.to_radians(), ratio)
+    })?;
     Ok(answer(page, id, Some(row), &done, k))
 }

@@ -7,8 +7,8 @@ This page says how DiaCraft is tested: where the tests live, how they run, and t
 | What | Count | How it is counted |
 |---|---|---|
 | Tests | 39,952 | The tests that the `test` step of a whole gate run of 0.3.0 ran: `cargo nextest run --workspace --lib --bins --tests`. Ignored tests are not in it. |
-| Ignored tests | 682 | The `ignore` attributes on tests (658) and the tests that the `timed_twin!` macro makes (24). |
-| Fuzz targets | 58, in 24 crates | The `[[bin]]` entries of the fuzz manifests (`crates/*/fuzz/Cargo.toml`, `xtask/fuzz/Cargo.toml`). |
+| Ignored tests | 762 | The `ignore` attributes on tests (738) and the tests that the `timed_twin!` macro makes (24). |
+| Fuzz targets | 67, in 28 crates | The `[[bin]]` entries of the fuzz manifests (`crates/*/fuzz/Cargo.toml`, `xtask/fuzz/Cargo.toml`). |
 | Kani harnesses | see [`proofs.md`](proofs.md) | The generated table of that page. |
 
 The front pages round the test count down ("more than 39,000"). The command `cargo xtask stats` counts the `#[test]` attributes and `proptest!` blocks of each crate's sources and of the test trees that mirror it, with no build. With `--exact`, it asks each test harness for its list instead.
@@ -24,12 +24,13 @@ The gate runs the tests with nextest, one process for each test. `.config/nextes
 The limits:
 
 - **Time.** A test that runs 30 seconds is reported as slow and is killed at 120 seconds. The `ci` profile gives every test 600 seconds and runs every test after a failure. A few slow tests have a limit of their own, with a comment that says why.
+- **A sixth of the limit.** A test takes at most a sixth of its limit among parallel tests on a build host: 20 of the usual 120 seconds. So a slower or loaded machine does not fail a right test. A long sweep is cut into parts with `diacraft_testkit_base::in_parts!`, or a count is taken on a smaller page that proves the same law. Only then does a test get a limit of its own.
 - **Memory.** A test that peaks at 500 MB or more of resident memory goes into the `memory-heavy` group, which runs two at a time. The peak counts the test's own process or the child that it starts, so a test that starts a child under `ulimit -v` goes in when the child peaks at 500 MB or more. An added test of that kind goes into the list, and its commit says what it holds.
 - **Count, never time.** A test of a cost asserts a count of work, never a time: a time moves with the machine's load. A timing is an `#[ignore]`d twin beside the counted test.
 - **Timed tests by hand.** Run an ignored timing alone, on a quiet machine, with `cargo test ... -- --ignored <name> --nocapture --test-threads=1`. nextest ends any test at 120 seconds.
 - **Fixed seeds.** A generated test uses a fixed seed and states its case count in the test, so the gate runs the same cases every time. An environment variable of the test widens a run by hand.
 - **One process.** `cargo test -p diacraft-engine --test it` runs every test of the binary in one process. A test therefore keeps its state to itself: an engine test makes its sessions with `Session::isolated()`.
-- **macOS.** macOS cannot limit a process's address space and has no `/proc/self/status`. A test that runs a child under `ulimit -v`, or reads the process's growth from `/proc`, takes `#[cfg_attr(target_os = "macos", ignore = "…")]` and runs on Linux in the gate.
+- **macOS.** macOS cannot limit a process's address space and has no `/proc/self/status`. A test that runs a child under `ulimit -v`, or reads the process's growth from `/proc`, takes `#[cfg_attr(target_os = "macos", ignore = "…")]` and runs on Linux in the gate. A window test's pretended clipboard offers its content under the Mac's format names on a Mac (`integration-tests/crates/ui-egui/it/support/pretended_clipboard.rs`), so the clipboard tests run there too. A test of a format that a Mac has no name for (EMF, WMF, GIF) names a Linux clipboard.
 
 ## Programs that tests run
 
@@ -51,18 +52,19 @@ An ignored test is compiled with the others and runs only when a command asks fo
 
 | Kind | Tests | When it runs | How to run one |
 |---|---|---|---|
-| Ignored on macOS alone | 63 | In every gate run on Linux | `cargo xtask ci`, on Linux |
-| Child of another test | 86 | With its parent, in the gate too. The parent starts it in a process of its own, most often under `ulimit -v`, and names its scenario in the environment. | Run the parent: `cargo nextest run -p diacraft-vsdx -E 'test(/^read::cost::memory_price::/)'` |
-| Timing or measurement | 275 | By hand, when a question of time or memory needs a figure. Those that hold a reader or a writer to a limit also run for each release. | `cargo test -p diacraft-mxfile --test it model::text_hostile::timed_text_and_data_twins -- --exact --ignored --nocapture --test-threads=1` |
-| Long or large run | 26 | By hand, for each release and after a change to the code that the test sweeps. Some hold more than 1 GB, so run them alone. | `cargo test -p diacraft-calc --test it colour_exhaustive -- --ignored --test-threads=1` |
-| Pictures for a person to look at | 141 | By hand, at no fixed time | `ABOUT_SHOTS=<folder> cargo nextest run -p diacraft-ui-egui --run-ignored only -E 'test(a_look_at_about)'` |
-| Office files for another program to open | 64 | By hand, at no fixed time | `ACROSS_LO_DIR=<folder> cargo nextest run -p diacraft-engine --run-ignored only -E 'test(=io::across::across::lo_files)'` |
-| Other files made on request | 18 | By hand, when the files are wanted: fuzz seeds, the art of `assets/stencils`, demo drawings, a pinned table | `NATIVE_SEED_DIR=<folder> cargo nextest run -p diacraft-native --run-ignored only -E 'test(write_fuzz_seeds)'` |
-| Needs what the gate lacks | 4 | By hand. Two open the app's window on the screen, one needs the language packs, and one the CLDR and ICU data. | `cargo nextest run -p diacraft --run-ignored only -E 'test(the_window_draws_the_ribbon)'` |
+| Ignored on macOS alone | 74 | In every gate run on Linux | `cargo xtask ci`, on Linux |
+| Child of another test | 97 | With its parent, in the gate too. The parent starts it in a process of its own, most often under `ulimit -v`, and names its scenario in the environment. | Run the parent: `cargo nextest run -p diacraft-vsdx -E 'test(/^read::cost::memory_price::/)'` |
+| Timing or measurement | 298 | By hand, when a question of time or memory needs a figure. Those that hold a reader or a writer to a limit also run for each release. | `cargo test -p diacraft-mxfile --test it model::text_hostile::timed_text_and_data_twins -- --exact --ignored --nocapture --test-threads=1` |
+| Long or large run | 36 | By hand, for each release and after a change to the code that the test sweeps. Some hold more than 1 GB, so run them alone. | `cargo test -p diacraft-calc --test it colour_exhaustive -- --ignored --test-threads=1` |
+| Pictures for a person to look at | 155 | By hand, at no fixed time | `ABOUT_SHOTS=<folder> cargo nextest run -p diacraft-ui-egui --run-ignored only -E 'test(a_look_at_about)'` |
+| Office files for another program to open | 69 | By hand, at no fixed time | `ACROSS_LO_DIR=<folder> cargo nextest run -p diacraft-engine --run-ignored only -E 'test(=io::across::across::lo_files)'` |
+| Other files made on request | 23 | By hand, when the files are wanted: fuzz seeds, the art of `assets/stencils`, demo drawings, a pinned table | `NATIVE_SEED_DIR=<folder> cargo nextest run -p diacraft-native --run-ignored only -E 'test(write_fuzz_seeds)'` |
+| Needs what the gate lacks | 5 | By hand. Two open the app's window on the screen, one needs the language packs, one the CLDR and ICU data, and one two BPMN files that you name. | `cargo nextest run -p diacraft --run-ignored only -E 'test(the_window_draws_the_ribbon)'` |
 | The Windows clipboard | 3 | By hand, on Windows, for each release | `cargo nextest run -p diacraft-clipboard --run-ignored only -E 'test(/^windows::/)'` |
 | Known faults | 2 | By hand, while the fault that the reason names is worked on. One fails until it is mended, and one aborts by design. | `cargo nextest run -p diacraft-engine --run-ignored only -E 'test(org_title_lines)'` |
 
 - **Pictures and office files have no fixed time.** A person makes them after a change to what they show, and looks at them. No step of a release makes or looks at them. The scripts that open the office files in LibreOffice are not in the repository.
+- **Two BPMN files.** `two_named_files_are_the_same_drawing` of `diacraft-engine` compares two files as drawings: kinds, texts, places, joined ends, holders, Shape Data and simulation. Save the first file as the second (`diacraft-cli convert first.bpmn --out second.bpmn`), and give the test both paths in `BPMN_FIRST_FILE` and `BPMN_SECOND_FILE`. Its answer names no word of either file, so that it can be passed on when the files cannot.
 - **The folder.** A test that writes files takes the folder from an environment variable, which its reason or its comment names. Make the folder first. With the variable not set, some of these tests fail, and others write nothing and pass.
 - **The time limit.** nextest ends a test at 120 seconds, so run a timing and a long run with `cargo test`.
 - **The list.** `cargo nextest list -p <package> --run-ignored only` names the ignored tests of a package.
@@ -74,7 +76,7 @@ Two ignored tests check what DiaCraft does, not a time or a size. They are of th
 | Test | Why it is ignored | Command | Time and peak resident memory |
 |---|---|---|---|
 | `every_seed_is_edited_in_the_room_the_target_leaves` | It holds the memory of the process down, as the fuzz target does. | `cargo test -p diacraft-engine --test it solutions::garden_panel_fuzzed::every_seed_is_edited_in_the_room_the_target_leaves -- --exact --ignored --nocapture --test-threads=1` | 58 s, 0.3 GB |
-| `a_crop_drawing_past_the_outline_room_says_which_outlines_are_rectangles` | It takes minutes and more than 1 GB. | `cargo test -p diacraft-engine --test it solutions::garden_panel_files::a_crop_drawing_past_the_outline_room_says_which_outlines_are_rectangles -- --exact --ignored --nocapture --test-threads=1` | 266 s, 1.2 GB |
+| `a_crop_drawing_is_saved_with_every_outline_a_path` | It takes minutes and more than 1 GB. | `cargo test -p diacraft-engine --test it solutions::garden_panel_files::a_crop_drawing_is_saved_with_every_outline_a_path -- --exact --ignored --nocapture --test-threads=1` | 266 s, 1.2 GB |
 
 ### The tests a release runs
 
@@ -86,7 +88,7 @@ A person runs three sets on the release commit ([`releasing.md`](releasing.md), 
 mem() { cargo nextest run --profile ci -p diacraft-odg -p diacraft-container -p diacraft-doc -p diacraft-vsdx -p diacraft-mxfile -p diacraft-engine --run-ignored only --test-threads 1 "$@"; }
 mem --no-run
 (ulimit -v 3000000; mem -E 'package(diacraft-odg) & (test(/^read::read_hostile::memory_/) | test(a_save_of_a_23_mb_part) | test(the_reviews_recipe_at_its_own_size))')
-mem -E 'test(/stays_under_2_gib$/) | test(two_hundred_levels_deep_measured) | test(/is_charged_more_than_it_holds_in_memory$/) | test(the_densest_crop_save) | test(every_seed_is_edited_in_the_room) | test(a_crop_drawing_past_the_outline_room) | test(measure_the_save_of_250)'
+mem -E 'test(/stays_under_2_gib$/) | test(two_hundred_levels_deep_measured) | test(/is_charged_more_than_it_holds_in_memory$/) | test(the_densest_crop_save) | test(every_seed_is_edited_in_the_room) | test(a_crop_drawing_is_saved_with_every_outline_a_path) | test(a_garden_of_500_plants)'
 mem -E 'package(diacraft-container) & test(/canon_scale::/)'
 mem -E 'package(diacraft-mxfile) & (test(timed_a_million_cells) | test(timed_a_page) | test(timed_layers_that_share) | test(timed_cells_a_chain) | test(timed_cells_two_million))'
 ```
@@ -118,6 +120,13 @@ RUSTFLAGS="--cfg fuzzing -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverage-
 <target dir>/x86_64-unknown-linux-gnu/release/<target> <corpus dir> -max_total_time=600 -timeout=10 -rss_limit_mb=2048 -artifact_prefix=<artifact dir>/
 ```
 
+**Seeds with settings of other programs and with technical details.** The tests that hold the three BPMN targets to their law make such inputs from a number: `integration-tests/crates/bpmn/it/fuzz.rs` for `bpmn_read` and `bpmn_write`, and `bpmn_fuzzed.rs` of the engine for `model_open`.
+
+- In an input of `bpmn_read` a byte stands for a piece of a model. The last pieces have settings, and after those come the ones with technical details and root elements.
+- The first byte of an input of `bpmn_write` holds three counts: its lowest two bits say how many things are broken on purpose, the next three how many entries follow, and the next two how many root elements. The broken things take three bytes each. An entry or a root element stands behind a byte with its length, and may have settings, technical details or both.
+
+An ignored test, `write_fuzz_seeds`, writes the first inputs of some targets, all made in code: those of `xpdl_read` with `XPDL_SEED_DIR=<folder>` and `diacraft-bpmn`, and in the same way those of `diacraft-native`, `diacraft-odg` and `diacraft-sheetxml`. Those of `svm_read` take `SVM_SEED_DIR=<folder>` and `diacraft-metafile`, and come from the vectors. [Ignored tests](#ignored-tests) has the command.
+
 Keep the corpus and the artifact folders outside the worktree. The check fails on an untracked folder that holds a `Cargo.toml`, and an artifact is a crash input that is never committed. A crash or a hang is a bug: minimise the artifact, build the input again in code in a regression test, and fix the cause. libFuzzer starts with inputs of 4 bytes and grows them slowly. A target whose input needs more than a few dozen bytes starts with `-max_len=4096 -len_control=0`.
 
 ### The targets
@@ -126,36 +135,42 @@ Each target's file says what its input is and what it holds, and most crates kee
 
 | Crate | Targets | Input |
 |---|---|---|
-| `crates/bpmn/fuzz` | `bpmn_read` | Any bytes as a BPMN model, and models made of the elements of the language. |
+| `crates/bpmn/fuzz` | `bpmn_read`, `bpmn_write`, `xpdl_read` | Reads: any bytes as a BPMN model and as an XPDL package, and files made of the elements of each. Some have settings of other programs and technical details, each one that its element may have. Writes: a process made of a recipe, whole or broken on purpose (below). |
+| `crates/bpsim/fuzz` | `bpsim_edit` | Any markup as a drawing's simulation data, and a row of edits of it. |
 | `crates/calc/fuzz` | `cell_reference`, `row_refs` | Any text as a cell reference, and the references to a section's rows in formula text. |
 | `crates/clipboard/fuzz` | `web_format_map`, `x11_selection` | The browser's web custom format map, and what an X server and other programs send the clipboard. |
-| `crates/container/fuzz` | `canon_compare` | The content check on two mutated copies of one package (below). |
-| `crates/data/fuzz` | `wizard_table` | CSV, TSV and XLSX bytes, and input placed inside a workbook built in code. |
+| `crates/container/fuzz` | `canon_compare`, `xml_walk` | The content check on two mutated copies of one package (below), and any bytes as an XML part, read one element at a time and as a tree. |
+| `crates/data/fuzz` | `wizard_table`, `csv_writer`, `book_write` | CSV, TSV and XLSX bytes, and input placed inside a workbook built in code; any records written as CSV and read back; any sheets written as a workbook, whose parts parse and which reads back. |
 | `crates/doc/fuzz` | `lang_tag` | Any text as a language tag. |
 | `crates/dot/fuzz` | `dot_read` | Any bytes as a DOT graph, and files made of the words of the language. |
 | `crates/emf/fuzz` | `emf_write` | A recipe of the calls a page's walk makes on the EMF writer. |
-| `crates/engine/fuzz` | `paste_data`, `paste_diagram`, `convert_metafile`, `graph_open`, `model_open`, `graphml_open`, `scene_write`, `mermaid_open`, `garden_panel_follow` | Another program's clipboard data and diagrams; a picture converted to a group; files opened as DOT, BPMN, GraphML and Mermaid; a drawing written as an Excalidraw scene and read back; the garden and panel rules after an edit. |
+| `crates/engine/fuzz` | `paste_data`, `paste_diagram`, `convert_metafile`, `graph_open`, `model_open`, `graphml_open`, `scene_write`, `mermaid_open`, `garden_panel_follow` | Another program's clipboard data and diagrams; a picture converted to a group; files opened as DOT, BPMN, XPDL, GraphML and Mermaid. A BPMN or XPDL one is written as a BPMN file and opened again, with the settings of other programs and the technical details in it and without. A drawing written as an Excalidraw scene and read back; the garden and panel rules after an edit. |
 | `crates/graphml/fuzz` | `graphml_read` | Any bytes as a GraphML file, and files made of the elements of the format. |
 | `crates/help/fuzz` | `help_markdown`, `help_catalog`, `help_query`, `help_tables` | A help topic, a catalog and a packed file, a search query, and the tips, map and sections tables. |
-| `crates/mermaid/fuzz` | `mermaid_read` | Any bytes as a flowchart's text, and texts made of the words of the syntax. |
+| `crates/mermaid/fuzz` | `mermaid_read` | Any bytes as the text of a flowchart and of a sequence diagram, and texts made of the words of each syntax; what is read is written again and read back. |
+| `crates/metafile/fuzz` | `svm_read` | Any bytes as a StarView metafile, and files made of the format's actions. |
 | `crates/mxfile/fuzz` | `mxfile_decode`, `mxfile_read`, `mxfile_embed`, `mxfile_style`, `mxfile_label`, `mxfile_page` | A draw.io file, its compressed pages, cells that collide on purpose, an image that holds a diagram, a style string, a label and a page of cells. |
 | `crates/native/fuzz` | `native_read`, `native_package`, `clipboard_fragment`, `native_lazy` | A `.diacraft` file, a valid package with one entry replaced, the clipboard's shapes format, and the reader that reads a master only when asked. |
 | `crates/odg/fuzz` | `odg_read`, `odg_write`, `odg_tier2`, `canon_compare` | A package or a flat drawing, a read and a write with edits, DiaCraft's own data in a drawing, and the content check of drawings. |
 | `crates/prefs/fuzz` | `prefs_load` | The person's settings, a word list, a language tag and file names. |
-| `crates/proof/fuzz` | `custom_dictionary`, `dictionary_pair`, `check_text`, `add_dictionary_archive` | A word list, an `.aff` and `.dic` pair, any text with spans of language, and an archive of dictionaries. |
+| `crates/proof/fuzz` | `custom_dictionary`, `dictionary_pair`, `check_text`, `add_dictionary_archive`, `autocorrect` | A word list, an `.aff` and `.dic` pair, any text with spans of language, an archive of dictionaries, and a text being typed with any switches and any replacement list. |
 | `crates/route/fuzz` | `route_scene` | Obstacles, wires, settings and a request, routed within a work budget. |
 | `crates/scenejson/fuzz` | `scenejson_read`, `scenejson_relationships` | Any JSON and mutations of a valid scene, and generated groups, frames, bindings and labels. |
 | `crates/sheetxml/fuzz` | `sheetxml_read`, `model_decode` | The sheet codec and the whole-model decoder on any part. |
+| `crates/sim/fuzz` | `sim_run` | Any bytes as a model and a scenario of a process simulation, broken references and wild numbers among them: checked, run for at most 50,000 events and written out as tables. |
+| `crates/sql/fuzz` | `sql_read` | Any bytes as an SQL script, and scripts made of the words of the language, in every dialect. |
 | `crates/svg/fuzz` | `svg_read` | An SVG document, the body of one, or elements that collide on purpose. |
 | `crates/vdx/fuzz` | `legacy_xml` | Any bytes, and any markup inside a shape, through the legacy XML drawing reader. |
 | `crates/vsdx/fuzz` | `vsdx_read`, `vsdx_carry`, `vsdx_roundtrip`, `vsdx_shape_data_sets`, `vsdx_rowset` | The package reader, the carrier of DiaCraft's data, a read and an unedited save, the shape data sets part, and a data set's rows (below). |
 | `xtask/fuzz` | `icon_svg`, `icon_filled` | Any bytes as one icon file for the icon importer, plain and filled. |
 
+**The BPMN target for writing.** `bpmn_write` makes a process from a recipe. The process is refused in words, or it is written and read back with as much in it. Its things may have settings with any names, values and texts, and technical details and root elements of any form. The file says the same of the process with them and without.
+
 **The VSDX targets.** They share the crate's library: the seeds (`seeds.rs`), the recipes that turn bytes into a package (`inputs.rs`, `plan.rs`) and the properties (`checks.rs`). No corpus file is used or committed. Every seed is built in code, and a target replaces or splices into one part and packs the archive again with right checksums, so the change reaches the reader past the container.
 
-- `vsdx_read` gives a document or a refusal. A document passes the model's caps, its held parts are the package's bytes exactly, and a second read gives the same document.
+- `vsdx_read` gives a document or a refusal. A document passes the model's caps, its held parts are the package's bytes exactly, and a second read gives the same document. Read one master at a time (`LazyStencil`), the same bytes give the same masters, counts and refusal.
 - `vsdx_carry` plants parts in and out of `/diacraft/` and edits the relationships and items of DiaCraft's part. Nothing outside `/diacraft/` is taken as a blob, no macro part reaches a type that allows none, and the judge stays under `max_carry_steps`.
-- `vsdx_roundtrip` reads, saves unedited into the file and reads again. The second read equals the first, and the save writes no part but `docProps/app.xml`. It never writes a part the first read refused. A save after shapes were deleted leaves no relationship to a part that went, and lets go of nothing that no shape had named.
+- `vsdx_roundtrip` reads, saves unedited into the file and reads again. The second read equals the first, and the save writes no part but `docProps/app.xml`. It never writes a part the first read refused. A save after shapes were deleted leaves no relationship to a part that went, and lets go of nothing that no shape had named. A save from the model alone writes the same bytes when each page and master part is made from one tree and not shape by shape.
 - `vsdx_shape_data_sets` and `vsdx_rowset` read one part each. A document that read saves with the part's bytes kept, and a rowset holds no more columns and rows than a data set holds.
 
 **The content check's targets.** `canon_compare` of `crates/container/fuzz` compares two mutated copies of a package under every rule of the content check. `canon_compare` of `crates/odg/fuzz` compares drawings built from the fuzzer's choices and the fuzzer's own bytes. The container's law is in its `crates/container/fuzz/src/lib.rs`, which `integration-tests/crates/container/it/canon/canon_fuzz.rs` runs on 3,000 generated packages in every test run.
@@ -219,7 +234,7 @@ Four test binaries count every allocation (`stats_alloc`, passing each call to t
 - **Text.** Every name, value, formula, run and kept string is charged at nine eighths of its length, rounded up. Each test holds a formula of 10 KiB, a run of 64 KiB and a kept text of 1 MiB to the law.
 - **The engine's own count.** The charge of each kind is also at least the engine's count of the model, `held_bytes_of`, which the ledger and the edits use. A reader's charge is never under that count.
 - **The draw.io reader** is held from both sides: never under the law, and never more than 1.15 times over it.
-- **The finish.** A draw.io read is followed by a finish that holds the evaluator's memo beside the model. `diacraft_calc::commit_scratch_estimate` finds that memo from the page's formulas before any is worked out. `finish_reserved` refuses a drawing at once when the model and the largest page do not fit. The page of a DOT, GraphML, BPMN or Mermaid file is worked out in parts of 64 MiB of memo, so it asks for one part and not for the page.
+- **The finish.** A draw.io read is followed by a finish that holds the evaluator's memo beside the model. `diacraft_calc::commit_scratch_estimate` finds that memo from the page's formulas before any is worked out. `finish_reserved` refuses a drawing at once when the model and the most it works out at once do not fit: a page, or a part of one where the room is short (`room::Room::at_once`). The page of a DOT, GraphML, BPMN or Mermaid file is worked out in parts of 64 MiB of memo, so it asks for one part and not for the page.
 - **The estimate is never over the need.** A `drawiofile` test reads each kind at 1, 8 and 33 units and holds the estimate under what the finish holds. A drawing it refuses is one the finish would have refused.
 - **Resident size.** The growth of a child's resident size is checked only within twice the charge. It misses untouched room, holds the decode's transients and moves with the platform's allocator, so a test against resident size alone measures the platform.
 - **mimalloc.** The app and the command line run on mimalloc, whose size classes the eighth covers. A count under mimalloc is a scratch build by hand: a counting wrapper of it needs `unsafe`, which no crate of the project has.
@@ -230,7 +245,7 @@ Four test binaries count every allocation (`stats_alloc`, passing each call to t
 
 An edit costs what it touched, and the tests say so by a count of work.
 
-- **What `calc` was asked.** `diacraft_calc::work::formulas_asked()` counts the formulas the dependency walk asked. `integration-tests/crates/engine/it/draw/shapes/edit_index.rs` holds that on a page of 1,500 shapes each edit asks only the formulas of the shapes it replaced. The index is `crates/calc/src/propagate/index.rs`, owned by the engine's session.
+- **What `calc` was asked.** `diacraft_calc::work::formulas_asked()` counts the formulas the dependency walk asked. `integration-tests/crates/engine/it/draw/shapes/edit_index.rs` holds that on a page of 1,500 shapes each edit asks only the formulas of the shapes it replaced. The index is `crates/calc/src/propagate/index.rs`, owned by the engine's session. `integration-tests/crates/calc/it/propagate/large_page.rs` holds the same on pages of 1,700 and 5,000 BPMN Tasks, and prints on request what each edit takes.
 - **Across pages.** `integration-tests/crates/engine/it/sheetview/sheet_hostile.rs`, `integration-tests/crates/engine/it/draw/page/page_readers.rs`, `.../draw/page/unpaged_readers.rs` and `.../draw/shapes/reached_pages.rs` count what reaches other pages, the document's sheet, styles and masters. `integration-tests/crates/calc/it/propagate/inherited_values.rs` counts a style's cell changed on 64 pages.
 - **The old walk is the oracle.** `unit-tests/crates/calc/src/propagate/affected/oracle.rs` is the walk of every formula that each edit made before the index. A property test of 1,000 generated pages and up to 13 generated edits holds the index to that walk at every step. The case count is in the test.
 - **The timed test.** `integration-tests/crates/engine/it/io/formats/nativefile/native_speed.rs` holds an edit after a `.diacraft` open to 1.25 times one after a `.vsdx` open. Run it alone: `cargo test -p diacraft-engine --test it -- --ignored an_edit_after_a_diacraft_open --nocapture --test-threads=1`.
@@ -254,6 +269,7 @@ load of the machine. The yardstick is the recalculation of the whole page.
 |---|---|---|
 | A move | `integration-tests/crates/engine/it/draw/shapes/edit_cost.rs` | One `shape.move` on a page of 500 shapes and 300 connectors works out what it changed and what reads it, a small share of the page. The cost is mostly listing the formulas that read other shapes. |
 | Connectors routed again | `unit-tests/crates/engine/src/draw/route_cost.rs` | On pages of 10,000 connectors that share one route section, a move routes them in the edit's own two walks. A shape's 10,000 connection points are read once, and each route's rows once for the jumps. |
+| Line jumps | `unit-tests/crates/engine/src/draw/route/jumps/cost.rs` | On a page of 10,000 connectors, a rebuild after one was routed reads the rows of that connector and of those near it. Two ignored tests print the time of a move, for a release build. |
 | Arrange | `integration-tests/crates/engine/it/draw/place/arrange.rs` | Turning, flipping, aligning and resizing work out the shapes they move. Reordering works out nothing, as the order is a list. |
 | Format | `integration-tests/crates/engine/it/formatting/format_cost.rs` and `format_scale.rs` | A format writes a few cells, and a text of many runs costs in proportion to its runs. A split takes out the rows it leaves behind in one pass, which the unit tests count. `shape.formatting` over a range reads rows that agree once each. |
 | Clipboard, group and ungroup | `edit_cost.rs` and `clipboard_limits.rs` | The page is walked once for all the ids named. The connectors glued to a shape that goes are found in one walk, but a cut or a delete looks each connector it routes up from the top of the page. |
@@ -300,6 +316,7 @@ The window's tests (`integration-tests/crates/ui-egui/it`) must give the same an
 - **A person's text is laid out as shipped.** A test that types, pastes or reads a person's text uses `support::as_shipped(&window)` or builds its window with `support::shipped_window(app, size)`.
 - **The hostile texts.** `integration-tests/crates/ui-egui/it/window/fonts/glyphs.rs` types each of `hostile()` into every kind of box and shows it in every panel. `integration-tests/apps/diacraft-web/it/glyphs.rs` does the same for the web shell's window, with no browser.
 - **A word of ours stays strict.** A label of ours with a character the faces lack fails a test. The proportional chain is Ubuntu Light, then Hack for arrows and box-drawing characters.
+- **Translations.** No test holds a catalog to the whole list of the window's words, so that a change can add a word without writing its translations. `cargo xtask i18n release` does it before a release ([`releasing.md`](releasing.md)). The tests hold the form of each row, that no language drops a row of the ribbon that it has to keep, and that the built-in catalogs read with no row left out.
 
 ## The command line's tests
 
@@ -311,7 +328,8 @@ The window's tests (`integration-tests/crates/ui-egui/it`) must give the same an
 
 ## The language packs
 
-`integration-tests/crates/proof/it/shipped.rs` reads the packs of a desktop package as a program does:
+`integration-tests/crates/proof/it/shipped.rs` holds the table to the checker: every pack of `packaging/language-packs.txt`, written
+with one word of its own, is the dictionary its own tag reads. Its test of the packs of a desktop package reads them as a program does:
 
 ```sh
 DIACRAFT_LANGUAGE_PACKS_DIR=<folder> cargo nextest run -p diacraft-proof --run-ignored all -E 'test(every_pack_of_the_table)'

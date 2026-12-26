@@ -5,26 +5,35 @@
 //! a clipping path around what it clips. **A blur and a masked layer** (the effects of a shape) are written down as they are told, and then
 //! as PDF can say them: soft masks, with pictures of the blurs (`soft`).
 
+mod convert;
+mod dash;
+mod frame;
+mod gradient;
+pub(crate) mod labels;
+pub(crate) mod marks;
 mod pictures;
 mod soft;
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::Arc;
 
 use craft_pdf::write::backend as krilla;
-use diacraft_color::Rgba;
 use diacraft_render::export::{ExportError, MAX_EXPORT_BYTES, TextMode};
-use diacraft_render::{Face, Gradient, GradientKind, Layer, Paint, Pixmap, Recorder, Target, TextRun};
-use krilla::color::rgb;
-use krilla::geom::{Path, PathBuilder, Transform};
+use diacraft_render::{Face, Layer, Paint, Pixmap, Recorder, ShapeLabel, Target, TextRun, without_points};
+use krilla::geom::{Path, PathBuilder};
 use krilla::num::NormalizedF32;
-use krilla::paint::{Fill, FillRule, LineCap, LineJoin, LinearGradient, RadialGradient, SpreadMethod, Stop, Stroke, StrokeDash};
+use krilla::paint::{Fill, FillRule, LineCap, LineJoin, Stroke};
 use krilla::surface::Surface;
 use krilla::text::Font;
-use kurbo::{Affine, BezPath, Cap, Join, PathEl, Rect};
+use kurbo::{Affine, BezPath, Cap, Join, PathEl, Rect, Shape as _};
 
-pub(crate) use pictures::Pictures;
+pub(crate) use pictures::{PictureFile, PictureKey, Pictures};
+
+use convert::{in_range, opacity_of, rgb_of, unit, xf};
+use dash::dash_of;
+use gradient::gradient_of;
 
 /// The largest magnitude a coordinate or a matrix entry may have in a content stream. A PDF/A file may hold only integers up to
 /// 2,147,483,647, and the writer panics on a whole number at the end of the range; art past this is left out.
@@ -32,7 +41,6 @@ const MAX_COORD: f64 = 1.0e9;
 
 /// What a path element is counted as costing in a page's content stream, in bytes: a curve writes six numbers and an operator, a line two.
 const BYTES_PER_ELEMENT: u64 = 32;
-
 /// What painting costs besides its path: the colour, the line's width, cap and join, the operator.
 const BYTES_PER_PAINT: u64 = 96;
 
@@ -84,6 +92,8 @@ pub(crate) struct PdfTarget<'a> {
     capture: Option<Box<Recorder>>,
     /// The pictures of the file, held by the print or the export so that each is made once.
     pictures: &'a mut Pictures,
+    /// The boxes of the linked shapes and the marks of the structure tree, kept while there are links or a tree.
+    labels: Option<Box<labels::Labels<'a>>>,
 }
 
 impl<'a> PdfTarget<'a> {
@@ -107,6 +117,7 @@ impl<'a> PdfTarget<'a> {
             spent: false,
             capture: None,
             pictures,
+            labels: None,
         }
     }
 
@@ -198,6 +209,7 @@ impl<'a> PdfTarget<'a> {
     }
 
     /// `path` (paper inches) as a Krilla path in points; `None` when it is empty or reaches past [`MAX_COORD`].
+    #[expect(clippy::cast_possible_truncation, reason = "each point is finite with magnitude at most 1e9 after in_range")]
     fn path_of(&self, path: &BezPath) -> Option<Path> {
         let mut b = PathBuilder::new();
         let at = |p: kurbo::Point| {
@@ -251,17 +263,23 @@ impl<'a> PdfTarget<'a> {
         if !self.charge(BYTES_PER_PAINT + BYTES_PER_ELEMENT * path.elements().len() as u64) {
             return;
         }
-        let (Some((paint, opacity)), Some(path)) = (self.paint_of(paint, paint_transform), self.path_of(&path)) else {
+        let (Some((paint, opacity)), Some(drawn)) = (self.paint_of(paint, paint_transform), self.path_of(&path)) else {
             return;
         };
+        self.widen(self.to_px, || path.bounding_box());
+        self.mark_drawing();
         let rule = if even_odd { FillRule::EvenOdd } else { FillRule::NonZero };
         self.surface.set_stroke(None);
         self.surface.set_fill(Some(Fill { paint, opacity, rule }));
-        self.surface.draw_path(&path);
+        self.surface.draw_path(&drawn);
     }
 
-    /// Strokes `path`, whose width and dashes are paper inches.
-    fn stroke_with(&mut self, path: &BezPath, stroke: &kurbo::Stroke, paint: &Paint) {
+    /// Strokes `path`, whose width and dashes are paper inches; `paint_transform` takes a gradient's own space to paper inches.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "width is finite from 0 to 1e9 points after the check, and the miter limit is clamped to 1 to 10,000"
+    )]
+    fn stroke_with(&mut self, path: &BezPath, stroke: &kurbo::Stroke, paint: &Paint, paint_transform: Affine) {
         if !self.visible() {
             return;
         }
@@ -269,7 +287,7 @@ impl<'a> PdfTarget<'a> {
         if !self.charge(BYTES_PER_PAINT + BYTES_PER_ELEMENT * path.elements().len() as u64) {
             return;
         }
-        let (Some((paint, opacity)), Some(path)) = (self.paint_of(paint, Affine::IDENTITY), self.path_of(&path)) else {
+        let (Some((paint, opacity)), Some(drawn)) = (self.paint_of(paint, paint_transform), self.path_of(&path)) else {
             return;
         };
         let k = self.scale;
@@ -277,6 +295,7 @@ impl<'a> PdfTarget<'a> {
         if !(width.is_finite() && width > 0.0 && width <= MAX_COORD) {
             return;
         }
+        self.widen(self.to_px, || path.bounding_box().inflate(stroke.width / 2.0, stroke.width / 2.0));
         let dash = dash_of(stroke, k);
         let stroke = Stroke {
             paint,
@@ -295,9 +314,10 @@ impl<'a> PdfTarget<'a> {
             opacity,
             dash,
         };
+        self.mark_drawing();
         self.surface.set_fill(None);
         self.surface.set_stroke(Some(stroke));
-        self.surface.draw_path(&path);
+        self.surface.draw_path(&drawn);
     }
 
     /// Clips what follows to `path`, until the scope is popped.
@@ -312,9 +332,11 @@ impl<'a> PdfTarget<'a> {
         }
         match self.path_of(path) {
             Some(p) => {
+                self.end_mark();
                 // Clipped by the odd-crossings rule, as the fills the clips are made of are drawn.
                 self.surface.push_clip_path(&p, &FillRule::EvenOdd);
                 self.scopes.push(Scope::Pushed);
+                self.label_clip(path);
             }
             None => {
                 self.nothing += 1;
@@ -334,7 +356,7 @@ impl<'a> PdfTarget<'a> {
     /// Takes the innermost clip or transform off.
     fn pop_scope(&mut self) {
         match self.scopes.pop() {
-            Some(Scope::Pushed) => self.surface.pop(),
+            Some(Scope::Pushed) => self.pop_clip_scope(),
             Some(Scope::Nothing) => self.nothing = self.nothing.saturating_sub(1),
             Some(Scope::Moved(before)) => {
                 self.to_px = before;
@@ -355,6 +377,7 @@ impl<'a> PdfTarget<'a> {
     /// Closes what the walk left open and finishes the page's surface; the first failure, if there was one.
     pub(crate) fn finish(mut self) -> Result<(), ExportError> {
         self.rewind(0);
+        self.end_mark();
         self.surface.finish();
         match self.failed {
             Some(e) => Err(e),
@@ -392,10 +415,10 @@ impl Target for PdfTarget<'_> {
         }
     }
 
-    fn stroke(&mut self, path: &BezPath, stroke: &kurbo::Stroke, paint: &Paint) {
+    fn stroke_with_paint_transform(&mut self, path: &BezPath, stroke: &kurbo::Stroke, paint: &Paint, paint_transform: Affine) {
         match &mut self.capture {
-            Some(c) => c.stroke(path, stroke, paint),
-            None => self.stroke_with(path, stroke, paint),
+            Some(c) => c.stroke_with_paint_transform(path, stroke, paint, paint_transform),
+            None => self.stroke_with(&without_points(path), stroke, paint, paint_transform),
         }
     }
 
@@ -484,17 +507,15 @@ impl Target for PdfTarget<'_> {
     }
 
     fn image(&mut self, image: &Arc<Pixmap>, place: Affine) {
-        match &mut self.capture {
-            Some(c) => c.image(image, place),
-            None => self.picture(image, place, false),
-        }
+        self.picture(image, place, false);
     }
 
     fn gray_image(&mut self, image: &Arc<Pixmap>, place: Affine) {
-        match &mut self.capture {
-            Some(c) => c.gray_image(image, place),
-            None => self.picture(image, place, true),
-        }
+        self.picture(image, place, true);
+    }
+
+    fn shares_images(&self) -> bool {
+        true
     }
 
     fn mark(&self) -> usize {
@@ -516,102 +537,46 @@ impl Target for PdfTarget<'_> {
         self.unwind(mark);
     }
 
+    fn wants_labels(&self) -> bool {
+        self.labels.is_some()
+    }
+
+    fn begin_shape(&mut self, label: &ShapeLabel<'_>) {
+        self.label_begin(label);
+    }
+
+    fn end_shape(&mut self) {
+        self.label_end();
+    }
+
+    fn begin_words(&mut self, words: &str) {
+        self.label_words(true);
+        if let Some(marks) = self.marks() {
+            marks.begin_words(words);
+        }
+    }
+
+    fn end_words(&mut self) {
+        self.label_words(false);
+        self.finish_words();
+    }
+
+    fn image_file(&mut self, image: &Arc<Pixmap>, bytes: &Arc<[u8]>) {
+        self.pictures.came_from(image, bytes);
+    }
+
     fn wants_text(&self) -> bool {
-        self.text == TextMode::AsText
+        self.text == TextMode::AsText || self.is_marked()
+    }
+
+    fn text_stretches(&mut self, run: &TextRun<'_>) -> Vec<Range<usize>> {
+        // Letters inside a blur or a layer (a reflection's copy of a shape's words) are outlines: the shape's own words are the text.
+        if self.capture.is_some() { Vec::new() } else { self.written_stretches(run) }
     }
 
     fn text_run(&mut self, run: &TextRun<'_>) -> bool {
-        // Letters inside a blur or a layer (a reflection's copy of a shape's words) are outlines: the shape's own words are the text.
-        self.capture.is_none() && crate::text::write_run(self, run)
+        self.capture.is_none() && self.writes_as_text(run)
     }
-}
-
-fn xf(a: Affine) -> Transform {
-    let c = a.as_coeffs();
-    Transform::from_row(c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32, c[4] as f32, c[5] as f32)
-}
-
-fn unit(v: f32) -> NormalizedF32 {
-    NormalizedF32::new(if v.is_finite() { v.clamp(0.0, 1.0) } else { 1.0 }).unwrap_or(NormalizedF32::ONE)
-}
-
-fn rgb_of(c: Rgba) -> krilla::color::Color {
-    rgb::Color::new(c.r, c.g, c.b).into()
-}
-
-fn opacity_of(c: Rgba) -> NormalizedF32 {
-    unit(f32::from(c.a) / 255.0)
-}
-
-fn in_range(values: &[f64]) -> bool {
-    values.iter().all(|v| v.is_finite() && v.abs() <= MAX_COORD)
-}
-
-/// A gradient as Krilla draws it, through `to_px` (its space to points).
-fn gradient_of(g: &Gradient, to_px: Affine) -> Option<krilla::paint::Paint> {
-    let mut stops = Vec::with_capacity(g.stops.len());
-    let mut last = 0.0f32;
-    for s in &g.stops {
-        // Offsets rise: a stop is never before the one that came first.
-        last = (s.offset as f32).clamp(0.0, 1.0).max(last);
-        stops.push(Stop { offset: unit(last), color: rgb_of(s.color), opacity: opacity_of(s.color) });
-    }
-    if stops.len() < 2 {
-        return None;
-    }
-    let transform = xf(to_px);
-    Some(match g.kind {
-        GradientKind::Linear { start, end } => {
-            let ok = in_range(&[start.x, start.y, end.x, end.y]);
-            ok.then(|| {
-                LinearGradient {
-                    x1: start.x as f32,
-                    y1: start.y as f32,
-                    x2: end.x as f32,
-                    y2: end.y as f32,
-                    transform,
-                    spread_method: SpreadMethod::Pad,
-                    stops,
-                    anti_alias: true,
-                }
-                .into()
-            })?
-        }
-        GradientKind::Radial { center, radius } => {
-            let ok = in_range(&[center.x, center.y, radius]) && radius > 0.0;
-            ok.then(|| {
-                RadialGradient {
-                    fx: center.x as f32,
-                    fy: center.y as f32,
-                    fr: 0.0,
-                    cx: center.x as f32,
-                    cy: center.y as f32,
-                    cr: radius as f32,
-                    transform,
-                    spread_method: SpreadMethod::Pad,
-                    stops,
-                    anti_alias: true,
-                }
-                .into()
-            })?
-        }
-    })
-}
-
-/// The dash of a stroke in points, if it has a usable one: the entries are finite and not negative and they add up to something. An odd
-/// number of entries is repeated, as SVG reads it (so every line has the same dash whatever reads it).
-fn dash_of(stroke: &kurbo::Stroke, k: f64) -> Option<StrokeDash> {
-    let mut array: Vec<f32> = stroke.dash_pattern.iter().map(|d| (d * k) as f32).collect();
-    if array.is_empty() || array.len() > 64 {
-        return None;
-    }
-    if array.len() % 2 == 1 {
-        array.extend_from_within(..);
-    }
-    let sum: f32 = array.iter().sum();
-    let usable = array.iter().all(|d| d.is_finite() && *d >= 0.0) && sum.is_finite() && sum > 0.0;
-    let offset = (stroke.dash_offset * k) as f32;
-    usable.then_some(StrokeDash { array, offset: if offset.is_finite() { offset } else { 0.0 } })
 }
 
 #[cfg(test)]

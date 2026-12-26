@@ -309,6 +309,7 @@ sweep_per_stencil! {
     // Icons for Kubernetes.
     sweep_kubernetes => "kubernetes",
     sweep_residential_equipment => "residential-equipment",
+    sweep_dwv_fittings => "dwv-fittings",
     // The org chart family stencils.
     sweep_orgchart_compact => "orgchart-compact",
     sweep_orgchart_raised => "orgchart-raised",
@@ -477,7 +478,7 @@ fn differs_from_control(label: &str, (want, got): (&str, &str), id: u32) -> Vec<
     }
     let (a, b) = (opened(want), opened(got));
     for name in LOOK {
-        // A custom line end (254) names the master that draws it, and an `.odg` gives it back as a cell of the instance still (gap F23).
+        // A custom line end (254) names the master that draws it, and an `.odg` gives it back as a cell of the instance still.
         if read(doc(&a), id, name).value.as_deref() == Some("254") {
             continue;
         }

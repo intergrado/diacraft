@@ -293,9 +293,16 @@ pub(super) fn inches(item: &Item, name: &str, otherwise: f64, (least, most): (f6
     read.unwrap_or(otherwise).clamp(least, most)
 }
 
-/// Which way the item stands from its place, in steps of [`offset_amount`]: 1 to the right, -1 to the left, 0 where its Callout Offset is `None`, which it is unless it says `Left` or `Right`.
+/// The setting that moves `item` sideways from its place: its Callout Offset, or a Heading's Horizontal Offset. `None` for a style that lists neither.
+pub(super) fn sideways(item: &Item) -> Option<&'static Detail> {
+    table(item.kind, &item.style).iter().find(|d| d.row == OFFSET.row || d.row == text_styles::ACROSS.row)
+}
+
+/// Which way the item stands from its place, in steps of [`offset_amount`]: 1 to the right, -1 to the left, 0 where its setting ([`sideways`]) is `None`, which it is unless it says `Left` or
+/// `Right`, and for a style without one.
 pub(super) fn callout_way(item: &Item) -> f64 {
-    match choice(item, "Callout Offset", &["None", "Left", "Right"]) {
+    let Some(setting) = sideways(item) else { return 0.0 };
+    match choice(item, setting.caption, &["None", "Left", "Right"]) {
         "Left" => -1.0,
         "Right" => 1.0,
         _ => 0.0,

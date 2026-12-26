@@ -1,15 +1,17 @@
 //! The Pencil: a stroke becomes lines and arcs (`docs/commands/draw.md`
 //!
-//! It has its own small fit, not the Freeform tool's chain of cubics (`freeform.rs`), so that its segments are `LineTo` and `ArcTo` rows a person
-//! edits vertex by vertex. The fit is greedy and longest-first ([`longest`]): the longer of the farthest line and the farthest arc that fit the run
-//! within the tolerance is the next segment, a line on a tie. An arc also goes round one way, does not turn back and sweeps at most [`MAX_SWEEP`];
-//! its bow is worked out from the circle it, positive to the right of the way the pencil went.
+//! It has its own small fit, not the Freeform tool's chain of cubics (`freeform.rs`), so that its segments are `LineTo` and `EllipticalArcTo` rows
+//! a person edits vertex by vertex. The fit is greedy and longest-first ([`longest`]): the longer of the farthest line and the farthest arc that fit
+//! the run within the tolerance is the next segment, a line on a tie. An arc also goes round one way, does not turn back and sweeps at most
+//! [`MAX_SWEEP`]; its bow is worked out from the circle it, positive to the right of the way the pencil went, and
+//! [`arc_row`] writes the arc of that bow.
 //!
 //! **The work is bounded**: each fit looks at the points of its run, a run is found by doubling and halving, and at most [`super::MAX_PIECES`]
 //! segments are made; a scribble that needs more is refused in words.
 
 use kurbo::Point;
 
+use super::shapes::arc_row;
 use super::{Drawn, LEAST_SIDE, MAX_PIECES, P, bounds};
 use crate::draw::Problem;
 use crate::draw::shapeops::CRow;
@@ -190,7 +192,7 @@ pub(super) fn draw(points: &[P], tolerance: f64) -> Result<Drawn, Problem> {
         // An arc only counts where a line does not reach as far.
         match arc_fit(&p, i, by_arc, tolerance) {
             Some(bow) if by_arc > by_line => {
-                rows.push(CRow::Arc { to: to(by_arc), bow });
+                rows.push(arc_row(to(i), to(by_arc), bow));
                 i = by_arc;
             }
             _ => {

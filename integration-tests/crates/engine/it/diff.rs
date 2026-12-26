@@ -3,3 +3,4 @@
 mod compare_beside_pages;
 pub(crate) mod compare_drawings;
 mod compare_lookups;
+mod compare_masters;

@@ -132,6 +132,22 @@ fn a_geometry_the_writer_does_not_say_is_none() {
     assert!(!ok(&ix), "a section that is not the first");
 }
 
+/// The dashes of a figure's own line are no outline here: a glued one has the one line they lie on as its path. The two lines along a connector's route are one, in the section after the route.
+#[test]
+fn a_second_move_is_only_that_of_a_pair_of_lines_along_a_route() {
+    let two = || vec![row("MoveTo", 1, 0.0, 0.1), row("LineTo", 2, 0.6, 0.1), row("MoveTo", 3, 0.9, -0.1), row("LineTo", 4, 1.5, -0.1)];
+    let dashes = segment(two(), &OPEN);
+    assert_eq!(segs_of(&dashes, &Affine::IDENTITY, &mut 0), None);
+    let mut pair = segment(two(), &OPEN);
+    let mut outline = (*pair.sections[0]).clone();
+    outline.ix = Some(connector_block::OUTLINE_IX);
+    let mut user = Section::new("User", None);
+    user.rows = [Arc::new(Row { name: Some(Arc::from(connector_block::KIND_ROW)), ..Row::default() })].into_iter().collect();
+    pair.sections = vec![Arc::new(Section::new("Geometry", Some(0))), Arc::new(outline), Arc::new(user)];
+    let segs = segs_of(&pair, &Affine::IDENTITY, &mut 0).expect("a pair of lines");
+    assert_eq!(segs.iter().filter(|seg| matches!(seg, Seg::Move(_))).count(), 2);
+}
+
 /// A segment 1.5 by 1 about the pin (4, 3) whose one section is a move to (0, `from`) and a `NURBSTo` row to (1.5, `to`) with the constructor `e` (its control points shares of the box),
 /// the first knot 0 and the last but one `a`, and the weight `weight` at both ends.
 fn spline_segment(from: f64, to: f64, a: f64, weight: f64, e: &str) -> Sheet {
@@ -228,6 +244,10 @@ fn a_box_of_no_size_is_none() {
     assert_eq!(placed(&[], false, 8.0), None);
     assert_eq!(placed(&[Seg::Line((1.0, 1.0)), Seg::Line((2.0, 2.0))], false, 8.0), None, "not begun with a move");
     assert_eq!(placed(&[Seg::Move((1.0, 1.0)), Seg::Move((2.0, 2.0))], false, 8.0), None, "a second move");
+    let two = [Seg::Move((1.0, 1.0)), Seg::Line((2.0, 1.0)), Seg::Move((1.0, 2.0)), Seg::Line((2.0, 2.0))];
+    let pair = placed(&two, false, 8.0).expect("a pair of lines");
+    assert_eq!((pair.path, pair.runs, pair.data.as_str()), (true, 2, "M 0 2540 L 2540 2540 M 0 0 L 2540 0"));
+    assert_eq!(placed(&[&two[..], &[Seg::Move((3.0, 3.0))]].concat(), false, 8.0), None, "a move at the end");
     assert_eq!(placed(&[Seg::Move((f64::NAN, 1.0)), Seg::Line((2.0, 2.0))], false, 8.0), None, "not a number");
     assert_eq!(placed(&[Seg::Move((1.0, 1.0)), Seg::Line((1e300, 2.0))], false, 8.0), None, "past what a path can hold");
 }

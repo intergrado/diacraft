@@ -1,0 +1,41 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	Building Plan stencils: D to H	Gabarits Plan de bâtiment : D à H
+summary	Shapes for floor plans and building services: walls, doors, furniture, plumbing, pipes, valves, drain and vent fittings, ductwork, wiring, parking and plants.	Des formes pour les plans d’étage et les équipements d’un bâtiment : murs, portes, meubles, plomberie, tuyaux, vannes, évacuation, gaines, câblage, parking et plantes.
+keywords	floor plan, building plan, house plan, office layout, walls, doors, windows, rooms, stairs, furniture, sofa, desk, kitchen, cabinets, bathroom, sinks, toilets, plumber, plumbing fittings, plumbing schematics, pipes, valves, taps, hvac ducts, light switches, outlets, irrigation, parking lot, site plan, security cameras, crime scene	plan d’étage, plan de bâtiment, plan de maison, aménagement de bureau, murs, portes, fenêtres, pièces, escalier, meubles, canapé, bureau, cuisine, placards, salle de bain, lavabo, toilettes, plomberie, raccords de plomberie, tuyaux, vannes, robinets, gaines, cvc, interrupteurs, prises, arrosage, parking, plan de terrain, caméras, scène de crime
+description	D to H: Every shape in DiaCraft's Building Plan stencils, for floor plans and building layouts: a picture of each stencil and the names of its shapes.	D à H : toutes les formes des gabarits Plan de bâtiment de DiaCraft, pour les plans d’étage et de bâtiment : une image par gabarit et le nom de ses formes.
+para	Draw a building to scale, with its furniture, wiring, ducts and pipes. Start with [Walls, Shell and Structure](stencil:walls-shell-structure) or the template **Home Plan** in File, New. For plumbing, **Plumbing and Piping Plan** opens the pipes and valves, and **Drain, Waste and Vent Plan** the drain fittings. [Draw a floor plan, a site plan or a map](topic:floor-plans) explains walls and doors.	Dessinez un bâtiment à l’échelle, avec ses meubles, son câblage, ses gaines et ses tuyaux. Commencez par [Walls, Shell and Structure](stencil:walls-shell-structure) ou par le modèle **Plan de maison** dans Fichier, Nouveau. Pour la plomberie, **Plan de plomberie et de tuyauterie** ouvre les tuyaux et les vannes, et **Plan d’évacuation, d’eaux usées et de ventilation** les raccords d’évacuation. La rubrique [Dessiner un plan d’étage, de terrain ou d’accès](topic:floor-plans) explique les murs et les portes.
+heading	Drain, Waste and Vent Fittings	Drain, Waste and Vent Fittings
+para	20 shapes. [Open this stencil](stencil:dwv-fittings)	20 formes. [Ouvrir ce gabarit](stencil:dwv-fittings)
+alt	Shapes of Drain, Waste and Vent Fittings	Formes du gabarit Drain, Waste and Vent Fittings
+heading	Electrical and Telecom	Electrical and Telecom
+para	31 shapes. [Open this stencil](stencil:electrical-telecom)	31 formes. [Ouvrir ce gabarit](stencil:electrical-telecom)
+alt	Shapes of Electrical and Telecom	Formes du gabarit Electrical and Telecom
+heading	Evidence	Evidence
+para	40 shapes. [Open this stencil](stencil:crime-scene-evidence)	40 formes. [Ouvrir ce gabarit](stencil:crime-scene-evidence)
+alt	Shapes of Evidence	Formes du gabarit Evidence
+heading	Furniture	Furniture
+para	33 shapes. [Open this stencil](stencil:furniture)	33 formes. [Ouvrir ce gabarit](stencil:furniture)
+alt	Shapes of Furniture	Formes du gabarit Furniture
+heading	Furniture (Classic)	Furniture (Classic)
+para	25 shapes. [Open this stencil](stencil:furniture-classic)	25 formes. [Ouvrir ce gabarit](stencil:furniture-classic)
+alt	Shapes of Furniture (Classic)	Formes du gabarit Furniture (Classic)
+heading	Garden Accessories	Garden Accessories
+para	30 shapes. [Open this stencil](stencil:garden-accessories)	30 formes. [Ouvrir ce gabarit](stencil:garden-accessories)
+alt	Shapes of Garden Accessories	Formes du gabarit Garden Accessories
+heading	Garden Accessories (Classic)	Garden Accessories (Classic)
+para	17 shapes. [Open this stencil](stencil:garden-accessories-classic)	17 formes. [Ouvrir ce gabarit](stencil:garden-accessories-classic)
+alt	Shapes of Garden Accessories (Classic)	Formes du gabarit Garden Accessories (Classic)
+heading	HVAC Controls	HVAC Controls
+para	24 shapes. [Open this stencil](stencil:hvac-controls)	24 formes. [Ouvrir ce gabarit](stencil:hvac-controls)
+alt	Shapes of HVAC Controls	Formes du gabarit HVAC Controls
+heading	HVAC Controls Equipment	HVAC Controls Equipment
+para	32 shapes. [Open this stencil](stencil:hvac-controls-equipment)	32 formes. [Ouvrir ce gabarit](stencil:hvac-controls-equipment)
+alt	Shapes of HVAC Controls Equipment	Formes du gabarit HVAC Controls Equipment
+heading	HVAC Ductwork	HVAC Ductwork
+para	20 shapes. [Open this stencil](stencil:hvac-ductwork)	20 formes. [Ouvrir ce gabarit](stencil:hvac-ductwork)
+alt	Shapes of HVAC Ductwork	Formes du gabarit HVAC Ductwork
+heading	HVAC Equipment	HVAC Equipment
+para	19 shapes. [Open this stencil](stencil:hvac-equipment)	19 formes. [Ouvrir ce gabarit](stencil:hvac-equipment)
+alt	Shapes of HVAC Equipment	Formes du gabarit HVAC Equipment

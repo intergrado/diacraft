@@ -1,7 +1,7 @@
 //! The card of the Spelling window: the word in its line, Change to, the suggestions, the buttons at the right, and Options and Cancel along the bottom.
 
-use diacraft_i18n::tl;
-use egui::{Area, Context, Id, Key, Modifiers, Rect, RichText, Ui, vec2};
+use diacraft_i18n::{reason, tl};
+use egui::{Area, Context, Id, Key, Rect, RichText, Ui, vec2};
 
 use super::{Act, SpellingDialog, Stage, answer};
 use crate::app::DiacraftApp;
@@ -25,25 +25,25 @@ type Seen = Vec<(String, Rect, bool)>;
 
 /// Draws the card at its side, over the drawing, with no shade on it (the backdrop is the theme's transparent fill, which still takes the pointer from the drawing): the word stays readable. `covered`: another window stands over it, so it takes no press.
 pub(super) fn show(app: &mut DiacraftApp, ctx: &Context, t: Tokens, dialog: &mut SpellingDialog, covered: bool) -> Option<Pressed> {
-    let screen = ctx.content_rect();
+    let screen = crate::dialog_room(ctx);
     let width = (screen.width() - 2.0 * super::GAP - 24.0).clamp(280.0, 420.0);
     let id = Id::unique("spelling_dialog");
     let (anchor, offset) = dialog.side.anchor();
-    let area: Area = egui::Modal::default_area(id).anchor(anchor, offset);
+    let area: Area = crate::window::widgets::modal_place::modal_area(ctx, id, anchor, offset);
     let line = dialog.stop().and_then(|stop| {
         let doc = app.session.document()?;
-        let view = diacraft_engine::draw::shown_text_view(doc, stop.page, stop.id)?;
+        let view = diacraft_engine::proof::shown_text_nth(doc, stop.page, stop.id, stop.nth)?;
         Some(answer::line_around(&view.chars, stop.start, stop.end))
     });
     let max_h = (screen.height() - 2.0 * super::GAP - 40.0).max(160.0);
     let mut pressed = None;
     let mut seen: Seen = Vec::new();
-    let modal = egui::Modal::new(id).area(area).backdrop_color(t.control_idle_fill).frame(DiacraftApp::card_frame(&t)).show(ctx, |ui| {
+    let modal = crate::modal(ctx, id).area(area).backdrop_color(t.control_idle_fill).frame(DiacraftApp::card_frame(&t)).show(ctx, |ui| {
         ui.set_width(width);
         if covered {
             ui.disable();
         }
-        egui::ScrollArea::vertical().id_salt("spelling_card").max_height(max_h).auto_shrink([false, true]).show(ui, |ui| {
+        crate::card_scroll(max_h).id_salt("spelling_card").auto_shrink([false, true]).show(ui, |ui| {
             ui.set_width(width);
             ui.label(RichText::new(tl!("Spelling")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
@@ -56,18 +56,18 @@ pub(super) fn show(app: &mut DiacraftApp, ctx: &Context, t: Tokens, dialog: &mut
     app.note("spelling.card", modal.response.rect, true);
     dialog.size = modal.response.rect.size();
     if !covered {
-        keys(ctx, dialog, &mut pressed);
+        keys(ctx, dialog, app.ui.menu_was_open, &mut pressed);
     }
     pressed
 }
 
 /// Escape is Cancel, or OK on the last card; Enter is the card's default when no control has the keyboard.
-fn keys(ctx: &Context, dialog: &SpellingDialog, pressed: &mut Option<Pressed>) {
+fn keys(ctx: &Context, dialog: &SpellingDialog, list_was_open: bool, pressed: &mut Option<Pressed>) {
     let done = matches!(dialog.stage, Stage::Done { .. });
-    if !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+    if crate::window::widgets::take_escape(ctx, list_was_open) {
         *pressed = Some(if done { Pressed::Close } else { Pressed::Act(Act::Cancel) });
     }
-    if done && ctx.memory(|m| m.focused().is_none()) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+    if done && crate::window::widgets::take_default_enter(ctx, list_was_open) {
         *pressed = Some(Pressed::Close);
     }
 }
@@ -256,7 +256,7 @@ fn done(ui: &mut Ui, t: &Tokens, unchecked: &[(String, String)], cut: bool, said
         ui.add_space(4.0);
         ui.label(dim(tl!("Not checked:"), t));
         for (n, (name, why)) in unchecked.iter().enumerate() {
-            let line = ui.add(egui::Label::new(words(&format!("{name}: {why}"), t)).wrap());
+            let line = ui.add(egui::Label::new(words(&format!("{name}: {}", reason(why)), t)).wrap());
             seen.push((format!("spelling.unchecked.{n}"), line.rect, true));
         }
     }

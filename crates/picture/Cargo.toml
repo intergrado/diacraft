@@ -1,0 +1,37 @@
+[package]
+name = "diacraft-picture"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "DiaCraft picture export: pixels in, with the background, turn, flip, number of colours and size a person chose, and the writers of PNG, BMP, GIF, TIFF and JPG files; no DiaCraft type"
+publish = false
+autotests = false
+
+[lints]
+workspace = true
+
+# Kani stubbing (`#[kani::stub]`): the proof of a picture's bounds stands in for the words of a refusal, which are made with `format!`.
+[package.metadata.kani.flags]
+unstable = ["stubbing"]
+
+# Standalone (layer 0): no workspace crate at all. Every dependency here is pure Rust and builds for wasm32.
+[dependencies]
+# The same line as `crates/container`: inflate and deflate through `miniz_oxide`, which has no `unsafe` of its own and no C.
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+gif = { workspace = true, features = ["raii_no_panic"] }
+weezl = "0.1"
+fax = "0.2.7"
+jpeg-encoder = { workspace = true }
+
+[dev-dependencies]
+# The writers' tests read the files back: `png` the PNG ones, `tiff` the TIFF ones, its `fax` feature the three CCITT compressions,
+# `zune-jpeg` the JPG ones.
+png = { workspace = true }
+tiff = { workspace = true, features = ["fax"] }
+zune-core = { workspace = true }
+zune-jpeg = { workspace = true }
+
+[[test]]
+name = "it"
+path = "../../integration-tests/crates/picture/it/main.rs"

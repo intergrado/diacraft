@@ -10,6 +10,7 @@ use super::{
     kept::odfdoc, styling::sheets, styling::styles, values::names,
 };
 use crate::error::{Missing, OdgError};
+use crate::index::Fingerprint;
 use crate::package::Package;
 use crate::read::document::settings_scale;
 use crate::report::shown_plain;
@@ -44,7 +45,7 @@ pub(super) fn open_package(r: &mut Reader<'_>, bytes: &[u8]) -> Result<Drawing, 
     if damaged > 0 {
         let first = package.damaged().first().map(|name| shown_plain(name)).unwrap_or_default();
         r.warn_counted("part_not_kept", damaged as u64, || {
-            format!("{damaged} files of the package are damaged and were not kept (the first is \"{first}\"): they are left out of the model and are in the file's bytes as they were")
+            format!("{damaged} files inside the file are damaged and were not kept (the first is \"{first}\"): they are not in the drawing, and stay in the file as they were")
         });
     }
     if package.part("content.xml").is_none() {
@@ -96,13 +97,14 @@ pub(super) fn read_docfile(r: &mut Reader<'_>, drawing: &mut Drawing) -> Result<
     if let Some(root) = &parsed {
         r.groups = crate::ext::docfile::read_groups(r, root)?;
         r.marks = crate::ext::docfile::master_marks(r, root)?;
+        r.scope.taking().iter_mut().for_each(|taking| taking.names_in(root));
     }
     *file = parsed;
     Ok(())
 }
 
 pub(super) fn read_styles(r: &mut Reader<'_>, drawing: &mut Drawing) -> Result<(), OdgError> {
-    let Drawing { package, held, scale, set, res, shared, sheets, masters, .. } = drawing;
+    let Drawing { package, held, scale, file, set, res, shared, sheets, masters, .. } = drawing;
     // Step 3. The common styles are all `styles.xml`'s, so the style sheets are complete before the content part is read.
     let styles_tree = r.tree(package, "styles.xml");
     let (built_sheets, built_masters) = match styles_tree {
@@ -118,6 +120,8 @@ pub(super) fn read_styles(r: &mut Reader<'_>, drawing: &mut Drawing) -> Result<(
             let part_masters = pages::read_styles_part(r, &mut names, &tree, set, None)?;
             // The part is read, so every dash, gradient and marker a name may mean is known: the names are looked up, once.
             set.resolve(r, 0);
+            // The masters' shapes that a shape's data says its geometry is of are read ahead of the shapes.
+            shared.master_geometry.read(r, file.as_mut(), &set.list)?;
             let sheets_from_part = sheets::build(r, set, res)?;
             let out = {
                 let mut cx = shapes::Cx::new(
@@ -143,7 +147,7 @@ pub(super) fn read_styles(r: &mut Reader<'_>, drawing: &mut Drawing) -> Result<(
 }
 
 pub(super) fn read_content(r: &mut Reader<'_>, drawing: &mut Drawing) -> Result<(), OdgError> {
-    let Drawing { package, held, scale, set, res, shared, sheets, masters, pages: page_list, .. } = drawing;
+    let Drawing { package, held, scale, file, set, res, shared, sheets, masters, pages: page_list, .. } = drawing;
     // Step 4.
     let tree = match r.tree(package, "content.xml") {
         Some(Ok(tree)) => tree,
@@ -162,6 +166,7 @@ pub(super) fn read_content(r: &mut Reader<'_>, drawing: &mut Drawing) -> Result<
     let first = set.list.len();
     pages::read_content_styles(r, &mut names, &tree, set)?;
     set.resolve(r, first);
+    shared.master_geometry.read(r, file.as_mut(), set.list.get(first..).unwrap_or_default())?;
     res.prepare(r, set);
     let out = {
         let mut cx = shapes::Cx::new(
@@ -234,9 +239,9 @@ pub(super) fn assemble(r: &mut Reader<'_>, drawing: &mut Drawing) -> Result<Docu
     keep::apply(r, &mut doc, std::mem::take(held), Some(&*package), &pictures)?;
     // The document's own items and its parts', once its title and properties are read.
     if let Some(root) = file.as_ref() {
-        crate::ext::items::read_late(r, &mut doc, root, Some(&*package))?;
+        crate::ext::items::read_late(r, &mut doc, root, &crate::ext::body::Sc::empty(), Some(&*package))?;
     }
     named_leads::note(r, &mut doc)?;
-    r.report.index = index;
+    r.report.index = index.with_fingerprint(Fingerprint::of_rows(|name| package.entry(name)));
     Ok(doc)
 }

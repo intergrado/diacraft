@@ -470,6 +470,31 @@ fn r36_the_look_of_another_program_s_gradient_stays_through_a_save_as() {
     }
 }
 
+/// A save can put a gradient of more colours into the file than any it had, and a read deletes the rows of the others up to those of the longest. A common style with a gradient is the same one after
+/// it, and the drawing is saved again.
+#[test]
+fn a_drawing_with_a_gradient_in_a_common_style_is_saved_again_after_a_save_that_adds_a_longer_one() {
+    let angle = |id: u32| ("sheet.set_cell", json!({ "id": id, "cell": "FillGradientAngle", "formula": "30 deg" }));
+    let copy = |id: u32| ("shape.duplicate", json!({ "ids": [id] }));
+    for (what, edit) in [("the angle of the shape", &angle as &dyn Fn(u32) -> (&'static str, serde_json::Value)), ("a copy", &copy)] {
+        let dir = Dir::new();
+        let mut s = open_bytes_in(&dir, "shaded.odg", &one_box(&diagonal(), "Diagonal", true).bytes());
+        let id = only_shape(&s).0;
+        let (command, params) = edit(id);
+        run(&mut s, command, params);
+        run(&mut s, "file.save", json!({}));
+        let picture = drawn(s.document().unwrap()).rgb;
+        for dx in [0.5, -0.5] {
+            run(&mut s, "shape.move", json!({ "ids": [id], "dx": dx, "dy": 0.0 }));
+            run(&mut s, "file.save", json!({}));
+        }
+        assert!(drawn(s.document().unwrap()).rgb == picture, "{what}: the drawing looks as it did");
+        let mut back = Session::isolated();
+        run(&mut back, "file.open", json!({ "path": dir.path("shaded.odg") }));
+        assert!(drawn(back.document().unwrap()).rgb == picture, "{what}: so does the file");
+    }
+}
+
 /// A new drawing with a rectangle for each of `sizes` (inches), filled red to blue at 45 degrees.
 #[expect(clippy::cast_precision_loss, reason = "the test's box list is a small count, exact in f64")]
 fn diacraft_boxes(sizes: &[(f64, f64)]) -> Session {

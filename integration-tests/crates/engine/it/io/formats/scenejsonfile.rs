@@ -3,3 +3,4 @@
 pub(crate) mod scenejson_open;
 pub(crate) mod scenejson_pages;
 pub(crate) mod scenejson_report;
+pub(crate) mod scenejson_sketch;

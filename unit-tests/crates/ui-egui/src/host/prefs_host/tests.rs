@@ -72,3 +72,37 @@ fn a_language_that_is_no_tag_and_a_format_that_is_no_word_are_the_defaults_with_
     let app = DiacraftApp::new(Session::new(), None).with_prefs(profile);
     assert_eq!(app.display_language_code(), "en");
 }
+
+/// The symbols used last come from a file a person edits: an entry that is not one character, or is a control, goes when it is read, with one note.
+#[test]
+fn a_recent_symbol_that_is_not_one_character_is_dropped_with_a_note() {
+    let mut prefs = WindowPrefs::default();
+    prefs.interface.recent_symbols = ["ab", "", "\n", "\u{a9}", "\u{a9}", "\u{a0}"].map(String::from).to_vec();
+    let notes = prefs.sanitize();
+    assert_eq!(prefs.interface.recent_symbols, ["\u{a9}", "\u{a0}"]);
+    assert!(notes.len() == 1 && notes.iter().all(|n| n.contains("interface.recent_symbols")), "{notes:?}");
+    prefs.interface.recent_symbols = ('a'..='z').map(String::from).collect();
+    assert_eq!(prefs.sanitize().len(), 1);
+    assert_eq!(prefs.interface.recent_symbols.len(), 16, "the last sixteen");
+    assert_eq!(prefs.interface.recent_symbols.first().map(String::as_str), Some("a"), "the newest stand first");
+    assert!(prefs.sanitize().is_empty(), "a list of its own is silent");
+    // From the file, `ab`, an empty entry, a line feed and the copyright sign: the sign alone.
+    let host = Arc::new(MemoryHost::default());
+    host.set_config("[interface]\nrecent_symbols = [\"ab\", \"\", \"\\n\", \"\u{a9}\"]\n");
+    let (profile, report) = Profile::<WindowPrefs>::open_host(host, LocaleSource::Fixed(None));
+    assert_eq!(profile.get().interface.recent_symbols, ["\u{a9}"]);
+    assert!(report.notes.iter().any(|n| n.contains("interface.recent_symbols")), "{:?}", report.notes);
+}
+
+#[test]
+fn recent_symbols_are_written_and_read_back_and_an_unknown_key_stays() {
+    let host = Arc::new(MemoryHost::default());
+    host.set_config("[interface]\nfrom_a_later_build = 3\n");
+    let open = || Profile::<WindowPrefs>::open_host(host.clone(), LocaleSource::Fixed(None)).0;
+    let mut app = DiacraftApp::new(Session::new(), None).with_prefs(open());
+    app.prefs_mut().unwrap().update(|p| p.interface.recent_symbols = vec!["\u{2014}".to_owned(), "\u{a9}".to_owned()]);
+    app.flush_prefs();
+    let text = host.config_text().unwrap();
+    assert!(text.contains("recent_symbols") && text.contains("from_a_later_build = 3"), "{text}");
+    assert_eq!(open().get().interface.recent_symbols, ["\u{2014}", "\u{a9}"]);
+}

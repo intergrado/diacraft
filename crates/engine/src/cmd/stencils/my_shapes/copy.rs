@@ -1,6 +1,6 @@
 //! Masters copied into a stencil of My Shapes: always added, never matched with one the stencil holds.
 //!
-//! A name the stencil holds already gains `.1`, `.2` and so on. The styles, colours and faces a master uses come with it (`bring_master`).
+//! A name the stencil holds already gains `.1`, `.2` and so on. The styles, colours and faces a master uses come with it (`bring_master`), and the masters it names by `USE()`.
 
 use std::sync::Arc;
 
@@ -8,7 +8,7 @@ use diacraft_doc::{Document, Master};
 
 use crate::cmd::masters;
 pub(crate) use crate::stencil::master_add::MAX_STENCIL_MASTERS;
-use crate::stencil::{Copying, Identity};
+use crate::stencil::{Companion, Copying};
 
 /// A master to copy: the document it is in, and where.
 pub(crate) struct Picked {
@@ -28,6 +28,8 @@ pub(crate) struct Added {
     /// What the copy brought with it (styles, colours and faces), and what a person should know of it, in words.
     pub brought: usize,
     pub notes: Vec<String>,
+    /// The masters that came with it, named by `USE()`.
+    pub with: Vec<Companion>,
 }
 
 /// The name a master is called by: its `Name`, else its `NameU`, else `Master`. Each is taken only where it is not blank, as a listing names a master.
@@ -39,7 +41,7 @@ pub(crate) fn name_of_master(master: &Master) -> String {
 /// `stencil` is the name the stencil is called by, for the words of a refusal.
 ///
 /// # Errors
-/// In words, and the target is as it was: the stencil holds [`MAX_STENCIL_MASTERS`] masters, the master cannot be copied (a picture, an object or another part of its file, more than a copy reads),
+/// In words, and the target is as it was: the stencil holds [`MAX_STENCIL_MASTERS`] masters, the master cannot be copied (it holds an object or another part of its file that is no picture, a picture too large, more than a copy reads),
 /// or the master has no such place.
 pub(crate) fn add_copy(copying: &mut Copying, target: &mut Document, picked: &Picked, stencil: &str) -> Result<Added, String> {
     add_copy_within(copying, target, picked, stencil, MAX_STENCIL_MASTERS)
@@ -53,7 +55,7 @@ pub(crate) fn add_copy_within(copying: &mut Copying, target: &mut Document, pick
     let master = picked.doc.masters.get(picked.position).ok_or("the stencil has no such master")?;
     let from = name_of_master(master);
     let name = masters::apart(target, &from);
-    // The copy is made from a copy of the source named as it will be, and brought with no identity to match by, so that no master of the target is taken for it.
+    // The copy is made from a copy of the source named as it will be, and added whatever the target holds, so that no master of the target is taken for it.
     let mut source = picked.doc.clone();
     if let Some(slot) = source.masters.get_mut(picked.position) {
         let renamed = Arc::make_mut(slot);
@@ -62,10 +64,11 @@ pub(crate) fn add_copy_within(copying: &mut Copying, target: &mut Document, pick
             renamed.name_u.clone_from(&renamed.name);
         }
     }
-    let identity = Identity { unique_is_unique: false, base_is_unique: false };
-    let brought = copying.bring(target, &source, picked.position, identity).map_err(|why| format!("{from} cannot be copied: {why}"))?;
-    if !brought.added {
-        return Err(format!("{from} cannot be copied: {stencil} holds it already."));
+    let brought = copying.add(target, &source, picked.position).map_err(|why| format!("{from} cannot be copied: {why}"))?;
+    // The masters it names by `USE()` came with it, and the stencil holds them too.
+    if target.masters.len() > most {
+        return Err(format!("{stencil} holds {most} masters, the most a stencil may hold here."));
     }
-    Ok(Added { id: brought.id, name, from, brought: brought.styles_added + brought.colours_added + brought.faces_added, notes: brought.notes })
+    let count = brought.styles_added + brought.colours_added + brought.faces_added;
+    Ok(Added { id: brought.id, name, from, brought: count, notes: brought.notes, with: brought.with })
 }

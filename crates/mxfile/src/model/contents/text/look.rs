@@ -49,9 +49,11 @@ impl Look {
             Some(false) => 0,
             None => base.bits & bit,
         };
+        // A size of 0 stays 0: the scale of the page gives no size of its own to letters that have none.
+        let size = fmt.size_px.map_or(base.size, |px| if px > 0.0 { self.paper.inches(self.paper.letters(px)).to_bits() } else { 0.0_f64.to_bits() });
         CharKey {
             font: fmt.family.clone().unwrap_or_else(|| Arc::clone(&base.font)),
-            size: fmt.size_px.map_or(base.size, |px| self.paper.inches(self.paper.letters(px)).to_bits()),
+            size,
             bits: flag(1, fmt.bold) | flag(2, fmt.italic) | flag(4, fmt.underline),
             strike: fmt.strike.unwrap_or(base.strike),
             pos: match fmt.script {
@@ -60,7 +62,7 @@ impl Look {
                 Script::Sub => 2,
             },
             rgb: fmt.color.map_or(base.rgb, |c| [c.r, c.g, c.b]),
-            trans: if fmt.color.is_some() { self.run_trans.to_bits() } else { base.trans },
+            trans: fmt.color.map_or(base.trans, |c| with_alpha(self.run_trans, c.a).to_bits()),
         }
     }
 }

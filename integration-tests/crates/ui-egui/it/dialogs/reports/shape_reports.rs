@@ -8,37 +8,38 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use diacraft_engine::stencil::synthetic::{Installed, reports};
-use egui::{Key, Modifiers};
+use diacraft_ui_egui::PreviewHold;
+use egui::{Key, Modifiers, vec2};
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 
-use crate::edit::text::editing::{drag_tile_to, edit_window, edit_window_with, key, shape_ids};
+use crate::edit::text::editing::{at, drag_tile_to, edit_window, edit_window_with, frame_of, key, shape_ids};
 use crate::panes::effects_pane::type_in;
 use crate::stencils::stencils::{Textures, paint, save_png};
-use crate::support::{Rest, TempDir, Window, fast_window_with, press, run_command};
+use crate::support::{Rest, TempDir, Window, drag, fast_window_with, press, run_command};
 
 // --------------------------------------------------------------------------------------------------------------------------------- the Run Report step
 
-const BOM: &str = "\u{feff}";
+pub(super) const BOM: &str = "\u{feff}";
 
-const ASSET_HEADER: &str =
+pub(super) const ASSET_HEADER: &str =
     "Text,Name,Department,Asset number,Serial number,Manufacturer,Product number,Product description,Purchase date,Base elevation";
 
-fn window_with_fixtures() -> (Installed, Window) {
+pub(super) fn window_with_fixtures() -> (Installed, Window) {
     let held = reports::install();
     let w = edit_window([1400.0, 900.0]);
     (held, w)
 }
 
-fn chosen(w: &Window) -> Value {
+pub(super) fn chosen(w: &Window) -> Value {
     w.state().window_state()["shapeReports"].clone()
 }
 
-fn undo_steps(w: &Window) -> usize {
+pub(super) fn undo_steps(w: &Window) -> usize {
     w.state().session().history().map_or(0, |h| h.undo_len())
 }
 
-fn page(w: &Window) -> u32 {
+pub(super) fn page(w: &Window) -> u32 {
     w.state().session().document().unwrap().pages.get(0).unwrap().id
 }
 
@@ -180,7 +181,7 @@ fn a_drop_of_a_report_master_tile_places_the_table_or_says_nothing_matched() {
     assert!((centre.0 - 6.0).abs() < 0.3 && (centre.1 - 4.0).abs() < 0.3, "at the drop point: {centre:?}");
 }
 
-fn run_state(w: &Window) -> Value {
+pub(crate) fn run_state(w: &Window) -> Value {
     w.state().window_state()["shapeReportsRun"].clone()
 }
 
@@ -202,7 +203,7 @@ fn asset(w: &mut Window, page: u32, text: &str, name: &str, number: &str, x: f64
 }
 
 /// Fixture R: a page "Plan" with a desk, a chair and a lamp, and a page "Store" with a box.
-fn fixture_r(w: &mut Window) {
+pub(crate) fn fixture_r(w: &mut Window) {
     let plan = page(w);
     w.state_mut().execute("page.rename", &json!({"id": plan, "name": "Plan"})).unwrap();
     let store = w.state_mut().execute("page.add", &json!({"name": "Store"})).unwrap()["id"].as_u64().unwrap();
@@ -216,7 +217,7 @@ fn fixture_r(w: &mut Window) {
 }
 
 /// The step, open on the report `report`, from the ribbon.
-fn open_step(w: &mut Window, report: &str) {
+pub(crate) fn open_step(w: &mut Window, report: &str) {
     open_from_ribbon(w);
     press(w, &format!("reports.item.{report}"));
     w.rest();
@@ -225,7 +226,7 @@ fn open_step(w: &mut Window, report: &str) {
     assert!(!run_state(w).is_null(), "Run opens the step");
 }
 
-fn choose_csv(w: &mut Window) {
+pub(crate) fn choose_csv(w: &mut Window) {
     press(w, "runreport.format.csv");
     w.rest();
 }
@@ -243,7 +244,7 @@ fn picture(w: &Window, textures: &Textures, name: &str) {
     }
 }
 
-fn file_text(path: &std::path::Path) -> String {
+pub(crate) fn file_text(path: &std::path::Path) -> String {
     String::from_utf8(std::fs::read(path).unwrap()).unwrap()
 }
 
@@ -372,7 +373,122 @@ fn a_csv_report_that_matches_nothing_says_so_and_writes_no_file() {
     assert!(!out.exists());
 }
 
-/// A name with another type is refused in words, a name with none gets .csv, and a file that is there is replaced only by a second OK.
+/// The file of fixture R's asset report as it was at OK.
+pub(crate) fn asset_file() -> String {
+    format!("{BOM}{ASSET_HEADER}\r\n\"Desk, oak\",\"Ana's \"\"big\"\" desk\",,A-1,,,,,,\r\n'=1+2,,,-5,,,,,,\r\nLamp,,,,,,,,,\r\n")
+}
+
+/// A report is written beside the window's thread: while its job is held, the step is gone, the notice stands, frames are drawn and a shape moves under the pointer; let go, the file holds
+/// the drawing as it was at OK.
+#[test]
+fn the_window_goes_on_while_a_report_is_written() {
+    let hold = PreviewHold::closed();
+    let held = Arc::clone(&hold);
+    let mut w = edit_window_with([1400.0, 900.0], |app| app.with_export_hold(held));
+    fixture_r(&mut w);
+    // A shape of no class, which the report does not list, near the top of the page, to drag while the report is written.
+    let plan = page(&w);
+    let made = w.state_mut().execute("shape.drop", &json!({"master": "rectangle", "page": plan, "x": 8.0, "y": 6.0})).unwrap();
+    let loose = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
+    let desk = shape_ids(&w)[0];
+    w.rest();
+    let dir = TempDir::new("report-csv-held");
+    open_step(&mut w, "asset-report");
+    choose_csv(&mut w);
+    let out = dir.file("a.csv");
+    type_in(&mut w, "runreport.path", out.to_str().unwrap());
+    press(&mut w, "runreport.ok");
+    assert!(w.state().exporting_now(), "the report is written beside the window's thread");
+    assert!(chosen(&w).is_null(), "the step closes when the job starts");
+    assert_eq!(w.state().notice(), Some("Exporting a.csv..."));
+    assert!(!out.exists(), "the job is held");
+    // The window goes on: a shape is dragged, and the drawing changes after OK.
+    let before = frame_of(&w, loose);
+    let from = at(&w, before.0 + before.2 / 2.0, before.1 + before.3 / 2.0);
+    drag(&mut w, from, vec2(-96.0, 0.0));
+    w.step();
+    assert_ne!(frame_of(&w, loose), before, "the shape moved while the report was being written");
+    w.state_mut().execute("shapedata.set", &json!({"id": desk, "row": "AssetNumber", "value": "Z-9"})).unwrap();
+    w.step();
+    assert_eq!(w.state().notice(), Some("Exporting a.csv..."), "the notice stands");
+    assert!(!out.exists());
+    hold.open();
+    w.rest();
+    assert_eq!(file_text(&out), asset_file(), "the file holds the drawing as it was at OK");
+    assert_eq!(w.state().notice(), Some("Exported a.csv: 3 rows."));
+    assert!(!w.state().exporting_now());
+}
+
+/// A typed name that is there is asked about on the card: Cancel and Escape leave the file and the step as they were; Replace writes it.
+#[test]
+fn a_typed_name_that_is_there_is_asked_about_on_the_card() {
+    let (_held, mut w) = window_with_fixtures();
+    fixture_r(&mut w);
+    let dir = TempDir::new("report-csv-card");
+    let old = dir.file("old.csv");
+    std::fs::write(&old, "old").unwrap();
+    open_step(&mut w, "asset-report");
+    choose_csv(&mut w);
+    press(&mut w, "runreport.separator.semicolon");
+    type_in(&mut w, "runreport.path", old.to_str().unwrap());
+    press(&mut w, "runreport.ok");
+    w.rest();
+    assert!(w.state().replace_prompt_open(), "the person is asked on the card");
+    assert!(w.state().element("replace.replace").is_some() && w.state().element("replace.cancel").is_some());
+    w.get_by_label("Replace old.csv?");
+    assert_eq!(file_text(&old), "old", "nothing is written yet");
+    press(&mut w, "replace.cancel");
+    w.rest();
+    assert!(!w.state().replace_prompt_open());
+    let state = run_state(&w);
+    assert_eq!((state["separator"].as_str(), state["path"].as_str()), (Some("semicolon"), old.to_str()), "the step is open as it was: {state}");
+    assert!(state["message"].is_null(), "{state}");
+    assert_eq!(file_text(&old), "old");
+    // Escape is Cancel of the card, and not of the step under it.
+    press(&mut w, "runreport.ok");
+    w.rest();
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert!(!w.state().replace_prompt_open());
+    assert!(!run_state(&w).is_null(), "the step stays open");
+    press(&mut w, "runreport.ok");
+    w.rest();
+    press(&mut w, "replace.replace");
+    w.rest();
+    assert!(!w.state().replace_prompt_open());
+    assert!(file_text(&old).starts_with(&format!("{BOM}Text;Name")), "Replace writes it");
+    assert!(chosen(&w).is_null(), "and the dialog closes");
+    assert_eq!(w.state().notice(), Some("Exported old.csv: 3 rows."));
+}
+
+/// Nothing matched is told by the job: the step closes when it starts and opens again with what was chosen and the words.
+#[test]
+fn nothing_matched_opens_the_step_again_with_its_words() {
+    let hold = PreviewHold::closed();
+    let held = Arc::clone(&hold);
+    let mut w = edit_window_with([1400.0, 900.0], |app| app.with_export_hold(held));
+    let dir = TempDir::new("report-csv-none-again");
+    let out = dir.file("none.csv");
+    open_step(&mut w, "asset-report");
+    choose_csv(&mut w);
+    press(&mut w, "runreport.separator.tab");
+    press(&mut w, "runreport.pages.all");
+    type_in(&mut w, "runreport.path", out.to_str().unwrap());
+    press(&mut w, "runreport.ok");
+    assert!(chosen(&w).is_null() && w.state().exporting_now(), "the step closes when the job starts");
+    hold.open();
+    w.rest();
+    assert_eq!(chosen(&w), "asset-report", "the step opens again");
+    let state = run_state(&w);
+    assert_eq!((state["format"].as_str(), state["separator"].as_str(), state["pages"].as_str()), (Some("csv"), Some("tab"), Some("all")), "{state}");
+    assert_eq!(state["path"], json!(out.to_str().unwrap()));
+    let said = state["message"].as_str().unwrap_or_default();
+    assert!(said.contains("Asset report") && said.contains("no file was written"), "{said}");
+    assert!(w.state().element("runreport.message").is_some());
+    assert!(!out.exists());
+    assert_ne!(w.state().notice(), Some("Exporting none.csv..."), "the work notice is gone");
+}
+
+/// A name with another type is refused in words, a name with none gets .csv, and a file that is there is replaced only after the card's Replace.
 #[test]
 fn the_name_is_judged_and_a_file_that_is_there_is_replaced_only_by_a_second_ok() {
     let (_held, mut w) = window_with_fixtures();
@@ -399,11 +515,11 @@ fn the_name_is_judged_and_a_file_that_is_there_is_replaced_only_by_a_second_ok()
     type_in(&mut w, "runreport.path", dir.file("old.csv").to_str().unwrap());
     press(&mut w, "runreport.ok");
     w.rest();
-    assert!(run_state(&w)["message"].as_str().unwrap_or_default().contains("already there"), "{}", run_state(&w));
-    assert_eq!(file_text(&dir.file("old.csv")), "old", "the first OK replaces nothing");
-    press(&mut w, "runreport.ok");
+    assert!(w.state().replace_prompt_open(), "the person is asked on the card");
+    assert_eq!(file_text(&dir.file("old.csv")), "old", "OK replaces nothing");
+    press(&mut w, "replace.replace");
     w.rest();
-    assert!(file_text(&dir.file("old.csv")).starts_with(&format!("{BOM}Text,Name")), "the second OK does");
+    assert!(file_text(&dir.file("old.csv")).starts_with(&format!("{BOM}Text,Name")), "Replace does");
     assert!(chosen(&w).is_null());
 }
 
@@ -498,11 +614,11 @@ fn a_name_browse_gives_without_a_type_is_asked_about_before_its_csv_file_is_repl
     assert_eq!(run_state(&w)["path"], json!(bare.to_str().unwrap()));
     press(&mut w, "runreport.ok");
     w.rest();
-    assert_eq!(file_text(&target), "old", "the first OK replaces nothing");
-    assert!(run_state(&w)["message"].as_str().unwrap_or_default().contains("already there"), "{}", run_state(&w));
-    press(&mut w, "runreport.ok");
+    assert!(w.state().replace_prompt_open(), "the person is asked on the card");
+    assert_eq!(file_text(&target), "old", "OK replaces nothing");
+    press(&mut w, "replace.replace");
     w.rest();
-    assert!(file_text(&target).starts_with(&format!("{BOM}Text,Name")), "the second OK replaces it");
+    assert!(file_text(&target).starts_with(&format!("{BOM}Text,Name")), "Replace replaces it");
     assert!(chosen(&w).is_null());
 }
 

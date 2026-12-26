@@ -12,7 +12,10 @@
 
 pub mod base64;
 pub mod cost;
+pub mod parts;
 pub mod rng;
+pub mod rule_id;
+pub mod stack;
 pub mod tool;
 pub mod tsv;
 pub mod zip;

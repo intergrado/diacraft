@@ -23,20 +23,47 @@ impl Told {
     pub(super) fn words(&self) -> Option<String> {
         let mut said: Vec<String> = self.not_opened.clone();
         if self.ignored > 0 {
-            let (n, what) = (self.ignored, self.what);
-            said.push(format!(
-                "{n} stencil name{} in the {what} {} not opened: a name is opened only when it is the id of a built-in stencil, and is never followed to a file (open a stencil file with stencil.open)",
-                if n == 1 { "" } else { "s" },
-                if n == 1 { "was" } else { "were" },
+            said.push(crate::counted!(
+                self.ignored,
+                // i18n: what = template | file
+                // i18n: The words in brackets name a command (stencil.open), which stays as it is.
+                "{n} stencil name in the {what} was not opened: a name is opened only when it is the id of a built-in stencil, and is never followed to a file (open a stencil file with stencil.open)",
+                "{n} stencil names in the {what} were not opened: a name is opened only when it is the id of a built-in stencil, and is never followed to a file (open a stencil file with stencil.open)",
+                what = self.what
             ));
         }
         if self.cut {
             said.push(format!(
-                "the list of stencils in the {} names more than DiaCraft looks at: only the first {} names (within the first 4 KiB) were looked at",
-                self.what,
-                template::MAX_NAMES
+                // i18n: what = template | file
+                crate::said!("the list of stencils in the {what} names more than DiaCraft looks at: only the first {most} names (within the first 4 KiB) were looked at"),
+                what = self.what,
+                most = template::MAX_NAMES
             ));
         }
         (!said.is_empty()).then(|| said.join("; "))
     }
 }
+
+/// Why a VSDX file of another kind is not taken as a template.
+pub(super) fn not_a_vsdx_template(word: &str) -> String {
+    format!(
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
+        // i18n: word = drawing | drawing that allows macros | stencil | stencil that allows macros
+        crate::said!("this is a {word}, not a template: open it with file.open, or choose a .vstx or .vstm file"),
+        word = word
+    )
+}
+
+/// Why a `.diacraft` file of another kind is not taken as a template.
+pub(super) fn not_a_template(word: &str) -> String {
+    format!(
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
+        // i18n: word = drawing | stencil
+        crate::said!("this is a DiaCraft {word}, not a template: open it with file.open, or choose a .diacraft-template, .vstx or .vstm file"),
+        word = word
+    )
+}
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/engine/src/cmd/file/told/tests.rs"]
+mod tests;

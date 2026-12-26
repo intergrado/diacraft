@@ -2,13 +2,18 @@
 //!): the rules of a drawing's active rule sets worked out on its targets, and the issues they raise. The model is
 //! `diacraft_doc::Validation`; the commands are `cmd/diagrams/process.rs`; the rule sets DiaCraft ships are [`rule_sets`].
 //!
-//! [`run`] reads the drawing and gives the validation it would hold after a check; it changes nothing. A rule runs when it is `OverlappingShapes` of
-//! the DiaCraft Rule Set ([`crate::draw::overlap`]), or when its expressions are not both empty and call only functions the evaluator has or that
-//! only act ([`diacraft_calc::knows_function`], [`diacraft_calc::is_action_function`]); any other rule is kept, not run, and [`how_it_runs`] says
-//! why. Each rule has one evaluation with its own step budget, and the check stops at [`MAX_ISSUES`] issues, [`MAX_TARGETS`] targets and
+//! [`run`] reads the drawing and gives the validation it would hold after a check; it changes nothing. A rule runs when code serves it
+//! ([`rule_sets::Served`]), or when its expressions are not both empty and call only functions the evaluator has or that only act
+//! ([`diacraft_calc::knows_function`], [`diacraft_calc::is_action_function`]); any other rule is kept, not run, and [`how_it_runs`] says why.
+//! Each rule has one evaluation with its own step budget, and the check stops at [`MAX_ISSUES`] issues, [`MAX_TARGETS`] targets and
 //! [`MAX_CHECK_STEPS`] steps ([`Cut`]).
 
+pub mod fixes;
 pub mod rule_sets;
+
+mod by_code;
+mod process_rules;
+mod subprocess_rules;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -16,8 +21,13 @@ use std::sync::Arc;
 use diacraft_calc::{Budget, Evaluation, Expression, Value as Calc, is_action_function, knows_function};
 use diacraft_doc::{Document, Issue, Properties, Rule, RuleSet, ShapeRef, ShapeType, SheetRef, Validation};
 
-use crate::draw::overlap;
+use by_code::{ByCode, ByRule};
+use rule_sets::{BPMN_SET, Served, bpmn};
 
+/// The note `process.issues` gives an issue whose shape the drawing no longer has. The window keeps such a row as it was.
+pub const SHAPE_NOT_FOUND: &str = "shape not found";
+/// What a check, and the window, say while the drawing holds rules that DiaCraft cannot read.
+pub const UNREAD_RULES: &str = "This drawing has rules that DiaCraft cannot read. They stay in the file, and this check did not use them.";
 /// The most issues one check raises.
 pub const MAX_ISSUES: usize = 10_000;
 /// The most targets one check looks at, over all its rules. A rule counts one target at least, whatever its target list holds.
@@ -25,6 +35,8 @@ pub const MAX_TARGETS: usize = 400_000;
 /// The most evaluation steps one check spends, over all its rules: five times what one evaluation may spend. Each rule gets what is left, at most one evaluation's
 /// budget, so that a file of 20,000 rules cannot make a check 20,000 evaluations long.
 pub const MAX_CHECK_STEPS: u64 = Budget::DEFAULT_STEPS.saturating_mul(5);
+/// The function that one rule of the reference's BPMN set calls and no page documents.
+const UNDOCUMENTED: &str = "ENDPOINTSHAPES";
 
 /// Why a check stopped before it had looked at everything.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,8 +54,8 @@ pub enum Cut {
 pub enum Runs {
     /// By its filter and test expressions.
     Expressions,
-    /// By code: `OverlappingShapes`.
-    Code,
+    /// By code, and how.
+    Code(Served),
     /// Not at all, and why.
     No(String),
 }
@@ -84,12 +96,21 @@ struct Found {
     full: bool,
 }
 
+/// What one rule did not come to: its issues there stay as they were.
+#[derive(Debug, Default)]
+struct Unlooked {
+    /// The pages and shapes of single targets.
+    places: HashSet<(Option<u32>, Option<u32>)>,
+    /// The pages that it was not run on, whole.
+    pages: HashSet<u32>,
+}
+
 /// The pages and shapes of the issues one rule raised.
 type Places = Vec<(Option<u32>, Option<u32>)>;
 /// What each rule raised, by the number of its set and its own.
 type Raised = HashMap<(u32, u32), Places>;
-/// The targets the check stopped before, of each rule that did not come to all of them: their issues stay as they were.
-type Left = HashMap<(u32, u32), HashSet<(Option<u32>, Option<u32>)>>;
+/// What the check did not come to, of each rule that did not come to all of its targets.
+type Left = HashMap<(u32, u32), Unlooked>;
 
 /// The key of an issue: the rule set, the rule, the page and the shape.
 type Key = (u32, u32, Option<u32>, Option<u32>);
@@ -110,9 +131,10 @@ impl Cut {
 /// How DiaCraft runs the rule `rule` of `set`.
 #[must_use]
 pub fn how_it_runs(set: &RuleSet, rule: &Rule) -> Runs {
-    if rule_sets::is_overlap(set, rule) {
-        return Runs::Code;
+    if let Some(served) = Served::of(set, rule) {
+        return Runs::Code(served);
     }
+    let rule = runs_as(set, rule);
     if rule.filter.trim().is_empty() && rule.test.trim().is_empty() {
         return Runs::No("its expressions are empty, which only code can serve, and DiaCraft has none for this rule".to_owned());
     }
@@ -124,6 +146,19 @@ pub fn how_it_runs(set: &RuleSet, rule: &Rule) -> Runs {
         }
     }
     Runs::Expressions
+}
+
+/// The rule whose expressions a check works out for `rule` of `set`: `rule` itself, but for a file's own rule about messages, which gets the expressions of DiaCraft's. The
+/// drawing keeps the texts of the file.
+fn runs_as<'r>(set: &RuleSet, rule: &'r Rule) -> &'r Rule {
+    if is_undocumented_message_rule(set, rule) { bpmn::message_rule().unwrap_or(rule) } else { rule }
+}
+
+/// Whether `rule` of `set` is the rule about messages of a BPMN set as the reference writes it: its test calls the function that no page documents.
+fn is_undocumented_message_rule(set: &RuleSet, rule: &Rule) -> bool {
+    &*set.name_u == BPMN_SET
+        && &*rule.name_u == bpmn::MESSAGE_RULE
+        && Expression::parse(&rule.test).function_names().iter().any(|name| name.eq_ignore_ascii_case(UNDOCUMENTED))
 }
 
 /// The targets of a rule of the kind `kind` (0 shapes, 1 pages, 2 the document).
@@ -217,8 +252,7 @@ pub fn run(doc: &Document, now: Option<i64>) -> Checked {
     let (mut found, mut left): (Raised, Left) = (HashMap::new(), HashMap::new());
     let (mut raised, mut targets_seen, mut cut, mut rules_run) = (0_usize, 0_usize, None, 0_usize);
     let mut cache: HashMap<u32, Vec<Target>> = HashMap::new();
-    // A page's overlapping shapes are measured once in a check, however many rule sets serve the rule.
-    let mut overlaps: HashMap<u32, overlap::Found> = HashMap::new();
+    let mut by_code = ByCode::new(doc);
     let mut steps_left = MAX_CHECK_STEPS;
     'sets: for set in old.rule_sets.iter().filter(|s| s.enabled) {
         for rule in &set.rules {
@@ -231,27 +265,19 @@ pub fn run(doc: &Document, now: Option<i64>) -> Checked {
                 cut = Some(Cut::Issues);
                 break 'sets;
             }
-            if let Runs::Code = how {
-                let (mut at, mut unlooked) = (Places::new(), HashSet::new());
-                for page in doc.pages.iter().filter(|p| !p.background) {
-                    targets_seen = targets_seen.saturating_add(page.shapes.len());
-                    if targets_seen > MAX_TARGETS {
-                        cut = Some(Cut::Targets);
+            if let Runs::Code(served) = how {
+                let named = format!("the rule {} of {}", rule.name_u, set.name_u);
+                let ByRule { mut at, mut unlooked, notes: said } = match by_code.run(served, &named, &mut targets_seen, &mut steps_left) {
+                    Ok(by_rule) => by_rule,
+                    Err(stopped) => {
+                        cut = Some(stopped);
                         break 'sets;
                     }
-                    let measured = overlaps.entry(page.id).or_insert_with(|| overlap::overlapping(doc, page.id));
-                    unlooked.extend(measured.left.iter().map(|&id| (Some(page.id), Some(id))));
-                    if measured.cut {
-                        notes.push(format!(
-                            "page {} holds more pairs of shapes than the check of overlapping shapes measures, and it stopped there",
-                            page.id
-                        ));
-                    }
-                    at.extend(measured.shapes.iter().map(|&id| (Some(page.id), Some(id))));
-                }
+                };
+                notes.extend(said);
                 let room = MAX_ISSUES.saturating_sub(raised);
                 if at.len() > room {
-                    unlooked.extend(at.split_off(room));
+                    unlooked.places.extend(at.split_off(room));
                     cut = Some(Cut::Issues);
                 }
                 raised += at.len();
@@ -274,7 +300,7 @@ pub fn run(doc: &Document, now: Option<i64>) -> Checked {
                 cut = Some(Cut::Work);
                 break 'sets;
             }
-            let result = expressions(doc, rule, &targets[..], raised, given);
+            let result = expressions(doc, runs_as(set, rule), &targets[..], raised, given);
             steps_left = steps_left.saturating_sub(result.used.max(1));
             if let Some(stopped) = &result.stopped {
                 notes.push(format!("the rule {} of {} ran out of work and stopped {stopped}", rule.name_u, set.name_u));
@@ -284,7 +310,8 @@ pub fn run(doc: &Document, now: Option<i64>) -> Checked {
             }
             raised += result.at.len();
             rules_run += 1;
-            left.insert((set.id, rule.id), targets.iter().skip(result.looked).map(|t| (t.page, t.shape)).collect());
+            let places = targets.iter().skip(result.looked).map(|t| (t.page, t.shape)).collect();
+            left.insert((set.id, rule.id), Unlooked { places, ..Unlooked::default() });
             found.insert((set.id, rule.id), result.at);
         }
     }
@@ -341,7 +368,7 @@ fn merge(old: &Validation, found: &Raised, left: &Left, now: Option<i64>) -> (Va
                     // The check stopped before these targets: what was said of them stands.
                     if let Some(unlooked) = left.get(&(set.id, rule.id)) {
                         for kept in kept_of_rule {
-                            if unlooked.contains(&(kept.page, kept.shape)) && used.insert(kept.id) {
+                            if is_left(unlooked, kept) && used.insert(kept.id) {
                                 issues.push(Arc::clone(kept));
                             }
                         }
@@ -362,10 +389,17 @@ fn merge(old: &Validation, found: &Raised, left: &Left, now: Option<i64>) -> (Va
     }
     let mut validation = old.clone();
     validation.issues = issues;
-    let stamp = now.and_then(diacraft_calc::utc_iso).unwrap_or_else(|| "1970-01-01T00:00:00Z".to_owned());
+    let stamp = now.and_then(diacraft_calc::utc_iso);
+    // The reference application writes the UTC time to the second with no zone.
+    let stamp = stamp.as_deref().map_or("1970-01-01T00:00:00", |iso| iso.trim_end_matches('Z'));
     let properties = validation.properties.get_or_insert_with(Properties::default);
-    properties.last_validated = Some(Arc::from(stamp.as_str()));
+    properties.last_validated = Some(Arc::from(stamp));
     (validation, out_of_ids)
+}
+
+/// Whether the check did not come to what the issue is on.
+fn is_left(unlooked: &Unlooked, issue: &Issue) -> bool {
+    unlooked.places.contains(&(issue.page, issue.shape)) || issue.page.is_some_and(|page| unlooked.pages.contains(&page))
 }
 
 #[cfg(test)]

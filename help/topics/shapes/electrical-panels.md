@@ -9,14 +9,16 @@ An electrical panel is an enclosure with breakers and filler plates in numbered 
 
 ## Start a panel
 
-1. Choose **File** > **New** > **Residential Electrical Panel**.
-2. Or, in the Shapes window, choose **More Shapes** > **Engineering** > **Electrical Engineering** > **Residential Equipment**, and drop an enclosure on any drawing.
+1. Choose **File**, **New**, **Residential Electrical Panel**.
+2. Or, in the Shapes window, choose **More Shapes**, **Engineering**, **Electrical Engineering**, **Residential Equipment**, and drop an enclosure on any drawing.
+
+To see each part first, read [Residential Equipment](topic:stencils-electrical-engineering-2#residential-equipment).
 
 An enclosure has 8, 12 or 24 numbered spaces in two columns. Odd spaces are in the left column and even spaces in the right, counted from the top. A turned or flipped enclosure has no spaces.
 
 ## Breakers, fillers and spaces
 
-Drop a breaker or a filler plate near a space. It sits in that space, centred. Near means within half the pitch of the space in each direction. A double-pole breaker takes two spaces of one column, one above the other. A part you turn is in no space.
+Drop a breaker or a filler plate near a space. It sits in that space, centered. Near means within half the pitch of the space in each direction. A double-pole breaker takes two spaces of one column, one above the other. A part you turn is in no space.
 
 A part put on a taken space goes to the nearest free place. Of two places equally near, the one with the lower space number wins. A double-pole breaker needs two free spaces of one column, one above the other.
 
@@ -50,7 +52,7 @@ Drop **Panel Directory** on a page. It lists every space of the enclosures on it
 
 A line is the space number and the circuit's name, **Spare** for a free space, **Filler** or **Unnamed breaker**. The second space of a double-pole breaker says **tied to 5**.
 
-## Ask a program
+## Ask from a program {#ask-a-program}
 
 A program can ask `panel.inspect` on the command line or through MCP. It reads the enclosures, the spaces that their parts hold, the symbols and any part that found no space.
 

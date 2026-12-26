@@ -1,8 +1,9 @@
 //! Saving a document to a package: [`write()`] takes the document and, for one read from a file, the bytes of that file ([`OriginalBytes`]).
 //!
-//! A save into a file never rewrites the whole document from the model. Each part is the file's bytes, the file's tree
-//! patched at the edited nodes (`trees/patch.rs`), or regenerated from the file's rows (the content types and the relationships parts, `trees/types.rs`
-//! and `trees/parts.rs`): the lowest of those levels that works. A new drawing takes the same path from the package
+//! A save into a file never rewrites the whole document from the model. Each part is the file's bytes, those bytes with the
+//! shapes that changed written among them (a page or a master, R42, `trees/splice.rs`), the file's tree patched at the edited nodes (`trees/patch.rs`), or
+//! regenerated from the file's rows (the content types and the relationships parts, `trees/types.rs` and `trees/parts.rs`): the lowest of those levels
+//! that works. A new drawing takes the same path from the package
 //! of no page that `from_model/skeleton.rs` makes. A model that holds anything of a VSDX package has no file to splice into and is written from the
 //! model alone (`from_model/held.rs`). Every save is read back by this crate's reader before it is returned ([`write()`] says what else a save does).
 //!
@@ -10,24 +11,29 @@
 //! are in `/`.
 
 mod beside_pages;
+mod check_room;
 mod foreign;
 mod from_model;
 mod macro_project;
 mod master_numbers;
 mod name_walk;
 mod part_size;
+mod person;
 mod plan;
 mod trees;
 mod written;
 
 pub use from_model::skeleton::new_windows_part;
-pub use part_size::largest_part;
+pub use part_size::{ContentSize, content_sizes, largest_part};
+pub use person::Say;
 pub use written::Written;
 
 use std::fmt;
 
 use diacraft_doc::Document;
+use diacraft_doc::lang::Tag;
 
+use self::check_room::beside_the_copy;
 use self::from_model::{held, root, skeleton};
 use self::macro_project::MacroProject;
 use self::name_walk::NameWalk;
@@ -92,6 +98,10 @@ pub struct WriteOptions {
     /// **The most bytes of model that the check of the file may hold beside the drawing**: the check reads the file with the drawing's own shapes in the place of the equal ones, a page at a time,
     /// and what a page says otherwise is held besides. A file that would hold more is not kept ([`WriteError::is_for_the_check`]). `None` is no limit.
     pub check_room: Option<u64>,
+    /// The bytes of the file made that the caller has counted before it gave [`WriteOptions::check_room`]: what the file has beyond them is taken from that room.
+    pub counted_file: u64,
+    /// The language a drawing that states none is taken to be in: the one the caller gives a new drawing. `None` is `en-US`. **Only the model writer reads it**.
+    pub language: Option<Tag>,
 }
 
 /// What a save wrote into the file of the data of the other format that a VSDX file has no place for (`carry.rs`): how many items of DiaCraft's solution part and parts of DiaCraft's own, and whether a macro
@@ -155,6 +165,27 @@ impl WriteError {
             WriteError::UnreadData => "write_unread_data",
         }
     }
+
+    /// The kind of this refusal's cause, as a person meets it; `None` for the two whose own words say what to do.
+    pub fn say(&self) -> Option<Say> {
+        Some(match self {
+            WriteError::MacroProject | WriteError::UnreadData => return None,
+            WriteError::Unsupported(what) => Say::of_change(what).unwrap_or(Say::Cell),
+            WriteError::Xml { error: diacraft_opc::xml::XmlWriteError::NotXmlChar { .. }, .. } => Say::Character,
+            WriteError::Xml { .. } | WriteError::Mismatch(_) | WriteError::Worker(_) | WriteError::SelfCheck(_) => Say::Own,
+            WriteError::Limit(_) if self.is_for_the_check() => Say::Memory,
+            WriteError::Limit(what) => Say::of_limit(what),
+            WriteError::Carried { .. } => Say::Carried,
+            WriteError::Package(e) => Say::of_package(e),
+            WriteError::Original(e) => Say::of_original(e),
+        })
+    }
+
+    /// What a person is told of this refusal: the words of its kind, or the refusal's own words for the two that have none. No full stop at the end.
+    /// The technical sentence is what [`Display`](fmt::Display) writes, for a log.
+    pub fn for_a_person(&self) -> String {
+        self.say().map_or_else(|| self.to_string(), |say| say.words().to_owned())
+    }
 }
 
 impl fmt::Display for WriteError {
@@ -164,9 +195,9 @@ impl fmt::Display for WriteError {
             WriteError::Package(e) => write!(f, "the file cannot be made: {e}"),
             // A part name can hold a person's words: only a name that is package structure is shown (`part_label`).
             WriteError::Xml { part, error } => write!(f, "{} cannot be written: {error}", part_label("a part", part)),
-            WriteError::Unsupported(what) => write!(f, "saving does not yet write this change: {what}"),
-            WriteError::Mismatch(what) => write!(f, "the file on record is not the one this drawing was opened from: {what}"),
-            WriteError::Limit(what) => write!(f, "the drawing is past a limit: {what}"),
+            WriteError::Unsupported(what) => write!(f, "saving does not yet write this change: {why}", why = what),
+            WriteError::Mismatch(what) => write!(f, "the file on record is not the one this drawing was opened from: {why}", why = what),
+            WriteError::Limit(what) => write!(f, "the drawing is past a limit: {why}", why = what),
             WriteError::MacroProject => {
                 write!(
                     f,
@@ -178,8 +209,11 @@ impl fmt::Display for WriteError {
                 let plain = !part.is_empty()
                     && part.len() <= 80
                     && part.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'.' | b'_' | b'-' | b' '));
-                let named = if plain { format!("the part {part}") } else { "a part".to_owned() };
-                write!(f, "{named} of the data DiaCraft carries from another format cannot be written into the file: {why}")
+                if plain {
+                    write!(f, "the part {part} of the data DiaCraft carries from another format cannot be written into the file: {why}")
+                } else {
+                    write!(f, "a part of the data DiaCraft carries from another format cannot be written into the file: {why}")
+                }
             }
             WriteError::SelfCheck(why) => write!(f, "the file just made does not read back, so it was not kept: {why}"),
             WriteError::Worker(what) => write!(f, "a worker thread of the save stopped while it {what}, so nothing was saved"),
@@ -242,6 +276,7 @@ pub fn write_with_threads(
 fn write_new(doc: &Document, options: &WriteOptions, threads: usize) -> R<Written> {
     // **A language cell is written as the files hold one** (`plain_languages.rs`): the tag alone, where the drawing holds a string formula for it. A model has no file to compare
     // with, so every cell is looked at; the engine asks for the same drawing before it writes one from the model, and the check after the save finds the file as it was written.
+    let given = doc;
     let plain = crate::pages::plain_languages::plain_languages(doc, None);
     let doc = plain.as_ref().unwrap_or(doc);
     // **The text of a `User` or `Field` row says `STR`** (`string_units.rs`): the `Value` of every such row that holds a text is given the unit, whatever made it (the text of an `.odg`
@@ -249,6 +284,9 @@ fn write_new(doc: &Document, options: &WriteOptions, threads: usize) -> R<Writte
     // cells of the package of another program are written as they were read. The engine asks for the same drawing before it writes one from the model.
     let strung = crate::read::string_units::string_units(doc);
     let doc = strung.as_ref().map_or(doc, |fitted| &fitted.doc);
+    // **A formula is written as every program reads it** (`common_form.rs`): the own sheet of another page in full, `Pages[Plan]!ThePage!PageWidth`, its name without quotes, plain blanks.
+    let common = crate::pages::common_form::in_common_form(doc, options);
+    let doc = common.as_ref().unwrap_or(doc);
     let ordered = doc.pages_background_first();
     // With the pages put in order the file is not what the drawing was read as, so the bookkeeping of an unedited visit (the thumbnail, the program's name) is not kept.
     let edited_options;
@@ -260,14 +298,15 @@ fn write_new(doc: &Document, options: &WriteOptions, threads: usize) -> R<Writte
         None => (doc, options),
     };
     // **The root style states what the program assumes**: a model that came from no VSDX file is written with the cells of its style 0 that a reader would take as another value
-    // than the assumed one, and the model handed back keeps the root the caller had (see [`root::stated`]).
-    let stated = root::stated(doc);
+    // than the assumed one, and a drawing of DiaCraft's own with the face and language cells. The model handed back keeps the root the caller had ([`root::stated`]).
+    let stated = root::stated(doc, options.language.as_ref());
     let to_write = stated.as_ref().map_or(doc, |s| &s.doc);
-    // **The rows of letters are the ones the words use** (`text_rows.rs`) **and a text block is whole** (`text_blocks.rs`), but not in the unchanged drawing of another program, which keeps what its
-    // file had.
+    // **The rows of letters are the ones the words use** (`text_rows.rs`), **a text block is whole** (`text_blocks.rs`) **and a grouped instance holds its local pin** (`member_pins.rs`), but not in
+    // the unchanged drawing of another program, which keeps what its file had.
     let keeps_cells = options.content_unchanged && !diacraft_doc::units_are_ours_to_state(doc);
     let fitted = (!keeps_cells).then(|| crate::pages::fit_for_readers(to_write, None)).flatten();
     let to_write = fitted.as_ref().unwrap_or(to_write);
+    let options = &beside_the_copy(options, given, to_write)?;
     // A model that holds anything of a VSDX package is written from the model alone (`held.rs`); a drawing made new is the skeleton, patched.
     let mut written = if held::wanted(to_write) {
         held::write(to_write, options)?

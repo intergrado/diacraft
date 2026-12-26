@@ -11,7 +11,7 @@ impl Scopes {
         let mut scopes = Scopes::default();
         let snapshot = Snapshot {
             prefixes: prefixes.iter().map(|(prefix, ns)| ((*prefix).to_owned(), (*ns, false))).collect(),
-            odf: [draw.map(str::to_owned), svg.map(str::to_owned), None, None, None, None, None],
+            odf: [draw.map(str::to_owned), svg.map(str::to_owned), None, None, None, None, None, None],
         };
         scopes.snapshots.push(snapshot);
         (scopes, 0)

@@ -5,14 +5,14 @@ summary: The Field dialog puts a field into a shape's text: a date, the page's n
 keywords: field, fields, insert field, date, time, page number, page name, shape data, document info, geometry, object info, user-defined cells, custom formula, data format, sample
 description: Use DiaCraft's Field dialog to put a date, a page number, a shape's data or size, or a formula into a shape's text, and choose how the field is shown.
 ---
-A field is a part of a shape's text that DiaCraft fills in for you: today's date, the name of the page, a value of the shape's data, its width. The field shows the value now, and changes when the value does.
+A field is a part of a shape's text that DiaCraft fills in for you: today's date, the name of the page, a value of the shape's data, its width. The field shows the value now, and changes when the value does. Dates and times are in your computer's time zone.
 
 ## Where the field goes {#where}
 
 - With a shape's text open for typing, put the caret where the field goes. What you typed is kept, the field goes at the caret, and the text opens again after it.
 - With one shape selected and its text not open, the field goes at the end of its text.
 
-With neither, **Field** is greyed.
+With neither, **Field** is grayed. It is grayed too for a shape whose text is locked, and its tip says so.
 
 ## Insert a field {#insert}
 
@@ -26,4 +26,6 @@ The field is one step that [Undo](cmd:edit.undo) takes back. **Cancel** or [Esc]
 
 ## Fields that need data {#data}
 
-A Shape Data field shows a value of the shape's own data. Fill in the values in [The Shape Data window](topic:shape-data-window), and add fields as [Define a shape's data fields](topic:define-shape-data) says. A User-defined Cells field shows a cell of the shape's sheet: see [The ShapeSheet window](topic:shapesheet-window).
+A Shape Data field shows a value of the shape's own data. Fill in the values in [The Shape Data window](topic:shape-data-window), and add fields as [Define a shape's data fields](topic:define-shape-data) says.
+
+A User-defined Cells field shows a cell of the shape's sheet: see [The ShapeSheet window](topic:shapesheet-window). The list leaves out the rows DiaCraft keeps for its own use, whose names begin with DiaCraft.

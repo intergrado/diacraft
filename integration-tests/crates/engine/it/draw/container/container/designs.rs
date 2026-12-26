@@ -569,7 +569,7 @@ fn old_container() -> (Session, u32, u32, u32, u32) {
     let c = add_container(&mut s, json!({"ids": [a], "style": "strip", "heading": "Old words"}));
     run(&mut s, "text.format", json!({"ids": [c], "italic": true}));
     let other = drop_shape(&mut s, "rectangle", 8.0, 8.0);
-    let line = id_of(&run(&mut s, "connector.add", json!({"from": {"id": c}, "to": {"id": other}})));
+    let line = id_of(&crate::support::facing::join_points(&mut s, 1, c, other));
     (s, a, c, line, other)
 }
 
@@ -818,8 +818,7 @@ fn no_theme_or_variant_changes_a_designs_picture() {
 
 // ---- files --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-/// Everything a design container draws, to four places (an `.odg` writes lengths to six): its answer, its box, each member's part, fill, line, formulas of the frame and points, and the title member's text
-/// block.
+/// What a design container draws, to four places (`.odg` lengths have six): answer, box, members' part, fill, line, frame formulas, points, title.
 fn drawn(s: &mut Session) -> Vec<Json> {
     let ids: Vec<u32> = doc(s).page(1).unwrap().shapes.iter().map(|sh| sh.id).collect();
     let four = |v: f64| (v * 1.0e4).round() / 1.0e4;
@@ -1023,7 +1022,7 @@ fn a_drawing_read_from_an_odg_saves_these_design_changes_in_place_and_refuses_th
     run(&mut first, "file.save_as", json!({ "path": path }));
     let original = std::fs::read(&path).unwrap();
     type Step = fn(&mut Session);
-    let saved: [(&str, Step); 7] = [
+    let saved: [(&str, Step); 8] = [
         ("resize", |s| {
             let c = first_design(s, "marsh-header");
             run(s, "shape.resize", json!({"id": c, "x": 0.5, "y": 11.0, "width": 4.0, "height": 2.5}));
@@ -1051,17 +1050,21 @@ fn a_drawing_read_from_an_odg_saves_these_design_changes_in_place_and_refuses_th
             let c = first_design(s, "folio-tab");
             run(s, "container.disband", json!({"ids": [c]}));
         }),
+        ("an older container made a design", |s| {
+            let c = first_design(s, "brackets");
+            run(s, "container.style", json!({"ids": [c], "style": "sail-canopy"}));
+        }),
     ];
     for (what, step) in saved {
         std::fs::write(&path, &original).unwrap();
         let mut s = reopened(&path);
         step(&mut s);
         let want: Vec<Json> = drawn(&mut s).iter().map(|v| comparable(v, "odg")).collect();
-        s.execute("file.save", &json!({})).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let told = s.execute("file.save", &json!({})).unwrap_or_else(|e| panic!("{what}: {e}"));
         let got: Vec<Json> = drawn(&mut reopened(&path)).iter().map(|v| comparable(v, "odg")).collect();
-        assert_eq!(got, want, "{what}");
+        assert_eq!((&told["warnings"], got), (&json!([]), want), "{what}: the drawing, and no word of a thing left out");
     }
-    let refused: [(&str, Step); 3] = [
+    let refused: [(&str, Step); 2] = [
         ("another design", |s| {
             let c = first_design(s, "folio-tab");
             run(s, "container.style", json!({"ids": [c], "style": "polder-rail"}));
@@ -1070,17 +1073,13 @@ fn a_drawing_read_from_an_odg_saves_these_design_changes_in_place_and_refuses_th
             let c = first_design(s, "folio-tab");
             run(s, "container.heading", json!({"ids": [c], "side": "right"}));
         }),
-        ("an older container made a design", |s| {
-            let c = first_design(s, "brackets");
-            run(s, "container.style", json!({"ids": [c], "style": "sail-canopy"}));
-        }),
     ];
     for (what, step) in refused {
         std::fs::write(&path, &original).unwrap();
         let mut s = reopened(&path);
         step(&mut s);
         let error = s.execute("file.save", &json!({})).expect_err(what).to_string();
-        assert!(error.contains("saving does not yet write this change"), "{what}: {error}");
+        assert!(diacraft_odg::Say::ALL.iter().any(|say| error.contains(say.words())), "{what}: {error}");
         assert_eq!(std::fs::read(&path).unwrap(), original, "{what}: nothing written");
     }
 }

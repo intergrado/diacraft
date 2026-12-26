@@ -30,7 +30,7 @@ fn square_tile(page: f64, side: f64) -> MasterBuilder {
 }
 
 /// A document of `page` with `masters` (`ID` 1 up), each with its `PatternFlags`.
-fn with_masters(page: PageBuilder, masters: Vec<(MasterBuilder, u32)>) -> Document {
+pub(crate) fn with_masters(page: PageBuilder, masters: Vec<(MasterBuilder, u32)>) -> Document {
     let mut doc = base();
     let mut flags = Vec::new();
     for (i, (master, f)) in masters.into_iter().enumerate() {
@@ -236,7 +236,7 @@ fn a_page_past_the_frames_count_of_tile_rows_is_drawn_the_same_on_one_thread_and
 // --- Line patterns ---
 
 /// The line pattern `Zigzag`: a master page of `len` by 0.2 drawing units at 1:1, holding a zigzag up to the middle of the page and back down, outlined and not filled.
-fn zigzag(len: f64) -> MasterBuilder {
+pub(crate) fn zigzag(len: f64) -> MasterBuilder {
     let shape = geometry_of(
         shape_at(5, 0.0, 0.0, len, 0.2),
         vec![("MoveTo", vec![("X", 0.0), ("Y", 0.0)]), ("LineTo", vec![("X", len / 2.0), ("Y", 0.2)]), ("LineTo", vec![("X", len), ("Y", 0.0)])],
@@ -248,7 +248,7 @@ fn zigzag(len: f64) -> MasterBuilder {
 }
 
 /// A black line of 0.02 inch from (`x0`, `y0`) to (`x1`, `y1`) drawing units, whose `LinePattern` is `USE("<name>")`.
-fn patterned_line(name: &str, from: (f64, f64), to: (f64, f64)) -> ShapeBuilder {
+pub(crate) fn patterned_line(name: &str, from: (f64, f64), to: (f64, f64)) -> ShapeBuilder {
     let (w, h) = (to.0 - from.0, to.1 - from.1);
     geometry_of(shape_at(1, from.0, from.1, w.abs(), h.abs()), vec![("MoveTo", vec![("X", 0.0), ("Y", 0.0)]), ("LineTo", vec![("X", w), ("Y", h)])])
         .cell("FillPattern", "0")
@@ -263,10 +263,10 @@ fn line_doc(shape: ShapeBuilder, len: f64, flags: u32) -> Document {
 }
 
 #[test]
-fn flags_17_lay_copies_of_the_master_along_the_line_end_to_end() {
-    // 1 and 16, a line pattern tiled. Each copy is the master's length (half an inch) along the line, its page's middle on the line: the zigzag peaks 0.1 inch above the line
+fn flags_81_lay_copies_of_the_master_along_the_line_end_to_end() {
+    // 1, 16 and 64, a line pattern tiled and scaled, which keeps its size. Each copy is the master's length (half an inch) along the line, its page's middle on the line: the zigzag peaks 0.1 inch above the line
     // at 0.75, 1.25, ... and crosses it at 0.625.
-    let pic = draw(&line_doc(patterned_line("Zigzag", (0.5, 2.0), (3.5, 2.0)), 0.5, 17));
+    let pic = draw(&line_doc(patterned_line("Zigzag", (0.5, 2.0), (3.5, 2.0)), 0.5, 81));
     assert_eq!(pic.r.count(SkipKind::CustomPattern), 0, "{:?}", pic.r.skipped);
     for (x, y) in [(0.75, 2.095), (1.25, 2.095), (3.25, 2.095), (0.625, 2.0)] {
         assert!(pic.is_dark(x, y), "the zigzag at ({x}, {y}): {:?}", pic.at(x, y));
@@ -285,23 +285,23 @@ fn flags_65_scale_the_copies_with_the_page() {
     assert!(pic.is_dark(0.625, 2.045), "the first peak a quarter of the way along: {:?}", pic.at(0.625, 2.045));
     assert!(pic.is_dark(0.75, 1.955), "the first copy ends at 0.75 on the line's lower side: {:?}", pic.at(0.75, 1.955));
     assert!(!pic.is_dark(0.75, 2.095), "{:?}", pic.at(0.75, 2.095));
-    // Without the bit the master keeps its size on paper, as in the test above.
-    let doc = with_masters(
-        PageBuilder::new().cell("PageWidth", "8").cell("PageHeight", "8").cell("PageScale", "1").cell("DrawingScale", "2").shape(patterned_line(
-            "Zigzag",
-            (1.0, 4.0),
-            (7.0, 4.0),
-        )),
-        vec![(zigzag(0.5), 1)],
-    );
-    let pic = draw(&doc);
-    assert!(pic.is_dark(0.75, 2.095), "{:?}", pic.at(0.75, 2.095));
+    // A line that a drop beyond the range of the page's scale made holds the scale it was made by, and its copies follow it: half an inch on paper at 1:20.
+    let page = PageBuilder::new().cell("PageWidth", "80").cell("PageHeight", "80").cell("PageScale", "1").cell("DrawingScale", "20");
+    let dropped = patterned_line("Zigzag", (10.0, 40.0), (70.0, 40.0)).cell("DropOnPageScale", "20");
+    let pic = draw(&with_masters(page.shape(dropped), vec![(zigzag(0.5), 65)]));
+    assert_eq!(pic.r.count(SkipKind::CustomPattern), 0, "{:?}", pic.r.skipped);
+    assert!(pic.is_dark(0.75, 2.095) && pic.is_dark(3.25, 2.095) && !pic.is_dark(1.0, 2.095), "{:?}", pic.at(0.75, 2.095));
+    // Without the bit the line's weight sizes it, whatever the page's scale: the zigzag is 0.02 inch high, and its outline as wide again.
+    let page = PageBuilder::new().cell("PageWidth", "8").cell("PageHeight", "8").cell("PageScale", "1").cell("DrawingScale", "2");
+    let doc = with_masters(page.shape(patterned_line("Zigzag", (1.0, 4.0), (7.0, 4.0))), vec![(zigzag(0.5), 1)]);
+    let (_, y0, _, y1) = draw(&doc).ink_box().unwrap();
+    assert!(y0 >= 1.965 && y1 <= 2.035, "{y0} to {y1}");
 }
 
 #[test]
 fn each_copy_is_turned_to_the_way_the_line_runs() {
     // A line running up the page: the zigzag's peaks are on its left, at x 1.9.
-    let pic = draw(&line_doc(patterned_line("Zigzag", (2.0, 0.5), (2.0, 3.5)), 0.5, 17));
+    let pic = draw(&line_doc(patterned_line("Zigzag", (2.0, 0.5), (2.0, 3.5)), 0.5, 81));
     assert!(pic.is_dark(1.905, 0.75), "{:?}", pic.at(1.905, 0.75));
     assert!(!pic.is_dark(2.095, 0.75), "{:?}", pic.at(2.095, 0.75));
     assert!(!pic.is_dark(2.0, 0.75), "{:?}", pic.at(2.0, 0.75));
@@ -318,7 +318,7 @@ fn copies_follow_a_curved_line() {
     .formula("LinePattern", "USE(\"Zigzag\")", "254")
     .cell("LineWeight", "0.02")
     .cell("LineColor", "#000000");
-    let pic = draw(&line_doc(shape, 0.25, 17));
+    let pic = draw(&line_doc(shape, 0.25, 81));
     assert_eq!(pic.r.count(SkipKind::CustomPattern), 0, "{:?}", pic.r.skipped);
     let (mut inside, mut outside) = (0, 0);
     for py in 0..400 {
@@ -341,35 +341,39 @@ fn copies_follow_a_curved_line() {
 }
 
 #[test]
-fn the_last_copy_is_cut_at_the_lines_end() {
-    // Tiled copies of 0.4 inch along 3 inches: the eighth runs from 3.3 to 3.7 and is cut at 3.5.
-    let pic = draw(&line_doc(patterned_line("Zigzag", (0.5, 2.0), (3.5, 2.0)), 0.4, 17));
-    assert!(!pic.is_dark(3.6, 2.0), "{:?}", pic.at(3.6, 2.0));
-    assert!(!pic.is_dark(3.6, 2.05), "{:?}", pic.at(3.6, 2.05));
-    assert!(pic.is_dark(3.45, 2.045), "the part before the end is drawn: {:?}", pic.at(3.45, 2.045));
+fn a_line_takes_a_whole_count_of_copies_spread_over_it() {
+    // 3 inches over 0.42 is 7.14: seven copies, one every 0.4286, the first peak in the middle of its share and the last as far from the line's end.
+    let pic = draw(&line_doc(patterned_line("Zigzag", (0.5, 2.0), (3.5, 2.0)), 0.42, 81));
+    for i in 0..7 {
+        let peak = 0.5 + 3.0 / 7.0 * (f64::from(i) + 0.5);
+        assert!(pic.is_dark(peak, 2.095), "the peak at {peak}: {:?}", pic.at(peak, 2.095));
+    }
+    assert!(!pic.is_dark(3.55, 2.0) && !pic.is_dark(3.6, 2.05), "nothing past the line's end: {:?}", pic.at(3.55, 2.0));
 }
 
 #[test]
-fn flags_33_stretch_the_copies_to_a_whole_count() {
-    // Mode 32: 3 inches over 0.4 is 7.5, so 8 copies of 0.375 inch: the last peak is at 3.3125. Tiled copies have their last peak at 3.5, cut there.
-    let stretched = draw(&line_doc(patterned_line("Zigzag", (0.5, 2.0), (3.5, 2.0)), 0.4, 33));
+fn flags_97_stretch_one_copy_over_the_whole_line() {
+    // Mode 32: the one copy's peak is at the middle of the line, 2.0, and its height is its own.
+    let stretched = draw(&line_doc(patterned_line("Zigzag", (0.5, 2.0), (3.5, 2.0)), 0.4, 97));
     assert_eq!(stretched.r.count(SkipKind::CustomPattern), 0, "{:?}", stretched.r.skipped);
-    assert!(stretched.is_dark(3.3125, 2.095), "{:?}", stretched.at(3.3125, 2.095));
-    let tiled = draw(&line_doc(patterned_line("Zigzag", (0.5, 2.0), (3.5, 2.0)), 0.4, 17));
-    assert!(!tiled.is_dark(3.3125, 2.095), "{:?}", tiled.at(3.3125, 2.095));
+    for (x, y) in [(2.0, 2.095), (1.25, 2.0), (2.75, 2.0), (0.6, 1.913)] {
+        assert!(stretched.is_dark(x, y), "one zigzag at ({x}, {y}): {:?}", stretched.at(x, y));
+    }
+    assert!(!stretched.is_dark(0.7, 2.095) && !stretched.is_dark(2.0, 2.0), "{:?}", stretched.at(0.7, 2.095));
 }
 
 #[test]
 fn a_stretched_line_pattern_of_one_copy_still_draws_the_outline() {
-    // A closed 1 inch square has a 4 inch perimeter: a 4 inch stretched tile makes one copy, which covers the whole outline and has no chord. It is cut at the corners and each
-    // piece is laid along its own edge: the zigzag is 0.05 inch off the middle of each edge, outside the square on the bottom and the left, inside it on the others.
+    // A closed 1 inch square has a 4 inch perimeter: a 4 inch stretched tile makes one copy, which covers the whole outline and has no chord. It is bent
+    // round the corners: the zigzag is 0.05 inch off the middle of each edge, outside the square on the bottom and the left, inside it on the others, where it runs to the
+    // peak on the line that halves the corner between them.
     let square = rect(1, 1.5, 1.5, 1.0, 1.0)
         .cell("FillPattern", "0")
         .formula("LinePattern", "USE(\"Zigzag\")", "254")
         .cell("LineWeight", "0.02")
         .cell("LineColor", "#000000");
-    let pic = draw(&line_doc(square, 4.0, 33));
-    for (x, y) in [(2.0, 1.45), (2.45, 2.0), (2.0, 2.45), (1.45, 2.0)] {
+    let pic = draw(&line_doc(square, 4.0, 97));
+    for (x, y) in [(2.0, 1.45), (2.445, 2.0), (2.0, 2.445), (1.45, 2.0)] {
         assert!(pic.is_dark(x, y), "the outline is drawn at ({x}, {y}): {:?}", pic.at(x, y));
     }
     assert!(!pic.is_dark(2.0, 1.5), "as the pattern, not as a plain stroke: {:?}", pic.at(2.0, 1.5));
@@ -377,9 +381,9 @@ fn a_stretched_line_pattern_of_one_copy_still_draws_the_outline() {
 }
 
 #[test]
-fn flags_49_annotated_and_no_master_draw_a_solid_line_and_say_so() {
-    // What the annotate mode draws is not known; the line is solid and the frame says so. A `USE` that finds no master, and a master that is no line pattern, the same.
-    for (flags, with_master) in [(49, true), (4, true), (0, true), (17, false)] {
+fn no_line_pattern_and_no_master_draw_a_solid_line_and_say_so() {
+    // A `USE` that finds no master, and a master that is no line pattern: the line is solid and the frame says so.
+    for (flags, with_master) in [(4, true), (0, true), (17, false)] {
         let shape = patterned_line("Zigzag", (0.5, 2.0), (3.5, 2.0));
         let doc = if with_master { line_doc(shape, 0.5, flags) } else { with_masters(page(4.0, 4.0).shape(shape), vec![]) };
         let pic = draw(&doc);
@@ -422,7 +426,7 @@ fn a_look_at_the_patterns() {
     let square = |name: &str| square_tile(0.25, 0.15).name(name);
     let doc = with_masters(
         page,
-        vec![(square("Rep"), 4), (square("Mid"), 4100), (square("Big"), 8196), (zigzag(0.25).name("Zigzag"), 17), (zigzag(0.3).name("Stretch"), 33)],
+        vec![(square("Rep"), 4), (square("Mid"), 4100), (square("Big"), 8196), (zigzag(0.25).name("Zigzag"), 81), (zigzag(0.3).name("Stretch"), 97)],
     );
     let mut renderer = Renderer::new();
     let view = diacraft_render::View::fit_page(&doc, 1, 150.0).expect("the page has a size");
@@ -452,4 +456,89 @@ fn a_tile_whose_one_row_holds_two_thousand_points_is_held_to_the_copies_its_poin
     let doc = with_masters(page(4.0, 4.0).shape(patterned("Gx1")), vec![(tile, 4)]);
     let pic = draw(&doc);
     assert_eq!(pic.r.count(SkipKind::CustomPattern), 1, "{:?}", pic.r.skipped);
+}
+
+#[test]
+fn a_pattern_named_in_other_letters_paints_the_fill_and_the_line() {
+    // A fill pattern `Gx1` named `GX1`, and a line pattern `Zigzag` named `ZIGZAG`.
+    let fill = draw(&with_masters(page(4.0, 4.0).shape(patterned("GX1")), vec![(square_tile(0.5, 0.2), 4100)]));
+    assert_eq!(fill.r.count(SkipKind::CustomPattern), 0, "{:?}", fill.r.skipped);
+    assert!(fill.is(1.9, 2.0, BLUE, 12), "{:?}", fill.at(1.9, 2.0));
+    let line = draw(&line_doc(patterned_line("ZIGZAG", (0.5, 2.0), (3.5, 2.0)), 0.5, 81));
+    assert_eq!(line.r.count(SkipKind::CustomPattern), 0, "{:?}", line.r.skipped);
+    assert!(line.is_dark(0.75, 2.095), "the zigzag's peak: {:?}", line.at(0.75, 2.095));
+}
+
+/// `sb` with a black shadow 0.8 inch below it, this much of it clear.
+pub(crate) fn with_shadow(sb: ShapeBuilder, clear: &str) -> ShapeBuilder {
+    sb.cell("ShdwPattern", "1")
+        .cell("ShapeShdwType", "1")
+        .cell("ShapeShdwOffsetX", "0")
+        .cell("ShapeShdwOffsetY", "-0.8")
+        .cell("ShdwForegnd", "#000000")
+        .cell("ShdwForegndTrans", clear)
+}
+
+#[test]
+fn the_shadow_of_a_line_drawn_with_a_master_is_the_shadow_of_its_tiles() {
+    // The strokes a shadow is made from are the line as drawn. Six copies of half an inch along 3 inches: a black shadow is the zigzag again.
+    let zigzagged = || patterned_line("Zigzag", (0.5, 2.0), (3.5, 2.0));
+    let pic = draw(&line_doc(with_shadow(zigzagged(), "0"), 0.5, 81));
+    assert_eq!(pic.r.count(SkipKind::ShadowApproximate) + pic.r.count(SkipKind::CustomPattern), 0, "{:?}", pic.r.skipped);
+    assert!(pic.is_dark(0.75, 1.295) && !pic.is_dark(0.75, 1.2), "a peak of the zigzag, and nothing on the line's own path: {:?}", pic.at(0.75, 1.2));
+    for (px, py) in (0..400u32).flat_map(|px| (180..220u32).map(move |py| (px, py))) {
+        let (x, y) = ((f64::from(px) + 0.5) / PPI, (f64::from(py) + 0.5) / PPI);
+        let (line, shadow) = (pic.at(x, y)[0], pic.at(x, y - 0.8)[0]);
+        assert!(line.abs_diff(shadow) <= 24, "at ({x}, {y}): the line is {line} and its shadow {shadow}");
+    }
+    // See-through, the copies lie over one another where they meet, and the shadow is one shade all the same: black at 40 percent is 153.
+    let clear = draw(&line_doc(with_shadow(zigzagged(), "0.6"), 0.5, 81));
+    let darkest = (0..400u32)
+        .flat_map(|px| (100..140u32).map(move |py| (px, py)))
+        .map(|(px, py)| clear.at(f64::from(px) / PPI + 0.005, f64::from(py) / PPI + 0.005)[0])
+        .min();
+    assert!(darkest.is_some_and(|d| (152..=160).contains(&d)), "{darkest:?}");
+    assert_eq!(clear.r.count(SkipKind::ShadowApproximate), 0, "{:?}", clear.r.skipped);
+}
+
+#[test]
+fn a_line_drawn_solid_for_want_of_its_master_casts_a_solid_shadow_and_says_so_once() {
+    let pic = draw(&line_doc(with_shadow(patterned_line("Nothing", (0.5, 2.0), (3.5, 2.0)), "0"), 0.4, 17));
+    assert!(pic.is_dark(2.0, 2.0) && pic.is_dark(2.0, 1.2), "{:?}", pic.at(2.0, 1.2));
+    assert_eq!((pic.r.count(SkipKind::CustomPattern), pic.r.count(SkipKind::ShadowApproximate)), (1, 0), "{:?}", pic.r.skipped);
+}
+
+#[test]
+fn a_line_pattern_of_too_many_pieces_for_a_shadow_casts_a_solid_one_and_says_so() {
+    // Copies of a thousandth of an inch: 3,000 of them with 3 pieces of path each are within a line's count and its shadow's. Of 0.0004 inch they are 7,500, within a line's and past the
+    // 20,000 pieces of a shadow.
+    let drawn = |len: f64| draw(&line_doc(with_shadow(patterned_line("Zigzag", (0.5, 2.0), (3.5, 2.0)), "0"), len, 81));
+    let few = drawn(0.001);
+    assert_eq!((few.r.count(SkipKind::CustomPattern), few.r.count(SkipKind::ShadowApproximate)), (0, 0), "{:?}", few.r.skipped);
+    let many = drawn(0.0004);
+    assert_eq!((many.r.count(SkipKind::CustomPattern), many.r.count(SkipKind::ShadowApproximate)), (0, 1), "{:?}", many.r.skipped);
+    assert!(many.is_dark(2.0, 1.2), "the solid stroke: {:?}", many.at(2.0, 1.2));
+}
+
+#[test]
+fn a_tile_bent_round_a_thousand_edges_casts_a_solid_shadow_once_its_pieces_are_past_those_of_one_outline() {
+    // One copy of a tile longer than the closed outline it goes round has a point at every edge a stroke of it passes. A scribble of 100 strokes, over more than a quarter of 1,000 edges
+    // each, is past the 20,000 pieces of a shadow.
+    let scribble = |strokes: u32| {
+        let at = |k: u32| (f64::from(k * 7 % 41) / 41.0 * 8.0, f64::from(k * 11 % 41) / 41.0 * 0.2);
+        let rows = (0..strokes).map(|k| (if k == 0 { "MoveTo" } else { "LineTo" }, vec![("X", at(k).0), ("Y", at(k).1)])).collect();
+        let shape = geometry_of(shape_at(5, 0.0, 0.0, 8.0, 0.2), rows).cell("FillPattern", "0").cell("LinePattern", "1").cell("LineWeight", "0");
+        tile_page(8.0, 0.2, 1.0).name("Zigzag").shape(geom_flag(shape, "NoFill", "1"))
+    };
+    let ring = |edges: u32| {
+        let at = |k: u32| (f64::from(k % edges) / f64::from(edges) * std::f64::consts::TAU).sin_cos();
+        let rows = (0..=edges).map(|k| (if k == 0 { "MoveTo" } else { "LineTo" }, vec![("X", 1.0 + at(k).1), ("Y", 1.0 + at(k).0)])).collect();
+        let shape = geometry_of(shape_at(1, 1.0, 1.5, 2.0, 2.0), rows).cell("FillPattern", "0").formula("LinePattern", "USE(\"Zigzag\")", "254");
+        with_shadow(shape.cell("LineWeight", "0.02").cell("LineColor", "#000000"), "0")
+    };
+    let drawn = |edges: u32, strokes: u32| draw(&with_masters(page(4.0, 4.0).shape(ring(edges)), vec![(scribble(strokes), 81)]));
+    let few = drawn(8, 4);
+    assert_eq!((few.r.count(SkipKind::CustomPattern), few.r.count(SkipKind::ShadowApproximate)), (0, 0), "{:?}", few.r.skipped);
+    let many = drawn(1_000, 100);
+    assert_eq!((many.r.count(SkipKind::CustomPattern), many.r.count(SkipKind::ShadowApproximate)), (0, 1), "{:?}", many.r.skipped);
 }

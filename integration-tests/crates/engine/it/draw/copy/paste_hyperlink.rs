@@ -1,11 +1,11 @@
 //! Paste as Hyperlink's side of the engine (
 //! vector V11): `edit.paste_hyperlink` makes one text shape with one hyperlink in one undo step, the address Paste as Hyperlink takes from text, and a copy
-//! that names its drawing's file in the shapes format (fragment version 2); version 1 is refused. Numbers are paper inches on the fixtures' US landscape
+//! that names its drawing's file in the shapes format (fragment version 4); version 1 is refused. Numbers are paper inches on the fixtures' US landscape
 //! page (11 by 8.5 in).
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use diacraft_doc::{Owner, Resolver, TextPart};
+use diacraft_doc::{Owner, TextPart};
 use diacraft_engine::draw::links::address_in;
 use diacraft_engine::draw::shown_parts_with;
 use diacraft_engine::{ClipboardOffer, Session, find_command, native_fragment, param_keys};
@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 use crate::draw::shapes::edit::{doc, num, paste_step};
 use crate::{blank_session, run, snapshot};
+use diacraft_engine::draw::worked::Worked;
 
 /// A folder of its own under the temporary folder, removed when it goes.
 struct Dir(std::path::PathBuf);
@@ -48,9 +49,9 @@ fn ids(answer: &Value) -> Vec<u32> {
 
 fn words(s: &Session, id: u32) -> String {
     let d = doc(s);
-    let res = Resolver::new(d);
+    let worked = Worked::new(d);
     let at = d.find_shape(Owner::Page(1), id).unwrap();
-    shown_parts_with(&res, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect()
+    shown_parts_with(&worked, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect()
 }
 
 fn links(s: &mut Session, id: u32) -> Vec<Value> {
@@ -235,8 +236,8 @@ fn build(version: u16, meta: &[u8], package: &[u8]) -> Vec<u8> {
     out
 }
 
-/// A version-2 fragment of two rectangles with a path length of 0 pastes both. A version-1 one,
-/// a version-3 one (refused in words that a newer DiaCraft copied it) and one whose path length passes its meta block are refused, and none changes anything.
+/// A version-4 fragment of two rectangles with a path length of 0 pastes both. A version-1 one,
+/// a version-5 one (refused in words that a newer DiaCraft copied it) and one whose path length passes its meta block are refused, and none changes anything.
 #[test]
 fn an_older_a_newer_or_a_hostile_fragment_changes_nothing() {
     let mut source = blank_session();
@@ -246,17 +247,16 @@ fn an_older_a_newer_or_a_hostile_fragment_changes_nothing() {
     let (meta, package) = split(&two);
     assert_eq!(&meta[meta.len() - 4..], &[0, 0, 0, 0], "a drawing never saved: a path length of 0");
     let mut s = blank_session();
-    s.receive_clipboard(ClipboardOffer::Shapes(&two)).unwrap_or_else(|e| panic!("version 2 with no path: {e}"));
+    s.receive_clipboard(ClipboardOffer::Shapes(&two)).unwrap_or_else(|e| panic!("version 4 with no path: {e}"));
     assert_eq!(s.clipboard().unwrap().source(), None);
     assert_eq!(ids(&run(&mut s, "edit.paste", json!({}))).len(), 2, "both rectangles");
     let one = build(1, &meta[..meta.len() - 4], &package);
-    let three = build(3, &meta, &package);
+    let five = build(5, &meta, &package);
     let mut past = meta[..meta.len() - 4].to_vec();
     past.extend_from_slice(&1_000_u32.to_le_bytes());
     past.extend_from_slice(b"/home/a/plan.diacraft");
-    let hostile = build(2, &past, &package);
-    for (what, bytes, says) in [("version 1", &one, "version"), ("version 3", &three, "newer DiaCraft"), ("a path past its block", &hostile, "path")]
-    {
+    let hostile = build(4, &past, &package);
+    for (what, bytes, says) in [("version 1", &one, "version"), ("version 5", &five, "newer DiaCraft"), ("a path past its block", &hostile, "path")] {
         let mut s = blank_session();
         let before = snapshot(&s);
         let refused = s.receive_clipboard(ClipboardOffer::Shapes(bytes)).expect_err(what).to_string();

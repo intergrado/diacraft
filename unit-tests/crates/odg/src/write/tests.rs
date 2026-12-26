@@ -1,8 +1,12 @@
 mod read_back;
+mod scanned;
 
-use super::{paragraphs::zero, save::new_index::shifted, styling::styles, *};
-use crate::read;
-use diacraft_container::ContainerError;
+use scanned::{checked_itself, kids_checked, pages_checked, styles_checked, texts_checked};
+
+use super::save::gate::{OldModel, baseline_error, check_memory, save_limits};
+use super::{markup::scan::scan_part, paragraphs::zero, save::new_index::shifted, styling::styles, *};
+use crate::{LimitKind, OdgError, read};
+use diacraft_container::{ContainerError, Work};
 use std::sync::Arc;
 
 /// The colour of the text, a formula, which the markup cannot say: the rows ride in DiaCraft's data.
@@ -147,7 +151,7 @@ fn the_read_back_of_the_zero_width_elements_refuses_a_paragraph_that_does_not_ho
         let mut out = out_of(vec![(0, 1, paras)], Vec::new());
         out.zero = vec![(0, 1, zero)];
         let mut work = WriteWork::default();
-        let r = check_made_texts(&bytes, false, &[(PartKind::Content, out)], &limits, &mut work);
+        let r = texts_checked(&bytes, &[(PartKind::Content, out)], &limits, &mut work);
         (r, work.checked_zero)
     };
     let exact =
@@ -230,7 +234,7 @@ fn the_check_of_the_page_edits_is_one_look_in_an_index_of_the_master_pages_and_t
             ..Default::default()
         };
         let mut work = WriteWork::default();
-        assert!(check_pages(&bytes, false, &plans, &limits, &mut work).is_ok(), "{extra}");
+        assert!(pages_checked(&bytes, &plans, &limits, &mut work).is_ok(), "{extra}");
         steps.push(work.scope_steps);
     }
     assert!(steps[0] >= 100, "two looks for each of 50 plans are steps: {steps:?}");
@@ -251,11 +255,11 @@ fn the_check_of_the_page_edits_is_one_look_in_an_index_of_the_master_pages_and_t
         ..Default::default()
     };
     let mut work = WriteWork { step_cap: 60, ..WriteWork::default() };
-    assert!(limit(check_pages(&bytes, false, &plans, &limits, &mut work)).is_some_and(|(what, max)| what.contains("steps") && max == 60));
+    assert!(limit(pages_checked(&bytes, &plans, &limits, &mut work)).is_some_and(|(what, max)| what.contains("steps") && max == 60));
     // A plan whose master page is missing, or is there twice, is refused.
     let mut wrong = plans.clone();
     wrong.plans[0].master = "nowhere".to_owned();
-    assert!(why(check_pages(&bytes, false, &wrong, &limits, &mut WriteWork::default())).contains("master"));
+    assert!(why(pages_checked(&bytes, &wrong, &limits, &mut WriteWork::default())).contains("master"));
 }
 
 #[test]
@@ -294,7 +298,7 @@ fn the_check_of_the_styles_made_is_one_look_in_an_index_of_the_definitions_for_e
     for n in [500usize, 2_000, 8_000] {
         let (part, made) = made_styles(n);
         let mut work = WriteWork::default();
-        assert!(check_styles(part.as_bytes(), &made, &[], PartKind::Content, &limits, &mut work).is_ok(), "{n}");
+        assert!(styles_checked(&part, &made, &[], &limits, &mut work).is_ok(), "{n}");
         steps.push(work.scope_steps);
         // One step for each style made, and the few the root's declarations take.
         assert!((n as u64..n as u64 + 16).contains(&work.scope_steps), "{n} styles: {} steps", work.scope_steps);
@@ -303,10 +307,7 @@ fn the_check_of_the_styles_made_is_one_look_in_an_index_of_the_definitions_for_e
     // The look is held to the cap of steps: a cap under the count refuses, and nothing is left unchecked.
     let (part, made) = made_styles(100);
     let mut work = WriteWork { step_cap: 50, ..WriteWork::default() };
-    assert!(
-        limit(check_styles(part.as_bytes(), &made, &[], PartKind::Content, &limits, &mut work))
-            .is_some_and(|(what, max)| what.contains("steps") && max == 50)
-    );
+    assert!(limit(styles_checked(&part, &made, &[], &limits, &mut work)).is_some_and(|(what, max)| what.contains("steps") && max == 50));
     // Styles that were written with no attribute are one look each and nothing else: the look is a step each against the cap, and it stops where the cap is
     // passed.
     let (part, mut made) = made_styles(100);
@@ -314,21 +315,18 @@ fn the_check_of_the_styles_made_is_one_look_in_an_index_of_the_definitions_for_e
         style.attrs.clear();
     }
     let mut work = WriteWork { step_cap: 50, ..WriteWork::default() };
-    assert!(
-        limit(check_styles(part.as_bytes(), &made, &[], PartKind::Content, &limits, &mut work))
-            .is_some_and(|(what, max)| what.contains("steps") && max == 50)
-    );
+    assert!(limit(styles_checked(&part, &made, &[], &limits, &mut work)).is_some_and(|(what, max)| what.contains("steps") && max == 50));
     assert!(work.scope_steps <= 60, "{} steps taken for a cap of 50", work.scope_steps);
     // A style that is missing, one that is there twice and one of another family are each refused.
     let (part, mut made) = made_styles(3);
     made.push(styling::styles::Written { name: "gr9".to_owned(), family: Fam::Graphic, attrs: Vec::new(), prop: 0 });
-    assert!(why(check_styles(part.as_bytes(), &made, &[], PartKind::Content, &limits, &mut WriteWork::default())).contains("not there once"));
+    assert!(why(styles_checked(&part, &made, &[], &limits, &mut WriteWork::default())).contains("not there once"));
     let twice = part.replace("gr3", "gr2");
     let (_, made) = made_styles(3);
-    assert!(why(check_styles(twice.as_bytes(), &made, &[], PartKind::Content, &limits, &mut WriteWork::default())).contains("not there once"));
+    assert!(why(styles_checked(&twice, &made, &[], &limits, &mut WriteWork::default())).contains("not there once"));
     let mut other = made_styles(3).1;
     other[0].family = Fam::Paragraph;
-    assert!(why(check_styles(part.as_bytes(), &other, &[], PartKind::Content, &limits, &mut WriteWork::default())).contains("another family"));
+    assert!(why(styles_checked(&part, &other, &[], &limits, &mut WriteWork::default())).contains("another family"));
 }
 
 /// A part that declares `n` font faces `F1` to `Fn` of the families `Family 1` to `Family n`, and the faces a save declared in it.
@@ -343,8 +341,7 @@ fn declared_faces(n: usize) -> (String, Vec<(String, String)>) {
 #[test]
 fn the_check_of_the_faces_made_looks_for_each_once_for_its_family_and_is_held_to_the_step_cap() {
     let limits = Limits::default();
-    let check =
-        |part: &str, faces: &[(String, String)], work: &mut WriteWork| check_styles(part.as_bytes(), &[], faces, PartKind::Content, &limits, work);
+    let check = |part: &str, faces: &[(String, String)], work: &mut WriteWork| styles_checked(part, &[], faces, &limits, work);
     let (part, faces) = declared_faces(50);
     let mut work = WriteWork::default();
     assert!(check(&part, &faces, &mut work).is_ok());
@@ -484,20 +481,20 @@ fn the_read_back_through_the_reader_refuses_a_count_of_paragraphs_and_a_text_tha
 #[test]
 fn the_read_of_the_file_again_is_held_to_what_the_models_leave_of_the_memory_a_save_may_hold() {
     // A cost of 1,000 items of 64 bytes (54 before) and a tree and parts of 10,000 bytes: the model weighs 64,000, a read holds 10,000 beside it,
-    // and a save needs the model twice and that: 138,000.
+    // and a save that reads the whole file needs the model twice and that: 138,000. Every save needs the drawing and that: 74,000.
     let cost = ReadCost { items: 1_000, media_bytes: 0, tree_nodes: 40, inflated_bytes: 1_600, ..ReadCost::default() };
-    assert_eq!((cost.model_bytes(), cost.transient_bytes(), cost.save_bytes()), (64_000, 10_000, 138_000));
+    assert_eq!((cost.model_bytes(), cost.transient_bytes(), cost.save_bytes()), (64_000, 10_000, 74_000));
     let memory = |max_write_memory: u64| Limits { max_write_memory, ..Limits::default() };
     // At the estimate the save is let be, one byte under it refused, with the cap in the words; and nothing is lowered for a cost of nothing.
     let none = Beside::default();
     assert!(check_memory(&cost, &none, &memory(138_000)).is_ok());
     assert_eq!(
         limit(check_memory(&cost, &none, &memory(137_999))),
-        Some(("bytes of memory a save holds (the model and the file read again beside it)", 137_999))
+        Some(("bytes of memory a save holds (the drawing and what the save reads of the file beside it)", 137_999))
     );
     assert_eq!(
         limit(save_limits(&memory(137_999), &cost, &none).map(|_| ())),
-        Some(("bytes of memory a save holds (the model and the file read again beside it)", 137_999))
+        Some(("bytes of memory a save holds (the drawing and what the save reads of the file beside it)", 137_999))
     );
     assert!(check_memory(&ReadCost::default(), &none, &memory(0)).is_ok());
     // The items the read may take are what is left of the memory once the model and the read's own parts are taken from it, in items: here
@@ -539,22 +536,17 @@ fn the_words_a_harness_compares_are_each_their_own() {
     assert!(notes[1].0.to_string().contains("shape 2 on page 1"), "the numbers are in the words");
     assert!(notes[2].0.to_string().contains("connector 2 on page 1"));
     let dropped = notes[6].0.to_string();
-    for said in ["connector 7 on page 3", "ODF 1.0 or 1.1", "no version", "ends", "path and skew"] {
+    for said in ["connector 7 on page 3", "early version of the format", "two ends alone"] {
         assert!(dropped.contains(said), "{said}: {dropped}");
     }
     let field = notes[5].0.to_string();
-    for said in ["text:author-name", "shape 3 on page 1", "plain text"] {
+    for said in ["shape 3 on page 1", "shows other words now", "plain text"] {
         assert!(field.contains(said), "{said}: {field}");
     }
     let unwritten = notes[4].0.to_string();
-    for said in ["shape 4 on page 1", "2 attributes", "1 element"] {
+    for said in ["shape 4 on page 1", "settings of another program", "The drawing keeps them"] {
         assert!(unwritten.contains(said), "{said}: {unwritten}");
     }
-    let one = SaveNote::NewShapeUnwritten { page: 0, shape: 9, attributes: 1, elements: 0 }.to_string();
-    assert!(one.contains("1 attribute") && !one.contains("attributes") && !one.contains("element"), "{one}");
-    // What a shape does not hold is not in the words, each kind by itself.
-    let elements = SaveNote::NewShapeUnwritten { page: 0, shape: 9, attributes: 0, elements: 2 }.to_string();
-    assert!(elements.contains("2 elements") && !elements.contains("attribute"), "{elements}");
     let errors = [
         (WriteError::Unsupported("a thing"), "write_unsupported", "a thing"),
         (WriteError::Mismatch("a mismatch"), "write_mismatch", "a mismatch"),
@@ -625,7 +617,7 @@ fn the_bytes_just_made_are_checked_against_the_index_one_difference_at_a_time() 
     let Ok((_, report)) = read(&bytes, &limits) else { panic!("the package did not read") };
     let Some(page) = report.index.page(0) else { panic!("no page") };
     assert!(
-        self_check(&bytes, false, &report.index, &[], &limits, &mut WriteWork::default()).is_ok(),
+        checked_itself(&bytes, &report.index, &[], &limits, &mut WriteWork::default()).is_ok(),
         "the index of the file's own read agrees with it"
     );
     let ordinals = page.ordinal_map().clone();
@@ -645,10 +637,10 @@ fn the_bytes_just_made_are_checked_against_the_index_one_difference_at_a_time() 
         ("another number of pages", ShapeIndex::default()),
     ];
     for (what, index) in variants {
-        assert!(matches!(self_check(&bytes, false, &index, &[], &limits, &mut WriteWork::default()), Err(WriteError::SelfCheck(_))), "{what}");
+        assert!(matches!(checked_itself(&bytes, &index, &[], &limits, &mut WriteWork::default()), Err(WriteError::SelfCheck(_))), "{what}");
     }
     // Bytes that do not read are refused, with the reader's class in the words.
-    let Err(WriteError::SelfCheck(why)) = self_check(b"not a package", false, &report.index, &[], &limits, &mut WriteWork::default()) else {
+    let Err(WriteError::SelfCheck(why)) = checked_itself(b"not a package", &report.index, &[], &limits, &mut WriteWork::default()) else {
         panic!("bytes that do not read were accepted")
     };
     assert!(why.contains("not_zip"), "{why}");
@@ -733,7 +725,7 @@ fn the_check_of_the_bytes_made_reads_the_tags_by_the_part_they_are_in() {
     let bytes = package(r#"<draw:rect svg:width="1cm" svg:height="1cm"/>"#);
     let Ok((_, report)) = read(&bytes, &limits) else { panic!("the package did not read") };
     let tag = |kind, ordinal, local| EditedTag { kind, page: 0, ordinal, ns: Ns::Svg, local };
-    let run = |tags: &[EditedTag]| self_check(&bytes, false, &report.index, tags, &limits, &mut WriteWork::default());
+    let run = |tags: &[EditedTag]| checked_itself(&bytes, &report.index, tags, &limits, &mut WriteWork::default());
     assert!(run(&[tag(PartKind::Content, 1, "width"), tag(PartKind::Content, 1, "height")]).is_ok());
     assert!(why(run(&[tag(PartKind::Content, 1, "x")])).contains("not on its tag"), "an attribute the element does not have");
     // A tag in `styles.xml` is looked for there: its master page holds no shape element.
@@ -917,9 +909,12 @@ fn the_second_pass_spends_what_the_first_left(save: &dyn Fn(&WriteOptions, &mut 
     let mut one = WriteWork::default();
     let first = save(&WriteOptions::default(), &mut one).unwrap_or_else(|e| panic!("one pass: {e}"));
     assert!(!crate::fault::refuse_next_formats() && !stamped(&first), "one pass and no stamp");
-    // Room for 1.8 passes of bytes: the second pass cannot be made, the first file is kept, and the two passes together stay within the cap. (Not 1.5: a save that lowers the second pass's cap by the
-    // bytes of start tags the first looked at would hide the fault at that figure.)
-    let cap = most_bytes(&one) + most_bytes(&one) * 4 / 5;
+    // Room for one byte less than two passes take: the second cannot be made, the first file is kept, and the two passes together stay within the cap.
+    let mut both = WriteWork::default();
+    let second = save(&WriteOptions::default(), &mut both).unwrap_or_else(|e| panic!("two passes: {e}"));
+    assert!(stamped(&second), "two passes stamp the words");
+    let cap = most_bytes(&both) - 1;
+    assert!(cap > most_bytes(&one), "the second pass takes bytes of its own");
     let tight = WriteOptions { limits: Limits { max_write_bytes: cap, ..Limits::default() }, ..WriteOptions::default() };
     let mut work = WriteWork::default();
     let kept = save(&tight, &mut work).unwrap_or_else(|e| panic!("never a refusal: {e}"));
@@ -932,9 +927,6 @@ fn the_second_pass_spends_what_the_first_left(save: &dyn Fn(&WriteOptions, &mut 
         work.scan_bytes
     );
     // Both passes: what the second took is added to what the first took (at least a quarter more of each counter: the model writer's first pass holds the making of its package too, which the second does not repeat).
-    let mut both = WriteWork::default();
-    let second = save(&WriteOptions::default(), &mut both).unwrap_or_else(|e| panic!("two passes: {e}"));
-    assert!(stamped(&second), "two passes stamp the words");
     let more = |a: u64, b: u64| a >= b + b / 4;
     assert!(
         more(both.scan_bytes, one.scan_bytes) && more(both.bytes_copied, one.bytes_copied) && more(both.steps_used(), one.steps_used()),
@@ -1079,11 +1071,11 @@ fn an_attribute_written_is_placed_by_the_element_it_is_on_and_the_ordinal_that_e
 
 #[test]
 fn what_a_save_holds_is_the_read_and_the_edit_together_and_an_index_no_read_made_is_refused() {
-    // The read: 2 x the model (6,400) and what it holds beside it (1,000), the file (100), the part's text (50) and 2 shapes' walks; the edit on
+    // The read of the whole file: 2 x the model (6,400) and what it holds beside it (1,000), the file (100), the part's text (50) and 2 shapes' walks; the edit on
     // top: the part twice and the package made twice.
     let cost = ReadCost { items: 100, media_bytes: 0, tree_nodes: 0, inflated_bytes: 1_000, ..ReadCost::default() };
-    assert_eq!((cost.model_bytes(), cost.save_bytes()), (6_400, 13_800));
-    let beside = Beside { file: 100, part: 50, shapes: 2, grown: 0 };
+    assert_eq!((cost.model_bytes(), cost.save_bytes()), (6_400, 7_400));
+    let beside = Beside { file: 100, part: 50, shapes: 2, grown: 0, old: OldModel::Whole, weighed: None, plan: 0 };
     assert_eq!(beside.holds(&cost), 13_800 + 100 + 50 + 2 * WALK_BYTES + 2 * 50 + 2 * 100);
     assert_eq!(Beside::default().holds(&ReadCost::default()), 0);
     // The gate is at the figure and not beside it.
@@ -1144,7 +1136,7 @@ fn what_a_save_holds_beside_the_models_is_taken_from_the_sizes_the_archive_state
     let Ok(opened) = crate::package::open(&bytes, &Limits::default(), &mut Work::default()) else { panic!("the package did not open") };
     let index = ShapeIndex::default();
     let beside = Beside::of(&bytes, &opened, &index, 7);
-    assert_eq!(beside, Beside { file: bytes.len() as u64, part: styles.len() as u64, shapes: 0, grown: 7 });
+    assert_eq!(beside, Beside { file: bytes.len() as u64, part: styles.len() as u64, grown: 7, ..Beside::default() });
 }
 
 #[test]
@@ -1160,7 +1152,8 @@ fn what_the_caller_s_model_has_grown_by_is_charged_by_the_cells_shapes_and_text_
     assert_eq!(growth(&then, &now), 0, "a model that shrank grew by nothing");
     // The growth is charged once, on top of what the read and the edit hold, and is taken from the room the read may use.
     let cost = ReadCost { items: 100, tree_nodes: 0, inflated_bytes: 1_000, ..ReadCost::default() };
-    let (plain, grown) = (Beside { file: 100, part: 50, shapes: 2, grown: 0 }, Beside { file: 100, part: 50, shapes: 2, grown: 9_999 });
+    let plain = Beside { file: 100, part: 50, shapes: 2, grown: 0, old: OldModel::Whole, weighed: None, plan: 0 };
+    let grown = Beside { grown: 9_999, ..plain };
     assert_eq!(grown.holds(&cost), plain.holds(&cost) + 9_999);
     let memory = Limits { max_write_memory: plain.holds(&cost), ..Limits::default() };
     assert!(check_memory(&cost, &plain, &memory).is_ok());
@@ -1209,7 +1202,7 @@ fn an_attribute_written_in_a_part_the_package_does_not_hold_is_a_fault() {
     let limits = Limits::default();
     let bytes = package_with(r#"<draw:rect svg:width="1cm" svg:height="1cm"/>"#, false);
     let Ok((_, report)) = read(&bytes, &limits) else { panic!("the package did not read") };
-    let run = |tags: &[EditedTag]| self_check(&bytes, false, &report.index, tags, &limits, &mut WriteWork::default());
+    let run = |tags: &[EditedTag]| checked_itself(&bytes, &report.index, tags, &limits, &mut WriteWork::default());
     assert!(run(&[]).is_ok(), "nothing written there, nothing to find");
     let tag = EditedTag { kind: PartKind::Styles, page: 0, ordinal: 1, ns: Ns::Svg, local: "width" };
     assert!(why(run(&[tag])).contains("does not hold"));

@@ -210,7 +210,8 @@ fn a_page_with_no_glue_and_a_page_that_is_not_there_list_no_shape() {
     assert_eq!(recalculated_shapes(&was, &now, 9), Vec::<u32>::new(), "no page 9");
 }
 
-/// A session with boxes A at (3, 4) and B at (9, 4) and a placeable box W between them, A and B joined by connector K glued to the whole of each: K goes round W.
+/// A session with boxes A at (3, 4) and B at (9, 4) and a placeable box W between them, A and B joined by connector K at the connection points that face each other: K goes round W. An
+/// end at a point leaves one way, so a route of K is one search; an end glued to the whole of a shape may leave by any side of it, and the searches are as many as the pairs of sides.
 fn walled() -> (crate::Session, u32, u32) {
     let mut s = crate::Session::new();
     s.execute("file.new", &serde_json::json!({})).unwrap();
@@ -220,7 +221,12 @@ fn walled() -> (crate::Session, u32, u32) {
     };
     let (a, b, w) = (drop(&mut s, 3.0), drop(&mut s, 9.0), drop(&mut s, 6.0));
     s.execute("shape.set_behavior", &serde_json::json!({"ids": [w], "placement": "route_around"})).unwrap();
-    let k = s.execute("connector.add", &serde_json::json!({"from": {"id": a}, "to": {"id": b}})).unwrap();
+    let named = |end: crate::draw::End| match end {
+        crate::draw::End::Shape { id, point: Some(point) } => serde_json::json!({"id": id, "point": point}),
+        other => panic!("{other:?} names no connection point"),
+    };
+    let (from, to) = crate::draw::facing_ends(s.document().unwrap(), 1, a, b).unwrap();
+    let k = s.execute("connector.add", &serde_json::json!({"from": named(from), "to": named(to)})).unwrap();
     (s, a, u32::try_from(k["id"].as_u64().unwrap()).unwrap())
 }
 
@@ -233,12 +239,12 @@ fn a_connector_routed_past_the_edits_routing_work_takes_the_first_route_and_is_s
     let _call = CallScope::enter();
     OBSTACLE_STEPS.with(|left| left.set(10));
     let mut steps = Budget::DEFAULT_STEPS;
-    let routing = Routing { steps: &mut steps, limit: 10, strict: false, anchors: None, follow: &[] };
+    let routing = Routing { steps: &mut steps, limit: 10, strict: false, anchors: None, follow: &[], given: None };
     let done = route_after_within(&mut doc, &before, 1, &[], &[], &[k], routing).unwrap();
     assert_eq!(done.not_around, vec![k]);
     OBSTACLE_STEPS.with(|left| left.set(MAX_WORK_PER_EDIT));
     let mut steps = Budget::DEFAULT_STEPS;
-    let routing = Routing { steps: &mut steps, limit: 10, strict: false, anchors: None, follow: &[] };
+    let routing = Routing { steps: &mut steps, limit: 10, strict: false, anchors: None, follow: &[], given: None };
     assert!(route_after_within(&mut doc, &before, 1, &[], &[], &[k], routing).unwrap().not_around.is_empty());
 }
 

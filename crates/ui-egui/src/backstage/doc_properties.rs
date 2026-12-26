@@ -4,29 +4,32 @@
 //! when something else of the window needs the drawing as it is: `commit_pending_text`), so each such edit is one undo step; Escape in a field puts back what the drawing has.
 //! The dialog is a draft, and only OK sends a command.
 
+mod from_bpmn;
 mod info_page;
 
 pub(crate) use info_page::InfoPage;
 
+use diacraft_i18n::{context_text, filled, n_, nc_, tc, text, tl};
 use egui::{Context, EventFilter, Id, Key, Rect, RichText, TextEdit, Ui, UiBuilder, vec2};
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
+use crate::commands::refusal::refusal_words;
 use crate::window::theme::{self, Tokens, size};
 
 /// The summary fields of the drawing, by the key of `document.properties` and the label the page shows.
 const SUMMARY: [(&str, &str); 8] = [
-    ("title", "Title"),
-    ("subject", "Subject"),
-    ("author", "Author"),
-    ("manager", "Manager"),
-    ("company", "Company"),
-    ("category", "Category"),
-    ("keywords", "Keywords"),
-    ("comments", "Comments"),
+    ("title", n_!("Title")),
+    ("subject", n_!("Subject")),
+    ("author", n_!("Author")),
+    ("manager", n_!("Manager")),
+    ("company", n_!("Company")),
+    ("category", n_!("Category")),
+    ("keywords", n_!("Keywords")),
+    ("comments", n_!("Comments")),
 ];
 
-const KINDS: [(&str, &str); 4] = [("text", "Text"), ("number", "Number"), ("date", "Date"), ("yes_no", "Yes/No")];
+const KINDS: [(&str, &str); 4] = [("text", n_!("Text")), ("number", nc_!("data.type", "Number")), ("date", n_!("Date")), ("yes_no", n_!("Yes/No"))];
 
 /// The most characters of a summary field or a value (the engine's limit).
 const FIELD_CHARS: usize = 8192;
@@ -34,6 +37,8 @@ const FIELD_CHARS: usize = 8192;
 const NAME_CHARS: usize = 255;
 /// The most custom properties a drawing can list through the dialog (the engine's limit).
 const MAX_CUSTOM: usize = 256;
+/// The most rows the draft holds: beside the rows that stand, those of the drawing's that are taken away keep their places until OK.
+const MAX_ROWS: usize = 2 * MAX_CUSTOM;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Property {
@@ -85,6 +90,27 @@ impl DocProperties {
         Self { revision, rows, custom_total: read["custom_total"].as_u64().unwrap_or(0), error: None }
     }
 
+    /// Whether "Add property" takes one more row: while fewer than 256 custom properties would stand in the drawing after OK (those taken away not counted) and the draft holds fewer than
+    /// 512 rows.
+    fn takes_another(&self) -> bool {
+        let taken_away = self.rows.iter().filter(|row| row.removed && row.index.is_some()).count();
+        let added = self.rows.iter().filter(|row| !row.removed && row.index.is_none()).count();
+        let standing = usize::try_from(self.custom_total).unwrap_or(usize::MAX).saturating_sub(taken_away).saturating_add(added);
+        standing < MAX_CUSTOM && self.rows.len() < MAX_ROWS
+    }
+
+    /// The row "Add property" adds, at the end.
+    fn add_row(&mut self) {
+        self.rows.push(Row {
+            index: None,
+            before: None,
+            value: Property { kind: "text".to_owned(), ..Property::default() },
+            editable: true,
+            removed: false,
+            fresh: true,
+        });
+    }
+
     /// The operations the draft stands for, or `None` when it changes nothing.
     fn params(&self) -> Option<Value> {
         let mut custom = Vec::new();
@@ -117,9 +143,12 @@ impl DiacraftApp {
             return;
         }
         match self.execute("document.properties", &json!({})) {
-            Ok(read) => self.ui.info.load(at, &read),
+            Ok(read) => {
+                self.ui.info.load(at, &read);
+                self.read_from_bpmn();
+            }
             Err(error) => {
-                self.ui.info.error = Some(error.to_string());
+                self.ui.info.error = Some(refusal_words(&error));
                 self.ui.info.read_at = Some(at);
             }
         }
@@ -141,7 +170,7 @@ impl DiacraftApp {
         match self.execute("document.set_properties", &params) {
             Ok(_) => self.ui.info.error = None,
             Err(error) => {
-                self.ui.info.error = Some(error.to_string());
+                self.ui.info.error = Some(refusal_words(&error));
                 self.ui.info.fields.clone_from(&before);
                 self.ui.info.loaded = before;
             }
@@ -153,14 +182,16 @@ impl DiacraftApp {
         self.commit_info_edits();
         self.ui.info.read_at = None;
         self.ui.info.held = false;
+        // What was said of the last click of the block is not said again.
+        self.ui.info.from_bpmn = Default::default();
     }
 
     /// The Info page: the drawing's summary fields, each one a box that is edited in place, and the button of the custom properties.
     pub(crate) fn info_page(&mut self, ui: &mut Ui, t: &Tokens, body: Rect) {
-        ui.painter().text(body.left_top(), egui::Align2::LEFT_TOP, "Info", theme::font(26.0), t.text);
+        ui.painter().text(body.left_top(), egui::Align2::LEFT_TOP, tc!("command", "Info"), theme::font(26.0), t.text);
         let content = Rect::from_min_max(body.left_top() + vec2(0.0, 48.0), body.right_bottom());
         if self.session().document().is_none() {
-            let words = "There is no drawing to show.";
+            let words = tl!("There is no drawing to show.");
             ui.painter().text(content.left_top() + vec2(0.0, 8.0), egui::Align2::LEFT_TOP, words, theme::font(size::TAB + 1.0), t.text_disabled);
             return;
         }
@@ -185,15 +216,17 @@ impl DiacraftApp {
                 ui.add_space(8.0);
                 ui.separator();
                 let count = self.ui.info.custom_total;
-                ui.label(RichText::new(format!("Custom properties: {count}")).font(theme::font(size::LABEL)).color(t.text_dim));
-                let button = ui.button("Custom Properties...");
+                let counted = filled(tl!("Custom properties: {count}"), &[("count", &count.to_string())]);
+                ui.label(RichText::new(counted).font(theme::font(size::LABEL)).color(t.text_dim));
+                let button = ui.button(tl!("Custom Properties..."));
                 self.note("doc-properties.custom", button.rect, true);
                 // The window command sends what is typed in a field first, as every command that ends an edit of text does.
                 if button.clicked()
                     && let Err(error) = self.execute("window.customProperties", &json!({}))
                 {
-                    self.set_notice(&error.to_string());
+                    self.say_failure(&error);
                 }
+                self.bpmn_settings_block(ui, t);
             });
         });
     }
@@ -202,7 +235,7 @@ impl DiacraftApp {
     /// instead, and is not the File view's).
     fn info_field(&mut self, ui: &mut Ui, t: &Tokens, index: usize, width: f32, escape: bool) -> (bool, bool) {
         let Some((key, label)) = SUMMARY.get(index).copied() else { return (false, false) };
-        let caption = ui.label(RichText::new(label).font(theme::font(size::LABEL)).color(t.text_dim));
+        let caption = ui.label(RichText::new(text(label)).font(theme::font(size::LABEL)).color(t.text_dim));
         let (id, readonly) = (ui.scope_id().with(("info", key)), self.ui.info.readonly.get(index).copied().unwrap_or(false));
         let Some(field) = self.ui.info.fields.get_mut(index) else { return (false, false) };
         let edit = if key == "comments" { TextEdit::multiline(field).desired_rows(3) } else { TextEdit::singleline(field) };
@@ -234,13 +267,16 @@ impl DiacraftApp {
         let Some(mut draft) = self.ui.doc_properties.take() else { return };
         let mut cancel = false;
         let mut apply = false;
-        let modal = egui::Modal::new(Id::unique("custom_properties_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
-            ui.heading("Custom Properties");
-            let width = ctx.content_rect().width().min(560.0) - 48.0;
+        let modal = crate::modal(ctx, Id::unique("custom_properties_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+            ui.heading(tl!("Custom Properties"));
+            let width = crate::dialog_room(ctx).width().min(560.0) - 48.0;
             ui.set_width(width.max(200.0));
-            egui::ScrollArea::vertical().max_height((ctx.content_rect().height() - 150.0).max(130.0)).show(ui, |ui| {
+            // A card is laid out within the size it had in the last pass, so a list bounded by what is available grows only by what stands under it in each pass: with many rows the
+            // card would open short, and grow and move as the pointer came to a button. The list takes its height from the first pass.
+            let height = (ctx.content_rect().height() - 150.0).max(130.0);
+            egui::ScrollArea::vertical().max_height(height).min_scrolled_height(height).show(ui, |ui| {
                 if draft.rows.iter().all(|row| row.removed) {
-                    ui.label("The drawing has no custom properties.");
+                    ui.label(tl!("The drawing has no custom properties."));
                 }
                 for (index, row) in draft.rows.iter_mut().enumerate() {
                     if row.removed {
@@ -250,18 +286,11 @@ impl DiacraftApp {
                 }
                 // A row added and removed again is nothing to send: it goes, and does not count toward the limit. A row of the drawing's that is removed stays, for its removal.
                 draft.rows.retain(|row| !(row.removed && row.index.is_none()));
-                if draft.rows.len() < MAX_CUSTOM && draft.custom_total <= MAX_CUSTOM as u64 {
-                    let add = ui.button("Add property");
+                if draft.takes_another() {
+                    let add = ui.button(tl!("Add property"));
                     self.note("doc-properties.add", add.rect, true);
                     if add.clicked() {
-                        draft.rows.push(Row {
-                            index: None,
-                            before: None,
-                            value: Property { kind: "text".to_owned(), ..Property::default() },
-                            editable: true,
-                            removed: false,
-                            fresh: true,
-                        });
+                        draft.add_row();
                     }
                 }
             });
@@ -270,10 +299,10 @@ impl DiacraftApp {
             }
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "custom_properties", None);
-                let ok = ui.button("OK");
+                let ok = ui.button(tl!("OK"));
                 self.note("doc-properties.ok", ok.rect, true);
                 apply = ok.clicked();
-                let button = ui.button("Cancel");
+                let button = ui.button(tl!("Cancel"));
                 self.note("doc-properties.cancel", button.rect, true);
                 cancel = button.clicked();
             });
@@ -285,11 +314,12 @@ impl DiacraftApp {
         }
         if apply {
             if self.session().revision() != draft.revision {
-                draft.error = Some("The drawing changed while this dialog was open. Reopen Custom Properties to see the current values.".to_owned());
+                draft.error =
+                    Some(tl!("The drawing changed while this dialog was open. Reopen Custom Properties to see the current values.").to_owned());
             } else if let Some(params) = draft.params() {
                 match self.execute("document.set_properties", &params) {
                     Ok(_) => return,
-                    Err(error) => draft.error = Some(error.to_string()),
+                    Err(error) => draft.error = Some(refusal_words(&error)),
                 }
             } else {
                 return;
@@ -302,24 +332,29 @@ impl DiacraftApp {
 fn custom_row(ui: &mut Ui, row: &mut Row) {
     ui.add_enabled_ui(row.editable, |ui| {
         ui.horizontal(|ui| {
-            let caption = ui.label("Name");
+            let caption = ui.label(tl!("Name"));
             let name = ui.add(TextEdit::singleline(&mut row.value.name).desired_width(140.0).char_limit(NAME_CHARS)).labelled_by(caption.id);
             if std::mem::take(&mut row.fresh) {
                 name.request_focus();
             }
-            ui.label("Type");
-            let label = KINDS.iter().find(|(key, _)| *key == row.value.kind).map_or("Unsupported", |(_, label)| *label);
+            ui.label(tl!("Type"));
+            let kind = KINDS.iter().find(|(key, _)| *key == row.value.kind).map_or(n_!("Unsupported"), |(_, label)| *label);
+            let label = context_text("data.type", kind);
             let kinds = egui::ComboBox::from_id_salt("type").selected_text(label).show_ui(ui, |ui| {
                 for (key, label) in KINDS {
-                    ui.selectable_value(&mut row.value.kind, key.to_owned(), label);
+                    ui.selectable_value(&mut row.value.kind, key.to_owned(), context_text("data.type", label));
                 }
             });
-            kinds.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Type"));
+            kinds.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Type")));
         });
         ui.horizontal(|ui| {
-            let caption = ui.label("Value");
+            let caption = ui.label(tl!("Value"));
             ui.add(TextEdit::singleline(&mut row.value.value).desired_width(200.0).char_limit(FIELD_CHARS)).labelled_by(caption.id);
-            row.removed |= ui.button("Remove").clicked();
+            row.removed |= ui.button(tl!("Remove")).clicked();
         });
     });
 }
+
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/ui-egui/src/backstage/doc_properties/tests.rs"]
+mod tests;

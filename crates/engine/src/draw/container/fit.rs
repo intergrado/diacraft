@@ -3,23 +3,36 @@
 //! the strip.
 //!
 //! Not resized: a container with no member, a turned or flipped one and a group that is no design's (the command says so), one that holds itself
-//! through a loop, and one on a locked layer, which is noted and round which the ones above it are fitted as it is.
+//! through a loop, and one on a locked layer, which is noted and round which the ones above it are fitted as it is. Nor is one
+//! that went whole, with all it holds by one vector (`whole`), or, where no setting says how it follows its members, one that a member stood out of
+//! before the edit (`earlier`); a file's reader gives such a container the setting None (`kept_sizes`).
 //!
 //! One plan, one write: the containers a fit reaches (those named and every one above them) are ordered each after the ones it holds and planned in
 //! memory from their members' boxes, then sized in one write (`draw::shapes::resize_cells`), and the page is recalculated once. A plan past
 //! [`MAX_FITTED`] containers is refused in words before anything is written; the work is the edit's one budget (`page::Work`).
 
+mod cause;
+mod earlier;
+mod kept_sizes;
+mod whole;
+
+pub(super) use cause::Cause;
+pub(crate) use kept_sizes::keep_sizes;
+pub(super) use whole::without_whole;
+
 use std::collections::{HashMap, HashSet};
 
 use diacraft_doc::{Document, SheetRef};
 
-use super::lists;
+use self::earlier::Earlier;
+
+use super::lists::{self, Role};
 use super::page::{Page, Rect, Unique, Work};
 use super::settings::{Resize, Settings};
 use crate::draw::move_lock::MoveLock;
 use crate::draw::shapes::{move_each, resize_cells};
 use crate::draw::ties::ON_EDGE;
-use crate::draw::{Problem, protect, settle};
+use crate::draw::{Problem, connector_split, protect, settle};
 use crate::stencil::container::{Side, StyleSpec, find_style};
 
 /// The most containers one command fits (the ones it is asked to fit and every one above them). A hundred levels of nesting is a drawing; thousands of containers that hold the same
@@ -73,25 +86,55 @@ impl Fitted {
 }
 
 /// The box of what a container holds with the margin round it, `None` when it holds none that has a box. `planned` holds the boxes already planned for containers among the members. The
-/// container's own box is this grown by its heading ([`Settings::fit_box`]).
-pub(super) fn needed(page: &Page<'_>, id: u32, settings: &Settings, planned: &HashMap<u32, Rect>) -> Result<Option<Rect>, Problem> {
+/// container's own box is this grown by its heading ([`Settings::fit_box`]). `within` is the box of a locked container that is sized by itself: a member that was moved out of it, which it holds still,
+/// asks it for no room.
+fn needed(page: &Page<'_>, id: u32, settings: &Settings, planned: &HashMap<u32, Rect>, within: Option<Rect>) -> Result<Option<Rect>, Problem> {
     let mut all: Option<Rect> = None;
     for m in page.members_of(id)? {
         // A member that sits on an edge is on the border: it follows the container's size and does not ask for any (or each fit would grow the box to hold it, and move it out).
-        if page.attached(m, id)? {
+        // A connector asks for no room either: the container is sized for the shapes it joins.
+        if page.attached(m, id)? || !asks_room(page, m) {
             continue;
         }
         let b = match planned.get(&m) {
             Some(b) => Some(*b),
             None => page.bounds(m)?,
         };
-        if let Some(b) = b {
+        if let Some(b) = b
+            && within.is_none_or(|within| within.contains(b.centre()))
+        {
             all = Some(all.map_or(b, |a| a.union(b)));
         }
     }
     let Some(r) = all else { return Ok(None) };
     let m = settings.margin;
     Ok(Some(Rect { x0: r.x0 - m, y0: r.y0 - m, x1: r.x1 + m, y1: r.y1 + m }))
+}
+
+/// Whether the shape `id` is a connector: a one-dimensional shape that is routed.
+fn is_connector(page: &Page<'_>, id: u32) -> bool {
+    page.sheet(id).is_some_and(|sheet| page.reader.is_one_d(&sheet) && connector_split::is_connector(&page.reader, &sheet))
+}
+
+/// Whether a container is sized for its member `id`: a connector asks for no room.
+fn asks_room(page: &Page<'_>, id: u32) -> bool {
+    !is_connector(page, id)
+}
+
+/// Whether a member of the container `id` stands outside its box, wholly or in part. One on an edge of it is on the border, and a connector asks for no room.
+fn stands_out(page: &Page<'_>, id: u32) -> Result<bool, Problem> {
+    let Some(own) = page.bounds(id)? else { return Ok(false) };
+    for member in page.members_of(id)? {
+        if !page.attached(member, id)? && asks_room(page, member) && page.bounds(member)?.is_some_and(|b| !own.holds(&b)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether the container `id` keeps its box whatever is done to its members: a plain one with no setting that says how it follows them, which one of them stands out of.
+pub(super) fn keeps_box(page: &Page<'_>, id: u32) -> Result<bool, Problem> {
+    Ok(!Settings::read(page, id)?.resize_held && lists::role(page, id)? == Role::Other && stands_out(page, id)?)
 }
 
 /// The containers a fit reaches, each after the containers it holds: `ids` and every container above them, in the order a plan can take them (a container's members that are
@@ -161,11 +204,23 @@ fn reach(page: &Page<'_>, ids: &[u32]) -> Result<(Vec<u32>, HashSet<u32>), Probl
     Ok((order, cyclic))
 }
 
-/// Plans the new box of a container: `forced` fits it whatever its setting says (the Fit to Contents command).
-fn plan_one(page: &Page<'_>, id: u32, forced: bool, planned: &HashMap<u32, Rect>, skipped: &mut Vec<u32>) -> Result<Option<Plan>, Problem> {
+/// Plans the new box of a container: `forced` fits it whatever its setting says (the Fit to Contents command). `earlier` is the page before the edit that the fit follows.
+fn plan_one(
+    page: &Page<'_>,
+    id: u32,
+    forced: bool,
+    planned: &HashMap<u32, Rect>,
+    earlier: &mut Earlier<'_>,
+    skipped: &mut Vec<u32>,
+) -> Result<Option<Plan>, Problem> {
     let settings = Settings::read(page, id)?;
     let mode = if forced { Resize::Fit } else { settings.resize };
     if mode == Resize::None || !page.usable(id)? {
+        return Ok(None);
+    }
+    // A list of lanes and a phase name what stands in the lanes, and a structure's lists and phases are laid out with it: none is sized to its members.
+    let role = lists::role(page, id)?;
+    if matches!(role, Role::Lanes | Role::Phases | Role::Phase) {
         return Ok(None);
     }
     // **A frame of a file keeps the room it had round its lists**: a frame that holds no margin of its own has none for Expand as Needed to add, so a lane that
@@ -183,12 +238,15 @@ fn plan_one(page: &Page<'_>, id: u32, forced: bool, planned: &HashMap<u32, Rect>
         skipped.push(id);
         return Ok(None);
     }
-    let (Some(now), Some(content)) = (page.bounds(id)?, needed(page, id, &settings, planned)?) else { return Ok(None) };
+    let Some(now) = page.bounds(id)? else { return Ok(None) };
+    let within = (settings.locked && !forced && role != Role::Frame).then_some(now);
+    let Some(content) = needed(page, id, &settings, planned, within)? else { return Ok(None) };
     let to = match mode {
         Resize::Fit => settings.fit_box(content, None),
         _ => {
             let grown = settings.fit_box(content, Some(now));
-            if now.holds(&grown) {
+            // A container that a member stood out of before the edit keeps the box its file gives it, where no setting says how it follows its members.
+            if now.holds(&grown) || (!settings.resize_held && role == Role::Other && earlier.stood_out(id)?) {
                 return Ok(None);
             }
             grown
@@ -237,35 +295,63 @@ fn onto_edge(b: &Rect, edge: usize, to: &Rect) -> (f64, f64) {
 
 /// How the shape `id` moves when a person attaches it to the edge `edge` of the container `container`. **A move lock holds the shape on its axis**: a shape at the edge on that axis,
 /// within [`AT_EDGE_INCHES`], is attached and keeps its place there, and one farther off is refused in words that name the lock, as it cannot be put on the edge.
-pub(super) fn attach_move(page: &Page<'_>, id: u32, container: u32, edge: usize) -> Result<(f64, f64), Problem> {
+///
+/// `along` is how far along the edge the middle goes, from its left or its bottom end and held to the edge; without it the shape keeps its place along the edge.
+pub(super) fn attach_move(page: &Page<'_>, id: u32, container: u32, (edge, along): (usize, Option<f64>)) -> Result<(f64, f64), Problem> {
     let to = page.bounds(container)?.ok_or_else(|| Problem::failed("the container has no box"))?;
     let (Some(b), Some(at)) = (page.bounds(id)?, page.shape_ref(id)) else { return Ok((0.0, 0.0)) };
-    let (dx, dy) = onto_edge(&b, edge, &to);
+    let (mut dx, mut dy) = onto_edge(&b, edge, &to);
+    if let Some(along) = along {
+        let (cx, cy) = b.centre();
+        if edge < 2 {
+            dy = (to.y0 + along).min(to.y1).max(to.y0) - cy;
+        } else {
+            dx = (to.x0 + along).min(to.x1).max(to.x0) - cx;
+        }
+    }
     let lock = MoveLock::of(&page.reader, &SheetRef::Shape(at.clone()));
     let off = |by: f64| by.abs() > AT_EDGE_INCHES * page.k;
     let (cell, way, across) = if lock.x && off(dx) {
-        ("LockMoveX", "left and right", edge < 2)
+        ("LockMoveX", crate::said!("left and right"), edge < 2)
     } else if lock.y && off(dy) {
-        ("LockMoveY", "up and down", edge >= 2)
+        ("LockMoveY", crate::said!("up and down"), edge >= 2)
     } else {
         return Ok((dx, dy));
     };
     let side = ["left", "right", "top", "bottom"].get(edge).copied().unwrap_or("bottom");
-    let place = if across { format!("away from the {side} edge") } else { format!("past the end of the {side} edge") };
+    let place = if across {
+        format!(
+            // i18n: side = left | right | top | bottom
+            crate::said!("away from the {side} edge"),
+            side = side
+        )
+    } else {
+        format!(
+            // i18n: side = left | right | top | bottom
+            crate::said!("past the end of the {side} edge"),
+            side = side
+        )
+    };
     let name = protect::name_of(page.doc, &at, id);
-    Err(Problem::failed(format!(
-        "{name} is locked against moving {way} (`{cell}`) and lies {place} of container {container}, so it was not attached{}",
-        protect::CLEAR_LOCK
-    )))
+    Err(Problem::failed(protect::with_clear_lock(format!(
+        // i18n: words = left and right | up and down
+        crate::said!("{name} is locked against moving {words} (`{cell}`) and lies {reason} of container {container}, so it was not attached"),
+        name = name,
+        words = way,
+        cell = cell,
+        reason = place,
+        container = container
+    ))))
 }
 
-/// Fits the containers `ids` and, in turn, the containers above each one that changes size: planned in one pass, written in one. `forced` is the Fit to Contents
-/// command; without it each container follows its own Automatic Resize setting.
-pub(super) fn refit(doc: &mut Document, page: u32, ids: &[u32], forced: bool) -> Result<Fitted, Problem> {
+/// Fits the containers `ids` and, in turn, the containers above each one that changes size: planned in one pass, written in one. `cause` says whether a person asked for it, the Fit
+/// to Contents command, or an edit did, after which each container follows its own Automatic Resize setting.
+pub(super) fn refit(doc: &mut Document, page: u32, ids: &[u32], cause: Cause<'_>) -> Result<Fitted, Problem> {
     let (plans, mut skipped, locked) = {
         let p = Page::read(doc, page)?;
         let (order, cyclic) = reach(&p, ids)?;
-        let named: HashSet<u32> = ids.iter().copied().collect();
+        let asked: HashSet<u32> = if matches!(cause, Cause::Asked) { ids.iter().copied().collect() } else { HashSet::new() };
+        let mut earlier = Earlier::of(cause, page);
         let mut planned: HashMap<u32, Rect> = HashMap::new();
         let mut plans: Vec<Plan> = Vec::new();
         let mut skipped: Vec<u32> = Vec::new();
@@ -274,7 +360,7 @@ pub(super) fn refit(doc: &mut Document, page: u32, ids: &[u32], forced: bool) ->
                 skipped.push(id);
                 continue;
             }
-            if let Some(plan) = plan_one(&p, id, forced && named.contains(&id), &planned, &mut skipped)? {
+            if let Some(plan) = plan_one(&p, id, asked.contains(&id), &planned, &mut earlier, &mut skipped)? {
                 planned.insert(id, plan.to);
                 plans.push(plan);
             }
@@ -308,6 +394,6 @@ pub(super) fn refit(doc: &mut Document, page: u32, ids: &[u32], forced: bool) ->
         out.moved = moves.iter().map(|(id, _)| *id).collect();
     }
     // A lane that was fitted makes the lanes after it make room.
-    super::lists::after_resize(doc, page, &out.resized)?;
+    super::lists::after_resize(doc, page, &out.resized, None)?;
     Ok(out)
 }

@@ -1,0 +1,50 @@
+# DiaCraft's Help in Spanish: the topic `re-layout-a-page`, a row for each piece of help/topics/pages/re-layout-a-page.md, in its order.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Spanish style note of docs/translating.md and the glossary
+# i18n/app/locales/es/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Lay out a diagram again	Volver a distribuir un diagrama
+summary	Let DiaCraft place the shapes of a page, or of a selection, as a flowchart, a hierarchy, a compact tree, a ring or a circle, and route the connectors again.	Deje que DiaCraft coloque las formas de una página, o de una selección, como diagrama de flujo, jerarquía, árbol compacto, anillo o círculo, y vuelva a trazar los conectores.
+keywords	re-layout, relayout, layout, lay out, arrange, tidy, flowchart, hierarchy, tree, compact tree, radial, circular, spacing, direction, configure layout, design, layout and routing	redistribuir, redistribuir página, distribución, distribuir, organizar, ordenar, poner en orden, diagrama de flujo, jerarquía, árbol, árbol compacto, radial, circular, espaciado, dirección, configurar distribución, diseño, distribución y enrutamiento
+description	Let DiaCraft place the shapes of a page or a selection again as a flowchart, a hierarchy, a compact tree, a ring or a circle, and route the connectors anew.	Deje que DiaCraft vuelva a colocar las formas de una página como diagrama de flujo, jerarquía, árbol compacto, anillo o círculo, y trace otra vez las rutas.
+para	When a diagram has grown untidy, DiaCraft can place its shapes for you. It follows the connectors from shape to shape, sets the shapes out in the style you choose, and routes the connectors again. The shapes keep their sizes and no two overlap.	Cuando un diagrama ha crecido sin orden, DiaCraft puede colocar las formas por usted. Sigue los conectores de forma en forma, dispone las formas en el estilo que elija y vuelve a trazar la ruta de los conectores. Las formas conservan su tamaño y ninguna se superpone a otra.
+heading	Lay out the page	Distribuir la página
+item	Select the shapes to lay out, or select nothing to lay out the whole page.	Seleccione las formas que quiere distribuir, o no seleccione nada para distribuir toda la página.
+item	On the Design tab, choose [Re-Layout Page](ctl:PageRelayoutGallery).	En la pestaña Diseño, elija [Redistribuir página](ctl:PageRelayoutGallery).
+item	Choose a tile. Each tile is a picture of the layout it makes.	Elija un modelo. Cada modelo es una imagen de la distribución que hace.
+para	The tiles come in five groups:	Los modelos están en cinco grupos:
+cell	Group	Grupo
+cell	Tiles	Modelos
+cell	Flowchart	Diagrama de flujo
+cell	Top to bottom, bottom to top, left to right and right to left. The shapes stand in steps along the flow, with few crossings	De arriba abajo, de abajo arriba, de izquierda a derecha y de derecha a izquierda. Las formas quedan en pasos a lo largo del flujo, con pocos cruces
+cell	Hierarchy	Jerarquía
+cell	The same four directions: each shape above or beside the shapes it leads to	Las mismas cuatro direcciones: cada forma queda encima o al lado de las formas a las que lleva
+cell	Compact Tree	Árbol compacto
+cell	Down and right, up and right, right and down, left and down: an outline, each level set off from the one before	Abajo y a la derecha, arriba y a la derecha, a la derecha y abajo, a la izquierda y abajo: un esquema, con cada nivel desplazado respecto del anterior
+cell	Radial	Radial
+cell	One shape at the middle and the others on rings round it	Una forma en el centro y las demás en anillos a su alrededor
+cell	Circular	Circular
+cell	Every shape on one circle	Todas las formas en un solo círculo
+para	Rest the pointer on a tile to [see the layout on the page](topic:align-and-space-shapes#preview) before you press it. With the keyboard, [Down](key:Down) moves through the tiles and [Enter](key:Enter) runs the tile that has the focus.	Deje el puntero sobre un modelo para [ver la distribución en la página](topic:align-and-space-shapes#preview) antes de presionarlo. Con el teclado, [Down](key:Down) recorre los modelos y [Enter](key:Enter) aplica el que tiene el foco.
+para	The layout is one step, called Lay Out Shapes: [Ctrl+Z](key:Cmd+Z) puts every shape back. The top-left corner of the diagram stays where it was. Re-Layout Page and More Layout Options are grayed while the drawing has no shapes to lay out.	La distribución es un solo paso, llamado Distribuir formas: [Ctrl+Z](key:Cmd+Z) devuelve todas las formas a su lugar. La esquina superior izquierda del diagrama se queda donde estaba. Redistribuir página y Más opciones de distribución están atenuados mientras el dibujo no tiene formas que distribuir.
+heading	What moves and what stays	Qué se mueve y qué no
+item	The shapes joined by connectors glued at both ends make the diagram. A flow follows the way the connectors point.	Forman el diagrama las formas unidas por conectores con los dos extremos adheridos. Un flujo sigue la dirección a la que apuntan los conectores.
+item	Separate parts of a diagram are laid out each by itself and set out in rows, in the order they have now.	Las partes separadas de un diagrama se distribuyen cada una por su cuenta y se colocan en filas, en el orden que tienen ahora.
+item	Shapes inside a container move with the container, and a callout tied to a shape moves with the shape.	Las formas que están dentro de un contenedor se mueven con él, y una llamada unida a una forma se mueve con la forma.
+item	A shape that lands inside a container joins it, and one that lands outside its container leaves it, as when you move it by hand.	Una forma que queda dentro de un contenedor entra en él, y una que queda fuera de su contenedor sale de él, como cuando la mueve a mano.
+item	A shape on a locked layer stays where it is. A connector on a locked layer keeps its glue and its route.	Una forma de una capa bloqueada se queda donde está. Un conector de una capa bloqueada conserva su adherencia y su ruta.
+item	Connectors keep the points you gave them: an end glued to a connection point stays on that point, and an end glued to the whole shape stays so. Each connector is routed again.	Los conectores conservan los puntos que les dio: un extremo adherido a un punto de conexión sigue en ese punto, y uno adherido a toda la forma sigue así. La ruta de cada conector se vuelve a trazar.
+item	With [Auto Size](ctl:AutoSizePage) on, or **Enlarge page to fit drawing** ticked in Configure Layout, the page grows to hold the diagram.	Con [Tamaño automático](ctl:AutoSizePage) activado, o con **Ampliar la página para que quepa el dibujo** marcado en Configurar distribución, la página crece para que quepa el diagrama.
+heading	More choices	Más opciones
+para	[More Layout Options...](ctl:LayoutMoreOptions), at the foot of the gallery, opens the **Configure Layout** dialog. There you choose:	[Más opciones de distribución...](ctl:LayoutMoreOptions), al final de la galería, abre el cuadro de diálogo **Configurar distribución**. Allí puede elegir:
+item	the style and the direction;	el estilo y la dirección;
+item	the alignment of a parent over the shapes under it;	la alineación de una forma superior sobre las que tiene debajo;
+item	the spacing between shapes;	el espaciado entre formas;
+item	the style and look of the connectors;	el estilo y la apariencia de los conectores;
+item	whether the page grows to fit the drawing;	si la página crece para que quepa el dibujo;
+item	whether the settings go to the selection or the page.	si la configuración se aplica a la selección o a la página.
+para	With the settings going to the selection, the style and look of the connectors are written to the selected connectors only. A connector between two selected shapes that you did not select keeps its style.	Cuando la configuración se aplica a la selección, el estilo y la apariencia de los conectores se escriben solo en los conectores seleccionados. Un conector que une dos formas seleccionadas y que usted no seleccionó conserva su estilo.
+para	A preview shows the result before you choose **OK** or **Apply**.	Una vista previa muestra el resultado antes de que elija **Aceptar** o **Aplicar**.
+para	The page keeps the style you chose, so a later layout starts from it.	La página conserva el estilo que eligió, así que una distribución posterior parte de él.
+para	The arrow at the lower right of the Layout group, [Layout & Routing](ctl:PageSetupLayoutAndRoutingDialog), opens Page Setup on its **Layout and Routing** tab. The tab sets how the page's connectors are routed and where they jump.	La flecha de la parte inferior derecha del grupo Distribución, [Distribución y enrutamiento](ctl:PageSetupLayoutAndRoutingDialog), abre Configuración de página en su pestaña **Distribución y enrutamiento**. La pestaña establece cómo se traza la ruta de los conectores de la página y dónde saltan.
+heading	The connectors	Conectores
+para	[Connectors](ctl:ConnectorsGallery) beside Re-Layout Page sets the style of the connectors selected, or of the page when none is, and turns line jumps on and off. See [Connector styles and line jumps](topic:connectors-and-line-jumps).	[Conectores](ctl:ConnectorsGallery), junto a Redistribuir página, establece el estilo de los conectores seleccionados, o el de la página cuando no hay ninguno, y activa o desactiva los saltos de cruce. Vea [Estilos de conector y saltos de cruce](topic:connectors-and-line-jumps).

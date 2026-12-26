@@ -7,6 +7,7 @@
 //! * **White space** collapses as LibreOffice reads it: a run of spaces alone at a paragraph's end is a space of the text, and a run that holds
 //!   a tab, a line feed or a carriage return there goes. **Lists** make bulleted paragraphs; a numbered level gives no cell and is kept.
 //!   **Fields** are `Field` rows with the shown text as the cached value; any other field reads as its shown text and is kept.
+//! * **A text with no characters** is no text, and what its paragraph says is row 0 of `Paragraph` and `Character`.
 //! * Tab stops of a paragraph's own style are kept and not modelled: the shape's tab stops are its `Tabs` row 0 (`props.rs`).
 pub(crate) mod last_break;
 mod numbering;
@@ -18,10 +19,11 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use diacraft_container::xml::El;
-use diacraft_doc::{Cell, OdfListLevel, RawElement, Text, TextPart};
+use diacraft_doc::{Cell, OdfListLevel, RawElement, Text, TextPart, breaks_kept};
 
 use super::shapes::Cx;
 use crate::error::OdgError;
+use crate::ext::hidden_runs;
 use crate::read::styling::props::Serves;
 use crate::read::styling::styles::Resolved;
 use crate::read::values::names::{Names, Ns};
@@ -35,7 +37,7 @@ use run::{Para, Piece, State, list, paragraph};
 #[derive(Default)]
 pub(crate) struct TextOut<'t> {
     pub text: Option<Text>,
-    /// The cells of each `Paragraph` row, by `IX`.
+    /// The cells of each `Paragraph` row, by `IX`. A text with no characters has the rows its empty paragraph says.
     pub paragraphs: Vec<Vec<(&'static str, Cell)>>,
     /// The cells of each `Character` row, by `IX`.
     pub characters: Vec<Vec<(&'static str, Cell)>>,
@@ -128,6 +130,9 @@ pub(crate) fn read<'t>(
             others.push((u32::try_from(before).unwrap_or(u32::MAX), child));
         }
     }
+    if no_text(&st.paras) {
+        st.run_of_no_letters(r, cx)?;
+    }
     let out = finish(r, st, others)?;
     if out.text.is_none() {
         // An empty text is held as the markup it is (`frame_shows::beside_text`), and what it names is held with it.
@@ -146,12 +151,15 @@ fn finish<'t>(r: &mut Reader, st: State<'_>, others: Vec<(u32, &'t El)>) -> Resu
     let State { paragraphs, characters, fields, paras, holds_object, .. } = st;
     // A paragraph that holds nothing but marks is as empty as one that holds nothing: the marks are not held when the text is empty. (A drawing object a paragraph holds alone is no
     // exception: the shape keeps the empty text's paragraph whole, the object in it, as its own markup, `frame_shows::beside_text`.)
+    // **The rows of the one empty paragraph are the shape's**: words typed there are on them, as another program sets them.
     if no_text(&paras) {
-        return Ok(TextOut { holds_object, ..TextOut::default() });
+        return Ok(TextOut { holds_object, paragraphs: paragraphs.rows, characters: characters.rows, ..TextOut::default() });
     }
     // Each run of characters becomes one part, its buffer let go: the pieces are moved in and dropped as they go, so the text is held at most twice while it is put
     // together.
     let (parts, odf) = build_parts(&paragraphs, &characters, paras);
+    // Each paragraph is a line of its own, though a blank in another format or nothing but blanks ends it: no blank of the markup's text is the file's indentation, which is collapsed.
+    let parts = breaks_kept(parts, |_| false);
     // Each part its place in the list and, for a run of characters, its string ([`super::text::cost::TEXT_PART`]); the characters were charged as they were read.
     charge(r, &parts)?;
     Ok(TextOut {
@@ -192,6 +200,8 @@ fn build_parts(paragraphs: &Numbering, characters: &Numbering, paras: Vec<Para>)
             Piece::Chars { row, .. } | Piece::Field { row, .. } => Some(*row),
             Piece::Raw(_) => None,
         });
+        // A run of hidden words has its row's number with the mark of them ([`hidden_runs`]): the markers name the row.
+        let first_row = first_row.map(hidden_runs::row_of);
         let opens_cp = first_row.filter(|row| prev_cp != Some(*row));
         let opens_pp = (prev_pp != Some(para.row)).then_some(para.row);
         if opens_cp.is_some() || opens_pp.is_some() {
@@ -212,14 +222,23 @@ fn build_parts(paragraphs: &Numbering, characters: &Numbering, paras: Vec<Para>)
                 parts.push(TextPart::OdfRaw(Box::new(node)));
                 continue;
             }
-            let row = match &piece {
+            let marked = match &piece {
                 Piece::Chars { row, .. } | Piece::Field { row, .. } => *row,
                 Piece::Raw(_) => continue,
             };
+            let row = hidden_runs::row_of(marked);
             if prev_cp != Some(row) {
                 flush(&mut chars, &mut parts);
                 parts.push(TextPart::Cp(row));
                 prev_cp = Some(row);
+            }
+            if hidden_runs::is_hidden(marked) {
+                // The words another program hid are a part of their own, which shows nothing. A field among them is its shown words.
+                flush(&mut chars, &mut parts);
+                if let Piece::Chars { text, .. } | Piece::Field { shown: text, .. } = piece {
+                    parts.push(TextPart::Hidden(std::sync::Arc::from(text)));
+                }
+                continue;
             }
             match piece {
                 Piece::Chars { text, .. } if chars.is_empty() => chars = text,

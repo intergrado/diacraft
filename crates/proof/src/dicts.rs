@@ -22,8 +22,6 @@ pub use diacraft_prefs::words::check_word;
 pub use diacraft_prefs::words::{MAX_DICT_FILE_BYTES as MAX_DICT_FILE, MAX_WORDS as MAX_DICT_WORDS};
 pub use ignore_list::IgnoreList;
 
-use icu_normalizer::ComposingNormalizerBorrowed;
-
 /// Reads a word list: UTF-8 or UTF-16 with a byte order mark, one word a line, `#` a comment.
 ///
 /// # Errors
@@ -40,6 +38,5 @@ pub fn write(list: &WordList) -> Vec<u8> {
 
 /// The form a word is matched by: lower case, then composed (NFC).
 pub fn word_key(word: &str) -> String {
-    let lower = word.to_lowercase();
-    ComposingNormalizerBorrowed::new_nfc().normalize(&lower).into_owned()
+    crate::composed(&word.to_lowercase())
 }

@@ -88,6 +88,39 @@ fn a_record_reads_back_as_it_was_written() {
     assert_eq!(packing::parse_order(&order).unwrap(), write::ids());
 }
 
+/// The pack the browser's program holds until its page has fetched the whole: the first line of every stencil, which says all but its masters, and the two stencils the program
+/// draws from its tables whole.
+#[test]
+fn the_first_lines_say_everything_of_a_stencil_but_its_masters() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("stencil-index");
+    let read = |id: &str| (id.to_owned(), std::fs::read_to_string(folder.join(format!("{id}{}", format::EXTENSION))).unwrap());
+    let files: Vec<(String, String)> = write::ids().into_iter().map(read).collect();
+    let text = packing::pack(&packing::first_lines(&files));
+    let first = format::unpack(&text).unwrap();
+    assert_eq!(packing::WHOLE_IN_FIRST, crate::stencil::store::BASIC_SET);
+    assert_eq!(first.len(), held().len());
+    for (first, whole) in first.iter().zip(held()) {
+        if packing::WHOLE_IN_FIRST.contains(&whole.id.as_str()) {
+            assert_eq!(first, whole);
+            continue;
+        }
+        let line = Stencil { file: None, parts: Vec::new(), members: Vec::new(), masters: Vec::new(), entries: Vec::new(), ..whole.clone() };
+        assert_eq!(*first, line);
+    }
+    assert!(text.len() < 100_000, "{} bytes", text.len());
+}
+
+/// The mark of a pack tells it from one with a byte changed, moved or missing.
+#[test]
+fn the_mark_of_a_pack_tells_it_from_a_damaged_one() {
+    assert_eq!(packing::mark(b""), 0xcbf2_9ce4_8422_2325);
+    assert_eq!(packing::mark(b"foobar"), 0x8594_4171_f739_67e8, "FNV-1a as published");
+    let whole = packing::mark(b"==\tbasic\nstencil\tbasic\n");
+    for other in [&b"==\tbasic\nstencil\tbasid\n"[..], b"==\tbasci\nstencil\tbasic\n", b"==\tbasic\nstencil\tbasic", b"==\tbasic\n"] {
+        assert_ne!(packing::mark(other), whole);
+    }
+}
+
 #[test]
 fn the_parts_of_a_stencils_file_are_in_its_record() {
     for id in ["arrows", "uml-class", "bpmn", "decorative"] {

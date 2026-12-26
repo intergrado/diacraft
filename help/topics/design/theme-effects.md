@@ -15,7 +15,7 @@ The **effects** are how a theme paints shapes: their fills, line styles and shad
 2. Choose [Effects](ctl:ThemeEffectsGallery) or [Connectors](ctl:ThemeConnectorsGallery).
 3. Click a tile. Point at a tile first to see it on the page.
 
-Each tile is a small drawing in the page's own colours. The tile of the page's own scheme is marked, and a page whose scheme is not in the list marks none. Both entries are greyed while the page has no theme.
+Each tile is a small drawing in the page's own colors. The tile of the page's own scheme is marked, and a page whose scheme is not in the list marks none. Both entries are grayed while the page has no theme.
 
 The commands [Theme Effects](cmd:theme.effects) and [Theme Connectors](cmd:theme.connectors) take a `scheme`. The schemes are those of the five built-in themes (`tidepool`, `fernwood`, `cinderglow`, `inkstone` and `plumline`), and twelve more that are not themes:
 
@@ -23,7 +23,7 @@ The commands [Theme Effects](cmd:theme.effects) and [Theme Connectors](cmd:theme
 
 DiaCraft draws the glow of Fenlight, the reflection of Riverglass and the soft edges of Fogmeadow on the page, in PNG, SVG and PDF files and in print. An EMF picture leaves them out. The bevels of Brookpebble, Pewtermark and Dewbead are drawn with the light and the material the theme gives them.
 
-The page keeps its theme, its colours, its fonts and its variant. These stay as they were:
+The page keeps its theme, its colors, its fonts and its variant. These stay as they were:
 
 - a fill, a line or a shadow that you set on a shape;
 - a shape that does not follow the theme, and a shape on a locked layer;
@@ -39,7 +39,7 @@ A themed page has an **embellishment level**: how much detail the theme asks of 
 2. Choose [Embellishment](ctl:EmbellishmentGallery).
 3. Click a level. The page's level is marked.
 
-The entry is greyed while the page has no theme. The command [Embellishment](cmd:theme.embellishment) takes a `level`: `automatic`, `low`, `medium` or `high`.
+The entry is grayed while the page has no theme. The command [Embellishment](cmd:theme.embellishment) takes a `level`: `automatic`, `low`, `medium` or `high`.
 
 Only a shape whose own formulas read the level looks different. Among DiaCraft's stencils, these are the classifier shapes of UML Class, such as Class, Interface and Enumeration:
 
@@ -62,10 +62,17 @@ Open the menu of the [Themes](ctl:ThemesGallery) gallery with the arrow at its e
 
 The setting is yours and not the drawing's. It is on at first, DiaCraft keeps it for the next start, and it is not an undo step.
 
-It covers a shape that you drop or draw, a text box, a connector, an AutoConnect shape, a callout, a container and a swimlane. It also covers a picture, text or link that you paste from another program. Shapes already on the page do not change.
+It covers every command that makes a shape:
+
+- a shape that you drop or draw, a text box, a connector, a callout, a container and a swimlane;
+- the table of a shape report;
+- the shapes that a chart builds for you, such as an organization chart that you import or the tasks that you add to a Gantt chart;
+- a picture, text or link that you paste from another program.
+
+Shapes already on the page do not change.
 
 - With the setting off, an AutoConnect copy keeps the look of the shape it copies.
 - A shape that you copy and paste inside DiaCraft, or duplicate, keeps what the first shape had.
-- Some commands that build shapes for you, such as an organization chart import, can still give their shapes the theme.
+- A Gantt chart, a timeline or a calendar that is built again keeps the look of each part that it had.
 
-Apply a theme to the page, and every shape that you made with the setting off takes it. A variant or a colour set also themes such a shape when it came from a master. A shape that you drew keeps its look until you apply a theme.
+Apply a theme to the page, and every shape that you made with the setting off takes it. A variant or a color set also themes such a shape when it came from a master. A shape that you drew keeps its look until you apply a theme.

@@ -1,0 +1,113 @@
+# Lines of the features area whose literals are not looked up on purpose (`cargo xtask i18n`). An entry is `path :: whole line`; one that covers no line is an error.
+# The names of the encodings a text file is read in (Data Selector) are standards' names and stay as they are.
+crates/ui-egui/src/features/data/selector.rs :: const ENCODINGS: [(&str, &str); 3] = [("utf-8", "UTF-8"), ("utf-16", "UTF-16"), ("windows-1252", "Windows-1252")];
+# What is wrong with a command's parameters is for the program that sent them.
+crates/ui-egui/src/features/data/link_wizard.rs :: let wrong = || bad(cmd, format!("`shapes` must be an array of 1 to {MAX_SHAPES_PER_DATA_COMMAND} shape ids"));
+# The name the engine gives a shape with none, which is a name of the drawing.
+crates/ui-egui/src/features/data/refresh_conflicts/listed.rs :: shape_name: text("shape_name").unwrap_or_else(|| format!("Sheet.{shape}")),
+# Lengths: a number and its unit stay as they are written.
+crates/ui-egui/src/features/container.rs :: ("0 mm", 0.0),
+crates/ui-egui/src/features/container.rs :: ("2.5 mm", 0.098425),
+crates/ui-egui/src/features/container.rs :: ("5 mm", 0.19685),
+crates/ui-egui/src/features/container.rs :: ("7.5 mm", 0.295276),
+crates/ui-egui/src/features/container.rs :: ("10 mm", 0.393701),
+crates/ui-egui/src/features/container.rs :: ("15 mm", 0.590551),
+crates/ui-egui/src/features/container.rs :: ("20 mm", 0.787402),
+crates/ui-egui/src/features/container.rs :: ("30 mm", 1.181102),
+crates/ui-egui/src/features/container.rs :: ("40 mm", 1.574803),
+crates/ui-egui/src/features/container.rs :: ("0 in", 0.0),
+crates/ui-egui/src/features/container.rs :: ("0.0625 in", 0.0625),
+crates/ui-egui/src/features/container.rs :: ("0.125 in", 0.125),
+crates/ui-egui/src/features/container.rs :: ("0.1875 in", 0.1875),
+crates/ui-egui/src/features/container.rs :: ("0.25 in", 0.25),
+crates/ui-egui/src/features/container.rs :: ("0.375 in", 0.375),
+crates/ui-egui/src/features/container.rs :: ("0.5 in", 0.5),
+crates/ui-egui/src/features/container.rs :: ("0.75 in", 0.75),
+crates/ui-egui/src/features/container.rs :: ("1 in", 1.0),
+# Why a command cannot run: English until the engine's own messages are translated.
+crates/ui-egui/src/features/container.rs :: let params = self.container_style_call(named("a style of the gallery")?)?;
+crates/ui-egui/src/features/container.rs :: let margin = match named("a margin: none, narrow, medium, wide or inches")?.parse::<f64>() {
+crates/ui-egui/src/features/format.rs :: "the shapes selected are on another page than the one shown: select the shapes on the page shown, or show the page they are on";
+crates/ui-egui/src/features/format.rs :: let msg = "the text box is not made yet: end it first".to_owned();
+crates/ui-egui/src/features/format_fx.rs :: let wrong = || format!("`{key}` must be a number from {from} to {to}");
+crates/ui-egui/src/features/format_fx.rs :: let Some(doc) = self.session.document() else { return Some("no document open".to_owned()) };
+crates/ui-egui/src/features/format_fx.rs :: (!themed).then(|| "the page has no theme: apply one first (Design, Themes)".to_owned())
+crates/ui-egui/src/features/distribute.rs :: 0 => "nothing is selected".to_owned(),
+crates/ui-egui/src/features/distribute.rs :: 1 => "one shape is selected".to_owned(),
+crates/ui-egui/src/features/distribute.rs :: 2 => "two shapes are selected".to_owned(),
+crates/ui-egui/src/features/distribute.rs :: n => format!("{n} shapes are selected"),
+crates/ui-egui/src/features/org.rs :: const OPERATIONS: &str = "layout, relayout, style, family, arrange, picture, picture_delete, picture_hide, export or pictures";
+crates/ui-egui/src/features/org.rs :: let style = named("default or one of the ids of orgchart.styles")?;
+crates/ui-egui/src/features/org.rs :: let family = named("one of the ids of orgchart.change_family")?;
+# Names of undo steps, which the drawing's history keeps in English as the engine does.
+crates/ui-egui/src/features/format.rs :: self.format_text_of(&params, None, Some(if up { "Increase Font Size" } else { "Decrease Font Size" }))
+crates/ui-egui/src/features/format/new_box.rs :: ("bold", _) => Some("Bold"),
+crates/ui-egui/src/features/format/new_box.rs :: ("align", Some("left")) => Some("Align Left"),
+# The names of types in a debug print, which no person reads in the window.
+crates/ui-egui/src/features/container/pictures.rs :: f.debug_struct("Pictures").field("kept", &self.kept.len()).finish()
+crates/ui-egui/src/features/page_design.rs :: f.debug_struct("Pictures").field("kept", &self.kept.len()).finish()
+crates/ui-egui/src/features/org/family.rs :: f.debug_struct("Gallery").field("pictures", &self.pictures.len()).finish()
+crates/ui-egui/src/features/org/style.rs :: f.debug_struct("Gallery").field("list", &self.list.len()).field("error", &self.error).field("pictures", &self.pictures.len()).finish()
+# The name the engine gives a shape with none, which is a name of the drawing.
+crates/ui-egui/src/features/distribute.rs :: let loose: Vec<String> = answer["loose"].as_array().into_iter().flatten().filter_map(Value::as_u64).map(|id| format!("Sheet.{id}")).collect();
+# Names of data graphics, which stay as they are: the gallery's order of the names the engine's style table spells.
+crates/ui-egui/src/features/data/graphic.rs :: "Text callout",
+crates/ui-egui/src/features/data/graphic.rs :: "Text callout 3",
+crates/ui-egui/src/features/data/graphic.rs :: "Mobile callout",
+crates/ui-egui/src/features/data/graphic.rs :: "Email callout",
+crates/ui-egui/src/features/data/graphic.rs :: "Time callout",
+crates/ui-egui/src/features/data/graphic.rs :: "Phone callout",
+crates/ui-egui/src/features/data/graphic.rs :: "Location callout",
+crates/ui-egui/src/features/data/graphic.rs :: "Dollar callout",
+crates/ui-egui/src/features/data/graphic.rs :: "Euro callout",
+crates/ui-egui/src/features/data/graphic.rs :: "Date callout",
+crates/ui-egui/src/features/data/graphic.rs :: "Currency callout",
+crates/ui-egui/src/features/data/graphic.rs :: "Icon callout 1",
+crates/ui-egui/src/features/data/graphic.rs :: "Icon callout 2",
+crates/ui-egui/src/features/data/graphic.rs :: "Icon callout 3",
+crates/ui-egui/src/features/data/graphic.rs :: "Icon callout 4",
+crates/ui-egui/src/features/data/graphic.rs :: ["Icon set 1", "Icon set 2", "Icon set 3", "Icon set 4", "Boxes", "Filled circles", "Flags", "Status icons", "Colored shapes", "Lights"];
+crates/ui-egui/src/features/data/graphic.rs :: "Data bar 1",
+crates/ui-egui/src/features/data/graphic.rs :: "Data bar 2",
+crates/ui-egui/src/features/data/graphic.rs :: "Data bar 3",
+crates/ui-egui/src/features/data/graphic.rs :: "Data bar 4",
+crates/ui-egui/src/features/data/graphic.rs :: "Progress bar",
+crates/ui-egui/src/features/data/graphic.rs :: "Progress circle",
+crates/ui-egui/src/features/data/graphic.rs :: "Star rating",
+crates/ui-egui/src/features/data/graphic.rs :: "People rating",
+crates/ui-egui/src/features/data/graphic.rs :: "Speedometer",
+crates/ui-egui/src/features/data/graphic.rs :: "Thermometer",
+# The name of a field in a scratch drawing that a tile's picture is made of.
+crates/ui-egui/src/features/data/graphic.rs :: const SAMPLE_FIELD: &str = "Sample";
+# A name in the window's element list, which programs read.
+crates/ui-egui/src/features/data/graphic.rs :: app.note(format!("menu.datagraphic.heading.{title} ({count})"), said.rect, false);
+# Names of undo steps, which the drawing's history keeps in English as the engine does.
+crates/ui-egui/src/features/data/graphic_edit.rs :: const NEW_LABEL: &str = "New Data Graphic";
+# A date form: dates are not translated yet.
+crates/ui-egui/src/features/data/graphic_item.rs :: Some(Editing::Date { month, .. }) => Some(month.strftime("%Y-%m").to_string()),
+# A style name of the engine's, compared as a value.
+crates/ui-egui/src/features/data/graphic_item.rs :: let row = if style == "Filled circles" { "DataIcon" } else { "DisplayIcon" };
+# The stored form of a date in an operand, read and written as a value.
+crates/ui-egui/src/features/data/graphic_item/calendar.rs :: *operand = Some(Operand { kind: OperandKind::Date, text: date.strftime("%Y-%m-%d").to_string() });
+crates/ui-egui/src/features/data/graphic_item/data_graphic_item_dialog.rs :: let held = before.filter(|o| o.kind == OperandKind::Date).and_then(|o| Date::strptime("%Y-%m-%d", &o.text).ok());
+# Debug print name.
+crates/ui-egui/src/features/data/graphic_item/icons.rs :: f.debug_tuple("Icons").field(&self.0.len()).finish()
+# Why a read failed: an engine error's message, English until the engine's own messages are translated.
+crates/ui-egui/src/features/data/reads.rs :: let msg = format!("the file could not be read in the background: {error}");
+crates/ui-egui/src/features/data/reads/data_read.rs :: let msg = "the read stopped without an answer".to_owned();
+# Column headings the wizard looks for in a file of employees, compared with the file's own as values.
+crates/ui-egui/src/features/org/import.rs :: const IDENTIFIER_HEADINGS: &[&str] = &["Identifier", "ID", "Employee ID", "Employee Number", "Unique ID", "Position ID", "Position", "Name"];
+crates/ui-egui/src/features/org/import.rs :: const NAME_HEADINGS: &[&str] = &["Name", "Full Name", "Employee Name", "Employee", "Display Name"];
+crates/ui-egui/src/features/org/import.rs :: const REPORTS_TO_HEADINGS: &[&str] = &["Reports To", "Manager ID", "Manager", "Supervisor ID", "Supervisor", "Reports To ID", "Boss"];
+crates/ui-egui/src/features/org/import.rs :: const TITLE_HEADINGS: &[&str] = &["Title", "Job Title", "Role"];
+# Words of the engine's notes, compared as values.
+crates/ui-egui/src/features/org/people.rs :: let refuses = |note: &&str| note.contains(": an import takes at most ") || note.contains("an import cannot place");
+# Why a command cannot run: English until the engine's own messages are translated.
+crates/ui-egui/src/features/documentation.rs :: Some(_) => "this shape has no documentation: it is no BPMN element, flow or lane of that page",
+crates/ui-egui/src/features/documentation.rs :: None => "there is no such page",
+# A unit: numbers and units are not translated yet.
+crates/ui-egui/src/features/move_shapes/draft.rs :: angle: format!("{} deg", five_places(height.atan2(width).to_degrees())),
+# A piece of the export's sentence, which files/export.rs composes: it turns with that sentence.
+# Words of the engine's notes, compared as values.
+crates/ui-egui/src/features/subprocess/words.rs :: const POOL_NOTE: &str = "The pool stays here";
+crates/ui-egui/src/features/subprocess/words.rs :: const LANES_NOTE: &str = "swimlanes, which";

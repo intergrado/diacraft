@@ -5,7 +5,7 @@ summary: Save or export one page as an .excalidraw scene, alone or inside a PNG 
 keywords: excalidraw, scene, save, save as, export, copy, clipboard, convert, png, svg, picture, page, summary, json
 site: no
 ---
-DiaCraft writes one page of a drawing as an Excalidraw scene: its rectangles, ellipses and diamonds, texts, connectors and their glue, groups, pictures, colours and links. Open the file in Excalidraw or in DiaCraft.
+DiaCraft writes one page of a drawing as an Excalidraw scene: its rectangles, ellipses and diamonds, texts, connectors and their glue, groups, pictures, colors and links. Open the file in Excalidraw or in DiaCraft.
 
 A scene has no pages. Save the drawing as a `.diacraft` file too when it has more than one.
 
@@ -22,7 +22,7 @@ While the drawing has a page that the file does not hold, the drawing stays unsa
 
 A stencil is not offered this type. If the drawing holds a macro project, DiaCraft asks before it saves, since the file cannot hold one.
 
-A drawing you opened from a scene is a new drawing with no file. Save offers the Excalidraw type first for it. The shapes that came from the scene keep their identity in the file. They do not keep the hand-drawn look: DiaCraft writes clean lines and plain fills.
+A drawing you opened from a scene is a new drawing with no file. Save offers the Excalidraw type first for it. The shapes that came from the scene keep their identity in the file, and their hand-drawn look and hatching go back with them.
 
 ## Export a copy {#export}
 
@@ -54,10 +54,13 @@ After each save or export of a scene, a card over the drawing says what the file
 - A rectangle, an ellipse and a diamond stay shapes of those kinds. Any other shape is saved as its outline, so it looks the same and edits as lines. A curve becomes short straight pieces, and a hole in a shape is filled.
 - A connector stays an arrow or a line through the same points. An end glued to a rectangle, an ellipse, a diamond, a picture or a text stays attached. Any other end is free.
 - The text of a shape stays in the shape when it stands in its middle, and the text of a connector stays on its line. Any other text is an element of its own, in a group with its shape.
-- A text keeps its first size, colour and font. Excalidraw has its own fonts, and a text in any other font is saved in Liberation Sans. Bold, italic and underline are not kept.
-- Pictures (PNG, JPEG, GIF, WebP, BMP and SVG) are kept in the file, with their crop. Any other picture is a grey rectangle.
-- A gradient and a pattern become one colour, and shadows and other effects are left out.
-- The background pages that the page shows are behind it, and locked. A background page of one colour becomes the colour of the scene.
+- A text keeps its first size, color and font. Excalidraw has its own fonts, and a text in any other font is saved in Liberation Sans. Bold, italic and underline are not kept.
+- A shape drawn with the [hand-drawn look](topic:hand-drawn) stays hand-drawn. Excalidraw has fewer strengths and its own wobble, so it looks near, not the same. The added weight of a sketched line is not kept, and a curve of a sketched outline becomes straight pieces.
+- A hatched fill stays hatched, as slanted lines or as crossed lines. Level and upright lines become slanted ones, and a color behind the marks is not kept.
+- On a page with [handwritten labels](topic:hand-drawn#handwritten-labels), the text is saved in Excalidraw's handwriting font.
+- Pictures (PNG, JPEG, GIF, WebP, BMP and SVG) are kept in the file, with their crop. Any other picture is a gray rectangle.
+- A gradient and any other fill pattern become one color, and shadows and other effects are left out.
+- The background pages that the page shows are behind it, and locked. A background page of one color becomes the color of the scene.
 - A shape on a hidden layer is not saved. The card says how many there are.
 
 A page that DiaCraft could not open again, such as one with very many shapes, is not written. The message says why, and a file that was there stays as it was.

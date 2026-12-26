@@ -21,6 +21,26 @@ pub(in crate::model) enum Family {
     /// `cylinder3`, `cylinder2`, `cylinder` and `datastore`.
     Cylinder,
     Document,
+    /// `cloud`: six cubic curves.
+    Cloud,
+    /// `singleArrow`: a shaft and one head.
+    SingleArrow,
+    /// `doubleArrow`: a shaft and a head at each end.
+    DoubleArrow,
+    /// `curlyBracket`: an open line with its point at the middle of its left side, never filled.
+    CurlyBracket,
+    /// `module`: a box with two jetties on its left side.
+    Module,
+    /// `folder`: a box with a tab on its top.
+    Folder,
+    /// `cube`: a box seen from its front, its depth to the top left.
+    Cube,
+    /// `umlFrame`: the line of a box with a filled tab in its top left corner.
+    UmlFrame,
+    /// `callout`: a box with a tail on its bottom, inside the shape's own box.
+    Callout,
+    /// `umlLifeline`: a head with a stem down to the foot of the box.
+    Lifeline,
     Line,
     PartialRect,
     Waypoint,
@@ -51,6 +71,16 @@ impl Family {
             Some("card") => Family::Card,
             Some("cylinder3" | "cylinder2" | "cylinder" | "datastore") => Family::Cylinder,
             Some("document") => Family::Document,
+            Some("cloud") => Family::Cloud,
+            Some("singleArrow") => Family::SingleArrow,
+            Some("doubleArrow") => Family::DoubleArrow,
+            Some("curlyBracket") => Family::CurlyBracket,
+            Some("module") => Family::Module,
+            Some("folder") => Family::Folder,
+            Some("cube") => Family::Cube,
+            Some("umlFrame") => Family::UmlFrame,
+            Some("callout") => Family::Callout,
+            Some("umlLifeline") => Family::Lifeline,
             Some("line") => Family::Line,
             Some("partialRectangle" | "tableRow") => Family::PartialRect,
             Some("waypoint") => Family::Waypoint,
@@ -73,9 +103,25 @@ impl Family {
             | Family::Step
             | Family::Note
             | Family::Card
-            | Family::Document => Some(Corners::Polygon),
-            // A stencil draws its own corners; draw.io rounds none of them for `rounded=1`.
-            Family::Ellipse | Family::DoubleEllipse | Family::Cylinder | Family::Line | Family::Waypoint | Family::Stencil => None,
+            | Family::Document
+            | Family::SingleArrow
+            | Family::DoubleArrow
+            | Family::CurlyBracket => Some(Corners::Polygon),
+            // A stencil draws its own corners; draw.io rounds none of them for `rounded=1`. A folder's are rows of its body, since its tab has none, and a callout's are rows
+            // too, since the tip of its tail has none, and a lifeline's, which go by the sides of its head.
+            Family::Ellipse
+            | Family::DoubleEllipse
+            | Family::Cylinder
+            | Family::Cloud
+            | Family::Module
+            | Family::Folder
+            | Family::Cube
+            | Family::UmlFrame
+            | Family::Callout
+            | Family::Lifeline
+            | Family::Line
+            | Family::Waypoint
+            | Family::Stencil => None,
         }
     }
 }

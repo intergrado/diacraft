@@ -17,6 +17,7 @@ use diacraft_doc::{
     Style, Text, TextPart,
 };
 
+use crate::carry::shell::rides_in_text;
 use crate::work;
 
 thread_local! {
@@ -83,7 +84,7 @@ impl SheetStamps {
             bump(1);
             cost.parts = cost.parts.saturating_add(1);
             match part {
-                TextPart::Chars(chars) => cost.bytes = cost.bytes.saturating_add(chars.len() as u64),
+                TextPart::Chars(chars) | TextPart::Hidden(chars) => cost.bytes = cost.bytes.saturating_add(chars.len() as u64),
                 TextPart::Fld { text, .. } => cost.bytes = cost.bytes.saturating_add(text.len() as u64),
                 TextPart::Raw(node) => cost.parts = cost.parts.saturating_add(raw_nodes(node)),
                 TextPart::OdfRaw(node) | TextPart::NativeRaw(node) => cost.parts = cost.parts.saturating_add(raw_nodes(node)),
@@ -288,7 +289,8 @@ fn sheet(d: &mut Digest, s: &Sheet) {
 fn text(d: &mut Digest, t: &Text) {
     // The characters between two markers are one run, however the model split them: VSDX writes them as one text and reads them back as one.
     let mut run = String::new();
-    count(d, t.parts.len().min(1));
+    // Whether the text has any part that VSDX says: a text of riding parts alone is written as an empty one, and reads back with no parts.
+    count(d, usize::from(t.parts.iter().any(|part| !rides_in_text(part))));
     for part in &t.parts {
         bump(1);
         let marker: Option<(u8, u32, &str)> = match part {
@@ -309,7 +311,7 @@ fn text(d: &mut Digest, t: &Text) {
                 None
             }
             // What rides is not what VSDX says.
-            TextPart::OdfRaw(_) | TextPart::NativeRaw(_) => None,
+            TextPart::OdfRaw(_) | TextPart::NativeRaw(_) | TextPart::Hidden(_) => None,
         };
         if let Some((tag, ix, shown)) = marker {
             d.bytes(b"c").text(&std::mem::take(&mut run));

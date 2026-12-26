@@ -32,6 +32,10 @@ diacraft-geom = { workspace = true }
 # The writer of files deflates a compressed page and a stencil (`write_file.rs`), with the pure-Rust backend the container inflates with.
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 
+[build-dependencies]
+# `build.rs` deflates the table of the library names, and the reader inflates it once (`model/figures/library.rs`).
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+
 [dev-dependencies]
 # This crate's own tests read through `test-support`, so they turn it on, whichever package is tested.
 diacraft-mxfile = { workspace = true, features = ["test-support"] }

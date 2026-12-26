@@ -13,6 +13,9 @@ use std::sync::Arc;
 use diacraft_doc::{CellAddr, Document, Master, Owner, Page, RowKey, Shape, ShapeRef, SheetRef};
 use diacraft_odg::GroupPoint;
 
+use crate::draw::{ConnectionPoint, own_way_out};
+
+use super::empty_groups::shows_its_masters_shapes;
 use super::flattener::MAX_ROWS;
 use super::{DrawReader, Flattener, LookReader, MAX_SHAPE_DEPTH, PageBasis, Work};
 
@@ -28,6 +31,9 @@ pub(super) struct Walked {
     pub sides: HashMap<(u32, u32), [u32; 4]>,
     /// The connection points of each group that a connector is glued to at one, by the `ID` of the page and of the group.
     pub points: HashMap<(u32, u32), Vec<GroupPoint>>,
+    /// The shapes that hold none and show their master's, which are groups in the file, and the figure each draws itself, by the `ID` of the page and of the shape.
+    pub shown: HashSet<(u32, u32)>,
+    pub figures: HashMap<(u32, u32), Arc<Shape>>,
 }
 
 impl Flattener<'_, '_, '_> {
@@ -67,9 +73,14 @@ fn points_of(draw: &DrawReader<'_>, at: &ShapeRef, work: &mut Work) -> Result<Ve
     }
     work.tick(rows as u64)?;
     let points = draw.connection_points_within(at, MAX_ROWS).unwrap_or_default();
-    let way = |(x, y): (f64, f64)| (x.is_finite() && y.is_finite() && (x != 0.0 || y != 0.0)).then_some((x, y));
     let there = points.into_iter().filter(|point| point.x.is_finite() && point.y.is_finite());
-    Ok(there.map(|point| GroupPoint { row: point.index, place: (point.x, point.y), way: way((point.dir_x, point.dir_y)) }).collect())
+    // Where the file says the way through the group, that is the direction as the cells give it.
+    let through = draw.doc().shape(at).map(|shape| diacraft_odg::rows_left_through(shape)).unwrap_or_default();
+    let way = |point: &ConnectionPoint| {
+        let given = (point.dir_x, point.dir_y);
+        if through.contains(&point.index) { Some(given) } else { own_way_out(draw, at, point) }
+    };
+    Ok(there.map(|point| GroupPoint { row: point.index, place: (point.x, point.y), way: way(&point) }).collect())
 }
 
 /// The standard glue id LibreOffice gives the point at the shares (`x`, `y`) of a box whose bottom left corner is (0, 0): 0 the middle of the top, 1 of the right, 2 of the bottom, 3 of the left.
@@ -151,7 +162,17 @@ pub(super) fn walk<'d, 'c>(
                 out.hidden.try_reserve(1).map_err(|_| "there is not enough memory to save the hidden texts".to_owned())?;
                 out.hidden.insert((page.id, shape.id));
             }
-            if shape.has_members() {
+            let shows = shows_its_masters_shapes(shape, &at, look);
+            if shows {
+                out.shown.try_reserve(1).map_err(|_| "there is not enough memory to save the shapes of the masters".to_owned())?;
+                out.shown.insert((page.id, shape.id));
+                if let Some(figure) = one.figure(shape, &at, work)? {
+                    let bytes = work.price(&figure);
+                    work.charge(0, bytes)?;
+                    out.figures.insert((page.id, shape.id), Arc::new(figure));
+                }
+            }
+            if shape.has_members() || shows {
                 if let Some(sides) = one.group_sides(&own, work)? {
                     out.sides.try_reserve(1).map_err(|_| "there is not enough memory to save the groups' glue points".to_owned())?;
                     out.sides.insert((page.id, shape.id), sides);

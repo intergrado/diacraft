@@ -16,20 +16,20 @@ fn at(p: &Point, w: f64, h: f64) -> (f64, f64) {
 }
 
 #[test]
-fn the_sides_are_the_four_middles_and_grid3_has_three_on_each_side_facing_outward() {
+fn the_sides_are_the_four_middles_and_grid3_has_three_on_each_side_facing_into_the_box() {
     let middles: Vec<(f64, f64)> = SIDES.iter().map(|p| at(p, 1.0, 1.0)).collect();
     assert_eq!(middles, [(0.5, 1.0), (0.0, 0.5), (0.5, 0.0), (1.0, 0.5)]);
     let mut per_side = [0; 4];
     for p in &GRID3 {
         let (x, y) = at(p, 1.0, 1.0);
         let side = match (p.dx, p.dy) {
-            (dx, dy) if dx == 0.0 && dy == 1.0 => 0,
-            (dx, dy) if dx == -1.0 && dy == 0.0 => 1,
-            (dx, dy) if dx == 0.0 && dy == -1.0 => 2,
+            (dx, dy) if dx == 0.0 && dy == -1.0 => 0,
+            (dx, dy) if dx == 1.0 && dy == 0.0 => 1,
+            (dx, dy) if dx == 0.0 && dy == 1.0 => 2,
             _ => 3,
         };
         per_side[side] += 1;
-        // On the side it faces, at a quarter, a half or three quarters.
+        // On the side it faces away from, at a quarter, a half or three quarters.
         let (on, along) = match side {
             0 => (y == 1.0, x),
             1 => (x == 0.0, y),
@@ -46,15 +46,15 @@ fn the_sides_are_the_four_middles_and_grid3_has_three_on_each_side_facing_outwar
 }
 
 #[test]
-fn the_ring_is_on_the_ellipse_and_every_point_leaves_along_an_axis_away_from_the_centre() {
+fn the_ring_is_on_the_ellipse_and_every_point_faces_along_an_axis_toward_the_centre() {
     assert_eq!(RING8.len(), 8);
     for (k, p) in RING8.iter().enumerate() {
         let (x, y) = at(p, 1.0, 1.0);
         let (rx, ry) = ring_point(k, 8);
         assert!((x - rx).abs() < 1e-9 && (y - ry).abs() < 1e-9, "point {k}: ({x}, {y}) against ({rx}, {ry})");
         assert!(((x - 0.5).powi(2) + (y - 0.5).powi(2) - 0.25).abs() < 1e-9, "point {k} is on the ellipse");
-        assert_eq!(p.dx.abs() + p.dy.abs(), 1.0, "point {k} leaves along an axis");
-        assert!((x - 0.5) * p.dx + (y - 0.5) * p.dy >= -1e-9, "point {k} faces away from the centre");
+        assert_eq!(p.dx.abs() + p.dy.abs(), 1.0, "point {k} faces along an axis");
+        assert!((x - 0.5) * p.dx + (y - 0.5) * p.dy <= 1e-9, "point {k} faces toward the centre");
     }
     // On a box that is not a square the points are shares of it.
     let (x, y) = at(&RING8[2], 2.0, 1.0);

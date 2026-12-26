@@ -13,6 +13,7 @@ mod status_item;
 pub(crate) use status_bar_prefs::StatusBarPrefs;
 pub(crate) use status_item::StatusItem;
 
+use diacraft_i18n::{filled, n_, text, tl};
 use egui::{Align2, Rect, Response, Sense, Stroke, Ui, WidgetInfo, pos2, vec2};
 use serde_json::{Value, json};
 
@@ -22,13 +23,14 @@ use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets::{self, label_colour, paint_button_bg};
 
 /// The title of the menu.
-pub const TITLE: &str = "Customize Status Bar";
+pub const TITLE: &str = n_!("Customize Status Bar");
 
 /// What the Macro Recording item says: DiaCraft records no macros.
-const NOT_RECORDING: &str = "Not Recording";
+const NOT_RECORDING: &str = n_!("Not Recording");
 
 /// What the Permissions item says: DiaCraft restricts no drawing.
-const PERMISSIONS_OFF: &str = "Off";
+// i18n: The value of Permissions in the status bar's menu: no drawing is restricted.
+const PERMISSIONS_OFF: &str = n_!("Off");
 
 /// The height of a row of the menu, and its width.
 const ROW: f32 = 24.0;
@@ -80,6 +82,19 @@ impl DiacraftApp {
         }
     }
 
+    /// [`Self::status_value`] as the menu shows it, in the window's language: `window.statusBar`'s state keeps the English.
+    fn status_value_words(&self, item: StatusItem) -> Option<String> {
+        match item {
+            StatusItem::PageNumber => self.page_of_pages().map(|(n, of)| {
+                // i18n: The value of Page Number in the status bar's menu. {n}: the page's number; {of}: the number of pages.
+                filled(tl!("{n} of {of}"), &[("n", &n.to_string()), ("of", &of.to_string())])
+            }),
+            StatusItem::MacroRecording => Some(text(NOT_RECORDING).to_owned()),
+            StatusItem::Permissions => Some(text(PERMISSIONS_OFF).to_owned()),
+            _ => self.status_value(item),
+        }
+    }
+
     /// What the window's state says of the bar (`statusBar`): the menu's items in order, each with its key, its name, whether it is ticked, and its value.
     pub(crate) fn status_bar_state(&self) -> Value {
         let prefs = self.status_bar_prefs();
@@ -110,7 +125,7 @@ impl DiacraftApp {
             .style(egui::containers::menu::menu_style)
             .align(egui::RectAlign::TOP_START)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .accessible_name(TITLE)
+            .accessible_name(text(TITLE))
             .open_memory(pressed.then_some(egui::SetOpenCommand::Bool(true)))
             .show(|ui| {
                 // As wide as its rows, and as tall as the window lets a menu be: a short window scrolls it (`menu_scroll`).
@@ -129,25 +144,26 @@ impl DiacraftApp {
         if let Some((item, on)) = chosen
             && let Err(e) = self.execute("window.statusBar", &json!({ "item": item.key(), "shown": !on }))
         {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 
     /// The menu's title, over its items.
     fn status_menu_title(&mut self, ui: &mut Ui, t: &Tokens) {
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
-        resp.widget_info(|| WidgetInfo::labeled(egui::Role::Label, true, TITLE));
-        ui.painter().text(pos2(rect.left() + 8.0, rect.center().y), Align2::LEFT_CENTER, TITLE, theme::font(size::LABEL), t.text_dim);
+        resp.widget_info(|| WidgetInfo::labeled(egui::Role::Label, true, text(TITLE)));
+        ui.painter().text(pos2(rect.left() + 8.0, rect.center().y), Align2::LEFT_CENTER, text(TITLE), theme::font(size::LABEL), t.text_dim);
         ui.painter().hline(rect.left() + 6.0..=rect.right() - 6.0, rect.bottom() - 1.0, Stroke::new(1.0, t.separator));
         self.note("status.menu.title", rect, false);
     }
 
     /// A row of the menu: a check mark while `item` is ticked (`on`), its name, and its value at the right.
     fn status_menu_row(&mut self, ui: &mut Ui, t: &Tokens, item: StatusItem, on: bool) -> Response {
-        let value = self.status_value(item);
+        let value = self.status_value_words(item);
+        let name = text(item.label());
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
         resp.widget_info(|| {
-            let mut info = WidgetInfo::selected(egui::Role::CheckBox, true, on, item.label());
+            let mut info = WidgetInfo::selected(egui::Role::CheckBox, true, on, name);
             info.current_text_value.clone_from(&value);
             info
         });
@@ -158,8 +174,8 @@ impl DiacraftApp {
         }
         let font = theme::font(size::LABEL);
         let ink = label_colour(t, true);
-        let name_w = widgets::text_width(ui, item.label(), &font);
-        painter.text(pos2(rect.left() + MARK, rect.center().y), Align2::LEFT_CENTER, item.label(), font.clone(), ink);
+        let name_w = widgets::text_width(ui, name, &font);
+        painter.text(pos2(rect.left() + MARK, rect.center().y), Align2::LEFT_CENTER, name, font.clone(), ink);
         if let Some(value) = &value {
             // The value takes the room right of the name, and gives up its start before it would run over the name.
             let room = rect.right() - 10.0 - (rect.left() + MARK + name_w + 16.0);
@@ -171,29 +187,47 @@ impl DiacraftApp {
         resp
     }
 
-    /// The rows of the Switch Windows menu: one for each window of the drawing in the order they were opened, the one in front marked, and Close Window
-    /// after them, which waits while the drawing has one window. A press on a window's row brings it to the front, and the menu closes, as a press on a row of a menu does.
+    /// The rows of the Switch Windows menu: one for each window of each drawing in the order of the row of tabs, the one in front marked, and Close Window
+    /// after them, which closes the drawing with its last window. A press on a window's row brings it to the front, and the menu closes, as a press on a row of a menu does.
+    /// A list taller than the window scrolls.
     pub(crate) fn switch_windows_rows(&mut self, ui: &mut Ui, t: &Tokens) {
+        // With one window the row has the name it always had; with several each has the number of its window.
+        let element =
+            |id: u32, several: bool| if several { format!("status.switch_windows.window.{id}") } else { "status.switch_windows.window".to_owned() };
+        self.window_list(ui, t, element, |app, ui| {
+            ui.separator();
+            if app.close_window_row(ui, t) {
+                app.close_front_window(ui.ctx());
+            }
+        });
+    }
+
+    /// The rows of the windows in a list that scrolls when it is taller than the window, as Switch Windows and the All tabs button of the row of tabs show them.
+    /// `element` names the element of each row from its window's id and whether there are several; `after` draws what stands under them.
+    pub(crate) fn window_list(
+        &mut self,
+        ui: &mut Ui,
+        t: &Tokens,
+        element: impl Fn(u32, bool) -> String,
+        after: impl FnOnce(&mut DiacraftApp, &mut Ui),
+    ) {
         let rows = self.view_rows();
         let several = rows.len() > 1;
-        for row in &rows {
-            // With one window the row has the name it always had; with several each has the number of its window.
-            let element = if several { format!("status.switch_windows.window.{}", row.id) } else { "status.switch_windows.window".to_owned() };
-            if self.switch_windows_row(ui, t, &row.title, row.active, &element) {
-                self.show_view_of_row(row.id);
+        let width = rows.iter().map(|row| switch_width(ui, &row.title)).fold(SWITCH_MIN_W, f32::max);
+        widgets::menu_scroll::tall_menu(ui, t, width, |ui| {
+            for row in &rows {
+                if self.switch_windows_row(ui, t, &row.title, row.active, &element(row.id, several)) {
+                    self.show_view_of_row(row.id);
+                }
             }
-        }
-        ui.separator();
-        if self.close_window_row(ui, t) {
-            self.close_view_of_menu();
-        }
+            after(&mut *self, ui);
+        });
     }
 
     /// One row of the Switch Windows menu, named `name` and marked when `ticked`, drawn as the element `element`. → whether it was pressed.
     fn switch_windows_row(&mut self, ui: &mut Ui, t: &Tokens, name: &str, ticked: bool, element: &str) -> bool {
         let font = theme::font(size::LABEL);
-        let width = (MARK + widgets::text_width(ui, name, &font) + 24.0).clamp(SWITCH_MIN_W, SWITCH_MAX_W);
-        let (rect, resp) = ui.allocate_exact_size(vec2(width, ROW), Sense::click());
+        let (rect, resp) = ui.allocate_exact_size(vec2(switch_width(ui, name), ROW), Sense::click());
         resp.widget_info(|| WidgetInfo::selected(egui::Role::CheckBox, true, ticked, name));
         paint_button_bg(ui, rect, &resp, true, false, t, 3);
         if ticked {
@@ -206,18 +240,23 @@ impl DiacraftApp {
         resp.clicked()
     }
 
-    /// The last row of the menu, Close Window (DiaCraft's own): quiet while the drawing has one window. → whether it was pressed.
+    /// The last row of the menu, Close Window (DiaCraft's own): quiet while no drawing is open. → whether it was pressed.
     fn close_window_row(&mut self, ui: &mut Ui, t: &Tokens) -> bool {
-        const LABEL: &str = "Close Window";
-        let enabled = self.command_enabled("window.closeView").is_ok();
+        let label = tl!("Close Window");
+        let enabled = self.close_drawing_verdict().is_ok();
         let font = theme::font(size::LABEL);
         let (rect, resp) = ui.allocate_exact_size(vec2(SWITCH_MIN_W, ROW), if enabled { Sense::click() } else { Sense::hover() });
-        widgets::name_button(&resp, enabled, LABEL);
+        widgets::name_button(&resp, enabled, label);
         paint_button_bg(ui, rect, &resp, enabled, false, t, 3);
-        ui.painter().text(pos2(rect.left() + MARK, rect.center().y), Align2::LEFT_CENTER, LABEL, font, label_colour(t, enabled));
+        ui.painter().text(pos2(rect.left() + MARK, rect.center().y), Align2::LEFT_CENTER, label, font, label_colour(t, enabled));
         self.note("status.close_window".to_owned(), rect, enabled);
         resp.clicked() && enabled
     }
+}
+
+/// The width of a row of Switch Windows that names `name`.
+fn switch_width(ui: &Ui, name: &str) -> f32 {
+    (MARK + widgets::text_width(ui, name, &theme::font(size::LABEL)) + 24.0).clamp(SWITCH_MIN_W, SWITCH_MAX_W)
 }
 
 #[cfg(test)]

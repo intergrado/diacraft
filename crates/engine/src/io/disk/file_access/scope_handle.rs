@@ -1,6 +1,6 @@
 //! This thread's scope, to carry to work it hands to another thread: the window's reading of a file, its export and its print run on threads of their own, and the roots of the request that started them are in force there ([`ScopeHandle::run`]).
 
-use super::{SCOPE, Scope, current, is_automation, with_scope};
+use super::{SCOPE, Scope, current, is_automation, is_marked_process, with_scope};
 
 /// This thread's scope, to carry to work it hands to another thread: the window's reading of a file, its export and its print run on threads of their own, and the roots of
 /// the request that started them are in force there ([`ScopeHandle::run`]).
@@ -26,9 +26,11 @@ impl ScopeHandle {
     /// Runs `f` as the work was first run, for work that is repeated later and on another thread (a stencil opened again in a drawing that is read): **in the captured scope
     /// when that is automation's, and as the person's otherwise**. Work that a request started stays a request's, under its roots, whatever the thread that repeats it is under,
     /// and work that the person started stays the person's even when it is repeated inside a request (a request that has a drawing read opens the person's stencils again).
+    /// The one exception: a handle that was told nothing, in a process marked as automation (`confine_process`), runs under the process's scope.
     pub fn run_replay<T>(self, f: impl FnOnce() -> T) -> T {
         match self.0 {
             Some(Scope::Automation(_)) => with_scope(self.0, f),
+            None if is_marked_process() => with_scope(None, f),
             _ => with_scope(Some(Scope::Unconfined), f),
         }
     }
@@ -40,3 +42,7 @@ impl ScopeHandle {
         if current().is_some() || (is_automation() && !tighter) { f() } else { with_scope(self.0, f) }
     }
 }
+
+#[cfg(kani)]
+#[path = "../../../../../../kani-tests/crates/engine/src/io/disk/file_access/scope_handle/kani_proofs.rs"]
+mod kani_proofs;

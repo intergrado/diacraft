@@ -1,51 +1,71 @@
 //! **How large the pages and masters of a drawing are as the parts of a VSDX file**, for a caller that asks before a save whether a file takes them.
 
-use diacraft_doc::{Connects, Document, Kept, ShapeList};
-use diacraft_opc::xml::{El, Node};
-use diacraft_sheetxml::model::written_len;
+use std::sync::Arc;
 
-use super::trees::build::{PartRoom, connects_el_with, rest_of, shape_el, shapes_el_with, tally};
-use super::{R, WriteError};
+use diacraft_doc::{Document, ForeignData, Shape};
 
-/// The items of the root of a page part, at the most: itself, its declarations and what it says of its white space.
-const ROOT_ITEMS: usize = 16;
+use super::foreign::objects::{object_attrs, object_element};
+use super::from_model::attached::attached;
+use super::from_model::held::written_new;
+use super::from_model::picture_shown::as_written;
+use super::trees::content_part::ContentPart;
 
-/// **The most XML items, and the most bytes, of a page or master part of `doc`** as the writer makes it from the model, neither less than the part has. `None` when the shapes of one
-/// are more than the reader takes of a part. The shapes are made one after the other and let go of, so that no more than one top-level shape is held as a tree. A shape that the writer
-/// refuses for another reason than a size counts nothing: the save says why.
-pub fn largest_part(doc: &Document) -> Option<(u64, u64)> {
-    // What the save takes out and marks as deleted is counted with the drawing.
-    let fitted = crate::pages::text_rows::text_rows(doc, None);
-    let doc = fitted.as_ref().unwrap_or(doc);
-    let pages = doc.pages.iter().map(|p| (&p.shapes, &p.connects, rest_of(&p.ext, "Shapes"), rest_of(&p.ext, "Connects")));
-    let masters = doc.masters.iter().map(|m| (&m.shapes, &m.connects, rest_of(&m.ext, "Shapes"), rest_of(&m.ext, "Connects")));
-    let mut largest = (0, 0);
-    for (shapes, connects, shapes_kept, connects_kept) in pages.chain(masters) {
-        let (items, bytes) = part(shapes, connects, shapes_kept, connects_kept).ok()?;
-        largest = (largest.0.max(items), largest.1.max(bytes));
-    }
-    Some(largest)
+/// The longest id that a relationship can be given. A save numbers the pictures that name none, and no part is larger than with this one.
+const LONGEST_ID: &str = "rId4294967295";
+
+/// What a page or master is as a part of a VSDX file, by [`content_sizes`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ContentSize {
+    /// The XML items of the part.
+    pub items: u64,
+    /// The bytes of its text.
+    pub bytes: u64,
+    /// The most XML items of one row of its lists: a shape with its members, or a connect.
+    pub row_items: u64,
+    /// The most bytes of text of one row of its lists.
+    pub row_bytes: u64,
 }
 
-/// The items and the bytes of one part, whose elements of shapes and of connects keep `shapes_kept` and `connects_kept`. The error is that of a part with no room.
-fn part(shapes: &ShapeList, connects: &Connects, shapes_kept: Option<&Kept>, connects_kept: Option<&Kept>) -> R<(u64, u64)> {
-    let _room = PartRoom::enter(ROOT_ITEMS, 0);
-    let (mut items, mut bytes) = (ROOT_ITEMS as u64, 0_u64);
-    let mut add = |made: R<El>| match made {
-        Ok(el) => {
-            bytes = bytes.saturating_add(written_len(&el));
-            items = items.saturating_add(tally(&[Node::El(el)]).0 as u64);
-            Ok(())
-        }
-        Err(refused @ WriteError::Limit(_)) => Err(refused),
-        Err(_) => Ok(()),
-    };
-    for shape in shapes.iter() {
-        add(shape_el(shape, 0))?;
+/// **The most XML items, and the most bytes, of a page or master part of `doc`**, by [`content_sizes`]. `None` when the shapes of one are more than the reader takes of a part.
+pub fn largest_part(doc: &Document) -> Option<(u64, u64)> {
+    let sizes = content_sizes(doc)?;
+    Some(sizes.iter().fold((0, 0), |(items, bytes), part| (part.items.max(items), part.bytes.max(bytes))))
+}
+
+/// **What each page of `doc`, and then each master, is as a part of the file** that the writer makes from the model: the items that the part has, and no fewer bytes than it has (the numbers of
+/// new relationships are taken to be the longest). `None` when the shapes of one are more than the reader takes of a part. It is counted by the walk that writes the part for a save, so no more than
+/// one top-level shape is held as a tree. A shape that the writer refuses for another reason than a size counts its items alone: the save says why.
+pub fn content_sizes(doc: &Document) -> Option<Vec<ContentSize>> {
+    // What the save adds and takes out is counted with the drawing.
+    let fitted = crate::pages::fit_for_readers(doc, None);
+    let doc = fitted.as_ref().unwrap_or(doc);
+    let fresh = written_new(doc);
+    let pages = doc.pages.iter().map(|page| ContentPart::of_page(page, fresh));
+    let masters = doc.masters.iter().map(|master| ContentPart::of_master(master, fresh));
+    let mut sizes = Vec::with_capacity(doc.pages.len().saturating_add(doc.masters.len()));
+    for content in pages.chain(masters) {
+        let shapes = content.shapes();
+        let with_pictures = attached(shapes, 0, &mut |shape: &Arc<Shape>| Ok(as_saved(doc, shape))).ok()?;
+        sizes.push(content.with_shapes(with_pictures.as_ref().unwrap_or(shapes)).size().ok()?);
     }
-    add(shapes_el_with(&ShapeList::default(), 0, shapes_kept))?;
-    add(connects_el_with(&connects.written(), connects_kept))?;
-    Ok((items, bytes))
+    Some(sizes)
+}
+
+/// The foreign data of `shape` as a save writes it, when that is another than the drawing's: with a relationship to its picture when it names none, and with the attributes of an object when it is a
+/// frame of the other format that the save may carry back as one, whichever are more.
+fn as_saved(doc: &Document, shape: &Arc<Shape>) -> Option<ForeignData> {
+    let foreign = shape.foreign.as_ref()?;
+    let media = foreign.picture.as_ref()?;
+    let picture = as_written(doc, foreign, media, foreign.rel_id.is_none().then_some(LONGEST_ID));
+    if object_element(shape).is_none() {
+        return picture;
+    }
+    let mut object = picture.unwrap_or_else(|| ForeignData::clone(foreign));
+    let attrs = object_attrs(shape, foreign);
+    if attrs.len() > object.attrs.len() {
+        object.attrs = attrs;
+    }
+    Some(object)
 }
 
 #[cfg(test)]

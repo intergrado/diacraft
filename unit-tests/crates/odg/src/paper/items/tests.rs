@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_support::scale_reads;
 
 const ROOT: &str = concat!(
     r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" "#,
@@ -182,5 +183,57 @@ fn the_lengths_and_the_pages_are_given_one_scale() {
         let new = Scale::of(1.0, 20.0);
         let made = made(&part, new).unwrap();
         assert_eq!((said(&made), scale_of_settings(made.as_bytes(), &limits)), (new, new), "{what}: {made}");
+    }
+}
+
+/// The first item of a name that is a number counts, else the first: what the lengths are changed by, and what a save writes into.
+#[test]
+fn the_first_item_that_is_a_number_counts() {
+    let part =
+        |[first, second]: [&str; 2]| settings(&set(SET, &[("ScaleNumerator", "1"), ("ScaleDenominator", first), ("ScaleDenominator", second)]));
+    let fifty = Scale::of(1.0, 50.0);
+    for (what, held, scale, written) in [
+        ("a number first", ["20", "30"], Scale::of(1.0, 20.0), ["50", "30"]),
+        ("a number second", ["x", "20"], Scale::of(1.0, 20.0), ["x", "50"]),
+        ("no number", ["x", "y"], None, ["50", "y"]),
+    ] {
+        assert_eq!(said(&part(held)), scale, "{what}");
+        assert_eq!(made(&part(held), fifty), Some(part(written)), "{what}");
+    }
+}
+
+/// **A first item that is long and no number is read once**, however many of its name follow: each later one is compared with what was found of the first, and its text is not read again. A long text
+/// that begins with plain characters is not read to its end at all.
+#[test]
+fn a_long_first_item_that_is_no_number_is_read_once() {
+    for (start, most) in [("x", 1 << 16), ("&amp;", usize::MAX)] {
+        let long = format!("{start}{}", "x".repeat(1 << 20));
+        let items: Vec<(&str, &str)> =
+            std::iter::once(("ScaleNumerator", long.as_str())).chain(std::iter::repeat_n(("ScaleNumerator", "y"), 1000)).collect();
+        let part = settings(&set(SET, &items));
+        let (scale, read) = scale_reads::of(|| said(&part));
+        assert_eq!(scale, None, "{start}");
+        assert!(read <= part.len().min(most), "{start}: {read} bytes of text read for a number, of a part of {}", part.len());
+    }
+}
+
+/// A text of more than 4,096 bytes is longer than a number: it is none, for the lengths of a file and for its pages alike. The bytes are those of the text, without the markup and references in it.
+#[test]
+fn a_text_longer_than_a_number_is_none() {
+    let limits = Limits::default();
+    let fifty = Scale::of(1.0, 50.0);
+    let zeros = |count: usize| "0".repeat(count) + "50";
+    for (what, text, scale) in [
+        ("4,096 bytes", zeros(4094), fifty),
+        ("4,097 bytes", zeros(4095), None),
+        ("4,097 bytes with blanks", " ".repeat(4095) + "50", None),
+        ("4,097 bytes before a comment", zeros(4095) + "<!---->", None),
+        ("a long comment", format!("<!--{}-->50", "x".repeat(9000)), fifty),
+        ("4,096 bytes with a reference", format!("&#48;{}", zeros(4093)), fifty),
+        ("4,097 bytes with a reference", format!("&#48;{}", zeros(4094)), None),
+        ("line ends of two bytes", "\r\n".repeat(3000) + "50", fifty),
+    ] {
+        let part = settings(&set(SET, &[("ScaleNumerator", "1"), ("ScaleDenominator", &text)]));
+        assert_eq!((said(&part), scale_of_settings(part.as_bytes(), &limits)), (scale, scale), "{what}");
     }
 }

@@ -28,6 +28,7 @@ mod change;
 mod connect;
 mod copy;
 mod data;
+mod dimension;
 mod group;
 mod page;
 mod place;
@@ -37,9 +38,11 @@ mod text;
 
 pub use crate::solutions::garden;
 pub use crate::solutions::panel;
+pub use crate::solutions::unjoined::{has_no_arrows, is_unglued, is_unjoined, is_unjoined_master};
 pub use accessibility::alt_text;
 pub use align_box::{Skipped as UnfittedShape, Updated as BoxesUpdated, update as update_alignment_box};
 pub use arrange::{Turn, Turned, turn_shapes};
+pub use array::array_box;
 pub use autoconnect::{AutoConnected, autoconnect, autoconnect_centre, neighbour};
 pub use behavior::actions;
 pub use behavior::controls;
@@ -50,18 +53,21 @@ pub use callouts::callout_fields;
 pub use callouts::callout_preview;
 pub use change::{Changed, Glued, MAX_CHANGED_SHAPES, MAX_DATA_ROWS, Reglued, Replacement, Skipped, change_shapes};
 pub use clipboard::{
-    Clipboard, ClipboardPicture, MAX_COPY_SHAPES, MAX_PICTURE_PIXELS, MAX_PICTURE_SIDE, PICTURE_PPI, PasteRoute, Pasted, PictureBudget, PictureError,
-    Placement, Raster, copy_shapes, cut_takes, page_shapes, paste_shapes,
+    BROUGHT_WHOLE_DOCUMENTS, Clipboard, ClipboardPicture, LEFT_OUT_OF_A_PASTE, MAX_COPY_SHAPES, MAX_PICTURE_PIXELS, MAX_PICTURE_SIDE, PICTURE_PPI,
+    PasteRoute, Pasted, PictureBudget, PictureError, Placement, Raster, copy_shapes, cut_takes, page_shapes, paste_shapes,
 };
+pub use connect::attached;
 pub use connect::conn_marker;
 pub use connect::conn_points;
 pub use connect::conn_refs;
-pub use connect::connector_split::line_kinds;
-pub use connectors::{ConnectorInfo, End, EndGlue, Which, add_connector, attach_connector_above, connector_info};
+pub use connect::connector_split::{NOT_SPLIT, line_kinds, reads_as_connector};
+pub use connect::row_glue::glue_shape;
+pub use connectors::{ConnectorInfo, End, EndGlue, Which, add_connector, attach_connector_above, connector_info, facing_end, facing_ends};
 pub use data::fields;
 pub use data::links;
 pub use data::shapedata;
 pub use data::shapedata_sets;
+pub use data::shapedata_several;
 pub use diacraft_doc::MAX_SHAPES_NAMED;
 pub use diagram_copy::{
     DiagramCopy, DrawingBudgets, DrawioOptions, DrawioSave, SceneMade, SceneRequest, copy_diagram, make_scene, save_drawio_within,
@@ -98,13 +104,15 @@ pub use placement::{Place, placements};
 pub use protect::move_lock;
 pub use protect::protection;
 pub use read::{ConnectionPoint, Frame, Pose, connection_points, connection_points_within, shape_corners, shape_frame, units_per_inch};
-pub use refit::{Left, MAX_REROUTED};
+pub use refit::{Left, MAX_REROUTED, NOT_AROUND_START};
 pub use rename::is_built_in_style;
 pub use reroute::{MAX_CROSSING_ROWS, Reroute, agreed_reroute, connector_reroute};
 pub use reverse::{NotReversed, Reversal, reverse_ends};
+pub use routable::takes_points_only;
+pub use route::route_scene::PAGE_CUT_START;
 pub use route::routing;
 pub use rows::cubic::curved_line;
-pub use scale::{Scaled, left_alone, resize_shapes, set_factors};
+pub use scale::{Scaled, holds_formula, keeps_size, left_alone, member_factors, resize_shapes, set_factors};
 pub use scan::{find_named, page_holding};
 pub use select::{
     Kind as SelectKind, MAX_SELECT_POINTS, MAX_SELECT_REGION_SHAPES, MAX_SELECT_TYPE_SHAPES, MAX_SELECT_WORK, MAX_SHAPE_POINTS, Role as SelectRole,
@@ -120,25 +128,40 @@ pub use style::{Flow, PathStyle, RouteStyle, StyleChoice, connector_style, page_
 pub use text::screen_tip;
 pub use text_block::BlockPlace;
 pub use text_block::{text_block_in_frame, text_block_place};
-pub use text_edit::{TextField, TextView, set_text, set_text_range, shown_parts_with, shown_text_view, text_edit_refusal, text_view};
+pub use text_edit::{
+    TextField, TextView, set_text, set_text_range, shown_parts_with, shown_text_view, text_edit_refusal, text_view, text_write_refusal,
+};
+pub use text_edits::{MAX_TEXT_EDITS, RangeFormat, TextEdit, apply_text_edits};
 
 pub(crate) use crate::solutions::floorplan;
+pub(crate) use crate::solutions::plumbing;
+pub(crate) use crate::solutions::unjoined::{unglued_at, unjoined_at};
 pub(crate) use arrange::{Align, FlipAxis, Stack, align_shapes, flip_shapes, order_shapes};
 pub(crate) use array::{ArrayGrid, Between, array_shapes};
 pub(crate) use autoconnect::autoconnect_join;
 pub(crate) use behavior::shape_behavior;
 pub(crate) use change::swapping_locked;
-pub(crate) use clipboard::{copy_page, duplicate_shapes};
+pub(crate) use clipboard::{back_on_page, copy_page, duplicate_shapes, duplicate_shapes_at, paste_shift};
+pub(crate) use connect::row_glue::glue_end;
 pub(crate) use connectors::{add_connector_above, reconnect_connector};
-pub(crate) use diagram_copy::save_drawio_in_picture;
+pub(crate) use diagram_copy::{
+    block_on_page, drawn_ends, first_char_row, first_section_paints, gradient_first, name_in_summary, path_on_page, rgb_at, save_drawio_in_picture,
+    turn_on_page, words_shown,
+};
 pub(crate) use distribute::{Along, Way, distribute_shapes, distribute_with_guides};
 pub(crate) use group::{group_shapes, ungroup_shapes};
 pub(crate) use hand::reset_connectors;
 pub(crate) use jump_settings::set_line_jumps;
 pub(crate) use members::{direct_members, join_beside};
+pub(crate) use page::page_add::add_page_like;
+pub(crate) use page_fit::{
+    Grown, ask_route_growth, begin_route_growth, end_route_growth, fit_routed, grown_so_far, note_routed_connectors, note_typing, shrink_pages,
+};
 pub(crate) use page_setup::{ScaleChoice, copy_setup, drawing_length_code, set_auto_size, set_scale};
 pub(crate) use pages::{add_background_page, delete_page, move_page, put_page_after, set_background};
-pub(crate) use placement::{LineEnd, PinAt, pin_shapes, size_shapes};
+pub(crate) use pin::{PinAt, Stays, pin_shapes};
+pub(crate) use placement::{LineEnd, size_shapes};
+pub(crate) use refit::gesture::{tie_again, tie_again_but};
 pub(crate) use refit::{MAX_LEFT_LISTED, MAX_OWN_POINT_ROWS, MAX_REFIT_MEMBERS, refit_groups};
 pub(crate) use reroute::set_reroute;
 pub(crate) use select::{LayerPick, Picked, TypeQuery, by_region, by_type, choices as select_choices};
@@ -154,26 +177,35 @@ pub(crate) use text_edit::unfit_char;
 use diacraft_doc::{CellAddr, CellEdit, CellWrite, DocError, Document, Owner, Shape, ShapeRef, SheetRef, WriteOrigin, WriteOutcome};
 
 use crate::error::{EngineError, NotMade};
-pub(crate) use arrange::angle_text;
+use crate::solutions::process::may_join::Refusal;
 pub(crate) use arrange::{Kind as WriteKind, SAME_PLACE, Write};
+pub(crate) use arrange::{angle_text, tidy_angle};
 use behavior::behavior_tab;
 pub(crate) use beside::{Beside, set_beside};
 use change::change_copy;
 use change::change_ids;
-pub(crate) use clipboard::{carry_layers, check_cut, cut_copy, cut_remove, paste_step, transfer_shapes};
+pub(crate) use clipboard::{
+    FileTies, Pictures, carry_layers, check_cut, copy_parts, cut_copy, cut_remove, drop_on_page, paste_step, transfer_shapes,
+};
 use connect::autoconnect;
 use connect::beside;
 use connect::carried;
 pub(crate) use connect::connector_glue;
 pub(crate) use connect::connector_split;
 use connect::connectors;
+use connect::end_style;
+pub(crate) use connect::flow_point;
 use connect::glue;
+use connect::inner_point;
+pub(crate) use connect::inner_point::own_way_out;
 use connect::line_glue;
 use connect::odg_glue;
-pub(crate) use connect::one_point;
+pub(crate) use connect::odg_stand::{OdgStand, OdgStands};
+pub(crate) use connect::pin_glue;
 use connect::reverse;
 use connect::slant_glue;
 pub(crate) use connect::walkglue;
+pub(crate) use connect::{of_master, one_point};
 pub(crate) use connectors::frame_cells as line_frame_cells;
 pub(crate) use connectors::glue_place;
 pub(crate) use connectors::{ImportedEnd, imported_connector, imported_line};
@@ -182,48 +214,56 @@ use copy::clipboard;
 use copy::diagram_copy;
 use copy::external;
 pub(crate) use copy::remap;
-pub(crate) use data::component_tags;
+pub(crate) use data::arrival_numbers;
 pub(crate) use data::data_linking;
 pub(crate) use data::data_refresh;
 use data::entry_names;
 use data::link_page_ref;
 pub(crate) use data::names;
 use data::rename;
-use data::row_names;
+pub(crate) use data::row_names;
 pub(crate) use diagram_copy::{line_thickness, scene_refused};
 pub(crate) use external::insert_link;
 pub(crate) use external::{external_centre, insert as insert_external};
 pub(crate) use fit_drawing::drawn_extent;
-pub(crate) use fit_drawing::{fit_around, plan_around};
+pub(crate) use fit_drawing::{draws_a_line as has_a_line, fit_around, plan_around};
 pub(crate) use forget::{Leaving, forget_members, take_out_found};
 pub(crate) use glue::{AT_POINT, place_moved_ends};
+pub(crate) use group::empty::has_members;
 pub(crate) use group::is_memberless_group;
 use group::lift;
 use group::local;
 use group::members;
 use group::nested;
 use group::refit;
-pub(crate) use group::{ungroup_names_a_graphic, ungroup_takes_nothing_apart};
+pub(crate) use group::{ungroup_is_named_ungroup, ungroup_takes_nothing_apart};
 pub(crate) use jumps::refresh as refresh_jumps;
+pub(crate) use jumps::refresh_arrived as refresh_jumps_of_arrived;
 pub(crate) use jumps::refresh_order as refresh_jumps_of_order;
-pub(crate) use label::{Anchored as LabelAnchor, LABEL_BACKGROUND, UPRIGHT};
+pub(crate) use label::{Anchored as LabelAnchor, LABEL_BACKGROUND, UPRIGHT, words_size};
 pub(crate) use label_line::{TurnedLabel, lay_along};
 pub(crate) use landing::route_landed;
 pub(crate) use local::{below, charge_all, localise_geometry, unlink_master};
-pub(crate) use nested::tie_to_group;
+pub(crate) use nested::{is_tie_to, tie_to_group};
+use page::changed_shapes;
+pub(crate) use page::counted_ids;
 pub(crate) use page::drop_scale;
 use page::fit_drawing;
+pub(crate) use page::handwriting;
+pub(crate) use page::off_page;
 use page::page_fit;
 pub(crate) use page::page_index;
 use page::page_setup;
 pub(crate) use page::page_sized;
 use page::pages;
+pub(crate) use page::subprocess;
 pub(crate) use page_setup::set_size_with_origin;
 use place::align_box;
 use place::arrange;
 use place::array;
 use place::distribute;
 use place::line_ends;
+use place::pin;
 use place::placement;
 use place::scale;
 use place::scan;
@@ -235,7 +275,10 @@ use route::hand;
 use route::jump_settings;
 use route::jumps;
 use route::landing;
+use route::line_end;
+use route::line_route;
 use route::obstacle;
+pub(crate) use route::obstacle::HiddenLayers;
 use route::obstacle_detour;
 use route::reroute;
 pub(crate) use route::routable;
@@ -243,8 +286,9 @@ use route::route_clear;
 pub(crate) use route::route_scene;
 use route::rows;
 use route::style;
-pub(crate) use scan::{Named, scan};
-pub(crate) use settle::{EditRoutes, follow_imported, route_imported};
+pub(crate) use scale::scale_members_of;
+pub(crate) use scan::{Named, scan, scan_every};
+pub(crate) use settle::{EditRoutes, GivenRoutes, follow_imported, route_given, route_imported};
 pub(crate) use settle::{route_recalculated, route_recalculated_on_within, route_recalculated_pages, settle_cells_on_pages, settle_part_names};
 pub(crate) use shapes::deleted_part::drop_markers;
 use shapes::forget;
@@ -254,15 +298,23 @@ pub(crate) use sheet::settle;
 use sheet::sheet_copy;
 use sheet::sheet_follow;
 use sheet::unpaged;
-pub(crate) use style::path_style;
+pub(crate) use style::{is_one_leg, path_style};
+pub(crate) use text::hidden_letters;
 use text::label;
 use text::label_line;
+pub(crate) use text::links_follow;
 use text::text_block;
 use text::text_box;
 pub(crate) use text::text_edit;
+use text::text_edits;
+pub(crate) use text::words_width;
 pub(crate) use text_block::reading_direction;
 pub(crate) use text_block::{TextExtent, texts_box};
-pub(crate) use text_edit::{kept_over, master_text, replaced, shown_parts, shows_something};
+pub(crate) use text_edit::{
+    hidden_words, kept_over, master_text, replaced, set_text_at, set_text_range_at, shown_parts, shown_text_view_at, shows_something, stored_parts,
+    text_edit_refusal_at,
+};
+pub(crate) use text_edits::refuse_locked;
 
 /// The farthest a coordinate or a size may be from the page's origin, in drawing units: past any page, short of overflowing arithmetic.
 pub const MAX_COORD: f64 = 1.0e6;
@@ -284,15 +336,25 @@ pub struct Problem {
     pub past_steps: bool,
     /// Whether the drawing is too large for the type of file it was to be written as (`Problem::too_large`): a save then names a type that takes it.
     pub too_large: bool,
+    /// The flow that BPMN forbids (`Problem::forbidden`), which makes the error [`EngineError::FlowForbidden`]: a program reads why, and between which shapes.
+    pub(crate) forbidden: Option<Refusal>,
 }
 
 impl Problem {
     pub(crate) fn bad(message: impl Into<String>) -> Problem {
-        Problem { bad_params: true, message: message.into(), stencil_unavailable: None, not_loaded: None, past_steps: false, too_large: false }
+        Problem { bad_params: true, ..Problem::failed(message) }
     }
 
     pub(crate) fn failed(message: impl Into<String>) -> Problem {
-        Problem { bad_params: false, message: message.into(), stencil_unavailable: None, not_loaded: None, past_steps: false, too_large: false }
+        Problem {
+            bad_params: false,
+            message: message.into(),
+            stencil_unavailable: None,
+            not_loaded: None,
+            past_steps: false,
+            too_large: false,
+            forbidden: None,
+        }
     }
 
     /// The refusal of a recalculation that passed its steps of the evaluator. A change of the words changes what a person reads and nothing else: the kind tells it apart.
@@ -303,6 +365,11 @@ impl Problem {
     /// The refusal of a drawing that is too large for a type of file: the kind tells it apart, as [`Problem::past_steps`]'s does.
     pub(crate) fn too_large(message: impl Into<String>) -> Problem {
         Problem { too_large: true, ..Problem::failed(message) }
+    }
+
+    /// The refusal of a flow that BPMN forbids, in the words a person reads.
+    pub(crate) fn forbidden(refusal: Refusal) -> Problem {
+        Problem { forbidden: Some(refusal), ..Problem::failed(refusal.reason.words()) }
     }
 
     /// Why the save `cmd` made no file, for it.
@@ -316,6 +383,9 @@ impl Problem {
         if let Some(stencil) = self.not_loaded {
             return crate::error::not_loaded(cmd, stencil, self.message);
         }
+        if let Some(refusal) = self.forbidden {
+            return crate::error::flow_forbidden(cmd, &refusal, self.message);
+        }
         match self.stencil_unavailable {
             Some(stencil) => crate::error::stencil_unavailable(cmd, stencil, self.message),
             None if self.bad_params => crate::error::bad(cmd, self.message),
@@ -325,7 +395,7 @@ impl Problem {
     }
 }
 
-/// `past_steps` is written only when it is set: the Page Setup window writes a refusal out whole in its error.
+/// `past_steps` and `forbidden` are written only when they are set: the Page Setup window writes a refusal out whole in its error.
 impl std::fmt::Debug for Problem {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let mut shown = out.debug_struct("Problem");
@@ -333,6 +403,9 @@ impl std::fmt::Debug for Problem {
         shown.field("stencil_unavailable", &self.stencil_unavailable).field("not_loaded", &self.not_loaded);
         if self.past_steps {
             shown.field("past_steps", &self.past_steps);
+        }
+        if let Some(refusal) = &self.forbidden {
+            shown.field("forbidden", refusal);
         }
         shown.finish()
     }

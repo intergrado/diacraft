@@ -3,7 +3,7 @@
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
-use super::{Defaults, End, MENTION_BYTES, OBJECT_BYTES, Parser, Side};
+use super::{Defaults, End, Kind, MENTION_BYTES, OBJECT_BYTES, Parser, Side};
 use crate::error::Refusal;
 use crate::graph::Map;
 use crate::lex::Token;
@@ -23,6 +23,8 @@ pub(super) struct Subgraph {
     pub(super) cluster: bool,
     /// The names of the attributes its statements set.
     pub(super) set: BTreeSet<Arc<str>>,
+    /// The defaults its own statements set, without its parent's. Empty for a subgraph with no name, which is never opened again.
+    own: Defaults,
     items: Vec<Item>,
 }
 
@@ -37,24 +39,24 @@ impl Parser<'_> {
         Ok(())
     }
 
-    /// `subgraph name { ... }` or `{ ... }`: the place of the subgraph, which is the earlier one's when the name is taken.
+    /// `subgraph name { ... }` or `{ ... }`: the place of the subgraph, reused for the same name under the same parent.
     pub(super) fn subgraph(&mut self, parent: &Defaults, inside: Option<usize>, depth: usize) -> Result<usize, Refusal> {
         let name = if self.eat_word("subgraph")? && self.next.is_id() { Some(self.id("a name")?.text) } else { None };
-        let at = match name.as_ref().and_then(|name| self.named.get(name)) {
+        let at = match name.as_ref().and_then(|name| self.named.get(&(inside, Arc::clone(name)))) {
             Some(at) => *at,
             None => {
                 let at = self.subgraphs.len();
                 let name = name.unwrap_or_default();
                 self.charge(OBJECT_BYTES.saturating_add(name.len()))?;
                 if !name.is_empty() {
-                    self.named.insert(Arc::clone(&name), at);
+                    self.named.insert((inside, Arc::clone(&name)), at);
                 }
                 let cluster = name.starts_with("cluster");
                 self.subgraphs.push(Subgraph { name, cluster, ..Subgraph::default() });
                 at
             }
         };
-        let mut defaults = parent.clone();
+        let mut defaults = self.defaults_of(at, parent)?;
         self.body(&mut defaults, Some(at), depth.saturating_add(1))?;
         if says_cluster(&defaults.graph)
             && let Some(subgraph) = self.subgraphs.get_mut(at)
@@ -65,6 +67,33 @@ impl Parser<'_> {
         Ok(at)
     }
 
+    /// The defaults subgraph `at` opens with: those its own statements set when its name was opened before, over its parent's of now.
+    fn defaults_of(&mut self, at: usize, parent: &Defaults) -> Result<Defaults, Refusal> {
+        let mut defaults = parent.clone();
+        let own = self.subgraphs.get(at).map(|subgraph| subgraph.own.clone()).unwrap_or_default();
+        for (held, own) in [(&mut defaults.graph, own.graph), (&mut defaults.node, own.node), (&mut defaults.edge, own.edge)] {
+            self.merge(held, &own)?;
+        }
+        Ok(defaults)
+    }
+
+    /// Keeps defaults a statement of the subgraph `inside` sets: the names of the subgraph's attributes, and for one with a name all of them.
+    pub(super) fn keep_defaults(&mut self, inside: Option<usize>, kind: Kind, attributes: &Map) -> Result<(), Refusal> {
+        let Some(subgraph) = inside.and_then(|at| self.subgraphs.get_mut(at)) else { return Ok(()) };
+        if kind == Kind::Graph {
+            subgraph.set.extend(attributes.keys().cloned());
+        }
+        if subgraph.name.is_empty() {
+            return Ok(());
+        }
+        let mut own = std::mem::take(&mut subgraph.own);
+        self.merge(own.of(kind), attributes)?;
+        if let Some(subgraph) = inside.and_then(|at| self.subgraphs.get_mut(at)) {
+            subgraph.own = own;
+        }
+        Ok(())
+    }
+
     /// The ends a side gives its edges.
     pub(super) fn ends_of(&mut self, side: &Side) -> Result<Vec<End>, Refusal> {
         match side {
@@ -73,8 +102,8 @@ impl Parser<'_> {
         }
     }
 
-    /// The nodes the statements of subgraph `at`, and of the subgraphs inside it, mention: each once, in the order of first mention. Each subgraph is walked once, so one that is
-    /// continued inside itself ends.
+    /// The nodes the statements of subgraph `at`, and of the subgraphs inside it, mention: each once, in the order of first mention. A subgraph mentioned more
+    /// than once is walked only once.
     fn nodes_of(&mut self, at: usize) -> Result<Vec<usize>, Refusal> {
         let mut nodes = Vec::new();
         let mut seen = HashSet::new();

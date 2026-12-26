@@ -10,6 +10,7 @@ use super::object;
 use super::{Converted, Kind, Outcome, Problem, Skip, Spent, Wanted, convert_plain, count_below, frame_changes, group_of, offset_members, read_one};
 use crate::draw::change_ids::{self, Move};
 use crate::draw::group::{MAX_GROUP_DEPTH, levels};
+use crate::draw::nested::tie_all_below;
 use crate::draw::protect;
 use crate::draw::settle::{commit, settle};
 use crate::draw::shape_mut;
@@ -51,11 +52,14 @@ pub(super) fn collect_wanted(
             }
             Kind::Instance(name) => Skip {
                 refuses: Some(format!(
-                    "{name} was made from a master, and Convert to Group breaks its link to the master: pass break_master true to do that"
+                    crate::said!(
+                        "{name} was made from a master, and Convert to Group breaks its link to the master: pass break_master true to do that"
+                    ),
+                    name = name
                 )),
-                ..Skip::new(format!("{name} is not a picture"))
+                ..Skip::new(format!(crate::said!("{name} is not a picture"), name = name))
             },
-            Kind::Plain(name) => Skip::new(format!("{name} is not a picture")),
+            Kind::Plain(name) => Skip::new(format!(crate::said!("{name} is not a picture"), name = name)),
             Kind::Skip(skip) => skip,
         };
         first_by_protection = first_by_protection.or(Some(skip.by_protection));
@@ -71,7 +75,7 @@ pub(super) fn collect_wanted(
     }
     if wanted.is_empty() {
         // Refused in the words of the first shape left as it is, as `hyperlink.add` refuses when it adds to none; for a Protection lock, as every refusal by one ends.
-        let words = outcome.skipped.first().map_or_else(|| "nothing was converted".to_owned(), |(_, words)| words.clone());
+        let words = outcome.skipped.first().map_or_else(|| crate::said!("nothing was converted").to_owned(), |(_, words)| words.clone());
         return Err(if first_by_protection == Some(true) { Problem::failed(format!("{words}{}", protect::CLEAR_LOCK)) } else { Problem::bad(words) });
     }
     Ok(Some(wanted))
@@ -143,12 +147,18 @@ pub(super) fn convert_pictures(
     }
     let changed = frame_changes(doc, &groups);
     commit(doc, page, &Changes { cells: changed, ..Changes::default() })?;
+    // The cells are numbers that are worked out: every member of the group, and of a group in it, holds its size and pin as formulas of the group it is in.
+    for at in &groups {
+        tie_all_below(doc, at)?;
+    }
     let touched: Vec<u32> = outcome.converted.iter().map(|c| c.group).collect();
     settle(doc, &before, page, &touched, &[])?;
+    let renumbered: Vec<(u32, u32)> = moves.iter().map(|m| (m.was, m.now)).collect();
+    crate::draw::rename::follow_changed(doc, &before, page, &renumbered)?;
     outcome.notes.extend(notes.lines());
     outcome.notes.extend(reads.iter_mut().filter_map(|read| read.gone.take()));
     if reads.iter().any(|r| r.cropped) {
-        outcome.notes.push("the picture was cropped: what the crop hid shows again".to_owned());
+        outcome.notes.push(crate::said!("the picture was cropped: what the crop hid shows again").to_owned());
     }
     Ok(())
 }

@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="es" dir="ltr" data-generated="help">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Comprobar un diagrama · DiaCraft</title>
+  <meta name="description" content="Compruebe un dibujo con un conjunto de reglas, vea sus problemas en el panel Problemas, corrija algunos con un botón, ignore otros e importe conjuntos." />
+  <link rel="canonical" href="https://diacraft.dev/es/help/check-diagram" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/check-diagram" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/check-diagram" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/check-diagram" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/check-diagram" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/check-diagram" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/check-diagram" data-generated="i18n" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="DiaCraft" />
+  <meta property="og:title" content="Comprobar un diagrama · DiaCraft" />
+  <meta property="og:description" content="Compruebe un dibujo con un conjunto de reglas, vea sus problemas en el panel Problemas, corrija algunos con un botón, ignore otros e importe conjuntos." />
+  <meta property="og:url" content="https://diacraft.dev/es/help/check-diagram" />
+  <meta property="og:image" content="https://diacraft.dev/assets/social.jpg" />
+  <meta property="og:image:alt" content="DiaCraft, programa para hacer diagramas, ilustrado con un pulpo que conecta formas." />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Comprobar un diagrama · DiaCraft" />
+  <meta name="twitter:description" content="Compruebe un dibujo con un conjunto de reglas, vea sus problemas en el panel Problemas, corrija algunos con un botón, ignore otros e importe conjuntos." />
+  <meta name="twitter:image" content="https://diacraft.dev/assets/social.jpg" />
+  <meta name="twitter:image:alt" content="DiaCraft, programa para hacer diagramas, ilustrado con un pulpo que conecta formas." />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#efe9dc" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0b0c" />
+  <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="/assets/icon-180.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script type="application/ld+json" data-generated="">
+    {
+      "@context": "https://schema.org",
+      "@type": "TechArticle",
+      "description": "Compruebe un dibujo con un conjunto de reglas, vea sus problemas en el panel Problemas, corrija algunos con un botón, ignore otros e importe conjuntos.",
+      "headline": "Comprobar un diagrama",
+      "image": "https://diacraft.dev/assets/social.jpg",
+      "inLanguage": "es",
+      "isPartOf": {
+        "@type": "WebSite",
+        "name": "DiaCraft",
+        "url": "https://diacraft.dev/"
+      },
+      "url": "https://diacraft.dev/es/help/check-diagram"
+    }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Ir al contenido</a>
+  <header class="mast mast-ruled">
+    <div class="wrap mast-inner">
+      <a class="brand" href="/es/" aria-label="Página de inicio de DiaCraft"><img src="/assets/icon-64.png" alt="" width="64" height="64" />DiaCraft</a>
+      <nav class="links" aria-label="Navegación principal">
+        <a href="/es/features.html">Funciones</a>
+        <a href="/es/guides/">Guías</a>
+        <a href="/es/changelog.html">Cambios</a>
+        <a class="nav-download" href="/es/#download">Descargas <span class="arrow arrow-down" aria-hidden="true"></span></a>
+        <a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin" class="nav-github" aria-label="DiaCraft en GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M 6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C 13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg></a>
+      </nav>
+    </div>
+    <div class="ruler" aria-hidden="true"><div class="wrap"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span></div></div>
+  </header>
+  <main id="main">
+    <header class="page-head">
+      <div class="wrap page-head-inner">
+        <div class="page-title">
+          <p class="label label-wire crumb"><a href="/es/help/">Ayuda</a><i aria-hidden="true">/</i><span>Diagramas</span></p>
+          <h1>Comprobar un diagrama</h1>
+          <p class="lead">Un dibujo puede incumplir reglas que nadie escribe: un conector que no une nada, un paso al que no llega ninguna línea, dos formas dibujadas una sobre otra. DiaCraft comprueba un dibujo con un conjunto de reglas y muestra cada incumplimiento como un <strong>problema</strong>. En el dibujo no cambia nada hasta que elija corregir un problema.</p>
+        </div>
+      </div>
+    </header>
+    <div class="wrap doc">
+      <article class="prose">
+        <section id="check">
+          <h2>Comprobar el dibujo</h2>
+          <p>En la pestaña Proceso, en el grupo Validación del diagrama, elija Comprobar diagrama. La comprobación recorre todas las páginas de primer plano y muestra los problemas en el panel <strong>Problemas</strong>, a la derecha del área de dibujo.</p>
+          <p>El panel no vuelve a comprobar por sí solo: elija otra vez Comprobar diagrama después de cambiar el dibujo. Deshacer retira una comprobación, y la lista vuelve a ser la de antes.</p>
+          <p>Si el dibujo cumple todas sus reglas, un cuadro lo dice y el panel sigue cerrado.</p>
+          <p>Un dibujo sin ningún conjunto de reglas se comprueba con el <strong>Conjunto de reglas de DiaCraft</strong>, que la comprobación importa antes en él.</p>
+        </section>
+        <section id="rules">
+          <h2>Lo que buscan las reglas</h2>
+          <p>Un dibujo contiene <strong>conjuntos de reglas</strong>. Cada conjunto contiene reglas, y cada regla tiene una categoría. DiaCraft incluye cuatro:</p>
+          <p>El <strong>Conjunto de reglas de DiaCraft</strong> busca dos cosas:</p>
+          <ul>
+            <li>un conector con un extremo, o los dos, sin adherir a una forma: <strong>Loose connector</strong>;</li>
+            <li>una forma que se superpone a otra de la misma página: <strong>Overlapping shapes</strong>.</li>
+          </ul>
+          <p>El <strong>Conjunto de reglas de diagrama de flujo</strong> busca lo siguiente:</p>
+          <ul>
+            <li>un conector que no está adherido en los dos extremos;</li>
+            <li>un paso sin conector de entrada o sin conector de salida;</li>
+            <li>una página sin forma de inicio o sin forma de fin;</li>
+            <li>una forma a la que nada se une;</li>
+            <li>una forma de inicio o de fin con conectores de entrada y de salida;</li>
+            <li>una decisión con menos de dos salidas;</li>
+            <li>un conector adherido a una forma que no es de diagrama de flujo;</li>
+            <li>una forma de diagrama de flujo sin texto;</li>
+            <li>una forma que no está en ningún carril de un diagrama de flujo interfuncional.</li>
+          </ul>
+          <p>El <strong>Conjunto de reglas de BPMN 2.0</strong> comprueba que las formas de un proceso BPMN están unidas como pide BPMN 2.0. Sus 76 reglas buscan lo siguiente:</p>
+          <ul>
+            <li><strong>Eventos de inicio y de fin:</strong> un proceso o un subproceso expandido que tiene un evento de inicio y ninguno de fin, o uno de fin y ninguno de inicio. También un evento de inicio del que no sale ningún flujo de secuencia o al que llega uno, y un evento de fin al que no llega ningún flujo de secuencia o del que sale uno.</li>
+            <li><strong>Eventos intermedios:</strong> un evento con flujos de secuencia de más o de menos. También un evento que está unido a una actividad, o que no lo está, cuando su tipo pide lo contrario.</li>
+            <li><strong>Actividades:</strong> una actividad sin flujo de secuencia de entrada o de salida en un proceso que tiene un evento de inicio o de fin, y una de la que solo sale un flujo condicional. También un flujo de secuencia en una actividad de compensación.</li>
+            <li><strong>Compuertas:</strong> una compuerta que ni divide ni une el flujo, y un flujo condicional que sale de una compuerta. También una compuerta basada en eventos que lleva a algo que no puede esperar, y una página en la que unas compuertas exclusivas muestran su X y otras no.</li>
+            <li><strong>Flujos:</strong> un flujo con un extremo suelto o con los dos en una misma forma, y un flujo de mensaje que no sale de un pool. También un flujo de secuencia entre dos pools o a través del borde de un subproceso expandido.</li>
+            <li><strong>Flujos de mensaje en una forma que no los admite:</strong> por ejemplo, hacia una tarea de envío o desde una tarea de recepción. También en un evento cuyo desencadenante no es un mensaje.</li>
+            <li><strong>Datos, asociaciones y mensajes:</strong> un objeto de datos o un almacén de datos sin ninguna asociación, y una asociación que no une datos, un mensaje ni una nota. También un mensaje sin asociación y sin lugar en un flujo de mensaje.</li>
+            <li><strong>Subprocesos de eventos y ad hoc:</strong> un subproceso de eventos al que llega o del que sale un flujo de secuencia, o que no contiene exactamente un evento de inicio con el que pueda empezar. También un subproceso ad hoc sin tareas, o con un evento de inicio o de fin.</li>
+          </ul>
+          <p>El <strong>Conjunto de reglas de BPMN de DiaCraft</strong> agrega comprobaciones propias de DiaCraft. Busca lo siguiente:</p>
+          <ul>
+            <li><strong>Páginas:</strong> una página sin nombre, y dos páginas con el mismo nombre.</li>
+            <li><strong>Nombres:</strong> dos carriles o dos fases con el mismo nombre en un pool, y dos pools con el mismo nombre en el dibujo. También dos actividades, eventos o compuertas con el mismo nombre en un proceso.</li>
+            <li><strong>Flujos:</strong> dos flujos del mismo tipo desde la misma forma hasta la misma forma.</li>
+            <li><strong>Eventos de inicio:</strong> más de un evento de inicio sin desencadenante en un proceso.</li>
+            <li><strong>Eventos unidos:</strong> un evento de un tipo que no se puede unir a su actividad, como un evento de inicio en una tarea.</li>
+            <li><strong>Compensación:</strong> un evento de compensación unido a una actividad y sin asociación con una actividad de compensación del mismo proceso. También un evento de inicio de compensación que no inicia un subproceso de eventos.</li>
+            <li><strong>Eventos de vínculo:</strong> un evento de vínculo sin nombre, un flujo de secuencia que llega a un evento de vínculo de captura y un flujo de secuencia que sale de uno de lanzamiento. También un evento de vínculo sin pareja con su nombre en el mismo proceso, y dos eventos de vínculo de captura con el mismo nombre.</li>
+            <li><strong>Subprocesos de eventos:</strong> un flujo de secuencia que llega a un subproceso de eventos expandido o que sale de él.</li>
+            <li><strong>Compuertas:</strong> una compuerta que une y divide el flujo a la vez, y un flujo desde una compuerta basada en eventos hasta un elemento que no puede esperar un evento.</li>
+            <li><strong>Páginas de subproceso:</strong> un subproceso contraído o una actividad de llamada que no lleva a ninguna página del dibujo, y un pool en una página a la que lleva un subproceso del dibujo. Un vínculo a otro documento no es un problema, y una página a la que solo llevan actividades de llamada puede contener pools.</li>
+          </ul>
+          <p>Los espacios al principio o al final de un nombre y las mayúsculas no cuentan: «Ventas» y «ventas» son el mismo nombre, también con un espacio delante o detrás. Todos los carriles nuevos tienen la misma etiqueta, y también todas las fases nuevas y todos los pools nuevos, así que dé a cada uno su propio nombre. Aparecen todas las formas que comparten un nombre, para que elija cuáles cambiar.</p>
+          <p>Las plantillas Diagrama de flujo básico y Diagrama de flujo interfuncional ya contienen el Conjunto de reglas de diagrama de flujo. La plantilla Diagrama BPMN y los procesos BPMN terminados contienen los dos conjuntos de reglas de BPMN. Sus dibujos se comprueban con esos dos y no con el Conjunto de reglas de DiaCraft, salvo que lo importe también.</p>
+          <p>Un dibujo BPMN hecho de cualquier otra manera no contiene ningún conjunto de reglas de BPMN hasta que importe uno.</p>
+          <p>Dos formas se superponen cuando las dos están en el nivel superior de la página, las dos tienen área y el área que comparten es mayor que una centésima de pulgada cuadrada.</p>
+          <p>Un grupo ocupa lo que ocupan su propio contorno y los de sus partes, así que una tarea de BPMN o un cubo cuentan enteros. La comprobación sigue los contornos. Una forma que solo está bajo el cuadro de otra no cuenta.</p>
+          <p>Estas parejas no cuentan:</p>
+          <ul>
+            <li>una forma dentro de un contenedor, y el contenedor;</li>
+            <li>una llamada y su forma;</li>
+            <li>un evento y la actividad a la que está unido;</li>
+            <li>una forma adherida por su anclaje a un punto de otra, y esa forma;</li>
+            <li>dos partes de un mismo grupo.</li>
+          </ul>
+          <p>Un grupo de BPMN no cuenta, porque se dibuja alrededor de otras formas o encima de ellas.</p>
+        </section>
+        <section id="pane">
+          <h2>Recorrer los problemas</h2>
+          <p>El panel <strong>Problemas</strong> muestra cada problema con la <strong>Regla</strong> que lo encontró y su <strong>Categoría</strong>. Elija un problema para ir a su página y seleccionar su forma. Un problema de una página no tiene forma, y no selecciona ninguna.</p>
+          <ul>
+            <li>Haga clic con el botón derecho en un problema para ignorarlo, ignorar su regla, mostrar los problemas ignorados u ordenar la lista por regla, por categoría o por página.</li>
+            <li>La línea de la parte inferior del panel dice cuándo se comprobó el dibujo por última vez y cuántos problemas se muestran y cuántos se ignoran. Escribe la fecha y la hora como su sistema.</li>
+            <li>Un problema cuya forma se eliminó después de la comprobación sigue en la lista como estaba, y elegirlo no selecciona nada. Un problema cuya página se eliminó sigue en la lista, atenuado. La siguiente comprobación quita los dos.</li>
+          </ul>
+          <p>Puede abrir y cerrar el panel con Ventana de problemas. Los problemas se guardan con el dibujo, así que el panel los muestra de nuevo cuando abre el archivo.</p>
+        </section>
+        <section id="fix">
+          <h2>Corregir un problema</h2>
+          <p>Algunos problemas tienen un botón que los corrige. Elija el problema, y su botón aparece debajo de la fila. Una corrección que cambia el dibujo es un solo paso, y Deshacer la retira.</p>
+          <ul>
+            <li><strong>Eliminar conector</strong> elimina un conector con un extremo suelto, o con los dos extremos en una misma forma.</li>
+            <li><strong>Cambiar a flujo de mensaje</strong> cambia un flujo de secuencia que une dos pools. Aparece solo donde un flujo de mensaje puede unirlos.</li>
+            <li><strong>Cambiar a flujo de secuencia</strong> cambia un flujo de mensaje que no sale de un pool. Aparece solo donde un flujo de secuencia puede unir las dos formas.</li>
+            <li><strong>Seleccionar ambas</strong> selecciona la forma y todas las formas a las que se superpone, para que pueda separarlas.</li>
+            <li><strong>Seleccionar todas</strong> selecciona las cosas repetidas de un grupo: carriles, fases, pools o elementos con el mismo nombre, eventos de vínculo con el mismo nombre, o flujos entre las mismas dos formas.</li>
+            <li><strong>Editar texto</strong> abre el texto de un evento de vínculo sin nombre.</li>
+            <li><strong>Crear su página</strong> crea una página para un subproceso contraído que no lleva a ninguna.</li>
+          </ul>
+          <p>Un botón aparece solo mientras su corrección sirve todavía para el dibujo. Cuando el bloqueo de una capa impide un cambio, un aviso lo dice. La lista no cambia cuando corrige un problema: vuelva a comprobar el diagrama para ver lo que queda.</p>
+        </section>
+        <section id="ignore">
+          <h2>Ignorar un problema o una regla</h2>
+          <p>Use Ignorar este problema en la pestaña Proceso, o el menú contextual del panel, para lo que acepta.</p>
+          <ul>
+            <li><strong>Ignorar este problema</strong> oculta un problema.</li>
+            <li><strong>Ignorar regla</strong> oculta todos los problemas de la misma regla.</li>
+            <li><strong>Mostrar problemas ignorados</strong> muestra también los problemas ignorados, en una fila sombreada, con una columna que dice si se ignora el problema o su regla.</li>
+            <li><strong>Dejar de ignorar este problema</strong> y <strong>Dejar de ignorar la regla</strong> devuelven los problemas a la lista.</li>
+          </ul>
+          <p>Un problema ignorado sigue ignorado cuando vuelve a comprobar, y una regla también. Cada una de estas acciones es un paso de deshacer. El bloqueo de una capa nunca impide ignorar un problema, porque ignorar no cambia ninguna forma.</p>
+        </section>
+        <section id="rules-to-check">
+          <h2>Elegir las reglas</h2>
+          <p>Elija Reglas para comprobar para ver los conjuntos de reglas del dibujo. Un conjunto marcado se comprueba. Desmarque uno para dejarlo fuera; sus problemas salen de la lista y vuelven si lo marca otra vez. El Conjunto de reglas de BPMN 2.0 aparece allí como <strong>BPMN 2.0</strong>, y el Conjunto de reglas de diagrama de flujo, como <strong>Flowchart</strong>.</p>
+          <p>Elija Importar reglas de para poner en el dibujo uno de los cuatro conjuntos de reglas que incluye DiaCraft. También puede copiar todos los conjuntos de reglas de otro dibujo abierto, o de un dibujo que elija. Un conjunto de reglas que el dibujo ya contiene con el mismo nombre se reemplaza, así que importar dos veces deja solo uno.</p>
+          <p>Entre los cuatro conjuntos de reglas y <strong>De un dibujo...</strong>, cada uno de los demás dibujos abiertos que contiene conjuntos de reglas tiene una fila con el nombre de su pestaña. Elíjala para copiar todos sus conjuntos de reglas como están ahora, también con los cambios sin guardar. Ese dibujo no cambia.</p>
+          <p>Para un dibujo que no está abierto, elija <strong>De un dibujo...</strong> y seleccione el archivo. Ese dibujo no se abre.</p>
+          <p>Con un solo Deshacer se retira cualquiera de las dos importaciones. Un dibujo sin conjuntos de reglas, o con reglas que DiaCraft no puede leer, muestra un aviso y no cambia nada.</p>
+        </section>
+        <section id="files">
+          <h2>Lo que conserva un archivo</h2>
+          <p>Un archivo <code>.vsdx</code> puede traer sus propios conjuntos de reglas: por ejemplo, uno de BPMN 2.0 o el de una empresa. Se conservan como están, aparecen en Reglas para comprobar, se comprueban con sus propias reglas y se guardan otra vez con el archivo.</p>
+          <p>DiaCraft ejecuta una regla cuando conoce todas las funciones de sus expresiones. Si un conjunto de reglas tiene una regla que DiaCraft no puede ejecutar, Reglas para comprobar lo dice detrás de su nombre, y la comprobación deja los problemas de esa regla en su lugar.</p>
+          <p>Un archivo también puede contener reglas que DiaCraft no puede leer. DiaCraft las conserva en el archivo como están. Entonces Comprobar diagrama, el panel Problemas y Reglas para comprobar dicen que la comprobación no las usó.</p>
+          <p>Al guardar un dibujo <code>.vsdx</code>, los conjuntos de reglas, los problemas y la fecha de la última comprobación se escriben en el archivo. Un dibujo de DiaCraft y un dibujo de OpenDocument también los conservan.</p>
+        </section>
+        <section id="not-yet">
+          <h2>Lo que la comprobación no incluye</h2>
+          <p>La comprobación no busca textos alternativos que falten. Para eso, vea <a href="/es/help/accessibility-check.html">Comprobar la accesibilidad de un dibujo</a>. Tampoco ofrece una corrección que adhiera un conector o mueva una forma por usted.</p>
+        </section>
+      </article>
+      <aside class="rail">
+        <nav class="toc" aria-label="En esta página">
+          <p class="label">En esta página</p>
+          <ol>
+            <li><a href="#check"><span>Comprobar el dibujo</span></a></li>
+            <li><a href="#rules"><span>Lo que buscan las reglas</span></a></li>
+            <li><a href="#pane"><span>Recorrer los problemas</span></a></li>
+            <li><a href="#fix"><span>Corregir un problema</span></a></li>
+            <li><a href="#ignore"><span>Ignorar un problema o una regla</span></a></li>
+            <li><a href="#rules-to-check"><span>Elegir las reglas</span></a></li>
+            <li><a href="#files"><span>Lo que conserva un archivo</span></a></li>
+            <li><a href="#not-yet"><span>Lo que la comprobación no incluye</span></a></li>
+          </ol>
+        </nav>
+      </aside>
+    </div>
+    <section class="closing closing-slim" aria-labelledby="closing-title">
+      <div class="wrap closing-inner">
+        <div class="closing-copy">
+          <h2 id="closing-title">Obtenga <em>DiaCraft.</em></h2>
+          <div class="actions"><a class="btn" href="/es/#download">Descargar DiaCraft <span class="arrow arrow-down" aria-hidden="true"></span></a><a data-app="" href="https://diacraft.app/" class="btn btn-ghost">Abrir DiaCraft en el navegador <span class="arrow" aria-hidden="true"></span></a></div>
+          <p class="closing-note">Linux · Windows · macOS · Navegador</p>
+        </div>
+        <img class="closing-art" src="/assets/hashed/octopus.79b55756b738.webp" alt="Un pulpo de estilo grabado sostiene un rectángulo de proceso y un rombo de decisión, unidos por un conector." width="720" height="720" loading="lazy" />
+      </div>
+    </section>
+  </main>
+  <footer class="mast">
+    <div class="ruler" aria-hidden="true"><div class="wrap"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span></div></div>
+    <div class="wrap foot-inner foot-block">
+      <div class="foot-brand">
+        <a class="brand" href="/es/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
+        <p>Programa gratis para hacer diagramas en Linux, Windows, macOS y el navegador. De código abierto, con licencia MIT o Apache 2.0.</p>
+      </div>
+      <nav aria-label="Pie de página">
+        <div><p class="label">Producto</p><a href="/es/features.html">Funciones</a><a href="/es/feature-comparison.html">Comparación de funciones</a><a href="/es/vsdx-editor.html">Alternativa a Visio</a><a href="/es/#download">Descargas</a><a href="/es/browser.html">En el navegador</a><a href="/es/changelog.html">Cambios</a></div>
+        <div><p class="label">Diagramas</p><a href="/es/flowcharts.html">Diagramas de flujo</a><a href="/es/org-charts.html">Organigramas</a><a href="/es/architecture-diagrams.html">Arquitectura</a></div>
+        <div><p class="label">Guías</p><a href="/es/guides/">Todas las guías</a><a href="/es/guides/getting-started.html">Primer diagrama</a><a href="/es/guides/file-formats.html">Formatos de archivo</a><a href="/es/guides/native-format.html">Formato nativo</a><a href="/es/guides/command-line.html">Línea de comandos</a><a href="/es/guides/agents.html">Agentes de IA</a></div>
+        <div><p class="label">Proyecto</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Problemas</a><a href="/es/privacy.html">Privacidad</a></div>
+      </nav>
+    <nav class="languages" aria-label="Idiomas" data-generated="i18n"><a href="/help/check-diagram.html" hreflang="en" lang="en">English</a> <a href="/de/help/check-diagram.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/check-diagram.html" hreflang="es" lang="es" aria-current="page">Español</a> <a href="/fr/help/check-diagram.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/check-diagram.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
+    <p class="translated-by" data-generated="i18n"><a href="https://github.com/intergrado/diacraft/blob/HEAD/docs/translating.md">Traducido con IA; se agradecen las correcciones</a></p>
+      <p class="legal" lang="en">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
+    </div>
+  </footer>
+</body>
+</html>

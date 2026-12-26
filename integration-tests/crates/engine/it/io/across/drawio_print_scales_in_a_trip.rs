@@ -1,6 +1,8 @@
 //! A `.drawio` file's own `pageScale` is draw.io's print scale: no size on its page is measured by it, read or written, also after the drawing was saved as a file of another type. A scale set
 //! in DiaCraft is a drawing scale, which is.
 
+use diacraft_doc::Document;
+use diacraft_render::print::plan_page;
 use diacraft_testkit::mxfile::{ROOT_CELLS, mxfile};
 use serde_json::json;
 
@@ -84,6 +86,45 @@ fn a_print_scale_stays_one_through_every_file_of_our_own() {
             let xml = through(k, name);
             assert!(xml.contains(&format!("pageScale=\"{k}\"")) && !xml.contains("diacraftScaled"), "{name} at {k}: {xml}");
             assert_eq!(cells(&xml), cells(&plain), "{name} at {k}");
+        }
+    }
+}
+
+/// The sheets the first page of `doc` prints on: how large each is, how many there are across and down, and the zoom.
+fn sheets(doc: &Document) -> ((f64, f64), (u32, u32), f64) {
+    let plan = plan_page(doc, doc.pages.get(0).expect("a page").id).expect("the page prints");
+    (plan.sheet_size, (plan.across, plan.down), plan.scale)
+}
+
+/// Two sheets of A4 held sideways, at each print scale: the paper, its way round, the zoom and the page are the same after a trip, and so is the page of the `.drawio` file.
+#[test]
+fn how_a_page_prints_goes_through_every_file_of_our_own() {
+    for name in ["plan.vsdx", "plan.diacraft", "plan.odg", "plan.drawio"] {
+        for k in PRINT {
+            let what = format!("{name} at {k}");
+            let settings = format!("pageScale=\"{k}\" pageWidth=\"1169\" pageHeight=\"827\"");
+            let x = 1169.0 * k + 5.0;
+            let far = format!(
+                "<mxCell id=\"far\" value=\"far\" vertex=\"1\" parent=\"1\"><mxGeometry x=\"{x}\" y=\"5\" width=\"40\" height=\"15\" as=\"geometry\"/></mxCell>"
+            );
+            let made = file(k)
+                .replace(&format!("pageScale=\"{k}\" pageWidth=\"850\" pageHeight=\"1100\""), &settings)
+                .replace("</root>", &format!("{far}</root>"));
+            let dir = Dir::new();
+            let mut s = opened(&dir.write("made.drawio", made.as_bytes()));
+            let before = sheets(s.document().expect("a drawing"));
+            // At 0.1 a sheet is less high than the drawing, so it takes two down as well.
+            assert_eq!((before.1, before.2), ((2, if k < 1.0 { 2 } else { 1 }), 1.0 / k), "{what}");
+            run(&mut s, "file.save_as", json!({ "path": dir.path(name) }));
+            let mut s = opened(&dir.path(name));
+            let after = sheets(s.document().expect("a drawing"));
+            assert_eq!(after.1, before.1, "{what}");
+            for (got, want) in [(after.0.0, before.0.0), (after.0.1, before.0.1), (after.2, before.2)] {
+                assert!((got - want).abs() < 1e-6, "{what}: {got} and it was {want}");
+            }
+            run(&mut s, "file.save_as", json!({ "path": dir.path("again.drawio") }));
+            let xml = String::from_utf8(dir.read("again.drawio")).expect("a file in UTF-8");
+            assert!(xml.contains(&settings) && !xml.contains("diacraftScaled"), "{what}: {xml}");
         }
     }
 }

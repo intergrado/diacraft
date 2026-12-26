@@ -5,13 +5,14 @@
 //! (`diacraft_doc::Resolved::inherits_instance_cache`). **A cell that reads such a cell is no different**, however long the chain between the two, on the same
 //! shape or another shape of the same instance: a gauge's needle that reads a number that reads `DOCLASTSAVE()` shows the drawing's
 //! date, not the date the master was saved. The chain stops at a cell that holds a value of its own (where a recalculation or a drop put the shape's own answer)
-//! and at a cell with no formula; `THEMEVAL` starts none, for the cells that read a themed cell are written when the theme is applied. Every reader of cells asks
+//! and at a cell with no formula; a theme function starts none, for the cells that read a themed cell are written when the theme is applied. Every reader of cells asks
 //! [`Evaluator::needs_working_out`] and works the cell out as [`Evaluator::evaluate_worked_out`] says ([`Evaluator::read_as_worked`]). A cell is asked once for
 //! each context ([`crate::EvalCtx`]), a step for each cell the walk goes through, with an explicit stack, up to [`MAX_CHAIN`] cells.
 
 use std::collections::{HashMap, HashSet};
 
-use diacraft_doc::{CellAddr, Document, FormulaSlot, INSTANCE_ANSWERED_CALLS, Resolved, Resolver, ShapeRef, SheetRef};
+use diacraft_doc::{CALLS_OF_ANY_SHAPE, CellAddr, Document, FormulaSlot, Resolved, Resolver, ShapeRef, SheetRef};
+use diacraft_formula::Formula;
 
 use crate::eval::reading::cells::CellKey;
 use crate::eval::{CellAddress, EvalCtx, Evaluator};
@@ -29,7 +30,17 @@ const MAX_ANSWERING_WORK: usize = 2_000_000;
 /// evaluator as well. Past it the cell is not taken to follow a call that answers for the shape.
 const MAX_CHAIN: usize = 100_000;
 
-impl Evaluator<'_, '_> {
+impl<'d> Evaluator<'d, '_> {
+    /// The cell at `addr` of `sheet` as it is resolved, **paid for by how far it was looked for**: a step for each sheet past its own (the master shape, each style of a chain, the root), `times`
+    /// over. A cell its own sheet holds costs nothing here. One it does not hold is looked for on every sheet there is, up to [`diacraft_doc::MAX_STYLE_STEPS`] styles, and the one step of a
+    /// read would stand for all of them. The steps are taken after the walk, which that bounds; where they run out the context says so.
+    fn resolve_paid(&mut self, sheet: &SheetRef, addr: &CellAddr, times: u64) -> Option<Resolved<'d>> {
+        let before = self.res.sheets_walked();
+        let found = self.res.resolve(sheet, addr);
+        self.ctx.take_steps(self.res.sheets_walked().saturating_sub(before).saturating_mul(times));
+        found
+    }
+
     /// **The question of a reader of cells**: whether the cell at `at`, which the reader resolved as `found`, is worked out on its shape in place of read as saved: it holds a
     /// formula and no value anywhere on the way, or a cache of another sheet beside a call that answers for the shape, or such a cache of a formula that reads, through any chain of
     /// such cells, a cell that calls one..
@@ -55,7 +66,8 @@ impl Evaluator<'_, '_> {
     /// Whether a reader reads the cell at `sheet`, `addr` worked out, when the cell is read as one of the operands of a cell the reader works out: the question of
     /// [`Evaluator::needs_working_out`] for a cell found by the evaluator itself, and a cell that follows the theme (its value is the marker) too.
     pub(crate) fn read_as_worked(&mut self, sheet: &SheetRef, addr: &CellAddr) -> bool {
-        let Some(found) = self.res.resolve(sheet, addr) else { return true };
+        // The cell is found here, and once more where it is read.
+        let Some(found) = self.resolve_paid(sheet, addr, 2) else { return true };
         if found.needs_working_out() || found.reads_theme() {
             return true;
         }
@@ -96,7 +108,7 @@ impl Evaluator<'_, '_> {
                 if seen.contains(&dep) {
                     continue;
                 }
-                let Some(found) = self.res.resolve(&dep.0, &dep.1) else { continue };
+                let Some(found) = self.resolve_paid(&dep.0, &dep.1, 1) else { continue };
                 if found.answers_for_the_shape() {
                     return true;
                 }
@@ -117,17 +129,23 @@ impl Evaluator<'_, '_> {
 }
 
 /// **The cells of a new instance that follow the drawing, to be worked out when it is dropped** (where a drop
-/// holds its answers): the cells of the instance `at` and of every shape below it whose formula, found on its master shape, calls a function that
-/// answers for the shape other than `THEMEVAL` (`DOCLASTSAVE`, `CONTAINERSHEETREF`). A commit of these cells works them out and what reads them,
+/// holds its answers): the cells of the instance `at` and of every shape below it whose formula, found on its master shape, calls one of
+/// [`CALLS_OF_ANY_SHAPE`] (`DOCLASTSAVE`, `CONTAINERSHEETREF`). A commit of these cells works them out and what reads them,
 /// through any chain, and gives the instance its own cell (`F` `Inh`, the new `V`) where the answer differs from its master's cache, as a file that
 /// was saved after the drop holds it.
 ///
 /// **The work is bounded as a whole**: each shape looked at and each cell of a master shape looked at is a unit of `MAX_ANSWERING_WORK`, the cells of a master shape are looked at once
 /// however many shapes share it, and the walk ends when the units are spent or `MAX_ANSWERING` cells are named.
 pub fn answering_cells(doc: &Document, at: &ShapeRef) -> Vec<(SheetRef, CellAddr)> {
+    formula_cells(doc, at, |formula| formula.calls_any(&CALLS_OF_ANY_SHAPE))
+}
+
+/// [`answering_cells`] by another question: the cells of the instance `at` and of every shape below it whose formula, found on its master shape, is one that `asked` says yes to. For a drop of a
+/// master whose own result is not the instance's, as where the formula reads the page or the place of the shape.
+pub fn formula_cells(doc: &Document, at: &ShapeRef, asked: impl Fn(&Formula) -> bool) -> Vec<(SheetRef, CellAddr)> {
     let res = Resolver::new(doc);
     let mut out: Vec<(SheetRef, CellAddr)> = Vec::new();
-    // For each master shape, the cells of it that call such a function, found once.
+    // For each master shape, the cells of it that are named, found once.
     let mut by_master: HashMap<ShapeRef, Vec<CellAddr>> = HashMap::new();
     let mut stack: Vec<ShapeRef> = vec![at.clone()];
     let mut work = 0_usize;
@@ -152,13 +170,11 @@ pub fn answering_cells(doc: &Document, at: &ShapeRef) -> Vec<(SheetRef, CellAddr
                 for_each_formula_cell(sheet, |addr, _| cells.push(addr));
                 work = work.saturating_add(cells.len());
                 for addr in cells {
-                    let calls = res
+                    let named = res
                         .resolve(&master, &addr)
-                        .and_then(|held| {
-                            held.formula.cell.map(|c| matches!(&c.formula, FormulaSlot::Local(f) if f.calls_any(&INSTANCE_ANSWERED_CALLS[1..])))
-                        })
+                        .and_then(|held| held.formula.cell.map(|c| matches!(&c.formula, FormulaSlot::Local(f) if asked(f))))
                         .unwrap_or(false);
-                    if calls {
+                    if named {
                         found.push(addr);
                     }
                 }

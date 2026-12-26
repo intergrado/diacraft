@@ -1,11 +1,13 @@
 //! What stands in the element that holds a shape's text and is no paragraph of it: the attributes of a frame's `draw:text-box`, and the children among the paragraphs.
 
 use diacraft_container::xml::El;
-use diacraft_doc::{Kept, Passthrough, RawNode, Shape};
+use diacraft_doc::{Kept, Passthrough, Placed, RawElement, RawNode, Shape, count_read_here, local_name};
+use diacraft_sort::SharedSort as _;
 
 use super::super::super::text;
 use super::keep_attributes;
 use crate::error::OdgError;
+use crate::ext::payload::Tier2;
 use crate::read::Reader;
 use crate::read::elements::shapes::{element_cost, kept_word, raw_element_in};
 use crate::read::values::names::{Names, Ns};
@@ -94,8 +96,61 @@ pub(super) fn keep_lists<'t>(r: &mut Reader, names: &mut Names<'t>, read: &text:
     Ok(Kept { kept: made(r, names, lists.iter())?, ..Kept::default() })
 }
 
-/// Puts what stands beside the paragraphs of `shape`'s text on the text.
-pub(super) fn put_on_text(shape: &mut Shape, beside: Kept) {
+/// What DiaCraft's data carries of the element that a custom shape stands in for goes back beside the markup kept of it, on the shape (`Tier2::markup`). Gives **the box of what stood among the
+/// paragraphs of a custom shape's text**, which goes to the text ([`put_on_text`]): a `draw:text-box` that begins with a count of paragraphs. A box that begins with none is what a frame held, and stays
+/// the shape's.
+pub(super) fn put_back_markup(tier2: &mut Tier2, kept: &mut Kept) -> Option<RawElement> {
+    let mut markup = tier2.markup.take()?;
+    for (name, value) in markup.raw.iter() {
+        kept.raw.push(name, value);
+    }
+    let of_a_text = |el: &RawElement| local_name(&el.name) == "text-box" && el.children.first().is_some_and(|first| count_read_here(first).is_some());
+    let mut found = None;
+    for Placed { after, node } in std::mem::take(markup.kept.nodes_mut()) {
+        match node {
+            RawNode::Element(el) if found.is_none() && of_a_text(&el) => found = Some(el),
+            node => kept.kept.push(after, node),
+        }
+    }
+    found
+}
+
+/// The children of a box of [`put_back_markup`], each after as many paragraphs as the counts before it say.
+fn placed_by_counts(children: Vec<RawNode>) -> Vec<Placed> {
+    let mut after = 0u32;
+    let mut placed = Vec::with_capacity(children.len());
+    for node in children {
+        match count_read_here(&node) {
+            Some(count) => after = after.saturating_add(u32::try_from(count).unwrap_or(u32::MAX)),
+            None => placed.push(Placed { after, node }),
+        }
+    }
+    placed
+}
+
+/// Puts what stands beside the paragraphs of `shape`'s text on the text: `beside`, which the markup has there, and what the box `carried` in DiaCraft's data holds ([`put_back_markup`]), which comes
+/// first of the two at one place. **A shape whose words were taken out has no text to hold what was carried**, and keeps it as it keeps what a frame held.
+pub(super) fn put_on_text(shape: &mut Shape, mut beside: Kept, carried: Option<RawElement>) {
+    if let Some(RawElement { name, attrs, children }) = carried {
+        let mut placed = placed_by_counts(children);
+        if shape.text.is_some() {
+            // (The element of a custom shape gives its text no attribute.)
+            if beside.raw.is_empty() {
+                beside.raw = attrs;
+            }
+            placed.extend(std::mem::take(beside.kept.nodes_mut()));
+            placed.shared_sort_by_key(|placed| placed.after);
+            beside.kept = Passthrough::from_nodes(placed);
+        } else {
+            let own = &mut shape.ext.make_mut().odf.kept.kept;
+            if !attrs.is_empty() {
+                own.push(0, RawNode::Element(RawElement { name, attrs, children: Vec::new() }));
+            }
+            for Placed { after, node } in placed {
+                own.push(after, node);
+            }
+        }
+    }
     if beside.raw.is_empty() && beside.kept.is_empty() {
         return;
     }
@@ -128,3 +183,7 @@ fn made<'e, 't: 'e>(r: &mut Reader, names: &Names<'t>, found: impl Iterator<Item
     }
     Ok(kept)
 }
+
+#[cfg(test)]
+#[path = "../../../../../../../unit-tests/crates/odg/src/read/elements/shapes/frame_shows/beside_text/tests.rs"]
+mod tests;

@@ -685,8 +685,8 @@ fn a_cap_refuses_the_save_with_a_class_and_writes_nothing() {
     ] {
         assert_eq!(class(tight), Some("write_limit"), "{what}");
     }
-    // The reader's caps hold for the read of the original.
-    assert_eq!(class(Limits { max_shapes: 1, ..Limits::default() }), Some("too_many_shapes"));
+    // The reader's caps hold for the read of the original, which passes over the shapes that did not change: one shape is read, of three.
+    assert_eq!([0, 1].map(|most| class(Limits { max_shapes: most, ..Limits::default() })), [Some("too_many_shapes"), None]);
     let _ = (custom, NS);
 }
 
@@ -1222,7 +1222,7 @@ fn an_object_in_a_hyperlink_wrapper_in_a_deleted_group_goes_with_the_group() {
 
 #[test]
 fn a_read_leaves_its_cost_on_the_index_and_a_save_carries_it_on() {
-    // A save holds the caller's model while it reads the file again, so it needs what the model weighs without reading the file to find
+    // A save holds the drawing while it reads the file again, so it needs what the drawing weighs without reading the file to find
     // out. The reader puts the cost on the index it gives; a save gives the index of the file it made the cost of the read it compared with.
     let o = open(&drawing_of(40));
     let (_, report) = read(&o.bytes, &Limits::default()).unwrap();
@@ -1232,7 +1232,7 @@ fn a_read_leaves_its_cost_on_the_index_and_a_save_carries_it_on() {
     // 64 bytes an item, the reader's own figure (54 before).
     assert_eq!(cost.model_bytes(), cost.items * 64 + cost.media_bytes);
     assert_eq!(cost.transient_bytes(), cost.tree_nodes * 210 + cost.inflated_bytes);
-    assert_eq!(cost.save_bytes(), 2 * cost.model_bytes() + cost.transient_bytes(), "the model twice and what a read holds beside one");
+    assert_eq!(cost.save_bytes(), cost.model_bytes() + cost.transient_bytes(), "the drawing and what a read holds beside one");
     let mut o = o;
     move_by(&mut o.doc, 0, 1, 1.0, 0.0);
     let first = real(&o.doc, &o.bytes, &o.index).unwrap();
@@ -1281,17 +1281,17 @@ fn a_save_that_would_hold_more_memory_than_it_may_is_refused_before_the_file_is_
         other => panic!("{:?}", other.map(|w| w.bytes.len())),
     }
     assert_eq!((work.baseline_read.items, work.baseline_read.elements, work.scan_bytes), (0, 0, 0), "refused before the file was read");
-    // The cap that is the default stops a file of the cost of the reader's own every-budget input: its estimate is 6.60 GB (`write_memory.rs`,
+    // The cap that is the default stops a file of the cost of the reader's own every-budget input: its estimate is past 5.3 GB (`write_memory.rs`,
     // `every_budget_refused`: 1.02 GB of pictures, all read).
     assert!(Limits::default().max_write_memory < 3_000_000_000);
 }
 
 #[test]
 fn a_file_that_costs_more_than_its_index_said_is_refused_as_it_is_read() {
-    // The index of a small drawing with the file of a large one: a caller's mistake, and a file that a hostile package could not make (the index is
-    // the reader's), but a save does not take the index's word for what it is about to read: the read is held to the room the index leaves.
-    let small = open(&drawing_of(3));
+    // The index of a small drawing that says it goes with the file of a large one, which no hostile package makes (the index is the reader's): the read is held all the same to the room the index leaves.
+    let mut small = open(&drawing_of(3));
     let big = open(&drawing_of(4_000));
+    small.index = diacraft_odg::test_support::entries::as_if_made_for(&small.index, &big.bytes).unwrap();
     let (items_small, items_big) = (small.index.read_cost().items, big.index.read_cost().items);
     assert!(items_big > 10 * items_small);
     // A cap that holds the small drawing's save and leaves less room than the big file's items.

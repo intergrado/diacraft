@@ -14,7 +14,7 @@ DiaCraft has five finished drawings to look at and to take apart. Each one is a 
 3. Choose a tile. A pane at the right shows the sample's name and what it holds. In a narrow window the pane takes the place of the tiles.
 4. Choose **Open**.
 
-DiaCraft asks about unsaved changes first. **Close**, or [Escape](key:Escape), goes back to the tiles and makes nothing.
+The sample opens in a tab of its own, and the drawings you have open stay as they are. **Close**, or [Esc](key:Escape), goes back to the tiles and makes nothing.
 
 An opened sample has no file and nothing to undo. Closing it without a change asks nothing. Save it with [Save As](cmd:file.save_as) to keep what you make of it.
 
@@ -28,18 +28,18 @@ An opened sample has no file and nothing to undo. Closing it without a change as
 | Organization chart | Ten positions and their reporting lines, with a name and a title in each box. One position is vacant. |
 | System overview | Blocks inside containers, and two callouts that stay with the shapes they point at. |
 | Office network | Network and computer shapes joined from the internet to the desks, with dashed lines for the wireless links. |
-| Office floor plan | Walls, doors, windows and furniture drawn to scale at 1:50 in metres, on a page with a border and a title, ready to print. |
+| Office floor plan | Walls, doors, windows and furniture drawn to scale at 1:50 in meters, on a page with a border and a title, ready to print. |
 
 Opening a sample also opens the stencils its shapes come from in the Shapes window, so that you can add more of the same.
 
 ## Units {#units}
 
-A sample opens in the units of your region, as a new blank drawing does. The floor plan is always drawn in metres at a scale of 1:50, because its rooms are sized that way.
+A sample opens in the units of your region, as a new blank drawing does. The floor plan is always drawn in meters at a scale of 1:50, because its rooms are sized that way.
 
 ## From a program
 
-A program asks for the samples with the command `sample.list` and makes one with `file.new` and its `sample` parameter. Both run from the command line and from an agent; see [Convert on the command line](topic:command-line).
+A program asks for the samples with the command `sample.list` and makes one with `file.new` and its `sample` parameter. Both run from the command line and from an agent; see [Convert drawings from the command line](topic:command-line).
 
 ## Use the keyboard
 
-Press [Tab](key:Tab) to move from tile to tile, [Enter](key:Enter) to open the pane of the tile that has the focus, and [Escape](key:Escape) to close it.
+Press [Tab](key:Tab) to move from tile to tile, [Enter](key:Enter) to open the pane of the tile that has the focus, and [Esc](key:Escape) to close it.

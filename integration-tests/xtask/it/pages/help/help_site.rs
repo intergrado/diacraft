@@ -9,6 +9,12 @@ use xtask::pages::help::site::{build, verify, write};
 
 use crate::TempDir;
 
+/// The index of a stencil of two shapes that show and one that does not.
+const VALVES: &str = "stencil\tvalves-1\ttitle=Pipes and Valves - Valves 1\tfolder=process-engineering\tshown=2\n\
+                      master\tvalves-1.gate\tGate valve\tid=1:1\n\
+                      master\tvalves-1.globe\tGlobe valve\tid=1:2\n\
+                      master\tvalves-1.hidden\tHidden\tid=1:3\thidden\n";
+
 /// A page the generator takes the head, the masthead, the closing section and the footer from.
 const TEMPLATE: &str = r##"<!DOCTYPE html>
 <html lang="en">
@@ -93,21 +99,21 @@ $ tool run --out file.png <in>
 /// the contents entry of the formats guide's first section, which reads as its heading does, and the index's line for the org charts page. A guide
 /// that is meant to say something else changes its digest here in the same change; the failure prints what the page says.
 const BEFORE: [(&str, &str); 6] = [
-    ("index", "9c7fe565b85beef5c53f0081c4db79412acdbcd6f6bee2fa0914e37344d99c73"),
-    ("getting-started", "1bdc3e4191d407f8e983a96529222c2fce3e7503e7e80877cd549c1053622cd1"),
-    ("file-formats", "23ea5924a83b95e5b93efcf7f395f933412a48b56f21304d257952229ccf4385"),
-    ("native-format", "e665c20675f3cc01e175eb97089e918140b06e0269a470efcec19e44b391bca5"),
-    ("command-line", "f3c2c529e007e9dac16b92a6c96530023b706674a5628d231e6d676eceeac6af"),
-    ("agents", "5251f8514f76752d7d7aa9dbf55d583c1fd4e8c2492a65d70392319a09945555"),
+    ("index", "c01cb5446313bca632b9663cc92c4bf9413e463ed0f3ebf2fbfeb8f1384edb4d"),
+    ("getting-started", "f8257c85b81698d6d65b42c7d160dd6cc174de75edaf83e6f901197caa838731"),
+    ("file-formats", "c9120ec81d83ee93ae40ec9850ec84584bdaade3f489f6c84fbaaafa9ef017aa"),
+    ("native-format", "bbdde1ae1fc65746cfa2e43b9f66c335cc0901ee8a510373149216c93bab150b"),
+    ("command-line", "34785780f3a10ad5528c2fc4f87e813cfaff5bb78797428fa6c7598b0d5e5f23"),
+    ("agents", "eb5c56ca86b03b9fb029f593fbda62e57423dd9c65a912a5318508803481f88c"),
 ];
 
 /// A finisher that keeps a page as the generator made it: the site's own finishing (canonical address, social tags, structured data) is tested with the site's checks.
-fn plain(source: &str, _name: &str) -> Result<String, String> {
+pub(super) fn plain(source: &str, _name: &str) -> Result<String, String> {
     Ok(source.to_owned())
 }
 
 /// The text of one page of a built tree.
-fn page(dir: &TempDir, name: &str) -> String {
+pub(super) fn page(dir: &TempDir, name: &str) -> String {
     let built = build(dir.path(), &keys(), &plain).unwrap();
     built.pages.iter().find(|p| p.name == name).unwrap_or_else(|| panic!("no page {name}: {:?}", names(&built.pages))).html.clone()
 }
@@ -117,7 +123,7 @@ fn names(pages: &[xtask::pages::help::site::Page]) -> BTreeSet<String> {
 }
 
 /// A tiny window and engine: one control, two window commands, and the keys of three commands, one with its own key on a Mac.
-fn keys() -> Keys {
+pub(super) fn keys() -> Keys {
     Keys::from_sources(&Sources {
         ribbon: r##"
             c("Copy", i(Base::Pages)).k("C").l("Copy").cmd("clipboard.copy"),
@@ -163,7 +169,7 @@ fn webp(width: u32, height: u32) -> Vec<u8> {
     out
 }
 
-fn description(words: &str) -> String {
+pub(super) fn description(words: &str) -> String {
     let mut out = format!("{words} ");
     while out.chars().count() < 150 {
         out.push('x');
@@ -172,13 +178,13 @@ fn description(words: &str) -> String {
 }
 
 /// A topic file with its header, published unless `extra` says `site: no`.
-fn topic(id: &str, title: &str, extra: &str, body: &str) -> String {
+pub(super) fn topic(id: &str, title: &str, extra: &str, body: &str) -> String {
     let desc = if extra.contains("site: no") { String::new() } else { format!("description: {}\n", description(title)) };
     format!("---\nid: {id}\ntitle: {title}\nsummary: About {id}.\nkeywords: {id}\n{desc}{extra}---\n{body}")
 }
 
 /// A tree with an index, two guides, a published help topic with the home it hangs under, and a topic that is not published.
-fn fixture() -> TempDir {
+pub(super) fn fixture() -> TempDir {
     let dir = TempDir::new("help-site");
     dir.write(
         "help/topics/guides/guides.md",
@@ -356,6 +362,15 @@ fn notes_keys_code_blocks_and_tables_take_the_sites_classes() {
 }
 
 #[test]
+fn a_long_command_in_a_sentence_may_wrap_and_a_short_one_stays_on_its_line() {
+    let dir = fixture();
+    let body = "A lead.\n\n## More {#more}\n\nRun `diacraft-cli convert plan.vsdx --out plan.drawio` or `tool --help`.\n";
+    dir.write("help/topics/guides/two.md", &topic("two", "Second guide", "path: guides/two\n", body));
+    let html = page(&dir, "guides/two.html");
+    has(&html, "Run <code class=\"code-long\">diacraft-cli convert plan.vsdx --out plan.drawio</code> or <code>tool --help</code>.");
+}
+
+#[test]
 fn a_guide_has_its_place_among_the_guides_its_contents_and_the_next_one() {
     let dir = fixture();
     let one = page(&dir, "guides/one.html");
@@ -405,6 +420,48 @@ fn merged_fixture() -> TempDir {
     dir.write("help/published.txt", "# published\nold-guide\nold-paper\n");
     dir.write("site/site.json", "{\"domain\":\"https://diacraft.dev\",\"app_url\":\"https://diacraft.app\",\"repository\":\"o/r\"}\n");
     dir
+}
+
+#[test]
+fn a_link_to_a_stencil_is_its_text_alone_on_the_website() {
+    let dir = fixture();
+    dir.write(
+        "help/topics/guides/two.md",
+        &topic(
+            "two",
+            "Second guide",
+            "path: guides/two\n",
+            "A lead.\n\n## More {#more}\n\nOpen [Pipes and Valves - Valves 1](stencil:valves-1) now.\n",
+        ),
+    );
+    let html = page(&dir, "guides/two.html");
+    assert!(html.contains("Open Pipes and Valves - Valves 1 now."), "{html}");
+    assert!(!html.contains("stencil:"), "{html}");
+}
+
+#[test]
+fn the_shapes_of_a_stencil_are_a_picture_and_their_names_on_the_website() {
+    let dir = fixture();
+    dir.write("crates/engine/stencil-index/valves-1.tsv", VALVES);
+    let body = "A lead.\n\n## Valves {#valves-1}\n\n2 shapes. [Open this stencil](stencil:valves-1)\n\n![Shapes of Valves 1](stencil:valves-1)\n";
+    dir.write("help/topics/guides/two.md", &topic("two", "Second guide", "path: guides/two\n", body));
+    let html = page(&dir, "guides/two.html");
+    has(&html, "<p>2 shapes.</p>");
+    has(
+        &html,
+        "<img class=\"shape-sheet\" src=\"/shapes/valves-1.png\" alt=\"The 2 shapes of Pipes and Valves - Valves 1\" width=\"640\" height=\"214\" loading=\"lazy\" />",
+    );
+    has(&html, "<p class=\"shape-names\">Gate valve · Globe valve</p>");
+    assert!(!html.contains("stencil:") && !html.contains("Open this stencil"), "{html}");
+}
+
+#[test]
+fn a_page_of_shapes_of_a_stencil_the_index_does_not_hold_is_refused() {
+    let dir = fixture();
+    let body = "A lead.\n\n## Valves {#valves-9}\n\n![Shapes of Valves 9](stencil:valves-9)\n";
+    dir.write("help/topics/guides/two.md", &topic("two", "Second guide", "path: guides/two\n", body));
+    let why = build(dir.path(), &keys(), &plain).unwrap_err();
+    assert!(why.contains("no shape of the stencil `valves-9`"), "{why}");
 }
 
 #[test]

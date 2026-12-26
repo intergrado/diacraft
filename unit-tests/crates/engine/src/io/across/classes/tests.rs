@@ -14,3 +14,12 @@ fn a_class_past_the_bits_of_the_set_is_never_put_in_or_found() {
     set.add(Class::DocumentData);
     assert_eq!(set.words(), vec!["document data".to_owned()]);
 }
+
+/// Each word the `.odg` writer names a class of carried data by has a class of the vocabulary: a word with none would be left out of the note without a word.
+#[test]
+fn every_class_word_of_the_odg_writer_has_a_class() {
+    for word in diacraft_odg::CARRIED_WORDS {
+        assert!(plain(word).is_some(), "{word}");
+    }
+    assert!(matches!(plain("diagram validation"), Some(Class::DocumentData)));
+}

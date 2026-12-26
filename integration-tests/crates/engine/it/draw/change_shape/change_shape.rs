@@ -8,6 +8,7 @@ use diacraft_engine::{EngineError, Session};
 use serde_json::{Value as Json, json};
 
 use crate::draw::shapes::edit::{doc, drop_shape, geometry, id_of, num};
+use crate::support::facing::join_points;
 use crate::{blank_session, check_session, run, snapshot};
 
 const TOL: f64 = 1.0e-6;
@@ -198,7 +199,7 @@ fn two_joined() -> Session {
     let mut s = blank_session();
     assert_eq!(drop_shape(&mut s, "rectangle", 2.0, 2.0), 1);
     assert_eq!(drop_shape(&mut s, "rectangle", 6.0, 4.0), 2);
-    assert_eq!(id_of(&run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 2}}))), 3);
+    assert_eq!(id_of(&join_points(&mut s, 1, 1, 2)), 3);
     s
 }
 

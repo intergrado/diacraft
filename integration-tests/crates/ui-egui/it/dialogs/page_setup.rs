@@ -1,5 +1,6 @@
 //! The integration tests of `dialogs::page_setup`.
 
+pub(crate) mod auto_size_connector;
 pub(crate) mod background_page_dialog;
 pub(crate) mod census_defaults;
 pub(crate) mod measure_units;

@@ -84,6 +84,9 @@ pub(super) fn look_of_the_markup(r: &mut Reader, state: &mut ShapeRead<'_, '_, '
     Ok(())
 }
 
-fn has_words(text: &Text) -> bool {
-    text.parts.iter().any(|part| matches!(part, TextPart::Chars(chars) | TextPart::Fld { text: chars, .. } if !chars.is_empty()))
+/// Whether a text holds a character, shown or hidden.
+pub(in crate::read::elements::shapes::frame_shows) fn has_words(text: &Text) -> bool {
+    text.parts
+        .iter()
+        .any(|part| matches!(part, TextPart::Chars(chars) | TextPart::Hidden(chars) | TextPart::Fld { text: chars, .. } if !chars.is_empty()))
 }

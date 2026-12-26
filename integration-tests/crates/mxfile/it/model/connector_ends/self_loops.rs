@@ -86,3 +86,37 @@ fn a_loop_of_any_other_kind_is_still_drawn_out_of_the_right_side() {
         assert!(path.iter().any(|&p| !near(p, path[0])), "{style}: {path:?} draws a line");
     }
 }
+
+/// Whether every leg of `path` is level or upright.
+fn right_angled(path: &[(f64, f64)]) -> bool {
+    path.windows(2).all(|leg| (leg[0].0 - leg[1].0).abs() <= 0.5 || (leg[0].1 - leg[1].1).abs() <= 0.5)
+}
+
+#[test]
+fn a_loop_fixed_at_two_places_with_orthogonal_loop_takes_the_route_of_its_style() {
+    for keys in ["edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;", "edgeStyle=orthogonalEdgeStyle;curved=1;orthogonalLoop=1;"] {
+        let read = loop_of(&format!("{keys}exitX=0.5;exitY=0;entryX=1;entryY=0.5;"), "");
+        let c = only_connector(&read);
+        let path = route(&c);
+        assert!(near(path[0], (250.0, 200.0)) && near(path[path.len() - 1], (300.0, 225.0)), "{keys}: {path:?}");
+        assert!(path.iter().all(|p| p.0 <= 300.5), "{keys}: no loop 20 px past the right side: {path:?}");
+        assert!(keys.contains("curved") || right_angled(&path), "{keys}: {path:?}");
+        assert!(!read.report.to_route.is_empty(), "{keys}: the engine routes it");
+        let glue = glue_of(&read, c.id);
+        assert!(glue.len() == 2 && glue[0].3 != glue[1].3, "{keys}: two points: {glue:?}");
+    }
+}
+
+#[test]
+fn a_loop_with_the_exit_alone_and_orthogonal_edge_style_routes_to_the_middle_of_the_bottom() {
+    for (exit, at) in [("exitX=1;exitY=0.5;", (300.0, 225.0)), ("exitX=0;exitY=0.5;", (200.0, 225.0)), ("exitX=0.5;exitY=0;", (250.0, 200.0))] {
+        let read = loop_of(&format!("edgeStyle=orthogonalEdgeStyle;orthogonalLoop=1;{exit}"), "");
+        let c = only_connector(&read);
+        let path = route(&c);
+        assert!(near(path[0], at) && near(path[path.len() - 1], (250.0, 250.0)), "{exit}: {path:?}");
+        assert!(right_angled(&path) && path.iter().all(|p| p.0 <= 300.5), "{exit}: no loop 20 px past the right side: {path:?}");
+        assert!(!read.report.to_route.is_empty(), "{exit}: the engine routes it");
+        let glue = glue_of(&read, c.id);
+        assert!(glue.len() == 2 && glue[0].3 != glue[1].3, "{exit}: two points: {glue:?}");
+    }
+}

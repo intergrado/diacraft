@@ -6,7 +6,7 @@
 //! with `code` 2**: by the page's default (code 1) the flatter of two crossing legs carries the hop, which K1 would carry and K2 not. **The engine
 //! routes a connector whose end moved by its own router**, not along the file's waypoints, so the corners after U has moved are the engine's; this
 //! twin asserts what the vector states of the saves (the file's path and skew kept with one word, then the route written, beginning where the begin
-//! now is, with no skew and no word, and nothing written by a save after it), and the vector's own numbers where the commands reach them (
+//! now is, with a skew of its own and no word, and nothing written by a save after it), and the vector's own numbers where the commands reach them (
 //! `connector.edit_path` moves a leg to the corners the vector states; a page's height moves no corner of the route the file holds).
 
 use diacraft_engine::Session;
@@ -159,7 +159,7 @@ fn the_twin_drawing_is_the_vectors_k2() {
 /// K2 anew) and the page's jumps are the vertical lines' (`connector.line_jumps` code 2), so that K2 holds a hop on an upright leg where K1 crosses it, in either order. Save
 /// 1 keeps K2's `svg:d`, `svg:viewBox` and `draw:line-skew` as the file has them, writes `svg:x1="5cm"` and says the route could not be written, once, of K2. A save after it
 /// is no edit and says nothing more. Edit 2 takes the hop away with K2's corners as they are (the jumps off, or K1 moved off the leg). Save 2 writes K2's route: a path that
-/// begins at (5, 10), where U's bottom is now, ends at (11, 7), and reads back as the model's, with no `draw:line-skew` and no word; a save after it is no edit. A writer that
+/// begins at (5, 10), where U's bottom is now, ends at (11, 7), and reads back as the model's, with a `draw:line-skew` of its own and no word; a save after it is no edit. A writer that
 /// compares the model of save 2 only with the model as save 1 saw it finds the corners equal and writes nothing, and K2 reads back with the path of save 1, which begins 1 cm left of U.
 #[test]
 fn a_hop_the_engine_made_on_k2_is_kept_with_a_word_and_the_route_is_written_when_it_goes() {
@@ -198,7 +198,7 @@ fn a_hop_the_engine_made_on_k2_is_kept_with_a_word_and_the_route_is_written_when
             assert_eq!(warnings(&second), Vec::<String>::new(), "{label}: the route can be written now: {second}");
             assert_eq!(check_told(&s, &dir, "a.odg", &second, &["K1", "K2"], &mut told, &label), Vec::<String>::new(), "{label}");
             let tag = k2_tag(&dir);
-            assert!(!tag.contains("draw:line-skew"), "{label}: routed anew, so no skew: {tag}");
+            assert!(tag.contains("draw:line-skew=\"0.11cm 0cm -0.11cm\""), "{label}: routed anew, so a skew of its own: {tag}");
             eprintln!("V58 {label}: save 2 wrote {}", tag.split(" svg:d=").nth(1).unwrap_or(""));
             assert!(tag.contains("svg:d=\"M 5000 10000 "), "{label}: the route begins where U's bottom is now, 1 cm right of the file's path: {tag}");
             assert!(!tag.contains(K2_PATH) && !tag.contains(K2_BOX), "{label}: the file's path is gone: {tag}");
@@ -222,7 +222,7 @@ fn a_hop_the_engine_made_on_k2_is_kept_with_a_word_and_the_route_is_written_when
 /// (K2's ends do not move) and the page's jumps are the vertical lines', so that K2 holds a hop on the moved leg where K1 crosses it. The corners are those of the vector:
 /// (4, 10), (4, 12), (9.5, 12), (9.5, 6), (11, 6) and (11, 7). Save 1 keeps K2's path, view box and skew as the file has them, writes no end, and says the route could not
 /// be written, once. Edit 2 takes the hop away (the jumps off, or K1 moved off the leg), the corners as they are. Save 2 writes `svg:d="M 4000 10000 v 2000 h 5500 v -6000
-/// h 1500 v 1000"` and `svg:viewBox="0 0 7001 6001"` for K2, no skew and no word. A writer that compares with the baseline of save 1 writes nothing.
+/// h 1500 v 1000"` and `svg:viewBox="0 0 7001 6001"` for K2, a skew of its own and no word. A writer that compares with the baseline of save 1 writes nothing.
 #[test]
 fn a_waypoint_moved_by_a_command_is_kept_with_a_word_and_the_route_is_written_when_the_hop_goes() {
     for way in ["jumps off", "K1 moved off"] {
@@ -258,7 +258,8 @@ fn a_waypoint_moved_by_a_command_is_kept_with_a_word_and_the_route_is_written_wh
         let tag = k2_tag(&dir);
         assert!(tag.contains("svg:d=\"M 4000 10000 v 2000 h 5500 v -6000 h 1500 v 1000\""), "{way}: the vector's path: {tag}");
         assert!(tag.contains("svg:viewBox=\"0 0 7001 6001\""), "{way}: the vector's view box: {tag}");
-        assert!(!tag.contains("draw:line-skew"), "{way}: routed anew, so no skew: {tag}");
+        // LibreOffice's own legs stand at y 10.525, x 7.5 and y 6.475: 0.5 cm from the shapes with their lines, and half way between them.
+        assert!(tag.contains("draw:line-skew=\"1.475cm 2cm -0.475cm\""), "{way}: routed anew, so a skew of its own: {tag}");
         assert_the_file_holds_the_models_route(&dir, &s, way);
         assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
         assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");

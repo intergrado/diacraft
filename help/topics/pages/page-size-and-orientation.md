@@ -2,7 +2,7 @@
 id: page-size-and-orientation
 title: Turn a page and choose its size
 summary: Turn a page upright or on its side, give it a named size, fit it to its shapes, or let it grow as you draw, from the Design tab's Page Setup group.
-keywords: page, orientation, portrait, landscape, upright, sideways, size, page size, letter, a4, legal, tabloid, fit to drawing, auto size, grow, expand, more page sizes, design
+keywords: page, orientation, portrait, landscape, upright, sideways, size, page size, letter, a4, legal, tabloid, fit to drawing, auto size, grow, expand, shrink, smaller, empty sheet, more page sizes, design
 description: Turn a page upright or on its side, give it a named size, fit it to its shapes or let it grow as you draw, with the Design tab's Page Setup group.
 ---
 The Page Setup group at the left of the Design tab changes the page you are looking at. It sets the way the page is held, its size, and whether it grows as you draw. Each page has its own setup. To set up a background page, show it first.
@@ -24,9 +24,13 @@ Under the sizes:
 
 ## Let the page grow {#auto-size}
 
-[Auto Size](ctl:AutoSizePage) is pressed while the page grows by itself. With it on, a shape you drop or move past an edge of the page makes the page bigger by whole sheets of its printer paper. Each sheet counts as the size it prints after its margins.
+[Auto Size](ctl:AutoSizePage) is pressed while the page grows by itself. With it on, a shape you drop or move past an edge of the page makes the page bigger by whole sheets of its printer paper. So does a connector that you draw or move, when its route runs past an edge.
 
-When the page grows past its left or bottom edge, the shapes move with it, and the view follows them so that nothing jumps on the screen.
+Each sheet counts as the size it prints after its margins. When the page grows past its left or bottom edge, the shapes move with it, and the view follows them so that nothing jumps on the screen.
+
+The page also gets smaller again. When you delete, cut, move or shrink the last shape on a sheet at an edge of the page, that sheet goes. One sheet always stays. A shape on a hidden layer keeps its sheet, and a guide does not.
+
+Turn Auto Size on for a page that has empty sheets at its edges, and they go at once. Typing in a shape never changes the size of the page.
 
 Click Auto Size again to turn it off: the page keeps the size it has. Choosing a size turns Auto Size off.
 

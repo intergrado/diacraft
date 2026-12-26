@@ -5,6 +5,7 @@ use diacraft_opc::name::{fold, is_rels_part};
 
 use crate::limits::Limits;
 use crate::read::Known;
+use crate::write::check_room::beside_the_file;
 use crate::write::foreign::objects;
 use crate::write::trees::parts::{CT_RELS, RelsTree};
 use crate::write::{Plan, R, WriteError};
@@ -113,6 +114,12 @@ impl Plan<'_> {
         writer.finish().map_err(WriteError::Package)
     }
 
+    /// Lets go of the parts of the original that the save wrote anew or took out: the package is made from the new ones, so the old ones are not held beside the file as it is compressed.
+    pub(super) fn let_go_of_replaced_parts(&mut self) {
+        let bodies = &self.bodies;
+        self.pkg.release_parts(|name| !bodies.contains_key(&fold(name)));
+    }
+
     /// Lets go of the parts of the file being written, the original's as inflated and the new ones: the package made holds them, and the check of it holds them as it reads it.
     pub(super) fn let_go_of_parts(&mut self) {
         drop(std::mem::take(&mut self.pkg));
@@ -124,7 +131,7 @@ impl Plan<'_> {
         // The check: the package reads, and has the parts it should. The parts the model holds as bytes, written from them, are checked against them and not inflated (`read::Known`).
         let known = Known::of(self.doc)
             .with_parts(self.carried_blobs.iter().map(|(name, bytes)| (name.as_str(), bytes)))
-            .written_from(self.doc, self.opts.check_room.unwrap_or(u64::MAX));
+            .written_from(self.doc, beside_the_file(self.opts, out.len())?);
         let crate::read::ReadBack { doc: mut document, report: read_back, names: got } =
             crate::read::read_back(out, limits, &known).map_err(read_back_failed)?;
         // The parts the model holds as bytes are the model's: the baseline holds those, and not a second copy of what the check read (`read_back`). Unless the save wrote objects of the other format as
@@ -147,6 +154,8 @@ impl Plan<'_> {
             document.set_snap_words(&file_words);
         }
         document.fonts = self.doc.fonts.clone();
+        // The face and language cells a writer stated on the root are the file's: no later save takes them out.
+        diacraft_doc::root_face::as_the_drawing_holds(&mut document, self.doc);
         // DiaCraft's own data: when this save wrote the model's data and the file now has a part that reads, the file says what the model says, and the
         // baseline is the model's (a re-read of the same elements may differ in nothing the model keeps). When the save did not write it (the writer
         // refused, and said so in a warning), the baseline is what the file gives, so that the next save sees the same difference and refuses again.

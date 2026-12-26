@@ -4,7 +4,7 @@ use super::{IN_LINE, Terminal};
 use crate::read::geom::Pt;
 
 /// The bends between `source` and `target` through `waypoints`, the ones within the box of a floating end left out from that end on.
-pub(super) fn bends(source: &Terminal<'_, '_>, target: &Terminal<'_, '_>, waypoints: &[Pt]) -> Vec<Pt> {
+pub(super) fn bends(source: &Terminal, target: &Terminal, waypoints: &[Pt]) -> Vec<Pt> {
     let mut bends = if waypoints.is_empty() { level(source, target) } else { through(source, target, waypoints) };
     if source.floating {
         let within = source.route_box();
@@ -20,14 +20,14 @@ pub(super) fn bends(source: &Terminal<'_, '_>, target: &Terminal<'_, '_>, waypoi
 }
 
 /// `segmentEdgeStyle` with no waypoints: level from the source's centre, and when that misses the height of the target, turned in line with its centre.
-fn level(source: &Terminal<'_, '_>, target: &Terminal<'_, '_>) -> Vec<Pt> {
+fn level(source: &Terminal, target: &Terminal) -> Vec<Pt> {
     let (from, to) = (source.routing_centre(), target.route_box());
     if to.holds_y(from.y) { Vec::new() } else { vec![Pt { x: target.routing_centre().x, y: from.y }] }
 }
 
 /// The bends of the legs through `waypoints`: legs 1 and 2 run through the first, leg 3 through the second and so on, but for a first one at the very place of a fixed or a free
 /// source, which leg 1 runs through alone. A leg that misses its shape gets one more leg from the shape's centre.
-fn through(source: &Terminal<'_, '_>, target: &Terminal<'_, '_>, waypoints: &[Pt]) -> Vec<Pt> {
+fn through(source: &Terminal, target: &Terminal, waypoints: &[Pt]) -> Vec<Pt> {
     let way = in_line(source, target, waypoints);
     let (Some(&first), Some(&last)) = (way.first(), way.last()) else { return Vec::new() };
     let (a, b) = (source.route_box(), target.route_box());
@@ -68,7 +68,7 @@ fn through(source: &Terminal<'_, '_>, target: &Terminal<'_, '_>, waypoints: &[Pt
 }
 
 /// The waypoints as the legs take them: the first and the last moved in line with a fixed or a free end that they are less than 1 px off.
-fn in_line(source: &Terminal<'_, '_>, target: &Terminal<'_, '_>, waypoints: &[Pt]) -> Vec<Pt> {
+fn in_line(source: &Terminal, target: &Terminal, waypoints: &[Pt]) -> Vec<Pt> {
     let mut way = waypoints.to_vec();
     let snap = |p: &mut Pt, to: Pt| {
         if (p.x - to.x).abs() < 1.0 {

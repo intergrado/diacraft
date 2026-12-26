@@ -3,6 +3,7 @@
 use diacraft_engine::Session;
 use serde_json::{Value, json};
 
+use crate::support::stencil_box::stencil_box;
 use crate::{blank_session, run};
 
 /// The rectangles of the drawing, in inches on paper: A and B one above the other, C and D to their right, and one in the way between A and C.
@@ -16,8 +17,8 @@ fn drawing(scale: f64) -> Session {
         run(&mut s, "page.scale", json!({"paper": 1, "drawing": scale, "paper_unit": "in", "drawing_unit": "in"}));
     }
     run(&mut s, "page.set_routing", json!({"connector_to_shape": {"x": 0.125, "y": 0.125}, "between_shapes": {"x": 0.375, "y": 0.375}}));
-    for points in BOXES {
-        run(&mut s, "shape.draw", json!({"page": 1, "tool": "rectangle", "points": points}));
+    for corners in BOXES {
+        stencil_box(&mut s, corners);
     }
     s
 }
@@ -30,16 +31,16 @@ fn path(s: &mut Session, id: u32) -> Vec<[f64; 2]> {
 #[test]
 fn every_connector_command_gives_the_same_path_on_paper_at_1_to_48_as_at_1_to_1() {
     let steps: Vec<(&str, Value)> = vec![
-        ("connector.add", json!({"from": {"id": 1, "point": 3}, "to": {"id": 2, "point": 3}})),
-        ("connector.add", json!({"from": {"id": 1}, "to": {"id": 3}})),
-        ("connector.add", json!({"from": {"id": 2}, "to": {"id": 4}})),
+        ("connector.add", json!({"from": {"id": 1, "point": 1}, "to": {"id": 2, "point": 1}})),
+        ("connector.add", json!({"from": {"id": 1, "point": 1}, "to": {"id": 3, "point": 3}})),
+        ("connector.add", json!({"from": {"id": 2, "point": 1}, "to": {"id": 4, "point": 3}})),
         ("connector.edit_path", json!({"id": 8, "leg": 0, "to": 6.0})),
         ("shape.move", json!({"ids": [4], "dx": 0.0, "dy": -0.5})),
         ("connector.reset", json!({"ids": [8]})),
         ("connector.style", json!({"style": "straight", "ids": [7]})),
         ("connector.style", json!({"style": "right_angle", "ids": [7]})),
         ("shape.move", json!({"ids": [5], "dx": 0.0, "dy": 1.5})),
-        ("connector.reconnect", json!({"id": 8, "end": "end", "target": {"id": 1, "point": 1}})),
+        ("connector.reconnect", json!({"id": 8, "end": "end", "target": {"id": 1, "point": 3}})),
     ];
     let (mut plain, mut scaled) = (drawing(1.0), drawing(48.0));
     let mut connectors = 0_u32;

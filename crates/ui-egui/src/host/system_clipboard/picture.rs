@@ -6,7 +6,8 @@
 //! the labels' text comes last, when the copy is text alone (the item 6: a copy that holds shapes or a picture offers no plain text). *Bytes*: each format is at most 64 MiB on Windows
 //! and 16 MiB on macOS, X11 and Wayland (what a Wayland or macOS paste is given), counted in the format's own bytes: a PNG or a TIFF is not held to the
 //! bytes of the bitmap it is made from, which a `CF_DIBV5` holds as they are. A picture past a bound is left out and said. A bitmap past its pixels is
-//! not offered at all, and the HTML then holds the labels alone. *HTML* holds the PNG as a data URI, 96 pixels to the inch, and the labels, one line each.
+//! not offered at all, and the HTML then holds the labels alone. *HTML* holds the PNG as a data URI, its size in CSS pixels (96 to the inch), and the
+//! labels, one line each. A bitmap says the pixels to the inch it is made at.
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use mac_bitmap::tiff_rgba;
@@ -14,8 +15,9 @@ pub use mac_bitmap::tiff_rgba;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use diacraft_clipboard::{CustomFormat, Format, Item, MAX_OFFER_BYTES, RenderBudget};
-use diacraft_engine::draw::{ClipboardPicture, PictureBudget, Raster};
+use diacraft_engine::draw::{ClipboardPicture, PICTURE_PPI, PictureBudget, Raster};
 use diacraft_engine::external::mark_page_picture;
+use diacraft_i18n::{filled, tl};
 
 use super::offer::Platform;
 
@@ -24,8 +26,8 @@ const NARROW_CAP: usize = 16 * 1024 * 1024;
 
 /// The size of a BITMAPV5HEADER.
 const V5_HEADER: u32 = 124;
-/// 96 pixels to the inch in pixels to the metre.
-const PER_METRE: i32 = 3_780;
+/// The metres of an inch.
+const METRES_PER_INCH: f64 = 0.0254;
 
 /// The name of a picture format of a copy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,7 +89,7 @@ fn budget(given: &RenderBudget, cap: usize) -> PictureBudget {
 pub(super) fn offer(item: &mut Item, picture: &ClipboardPicture, labels: &str, platform: Platform, alone: bool, notes: &mut Vec<String>) {
     let bitmaps = picture.check_raster();
     if let Err(why) = &bitmaps {
-        notes.push(format!("The picture is not offered as a bitmap: {why}"));
+        notes.push(tl!("The picture is not offered as a bitmap: {why}").replace("{why}", &why.to_string()));
     }
     let cap = picture_cap(platform);
     let bitmaps = bitmaps.is_ok();
@@ -116,7 +118,7 @@ pub(super) fn offer(item: &mut Item, picture: &ClipboardPicture, labels: &str, p
                 Kind::Html => {
                     // The picture when it can be made, and the document it makes fits; else the labels alone.
                     let png = if bitmaps {
-                        picture.png(&b).and_then(|png| picture.bitmap(&b).map(|r| (png, r.width, r.height)))
+                        picture.png(&b).and_then(|png| picture.bitmap(&b).map(|r| (png, css_pixels(r.width, r.ppi), css_pixels(r.height, r.ppi))))
                     } else {
                         Err(diacraft_engine::draw::PictureError::Nothing)
                     };
@@ -133,9 +135,19 @@ pub(super) fn offer(item: &mut Item, picture: &ClipboardPicture, labels: &str, p
             }
         };
         if let Err(why) = item.promise(format, made) {
-            notes.push(format!("A picture could not be put on the system clipboard: {why}"));
+            notes.push(tl!("A picture could not be put on the system clipboard: {why}").replace("{why}", &why.to_string()));
         }
     }
+}
+
+/// `pixels` of a bitmap at `ppi` to the inch, in CSS pixels, 96 to the inch: at least 1.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a side of a bitmap of a copy, at most 16,384 pixels at 48 to 768 to the inch, is 1 to 32,768 CSS pixels"
+)]
+fn css_pixels(pixels: u32, ppi: f64) -> u32 {
+    (f64::from(pixels) * PICTURE_PPI / ppi).round().max(1.0) as u32
 }
 
 /// `text` as HTML character data, stopping at `most` bytes: the signs HTML reads escaped, the lines broken, no other control character. `None` when the
@@ -173,12 +185,12 @@ fn escaped(text: &str, most: usize) -> Option<String> {
     Some(out)
 }
 
-/// The document of a copy's HTML: the picture (a PNG, its size in pixels), the labels, or both; refused with neither, and past `max_bytes` before it is built.
+/// The document of a copy's HTML: the picture (a PNG, its size in CSS pixels), the labels, or both; refused with neither, and past `max_bytes` before it is built.
 /// On Windows it is a CF_HTML block ([`cf_html`]); elsewhere an HTML document in UTF-8 that says so.
 pub fn html_document(png: Option<(&[u8], u32, u32)>, labels: &str, windows: bool, max_bytes: usize) -> Result<Vec<u8>, String> {
-    let too_large = || format!("the HTML would be past the {max_bytes} bytes the clipboard takes");
+    let too_large = || tl!("the HTML would be past the {size} bytes the clipboard takes").replace("{size}", &max_bytes.to_string());
     if png.is_none() && labels.is_empty() {
-        return Err("there is nothing to put in the HTML".to_owned());
+        return Err(tl!("there is nothing to put in the HTML").to_owned());
     }
     // Four bytes of base64 for each three, or part of three.
     let encoded = png.map_or(0, |(bytes, ..)| bytes.len().div_ceil(3).saturating_mul(4));
@@ -214,7 +226,8 @@ pub fn html_document(png: Option<(&[u8], u32, u32)>, labels: &str, windows: bool
 }
 
 /// `fragment` as Windows' `HTML Format` (CF_HTML): an ASCII header of the byte offsets of the document and of the fragment, in ten digits each, then the
-/// document in UTF-8 with the fragment between its two comments (clipboard-interop).
+/// document in UTF-8 with the fragment between its two comments (clipboard-interop). A zero byte, which no offset counts, ends the block, as it ends
+/// every text block of that system: a reader may give an empty text without it.
 pub fn cf_html(fragment: &str) -> Vec<u8> {
     const BEFORE: &str = "<html><body>\r\n<!--StartFragment-->";
     const AFTER: &str = "<!--EndFragment-->\r\n</body></html>";
@@ -226,10 +239,11 @@ pub fn cf_html(fragment: &str) -> Vec<u8> {
     let to = from.saturating_add(fragment.len());
     let end = to.saturating_add(AFTER.len());
     let mut out = header(start, end, from, to).into_bytes();
-    out.reserve(end.saturating_sub(out.len()));
+    out.reserve(end.saturating_add(1).saturating_sub(out.len()));
     for part in [BEFORE, fragment, AFTER] {
         out.extend_from_slice(part.as_bytes());
     }
+    out.push(0);
     out
 }
 
@@ -241,8 +255,14 @@ fn pixel_bytes(raster: &Raster) -> Result<usize, String> {
         .and_then(|bytes| usize::try_from(bytes).ok());
     match bytes {
         Some(bytes) if bytes > 0 && bytes == raster.rgba.len() => Ok(bytes),
-        _ => Err("the pixels do not fill the picture".to_owned()),
+        _ => Err(tl!("the pixels do not fill the picture").to_owned()),
     }
+}
+
+/// `ppi` pixels to the inch in pixels to the metre.
+#[expect(clippy::cast_possible_truncation, reason = "a density of 48 to 768 pixels to the inch is 1,890 to 30,236 to the metre")]
+fn pixels_per_metre(ppi: f64) -> i32 {
+    (ppi / METRES_PER_INCH).round() as i32
 }
 
 /// `raster` as Windows' `CF_DIBV5`: a BITMAPV5HEADER of 32-bit `BI_BITFIELDS` with its masks in it (blue, green, red, alpha, straight alpha) in sRGB, then
@@ -252,13 +272,15 @@ pub fn dib_v5(raster: &Raster, max_bytes: usize) -> Result<Vec<u8>, String> {
     let pixels = pixel_bytes(raster)?;
     let total = pixels.saturating_add(V5_HEADER as usize);
     if total > max_bytes {
-        return Err(format!("the bitmap is {total} bytes, past the {max_bytes} the clipboard takes"));
+        let form = tl!("the bitmap is {total} bytes, past the {size} the clipboard takes");
+        return Err(filled(form, &[("total", &total.to_string()), ("size", &max_bytes.to_string())]));
     }
     let (width, height) = match (i32::try_from(raster.width), i32::try_from(raster.height), u32::try_from(pixels)) {
         (Ok(w), Ok(h), Ok(_)) => (w, h),
-        _ => return Err("the bitmap is too large".to_owned()),
+        _ => return Err(tl!("the bitmap is too large").to_owned()),
     };
-    let size = u32::try_from(pixels).map_err(|_| "the bitmap is too large".to_owned())?;
+    let size = u32::try_from(pixels).map_err(|_| tl!("the bitmap is too large").to_owned())?;
+    let per_metre = pixels_per_metre(raster.ppi);
     let mut out = Vec::with_capacity(total);
     out.extend_from_slice(&V5_HEADER.to_le_bytes());
     out.extend_from_slice(&width.to_le_bytes());
@@ -267,8 +289,8 @@ pub fn dib_v5(raster: &Raster, max_bytes: usize) -> Result<Vec<u8>, String> {
     out.extend_from_slice(&32u16.to_le_bytes()); // bits a pixel
     out.extend_from_slice(&3u32.to_le_bytes()); // BI_BITFIELDS
     out.extend_from_slice(&size.to_le_bytes());
-    out.extend_from_slice(&PER_METRE.to_le_bytes());
-    out.extend_from_slice(&PER_METRE.to_le_bytes());
+    out.extend_from_slice(&per_metre.to_le_bytes());
+    out.extend_from_slice(&per_metre.to_le_bytes());
     out.extend_from_slice(&[0; 8]); // no colour table
     for mask in [0x00FF_0000u32, 0x0000_FF00, 0x0000_00FF, 0xFF00_0000] {
         out.extend_from_slice(&mask.to_le_bytes());
@@ -289,7 +311,7 @@ pub fn dib_v5(raster: &Raster, max_bytes: usize) -> Result<Vec<u8>, String> {
 /// The browser build writes no TIFF: it has no system clipboard of its own that takes one.
 #[cfg(target_arch = "wasm32")]
 pub fn tiff_rgba(_raster: &Raster, _max_bytes: usize) -> Result<Vec<u8>, String> {
-    Err("the browser build makes no TIFF".to_owned())
+    Err(tl!("the browser build makes no TIFF").to_owned())
 }
 
 /// The Mac's bitmap.
@@ -297,7 +319,8 @@ pub fn tiff_rgba(_raster: &Raster, _max_bytes: usize) -> Result<Vec<u8>, String>
 mod mac_bitmap {
     use std::io::{self, Cursor, Seek, SeekFrom, Write};
 
-    use diacraft_engine::draw::{PICTURE_PPI, Raster};
+    use diacraft_engine::draw::Raster;
+    use diacraft_i18n::{filled, tl};
     use tiff::encoder::colortype::RGBA8;
     use tiff::encoder::{Compression, Rational, TiffEncoder};
     use tiff::tags::{ResolutionUnit, Tag};
@@ -314,7 +337,7 @@ mod mac_bitmap {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
             let end = usize::try_from(self.out.position()).ok().and_then(|at| at.checked_add(buf.len()));
             if end.is_none_or(|end| end > self.max) {
-                return Err(io::Error::other("past the bytes the clipboard takes"));
+                return Err(io::Error::other(tl!("past the bytes the clipboard takes")));
             }
             self.out.write(buf)
         }
@@ -330,16 +353,24 @@ mod mac_bitmap {
         }
     }
 
-    /// `raster` as a TIFF: 8-bit RGBA, alpha not premultiplied, LZW, 96 pixels to the inch. Refused past `max_bytes` as it is written.
+    /// `ppi` pixels to the inch as a TIFF's rational number, to a hundredth.
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a density of 48 to 768 is 4,800 to 76,800 hundredths")]
+    fn hundredths(ppi: f64) -> Rational {
+        Rational { n: (ppi * 100.0).round() as u32, d: 100 }
+    }
+
+    /// `raster` as a TIFF: 8-bit RGBA, alpha not premultiplied, LZW, its pixels to the inch. Refused past `max_bytes` as it is written.
     pub fn tiff_rgba(raster: &Raster, max_bytes: usize) -> Result<Vec<u8>, String> {
         pixel_bytes(raster)?;
         let mut file = Capped { out: Cursor::new(Vec::new()), max: max_bytes };
-        let failed = |why: tiff::TiffError| format!("the TIFF could not be written within {max_bytes} bytes: {why}");
+        let failed = |why: tiff::TiffError| {
+            let form = tl!("the TIFF could not be written within {size} bytes: {why}");
+            filled(form, &[("size", &max_bytes.to_string()), ("why", &why.to_string())])
+        };
         {
             let mut encoder = TiffEncoder::new(&mut file).map_err(failed)?.with_compression(Compression::Lzw);
             let mut image = encoder.new_image::<RGBA8>(raster.width, raster.height).map_err(failed)?;
-            let dpi = Rational { n: PICTURE_PPI as u32, d: 1 };
-            image.resolution(ResolutionUnit::Inch, dpi);
+            image.resolution(ResolutionUnit::Inch, hundredths(raster.ppi));
             // The fourth sample is alpha, not premultiplied.
             image.encoder().write_tag(Tag::ExtraSamples, &[2u16][..]).map_err(failed)?;
             image.write_data(&raster.rgba).map_err(failed)?;

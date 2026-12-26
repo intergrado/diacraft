@@ -21,10 +21,15 @@ test-support = []
 # Standalone (layer 0): no workspace crate at all, and no app type in the API, so that the crate can move to craft-libs as `craft-help`.
 # No TOML, no serde and no network on the runtime path.
 [dependencies]
+# The three tables of the help tree: `build.rs` deflates them and `embedded()` inflates them once (`embedded.rs`). Pure Rust, and in the web module already through the engine.
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 # Folding for search (`fold.rs`): the compatibility decomposition, and the combining marks (general category Mark) dropped. Pure Rust, public crates, and in the web
 # module already through the settings' language library, so the help adds no second set of Unicode tables.
 icu_normalizer = { workspace = true }
 icu_properties = { workspace = true }
+
+[build-dependencies]
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 
 [dev-dependencies]
 # This crate's own tests read the word count through `test-support`, so they turn it on, whichever package is tested.

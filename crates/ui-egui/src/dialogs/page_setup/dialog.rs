@@ -3,6 +3,7 @@
 use diacraft_engine::draw::paper::{Orientation, SCALES, paper};
 use diacraft_engine::draw::{PageSetup, length_unit};
 use diacraft_engine::undo_label;
+use diacraft_i18n::nc_;
 use diacraft_render::print::PrintSetup;
 use diacraft_units::Unit;
 use serde_json::{Value, json};
@@ -131,7 +132,7 @@ impl Dialog {
     /// The name of the undo step OK makes.
     pub(super) fn step_label(&self) -> &'static str {
         match &self.fresh {
-            None => "Page setup",
+            None => nc_!("command", "Page setup"),
             Some(fresh) if fresh.tab_insert => undo_label::INSERT_PAGE,
             Some(_) if self.draft.background => "Add background page",
             Some(_) => undo_label::NEW_PAGE,

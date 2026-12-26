@@ -1,9 +1,12 @@
 //! The stack of stencil titles between More Shapes and the masters (to -7, -22 and -23): Quick
 //! Shapes first, a row for each open stencil, in a list of its own that scrolls; the stencil on view bold in a rounded border; a click shows a
-//! stencil, a drag reorders, a right click opens the title's menu; and the divider under the list, which a drag moves.
+//! stencil, a drag reorders, a right click opens the title's menu; and the divider under the list, which a drag moves. A stencil file that is
+//! being read has a greyed row that says Reading..., under them.
 
+use diacraft_i18n::{n_, text, tl};
 use egui::{
-    CornerRadius, CursorIcon, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, scroll_area::ScrollBarVisibility, vec2,
+    CornerRadius, CursorIcon, Rect, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, pos2, scroll_area::ScrollBarVisibility,
+    vec2,
 };
 use serde_json::json;
 
@@ -13,6 +16,7 @@ use super::scrollbar::{self, Shown};
 use crate::app::DiacraftApp;
 use crate::help::ScreenTips as _;
 use crate::stencils::metrics::Metrics;
+use crate::stencils::stencil_reads::reading_id;
 use crate::stencils::{StencilInfo, stack};
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets;
@@ -22,6 +26,8 @@ const MIN_GALLERY: f32 = 96.0;
 /// The gap at each side of a title row, and the words' gap in it.
 const SIDE: f32 = 4.0;
 const INSET: f32 = 8.0;
+/// What the row of a stencil file that is being read says beside its name.
+const READING: &str = n_!("Reading...");
 
 impl DiacraftApp {
     /// The title list.
@@ -61,6 +67,7 @@ impl DiacraftApp {
                 }
                 dropped = released.map(|at| (stencil.id.clone(), at)).or(dropped.take());
             }
+            self.reading_rows(ui, t, m);
         });
         self.insertion_mark(ui, t, area, &places, m.title_pitch);
         let bar = Shown { area, content: shown.content_size.y, offset: area.top() - rows_top, step: m.title_pitch };
@@ -76,7 +83,7 @@ impl DiacraftApp {
             if area.y_range().expand(m.title_pitch).contains(at)
                 && let Err(e) = self.execute("shapes.moveStencil", &json!({ "id": id, "to": drop_place(&others, at) }))
             {
-                self.set_notice(&e.to_string());
+                self.say_failure(&e);
             }
         }
     }
@@ -92,9 +99,9 @@ impl DiacraftApp {
         place: Option<(usize, usize)>,
     ) -> (egui::Rect, Option<f32>) {
         let (slot, _) = ui.allocate_exact_size(vec2(ui.available_width(), m.title_pitch), Sense::hover());
-        let r = slot.shrink2(vec2(SIDE, 0.0)).with_max_x(slot.right() - scrollbar::WIDTH - 1.0);
+        let r = row_rect(slot);
         let resp = ui.interact(r, ui.scope_id().with(("title", &stencil.id)), Sense::click_and_drag());
-        resp.widget_info(|| WidgetInfo::selected(Role::Button, true, on, &stencil.name));
+        resp.widget_info(|| WidgetInfo::selected(Role::Button, true, on, stencil.shown_name()));
         let painter = ui.painter();
         if !on && (resp.hovered() || resp.dragged()) {
             painter.rect_filled(r, super::menus::ROUND, t.hover);
@@ -106,7 +113,7 @@ impl DiacraftApp {
             painter.rect_stroke(r.shrink(2.0), CornerRadius::same(4), Stroke::new(1.5, t.accent), StrokeKind::Inside);
         }
         let font = if on { theme::font_strong(size::LABEL) } else { theme::font(size::LABEL) };
-        let cut = super::single_line(ui, r.shrink2(vec2(INSET, 0.0)), &stencil.name, font, t.text);
+        let cut = super::single_line(ui, r.shrink2(vec2(INSET, 0.0)), stencil.shown_name(), font, t.text);
         self.note(format!("shapes.stencil.{}", stencil.name), r, true);
         self.pane_focusable(ui, &resp, Part::Title(stencil.id.clone()));
         // The row of the stencil on view comes into view once, when it becomes the one on view or the keyboard goes to it.
@@ -117,7 +124,7 @@ impl DiacraftApp {
         if resp.clicked() {
             resp.request_focus();
             if !on && let Err(e) = self.execute("window.stencil", &json!({ "stencil": stencil.id })) {
-                self.set_notice(&e.to_string());
+                self.say_failure(&e);
             }
         }
         if resp.drag_started() && place.is_some() {
@@ -136,9 +143,67 @@ impl DiacraftApp {
             self.do_title_choice(stencil, choice);
         }
         if cut {
-            resp.screen_tip(&stencil.name);
+            resp.screen_tip(stencil.shown_name());
         }
         (r, released)
+    }
+
+    /// A row for each stencil file that is being read or waits to be.
+    fn reading_rows(&mut self, ui: &mut Ui, t: &Tokens, m: &Metrics) {
+        for (row, name) in self.ui.stencils.reads.rows() {
+            self.reading_row(ui, t, m, row, &name);
+        }
+    }
+
+    /// The row of the file `name` that is not open yet: its name and **Reading...**, greyed. It shows no stencil; Close on its menu stops waiting for it.
+    fn reading_row(&mut self, ui: &mut Ui, t: &Tokens, m: &Metrics, row: u32, name: &str) {
+        let (slot, _) = ui.allocate_exact_size(vec2(ui.available_width(), m.title_pitch), Sense::hover());
+        let r = row_rect(slot);
+        let id = reading_id(row);
+        let resp = ui.interact(r, ui.scope_id().with(("reading", row)), Sense::click());
+        let label = tl!("{name}, Reading...").replace("{name}", name);
+        widgets::name_button(&resp, true, &label);
+        if resp.hovered() {
+            ui.painter().rect_filled(r, super::menus::ROUND, t.hover);
+        }
+        if resp.has_focus() {
+            ui.painter().rect_stroke(r.shrink(2.0), CornerRadius::same(4), Stroke::new(1.5, t.accent), StrokeKind::Inside);
+        }
+        let font = theme::font(size::LABEL);
+        let reading = text(READING);
+        let words = ui.painter().layout_no_wrap(reading.to_owned(), font.clone(), t.text_disabled);
+        // The words stand at the row's right end. They are cut only where the row is narrower than they are.
+        let room = r.width() - 2.0 * INSET;
+        let words_cut = words.size().x > room;
+        let at = pos2(r.right() - INSET - words.size().x.min(room), r.center().y - words.size().y / 2.0);
+        let name_room = r.shrink2(vec2(INSET, 0.0)).with_max_x((at.x - SIDE).max(r.left() + INSET));
+        let cut = super::single_line(ui, name_room, name, font.clone(), t.text_disabled);
+        if words_cut {
+            super::single_line(ui, r.shrink2(vec2(INSET, 0.0)), reading, font, t.text_disabled);
+        } else {
+            ui.painter().with_clip_rect(r.intersect(ui.clip_rect())).galley(at, words, t.text_disabled);
+        }
+        self.note(format!("shapes.reading.{name}"), r, true);
+        self.pane_focusable(ui, &resp, Part::Title(id.clone()));
+        if self.ui.stencils.pane.reveal_title.as_deref() == Some(id.as_str()) {
+            self.ui.stencils.pane.reveal_title = None;
+            ui.scroll_to_rect_animation(slot, None, egui::style::ScrollAnimation::none());
+        }
+        if resp.clicked() {
+            resp.request_focus();
+        }
+        let mut close = false;
+        self.shapes_context_menu(&resp).show(|ui| close = self.reading_menu(ui, t));
+        if close {
+            egui::Popup::close_all(ui.ctx());
+            self.ui.stencils.reads.close(row);
+            ui.ctx().request_repaint();
+        }
+        if words_cut {
+            resp.screen_tip(label);
+        } else if cut {
+            resp.screen_tip(name);
+        }
     }
 
     /// A line where the row being dragged would stand.
@@ -161,7 +226,7 @@ impl DiacraftApp {
             TitleChoice::Close => self.execute("shapes.closeStencil", &json!({ "id": stencil.id })),
         };
         if let Err(e) = result {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 
@@ -170,7 +235,7 @@ impl DiacraftApp {
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 7.0), Sense::hover());
         // It takes the click too: beside rows that do, a part that takes only drags is passed over.
         let resp = ui.interact(r, ui.scope_id().with("titles_divider"), Sense::click_and_drag());
-        widgets::name_button(&resp, true, "Resize the stencil titles");
+        widgets::name_button(&resp, true, tl!("Resize the stencil titles"));
         let ink = if resp.hovered() || resp.dragged() { t.accent } else { t.separator };
         ui.painter().hline(r.left()..=r.right(), r.center().y, Stroke::new(1.0, ink));
         self.note("shapes.divider", r, true);
@@ -188,6 +253,11 @@ impl DiacraftApp {
             self.ui.stencils.pane.divider_grab = None;
         }
     }
+}
+
+/// Where a title row stands in the slot it is given: the sides kept clear, and the room of the scroll bar.
+fn row_rect(slot: Rect) -> Rect {
+    slot.shrink2(vec2(SIDE, 0.0)).with_max_x(slot.right() - scrollbar::WIDTH - 1.0)
 }
 
 /// The height of the title list: `wanted`, at least one row, and no more than leaves the gallery [`MIN_GALLERY`] of the `room` there is.

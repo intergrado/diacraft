@@ -8,6 +8,7 @@
 //! drag uses the mode up (assumed: the page says "the next drag"). The loop keeps places [`POINT_GAP`] screen points apart, at most
 //! [`MOST_POINTS`], drawn as a dotted trail that is not closed.
 
+use diacraft_i18n::tn;
 use serde_json::{Value, json};
 
 use super::gesture::Mode;
@@ -78,7 +79,7 @@ impl DiacraftApp {
         let points: Vec<Value> = polygon.iter().map(|p| json!([inch(p.0), inch(p.1)])).collect();
         let params = json!({"polygon": points});
         if let Err(e) = self.select_in_region(page, params, base.clone()) {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
             self.set_selection(page, base);
         }
     }
@@ -95,7 +96,7 @@ impl DiacraftApp {
         let answer = self.execute("select.by_region", &params)?;
         let found = ids_of(&answer, "ids");
         if let Some(unread) = answer.get("unread").and_then(Value::as_u64) {
-            self.set_notice(&format!("This page has more shapes than a selection reads; {unread} were left out. The commands still reach them."));
+            self.set_notice(&unread_words(unread));
         }
         let mut chosen = base;
         chosen.extend(found);
@@ -103,3 +104,16 @@ impl DiacraftApp {
         Ok(())
     }
 }
+
+/// What the notice says of the `unread` shapes of a page that a selection did not read.
+fn unread_words(unread: u64) -> String {
+    tn!(
+        unread,
+        "This page has more shapes than a selection reads; {n} was left out. The commands still reach it.",
+        "This page has more shapes than a selection reads; {n} were left out. The commands still reach them."
+    )
+}
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/ui-egui/src/edit/drags/region/tests.rs"]
+mod tests;

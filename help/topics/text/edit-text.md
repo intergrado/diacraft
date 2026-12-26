@@ -2,15 +2,16 @@
 id: edit-text
 title: Type and edit text on a shape
 summary: Edit a shape's text where it stands, select and replace it, add a text box, across or vertical, and finish or undo the change.
-keywords: text, edit text, type, label, F2, double click, caret, select all, text box, vertical text box, text block, escape, undo, spelling, misspelled, red underline
+keywords: text, edit text, type, label, F2, double click, caret, select all, text box, vertical text box, text block, escape, undo, spelling, misspelled, red underline, enter, new line, shift enter, finish text
 unlisted: no
 site: no
 ---
-You edit a shape's text where the shape shows it, in the shape's own font, size, colour and alignment.
+You edit a shape's text where the shape shows it, in the shape's own font, size, color and alignment.
 
 ## Start editing
 
 - To replace a label, select the shape and type. The first letter replaces the label, and the caret blinks just after it. Keep typing to add more text.
+- With several shapes selected, typing, or [F2](key:F2), edits the shape you selected first. The others are no longer selected, and their text does not change.
 - To edit the existing label, double-click the shape, or select it and press [F2](key:F2). The whole label is selected in pale blue. Click in the text or press an editing key, such as an arrow key, to show the caret.
 
 The text block has a dotted outline while you edit. The resize handles, the rotation handle and the arrows that join shapes are hidden.
@@ -19,19 +20,22 @@ The text block has a dotted outline while you edit. The resize handles, the rota
 
 - Type to replace what is selected.
 - Click in the text to put the caret there, or drag over characters to select them.
-- Press [Enter](key:Enter) for a new line.
+- Press [Enter](key:Enter) for a new line. With **Pressing ENTER commits shape text** ticked in [Options](topic:options#advanced), press [Shift+Enter](key:Shift+Enter) instead.
 - Select characters and press a button of the Home tab, such as [Bold](ctl:Bold), to format only those characters.
 
 A field, such as a date or a page number, shows where it stands in the text. It is named again under the block, and you cannot type into it.
 
-## Finish
+## Finish {#finish}
 
-- Press [Escape](key:Escape), or [Cmd+Enter](key:Cmd+Enter).
+- Press [Esc](key:Escape), or [Ctrl+Enter](key:Cmd+Enter).
+- Press [Enter](key:Enter), when **Pressing ENTER commits shape text** is ticked. It is off at first: see [Options](topic:options#advanced).
 - Or click on the page away from the text.
+
+While a menu of the ribbon or the card of a folded group is open, [Esc](key:Escape) closes that and leaves the text open. Press it again to finish.
 
 What you typed is kept and shows at once. Editing that changes nothing leaves the drawing as it was.
 
-[Undo](cmd:edit.undo) takes the whole change back in one step.
+[Undo](cmd:edit.undo) takes the whole change back in one step. While the text is open and you have typed nothing yet, [Ctrl+Z](key:Cmd+Z) takes back the last change to the drawing and leaves the text open. Putting the shape in front or behind, flipping it or turning it by a quarter keeps the text open too.
 
 ## Misspelled words {#spelling}
 
@@ -46,7 +50,7 @@ Right-click a marked word, or press [Shift+F10](key:Shift+F10) with the caret on
 
 A word written twice offers **Delete Repeated Word**, **Ignore** and **Spelling...**. **Ignore** leaves that place alone until you close the drawing. [Undo](cmd:edit.undo) while the text is open puts a replaced word back.
 
-A dictionary that is still loading is named under the text. The browser version checks English only. It fetches the dictionary of an English from its own site the first time you edit text in that English. A dictionary that cannot be had is said under the text.
+A dictionary that is still loading, or cannot be had, is named under the text. The browser version brings English only, and fetches it from its own site the first time you edit such a text. For another language, add a dictionary in [Options](topic:options#language): it is kept until you close the page.
 
 ## Add a text box
 
@@ -55,6 +59,12 @@ A dictionary that is still loading is named under the text. The browser version 
 3. Type the words, then finish as above.
 
 A box you leave empty is not made.
+
+While the box is open you can format it with the Home tab, the toolbar over the text, the keys or the Text dialog. The box stays open. The next shapes you draw keep their formatting.
+
+- Letter formats such as [Bold](ctl:Bold) go to the words you selected. With no words selected, they go to all the words and to what you type next.
+- Paragraph formats go to all the box's text.
+- Fill and line wait until the box is made.
 
 On the Insert tab, [Text Box](ctl:TextBoxInsertMenu) and its row [Draw Horizontal Text Box](ctl:TextBoxInsertHorizontal) pick the same Text tool.
 
@@ -70,11 +80,13 @@ When you finish, the words run down the box: East Asian letters stand upright, a
 
 ## Move or turn a connector label
 
-On a straight or right-angle connector you draw, the label starts halfway along the path. Select [Text Block](ctl:TextBlockTool) on the Home tab, click the connector, then drag the visible text. Dragging works with the label at its original size.
+On a connector you draw, the label starts halfway along the path, and on a curved one at the middle of the middle leg. Select [Text Block](ctl:TextBlockTool) on the Home tab, click the connector, then drag the visible text. Dragging works with the label at its original size.
+
+A connector you draw gets a white background behind its label once, so a `TextBkgnd` value you set for it in its [ShapeSheet](topic:shapesheet-design-tab) stays, also 0 for no background.
 
 When a connected shape moves, the label follows the new path at that fraction of its length and keeps its distance to the same side.
 
-Drag the rotation handle to turn the text. Turning alone leaves the label halfway along the path. The label keeps the direction you chose when the connector reroutes.
+Drag the rotation handle to turn the text. Turning alone leaves the label where it started. The label keeps the direction you chose when the connector reroutes.
 
 ## Limits
 

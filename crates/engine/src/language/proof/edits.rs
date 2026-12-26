@@ -14,21 +14,25 @@ use runs::Runs;
 use std::sync::Arc;
 
 use diacraft_doc::lang::{Effective, Tag};
-use diacraft_doc::{CellAddr, Document, Owner, Resolver, ShapeRef, SheetRef, TextPart};
+use diacraft_doc::{CellAddr, Document, Owner, Resolver, ShapeRef, SheetRef, TextPart, breaks_kept_after};
 use diacraft_proof::Offsets;
 use diacraft_proof::dicts::word_key;
 
-use super::scope::{Reading, page_order, page_shapes};
+use super::scope::{Reading, page_order, page_shapes, place_of};
 use super::shape_text::{self, Paragraph};
+use crate::draw::layers::{Locks, has_locked_layer, locked_words};
+use crate::draw::worked::Worked;
 use crate::draw::{
-    MAX_TEXT_CHARS, Problem, kept_over, master_text, set_text_range, settle_cells_on_pages, shape_mut, shown_parts, shown_parts_with,
-    shown_text_view, shows_something, text_edit_refusal, unfit_char,
+    MAX_TEXT_CHARS, Problem, TextView, kept_over, master_text, set_text_range_at, settle_cells_on_pages, shape_mut, shown_parts_with,
+    shown_text_view_at, shows_something, stored_parts, text_edit_refusal_at, unfit_char,
 };
 
 /// Where an edit aims, and the word it expects there.
 pub struct Aim<'a> {
     pub page: u32,
     pub id: u32,
+    /// How many shapes of the same `ID` come before it on the page (a file may hold an `ID` twice).
+    pub nth: u32,
     pub start: usize,
     pub end: usize,
     pub word: &'a str,
@@ -98,13 +102,28 @@ impl Cases {
     }
 }
 
-/// The editable text of the shape aimed at, refusing a shape that is not there, whose text is locked, or whose characters are not the word.
-fn expect(doc: &Document, aim: &Aim<'_>) -> Result<Vec<char>, Problem> {
-    let Aim { page, id, start, end, word } = *aim;
-    let view = shown_text_view(doc, page, id).ok_or_else(|| Problem::bad(format!("page {page} has no shape {id}")))?;
-    if let Some(why) = text_edit_refusal(doc, page, id) {
+/// The text, as an editor shows it, of the shape of `id` on `page` that has `nth` shapes of its `ID` before it, as a finding of the check names it.
+pub fn shown_text_nth(doc: &Document, page: u32, id: u32, nth: u32) -> Option<TextView> {
+    shown_text_view_at(doc, &place_of(doc, page, id, nth)?)
+}
+
+/// The place of the shape aimed at and its editable characters, refusing a shape that is not there, that is on a locked layer or whose text is locked, and characters that are not
+/// the word.
+fn expect(doc: &Document, aim: &Aim<'_>) -> Result<(ShapeRef, Vec<char>), Problem> {
+    let Aim { page, id, nth, start, end, word } = *aim;
+    let missing = || {
+        if nth == 0 {
+            Problem::bad(format!("page {page} has no shape {id}"))
+        } else {
+            Problem::bad(format!("page {page} has no shape {id} with nth {nth} (the shapes of one ID are counted from 0)"))
+        }
+    };
+    let at = place_of(doc, page, id, nth).ok_or_else(missing)?;
+    refuse_on_a_locked_layer(doc, page, &at)?;
+    if let Some(why) = text_edit_refusal_at(doc, &at) {
         return Err(Problem::failed(why));
     }
+    let view = shown_text_view_at(doc, &at).ok_or_else(missing)?;
     let chars: Vec<char> = view.chars.chars().collect();
     if start >= end || chars.get(start..end).is_none_or(|at| !at.iter().copied().eq(word.chars())) {
         return Err(Problem::failed(format!(
@@ -112,21 +131,28 @@ fn expect(doc: &Document, aim: &Aim<'_>) -> Result<Vec<char>, Problem> {
             crate::error::shown(word)
         )));
     }
-    Ok(chars)
+    Ok((at, chars))
+}
+
+/// Refuses a shape on a locked layer. The registry asks this of the first shape of an `ID` (`cmd/shape/locked.rs`), and of a later one it is asked here.
+fn refuse_on_a_locked_layer(doc: &Document, page: u32, at: &ShapeRef) -> Result<(), Problem> {
+    let Some(shape) = doc.shape(at).filter(|_| has_locked_layer(doc, page)) else { return Ok(()) };
+    let layer = Locks::default().of(&Worked::new(doc), page, shape, || SheetRef::Shape(at.clone()))?;
+    layer.map_or(Ok(()), |layer| Err(Problem::bad(locked_words(shape.id, &layer))))
 }
 
 /// Replaces the word aimed at with `to`. Whether the text changed.
 pub(crate) fn change(doc: &mut Document, aim: &Aim<'_>, to: &str) -> Result<bool, Problem> {
-    expect(doc, aim)?;
+    let (at, _) = expect(doc, aim)?;
     if to == aim.word {
         return Ok(false);
     }
-    set_text_range(doc, aim.page, aim.id, aim.start, aim.end, to)
+    set_text_range_at(doc, &at, aim.start, aim.end, to)
 }
 
 /// Deletes the repeated word aimed at, with the white space before it. Whether the text changed, and the character it was deleted from.
 pub(crate) fn delete(doc: &mut Document, aim: &Aim<'_>) -> Result<(bool, usize), Problem> {
-    let chars = expect(doc, aim)?;
+    let (at, chars) = expect(doc, aim)?;
     let not_repeated = || Problem::failed(format!("`{}` is not a repeated word there, so it is not deleted", crate::error::shown(aim.word)));
     let before = chars.get(..aim.start).ok_or_else(not_repeated)?;
     let spaces = before.iter().rev().take_while(|c| c.is_whitespace() && **c != '\n').count();
@@ -136,12 +162,12 @@ pub(crate) fn delete(doc: &mut Document, aim: &Aim<'_>) -> Result<(bool, usize),
     let offsets = Offsets::new(&prefix);
     let (Some(start), Some(end)) = (offsets.char_of_byte(previous.0), offsets.char_of_byte(previous.1)) else { return Err(not_repeated()) };
     // A field between the two words keeps them apart, as the check reads them.
-    let view = shown_text_view(doc, aim.page, aim.id).ok_or_else(not_repeated)?;
+    let view = shown_text_view_at(doc, &at).ok_or_else(not_repeated)?;
     let field_between = view.fields.iter().any(|field| field.at > start && field.at <= aim.start);
     if spaces == 0 || end != from || field_between || prefix.get(previous.0..previous.1).is_none_or(|w| word_key(w) != word_key(aim.word)) {
         return Err(not_repeated());
     }
-    Ok((set_text_range(doc, aim.page, aim.id, from, aim.end, "")?, from))
+    Ok((set_text_range_at(doc, &at, from, aim.end, "")?, from))
 }
 
 /// Where the character `at` is once `changes` (ascending and apart) are made: a place inside a change goes to the end of its new text.
@@ -262,13 +288,13 @@ fn plan(
             let text = shape_text::read(&reading.res, &step.at, document);
             scanned = scanned.saturating_add(text.bytes);
             if scanned > caps.bytes {
-                return Err(too_much(format!("more than {} MiB of text", caps.bytes >> 20)));
+                return Err(Problem::failed(format!("the drawing has more than {} MiB of text, so nothing was changed", caps.bytes >> 20)));
             }
             let mut changes: Vec<Change> = Vec::new();
             for paragraph in &text.paragraphs {
                 changes.extend(found(paragraph).into_iter().map(|(start, end, with)| (paragraph.editable(start), paragraph.editable(end), with)));
                 if done.occurrences.saturating_add(done.locked).saturating_add(changes.len()) > caps.occurrences {
-                    return Err(too_much(format!("more than {} occurrences", caps.occurrences)));
+                    return Err(Problem::failed(format!("the drawing has more than {} occurrences, so nothing was changed", caps.occurrences)));
                 }
             }
             if changes.is_empty() {
@@ -284,12 +310,12 @@ fn plan(
             }
             written = written.saturating_add(length as u64);
             if written > caps.bytes {
-                return Err(too_much(format!("more than {} MiB of text to write", caps.bytes >> 20)));
+                return Err(Problem::failed(format!("the drawing has more than {} MiB of text to write, so nothing was changed", caps.bytes >> 20)));
             }
             done.occurrences = done.occurrences.saturating_add(changes.len());
             done.shapes += 1;
             if done.shapes > caps.shapes {
-                return Err(too_much(format!("more than {} shapes", caps.shapes)));
+                return Err(Problem::failed(format!("the drawing has more than {} shapes, so nothing was changed", caps.shapes)));
             }
             for watch in watches.iter_mut().filter(|w| w.page == page && w.id == step.id && w.nth == step.nth) {
                 watch.at = moved(watch.at, &changes);
@@ -302,7 +328,7 @@ fn plan(
 
 /// The characters the text of the shape at `at` would have with `changes` made.
 fn length_after(res: &Resolver<'_>, at: &ShapeRef, changes: &[Change]) -> usize {
-    let now = shown_parts_with(res, at)
+    let now = stored_parts(res, at)
         .iter()
         .map(|part| if let TextPart::Chars(text) = part { text.chars().count() } else { 0 })
         .fold(0, usize::saturating_add);
@@ -324,10 +350,6 @@ fn length_after(res: &Resolver<'_>, at: &ShapeRef, changes: &[Change]) -> usize 
     now.saturating_sub(out).saturating_add(added)
 }
 
-fn too_much(what: String) -> Problem {
-    Problem::failed(format!("the drawing has {what}, so nothing was changed"))
-}
-
 /// Writes the planned changes, each shape once, and recalculates what reads their text.
 fn apply(doc: &mut Document, plans: Vec<Plan>) -> Result<(), Problem> {
     if plans.is_empty() {
@@ -335,9 +357,13 @@ fn apply(doc: &mut Document, plans: Vec<Plan>) -> Result<(), Problem> {
     }
     let was = doc.clone();
     let res = Resolver::new(&was);
+    // One reader for the texts of all the plans: it makes its evaluator once.
+    let worked = Worked::new(&was);
     let mut by_page: Vec<(u32, Vec<(SheetRef, CellAddr)>)> = Vec::new();
     for plan in plans {
-        let parts = replace_many(&shown_parts(&was, &plan.at), &plan.changes);
+        let shown = shown_parts_with(&worked, &plan.at);
+        let parts = replace_many(&shown, &plan.changes);
+        let parts = breaks_kept_after(parts, || shown);
         let chars: usize =
             parts.iter().map(|part| if let TextPart::Chars(text) = part { text.chars().count() } else { 0 }).fold(0, usize::saturating_add);
         if chars > MAX_TEXT_CHARS {

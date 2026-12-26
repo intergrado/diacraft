@@ -29,10 +29,10 @@ static RENEWED_ROWS: LazyLock<Vec<RenewedRow>> = LazyLock::new(|| {
 /// `(stencil, id, series, the ordinal it held, the BaseID written now)`: the two tables, in their order.
 pub(in crate::stencil) static CAT_R16: Table = Table(&RENEWED_ROWS);
 
-/// The masters that write another identity than [`CAT_R16`] gives, for other drop sizes or for moved words and a redrawn
-/// figure: each and its ordinal.
+/// The masters that write another identity than [`CAT_R16`] gives, for other drop sizes or for moved words, a redrawn
+/// figure or points that face into the shape: each and its ordinal.
 static CHANGED_AGAIN: LazyLock<Vec<(&'static str, u16)>> =
-    LazyLock::new(|| rows("changed", 23).iter().map(|row| (leak(row.get("master")), u16::try_from(row.i64("ordinal")).unwrap())).collect());
+    LazyLock::new(|| rows("changed", 66).iter().map(|row| (leak(row.get("master")), u16::try_from(row.i64("ordinal")).unwrap())).collect());
 
 /// The first row of each stencil, with the size of its old identity in millimetres, or `None` where the size did not change.
 const FIRST_ROWS: [(&str, Option<(f64, f64)>); 13] = [
@@ -93,6 +93,16 @@ pub(in crate::stencil) fn written_now(id: &str, series: u16, given: &str) -> Str
     CHANGED_AGAIN.iter().find(|(changed, _)| *changed == id).map_or_else(|| given.to_owned(), |(_, at)| base_id(series, *at))
 }
 
+/// The identity `now`, as the table gives it, as a drop on a page of `units` writes it for `spec`: a master with two sizes has the units in the second
+/// group.
+pub(in crate::stencil) fn in_units(spec: &MasterSpec, units: Units, now: &str) -> String {
+    let group = match units {
+        Units::Us => "-0001-",
+        Units::Metric => "-0002-",
+    };
+    if spec.has_unit_sizes() { now.replacen("-0000-", group, 1) } else { now.to_owned() }
+}
+
 /// How many of the drawing's masters hold the `BaseID` `base`.
 pub(in crate::stencil) fn count(doc: &Document, base: &str) -> usize {
     doc.masters.iter().filter(|m| m.raw.get("BaseID") == Some(base)).count()
@@ -136,7 +146,7 @@ fn old_build(at: u16, name: &'static str, (width, height): (f64, f64)) -> Master
 #[expect(clippy::cast_precision_loss, reason = "the renewed list's rows are a small count, exact in f64")]
 fn a_drawing_that_holds_the_masters_of_0_2_5_reads_back_as_it_was_and_a_drop_adds_the_new_master_beside_each() {
     assert_eq!(RENEWED_ROWS.len(), 105);
-    assert_eq!(CHANGED_AGAIN.len(), 23);
+    assert_eq!(CHANGED_AGAIN.len(), 66);
     let rows: Vec<(&str, u16, u16, &str, MasterSpec)> = FIRST_ROWS
         .iter()
         .zip(1_u16..)
@@ -191,7 +201,8 @@ fn a_drawing_that_holds_the_masters_of_0_2_5_reads_back_as_it_was_and_a_drop_add
             let doc = other.document().unwrap();
             let old = base_id(*series, *was);
             // A master changed again writes its later identity (CHANGED_AGAIN).
-            let new = &written_now(id, *series, new);
+            let spec = crate::stencil::find_any(id).unwrap_or_else(|| panic!("no master {id}"));
+            let new = &in_units(spec, Units::Us, &written_now(id, *series, new));
             // A Swimlane dropped makes the lanes of a flowchart and copies no master, so the drawing's own master stays alone.
             if *id == "xfunc.swimlane" {
                 assert_eq!((count(doc, new), count(doc, &old), doc.masters.len()), (0, 1, held), "{name}: {id}: no master is copied");

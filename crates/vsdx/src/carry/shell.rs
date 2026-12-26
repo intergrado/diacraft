@@ -186,7 +186,7 @@ pub(crate) fn sheet_put(real: &mut Sheet, shell: &Sheet) -> usize {
 
 /// Whether a part of a text is one that rides: ODF's or a newer build's, which VSDX never writes.
 pub(crate) fn rides_in_text(part: &TextPart) -> bool {
-    matches!(part, TextPart::OdfRaw(_) | TextPart::NativeRaw(_))
+    matches!(part, TextPart::OdfRaw(_) | TextPart::NativeRaw(_) | TextPart::Hidden(_))
 }
 
 /// The shell of a text and the place of each part of it that rides, or `None`: the text's slot, and the parts VSDX has no place for. A part that rides (a bookmark, a

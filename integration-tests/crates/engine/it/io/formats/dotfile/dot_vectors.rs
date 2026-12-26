@@ -481,6 +481,32 @@ fn the_drawing_is_saved_and_read_again() {
     }
 }
 
+/// A group written in two parts looks as one written whole, and a group of its name in another group is another one. A save in each drawing format keeps it.
+#[test]
+fn a_group_in_two_parts_is_drawn_as_one_and_saved_so() {
+    let mut o = open(
+        "digraph { subgraph X { node [shape=box, color=red]; edge [color=blue]; a } subgraph Y { subgraph X { c } -> d } subgraph X { b -> a } -> e }",
+    );
+    let names = ["a", "c", "d", "b", "e"];
+    let looks = |o: &Opened| names.map(|name| (geometry(o.doc(), o.node(name)).len(), o.text_cell(o.node(name), "LineColor")));
+    let lines = |o: &Opened| o.connectors().into_iter().map(|id| o.text_cell(id, "LineColor")).collect::<Vec<_>>();
+    let (box_rows, red, black, blue) = (5, "#FF0000", "#000000", "#0000FF");
+    let drawn = looks(&o);
+    assert_eq!([0, 3].map(|at: usize| (drawn[at].0, drawn[at].1.as_str())), [(box_rows, red); 2], "both parts of the group");
+    assert!([1, 2, 4].iter().all(|at: &usize| drawn[*at].0 != box_rows && drawn[*at].1 == black), "{drawn:?}");
+    let [a, c, d, b, e] = names.map(|name| o.node(name));
+    let joined: Vec<_> = o.glue().chunks(2).map(|ends| (ends[0].2, ends[1].2)).collect();
+    assert_eq!(joined, [(c, d), (b, a), (a, e), (b, e)]);
+    assert_eq!(lines(&o), [black, blue, black, black]);
+    let dir = Dir::new();
+    for extension in ["diacraft", "vsdx"] {
+        let file = dir.path(&format!("saved.{extension}"));
+        run(&mut o.s, "file.save_as", json!({"path": file}));
+        let again = Opened::file(&format!("again.{extension}"), &std::fs::read(&file).unwrap());
+        assert_eq!((again.glue(), looks(&again), lines(&again)), (o.glue(), drawn.clone(), lines(&o)), "{extension}");
+    }
+}
+
 /// A shape moved after the open takes its connectors with it, whatever they are glued by.
 #[test]
 fn a_moved_shape_takes_its_edges_with_it() {

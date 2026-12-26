@@ -3,8 +3,8 @@
 //!
 //! The rules are in `docs/commands/connectors.md`, "AutoConnect": the place, the gap and the glue,
 //! the slide off a taken place, within [`MAX_SLIDES`] and [`MAX_OBSTACLES`], the nearest neighbour of a
-//! click, by [`neighbour`], a drawn line joined by a loose end and a Raised Bed, which takes none.
-//! [`autoconnect`] makes the shape by the caller's `make` (the functions `shape.duplicate` and `shape.drop` use) and
+//! click, by [`neighbour`], a drawn line joined by a loose end and the parts it takes none
+//! of, such as a Raised Bed (`solutions::unjoined`). [`autoconnect`] makes the shape by the caller's `make` (the functions `shape.duplicate` and `shape.drop` use) and
 //! then moves it, so whatever size it comes out is the size it is placed by; the gap is [`DEFAULT_GAP`] where the page holds no `AvenueSize`.
 //! [`autoconnect_join`] joins `from` to a shape that is there. One undo step: the shape, its move and the connector.
 
@@ -13,16 +13,18 @@ use std::collections::HashMap;
 use diacraft_doc::Document;
 use diacraft_sort::SharedSort as _;
 
+use crate::draw::connect::row_glue::glue_shape;
 use crate::draw::connector_glue::DrawnPath;
 use crate::draw::connectors::{ConnectorInfo, End, attach_connector_above};
-use crate::draw::garden::is_bed_at;
 use crate::draw::pen::oned::is_drawn_line_at;
 use crate::draw::read::Reader;
+use crate::draw::routable::{points_only_at, refuse_whole};
 use crate::draw::route::{Dir, P};
 use crate::draw::route_clear::extent;
 use crate::draw::settle::settle;
 use crate::draw::shapes::move_shapes;
-use crate::draw::{Problem, require_page};
+use crate::draw::{Problem, container, require_page, unjoined_at};
+use crate::solutions::process::flow_gate;
 
 /// The gap between a shape and the one AutoConnect drops beside it, in inches of paper, where the page has no `AvenueSizeX` or `AvenueSizeY`.
 pub(crate) const DEFAULT_GAP: f64 = 0.75;
@@ -54,10 +56,13 @@ pub struct AutoConnected {
 /// A box: left, bottom, right, top.
 type Rect = (f64, f64, f64, f64);
 
-/// Refuses a Raised Bed in words.
-fn refuse_bed(reader: &Reader<'_>, id: u32, at: &diacraft_doc::ShapeRef) -> Result<(), Problem> {
-    if is_bed_at(reader, at) {
-        return Err(Problem::bad(format!("shape {id} is a Raised Bed, which no connector joins: AutoConnect takes no bed")));
+/// Refuses in words a part that no connector joins, such as a Raised Bed or a pipe fitting.
+fn refuse_unjoined(reader: &Reader<'_>, id: u32, at: &diacraft_doc::ShapeRef) -> Result<(), Problem> {
+    if let Some(part) = unjoined_at(reader, at) {
+        return Err(Problem::bad(format!(
+            // i18n: part = a Raised Bed | a drain pipe | a pipe fitting
+            "shape {id} is {part}, which no connector joins: AutoConnect takes none"
+        )));
     }
     Ok(())
 }
@@ -113,40 +118,30 @@ fn side_of(r: Rect, out: Dir) -> P {
     }
 }
 
-/// The connection point of shape `at` that faces `dir` and is nearest `near`: its `IX`.
-fn facing(reader: &Reader<'_>, at: &diacraft_doc::ShapeRef, dir: Dir, near: P) -> Option<u32> {
-    reader
-        .connection_points(at)
-        .into_iter()
-        .filter(|p| Dir::from_vector(p.dir_x, p.dir_y) == Some(dir))
-        .min_by(|a, b| {
-            let d = |p: &crate::draw::read::ConnectionPoint| (p.x - near.0).powi(2) + (p.y - near.1).powi(2);
-            d(a).total_cmp(&d(b))
-        })
-        .map(|p| p.index)
-}
-
-/// The boxes of the top-level shapes of the page other than the connectors, guides, the source and the new shape: what a place is taken by.
-fn obstacles(reader: &Reader<'_>, doc: &Document, page: u32, except: [u32; 2]) -> Vec<Rect> {
-    let Some(p) = doc.page(page) else { return Vec::new() };
-    p.shapes
+/// The boxes of the top-level shapes of the page that a place is taken by: not the connectors, the guides, the shape `from`, the shape `made`, and the containers that `from` stands in, where `made`
+/// may stand too.
+fn obstacles(reader: &Reader<'_>, doc: &Document, page: u32, from: u32, made: u32) -> Result<Vec<Rect>, Problem> {
+    let Some(p) = doc.page(page) else { return Ok(Vec::new()) };
+    let around = container::around(doc, page, from)?;
+    let taken = p
+        .shapes
         .iter()
         .take(MAX_OBSTACLES)
         .enumerate()
         // A guide takes no place: it is an aid that holds `ShapePermeable*` 1, and its box, if a file gives it one, is not a shape.
-        .filter(|(_, s)| !except.contains(&s.id) && s.kind != diacraft_doc::ShapeType::Guide)
+        .filter(|(_, s)| ![from, made].contains(&s.id) && !around.contains(&s.id) && s.kind != diacraft_doc::ShapeType::Guide)
         .filter_map(|(i, _)| {
             let at = diacraft_doc::ShapeRef { owner: diacraft_doc::Owner::Page(page), path: vec![u32::try_from(i).ok()?] };
             if reader.is_one_d(&diacraft_doc::SheetRef::Shape(at.clone())) {
                 return None;
             }
             Some(extent(&reader.corners(&at)))
-        })
-        .collect()
+        });
+    Ok(taken.collect())
 }
 
 /// AutoConnect: makes a shape with `make` (given the source's centre, where it is made, and returning its `ID` and whether it stands where it was made), moves it beside shape `from` on the
-/// arrow `dir`, and glues a connector from `from` to it. A shape that stands where it was made, a page-sized frame (its place `GUARD`ed), is
+/// arrow `dir`, and glues a connector from the whole of `from` to the whole of it. A shape that stands where it was made, a page-sized frame (its place `GUARD`ed), is
 /// not moved, and the connector goes to it there. `above` is the session's `ID` floor.
 #[expect(clippy::cast_precision_loss, reason = "n is at most MAX_SLIDES (8), exact in f64")]
 pub fn autoconnect(
@@ -162,10 +157,12 @@ pub fn autoconnect(
     let (source, source_centre, gap) = {
         let reader = Reader::new(doc);
         let at = reader.find(page, from).ok_or_else(|| Problem::bad(format!("page {page} has no shape {from}")))?;
+        // A pipe is one-dimensional and no connector: it is refused as the part it is.
+        refuse_unjoined(&reader, from, &at)?;
         if reader.is_one_d(&diacraft_doc::SheetRef::Shape(at.clone())) {
             return Err(Problem::bad(format!("shape {from} is a connector and has no AutoConnect arrows")));
         }
-        refuse_bed(&reader, from, &at)?;
+        refuse_whole(&reader, from, &at)?;
         let source = extent(&reader.corners(&at));
         if !(source.0.is_finite() && source.1.is_finite() && source.2.is_finite() && source.3.is_finite()) {
             return Err(Problem::failed(format!("shape {from} has no box to place a shape beside")));
@@ -174,18 +171,25 @@ pub fn autoconnect(
     };
     let (shape, stands) = make(doc, source_centre)?;
     {
-        // A bed dropped from a master on an arrow, or by a program that names one, is joined to nothing either. The edit is not kept.
+        // Such a part dropped from a master on an arrow, or by a program that names one, is joined to nothing either. The edit is not kept.
         let reader = Reader::new(doc);
         let at = reader.find(page, shape).ok_or_else(|| Problem::failed("the shape that was made is not on the page"))?;
-        if is_bed_at(&reader, &at) {
-            return Err(Problem::bad("a Raised Bed is joined by no connector: AutoConnect makes none, drop it with shape.drop"));
+        if let Some(part) = unjoined_at(&reader, &at) {
+            // i18n: part = a Raised Bed | a drain pipe | a pipe fitting
+            return Err(Problem::bad(format!("{part} is joined by no connector: AutoConnect makes none, drop it with shape.drop")));
+        }
+        // Nor is one that takes glue at its connection points only, a container: its `ID` goes with the refusal, so the words name none.
+        if points_only_at(&reader, &at) {
+            return Err(Problem::bad(
+                "the shape it makes takes glue at its connection points only, and AutoConnect glues to the whole of a shape: drop it with shape.drop",
+            ));
         }
     }
     let (now, size, blocked) = {
         let reader = Reader::new(doc);
         let at = reader.find(page, shape).ok_or_else(|| Problem::failed("the shape that was made is not on the page"))?;
         let box_now = extent(&reader.corners(&at));
-        let blocked = obstacles(&reader, doc, page, [from, shape]);
+        let blocked = obstacles(&reader, doc, page, from, shape)?;
         (centre_of(box_now), (box_now.2 - box_now.0, box_now.3 - box_now.1), blocked)
     };
     // The first free place along the perpendicular: this one, then a box and a gap to one side, to the other, and so on.
@@ -212,14 +216,7 @@ pub fn autoconnect(
     if !stands {
         move_shapes(doc, page, &[shape], target.0 - now.0, target.1 - now.1)?;
     }
-    let (begin, end) = {
-        let reader = Reader::new(doc);
-        let from_at = reader.find(page, from).ok_or_else(|| Problem::failed("the shape went away"))?;
-        let to_at = reader.find(page, shape).ok_or_else(|| Problem::failed("the shape went away"))?;
-        let (a, b) = (extent(&reader.corners(&from_at)), extent(&reader.corners(&to_at)));
-        (facing(&reader, &from_at, dir, side_of(a, dir)), facing(&reader, &to_at, dir.opposite(), side_of(b, dir.opposite())))
-    };
-    let info = attach_connector_above(doc, page, &End::Shape { id: from, point: begin }, &End::Shape { id: shape, point: end }, above.max(shape))?;
+    let info = attach_connector_above(doc, page, &End::Shape { id: from, point: None }, &End::Shape { id: shape, point: None }, above.max(shape))?;
     settle(doc, &before, page, &[info.id], &[])?;
     let centre = {
         let reader = Reader::new(doc);
@@ -275,12 +272,12 @@ fn joined(doc: &Document, page: u32, a: u32, b: u32) -> bool {
 
 /// The shape a click on the arrow `dir` of shape `from` joins on `page`: the nearest neighbour in that direction, or `None` when there is none, when
 /// the nearest is joined to `from` already, or when `from` is not a shape of the page that has arrows (a connector, a shape that is not there). A shape whose layers allow no
-/// glue is passed over, and so is one whose `Connection` section holds more rows than a call reads. A shape that has no connection point is a neighbour like
-/// any other: the connector is glued to the whole of it.
+/// glue is passed over, and so is one that takes glue at its connection points only, since a click glues to the whole of a shape, one whose
+/// `Connection` section holds more rows than a call reads, one that BPMN joins `from` to by no flow, and a row of a class, whose class is the neighbour.
 pub fn neighbour(doc: &Document, page: u32, from: u32, dir: Dir) -> Option<u32> {
     let reader = Reader::new(doc);
     let at = reader.find(page, from)?;
-    if reader.is_one_d(&diacraft_doc::SheetRef::Shape(at.clone())) || is_bed_at(&reader, &at) {
+    if reader.is_one_d(&diacraft_doc::SheetRef::Shape(at.clone())) || unjoined_at(&reader, &at).is_some() || points_only_at(&reader, &at) {
         return None;
     }
     let source = extent(&reader.corners(&at));
@@ -309,10 +306,18 @@ pub fn neighbour(doc: &Document, page: u32, from: u32, dir: Dir) -> Option<u32> 
         }
     }
     found.shared_sort_by(|x, y| x.0.total_cmp(&y.0).then(x.1.total_cmp(&y.1)).then(x.2.cmp(&y.2)));
-    // The nearest that a connector can be glued to: a shape with no connection point is glued to as a whole; one whose section is past what a call reads is passed over, and so is a bed.
-    let nearest = found.into_iter().find(|(.., i)| {
+    if found.is_empty() {
+        return None;
+    }
+    let joins = flow_gate::joined_from(doc, page, from);
+    // The nearest whose whole a connector can be glued to: one whose section is past what a call reads is passed over, and so are a part no connector joins and a container.
+    let nearest = found.into_iter().find(|(_, _, id, i)| {
         let candidate = diacraft_doc::ShapeRef { owner: diacraft_doc::Owner::Page(page), path: vec![u32::try_from(*i).unwrap_or(u32::MAX)] };
-        !is_bed_at(&reader, &candidate) && reader.connection_points_within(&candidate, MAX_POINT_ROWS).is_some()
+        unjoined_at(&reader, &candidate).is_none()
+            && !points_only_at(&reader, &candidate)
+            && reader.connection_points_within(&candidate, MAX_POINT_ROWS).is_some()
+            && glue_shape(doc, page, *id) == *id
+            && joins(*id)
     })?;
     (!joined(doc, page, from, nearest.2)).then_some(nearest.2)
 }
@@ -325,8 +330,8 @@ fn loose_on_line(reader: &Reader<'_>, page: u32, at: &diacraft_doc::ShapeRef, to
     Ok(End::Point { x: place.0, y: place.1 })
 }
 
-/// AutoConnect to a shape that is there: glues a connector from the connection point of shape `from` that faces the arrow `dir` to shape `to`, at its point `to_point` or
-/// at the one nearest the other end, and moves nothing. **A drawn line `to` that names no point is joined by a loose end**: the connector ends at the
+/// AutoConnect to a shape that is there: glues a connector from the whole of shape `from` to shape `to`, at its point `to_point` or to the whole of it, and moves nothing.
+/// **A drawn line `to` that names no point is joined by a loose end**: the connector ends at the
 /// place of its path nearest `toward` (drawing units on the page; the arrow's side of `from` when none is given), and nothing is made on the line. `above` is the session's `ID` floor.
 /// The result's `shape` is `to` and its `centre` the middle of `to`'s box.
 pub(crate) fn autoconnect_join(
@@ -344,32 +349,30 @@ pub(crate) fn autoconnect_join(
         return Err(Problem::bad(format!("shape {from} cannot be joined to itself: `to` names another shape")));
     }
     let before = doc.clone();
-    let (begin, target) = {
+    let target = {
         let reader = Reader::new(doc);
         let from_at = reader.find(page, from).ok_or_else(|| Problem::bad(format!("page {page} has no shape {from}")))?;
         let to_at = reader.find(page, to).ok_or_else(|| Problem::bad(format!("page {page} has no shape {to}")))?;
         for (id, at) in [(from, &from_at), (to, &to_at)] {
+            refuse_unjoined(&reader, id, at)?;
             // A drawn line is joined too, by a loose end: every other one-dimensional shape is a connector, which AutoConnect does not join, and nothing is
             // joined from one.
             if reader.is_one_d(&diacraft_doc::SheetRef::Shape(at.clone())) && !(id == to && is_drawn_line_at(&reader, at)) {
                 return Err(Problem::bad(format!("shape {id} is a connector: AutoConnect joins shapes")));
             }
-            refuse_bed(&reader, id, at)?;
         }
         let source = extent(&reader.corners(&from_at));
         if !is_finite(source) {
             return Err(Problem::failed(format!("shape {from} has no box to join from")));
         }
-        let facing_point = side_of(source, dir);
-        let target = if to_point.is_none() && is_drawn_line_at(&reader, &to_at) {
-            let wanted = toward.filter(|p| p.0.is_finite() && p.1.is_finite()).unwrap_or(facing_point);
+        if to_point.is_none() && is_drawn_line_at(&reader, &to_at) {
+            let wanted = toward.filter(|p| p.0.is_finite() && p.1.is_finite()).unwrap_or_else(|| side_of(source, dir));
             loose_on_line(&reader, page, &to_at, wanted)?
         } else {
             End::Shape { id: to, point: to_point }
-        };
-        (facing(&reader, &from_at, dir, facing_point), target)
+        }
     };
-    let info = attach_connector_above(doc, page, &End::Shape { id: from, point: begin }, &target, above)?;
+    let info = attach_connector_above(doc, page, &End::Shape { id: from, point: None }, &target, above)?;
     settle(doc, &before, page, &[info.id], &[])?;
     let centre = {
         let reader = Reader::new(doc);

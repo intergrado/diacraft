@@ -1,6 +1,7 @@
 //! The phases of an edge: its style and ends, and its cells.
 
 use diacraft_doc::{Connect, Origin};
+use diacraft_mxfile::block::Block;
 use diacraft_mxfile::library;
 use diacraft_mxfile::write::{Cell, Point as Pt, Shape as Kind, number};
 use diacraft_mxfile::write_file::LabelPlace;
@@ -8,8 +9,11 @@ use diacraft_mxfile::write_file::LabelPlace;
 use super::super::PX;
 use super::super::shape::{Mapper, Node, Place, paint, user_text};
 use super::super::text::Label;
-use super::{Cells, draws_right_angles, end_cells, fixed_keys, has_bends, label_place, line_ends, of_begin, turn_of};
+use super::followed_curve::is_drawn_again;
+use super::given::Given;
+use super::{Cells, draws_right_angles, end_cells, fixed_keys, has_bends, in_block, label_place, line_ends, of_begin, turn_of};
 use crate::draw::hand::HAND_EDITED;
+use crate::draw::route::P;
 
 /// Whether the ends that a loop glues to whole shapes are left floating. A loop has both its ends on one shape. The reader marks every loop as a route set by
 /// hand, so a loop has a switch of its own. `false` writes each end at its place.
@@ -21,8 +25,9 @@ const WAYPOINT_ROUTE_ENDS_FLOAT: bool = true;
 /// The same for a right-angle route with a bend and no waypoints, one that draw.io or DiaCraft bends.
 const BARE_BENT_ROUTE_ENDS_FLOAT: bool = false;
 
-/// The same for a curved connector: `false` writes an end at its place when its leg misses the shape's centre.
-const CURVED_ENDS_FLOAT: bool = false;
+/// The same for a curved connector on a right-angle route that no person set, where draw.io draws that route again ([`is_drawn_again`]): it is written with `orthogonalEdgeStyle`,
+/// and both ends follow their shapes. `false` writes it as any other curved connector, with an end at its place when its leg misses the shape's centre.
+const CURVED_ENDS_FLOAT: bool = true;
 
 /// What the first phase of an edge writes.
 pub(super) struct EdgeStyle {
@@ -36,35 +41,41 @@ pub(super) struct EdgeStyle {
 /// The glue rows and the held ends of an edge.
 type End<'a> = (&'a [Connect], &'a [(bool, u32)]);
 
-/// The style and the ends of an edge, and where its text sits on the route. `unlined` says that no section of the shape's path has a line.
+/// The keys of the corners of an edge whose `Rounding` is `rounding` inches.
+fn corner_keys(rounding: f64) -> Vec<(&'static str, String)> {
+    if rounding > 0.0 { vec![("rounded", "1".to_owned()), ("arcSize", number(rounding * 2.0 * PX))] } else { vec![("rounded", "0".to_owned())] }
+}
+
+/// The style and the ends of an edge, and where its text sits on the route. `points` are what is written of the route, as the file `given` them where it did. `unlined` says that no
+/// section of the shape's path has a line, and `block` what draw.io draws the edge as where that is no line.
 pub(super) fn edge_style(
     mapper: &mut Mapper<'_, '_>,
     place: &Place<'_, '_>,
     label: &mut Label,
-    points: &[Pt],
+    (points, given): (&[Pt], Option<&Given<'_>>),
     (glue, held): End<'_>,
-    unlined: bool,
+    (unlined, block): (bool, Option<&Block>),
 ) -> EdgeStyle {
     let curved = mapper.n(&place.sheet, "ConLineRouteExt") == 2.0;
     let keys: Vec<(&'static str, String)> = std::mem::take(&mut label.style).into_iter().filter(|(key, _)| *key != "horizontal").collect();
     let mut style: Vec<(&'static str, String)> = keys[..usize::from(label.html)].to_vec();
     let right_angles = mapper.reader.is_routed(&place.sheet) && !curved && draws_right_angles(mapper, place.node, &place.sheet);
+    let follows = given.is_none() && CURVED_ENDS_FLOAT && curved && held.is_empty() && is_drawn_again(mapper, place, points, glue);
     // draw.io redraws a leg of `orthogonalEdgeStyle` as level and upright legs, so a route with a slanted leg is written as its points.
-    style.push(("edgeStyle", if right_angles && legs_level_or_upright(points) { "orthogonalEdgeStyle" } else { "none" }.to_owned()));
+    let square = given.map_or_else(|| follows || right_angles && legs_level_or_upright(points), Given::right_angles);
+    style.push(("edgeStyle", if square { "orthogonalEdgeStyle" } else { "none" }.to_owned()));
     if curved {
         style.push(("curved", "1".to_owned()));
     }
     // draw.io, and the reader, show no line for a loop whose two ends are fixed at one place.
     let no_line = loop_without_line(points, glue);
-    let rounding = mapper.n(&place.sheet, "Rounding");
-    if rounding > 0.0 {
-        style.push(("rounded", "1".to_owned()));
-        style.push(("arcSize", number(rounding * 2.0 * PX)));
+    if let Some(block) = block {
+        in_block::keys(mapper, place, block, &mut style);
     } else {
-        style.push(("rounded", "0".to_owned()));
+        style.extend(corner_keys(mapper.n(&place.sheet, "Rounding")));
+        line_ends(mapper, &place.sheet, place.shape, &mut style);
+        stand_in_keys(mapper, place, &mut style);
     }
-    line_ends(mapper, &place.sheet, place.shape, &mut style);
-    stand_in_keys(mapper, place, &mut style);
     let (mut source, mut target) = (None, None);
     // Which ends of a right-angle route are written at their places. A curved connector has a choice of its own, at the end below.
     let fixed_ends = right_angles && right_angle_ends_fixed(mapper, place, points, glue);
@@ -77,27 +88,26 @@ pub(super) fn edge_style(
         let part = connect.to_part.unwrap_or(0);
         if no_line && !begin {
             // Such a loop's end is written at its begin's place, below.
+        } else if given.is_some_and(|given| given.fixed(begin).is_none()) {
+            // The file leaves the end floating, on the route and with the glue that the connector still has.
         } else if let Some(index) = part.checked_sub(100) {
-            // An end on the middle of a connector's own path floats on it: no point is written, and draw.io keeps it at the middle.
-            if !mapper.floats_on(connect.to_sheet, index) {
-                match mapper.point_share(connect.to_sheet, index) {
-                    Some((x, y)) => style.extend(fixed_keys(begin, x, y)),
-                    None => {
-                        mapper.count("drawio_write_glue_dropped", place.shape);
-                        continue;
-                    }
-                }
+            // An end on the middle of a connector's own path floats on it: no point is written, and draw.io keeps it at the middle. So does one on the stem of a lifeline that the
+            // waypoint beside it puts there again. An end that the file fixes is fixed again.
+            let floats = given.is_none()
+                && (mapper.floats_on(connect.to_sheet, index) || stem_puts_again(mapper, place, (points, glue), (connect.to_sheet, begin)));
+            if !floats && !point_keys(mapper, place, (connect.to_sheet, index), (begin, given), &mut style) {
+                mapper.count("drawio_write_glue_dropped", place.shape);
+                continue;
             }
         } else if part != 3 {
             // Glue to a guide, or to anything else of the shape that the file does not hold.
             mapper.count("drawio_write_glue_dropped", place.shape);
             continue;
-        } else if no_line || fixed_ends || (curved && !CURVED_ENDS_FLOAT && leg_beside(mapper, connect.to_sheet, points, begin, place.origin)) {
+        } else if no_line || fixed_ends || (curved && !follows && leg_beside(mapper, connect.to_sheet, points, begin, place.origin)) {
             // An end glued to the whole of a shape is saved at its place, kept there and not moved to an outline, where the rules say that it does not float: the
             // switches above, and a route with no bend that runs beside the centre of a shape, which a floating end would turn. A route with no bend through the
             // centres of its shapes is one level or upright leg: its ends reopen where they were, and float.
-            let (x, y) = end_cells(begin);
-            let at = place.node.parent_to_page(mapper.reader, (mapper.n(&place.sheet, x), mapper.n(&place.sheet, y)));
+            let at = end_on_page(mapper, place, begin);
             if let Some((x, y)) = mapper.share_in_frame(connect.to_sheet, at) {
                 style.extend(fixed_keys(begin, x, y));
             }
@@ -113,8 +123,7 @@ pub(super) fn edge_style(
     }
     for &(begin, line) in held {
         // An end holds on a line is glue to the line, at the end's shares of the box of the line's points.
-        let (x, y) = end_cells(begin);
-        let at = mapper.px(place.node.parent_to_page(mapper.reader, (mapper.n(&place.sheet, x), mapper.n(&place.sheet, y))), (0.0, 0.0));
+        let at = mapper.px(end_on_page(mapper, place, begin), (0.0, 0.0));
         let written = mapper.ids.get(&line).cloned().zip(mapper.share_in_box(line, at));
         let Some((to, (x, y))) = written else {
             mapper.count("drawio_write_glue_dropped", place.shape);
@@ -134,6 +143,29 @@ pub(super) fn edge_style(
     style.extend_from_slice(&keys[usize::from(label.html)..]);
     let label_at = (!label.value.is_empty()).then(|| label_place(mapper, place.node, &place.sheet, points, place.origin)).flatten();
     EdgeStyle { style, keys, source, target, place: label_at }
+}
+
+/// Where the end of the shape of `place` is on the page, in drawing units.
+fn end_on_page(mapper: &Mapper<'_, '_>, place: &Place<'_, '_>, begin: bool) -> P {
+    let (x, y) = end_cells(begin);
+    place.node.parent_to_page(mapper.reader, (mapper.n(&place.sheet, x), mapper.n(&place.sheet, y)))
+}
+
+/// Writes the keys of an end glued to connection point `index` of shape `id`, and says whether it could: the share that the file has of a connector's box, the point's share of the
+/// shape's box, or, for a shape with no such row (a point of a group written as a group is none of its rows), the share of the end's own place.
+fn point_keys(
+    mapper: &mut Mapper<'_, '_>,
+    place: &Place<'_, '_>,
+    (id, index): (u32, u32),
+    (begin, given): (bool, Option<&Given<'_>>),
+    style: &mut Vec<(&'static str, String)>,
+) -> bool {
+    let at = end_on_page(mapper, place, begin);
+    let on_line = given.and_then(|given| given.fixed_on_line(mapper, id, begin));
+    let share = on_line.or_else(|| mapper.point_share(id, index)).or_else(|| mapper.share_in_frame(id, at));
+    let Some((x, y)) = share else { return false };
+    style.extend(fixed_keys(begin, x, y));
+    true
 }
 
 /// The keys that give a connector that draw.io drew as another shape its name again: `shape`, the widths kept with it and its fill. A name with a `;` or a `=` in it would
@@ -166,6 +198,19 @@ fn loop_without_line(points: &[Pt], glue: &[Connect]) -> bool {
     one_shape && points.iter().all(|p| (p.0 - at.0).abs() < 0.01 && (p.1 - at.1).abs() < 0.01)
 }
 
+/// Whether the end at the begin (else the end) of a route, glued to a point of the shape `id`, is where the waypoint beside it puts an end that floats on the stem of a lifeline.
+/// Only a route with waypoints of its own, one that a file or a hand set, and no loop leaves its ends to draw.io.
+fn stem_puts_again(mapper: &mut Mapper<'_, '_>, place: &Place<'_, '_>, (points, glue): (&[Pt], &[Connect]), (id, begin): (u32, bool)) -> bool {
+    let looped = matches!(glue, [first, second] if first.to_sheet == second.to_sheet);
+    if points.len() < 3 || looped || (mapper.n(&place.sheet, "ConFixedCode") - HAND_EDITED).abs() >= 0.5 {
+        return false;
+    }
+    let from_end = |back: usize| points.len().checked_sub(back).and_then(|at| points.get(at));
+    let Some((&end, &next)) = (if begin { points.first().zip(points.get(1)) } else { from_end(1).zip(from_end(2)) }) else { return false };
+    let on_page = |p: Pt| (p.0 + place.origin.0, p.1 + place.origin.1);
+    mapper.stem_puts_again(id, on_page(end), on_page(next))
+}
+
 /// Whether the ends that a right-angle route glues to whole shapes are written at their places: where it has no bend, when it runs beside a centre; where it has
 /// one, as the switch of its group says.
 fn right_angle_ends_fixed(mapper: &mut Mapper<'_, '_>, place: &Place<'_, '_>, points: &[Pt], glue: &[Connect]) -> bool {
@@ -181,7 +226,7 @@ fn right_angle_ends_fixed(mapper: &mut Mapper<'_, '_>, place: &Place<'_, '_>, po
 }
 
 /// The centre in px less `origin` of the two-dimensional shape `id`: `None` for one whose cell is not its own frame (a one-dimensional one keeps a floating end).
-fn centre_of(mapper: &mut Mapper<'_, '_>, id: u32, origin: (f64, f64)) -> Option<(f64, f64)> {
+pub(super) fn centre_of(mapper: &mut Mapper<'_, '_>, id: u32, origin: (f64, f64)) -> Option<(f64, f64)> {
     let node = Node::of(mapper.refs.get(&id)?.clone());
     let sheet = node.sheet();
     let middle = node.to_page(mapper.reader, (mapper.n(&sheet, "Width") * 0.5, mapper.n(&sheet, "Height") * 0.5));
@@ -219,7 +264,7 @@ fn leg_beside(mapper: &mut Mapper<'_, '_>, id: u32, points: &[Pt], begin: bool, 
 }
 
 /// Whether each leg of a route is level or upright, within the hundredth of a px the file is written to.
-fn legs_level_or_upright(points: &[Pt]) -> bool {
+pub(super) fn legs_level_or_upright(points: &[Pt]) -> bool {
     points.windows(2).all(|leg| (leg[0].0 - leg[1].0).abs() <= 0.02 || (leg[0].1 - leg[1].1).abs() <= 0.02)
 }
 
@@ -237,7 +282,11 @@ pub(super) fn edge_cells(
     let kind = Kind::Edge { source, target, source_point, target_point, points: waypoints };
     let turn = (!label.value.is_empty()).then(|| turn_of(mapper, node, &sheet)).flatten();
     let Some(rotation) = turn else {
-        return Cells { cell: Cell { id, parent, label: label.value, style, link: None, shape: kind }, place: label_at, label: None };
+        return Cells {
+            cell: Cell { id, parent, label: label.value, style, settings: Vec::new(), link: None, shape: kind },
+            place: label_at,
+            label: None,
+        };
     };
     let mut label_style: Vec<(&'static str, String)> = vec![("edgeLabel", String::new())];
     label_style.extend(keys);
@@ -248,9 +297,10 @@ pub(super) fn edge_cells(
         parent: id.clone(),
         label: label.value,
         style: label_style,
+        settings: Vec::new(),
         link: None,
         shape: Kind::Label { x: at.x, y: at.y, offset: (at.dx, at.dy), size: (0.0, 0.0) },
     };
-    let edge = Cell { id, parent, label: String::new(), style, link: None, shape: kind };
+    let edge = Cell { id, parent, label: String::new(), style, settings: Vec::new(), link: None, shape: kind };
     Cells { cell: edge, place: None, label: Some((text_cell, label.placeholders)) }
 }

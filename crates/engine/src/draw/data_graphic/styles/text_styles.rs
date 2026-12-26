@@ -38,7 +38,7 @@ const WIDTH: Detail = TEXT_CALLOUT[9];
 const LENGTH: Detail =
     Detail { row: "msvCalloutPropValueLength", caption: "Value Length", takes: Takes::Number, editor: "Number", choices: &[], default: "1" };
 
-const ACROSS: Detail = Detail {
+pub(in crate::draw::data_graphic) const ACROSS: Detail = Detail {
     row: "msvCalloutPropHorizontalOffset",
     caption: "Horizontal Offset",
     takes: Takes::List,
@@ -329,10 +329,7 @@ fn beside(style: Style, item: &Item, name: &str, tag: (String, Option<String>), 
 
     board.size = size;
     board.parts = parts;
-    board.way = match style {
-        Style::Heading(_) => step(item, ACROSS.caption, ["Right", "Left"]),
-        _ => settings::callout_way(item),
-    };
+    board.way = settings::callout_way(item);
     board
 }
 

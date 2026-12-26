@@ -1,6 +1,9 @@
 //! How one manager's reports are set out (the choices of Arrange Subordinates).
 
 use super::super::place_code;
+use super::codes::code_of;
+use crate::draw::read::Reader;
+use diacraft_doc::{Document, ShapeRef};
 use diacraft_layout::Align;
 use diacraft_layout::Direction;
 use diacraft_layout::Side;
@@ -58,4 +61,9 @@ impl Arrangement {
             _ => Arrangement::Inherit,
         }
     }
+}
+
+/// The arrangement a position holds (its `ShapePlaceStyle`, as [`Arrangement::of_code`] reads it).
+pub(crate) fn arrangement_of(doc: &Document, at: &ShapeRef) -> Arrangement {
+    Arrangement::of_code(code_of(&Reader::new(doc), at))
 }

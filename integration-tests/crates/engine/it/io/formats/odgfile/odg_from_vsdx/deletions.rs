@@ -2,8 +2,9 @@
 //! would give the master's row back.
 
 use super::{Trip, page, rect, root_style};
+use crate::run;
 use crate::support::odg_build::content_of;
-use diacraft_doc::{Document, Owner, Resolver, SectionKey, ShapeRef, SheetRef};
+use diacraft_doc::{Document, FormulaSlot, Owner, Resolver, SectionKey, ShapeRef, SheetRef};
 use diacraft_testkit::package::{MasterSpec, VsdxBuilder};
 use serde_json::json;
 
@@ -128,4 +129,42 @@ fn a_connector_that_deletes_a_row_is_edited_in_the_file() {
     let trip = Trip::of(&drawing(&shape, ""));
     let after = trip.holds_after("shape.move", json!({ "ids": [3], "dx": 1.0, "dy": 0.0 }));
     assert_eq!(rows(&after, &[2], "Geometry", Some(0)), Some(2));
+}
+
+/// The outline of a box of 2 by 1, whose cells hold the formulas of a master or, for its instance, inherit them.
+fn box_outline(inherited: bool) -> String {
+    let cell = |name: &str, side: &str, value: f64, share: f64| {
+        let formula = if inherited { "Inh".to_owned() } else { format!("{side}*{share}") };
+        format!(r#"<Cell N="{name}" V="{value}" F="{formula}"/>"#)
+    };
+    let rows: String = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, 0.0)]
+        .iter()
+        .zip(1..)
+        .map(|((x, y), ix)| {
+            let kind = if ix == 1 { "MoveTo" } else { "LineTo" };
+            format!(r#"<Row T="{kind}" IX="{ix}">{}{}</Row>"#, cell("X", "Width", 2.0 * x, *x), cell("Y", "Height", *y, *y))
+        })
+        .collect();
+    format!(r#"<Section N="Geometry" IX="0"><Cell N="NoFill" V="0"/>{rows}</Section>"#)
+}
+
+/// **A row that a person deletes from an outline of the opened file stays deleted in it**, where the shape takes the rest of the outline from its master.
+#[test]
+fn a_row_deleted_from_an_outline_that_the_file_leaves_to_the_master_does_not_come_back() {
+    let (own, inherited) = (box_outline(false), box_outline(true));
+    let master = format!(r#"<Shape ID="5" Type="Shape" LineStyle="0" FillStyle="0" TextStyle="0">{}{own}</Shape>"#, frame(1.0, 0.5, 2.0, 1.0));
+    let instance = format!(r#"<Shape ID="3" Type="Shape" Master="1">{}{inherited}</Shape>"#, frame(5.0, 7.0, 2.0, 1.0));
+    let bytes = VsdxBuilder::new().styles(&root_style("")).master(MasterSpec::new(1, "Box").shapes(&master)).page(page("", &instance)).build();
+    let trip = Trip::of(&bytes);
+    let opened = trip.after();
+    let held = opened.pages.get(0).unwrap().shapes.get(0).unwrap();
+    let mut cells = held.sheet.sections.iter().flat_map(|section| section.rows.iter()).flat_map(|row| row.cells.values());
+    assert!(cells.any(|cell| cell.formula == FormulaSlot::Inherit), "the file leaves the outline to the master");
+    let mut s = trip.open();
+    run(&mut s, "sheet.delete_row", json!({ "id": 3, "section": "Geometry1", "row": 4 }));
+    assert_eq!(rows(s.document().unwrap(), &[0], "Geometry", Some(0)), Some(4));
+    let said = run(&mut s, "file.save", json!({}));
+    assert_eq!(said["checked"]["classes"], json!([]), "{said}");
+    assert_eq!(rows(&trip.after(), &[0], "Geometry", Some(0)), Some(4));
+    trip.saves_again();
 }

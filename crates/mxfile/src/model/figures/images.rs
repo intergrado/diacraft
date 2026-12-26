@@ -16,8 +16,7 @@ mod state;
 use kind::Kind;
 pub(in crate::model) use page_record::page;
 pub(in crate::model) use state::State;
-use std::collections::HashMap;
-use std::collections::hash_map::RandomState;
+use std::collections::{HashMap, hash_map::RandomState};
 use std::hash::BuildHasher;
 use std::sync::Arc;
 
@@ -38,7 +37,7 @@ use crate::style::keys::def_ref;
 use crate::style::{Colour, HAlign, Key, Style, VAlign};
 
 /// The most pixels of a picture that is kept: what the renderer decodes (`diacraft_render::limits::MAX_PICTURE_PIXELS`, a crate of this layer that this one does not use).
-const MAX_PICTURE_PIXELS: u64 = 64 << 20;
+const MAX_PICTURE_PIXELS: f64 = 64.0 * 1024.0 * 1024.0;
 
 /// The longest address kept as a link, in bytes.
 const MAX_ADDRESS_BYTES: usize = 4_096;
@@ -49,8 +48,8 @@ const MAX_SEGMENTS: usize = 4_096;
 /// The most of an SVG that is looked at for its root and its size, in bytes.
 const SVG_HEAD_BYTES: usize = 64 << 10;
 
-/// The name of the page a page's colour becomes: the writer of a draw.io file knows it by this name.
-const COLOUR_PAGE_NAME: &str = "Background colour";
+/// The names the page a page's colour becomes has had: the first is the name a new one takes, and the writer of a draw.io file knows a colour page by either name, with the number a later one has.
+pub const COLOUR_PAGE_NAMES: [&str; 2] = ["Background color", "Background colour"];
 
 /// The grey of the line of a picture's placeholder.
 const PLACEHOLDER_GREY: &str = "#808080";
@@ -84,11 +83,12 @@ struct Back {
     /// The file's id of the page `backgroundImage` links to.
     link: Option<String>,
     colour: Option<Colour>,
-    scale: (f64, bool),
+    /// The drawing scale of the page.
+    scale: f64,
 }
 
-/// The pages that share a background colour and a scale: colour, `pageScale` and whether it is a print scale, largest width and height, and pages.
-struct Group(Colour, (f64, bool), f64, f64, Vec<u32>);
+/// The pages that share a background colour and a drawing scale: colour, scale, largest width and height, and pages.
+struct Group(Colour, f64, f64, f64, Vec<u32>);
 
 /// How the shape takes its picture.
 #[derive(Clone, Copy, Debug)]
@@ -232,7 +232,7 @@ fn read_data(b: &mut Builder, reading: &mut Reading<'_>, address: &str) -> Resul
     }
     let size = size_of(kind, &bytes);
     if let Some((w, h)) = size
-        && w * h > MAX_PICTURE_PIXELS as f64
+        && w * h > MAX_PICTURE_PIXELS
     {
         return Ok(Got::TooLarge);
     }
@@ -697,7 +697,7 @@ fn colour_pages(
 /// The pages waiting for a background page, grouped by colour and drawing scale, with the largest size of each group.
 fn group_by_colour(reading: &mut Reading<'_>, doc: &Document, at: &HashMap<u32, usize>, backs: &[Back], next: &HashMap<u32, u32>) -> Vec<Group> {
     let mut groups: Vec<Group> = Vec::new();
-    let mut found: HashMap<(Colour, (u64, bool)), usize> = HashMap::new();
+    let mut found: HashMap<(Colour, u64), usize> = HashMap::new();
     for back in backs {
         let Some(colour) = back.colour else { continue };
         let Some(page) = at.get(&back.page).and_then(|&i| doc.pages.get(i)) else { continue };
@@ -708,7 +708,7 @@ fn group_by_colour(reading: &mut Reading<'_>, doc: &Document, at: &HashMap<u32, 
         }
         let size = |cell: &str| page.sheet.cells.get(cell).and_then(|c| c.value.as_ref()).and_then(diacraft_doc::Value::number).unwrap_or(0.0);
         let (w, h) = (size("PageWidth"), size("PageHeight"));
-        let i = *found.entry((colour, (back.scale.0.to_bits(), back.scale.1))).or_insert_with(|| {
+        let i = *found.entry((colour, back.scale.to_bits())).or_insert_with(|| {
             groups.push(Group(colour, back.scale, 0.0, 0.0, Vec::new()));
             groups.len() - 1
         });
@@ -723,7 +723,7 @@ fn group_by_colour(reading: &mut Reading<'_>, doc: &Document, at: &HashMap<u32, 
 /// Adds the background page of one colour group, with its rectangle, and points its pages at it.
 fn make_colour_page(p: (&mut Builder, &mut Document, &mut Reading<'_>, &HashMap<u32, usize>, &mut Names, Group)) -> Result<(), DrawioError> {
     let (b, doc, reading, at, names, Group(colour, scale, width, height, pages)) = p;
-    let name = names.unique(COLOUR_PAGE_NAME.to_owned(), reading)?;
+    let name = names.unique(COLOUR_PAGE_NAMES[0].to_owned(), reading)?;
     let Some(id) = (if doc.pages.len() < reading.limits.max_pages { doc.add_page(Some(&name)).ok() } else { None }) else {
         for page in &pages {
             let name = at.get(page).and_then(|&i| doc.pages.get(i)).map(|p| p.name.clone()).unwrap_or_default();
@@ -736,7 +736,7 @@ fn make_colour_page(p: (&mut Builder, &mut Document, &mut Reading<'_>, &HashMap<
     let taker = pages.first().and_then(|from| at.get(from)).and_then(|&i| reading.report.page_units.get(i)).copied().unwrap_or_default();
     reading.report.page_units.push(taker);
     let rect = colour_rectangle(b, reading, &colour, (width, height))?;
-    let layout = Layout { origin: Pt::default(), width, height, scale: scale.0, print: scale.1 };
+    let layout = Layout { origin: Pt::default(), width, height, scale, printed: None };
     if let Some(slot) = doc.pages.iter().position(|p| p.id == id).and_then(|i| doc.pages.get_mut(i)) {
         let page = Arc::make_mut(slot);
         let mut sheet = pages::page_sheet(&page.sheet, &layout);

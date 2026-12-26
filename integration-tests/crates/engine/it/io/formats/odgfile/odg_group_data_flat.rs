@@ -4,6 +4,7 @@
 //! The drawings are written by hand from the standard (`odg_build.rs`); the data is given by the commands.
 
 use diacraft_engine::{EngineError, Session};
+use diacraft_odg::Say;
 use serde_json::json;
 
 use crate::run;
@@ -165,6 +166,45 @@ fn a_title_a_flat_group_has_is_kept_untouched_and_a_title_changed_is_refused() {
     }
 }
 
+/// The margins of a group's words and their place up and down are on the style of the face that shows the words. A flat drawing saves them with the words, in the session that wrote the words and in one that
+/// opened the file then, and on a group that shows no words the same cell is data of its own, refused as the rest of it is.
+#[test]
+fn the_margins_of_a_groups_words_are_saved_in_a_flat_drawing_and_refused_on_a_group_that_shows_none() {
+    let block = |bytes: &[u8]| {
+        let group = group_read(bytes);
+        ["LeftMargin", "TopMargin", "VerticalAlign"].map(|cell| group.sheet.cell(cell).and_then(|c| c.value.as_ref()?.number()).unwrap_or(-1.0))
+    };
+    let near = |now: [f64; 3], want: [f64; 3]| now.iter().zip(want).all(|(now, want)| (now - want).abs() < 1e-6);
+    for name in ["", "Pump"] {
+        let dir = Dir::new();
+        let (mut s, _) = open(&dir, "a.fodg", &drawing(name, ""));
+        let id = group_id(&s);
+        run(&mut s, "shape.set_text", json!({ "page": 0, "id": id, "text": "words" }));
+        run(&mut s, "text.format", json!({ "ids": [id], "margin_left": 9, "margin_top": 3, "valign": "bottom" }));
+        let saved = s.execute("file.save", &json!({})).unwrap_or_else(|e| panic!("{name:?}: the words and their margins: {e}"));
+        assert_eq!(saved["edited"], true, "{name:?}: {saved}");
+        let held = block(&dir.read("a.fodg"));
+        assert!(near(held, [0.125, 3.0 / 72.0, 2.0]), "{name:?}: {held:?}");
+        // The file opened again, where the group holds what its face says, and its margins changed there.
+        let mut s = Session::isolated();
+        run(&mut s, "file.open", json!({ "path": dir.path("a.fodg") }));
+        let id = group_id(&s);
+        run(&mut s, "text.format", json!({ "ids": [id], "margin_left": 18, "valign": "top" }));
+        let saved = s.execute("file.save", &json!({})).unwrap_or_else(|e| panic!("{name:?}: the margins changed: {e}"));
+        assert_eq!(saved["edited"], true, "{name:?}: {saved}");
+        let held = block(&dir.read("a.fodg"));
+        assert!(near(held, [0.25, 3.0 / 72.0, 0.0]), "{name:?}: {held:?}");
+        assert_eq!(run(&mut s, "file.save", json!({}))["edited"], false, "{name:?}: and again");
+        // No words, and no face to say the margin.
+        let (mut s, bytes) = open(&dir, "b.fodg", &drawing(name, ""));
+        let id = group_id(&s);
+        run(&mut s, "sheet.set_cell", json!({ "id": id, "cell": "LeftMargin", "formula": "0.25" }));
+        let said = refused(&mut s);
+        assert!(said.contains("has data of its own") && said.contains("a flat file keeps none of it"), "{name:?}: {said}");
+        assert_eq!(dir.read("b.fodg"), bytes, "{name:?}: nothing was written");
+    }
+}
+
 /// What the markup gives a group is no data of its own: a group with a style and a glue point of its own, a titled group, a group with a name and one with none are moved, resized, moved again
 /// and saved after each (every save an edit, written, and the file read again has the group where the session has it), and a save with nothing changed is no edit.
 #[test]
@@ -249,7 +289,7 @@ fn a_master_link_on_a_group_is_refused_in_a_flat_drawing_as_in_a_package() {
         })
         .unwrap();
         let said = refused(&mut s);
-        assert!(said.contains("a change to a group's name or master link"), "{file}: {said}");
+        assert!(said.contains(Say::Group.words()), "{file}: {said}");
         assert_eq!(dir.read(file), bytes, "{file}: nothing written");
     }
 }

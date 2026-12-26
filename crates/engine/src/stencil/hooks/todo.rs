@@ -128,5 +128,5 @@ pub(super) fn on_drop(doc: &mut Document, page: u32, id: u32, master: &str, abov
     crate::draw::container::fill_list(doc, page, id, &made)?;
     let writes: Vec<Write> = made.iter().map(|m| bullet_write(page, *m, bullets)).collect();
     apply(doc, &writes, true)?;
-    Ok(Some(format!("filled the task list with {} tasks", DONE + PENDING)))
+    Ok(Some(format!(crate::said!("filled the task list with {tasks} tasks"), tasks = DONE + PENDING)))
 }

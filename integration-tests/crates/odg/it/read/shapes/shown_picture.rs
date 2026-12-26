@@ -72,7 +72,7 @@ pub(crate) fn png() -> Vec<u8> {
     vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 7]
 }
 
-fn gif() -> Vec<u8> {
+pub(crate) fn gif() -> Vec<u8> {
     b"GIF89a\x01\x00\x01\x00".to_vec()
 }
 
@@ -129,7 +129,7 @@ fn the_picture_that_is_shown_whole_is_taken_else_the_first_that_is_shown_at_all(
         ("a symbol font before a GIF", vec![lettered(), gif()], 0),
         ("a GIF before a symbol font", vec![gif(), lettered()], 1),
         ("a cut short metafile before a GIF", vec![cut_short(), gif()], 0),
-        ("a TIFF, which is no picture of ours, before a symbol font", vec![tiff(), lettered()], 1),
+        ("a TIFF before a symbol font", vec![tiff(), lettered()], 0),
         ("a GIF before a PNG", vec![gif(), png()], 1),
     ];
     for (what, pictures, wanted) in cases {

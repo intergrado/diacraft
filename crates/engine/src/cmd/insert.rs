@@ -2,17 +2,21 @@
 //! (`text.insert_field`, `text.field_choices`, `text.field_sample`, `text.update_fields`, `text.insert`), and a picture from a file (`insert.picture`). The rules are named in
 //! `draw/data/links.rs`, `draw/data/fields.rs` and `draw/pictures.rs`, and in `docs/commands/clipboard.md`.
 
+mod put_text;
+
+use diacraft_doc::{Document, FormulaPages};
 use serde_json::{Map, Value, json};
 
 use super::params::{file_problem, known_keys, optional_number, optional_whole, page_for, required_ids, target_page};
 use super::{CommandSpec, has_document, optional_text, required_text, required_u32};
 use crate::Session;
-use crate::draw::fields::{self, Env, Scope};
+use crate::draw::fields::{self, Scope};
 use crate::draw::links::{self, Link, LinkSpec, Target};
 use crate::draw::pictures::{self, Where};
 use crate::draw::{self};
-use crate::error::{Result, bad};
+use crate::error::{Result, bad, failed};
 use crate::undo_label;
+use put_text::insert_text;
 
 #[expect(clippy::too_many_lines, reason = "command table")]
 pub(super) fn specs() -> Vec<CommandSpec> {
@@ -22,9 +26,10 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Pictures",
             ["Insert", "Illustrations"],
             None,
-            "path: text, the picture file: a PNG, JPEG, GIF, BMP, TIFF, EMF, WMF, SVG or SVGZ, told by its bytes and not by its name. It is at \
-             most 64 MiB and 64 megapixels, and an SVG (and what an SVGZ inflates to) at most 16 MiB. A GIF or a TIFF, and an SVG that DiaCraft \
-             does not draw, are kept and shown as a placeholder, and the answer's note says so. A BMP whose every pixel is see-through is kept \
+            "path: text, the picture file: a PNG, JPEG, GIF, BMP, TIFF, EMF, WMF, EMZ, WMZ, SVG or SVGZ, told by its bytes and not by its name. It is at \
+             most 64 MiB and 64 megapixels, as is what an EMZ or a WMZ inflates to, and an SVG (and what an SVGZ inflates to) at most 16 MiB. A GIF is drawn with its first frame and a \
+             TIFF with its first page. A TIFF of a form that DiaCraft does not draw, and an SVG that it does not draw, are kept and shown as a \
+             placeholder, and the answer's note says so. A BMP whose every pixel is see-through is kept \
              and shows nothing, and the note says it has no visible pixels; x: number, optional. Inches from the page's left edge to the \
              picture's middle (default: the middle of the page, with y); y: number, optional, inches from the page's bottom edge to the picture's \
              middle; width: number, optional, more than 0. The picture's width in inches. By default it is its own at 96 pixels to the inch, made \
@@ -98,8 +103,9 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              user_cell (the dialog's Custom Formula, Date/Time, Document Info, Geometry, Object Info, Page Info, Shape Data and \
              User-defined Cells). The fields of each are listed by text.field_choices; field: text, the field of the category, not given \
              for custom. It is creation, current, last_edit or print of date_time, page_number of page, width of geometry and so on, and \
-             for shape_data and user_cell the name of one of the shape's rows; formula: text, only for custom. The ShapeSheet formula whose \
-             result the field shows; format: text, optional, the picture that turns the value into text. The default is a text @, a number \
+             for shape_data and user_cell the name of one of the shape's rows. For page it is also prop.<row>, a row of the page's Shape Data, whose field shows ThePage!Prop.<row> \
+             and, for the Description, Version and Author of a process, makes the rows that the page lacks; formula: text, only for custom. The ShapeSheet formula whose \
+             result the field shows, a page in it by the name of its tab first, as sheet.set_cell reads it; format: text, optional, the picture that turns the value into text. The default is a text @, a number \
              esc(0), a date and time {<211>}, a length esc(7), an angle esc(12), and a shape data row's own when it holds a picture. It is \
              never none, as an empty picture shows nothing, and a blank one is none given. FIELDPICTURE(n) is the text a format code stands \
              for; at: whole number, optional, the character of the shape's text the field goes before, from 0, not counting its fields \
@@ -113,7 +119,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Field Choices",
             ["Insert", "Text"],
             None,
-            "id: whole number, optional, a shape. The Shape Data and User-defined Cells categories list its rows; \
+            "id: whole number, optional, a shape. The Shape Data and User-defined Cells categories list its rows, and Page Info lists, after the page's own fields, the rows of the page's Shape Data, \
+             which on a BPMN page always hold the Description, Version and Author of its process; \
              page: whole number, optional, the id of the page (default: the first page with the shape, else the first page that is not a background)",
             has_document,
             field_choices
@@ -149,8 +156,12 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             None,
             "id: whole number, the shape; text: text, the characters to put in (a symbol, say); \
              at: whole number, optional, the character they go before, from 0, not counting the shape's fields (default: the end); \
+             to: whole number, optional, only with at and not before it, the characters from at up to it are replaced; \
+             font: text, optional, the face of what is put in, given to the cell each character reads (Font, AsianFont or ComplexScriptFont) and \
+             to no other text, at most 256 stretches of one script; \
              page: whole number, optional. The id of the page (default: the first page with the shape). \
-             The runs and fields of the text are kept, as shape.set_text keeps them for a range, and nothing to put is no undo step",
+             The runs and fields of the text are kept, as shape.set_text keeps them for a range, a locked text refuses a replacement, and nothing \
+             to put and no new face is no undo step",
             has_document,
             insert_text
         ),
@@ -320,15 +331,6 @@ fn follow_link(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(out)
 }
 
-/// The clock and the file of the session, for the fields.
-fn env_of(s: &Session) -> Env {
-    let file = s.source().and_then(|f| {
-        let path = f.path();
-        Some((path.file_name()?.to_str()?.to_owned(), path.parent()?.to_str()?.to_owned()))
-    });
-    Env::new(s.now(), file)
-}
-
 /// The character place `at` as the number of characters, or `None` for the end.
 fn place_of(p: &Value, cmd: &str) -> Result<Option<usize>> {
     optional_whole(p, "at", cmd)?.map(|n| usize::try_from(n).map_err(|_| bad(cmd, "`at` is too large"))).transpose()
@@ -340,10 +342,14 @@ fn plan_of(s: &Session, p: &Value, page: u32, id: u32, cmd: &str) -> Result<fiel
     let (field, formula, format) = (optional_text(p, "field", cmd)?, optional_text(p, "formula", cmd)?, optional_text(p, "format", cmd)?);
     let doc = s.document_or(cmd)?;
     let at = draw::require_shape_ref(doc, page, id).map_err(|e| e.into_engine(cmd))?;
+    // A person names a page by its tab, and the formula is kept with its universal name.
+    let kept = formula.and_then(|typed| FormulaPages::new(doc).kept(typed));
+    let formula = kept.as_ref().map_or(formula, |kept| Some(&*kept.source));
     fields::plan(doc, &at, category, field, formula, format).map_err(|e| e.into_engine(cmd))
 }
 
-fn inserted_json(page: u32, id: u32, plan: &fields::Planned, made: &fields::Inserted) -> Value {
+/// A field as an answer gives it, its formula as a sheet of `doc` shows it: a page by the name of its tab.
+fn inserted_json(doc: &Document, page: u32, id: u32, plan: &fields::Planned, made: &fields::Inserted) -> Value {
     json!({
         "page": page,
         "id": id,
@@ -351,7 +357,7 @@ fn inserted_json(page: u32, id: u32, plan: &fields::Planned, made: &fields::Inse
         "at": made.at,
         "category": plan.category,
         "field": plan.field,
-        "formula": made.formula,
+        "formula": FormulaPages::new(doc).shown(&made.formula).unwrap_or_else(|| made.formula.clone()),
         "format": made.format,
         "type": made.kind.word(),
         "shown": made.shown,
@@ -365,10 +371,13 @@ fn insert_field(s: &mut Session, p: &Value) -> Result<Value> {
     let at = place_of(p, ID)?;
     let page = target_page(s, p, &[id], ID)?;
     let holder = super::container::text_shape(s, page, id);
+    if let Some(why) = s.document().and_then(|doc| draw::text_edit::text_lock_refusal(doc, page, holder)) {
+        return Err(failed(ID, why));
+    }
     let plan = plan_of(s, p, page, holder, ID)?;
-    let env = env_of(s);
+    let env = s.field_env();
     let made = s.edit("Insert field", |doc| fields::insert_field(doc, page, holder, at, &plan, &env).map_err(|e| e.into_engine(ID)))?;
-    Ok(inserted_json(page, id, &plan, &made))
+    Ok(inserted_json(s.document_or(ID)?, page, id, &plan, &made))
 }
 
 /// What a field would show → `{page, id, shown, formula, format, type}`; nothing changes.
@@ -378,10 +387,10 @@ fn field_sample(s: &mut Session, p: &Value) -> Result<Value> {
     let page = target_page(s, p, &[id], ID)?;
     let holder = super::container::text_shape(s, page, id);
     let plan = plan_of(s, p, page, holder, ID)?;
-    let env = env_of(s);
+    let env = s.field_env();
     let doc = s.document_or(ID)?;
     let made = fields::sample(doc, page, holder, &plan, &env).map_err(|e| e.into_engine(ID))?;
-    Ok(inserted_json(page, id, &plan, &made))
+    Ok(inserted_json(doc, page, id, &plan, &made))
 }
 
 /// The categories of the Field dialog with the fields of each, and the formats the Data Format list offers.
@@ -423,7 +432,7 @@ fn update_fields(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "text.update_fields";
     let id = optional_whole(p, "id", ID)?;
     let named = optional_whole(p, "page", ID)?;
-    let env = env_of(s);
+    let env = s.field_env();
     let doc = s.document_or(ID)?;
     let page = match id {
         Some(id) => Some(page_for(doc, named, &[id], ID)?),
@@ -445,28 +454,8 @@ fn update_fields(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({"updated": done.updated, "examined": done.examined, "skipped": done.skipped}))
 }
 
-/// Puts characters in a shape's text → `{page, id}`.
-fn insert_text(s: &mut Session, p: &Value) -> Result<Value> {
-    const ID: &str = "text.insert";
-    let id = required_u32(p, "id", ID)?;
-    let text = required_text(p, "text", ID)?;
-    let at = place_of(p, ID)?;
-    let page = target_page(s, p, &[id], ID)?;
-    let holder = super::container::text_shape(s, page, id);
-    s.edit_if("Insert text", |doc| {
-        let at = match at {
-            Some(at) => at,
-            // The end of the text the shape shows: its own, or its master's when it holds none.
-            None => draw::shown_text_view(doc, page, holder).map_or(0, |v| v.chars.chars().count()),
-        };
-        let changed = draw::set_text_range(doc, page, holder, at, at, text).map_err(|e| e.into_engine(ID))?;
-        Ok(((), changed))
-    })?;
-    Ok(json!({"page": page, "id": id}))
-}
-
-/// A picture from a file → `{page, id, format, width, height, drawn, shared, bytes, note?}`: the size in inches, whether the renderer draws the format (a GIF and a TIFF are kept and
-/// drawn as a placeholder, and `note` says so; a BMP whose every pixel is see-through is drawn, shows nothing, and `note` says it has no visible pixels) and whether the drawing
+/// A picture from a file → `{page, id, format, width, height, drawn, shared, bytes, note?}`: the size in inches, whether the renderer draws it (a TIFF of a form it does not draw is kept
+/// and shown as a placeholder, and `note` says so; a BMP whose every pixel is see-through is drawn, shows nothing, and `note` says it has no visible pixels) and whether the drawing
 /// held the same bytes already.
 fn insert_picture(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "insert.picture";
@@ -508,7 +497,7 @@ fn insert_picture(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let bytes = crate::file::read_file(path, pictures::MAX_PICTURE_BYTES).map_err(|e| file_problem(ID, e))?;
     let taken = pictures::read_picture(bytes).map_err(|e| e.into_engine(ID))?;
-    // The bytes the drawing holds: an SVGZ's are the inflated ones.
+    // The bytes the drawing holds: an SVGZ's, an EMZ's and a WMZ's are the inflated ones.
     let size = taken.bytes.len();
     let above = s.id_floor(page);
     let (made, drawn) = s.edit("Insert picture", |doc| {

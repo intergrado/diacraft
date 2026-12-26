@@ -1,6 +1,6 @@
 //! The shape data sets commands: `shapedata.sets`, `shapedata.set_add`, `shapedata.set_rename`,
 //! `shapedata.set_define`, `shapedata.set_delete` and `shapedata.set_apply`. Each is what one action of the Shape Data Sets window does, without a dialog, and one undo step. The rules are in
-//! `draw/data/shapedata_sets.rs` and in `docs/commands/data.md`, "Shape data sets". The undo step names but Apply's are ours. A shape (or master) with `LockCustProp` on refuses a delete of a set it holds and an apply that names it, whole.
+//! `draw/data/shapedata_sets.rs` and in `docs/commands/data.md`, "Shape data sets". The undo step names but Apply's are ours. A shape (or master) with `LockCustProp` on refuses a delete or a rename of a set it holds and an apply that names it, whole.
 
 use diacraft_doc::{MAX_SHAPE_DATA_SETS, Owner, ShapeRef};
 use serde_json::{Value, json};
@@ -43,7 +43,8 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             None,
             "name: text, the set, as shapedata.sets names it; to: text, the name it takes, at most 128 characters \
              with no semicolon, that no other set has in any case. The shapes the set was applied to record the \
-             name it takes. Answers {name, changed}. One undo step, and a name that is the set's own is none",
+             name it takes. A shape or master it was applied to whose LockCustProp is set refuses the rename in words, with nothing changed and no undo \
+             step. Answers {name, changed}. One undo step, and a name that is the set's own is none",
             has_document,
             rename
         ),

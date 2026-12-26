@@ -1,29 +1,51 @@
-//! How a writer shows a picture of the drawing, the PNG that stands for an SVG or WebP one included.
+//! How a writer shows a picture of the drawing, the PNG that stands for an SVG or WebP one included, and the
+//! EMF that stands for a StarView metafile.
 
 use std::sync::Arc;
 
-use diacraft_doc::{Document, Media, RawAttrs};
+use diacraft_doc::{Document, ForeignData, Media, RawAttrs};
 
 use super::model::picture_type;
 
 /// The picture a VSDX file shows for `media`: the PNG that stands for an SVG or WebP picture (the original rides as DiaCraft's
-/// data, `carry.rs`), else the picture itself. A picture of those kinds with no stand-in is written as it is.
+/// data, `carry.rs`), else the picture itself. A picture of those kinds with no stand-in is written as it is, and so is a TIFF, which such a
+/// file holds itself: the PNG a drawing may hold for one is an `.odg` file's.
 pub(in crate::write) fn shown<'a>(doc: &'a Document, media: &'a Arc<Media>) -> &'a Arc<Media> {
-    doc.stand_ins.png(media).unwrap_or(media)
+    doc.stand_ins.png_for_vsdx(media).unwrap_or(media)
 }
 
 /// The attributes of a picture's `ForeignData` as a writer gives them: its `CompressionType` when it has none, and for a picture a stand-in shows, a bitmap of the PNG
-/// compression whatever the drawing says.
+/// compression, or a metafile when an EMF stands for it, whatever the drawing says.
 pub(in crate::write) fn attrs_of(doc: &Document, attrs: &RawAttrs, media: &Arc<Media>) -> RawAttrs {
     let seen = shown(doc, media);
     if Arc::ptr_eq(seen, media) {
         return with_compression(attrs, picture_type(media).1);
     }
-    if attrs.get("ForeignType") == Some("Bitmap") && attrs.get("CompressionType") == Some("PNG") {
+    let (kind, compression) = if picture_type(seen).0 == ".emf" { ("EnhMetaFile", None) } else { ("Bitmap", Some("PNG")) };
+    if attrs.get("ForeignType") == Some(kind) && attrs.get("CompressionType") == compression {
         return attrs.clone();
     }
     let rest = attrs.iter().filter(|(name, _)| !matches!(*name, "ForeignType" | "CompressionType"));
-    RawAttrs::from_pairs([("ForeignType", "Bitmap"), ("CompressionType", "PNG")].into_iter().chain(rest))
+    let said = std::iter::once(("ForeignType", kind)).chain(compression.map(|compression| ("CompressionType", compression)));
+    RawAttrs::from_pairs(said.chain(rest))
+}
+
+/// The foreign data of a shape that shows `media` as its part says it, when that is another than the drawing's: with the relationship `id` that a picture which names none was given, and with the
+/// writer's attributes. A picture that names a relationship keeps the file's attributes, but for one that a stand-in shows: its part holds the PNG, whatever the file said.
+pub(in crate::write) fn as_written(doc: &Document, foreign: &ForeignData, media: &Arc<Media>, id: Option<&str>) -> Option<ForeignData> {
+    if id.is_none() && Arc::ptr_eq(shown(doc, media), media) {
+        return None;
+    }
+    let attrs = attrs_of(doc, &foreign.attrs, media);
+    if id.is_none() && attrs == foreign.attrs {
+        return None;
+    }
+    let mut written = foreign.clone();
+    if let Some(id) = id {
+        written.rel_id = Some(Arc::from(id));
+    }
+    written.attrs = attrs;
+    Some(written)
 }
 
 /// The content type a picture's part is given: the type the model holds for it when a reader draws a picture of that type, else the type its bytes say it has. **A type the model claims that no

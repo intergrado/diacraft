@@ -133,3 +133,18 @@ fn an_entity_code_in_the_title_of_a_subgraph_does_not_end_the_line() {
         assert_eq!(noted(&chart, "mermaid_subgraphs_unframed"), (1, vec![case.to_owned()]), "{title}");
     }
 }
+
+/// A shape the drawing stands in for, or draws with geometry of its own, keeps its short name, and no other does.
+#[test]
+fn a_node_keeps_the_short_name_of_a_shape_that_is_no_master() {
+    let chart = chart("flowchart LR\nA@{ shape: lightning-bolt }\nB{x}\nC>o]\nD[\\l\\]\nE@{ icon: \"fa:user\", shape: bolt }");
+    let kept: Vec<Option<&str>> = chart.nodes.iter().map(|node| node.kept.as_deref()).collect();
+    assert_eq!(kept, [Some("bolt"), None, Some("odd"), Some("lean-l"), None]);
+}
+
+/// A label of one blank is a label of no text, and only an empty one keeps the id.
+#[test]
+fn a_blank_label_shows_nothing_and_an_empty_one_keeps_the_id() {
+    let chart = chart("flowchart LR\nA@{ shape: doc, label: \" \" }\nB@{ label: \"\" }\nC@{ label: }");
+    assert_eq!(labels(&chart), [("A", ""), ("B", "B"), ("C", "C")]);
+}

@@ -1,8 +1,9 @@
 //! The checks of a made package: the attributes on geometry elements, the markers, the paragraphs and the styles the splice wrote are read back.
 
 use super::markup;
-use super::markup::scan::{Ask, PartKind, scan_part_asking};
+use super::markup::scan::PartKind;
 use super::paragraphs;
+use super::save::scanned_made::{ScannedMade, ScannedPart};
 use super::splice;
 use super::splice::package::parts::Made;
 use super::{PartOut, WriteError, WriteWork, check_styles, check_tag};
@@ -10,26 +11,14 @@ use crate::limits::Limits;
 
 /// Reads back the attributes written on the geometry elements of custom shapes: each is on its element, once, and read by the reader.
 pub(super) fn check_made_kids(
-    bytes: &[u8],
-    flat: bool,
+    made: &mut ScannedMade<'_>,
     outs: &[(PartKind, PartOut)],
     limits: &Limits,
     work: &mut WriteWork,
 ) -> Result<(), WriteError> {
-    if outs.iter().all(|(_, out)| out.kid_edits.is_empty()) {
-        return Ok(());
-    }
     let failed = |words: &str| WriteError::SelfCheck(words.to_owned());
-    let mut made = Made::open(bytes, flat, limits, work)?;
-    for (kind, out) in outs {
-        if out.kid_edits.is_empty() {
-            continue;
-        }
-        let name = if *kind == PartKind::Content { "content.xml" } else { "styles.xml" };
-        let part = made.part(name, work)?.ok_or_else(|| failed("an outline was written in a part the package does not hold"))?;
-        let ask = Ask { styles: false, inside: out.kid_edits.iter().map(|(page, ord, _)| (*page, *ord)).collect(), ..Ask::default() };
-        let mut scan =
-            scan_part_asking(&part, *kind, &ask, limits, work).map_err(|e| WriteError::SelfCheck(format!("the part made does not scan: {e}")))?;
+    for (kind, out) in outs.iter().filter(|(_, out)| !out.kid_edits.is_empty()) {
+        let ScannedPart { bytes, scan } = made.part(*kind, "an outline was written in a part the package does not hold")?;
         let mut own = WriteWork { step_cap: work.step_cap, byte_cap: work.byte_cap, ..WriteWork::default() };
         for (page, ord, attrs) in &out.kid_edits {
             let shape = scan
@@ -45,7 +34,7 @@ pub(super) fn check_made_kids(
                 .iter()
                 .find_map(|k| if let markup::scan::Kid::Geometry { open, scope, .. } = k { Some((*open, *scope)) } else { None });
             let (open, scope) = geometry.ok_or_else(|| failed("a shape whose outline was written has no geometry element"))?;
-            check_tag(&part, &mut scan.scopes, open, scope, attrs, limits, &mut own)?;
+            check_tag(bytes, &mut scan.scopes, open, scope, attrs, limits, &mut own)?;
             work.checked_outlines = work.checked_outlines.saturating_add(1);
         }
         work.checked_tag_bytes = work.checked_tag_bytes.saturating_add(own.attribute_bytes);
@@ -73,48 +62,24 @@ pub(super) fn check_made_markers(
 }
 
 /// Reads back the paragraphs each part's splice rewrote, in the part as the package now holds it.
-pub(super) fn check_made_texts(
-    bytes: &[u8],
-    flat: bool,
-    outs: &[(PartKind, PartOut)],
-    limits: &Limits,
-    work: &mut WriteWork,
-) -> Result<(), WriteError> {
-    if outs.iter().all(|(_, out)| out.texts.is_empty()) {
-        return Ok(());
-    }
-    let mut made = Made::open(bytes, flat, limits, work)?;
-    for (kind, out) in outs {
-        if out.texts.is_empty() {
-            continue;
-        }
-        let name = if *kind == PartKind::Content { "content.xml" } else { "styles.xml" };
-        let part =
-            made.part(name, work)?.ok_or_else(|| WriteError::SelfCheck("a text was written in a part the package does not hold".to_owned()))?;
-        paragraphs::text::check_paragraphs(&part, *kind, (&out.texts, &out.inserted, &out.zero), limits, work)?;
+pub(super) fn check_made_texts(made: &mut ScannedMade<'_>, outs: &[(PartKind, PartOut)], work: &mut WriteWork) -> Result<(), WriteError> {
+    for (kind, out) in outs.iter().filter(|(_, out)| !out.texts.is_empty()) {
+        let part = made.part(*kind, "a text was written in a part the package does not hold")?;
+        paragraphs::text::check_paragraphs(&part.bytes, &part.scan, (&out.texts, &out.inserted, &out.zero), work)?;
     }
     Ok(())
 }
 
 /// Reads back the styles each part's splice made, in the part as the package now holds it.
 pub(super) fn check_made_styles(
-    bytes: &[u8],
-    flat: bool,
+    made: &mut ScannedMade<'_>,
     outs: &[(PartKind, PartOut)],
     limits: &Limits,
     work: &mut WriteWork,
 ) -> Result<(), WriteError> {
-    if outs.iter().all(|(_, out)| out.styles.is_empty() && out.faces.is_empty()) {
-        return Ok(());
-    }
-    let mut made = Made::open(bytes, flat, limits, work)?;
-    for (kind, out) in outs {
-        if out.styles.is_empty() && out.faces.is_empty() {
-            continue;
-        }
-        let name = if *kind == PartKind::Content { "content.xml" } else { "styles.xml" };
-        let part = made.part(name, work)?.ok_or_else(|| WriteError::SelfCheck("a style was made in a part the package does not hold".to_owned()))?;
-        check_styles(&part, &out.styles, &out.faces, *kind, limits, work)?;
+    for (kind, out) in outs.iter().filter(|(_, out)| !(out.styles.is_empty() && out.faces.is_empty())) {
+        let part = made.part(*kind, "a style was made in a part the package does not hold")?;
+        check_styles(part, &out.styles, &out.faces, *kind, limits, work)?;
     }
     Ok(())
 }

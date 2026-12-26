@@ -7,6 +7,8 @@
 
 use diacraft_doc::Document;
 use diacraft_engine::Session;
+use diacraft_odg::Say;
+use diacraft_testkit_base::parts::Part;
 use serde_json::json;
 
 use crate::io::formats::odgfile::odg_file::{four, look, save};
@@ -433,14 +435,14 @@ fn a_shape_dropped_after_theme_apply_follows_theme_variant_in_a_file_that_has_a_
 }
 
 /// Every master the `.odg` save writes (the thirty of the original masters), dropped after the theme.
-#[test]
-fn each_of_the_thirty_writable_masters_dropped_after_theme_apply_follows_the_variant_after_a_reopen() {
-    for master in WRITABLE_MASTERS {
+fn each_of_the_thirty_writable_masters_dropped_after_theme_apply_follows_the_variant_after_a_reopen(part: Part) {
+    for master in part.of(WRITABLE_MASTERS) {
         follows_after_a_reopen(&drawing_with_plain_shape().bytes(), true, &|s| {
             run(s, "shape.drop", json!({ "master": master, "page": 0, "x": 4.0, "y": 2.0 }));
         });
     }
 }
+diacraft_testkit_base::in_parts!(each_of_the_thirty_writable_masters_dropped_after_theme_apply_follows_the_variant_after_a_reopen: part_1, part_2);
 
 /// A text box has no fill and no line of its own, and takes the theme's text colour and face: its links are carried too (its look is the same in a variant).
 #[test]
@@ -701,7 +703,7 @@ fn an_undo_the_save_cannot_take_out_of_the_file_is_refused_with_a_redo_as_the_wa
     })
     .unwrap();
     let words = crate::io::formats::odgfile::odg_file::refused(&mut s);
-    assert!(words.contains("taken back by an undo"), "{words}");
+    assert!(words.contains(Say::Style.words()), "{words}");
     assert!(words.contains("Redo the change you took back (edit.redo)") && !words.contains("Undo the change"), "{words}");
 }
 

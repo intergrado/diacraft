@@ -12,6 +12,7 @@ use diacraft_doc::{Cell, CellAddr, CellName, Document, MAX_SHAPES_PER_PAGE, Row,
 use kurbo::Point;
 
 use super::bounds::bounds;
+use super::calls::{self, Calls};
 use super::oned::{self, OneD};
 use super::renumber::{follow_rows, settle_followed};
 use super::reverse;
@@ -62,6 +63,8 @@ struct Existing {
     rows: Vec<CRow>,
     /// The `IX` of each row, as the section has it.
     numbers: Vec<u32>,
+    /// The calls each row holds in `C` and `D`.
+    calls: Vec<Calls>,
     /// The `IX` of its `Geometry` section.
     ix: Option<u32>,
     pose: Pose,
@@ -97,7 +100,7 @@ impl Drawn {
         let rows = self
             .rows
             .iter()
-            .map(|row| moved(row, &scale, &|b| b * k))
+            .map(|row| moved(row, &scale, &|b| b * k, &|c| c))
             .collect::<Option<Vec<_>>>()
             .ok_or_else(|| Problem::failed("a tool made a row it cannot scale"))?;
         let r = self.rect;
@@ -113,12 +116,14 @@ fn at(p: Point) -> P {
     (p.x, p.y)
 }
 
-/// The row with every point carried by `point` and every bow by `bow`. `None` for a row the tools do not make.
-fn moved(row: &CRow, point: &dyn Fn(Point) -> Point, bow: &dyn Fn(f64) -> f64) -> Option<CRow> {
+/// The row with every point carried by `point`, every bow by `bow` and the `C` of an elliptical arc by `turn`. `None` for a row the tools do not make.
+fn moved(row: &CRow, point: &dyn Fn(Point) -> Point, bow: &dyn Fn(f64) -> f64, turn: &dyn Fn(f64) -> f64) -> Option<CRow> {
     Some(match row {
         CRow::Move(p) => CRow::Move(point(*p)),
         CRow::Line(p) => CRow::Line(point(*p)),
         CRow::Arc { to, bow: b } => CRow::Arc { to: point(*to), bow: bow(*b) },
+        // The Arc tool's ellipse lies level on the page, so its `C` turns into the frame it is written in.
+        CRow::EllipticalArc { to, mid, angle, ratio } => CRow::EllipticalArc { to: point(*to), mid: point(*mid), angle: turn(*angle), ratio: *ratio },
         CRow::Ellipse { centre, first, second } => CRow::Ellipse { centre: point(*centre), first: point(*first), second: point(*second) },
         CRow::Nurbs { to, knots, last_knot, degree, points } => CRow::Nurbs {
             to: point(*to),
@@ -129,6 +134,22 @@ fn moved(row: &CRow, point: &dyn Fn(Point) -> Point, bow: &dyn Fn(f64) -> f64) -
         },
         _ => return None,
     })
+}
+
+/// The rows of a stroke given on the page, in the shape's own frame: the points through `pose`, a bow to the other side where the frame is a mirror, and the axis of an ellipse turned into
+/// it. `None` for a row the tools do not make.
+fn in_frame_of(rows: &[CRow], pose: &Pose) -> Option<Vec<CRow>> {
+    let mirrored = pose.flip_x != pose.flip_y;
+    let point = |p: Point| {
+        let q = pose.down(at(p));
+        Point::new(q.0, q.1)
+    };
+    let bow = |b: f64| if mirrored { -b } else { b };
+    let turn = |c: f64| {
+        let v = pose.down_vector((c.cos(), c.sin()));
+        v.1.atan2(v.0)
+    };
+    rows.iter().map(|row| moved(row, &point, &bow, &turn)).collect()
 }
 
 /// The 1-D frame a drawn path takes, when it takes one: an open path of one segment, which the Line, Arc, Pencil and Freeform tools draw. A closed path (every
@@ -157,9 +178,10 @@ pub(crate) fn add_drawn_shape_above(doc: &mut Document, page: u32, tool: Tool, d
     let (shape, width, height) = match one_d_of(drawn) {
         Some(line) => {
             let mut path = stencil::flagged_section(0, false);
-            for n in 0..line.rows.len() {
+            for (n, carried) in line.rows.iter().enumerate() {
                 let ix = u32::try_from(n + 1).unwrap_or(u32::MAX);
-                path.append_row(line.row(n, ix, false).ok_or_else(|| Problem::failed("the path could not be drawn"))?);
+                let row = line.row(n, ix, false).ok_or_else(|| Problem::failed("the path could not be drawn"))?;
+                path.append_row(calls::hold(row, Calls::of_tool(tool), carried, (line.length, line.height), 0, ix));
             }
             (drawn_line_shape(id, line.cells(), path), line.length, line.height)
         }
@@ -170,22 +192,30 @@ pub(crate) fn add_drawn_shape_above(doc: &mut Document, page: u32, tool: Tool, d
             let rows = if tool == Tool::Rectangle {
                 relative_rows(&drawn.rows, &frame)
             } else {
-                path_rows(&drawn.rows, &frame, 0, drawn.closed && tool != Tool::Ellipse)
+                let held = vec![Calls::of_tool(tool); drawn.rows.len()];
+                held_rows(path_rows(&drawn.rows, &frame, 0, drawn.closed && tool != Tool::Ellipse), &drawn.rows, &held, &frame, 0)
             };
             for row in rows {
                 path.rows.push(row);
             }
-            let spec = DrawnFrame {
-                pin: (frame.min.x + frame.width / 2.0, frame.min.y + frame.height / 2.0),
-                width: frame.width,
-                height: frame.height,
-                sides: matches!(tool, Tool::Rectangle | Tool::Ellipse),
-            };
+            let spec =
+                DrawnFrame { pin: (frame.min.x + frame.width / 2.0, frame.min.y + frame.height / 2.0), width: frame.width, height: frame.height };
             (drawn_shape(id, &spec, path), frame.width, frame.height)
         }
     };
     page_mut(doc, page).ok_or_else(|| Problem::failed("the page went away"))?.push_shape(Arc::new(shape));
     Ok(Made { id, width, height, rows: drawn.rows.len(), closed: drawn.closed })
+}
+
+/// The rows written for `carried`, numbered from 1, with the calls each of them holds in `C` and `D`.
+fn held_rows(written: Vec<Arc<Row>>, carried: &[CRow], held: &[Calls], frame: &Frame, section: u32) -> Vec<Arc<Row>> {
+    let size = (calls::side(frame.width), calls::side(frame.height));
+    written
+        .into_iter()
+        .zip(carried.iter().zip(held))
+        .enumerate()
+        .map(|(i, (row, (carried, held)))| calls::hold(row, *held, carried, size, section, u32::try_from(i + 1).unwrap_or(u32::MAX)))
+        .collect()
 }
 
 /// The rows of a path as the shares of `frame`, numbered from 1, for the section `section`. With `closes`, a path that comes back to its first vertex ends in a closing row that holds
@@ -282,7 +312,8 @@ fn read_existing(doc: &Document, page: u32, id: u32) -> Result<Existing, Problem
     }
     may_reshape(doc, page, &at, model.keep_frame)?;
     let (rows, numbers) = rows.iter().map(|vr| (vr.row.clone(), vr.ix)).unzip();
-    Ok(Existing { rows, numbers, ix: key.ix, pose: model.pose, size: model.size, keep_frame: model.keep_frame })
+    let calls = model.sections.first().map(|sec| sec.rows.iter().map(|vr| vr.calls).collect()).unwrap_or_default();
+    Ok(Existing { rows, numbers, calls, ix: key.ix, pose: model.pose, size: model.size, keep_frame: model.keep_frame })
 }
 
 /// Refuses a shape whose frame may not be written as its path grows: a drawn line that may not be made two-dimensional ([`oned::may_become_two_d`]), else a box a `GUARD` holds,
@@ -342,6 +373,7 @@ pub(crate) fn continue_shape(
     id: u32,
     side: Side,
     close: bool,
+    new_calls: Calls,
     build: impl FnOnce(Ends) -> Result<Vec<CRow>, Problem>,
 ) -> Result<Made, Problem> {
     let existing = read_existing(doc, page, id)?;
@@ -351,18 +383,7 @@ pub(crate) fn continue_shape(
     if added.is_empty() {
         return Err(Problem::bad("there is nothing to add to the path"));
     }
-    // The new rows, in the shape's own frame: the page's points through the pose, and a bow to the other side where the frame is a mirror.
-    let mirrored = pose.flip_x != pose.flip_y;
-    let into_frame = |p: Point| {
-        let q = pose.down(at(p));
-        Point::new(q.0, q.1)
-    };
-    let flip = |b: f64| if mirrored { -b } else { b };
-    let stroke = added
-        .iter()
-        .map(|row| moved(row, &into_frame, &flip))
-        .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| Problem::failed("a tool made a row it cannot carry on with"))?;
+    let stroke = in_frame_of(&added, &pose).ok_or_else(|| Problem::failed("a tool made a row it cannot carry on with"))?;
     // A row of the path takes the number of its place in the new one: the stroke put before the path comes first.
     let before_path = match side {
         Side::Start => stroke.len(),
@@ -370,6 +391,7 @@ pub(crate) fn continue_shape(
     };
     let renumbered: Vec<(u32, u32)> =
         existing.numbers.iter().enumerate().filter_map(|(at, old)| Some((*old, u32::try_from(before_path + at + 1).ok()?))).collect();
+    let held = joined_calls(&existing.calls, stroke.len(), side, new_calls);
     let rows = joined(existing.rows, stroke, side, start)?;
     if rows.len() > MAX_CONTINUED_ROWS {
         return Err(Problem::failed(format!("the path would have more than {MAX_CONTINUED_ROWS} rows")));
@@ -383,7 +405,8 @@ pub(crate) fn continue_shape(
     }
     // With its size held (`LockCalcWH`) the shape keeps its box, and the rows are written as the shares of it, as an edit of its points writes them.
     let frame = if existing.keep_frame { held_frame(id, existing.size, rect)? } else { Frame::of(rect) };
-    let written = path_rows(&rows, &frame, existing.ix.unwrap_or(0), closed);
+    let section_ix = existing.ix.unwrap_or(0);
+    let written = held_rows(path_rows(&rows, &frame, section_ix, closed), &rows, &held, &frame, section_ix);
     let at_shape = require_shape(doc, page, id)?;
     let sheet = SheetRef::Shape(at_shape.clone());
     if closed {
@@ -432,6 +455,17 @@ pub(crate) fn continue_shape(
     Ok(Made { id, width: frame.width, height: frame.height, rows: rows.len(), closed })
 }
 
+/// The calls of the rows of the path that [`joined`] makes: the existing rows keep theirs, the `added` rows of the stroke hold `new_calls`. A stroke that goes on from the first vertex comes
+/// before the path, after its move.
+fn joined_calls(existing: &[Calls], added: usize, side: Side, new_calls: Calls) -> Vec<Calls> {
+    let existing = existing.iter().copied();
+    let added = std::iter::repeat_n(new_calls, added);
+    match side {
+        Side::End => existing.chain(added).collect(),
+        Side::Start => std::iter::once(Calls::default()).chain(added).chain(existing.skip(1)).collect(),
+    }
+}
+
 /// The path `path` with the `stroke` joined on at the vertex `side` names. A stroke that goes on from the first vertex begins on it (`start`) and is turned round to come before the path.
 fn joined(mut path: Vec<CRow>, stroke: Vec<CRow>, side: Side, start: Point) -> Result<Vec<CRow>, Problem> {
     match side {
@@ -451,5 +485,6 @@ fn joined(mut path: Vec<CRow>, stroke: Vec<CRow>, side: Side, start: Point) -> R
 /// Closes the open path of shape `id`: a straight segment from its end to its start, and the path takes the fill (`NoFill` 0). A path that is closed already is refused, and the
 /// document is as it was.
 pub(crate) fn close_shape(doc: &mut Document, page: u32, id: u32) -> Result<Made, Problem> {
-    continue_shape(doc, page, id, Side::End, true, |ends| Ok(vec![CRow::Line(Point::new(ends.start.0, ends.start.1))]))
+    let straight = Calls::default();
+    continue_shape(doc, page, id, Side::End, true, straight, |ends| Ok(vec![CRow::Line(Point::new(ends.start.0, ends.start.1))]))
 }

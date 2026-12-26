@@ -22,14 +22,6 @@ impl Act {
             Act::Halve => "halve",
         }
     }
-
-    /// The past tense, as the notice says it.
-    pub(super) const fn past(self) -> &'static str {
-        match self {
-            Act::Double => "doubled",
-            Act::Halve => "halved",
-        }
-    }
 }
 
 #[cfg(test)]

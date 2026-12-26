@@ -46,13 +46,14 @@ pub(super) fn full() -> (Tier2, Natives) {
         format: None,
         foreign: None,
         name: Some(name_fp(Some("n"))),
-        cells: HashMap::from([("EndArrow".to_owned(), cell_fp("EndArrow", Some(&cell(4.0))))]),
+        cells: HashMap::from([("EndArrow".to_owned(), MarkupCell::alone(cell_fp("EndArrow", Some(&cell(4.0)))))]),
+        connector: false,
     };
     with(&mut t, &Key::Text, natives.text.unwrap());
     with(&mut t, &Key::Name, natives.name.unwrap());
     with(&mut t, &Key::Master, fp(1));
     with(&mut t, &outline_key(Some(0)), fp(1));
-    with(&mut t, &Key::Cell("EndArrow".to_owned()), natives.cells["EndArrow"]);
+    with(&mut t, &Key::Cell("EndArrow".to_owned()), natives.cells["EndArrow"].own);
     (t, natives)
 }
 
@@ -92,7 +93,8 @@ fn what_is_not_fingerprinted_is_not_judged() {
         foreign: None,
         name: Some(fp(6)),
         outline: Some(whole(6)),
-        cells: HashMap::from([("Comment".to_owned(), fp(6))]),
+        cells: HashMap::from([("Comment".to_owned(), MarkupCell::alone(fp(6)))]),
+        connector: false,
     };
     // The natives are made for every item that rests on an output (the writer stamps the missing fingerprints from them); the judge reads only the readable ones.
     assert_eq!(

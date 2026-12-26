@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110.24 98.43">
+  <path class="outline" d="M 4 41 L 13 33 H 47 L 55 24 L 66 33 H 94 L 105 41 V 44 H 4 Z" fill="white" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 9 44 H 55 V 72 H 9 Z" fill="white" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 15 51 H 29 V 60 H 15 Z" fill="white" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 36 49 H 47 V 72 H 36 Z" fill="white" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 72 44 V 72 M 93 44 V 72 M 65 45 L 72 52 L 79 45 M 86 45 L 93 52 L 100 45" fill="none" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 2 72 H 107 V 77 H 2 Z" fill="white" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 3 84 H 108 M 3 90 H 108" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 9 81 L 12 93" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 23 81 L 26 93" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 37 81 L 40 93" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 51 81 L 54 93" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 65 81 L 68 93" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 79 81 L 82 93" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 93 81 L 96 93" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

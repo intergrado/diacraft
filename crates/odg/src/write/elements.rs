@@ -3,9 +3,11 @@
 
 pub(crate) mod deletions;
 pub(crate) mod drawn_frame;
+pub(crate) mod face_words;
 pub(super) mod frame;
 pub(super) mod geometry;
 pub(crate) mod groups;
+pub(crate) mod hidden_text;
 pub(super) mod layers;
 pub(crate) mod own;
 pub(super) mod picture;

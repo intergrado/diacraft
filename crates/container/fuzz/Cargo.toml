@@ -20,8 +20,8 @@ diacraft-container = { path = ".." }
 # (`xtask/src/code/stats.rs` skips a nested `fuzz` folder).
 [workspace]
 
-# The input and the properties of the target, which the container's tests replay on the inputs it crashed on (`integration-tests/crates/container/it/canon/canon_fuzz.rs`
-# includes `src/lib.rs`).
+# The input and the properties of the targets, which the container's tests hold on inputs of their own and on those a target crashed on
+# (`integration-tests/crates/container/it/canon/canon_fuzz.rs` includes `src/lib.rs`).
 [lib]
 test = false
 doc = false
@@ -30,6 +30,13 @@ bench = false
 [[bin]]
 name = "canon_compare"
 path = "fuzz_targets/canon_compare.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "xml_walk"
+path = "fuzz_targets/xml_walk.rs"
 test = false
 doc = false
 bench = false

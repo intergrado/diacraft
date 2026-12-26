@@ -16,6 +16,7 @@ use crate::help::ScreenTips as _;
 use crate::stencils::MasterInfo;
 use crate::stencils::shapes_window::paint_art;
 use crate::window::theme::{self, size};
+use crate::window::widgets::menu_scroll::{self, Keys};
 use crate::window::widgets::{self, label_colour};
 
 /// The side of a tile, in points.
@@ -44,7 +45,8 @@ pub(crate) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
     let list = app.stencil_list();
     let font = theme::font(size::LABEL);
     let height = MAX_HEIGHT.min((ui.ctx().content_rect().height() - 120.0).max(160.0));
-    egui::ScrollArea::vertical().max_height(height).auto_shrink([true, true]).show(ui, |ui| {
+    let area = egui::ScrollArea::vertical().max_height(height).auto_shrink([true, true]);
+    menu_scroll::list(ui, "change_shape", Keys::Menu, area, |ui| {
         ui.set_width(GALLERY_WIDTH);
         let mut shown = 0_usize;
         // The stencils the window gathers from the others (Quick Shapes, the search results) hold masters the stencils list already.

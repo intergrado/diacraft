@@ -225,9 +225,10 @@ pub(super) fn draw(facts: &'static Facts, pen: &mut Pen, look: &mut Look) {
                 let at = k as f64;
                 brick_with_caption(
                     pen,
-                    (kit::tidy(at * 0.203), kit::tidy(at * 0.2605), kit::tidy(at * 0.203 + 0.594), kit::tidy(at * 0.2605 + 0.479)),
+                    // Each step stands clear of the one below it, so that no caption lies under the next brick.
+                    (kit::tidy(at * 0.17 + 0.01), kit::tidy(at * 0.335 + 0.01), kit::tidy(at * 0.17 + 0.65), kit::tidy(at * 0.335 + 0.33)),
                     Some(three(k)),
-                    0.342,
+                    0.281,
                     pt,
                 );
             }

@@ -2,7 +2,7 @@
 id: format-text
 title: Format text with the Text dialog
 summary: The Text dialog's six tabs: font, character spacing, paragraphs, the text block, tab stops and bullets, all in one undo step.
-keywords: text dialog, font, size, case, superscript, subscript, language, transparency, scale, spacing, indent, line spacing, margins, tab stops, bullets
+keywords: text dialog, font, size, case, superscript, subscript, double underline, double strikethrough, language, transparency, scale, spacing, indent, line spacing, margins, tab stops, bullets
 site: no
 ---
 The Text dialog sets every property of the text of the shapes you selected, or of the characters you selected in the text box that is open. Nothing changes until you choose **OK**, and then everything you changed is one step that one undo takes back. **Cancel** and Escape change nothing.
@@ -17,21 +17,24 @@ Each box shows what the selection has. A box is blank when the shapes differ in 
 ## Font {#font}
 
 - **Font**: type part of a name to narrow the list, then choose a face.
-- The desktop app carries **Caveat**, a handwriting face, so that one is in the list on every computer; the web app does not have it. A drawing keeps the name of a face, so another program shows Caveat only on a computer that has it.
+- DiaCraft carries **Caveat**, a handwriting face, so it is always in the list. The browser version fetches it when a drawing first needs it. A drawing keeps the name of a face, so another program shows Caveat only on a computer that has it.
+- The desktop app also carries **Noto Sans JP** and **Noto Sans SC** for Japanese and Simplified Chinese words. The browser version fetches one of them when the window is shown in Japanese or Simplified Chinese.
+- To draw the lines and fills of a whole drawing as if by hand, see [Draw a whole drawing as if by hand](topic:hand-drawn).
 - Caveat's letters are small for their size and its lines are thin, so give a label set in it a larger size than usual.
 - Every DiaCraft app, the web app too, carries **DejaVu Sans**. It is the face of the themes the BPMN Diagram, Basic Flowchart and other templates start with. So their words break into lines the same way on every computer.
 - **Size**: type a size in points, or choose one from the list beside the box (6 to 60 points).
-- **Bold**, **Italic**, **Underline** and **Strikethrough**.
+- **Bold** and **Italic**.
 - **Case**: Normal, All Caps, Initial Caps or Small Caps. Case changes how the letters show, never the text itself.
 - **Position**: Normal, Superscript or Subscript.
-- **Language**: the language of the text. Type part of a name or a tag such as fr-FR to narrow the list.
+- **Underline** and **Strikethrough**: (none), Single or Double. A box is blank where the text differs. The buttons on the Home tab set the single line only.
+- **Language**: the language of the text. Type words of a name or a tag such as fr-FR, in any order, to narrow the list.
 - **Transparency**: from 0% (opaque) to 100% (clear). Type a percentage or move the slider.
-- **Color**: a colour of the palette, or **Other** for a colour written as #RRGGBB.
+- **Color**: a color of the palette, or **Other** for a color written as #RRGGBB.
 
 ## Character {#character}
 
 - **Scale**: how wide the characters are, from 1% to 600%. Type a value or choose one from the list.
-- **Spacing**: Normal, Expanded or Condensed, by the amount in **By**, in points. By is greyed while the spacing is Normal. Where the shapes selected differ, By is empty: type a number there.
+- **Spacing**: Normal, Expanded or Condensed, by the amount in **By**, in points. By is grayed while the spacing is Normal. Where the shapes selected differ, By is empty: type a number there.
 
 ## Paragraph {#paragraph}
 
@@ -40,7 +43,7 @@ Each box shows what the selection has. A box is blank when the shapes differ in 
 - **Space before**, **Space after**: the space around each paragraph, in points.
 - **Line spacing**: a percentage of the text's size, such as 120%, or an exact height, such as 14 pt.
 
-Indents are shown in millimetres on a page with metric rulers and in inches on any other. You may type any unit, such as 6 mm or 0.25 in.
+Indents are shown in millimeters on a page with metric rulers and in inches on any other. You may type any unit, such as 6 mm or 0.25 in.
 
 ## Text Block {#text-block}
 
@@ -75,7 +78,7 @@ A selected group counts as one shape. The list shows the group's own stops, whic
 
 ## Bullets {#bullets}
 
-Choose a style, or **None** to take the bullets away. The boxes below are greyed while None is chosen.
+Choose a style, or **None** to take the bullets away. The boxes below are grayed while None is chosen.
 
 - **Bullet characters**: characters that stand in for the mark.
 - **Bullet font size**: a percentage of the paragraph's first character, such as 80%, or a size, such as 14 pt.

@@ -7,8 +7,8 @@
 //! `changes` finds what the model changed and plans the edits, `markup` finds where the elements of a part lie, `elements`, `styling` and
 //! `paragraphs` write a shape's element, styles and text, `bookkeeping` the package's own entries, `save` holds the steps, notes and errors, and `splice` makes the edits in the bytes.
 
-mod bookkeeping;
-mod caller_answers;
+pub(crate) mod bookkeeping;
+pub(crate) mod caller_answers;
 mod changes;
 mod check_glue;
 mod check_made;
@@ -20,19 +20,20 @@ pub(crate) mod save;
 pub(crate) mod splice;
 pub(crate) mod styling;
 
-pub use self::caller_answers::{GroupFigures, GroupSides, HiddenText, StyleLook, StyleLooks, TextFaces};
-pub use self::changes::structure::file_order;
-pub use self::elements::shapes::{GroupPoint, GroupPoints, handles_of_1_4, rows_are_listed_glue};
-pub use self::model::{model_refusal, text_model::fields_without_element, without_carried_objects};
-pub use self::{elements::geometry::matches_flipped_outline, markup::lengths::is_mirrored_length};
+pub use self::bookkeeping::came_back::{objects_held_whole, objects_that_came_back};
+pub use self::caller_answers::{GroupFigures, GroupSides, HiddenText, LeftSections, StyleLook, StyleLooks, TextFaces};
+pub use self::elements::shapes::{GroupPoint, GroupPoints, handles_of_1_4, lists_glue_points, rows_are_listed_glue};
+pub use self::model::text_model::{StandingParagraph, fields_without_element, standing_text};
+pub use self::model::without_carried_objects;
+pub use self::styling::held::{held_of_copy, is_followed_shadow, is_outline_record, is_stale_outline, is_stale_path};
+pub use self::styling::{line_before::LineBefore, line_ends::is_width_of_another_size};
+pub use self::{changes::structure::file_order, elements::geometry::matches_flipped_outline, markup::lengths::is_mirrored_length};
 pub use crate::paper::write_counted;
 pub use elements::groups::group_frame_reads_back;
-pub use save::save_note::SaveNote;
-pub use save::write_error::WriteError;
-pub use save::written::Written;
-pub use splice::styles::tiles::{PatternTile, TileRepeat};
+pub use save::{person::Say, read_beside::ReadBeside, save_note::SaveNote, write_error::WriteError, write_work::WriteWork, written::Written};
+pub use splice::{shapes::glue::rows_left_through, shapes::route::skewed_route, styles::tiles::PatternTile, styles::tiles::TileRepeat};
 
-pub(crate) use self::changes::structure::Structure;
+pub(crate) use self::changes::{compare::PageDiff, structure::Structure};
 /// The cells of a shape's own style that the writer writes natively: what the reader takes as a group's look from the figure the group draws itself.
 pub(crate) use self::elements::groups::{GroupGlue, GroupGlues};
 pub(crate) use self::elements::shapes::native_style_as;
@@ -40,31 +41,30 @@ pub(crate) use self::markup::scan::is_legacy;
 pub(crate) use self::model::{group_of_cells, runs_model};
 pub(crate) use self::splice::styles::backgrounds::{Entries, Paper};
 pub(crate) use self::styling::stylemap::is_colour;
+use save::gate::growth;
+pub(crate) use save::gate::too_much_memory;
+pub(crate) use save::unscaled::write_unscaled;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_container::Work;
 use diacraft_container::xml_scan::{AttrSpan, tag_attributes};
 use diacraft_container::zip::Method;
 use diacraft_doc::Document;
 
-use self::bookkeeping::doomed::doomed_entries;
-use self::bookkeeping::manifest::Manifest;
 pub(crate) use self::bookkeeping::meta::GENERATOR;
-use self::changes::compare::{Diff, PageDiff};
-use self::markup::scan::{Ask, Fam, HrefAt, PartKind, scan_part, scan_part_asking};
+use self::bookkeeping::{doomed::doomed_entries, manifest::Manifest};
+use self::changes::compare::Diff;
+use self::markup::scan::{Ask, Fam, HrefAt, PartKind, scan_part_asking};
 use self::save::check_tier2_phases::{GlueKey, PageIndex};
 use self::save::new_index::new_index;
 use self::save::splice_into_phases::{Baseline, compare_and_plan, flat_save, name_parent_styles};
 use self::save::splice_into_phases::{open_package, prepare_save, read_baseline, unedited_save};
-use self::splice::package::PackageChanges;
-use self::splice::package::parts::{Made, Source};
-use self::splice::package::{archive::Changes, media::Retype};
+use self::splice::package::parts::Source;
+use self::splice::package::{PackageChanges, archive::Changes, media::Retype};
 use crate::index::{Fingerprint, ITEM_BYTES, OriginalPackage, PageShapes, PageSource, ReadCost, ShapeIndex};
 use crate::package::{MANIFEST_PATH, Opened};
-use crate::read::values::units::LenUnit;
-use crate::read::{values, values::names::Ns};
-use crate::{Form, LimitKind, OdgError, ReadWork, ShownEffects, Variant};
+use crate::read::{values, values::names::Ns, values::units::LenUnit};
+use crate::{Form, ShownEffects, Variant};
 use crate::{limits::Limits, write::markup::scan};
 use changes::edited_tag::EditedTag;
 pub(crate) use changes::page_outputs::PageOutputs;
@@ -72,6 +72,7 @@ use check_glue::check_glue;
 use check_made::{check_made_kids, check_made_markers, check_made_styles, check_made_texts};
 use save::beside::{Beside, beside_first};
 use save::made_file::MadeFile;
+use save::scanned_made::{ScannedMade, ScannedPart};
 
 /// The cells of a page that a save writes into its layout: native, and so never in DiaCraft's document file.
 pub(crate) const PAGE_CELL_NAMES: [&str; 7] = styling::stylemap::PAGE_CELLS;
@@ -98,9 +99,9 @@ const MOST_READ_BACK: usize = 16 << 20;
 /// What a save may be asked.
 #[derive(Clone, Debug, Default)]
 pub struct WriteOptions {
-    /// The picture of the drawing's first page, a PNG of at most 256 pixels on its long side, which an edited save writes as the thumbnail
-    /// (the engine renders it; this crate renders nothing). Without it an edited save keeps the package's own thumbnail, and an
-    /// unedited one always does, unless it is a first save ([`WriteOptions::first_save`]). A flat drawing has no thumbnail: the picture is checked and not written.
+    /// The picture of the drawing's first page, a PNG of at most 256 pixels a side, which an edited save writes as the thumbnail (the engine renders
+    /// it; this crate renders nothing). Without it an edited save keeps the package's own thumbnail, and an unedited one always does, unless it is a
+    /// first save ([`WriteOptions::first_save`]). A flat drawing has none: the picture is checked and not written.
     pub thumbnail: Option<Vec<u8>>,
     /// The save is the first of a new drawing, which has no file yet and was made from a package of DiaCraft's own or from a template:
     /// **a package with no thumbnail gains the one passed even when the model is not edited**, with its manifest row and nothing else changed
@@ -155,6 +156,9 @@ pub struct WriteOptions {
     /// **The face of each text that names none itself**, as the caller drew it: what its master, the root style or the theme gives, by the `ID` of the page and of the shape.
     /// Another program draws a text with no face in one of its own, so the writer says this one, marked as no row's.
     pub text_faces: TextFaces,
+    /// **What the ends of the right-angled connectors stand on**, by the `ID` of the page and of the connector, which the caller works out: the masters, the styles and the size of the text count. The
+    /// writer says from it how far each leg stands from LibreOffice's own (`draw:line-skew`), and writes no skew for a connector with none here.
+    pub route_ends: caller_answers::RouteEnds,
     /// What the copies of shapes hold for the markup alone: a shape that follows a style sheet whose cells no attribute says (the `Theme` style) holds the values it shows, and these are not its own.
     pub style_looks: StyleLooks,
     /// **The standard glue ids of the groups whose connection rows 0 to 3 are the four side middles in another order than DiaCraft's**, by the `ID` of the page and
@@ -170,6 +174,12 @@ pub struct WriteOptions {
     /// by the `ID` of the page and of the group. The entry of the group in DiaCraft's document file says its own name, and a file read again gives it back. A group the file holds under another name
     /// already needs none here: the index says it ([`crate::PageShapes::given`]). A flat drawing has no entry to say it in, and is given none.
     pub group_drawn: crate::GroupDrawn,
+    /// **The shapes of the drawing that stand for members an instance of a group leaves to its master** (item 5), by the `ID` of the page and of the shape: the caller makes one for each, as the page shows
+    /// the member, so that another program draws the whole group. The group's entry says which they are, and the reader makes no member of them. Those the file has already need none here: the index holds them.
+    pub from_master: crate::FromMaster,
+    /// **The `Geometry` sections that shapes leave to their masters**, by the `ID` of the page and of the shape and the number of the section. The caller gives each to the
+    /// shape written, with the values the shape shows, for its outline; the file says that the shape holds none, and a file read again gives it none.
+    pub left_sections: LeftSections,
     /// **What shapes show of the effect cells that they do not hold themselves** (`shape-effects.md`: a bevel or a 3-D turn from a theme, a master or a style sheet), by the
     /// `ID` of the page and of the shape, worked out by the caller: this crate reads the model's cells as they are. Each is a sheet of the [`crate::EXTRUSION_CELLS`] the shape shows, and of its
     /// `Width` and `Height` for a perspective, as constants. The writer makes the extrusion from this sheet and never puts these cells into the shape or into DiaCraft's data, so the shape keeps
@@ -177,236 +187,6 @@ pub struct WriteOptions {
     pub shown_effects: ShownEffects,
     /// The same of the drawing **as the file was last read or saved**, which a save into the file compares with: a theme that changed changes what a shape shows and none of its cells.
     pub shown_effects_before: ShownEffects,
-}
-
-/// What a save cost, in the units each loop walks. Every field only grows; [`WriteWork::default`] is all zeros but the two caps, which a save sets from its [`Limits`] when it starts.
-#[derive(Clone, Debug)]
-pub struct WriteWork {
-    /// The package: the archive's directory, bytes inflated, bytes of the tag scans' events, and the extra-field records walked.
-    pub package: Work,
-    /// What reading the original again cost: the baseline.
-    pub baseline_read: ReadWork,
-    /// Bytes of parts scanned for the elements a change reaches.
-    pub scan_bytes: u64,
-    /// Elements those scans walked.
-    pub elements_walked: u64,
-    /// Bytes of start tags looked at for their attributes.
-    pub attribute_bytes: u64,
-    /// Bytes of the parts a save made that were read through for a start tag that names an attribute twice or declares a prefix twice: counted apart from the
-    /// scans, and held to [`Limits::max_write_bytes`] on their own.
-    pub checked_name_bytes: u64,
-    /// Bytes copied: of the parts the splice wrote between its edits, and of the entries copied or replaced.
-    pub bytes_copied: u64,
-    /// Bytes of text the edits wrote.
-    pub bytes_written: u64,
-    /// Bytes the save held to write the annotations of the comments, as it charged them before it made any: never fewer than the annotations come to.
-    pub comment_bytes_held: u64,
-    /// Edits made to parts.
-    pub edits: u64,
-    /// Attributes written, added or taken out.
-    pub attributes_written: u64,
-    /// Shapes compared with the baseline's.
-    pub shapes_compared: u64,
-    /// Cells compared with the baseline's.
-    pub cells_compared: u64,
-    /// Items the tier 2 that styles carry cost the save, over all of it: a decode of a style takes the items its attributes stand for, and each shape whose edit
-    /// uses what a style carries is charged what that decode took. Charged against [`Limits::max_items`], the budget one read of the drawing has, so
-    /// that the decodes of a save with many styles share one budget and do not each have a whole one.
-    pub tier2_items: u64,
-    /// Decodes of the tier 2 that a style carries that the save made: a style that many shapes name is decoded once, and the shapes that name it take a copy.
-    pub tier2_decodes: u64,
-    /// Steps along the chain of namespace declarations a prefix was looked up in.
-    pub scope_steps: u64,
-    /// Shapes and elements the plan of `draw:z-index` and of the order walked.
-    pub order_steps: u64,
-    /// What a retext did with zero-width elements and fields: the bytes of a paragraph it took out that it looked at for a tag, the elements it listed, carried
-    /// over to where the new text has them, and put in, and the characters its block comparisons walked.
-    pub zero_steps: u64,
-    /// Looks in the sets and maps of names the manifest's rows are chosen by: each entry of the package is looked up in the rows the manifest
-    /// has, the entries a save drops, and the names already queued, once each.
-    pub manifest_probes: u64,
-    /// The comparisons of names those looks made: the units they walked, which is about one a look for a set that is looked up and a pass over
-    /// the set for each look for one that is searched (the calls are not the cost).
-    pub manifest_compares: u64,
-    /// The entries of the model compared to tell whether the image a frame keeps behind its picture is the PNG replacement of one: one for
-    /// each look, since the entry its link names is found in the index of the names the save holds and not by a walk of the entries.
-    pub replacement_compares: u64,
-    /// Looks in the prefixes in force on `meta.xml`'s elements, and among those that name the meta namespace when the generator's prefix is chosen.
-    pub meta_probes: u64,
-    /// The comparisons of prefixes those looks made.
-    pub meta_compares: u64,
-    /// What the save estimated it would hold at its peak, in bytes, before it read the file again and again once the read's cost was known (the
-    /// larger): the figure the gate compares with [`Limits::max_write_memory`].
-    pub estimated_memory: u64,
-    /// The work of drawing the markers of the line ends a save wrote or checked: the pairs of edges tried when pieces of a mark are united, and the edges walked
-    /// by each winding count that tells which part of an edge is the union's (`marker_art.rs`). A marker is drawn once to write it and once to check it.
-    pub marker_art_steps: u64,
-    /// The pages a save found, matched, moved, planned and wrote: each page of the model and of the index once for the matching, and each page the save adds, takes
-    /// away or moves for its own work. Charged to [`Limits::max_write_steps`] with the other steps.
-    pub page_steps: u64,
-    /// The names of master pages looked at and the numbers tried when a copy of a master page is named: the units that choice walks (it was a walk
-    /// from `_2` for each split; it is the names in use once and a cursor that only moves on).
-    pub master_name_tries: u64,
-    /// What the walk of the caller's model counted: shapes, cells and text parts, each once ([`crate::figures`]).
-    pub model_walk_steps: u64,
-    /// The shapes of the caller's model, members included (the same walk): what a read of the file made charges the walk that maps the links to the style sheets.
-    pub model_shapes: u64,
-    /// Bytes the caller's model has grown by since the read that made it, by that walk against the read's: charged to the memory a save holds before the file is read again.
-    pub grown_bytes: u64,
-    /// Bytes of start tags the check of the bytes made looked at: those the save wrote attributes on.
-    pub checked_tag_bytes: u64,
-    /// Attributes those tags hold, each looked at once.
-    pub checked_attributes: u64,
-    /// Paragraphs the save wrote that the check of the bytes made read back, and shapes whose geometry element it read back.
-    pub checked_paragraphs: u64,
-    pub checked_outlines: u64,
-    /// Paragraphs the save put in whose paragraph style the check of the bytes made looked for (each is one of `checked_paragraphs` too).
-    pub checked_inserted: u64,
-    /// Members of new groups the save gathered into their groups' elements: each is looked at once to be listed under its group and once in each of the two passes that
-    /// assemble the elements, so a save of `m` members counts `3m` (a scan of every new shape for each new group would be quadratic).
-    pub group_members: u64,
-    /// New shapes the pass that finds what each new group's members take up looked at: one each, from the last to the first, whatever the groups hold, so a
-    /// save of `n` new shapes of which any is a member of a group counts `n`, and one with no member of a group counts none.
-    pub group_boxes: u64,
-    /// Paragraphs the check of the bytes made read again for the zero-width elements put in them.
-    pub checked_zero: u64,
-    /// Bytes of a paragraph's content the retext tokenized (the paragraph it edits, and a neighbour it takes the styles of its runs from, each once: charged to
-    /// [`WriteWork::scan_bytes`] too, before the tokens are made).
-    pub tokenized_bytes: u64,
-    /// Bytes of the package the check of the bytes made read again through the reader, to count the paragraphs of the shapes that had one put in, taken out or
-    /// made a list's (charged to [`WriteWork::scan_bytes`] too).
-    pub read_back_bytes: u64,
-    /// The memory a save may hold (`Limits::max_write_memory`), and what is left of it after the estimate the gate made before the read: the lists a retext makes
-    /// of the paragraphs of the two texts and of its plan are charged against it, before they are made ([`paragraphs::text::text_edit`]).
-    pub memory_cap: u64,
-    pub memory_room: u64,
-    /// The most steps ([`WriteWork::steps_used`]) and bytes of start tags the save may take, as its limits say ([`Limits::max_write_steps`],
-    /// [`Limits::max_write_bytes`]): the loops that walk a chain of namespace declarations or a start tag hold them from inside, as they walk.
-    pub step_cap: u64,
-    pub byte_cap: u64,
-    /// What the file's own markup gives each style sheet of the baseline (the name it holds it by, and the sheet before the document file was put over it): what the
-    /// writer names a style by and judges a change of a style sheet against (`newstyles.rs`). Empty for a model no read made.
-    pub(crate) file_styles: Vec<crate::ext::docfile::NativeStyle>,
-    /// The `Layer` section each page of the file reads from the file's own markup (the layer set of the page, else the document's), before DiaCraft's document file puts
-    /// its rows over it, by the page's place in the file; and the section a page the save adds reads (the document's set). A new shape's `draw:layer` is resolved by the
-    /// reader against these and not against the model's rows ([`layers`](elements::layers)).
-    pub(crate) file_layers: Vec<Option<std::sync::Arc<diacraft_doc::Section>>>,
-    pub(crate) new_page_layers: Option<std::sync::Arc<diacraft_doc::Section>>,
-    /// What the trees the reader reads may still grow by: the lesser of [`Limits::max_read_xml_nodes`] and `container.xml.max_nodes` (what the reader caps a tree at) less what the read of the file counted ([`ReadCost::tree_nodes`], which
-    /// is at least the items of either tree). What a save adds to a part that is more than a few items (a style copied whole) is charged against it
-    /// before it is made, so that a save never writes a file the reader refuses ([`WriteWork::charge_tree_items`]).
-    pub(crate) tree_room: u64,
-    /// The items (elements, attributes, texts) the styles this save copied add to their part, net of those given back when a copy turned out to change nothing.
-    pub copied_items: u64,
-    /// The bytes of the styles this save copied, and of the keys it holds to find them again: each is charged to [`WriteWork::bytes_copied`] too, before the copy is put in.
-    pub style_copy_bytes: u64,
-    pub style_key_bytes: u64,
-    /// The most bytes of memory a save held at once for the trees of DiaCraft's document file, each taken from the room of [`WriteWork::memory_room`] **before** the tree was
-    /// made, from the figures of the models: the masters' trees, and the sheets of the entries.
-    pub docfile_held: u64,
-    /// The trees of masters the save made for the document file. A save refused for its memory before the first tree is made counts none.
-    pub docfile_trees: u64,
-    /// The items (elements, attributes and text nodes) of the tree of the document file the save wrote, which the memory held for it is never below.
-    pub docfile_items: u64,
-    /// The model writer asks the splice to leave `meta.xml`'s generator as the package it made holds it, because the content is as it was read (`WriteOptions::content_unchanged`):
-    /// an edited save writes DiaCraft's generator otherwise. Set and cleared by the model writer; false for every save into a file.
-    pub(crate) keep_meta: bool,
-    /// The save is the model writer's (`write_with` with no original): every shape is new, and a new shape **writes the markup of the file it was read from** that it keeps in its `odf`
-    /// slot. Set and cleared by the model writer; false for every save into a file, which says what a new shape held that it did not write instead.
-    pub(crate) model_path: bool,
-    /// The fingerprint of the formatting of the text the model writer's first pass wrote for each new shape that carries its text in DiaCraft's data, as a read of the file that pass made gives
-    /// it, by the page's place in the model and the shape's `ID`: the second pass stamps `diacraft:fp-format` with them. Empty in the first pass.
-    pub(crate) formats: save::made_file::Formats,
-    /// The same for that second pass, from the read that the checks of the first had made ([`MadeFile::leave_formats`]).
-    pub(crate) formats_read: Option<save::made_file::Formats>,
-    /// How many new shapes carried their text in DiaCraft's data: the model writer makes its second pass only when there are some.
-    pub(crate) carried_texts: u64,
-    /// A save into a file wrote the words of a shape whose text's formatting rides in DiaCraft's data and had no fingerprint of the markup written: [`write_counted`] reads what it made and saves once more.
-    pub(crate) words_unstamped: bool,
-    /// A grouped member carries a formula for a native position, or the input already marks one.
-    pub(crate) member_positions: bool,
-    pub(crate) member_group_edits: HashSet<(usize, u32)>,
-    /// The shapes of the file that this write is asked to give their `ID`s, by the page's place in the model and the shape's `ID`: those a first writing showed that the file made reads
-    /// under another number than the model's, though something names them. Empty in the first writing.
-    pub(crate) stamps: splice::shapes::named::Wanted,
-    /// The pages (by place in the model) whose shapes this write puts, takes away or moves the places of: the reader numbers a shape by its place, so what names a shape on such a page may name another.
-    pub(crate) moved_pages: std::collections::BTreeSet<usize>,
-    /// The groups that this write puts an `ID` on in DiaCraft's document file (item 5), by the page's `ID` and the group's: what the file lacks of them is written even when the
-    /// entries of the model and the file's are the same.
-    pub(crate) stamped_groups: HashSet<(u32, u32)>,
-    /// The form of each style sheet the model writer writes in ODF 1.4's form where the drawing holds an earlier version's, by its place (`ext::odf14::prepare`): worked out
-    /// once a save, before anything is written, and read by the step that writes the styles and by the document file's. Empty for a save into a file.
-    pub(crate) odf14: std::sync::Arc<Vec<Option<std::sync::Arc<crate::ext::odf14::Form14>>>>,
-    /// **The model writer wrote some of the drawing in the form ODF 1.4 takes where the drawing held an earlier version's**: a style's property 1.4 has no place for, a list style with
-    /// no name, a negative label width, a font size of 0, and a weight, a slant or a variant 1.4 lists no value for, and the `text:enable-numbering` of a style kept whole.
-    /// DiaCraft's data carries the source's form, so a DiaCraft read gives it back; the engine's card says it in the group of what is written as values the file format holds.
-    pub forms_1_4: bool,
-    /// How many new shapes and groups carried VSDX data on their own style or in an item of the document file (the note says it).
-    pub(crate) carried_shapes: u64,
-    /// The caller chose to leave out the macro projects of the other formats (`WriteOptions::drop_macros`), which the document file's writer asks.
-    pub(crate) drop_macros: bool,
-    /// The entries of DiaCraft's own that the document file's items name, for the save to put in the package.
-    pub(crate) carried: Vec<crate::ext::items::Blob>,
-    /// The classes of data the save carried, for the note: see `ext::items::Built::classes`.
-    pub(crate) carried_classes: Vec<&'static str>,
-    pub(crate) carried_macros: bool,
-    pub(crate) carried_objects: bool,
-    /// The parts of a macro project the caller chose to leave out.
-    pub(crate) macros_dropped: Vec<String>,
-    /// What the model writer made of the whole model's data before it handed the splice a model with that data taken out (the document file's items and the entries they name): the document file's writer
-    /// takes it from here, since the model it is given no longer holds it.
-    pub(crate) built: Option<Arc<crate::ext::items::Built>>,
-    /// The automatic styles the model writer wrote under the names the file gave them: those of the model that are not among them are unwritten, and the note says so.
-    pub(crate) written_styles: model::written_styles::WrittenStyles,
-    /// The largest number among the ids of the form `id` and digits that the shapes of the model hold (the model writer writes the ids a shape was read with, and a new target
-    /// is given one above them): found once for a save, at the first page that has a new shape.
-    pub(crate) held_id_max: Option<u64>,
-    /// The figures groups draw themselves, as the caller resolved them ([`WriteOptions::group_figures`]).
-    pub(crate) figures: GroupFigures,
-    /// The shapes whose text is hidden ([`WriteOptions::hidden_text`]).
-    pub(crate) hidden_text: HiddenText,
-    /// The faces of the texts that name none ([`WriteOptions::text_faces`]).
-    pub(crate) text_faces: TextFaces,
-    /// What the copies hold for the markup alone ([`WriteOptions::style_looks`]).
-    pub(crate) style_looks: StyleLooks,
-    /// What the connectors name the points of the groups by: the sides the caller gave ([`WriteOptions::group_sides`]), and the groups that have elements of their own.
-    pub(crate) group_glue: GroupGlues,
-    /// The connection points of the groups a connector is glued to ([`WriteOptions::group_points`]), and those of them that are written.
-    pub(crate) group_points: elements::shapes::group_points::PointsOfGroups,
-    /// The groups that the file is to hold under another name than their own (`given`), and those the file read again holds so.
-    pub(crate) given: Arc<crate::given::Given>,
-    pub(crate) base_given: Arc<crate::given::Given>,
-    /// What shapes show of the effect cells now ([`WriteOptions::shown_effects`]).
-    pub(crate) shown: ShownEffects,
-    /// And as the file was last read or saved ([`WriteOptions::shown_effects_before`]).
-    pub(crate) shown_before: ShownEffects,
-    /// The shapes whose polyline outlines are past what a read of the file takes (`save::budget::over_budget`), by page place and `ID`.
-    pub(crate) outline_over: Arc<HashSet<(usize, u32)>>,
-    /// How many of them the save wrote as rectangles and the shapes whose words another program shows otherwise, for the one note that says each.
-    pub(crate) said_once: save::said_once::SaidOnce,
-    /// The writes made with every polyline outline a rectangle to measure a drawing whose outlines may not fit a read: none for an ordinary drawing.
-    pub outline_trials: u64,
-    /// The reads of such a file.
-    pub outline_reads: u64,
-    /// The reads of a first file a save made for the formatting of its words ([`model::formats_of`]), started: a read refused before it inflates anything is not counted.
-    pub format_reads: u64,
-    /// The reads of a file a save made for the positions of its group members ([`member_places`](crate::write::splice::shapes::member_places)), started.
-    pub member_reads: u64,
-    /// The bytes those two reads inflated out of the files they read, whether they read them or refused them.
-    pub reread_inflated: u64,
-    /// The rectangles a first pass over the same drawing chose, for the next one to take with no measure.
-    pub(crate) outline_known: Option<Arc<HashSet<(usize, u32)>>>,
-    /// The deleted-member markers taken out of the drawing the save was given (`delmarkers`): what DiaCraft's data of this save holds of them.
-    pub(crate) del_markers: Arc<crate::delmarkers::Markers>,
-    /// The markers of the file read again: what its data holds of them now.
-    pub(crate) base_del_markers: Arc<crate::delmarkers::Markers>,
-    /// The connections taken out of the drawing that no element says as they are (`ext::connects`), and those of the file read again (`None` until it is).
-    pub(crate) kept_glue: Arc<crate::ext::connects::KeptGlue>,
-    pub(crate) base_kept_glue: Option<Arc<crate::ext::connects::KeptGlue>>,
-    /// The file is one flat drawing, which has no place for them.
-    pub(crate) flat: bool,
-    /// The pages have not one scale, so the settings of the file say none.
-    pub(crate) scales_differ: bool,
 }
 
 /// What the splice of one part gave: the part itself is not in it (it is moved to the package's changes, never copied).
@@ -506,6 +286,7 @@ struct PartCtx<'c> {
     /// The style sheets the save adds and takes out (`styles.xml` gets them as common styles, or loses them) and the names the file holds each by, which the parent of a
     /// shape's automatic style is written with (`newstyles.rs`).
     styles: &'c splice::styles::newstyles::Plan,
+    followed: &'c bookkeeping::follow::Followed,
     /// The layers the save adds to the document's layer set of `styles.xml`.
     layers: &'c [elements::layers::NewLayer],
     /// The layers of that set whose flags the model changed, with their new flags.
@@ -545,304 +326,6 @@ type PagedAttrs = (usize, u32, Vec<(Ns, &'static str)>);
 /// What [`other_names`] gives: the automatic styles of the other part (a family and a name each), and the names of its common styles.
 type OtherNames = (Vec<(Fam, String)>, Vec<String>);
 
-impl WriteWork {
-    /// The steps of every loop charged to [`Limits::max_write_steps`]: shapes and cells compared, steps along a chain of declarations, and the pages a save works on.
-    pub fn steps_used(&self) -> u64 {
-        self.shapes_compared.saturating_add(self.cells_compared).saturating_add(self.scope_steps).saturating_add(self.page_steps)
-    }
-
-    /// Takes from `attempt`, a write that started from a copy of this work, what it used of what the caps bound, so that the caps hold over all the writes of one save. What says how the
-    /// output was made stays as it was.
-    pub(crate) fn carry_consumed(&mut self, attempt: &WriteWork) {
-        self.package = attempt.package;
-        self.scan_bytes = attempt.scan_bytes;
-        self.attribute_bytes = attempt.attribute_bytes;
-        self.checked_name_bytes = attempt.checked_name_bytes;
-        self.bytes_copied = attempt.bytes_copied;
-        self.shapes_compared = attempt.shapes_compared;
-        self.cells_compared = attempt.cells_compared;
-        self.scope_steps = attempt.scope_steps;
-        self.page_steps = attempt.page_steps;
-        self.attributes_written = attempt.attributes_written;
-        self.tier2_items = attempt.tier2_items;
-        self.outline_trials = attempt.outline_trials;
-        self.outline_reads = attempt.outline_reads;
-        self.format_reads = attempt.format_reads;
-        self.member_reads = attempt.member_reads;
-        self.reread_inflated = attempt.reread_inflated;
-    }
-
-    /// One step along a chain of namespace declarations, charged before it is taken: `false` when it is past the step cap, and the walk stops
-    /// (its answer is then no answer: [`WriteWork::check_steps`] refuses the save at the next write, and at the end of each part).
-    pub(crate) fn step(&mut self) -> bool {
-        self.scope_steps = self.scope_steps.saturating_add(1);
-        self.steps_used() <= self.step_cap
-    }
-
-    /// `Err` once the steps taken are past the cap: a loop that stopped at the cap said nothing, and the save is refused.
-    pub(crate) fn check_steps(&self) -> Result<(), WriteError> {
-        if self.steps_used() > self.step_cap {
-            return Err(WriteError::Limit {
-                what: "steps of looking namespace prefixes up and of comparing the drawing with the file",
-                max: self.step_cap,
-            });
-        }
-        Ok(())
-    }
-
-    /// Charges `bytes` of start tags looked at for their attributes, before they are: refused past the byte cap.
-    pub(crate) fn charge_attribute_bytes(&mut self, bytes: usize) -> Result<(), WriteError> {
-        let next = self.attribute_bytes.saturating_add(bytes as u64);
-        if next > self.byte_cap {
-            return Err(WriteError::Limit { what: "bytes of start tags looked at", max: self.byte_cap });
-        }
-        self.attribute_bytes = next;
-        Ok(())
-    }
-
-    /// Charges `bytes` of a part scanned, before the scan: refused past [`Limits::max_write_bytes`] over the save.
-    pub(crate) fn charge_scan(&mut self, bytes: usize, limits: &Limits) -> Result<(), WriteError> {
-        let next = self.scan_bytes.saturating_add(bytes as u64);
-        if next > limits.max_write_bytes {
-            return Err(WriteError::Limit { what: "bytes of parts scanned", max: limits.max_write_bytes });
-        }
-        self.scan_bytes = next;
-        Ok(())
-    }
-
-    /// Charges `bytes` of a paragraph's content about to be tokenized: counted apart, and against the bytes a save may scan.
-    pub(crate) fn charge_tokens(&mut self, bytes: usize, limits: &Limits) -> Result<(), WriteError> {
-        self.charge_scan(bytes, limits)?;
-        self.tokenized_bytes = self.tokenized_bytes.saturating_add(bytes as u64);
-        Ok(())
-    }
-
-    /// Takes `bytes` of the memory a save may hold for a time (a paragraph's tokens, while it is planned): refused as a limit, in the words `what`, when there is not
-    /// that much of it left, and given back by [`WriteWork::release`] when what holds it is done. What is kept for good is charged from `memory_room` and never given
-    /// back.
-    pub(crate) fn hold(&mut self, bytes: u64, what: &'static str) -> Result<(), WriteError> {
-        self.memory_room = self.memory_room.checked_sub(bytes).ok_or(WriteError::Limit { what, max: self.memory_cap })?;
-        Ok(())
-    }
-
-    /// Gives back the `bytes` that [`WriteWork::hold`] took.
-    pub(crate) fn release(&mut self, bytes: u64) {
-        self.memory_room = self.memory_room.saturating_add(bytes);
-    }
-
-    /// Charges `bytes` copied, before the copy.
-    pub(crate) fn charge_copy(&mut self, bytes: usize, limits: &Limits) -> Result<(), WriteError> {
-        let next = self.bytes_copied.saturating_add(bytes as u64);
-        if next > limits.max_write_bytes {
-            return Err(WriteError::Limit { what: "bytes copied", max: limits.max_write_bytes });
-        }
-        self.bytes_copied = next;
-        Ok(())
-    }
-
-    /// What the save has left of the budget of items its decodes of tier 2 share ([`Limits::max_items`]).
-    pub(crate) fn tier2_room(&self, limits: &Limits) -> u64 {
-        (limits.max_items as u64).saturating_sub(self.tier2_items)
-    }
-
-    /// Charges `items` that a use of the tier 2 a style carries takes: refused past [`Limits::max_items`] over the save.
-    pub(crate) fn charge_tier2(&mut self, items: u64, limits: &Limits) -> Result<(), WriteError> {
-        let next = self.tier2_items.saturating_add(items);
-        if next > limits.max_items as u64 {
-            return Err(WriteError::Limit { what: "items of the tier 2 the styles of the drawing carry", max: limits.max_items as u64 });
-        }
-        self.tier2_items = next;
-        Ok(())
-    }
-
-    /// Charges `n` steps of a loop over what a shape's edit carries, before the loop: refused past the steps a save may take.
-    pub(crate) fn charge_steps(&mut self, n: usize) -> Result<(), WriteError> {
-        self.cells_compared = self.cells_compared.saturating_add(n as u64);
-        self.check_steps()
-    }
-
-    /// The most items the reader reads in one tree: the lesser of [`Limits::max_read_xml_nodes`] and `container.xml.max_nodes`, as `read` and the flat reader set the
-    /// limit of the trees they parse.
-    fn tree_cap(limits: &Limits) -> u64 {
-        limits.max_read_xml_nodes.min(limits.container.xml.max_nodes) as u64
-    }
-
-    /// Sets what a tree may still grow by from the cost the read of the file had (see [`WriteWork::tree_room`]).
-    pub(crate) fn set_tree_room(&mut self, cost: &crate::index::ReadCost, limits: &Limits) {
-        self.tree_room = Self::tree_cap(limits).saturating_sub(cost.tree_nodes);
-    }
-
-    /// Charges `items` that a style copied whole adds to a part, before it is made: refused when the part would hold more than the reader reads.
-    pub(crate) fn charge_tree_items(&mut self, items: u64, limits: &Limits) -> Result<(), WriteError> {
-        match self.tree_room.checked_sub(items) {
-            Some(room) => {
-                self.tree_room = room;
-                self.copied_items = self.copied_items.saturating_add(items);
-                Ok(())
-            }
-            None => Err(WriteError::Limit {
-                what: "items in a part, counting the styles this save copies for the runs and paragraphs whose formatting changed (the most DiaCraft reads in one part)",
-                max: Self::tree_cap(limits),
-            }),
-        }
-    }
-
-    /// Charges the bytes of a style copied whole, before the copy is put in ([`WriteWork::style_copy_bytes`]).
-    pub(crate) fn charge_style_copy(&mut self, bytes: usize, limits: &Limits) -> Result<(), WriteError> {
-        self.charge_copy(bytes, limits)?;
-        self.style_copy_bytes = self.style_copy_bytes.saturating_add(bytes as u64);
-        Ok(())
-    }
-
-    /// Charges the bytes of the key a style made is found again by, before it is kept ([`WriteWork::style_key_bytes`]).
-    pub(crate) fn charge_style_key(&mut self, bytes: usize, limits: &Limits) -> Result<(), WriteError> {
-        self.charge_copy(bytes, limits)?;
-        self.style_key_bytes = self.style_key_bytes.saturating_add(bytes as u64);
-        Ok(())
-    }
-
-    /// Gives back `items` charged for a copy that was not made.
-    pub(crate) fn refund_tree_items(&mut self, items: u64) {
-        self.tree_room = self.tree_room.saturating_add(items);
-        self.copied_items = self.copied_items.saturating_sub(items);
-    }
-
-    /// Takes from what the read found the layers the file's own markup gives each of its pages and a page the save adds (see [`WriteWork::file_layers`]).
-    pub(crate) fn take_markup_layers(&mut self, native: &crate::ext::docfile::Native) {
-        let key = diacraft_doc::SectionKey::new("Layer", None);
-        self.file_layers = native.pages.iter().map(|p| p.sheet.section(&key).cloned()).collect();
-        self.new_page_layers.clone_from(&native.new_page_layers);
-    }
-
-    /// Charges one attribute written, before it is.
-    pub(crate) fn charge_attribute(&mut self, limits: &Limits) -> Result<(), WriteError> {
-        self.check_steps()?;
-        if self.attributes_written >= limits.max_write_attributes as u64 {
-            return Err(WriteError::Limit { what: "attributes written", max: limits.max_write_attributes as u64 });
-        }
-        self.attributes_written += 1;
-        Ok(())
-    }
-
-    /// Charges one shape compared, and the steps its cells and the namespace lookups have taken, against [`Limits::max_write_steps`].
-    pub(crate) fn charge_compared(&mut self, limits: &Limits) -> Result<(), WriteError> {
-        self.shapes_compared = self.shapes_compared.saturating_add(1);
-        if self.steps_used() > limits.max_write_steps {
-            return Err(WriteError::Limit { what: "steps of comparing the drawing with the file", max: limits.max_write_steps });
-        }
-        Ok(())
-    }
-}
-
-impl Default for WriteWork {
-    #[expect(clippy::too_many_lines, reason = "value table: one field a line")]
-    fn default() -> WriteWork {
-        WriteWork {
-            package: Work::default(),
-            baseline_read: ReadWork::default(),
-            scan_bytes: 0,
-            elements_walked: 0,
-            attribute_bytes: 0,
-            checked_name_bytes: 0,
-            bytes_copied: 0,
-            bytes_written: 0,
-            comment_bytes_held: 0,
-            edits: 0,
-            attributes_written: 0,
-            shapes_compared: 0,
-            cells_compared: 0,
-            tier2_items: 0,
-            tier2_decodes: 0,
-            scope_steps: 0,
-            order_steps: 0,
-            zero_steps: 0,
-            manifest_probes: 0,
-            manifest_compares: 0,
-            replacement_compares: 0,
-            meta_probes: 0,
-            meta_compares: 0,
-            checked_tag_bytes: 0,
-            checked_attributes: 0,
-            checked_paragraphs: 0,
-            checked_outlines: 0,
-            checked_inserted: 0,
-            group_members: 0,
-            group_boxes: 0,
-            checked_zero: 0,
-            tokenized_bytes: 0,
-            read_back_bytes: 0,
-            memory_cap: u64::MAX,
-            memory_room: u64::MAX,
-            model_walk_steps: 0,
-            model_shapes: 0,
-            master_name_tries: 0,
-            page_steps: 0,
-            grown_bytes: 0,
-            estimated_memory: 0,
-            marker_art_steps: 0,
-            step_cap: crate::limits::MAX_WRITE_STEPS,
-            byte_cap: crate::limits::MAX_WRITE_BYTES,
-            file_styles: Vec::new(),
-            file_layers: Vec::new(),
-            new_page_layers: None,
-            tree_room: u64::MAX,
-            copied_items: 0,
-            style_copy_bytes: 0,
-            style_key_bytes: 0,
-            docfile_held: 0,
-            docfile_trees: 0,
-            docfile_items: 0,
-            keep_meta: false,
-            model_path: false,
-            formats: std::collections::HashMap::new(),
-            formats_read: None,
-            carried_texts: 0,
-            words_unstamped: false,
-            member_positions: false,
-            member_group_edits: HashSet::new(),
-            stamps: splice::shapes::named::Wanted::new(),
-            moved_pages: std::collections::BTreeSet::new(),
-            stamped_groups: HashSet::new(),
-            odf14: std::sync::Arc::new(Vec::new()),
-            forms_1_4: false,
-            carried_shapes: 0,
-            drop_macros: false,
-            carried: Vec::new(),
-            carried_classes: Vec::new(),
-            carried_macros: false,
-            carried_objects: false,
-            macros_dropped: Vec::new(),
-            built: None,
-            written_styles: model::written_styles::WrittenStyles::default(),
-            held_id_max: None,
-            figures: GroupFigures::default(),
-            hidden_text: HiddenText::default(),
-            text_faces: TextFaces::default(),
-            style_looks: StyleLooks::default(),
-            group_glue: GroupGlues::default(),
-            group_points: Default::default(),
-            given: Arc::default(),
-            base_given: Arc::default(),
-            shown: ShownEffects::default(),
-            shown_before: ShownEffects::default(),
-            outline_over: Arc::default(),
-            said_once: Default::default(),
-            outline_trials: 0,
-            outline_reads: 0,
-            format_reads: 0,
-            member_reads: 0,
-            reread_inflated: 0,
-            outline_known: None,
-            del_markers: Arc::default(),
-            base_del_markers: Arc::default(),
-            kept_glue: Arc::default(),
-            base_kept_glue: None,
-            flat: false,
-            scales_differ: false,
-        }
-    }
-}
-
 /// Whether `shape` holds the element of a callout, a dimension line or a 3-D scene among its held values: a copy writes such a shape as its own element again (the bullet
 /// on objects written again), so a save is not refused for one that the file does not hold.
 pub fn holds_object_element(shape: &diacraft_doc::Shape) -> bool {
@@ -879,15 +362,6 @@ pub fn is_extrusion_attribute(name: &str) -> bool {
     })
 }
 
-/// Whether the held value `held` is a path of an outline `sheet` no longer has (a connector's `svg:d` and `draw:line-skew`, a path's `svg:d`): its stamp is not that of the `Geometry`
-/// sections now, so the writer writes the path from the cells, and the save check does not ask for this one.
-pub fn is_stale_path(held: &diacraft_doc::Held, sheet: &diacraft_doc::Sheet) -> bool {
-    held.group == diacraft_doc::HeldGroup::Geometry
-        && (held.attrs.get("svg:d").is_some() || held.attrs.get("draw:line-skew").is_some())
-        // A connector's route and a path's data are stamped alike.
-        && held.stamp != crate::read::HeldValue::Route.stamp(sheet)
-}
-
 /// A connector's `svg:d` moved down the page by `by` hundredths of a millimetre, as a save that changes the page's height moves the path of a connector no edit touched
 /// (`splice::shapes::route::shifted`): `None` for a path the writer cannot place, which a save keeps as it is and says so. **Public for the `odg_write` fuzz target only**, which
 /// holds a save to it byte for byte; no part of the crate's interface.
@@ -898,17 +372,16 @@ pub fn shifted_path(path: &str, by: f64) -> Option<String> {
 
 /// Saves `doc`, read from `original`, with `options`: the bytes of the package saved, or why not, with nothing written.
 ///
-/// 1. **The baseline.** The model the original bytes give is read again while the caller's model is alive, so the save is charged first what the two
-///    hold together: the cost the read that made the caller's model left on the index ([`crate::ReadCost`]), and beside it (`Beside`) sizes the
-///    archive states, the file, its biggest part, the shapes the index holds and the edit's own buffers (an estimate of items alone passed a file of
-///    250 shapes with 1 MB of text in an attribute each). A save whose estimate is past [`Limits::max_write_memory`] is refused as
-///    [`WriteError::Limit`] before the read, and the read is held to the room left. An index no read made (no cost, other pages than the model's,
-///    fewer shapes than it) is refused before a byte is read. Every large buffer (the part inflated, the splice's output, the part deflated, the
-///    package, the lists of a scan and of a plan) is made by `try_reserve`: memory that is not had is an error (`write_limit` or `out_of_memory`),
-///    never an abort.
+/// 1. **The baseline.** The file is read again once for the save, however often the save writes, for its numbering, its styles and the shapes that changed: a page is compared as the index holds it
+///    beside the drawing ([`ShapeIndex::held_pages`]), and the read lets go of each shape of it (`save::thin_read`). An index that does not hold the pages has the file read whole. The save is charged
+///    first what it holds: the cost the read that made the drawing left on the index ([`crate::ReadCost`]), what is kept of the file's own model, and beside them (`Beside`) sizes the archive states,
+///    the file, its biggest part, the shapes the index holds and the edit's own buffers (an estimate of items alone passed a file of 250 shapes with 1 MB of text in an attribute each). A save whose
+///    estimate is past [`Limits::max_write_memory`] is refused as [`WriteError::Limit`] before the read, and once more when the read has said what the file costs. An index no read made (no cost), or
+///    one made for other bytes, is refused before a byte is read. Every large buffer (the part inflated, the splice's output, the part deflated, the package, the lists of a scan and of a plan) is
+///    made by `try_reserve`: memory that is not had is an error (`write_limit` or `out_of_memory`), never an abort.
 /// 2. **The comparison** (`compare`): page by page, shape by shape, matched by the element each came from, so a second save, whose model keeps the
-///    first's `ID`s, still finds each shape's element. A change of a family the table owns (`own`) is written; one the writer does not write yet
-///    refuses the save as [`WriteError::Unsupported`], with nothing written: a change is never dropped.
+///    first's `ID`s, still finds each shape's element. The page compared with is the one that was read, or the one the save before made or changed as that save had it. A change of a family the table
+///    owns (`own`) is written; one the writer does not write yet refuses the save as [`WriteError::Unsupported`], with nothing written: a change is never dropped.
 /// 3. **An unedited save** copies every entry as it is, except that a Save As writes `dc:date` ([`WriteOptions::save_as`]) and the
 ///    first save of a new drawing ([`WriteOptions::first_save`]) gives a package that has no thumbnail the one passed, with its manifest row
 ///    (`first`).
@@ -917,7 +390,7 @@ pub fn shifted_path(path: &str, by: f64) -> Option<String> {
 ///    passed (`meta`), takes out the object entries and manifest rows of a deleted frame (`objects`, `manifest`), adds the rows a manifest lacked,
 ///    and copies every other entry (`archive`). `office:version` is never written, so the file's own is kept.
 /// 5. **The new index** numbers the file's elements anew by the reader's rule and maps the model's `ID`s to them; the engine keeps it with the file.
-/// 6. **The check**, by a scan of the tags of `content.xml` and `styles.xml` and not a third read (a third model beside the caller's): the package
+/// 6. **The check**, by a scan of the tags of `content.xml` and `styles.xml` and not a read (a second model beside the caller's): the package
 ///    opens, the parts scan, each page holds the shape elements the new index says and each of its ordinals once, and each start tag the save wrote
 ///    attributes on names no attribute twice and holds each attribute written, read by the reader's own parser for it (`read::readback`). That
 ///    read-back skips `xmlns` declarations, so each XML part changed or added, and a flat document made (`flat`), is also looked through for a start
@@ -936,33 +409,6 @@ pub fn shifted_path(path: &str, by: f64) -> Option<String> {
 /// [`crate::Limits`]'s `max_write_*`): a cap passed is [`WriteError::Limit`], and the caller's file is untouched.
 pub fn write_with(doc: &Document, original: Option<&OriginalPackage<'_>>, options: &WriteOptions) -> Result<Written, WriteError> {
     write_counted(doc, original, options, &mut WriteWork::default())
-}
-
-/// [`write_with`] in the lengths of the drawing, in the file saved into and in the file made ([`write_counted`] puts them on paper), adding what the save cost to `work`.
-pub(crate) fn write_unscaled(
-    doc: &Document,
-    original: Option<&OriginalPackage<'_>>,
-    options: &WriteOptions,
-    work: &mut WriteWork,
-) -> Result<Written, WriteError> {
-    // **A deleted-member marker is given no element**: the markers are taken out before anything is made of the drawing, and ride in DiaCraft's data.
-    let split = crate::delmarkers::take(doc);
-    let (doc, markers) = match &split {
-        Some((doc, markers)) => (doc, Arc::new(markers.clone())),
-        None => (doc, Arc::default()),
-    };
-    work.del_markers = markers;
-    // **The groups are written under the names the file has for them**, and their entries say the names they were given.
-    let (renamed, given) = crate::given::take(doc, original.map(|original| original.index), &options.group_drawn);
-    work.given = Arc::new(given);
-    let doc = renamed.as_ref().unwrap_or(doc);
-    // **A connection that no element says as the drawing has it is taken out too**: the drawing written holds the rows an element says, in the reader's form.
-    let split = crate::ext::connects::take_counted(doc, work);
-    let doc = split.as_ref().map_or(doc, |(doc, _)| doc);
-    (work.kept_glue, work.base_kept_glue, work.flat) = (split.as_ref().map(|(_, glue)| Arc::clone(glue)).unwrap_or_default(), None, false);
-    let mut written = write_taken(doc, original, options, work)?;
-    written.notes.extend(crate::ext::connects::notes(doc, work));
-    Ok(written)
 }
 
 /// [`write_unscaled`] for a drawing whose markers are taken out ([`WriteWork::del_markers`]) and whose groups have the names of the file ([`WriteWork::given`]): the model writer's splice calls it with the drawing it was given.
@@ -1014,14 +460,14 @@ fn write_taken(doc: &Document, original: Option<&OriginalPackage<'_>>, options: 
     }
 }
 
-/// [`write_within_a_read`], made again while the file it made numbers a shape that something names otherwise than the model does (`splice::shapes::named`). The reader numbers the shapes of a page
+/// [`write_within_a_read`](save::measured::write_within_a_read), made again while the file it made numbers a shape that something names otherwise than the model does (`splice::shapes::named`). The reader numbers the shapes of a page
 /// by their place unless a number is carried, so a shape put, or taken away, before a shape that a formula or a `Connect` row names moves the place: the first writing says which shapes (the file made
 /// is read), and the next writes their `ID`s on them. Each writing after the first starts from the state the first did and keeps what the caps counted of those before it. The last gives a number to
 /// every shape that something names on the pages that moved, which leaves none to be numbered otherwise; a file past what a read back reads has only that one.
 fn write_stamped(doc: &Document, original: &OriginalPackage<'_>, options: &WriteOptions, work: &mut WriteWork) -> Result<Written, WriteError> {
     work.stamps.clear();
     let clean = work.clone();
-    let mut made = write_within_a_read(doc, original, options, work)?;
+    let mut made = save::measured::write_within_a_read(doc, original, options, work)?;
     // The model writer's own splice has every shape new, and gives each its number as it writes it.
     if work.model_path {
         return Ok(made);
@@ -1045,7 +491,7 @@ fn write_stamped(doc: &Document, original: &OriginalPackage<'_>, options: &Write
         work.carry_consumed(&attempt);
         work.outline_known = Some(chosen);
         work.stamps = stamps;
-        made = write_within_a_read(doc, original, options, work)?;
+        made = save::measured::write_within_a_read(doc, original, options, work)?;
         if last || !found.told {
             return Ok(made);
         }
@@ -1067,74 +513,6 @@ fn formats_limits(limits: &Limits, share: u64) -> Limits {
     }
 }
 
-/// [`splice_into`] with the polyline outlines a read of the file cannot take written as rectangles ([`budget`](save::budget)). A drawing whose outlines surely fit is written once; when that write is
-/// refused all the same, for what a save may take, it is measured. Any other is measured first ([`measured`]). A caller that already measured the drawing (the model writer's second pass) says
-/// so in [`WriteWork::outline_known`].
-fn write_within_a_read(doc: &Document, original: &OriginalPackage<'_>, options: &WriteOptions, work: &mut WriteWork) -> Result<Written, WriteError> {
-    if let Some(over) = work.outline_known.take() {
-        work.outline_over = over;
-        return splice_into(doc, original, options, work);
-    }
-    work.outline_over = Arc::default();
-    let shapes = save::budget::polylines(doc);
-    if shapes.is_empty() {
-        return splice_into(doc, original, options, work);
-    }
-    if save::budget::surely_fits(doc, &shapes, &options.limits) {
-        let before = work.clone();
-        match splice_into(doc, original, options, work) {
-            // The cheap count was short for this drawing (a read takes more items, or the save more memory, than it said): it is measured as any drawing above it is, with what this write used of the
-            // caps used.
-            Err(e) if save::budget::past_what_a_save_may_take(&e) => {
-                let attempt = std::mem::replace(work, before);
-                work.carry_consumed(&attempt);
-            }
-            result => return result,
-        }
-    }
-    measured(doc, original, options, work, &shapes)
-}
-
-/// The drawing written first with every polyline outline a rectangle, that file read to learn what the drawing itself takes, and written again with the outlines that fit beside it. A file of
-/// rectangles the read cannot take (the drawing alone is past it) is refused as it was before the polylines were written. A second write refused by a limit of the save, or whose file a read refuses,
-/// gives the rectangles, and so does a measure that cannot be made. The writes and the read share the caps of one save.
-fn measured(
-    doc: &Document,
-    original: &OriginalPackage<'_>,
-    options: &WriteOptions,
-    work: &mut WriteWork,
-    shapes: &[save::budget::Polyline],
-) -> Result<Written, WriteError> {
-    let limits = &options.limits;
-    let all = save::budget::past(shapes, 0);
-    let mut trial = work.clone();
-    trial.outline_over = Arc::new(all.clone());
-    trial.outline_trials = trial.outline_trials.saturating_add(1);
-    let mut rectangles = splice_into(doc, original, options, &mut trial)?;
-    let over = match save::budget::items_of_a_read(&rectangles.bytes, limits, &mut trial) {
-        Some(items) => save::budget::past_the_room(shapes, limits, items),
-        None => all.clone(),
-    };
-    if over == all {
-        *work = trial;
-        rectangles.work = work.clone();
-        return Ok(rectangles);
-    }
-    work.carry_consumed(&trial);
-    work.outline_over = Arc::new(over);
-    // The rectangles stay held beside the second write, in case it is refused.
-    let held = save::budget::beside(options, rectangles.bytes.len(), trial.model_shapes);
-    match splice_into(doc, original, &held, work) {
-        Err(e) if save::budget::past_what_a_save_may_take(&e) => {
-            trial.carry_consumed(work);
-            *work = trial;
-            rectangles.work = work.clone();
-            Ok(rectangles)
-        }
-        result => result,
-    }
-}
-
 /// The splice of `doc` into the file it was read from: [`write_counted`] with the outlines of [`WriteWork::outline_over`] as rectangles.
 fn splice_into(doc: &Document, original: &OriginalPackage<'_>, options: &WriteOptions, work: &mut WriteWork) -> Result<Written, WriteError> {
     prepare_save(doc, original.index, options, work)?;
@@ -1146,6 +524,7 @@ fn splice_into(doc: &Document, original: &OriginalPackage<'_>, options: &WriteOp
     let mut diff = compare_and_plan(doc, &mut opened, original, &baseline, &report, &options.limits, work)?;
     name_parent_styles(doc, &baseline, &mut diff, work);
     drop(baseline);
+    crate::test_support::edits::note(&diff);
     // The shapes read as copies of another (their style carries a DiaCraft id an earlier shape carries): said on every save, edited or not.
     let copies = duplicate_notes(&report.index);
     if !diff.any() {
@@ -1154,9 +533,7 @@ fn splice_into(doc: &Document, original: &OriginalPackage<'_>, options: &WriteOp
     let version = report.office_version.clone();
     drop(report);
     // The next save counts from the model this one saved: the cost of the read, with the growth since taken in.
-    let mut cost = cost;
-    cost.items = cost.items.saturating_add(work.grown_bytes / ITEM_BYTES);
-    cost.figures = figures;
+    let cost = cost.of_drawing_saved(work.grown_bytes, figures);
     edited(&mut opened, original, Saving { doc, diff: &diff, options, version: version.as_deref(), cost, retype, copies }, work)
 }
 
@@ -1274,29 +651,6 @@ fn put_tile_pictures(
     Ok(())
 }
 
-/// The refusal of a save that would hold more memory than it may.
-pub(crate) fn too_much_memory(limits: &Limits) -> WriteError {
-    WriteError::Limit { what: "bytes of memory a save holds (the model and the file read again beside it)", max: limits.max_write_memory }
-}
-
-/// What the caller's model has grown by since the read that made it, in bytes of memory: the cells, shapes, nodes and bytes it holds now beyond
-/// those the read's model held, the cells and shapes at what the reader charges for each, the nodes (rows, sections, kept attributes and kept
-/// elements) at [`NODE_ITEMS`] and the text and the pictures at a byte a byte. A model that shrank grew by nothing.
-fn growth(now: &crate::figures::Figures, then: &crate::figures::Figures) -> u64 {
-    let more = |a: u64, b: u64| a.saturating_sub(b);
-    more(now.cells, then.cells)
-        .saturating_mul(CELL_ITEMS * ITEM_BYTES)
-        .saturating_add(more(now.shapes, then.shapes).saturating_mul(crate::read::cost::SHAPE as u64 * ITEM_BYTES))
-        .saturating_add(more(now.nodes, then.nodes).saturating_mul(NODE_ITEMS * ITEM_BYTES))
-        .saturating_add(more(now.text_bytes, then.text_bytes))
-        .saturating_add(more(now.media_bytes, then.media_bytes))
-}
-
-/// Whether a save of a model that cost `cost` to read fits in the memory it may hold.
-fn check_memory(cost: &ReadCost, beside: &Beside, limits: &Limits) -> Result<(), WriteError> {
-    if beside.holds(cost) > limits.max_write_memory { Err(too_much_memory(limits)) } else { Ok(()) }
-}
-
 /// The refusal of an index that is not the one a read of this drawing made: one that carries no cost (the only index code outside
 /// this crate can make is `ShapeIndex::default`), one of other pages than the drawing's, and one that holds fewer shapes than the model, which
 /// is a model that grew after it was read. A save does not read the file to find these out: its gate goes by what the index says.
@@ -1312,30 +666,6 @@ fn check_index(doc: &Document, index: &ShapeIndex, limits: &Limits) -> Result<()
     // A model with more shapes than the index holds is a model with new shapes, which a save writes: what they hold is charged to the memory
     // gate as the growth of the model since the read (`growth`), counted from the model itself.
     Ok(())
-}
-
-/// The limits the file is read again under: the caller's, with the items lowered to what is left of the memory a save may hold once the
-/// caller's model and what its read held are taken from it, so that a file that costs more than its index said is refused as it is read. A
-/// save whose estimate is past the memory it may hold is refused (`write_limit`) with nothing read.
-fn save_limits(limits: &Limits, cost: &ReadCost, beside: &Beside) -> Result<Limits, WriteError> {
-    check_memory(cost, beside, limits)?;
-    let held = cost
-        .model_bytes()
-        .saturating_add(beside.grown)
-        .saturating_add(cost.transient_bytes())
-        .saturating_add(beside.file)
-        .saturating_add(beside.part);
-    let room = limits.max_write_memory.saturating_sub(held).saturating_sub(beside.shapes.saturating_mul(WALK_BYTES));
-    let items = usize::try_from(room / ITEM_BYTES).unwrap_or(usize::MAX);
-    Ok(Limits { max_items: limits.max_items.min(items), ..limits.clone() })
-}
-
-/// What a read of the file again refused as: an item cap the save lowered is the save's memory limit, and any other is the reader's.
-fn baseline_error(e: OdgError, lowered: &Limits, limits: &Limits) -> WriteError {
-    match e {
-        OdgError::Limit { kind: LimitKind::Items, .. } if lowered.max_items < limits.max_items => too_much_memory(limits),
-        other => WriteError::Original(other),
-    }
 }
 
 /// An edited save: step 4 of [`write_with`].
@@ -1483,10 +813,9 @@ fn package_changes(args: PackageChanges<'_, '_>) -> Result<(), WriteError> {
     save::package_changes_phases::run(args)
 }
 
-/// The checksum and size of `content.xml` and `styles.xml` in a package, as its directory states them.
+/// The fingerprint of a package that a save has open: the checksum and size of the parts that an index comes from, as its directory states them.
 fn fingerprint_of(opened: &Opened<'_>) -> Fingerprint {
-    let of = |name: &str| opened.archive.position(name).and_then(|at| opened.archive.entries().get(at)).map_or((0, 0), |e| (e.crc, e.size));
-    Fingerprint { content: of("content.xml"), styles: of("styles.xml") }
+    Fingerprint::of_rows(|name| opened.archive.position(name).and_then(|at| opened.archive.entries().get(at)))
 }
 
 /// [`fingerprint_of`] for the package a save has just made.
@@ -1495,36 +824,28 @@ pub(crate) fn fingerprint_of_made(bytes: &[u8], limits: &Limits, work: &mut Writ
     Ok(fingerprint_of(&opened))
 }
 
-/// Checks the bytes just made against the new index ([`write_with`], step 6), by a scan of the tags of the two parts and not by a
+/// Checks the file just made against the new index ([`write_with`], step 6), by a scan of the tags of the two parts and not by a
 /// read: a read would build a third model beside the caller's, which a drawing near the reader's caps has not the memory for. The
 /// package must open, `content.xml` and `styles.xml` must scan, each page the index names must hold as many shape elements as the index says,
 /// and the ordinals the index gives must lie within them, each once.
 ///
-/// **The start tags the save wrote attributes on are read back** (a scan of tags sees neither a tag that names an attribute twice
-/// nor a value the reader refuses, and a read of the file made both visible): `edited` says which, sorted by where they are (`content.xml`'s
-/// first). Each attribute written is on its tag **once**, by namespace and local name as the reader finds them, and is read by the reader's
-/// own parser for it (an attribute of the file's own that shares a name with another is the file's, and is not looked at). The work is linear
-/// in the bytes of those tags, and holds no model.
-fn self_check(bytes: &[u8], flat: bool, index: &ShapeIndex, edited: &[EditedTag], limits: &Limits, work: &mut WriteWork) -> Result<(), WriteError> {
+/// **The start tags the save wrote attributes on are read back** (a scan of tags sees neither a tag that names an attribute twice nor a value
+/// the reader refuses, and a read of the file made both visible): `edited` says which, sorted by where they are (`content.xml`'s first). Each
+/// attribute written is on its tag **once**, by namespace and local name as the reader finds them, and the reader's own parser for it reads it (a
+/// file's own attribute that shares a name with another is the file's, and is not looked at). The work is linear in those tags' bytes, with no model.
+fn self_check(made: &mut ScannedMade<'_>, index: &ShapeIndex, edited: &[EditedTag], limits: &Limits, work: &mut WriteWork) -> Result<(), WriteError> {
     let failed = |words: &str| WriteError::SelfCheck(words.to_owned());
-    let mut made = Made::open(bytes, flat, limits, work)?;
     let (content_tags, styles_tags) = edited.split_at(edited.partition_point(|t| t.kind == PartKind::Content));
-    let mut scanned: Vec<(PartKind, Option<markup::scan::Scan>)> = Vec::new();
-    for (kind, name, tags) in [(PartKind::Content, "content.xml", content_tags), (PartKind::Styles, "styles.xml", styles_tags)] {
-        let Some(part) = made.part(name, work)? else {
-            if !tags.is_empty() {
-                return Err(failed("an attribute was written in a part the package does not hold"));
-            }
-            scanned.push((kind, None));
-            continue;
-        };
-        let mut scan = scan_part(&part, kind, limits, work).map_err(|e| WriteError::SelfCheck(format!("{name} does not scan: {e}")))?;
-        check_edited_tags(&part, &mut scan, tags, limits, work)?;
-        scanned.push((kind, Some(scan)));
+    for (part, tags) in [(&mut made.content, content_tags), (&mut made.styles, styles_tags)] {
+        match part {
+            Some(part) => check_edited_tags(&part.bytes, &mut part.scan, tags, limits, work)?,
+            None if tags.is_empty() => {}
+            None => return Err(failed("an attribute was written in a part the package does not hold")),
+        }
     }
     let pages_of =
-        |kind: PartKind| scanned.iter().find(|(k, _)| *k == kind).and_then(|(_, s)| s.as_ref()).map(|s| s.pages.as_slice()).unwrap_or_default();
-    let (content, styles) = (pages_of(PartKind::Content), pages_of(PartKind::Styles));
+        |part: &Option<ScannedPart<'_>>| part.as_ref().map(|part| part.scan.pages.iter().map(|page| page.shapes.len()).collect::<Vec<_>>());
+    let (content, styles) = (pages_of(&made.content).unwrap_or_default(), pages_of(&made.styles).unwrap_or_default());
     let drawing_pages = (0..index.pages()).filter(|at| matches!(index.page(*at).map(|p| p.source), Some(PageSource::Page(_)))).count();
     if content.len() != drawing_pages {
         return Err(failed("the pages read back are not the pages saved"));
@@ -1535,7 +856,7 @@ fn self_check(bytes: &[u8], flat: bool, index: &ShapeIndex, edited: &[EditedTag]
             PageSource::Page(k) => content.get(k),
             PageSource::MasterPage(k) => styles.get(k),
         };
-        if page.map(|p| p.shapes.len()) != usize::try_from(planned.elements()).ok() {
+        if page.copied() != usize::try_from(planned.elements()).ok() {
             return Err(failed("a page does not hold the shape elements the save planned"));
         }
         if !planned.ordinals_fit() {
@@ -1623,21 +944,21 @@ fn check_tag(
 
 /// Reads back the page edits in the package made: each page names the master page it should, that master page is there once and names a layout
 /// that is there once, and the attributes written into the layout are on it and read by the reader.
-fn check_pages(bytes: &[u8], flat: bool, pages: &splice::styles::pages::PagesPlan, limits: &Limits, work: &mut WriteWork) -> Result<(), WriteError> {
+fn check_pages(
+    made: &mut ScannedMade<'_>,
+    pages: &splice::styles::pages::PagesPlan,
+    limits: &Limits,
+    work: &mut WriteWork,
+) -> Result<(), WriteError> {
     let plans = &pages.plans;
     if plans.is_empty() && pages.new_masters.is_empty() {
         return Ok(());
     }
     let failed = |words: &str| WriteError::SelfCheck(words.to_owned());
-    let mut made = Made::open(bytes, flat, limits, work)?;
-    let ask = Ask { styles: true, ..Ask::default() };
-    let mut scans = Vec::new();
-    for (name, kind) in [("content.xml", PartKind::Content), ("styles.xml", PartKind::Styles)] {
-        let part = made.part(name, work)?.ok_or_else(|| failed("a page was edited in a part the package does not hold"))?;
-        let scan = scan_part_asking(&part, kind, &ask, limits, work).map_err(|e| WriteError::SelfCheck(format!("{name} does not scan: {e}")))?;
-        scans.push((part.into_owned(), scan));
-    }
-    let (Some((styles_part, mut styles)), Some((_, content))) = (scans.pop(), scans.pop()) else { return Err(failed("a part is missing")) };
+    let (Some(content), Some(styles)) = (made.content.as_ref(), made.styles.as_mut()) else {
+        return Err(failed("a page was edited in a part the package does not hold"));
+    };
+    let (content, styles_part, styles) = (&content.scan, &styles.bytes, &mut styles.scan);
     let mut own = WriteWork { step_cap: work.step_cap, byte_cap: work.byte_cap, ..WriteWork::default() };
     // The master pages and the layouts are indexed by name once, with how many there are of each name; each plan is one look in each, charged as a
     // step (a walk of every master page and layout for each plan would be quadratic in them, and uncharged).
@@ -1672,7 +993,7 @@ fn check_pages(bytes: &[u8], flat: bool, pages: &splice::styles::pages::PagesPla
         let found = styles.layouts.get(at).ok_or_else(|| failed("a page layout is not there once"))?;
         let props = found.props.ok_or_else(|| failed("a page layout has no properties"))?;
         let wanted: Vec<(Ns, &'static str)> = plan.ops.iter().filter(|o| o.val != styling::stylemap::Val::Remove).map(|o| (o.ns, o.local)).collect();
-        check_tag(&styles_part, &mut styles.scopes, props.open, props.scope, &wanted, limits, &mut own)?;
+        check_tag(styles_part, &mut styles.scopes, props.open, props.scope, &wanted, limits, &mut own)?;
     }
     // A page the save added names the master page it was written with, and is where it was put.
     work.page_steps = work.page_steps.saturating_add(pages.new_masters.len() as u64);
@@ -1698,14 +1019,15 @@ fn check_pages(bytes: &[u8], flat: bool, pages: &splice::styles::pages::PagesPla
 /// Reads back, **through the reader**, the paragraphs of the shapes whose text had a paragraph put in, taken out or made a list's (a paragraph
 /// written where the reader does not look is lost without a word, and the scan of the part sees it as written): the file made is read again, and each
 /// shape has the number of paragraphs the model has, and each paragraph the save wrote reads as the text the model has. The read is of the whole package, so that
-/// a package past [`MOST_READ_BACK`] bytes is left to the checks of the scan of the part ([`paragraphs::text::check_paragraphs`], which sees a paragraph that is no list item's
-/// child in a list); the bytes read are charged to the bytes a save may scan.
+/// a package past [`MOST_READ_BACK`] bytes, and one whose read the memory left does not hold ([`MadeFile::get`]), is left to the checks of the scan of the
+/// part ([`paragraphs::text::check_paragraphs`], which sees a paragraph that is no list item's child in a list); the bytes read are charged to the bytes a
+/// save may scan.
 fn check_read_back(made: &mut MadeFile<'_>, outs: &[(PartKind, PartOut)], limits: &Limits, work: &mut WriteWork) -> Result<(), WriteError> {
     if !outs.iter().any(|(_, out)| out.restructured && !out.read_back.is_empty()) || made.is_past_the_most() {
         return Ok(());
     }
     let failed = |words: &str| WriteError::SelfCheck(words.to_owned());
-    let (doc, report) = made.get(limits, work)?;
+    let Some((doc, report)) = made.get(limits, work)? else { return Ok(()) };
     // The element each shape asked about has, as the id the read gave it: one pass over the ordinals of each page that is asked about.
     let mut wanted: HashMap<(usize, u32), Option<u32>> = HashMap::new();
     for (_, out) in outs.iter().filter(|(_, out)| out.restructured) {
@@ -1794,13 +1116,13 @@ fn shapes_by_id<'a>(
 /// names and links to a master that tier 2 holds, and not the ones it said are gone (`ext::native::reads_back`). **This is what makes a rebuild predicted too
 /// kindly a refused save and never a silent loss.** What is written natively is not compared here: the file's own markup has the checks of its own, and a read
 /// adds cells and sections of its own (the layer, the text's rows) that a model that was never read does not have. A package past the most the read back reads
-/// is left unchecked, as the check of the paragraphs leaves it.
+/// is left unchecked, and so is one that the memory left does not hold, as the check of the paragraphs leaves them.
 fn check_tier2(made: &mut MadeFile<'_>, outs: &[(PartKind, PartOut)], limits: &Limits, work: &mut WriteWork) -> Result<(), WriteError> {
     if !outs.iter().any(|(_, out)| !out.tier2.is_empty()) || made.is_past_the_most() {
         return Ok(());
     }
     let failed = |words: &str| WriteError::SelfCheck(words.to_owned());
-    let (doc, report) = made.get(limits, work)?;
+    let Some((doc, report)) = made.get(limits, work)? else { return Ok(()) };
     // The rows of glue in the reader's form, as the model the shapes were written from has them.
     let split = crate::ext::connects::take_counted(doc, work);
     let doc = split.as_ref().map_or(doc, |(doc, _)| doc);
@@ -1846,10 +1168,10 @@ fn check_tier2(made: &mut MadeFile<'_>, outs: &[(PartKind, PartOut)], limits: &L
     Ok(())
 }
 
-/// Reads back the styles the save made in `part` (a scan of the part made, asking for its styles): each is there once, as a style of its family,
+/// Reads back the styles the save made in `part`, scanned for its styles: each is there once, as a style of its family,
 /// and the attributes written on it are on its graphic properties, read by the reader.
 fn check_styles(
-    part: &[u8],
+    part: &mut ScannedPart<'_>,
     made: &[styling::styles::Written],
     faces: &[(String, String)],
     kind: PartKind,
@@ -1857,9 +1179,7 @@ fn check_styles(
     work: &mut WriteWork,
 ) -> Result<(), WriteError> {
     let failed = |words: &str| WriteError::SelfCheck(words.to_owned());
-    let ask = Ask { styles: true, ..Ask::default() };
-    let mut scan =
-        scan_part_asking(part, kind, &ask, limits, work).map_err(|e| WriteError::SelfCheck(format!("the part made does not scan: {e}")))?;
+    let ScannedPart { bytes: part, scan } = part;
     let mut own = WriteWork { step_cap: work.step_cap, byte_cap: work.byte_cap, ..WriteWork::default() };
     // The definitions are indexed by name once, and each made style is one look in the index, charged as a step (a walk of every definition for each
     // style made would be quadratic in them and uncharged). **By name and family**: the names of ODF's styles are unique within a family, and a style of another family may have the name of the

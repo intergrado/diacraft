@@ -30,14 +30,23 @@ fn undo_steps(w: &Window) -> (usize, usize) {
     (h.undo_len(), h.redo_len())
 }
 
+/// The counts of the steps after a person's change of page, `before` it: one Undo step more, Go To Page, and nothing to redo.
+fn with_the_page_change(w: &Window, before: (usize, usize)) -> (usize, usize) {
+    let steps = undo_steps(w);
+    assert_eq!(steps, (before.0 + 1, 0), "the page change is one step");
+    assert_eq!(w.state().session().history().unwrap().next_undo_label(), Some("Go To Page"));
+    steps
+}
+
 /// What `command` does when the shapes `ids` of page 1 are selected and page 2 is shown, all with no frame between: it is refused in words, and **both pages, the
-/// history and the clipboard are as they were**. → the words.
+/// history and the clipboard are as they were**, but for the step of the page change, Go To Page. → the words.
 fn refused_on_another_page(w: &mut Window, command: &str, params: Value, ids: &[u32]) -> String {
     let (before, revision, steps) = (w.state().session().document().unwrap().clone(), w.state().session().revision(), undo_steps(w));
     let clip = w.state().session().clipboard().map_or(0, |c| usize::from(!c.is_empty()));
     w.state_mut().execute("edit.select", &json!({"ids": ids})).unwrap();
     assert_eq!(w.state().selection(), ids, "the shapes are selected on page 1");
     w.state_mut().execute("page.select", &json!({"id": 2})).unwrap();
+    let steps = with_the_page_change(w, steps);
     // An entry of the shape operations is quiet then, as the run would be refused.
     if command.starts_with("operations.") {
         assert!(w.state().command_enabled(command).unwrap_err().contains("another page"), "`{command}` is quiet for the selection on the other page");
@@ -139,7 +148,8 @@ fn field(w: &Window, name: &str) -> egui::Pos2 {
     w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect.center()
 }
 
-/// What typing `text` in the field `name` at `at`, in the frame page 2 comes on view, comes to; the keys, the click and Enter all follow. **The document is as it was.**
+/// What typing `text` in the field `name` at `at`, in the frame page 2 comes on view, comes to; the keys, the click and Enter all follow. **The document is as it was**, and
+/// the page change is the one step made.
 fn typed_in_the_frame_the_page_changes(w: &mut Window, name: &str, text: &str, press_in_that_frame: bool) {
     let at = field(w, name);
     let before = w.state().session().document().unwrap().clone();
@@ -155,6 +165,7 @@ fn typed_in_the_frame_the_page_changes(w: &mut Window, name: &str, text: &str, p
         w.rest();
     }
     page_two_on_view(w);
+    let steps = with_the_page_change(w, steps);
     if press_in_that_frame {
         for pressed in [true, false] {
             w.input_mut().events.push(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });

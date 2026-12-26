@@ -13,7 +13,7 @@ pub mod key;
 
 mod blocks;
 mod dates;
-mod frames;
+pub(crate) mod frames;
 mod parts;
 mod repeat;
 mod varieties;
@@ -36,6 +36,8 @@ pub const BED_MASTER: &str = "garden-planning.raised-bed";
 
 /// The word the Shape Data row of a part holds, which a menu row is bound by.
 pub(crate) const PLANT_PART: &str = "plant";
+/// The same for a Raised Bed.
+pub(crate) const BED_PART: &str = "bed";
 /// The word of the dialog the row `RepeatPlants` of a plant opens: the window's card of Repeat Plants, which sends `garden.repeat`.
 pub const REPEAT_PLANTS_DIALOG: &str = "repeat_plants";
 
@@ -148,15 +150,9 @@ impl Cells {
     }
 }
 
-/// Whether the shape `id` of `page` is a Raised Bed: `User.DiaCraftPart` says `bed`, on the shape or its master. No connector joins a bed, so it has no AutoConnect arrows.
-/// A page or shape that is not there is no bed.
-pub fn is_bed(doc: &Document, page: u32, id: u32) -> bool {
-    require_shape_indexed(doc, page, id).is_ok_and(|at| is_bed_at(&Reader::new(doc), &at))
-}
-
-/// [`is_bed`] for a shape a caller has found.
-pub(crate) fn is_bed_at(reader: &Reader<'_>, at: &ShapeRef) -> bool {
-    parts::kind_of(reader, &SheetRef::Shape(at.clone())) == Some(parts::Kind::Bed)
+/// The word the shape at `at` holds or inherits in its `User.DiaCraftPart` row, which says what part of a solution it is; `None` for a shape with no such row.
+pub(crate) fn part_word(reader: &Reader<'_>, at: &ShapeRef) -> Option<String> {
+    parts::word_of(reader, &SheetRef::Shape(at.clone()))
 }
 
 /// A plant dropped on a page of metric units has its spacing in centimetres. The crop masters hold it in inches (`0`, `IN`: not set), so only a spacing never set takes the page's unit:
@@ -213,7 +209,7 @@ fn rules(after: &mut Document, before: &Document) -> Result<Followed, Problem> {
         }
     }
     if cells.cut {
-        push_once(&mut notes, "The rules stopped at 16,384 cells written in one edit.");
+        push_once(&mut notes, crate::said!("The rules stopped at 16,384 cells written in one edit."));
     }
     Ok(Followed { notes, put_back: cells.wrote, ..Followed::default() })
 }
@@ -306,7 +302,7 @@ fn follow_page(after: &mut Document, before: &Document, page: u32, cells: &mut C
         return Ok(());
     }
     if now.cut {
-        push_once(notes, "Only the first 5,000 shapes of a page follow the garden rules.");
+        push_once(notes, crate::said!("Only the first 5,000 shapes of a page follow the garden rules."));
     }
     // The drawing as the edit left it, to tell after the rules which of the plants and beds they wrote.
     let edited = after.clone();
@@ -316,7 +312,7 @@ fn follow_page(after: &mut Document, before: &Document, page: u32, cells: &mut C
         }
     }
     if varieties::share(&now, &was, cells) {
-        push_once(notes, "Only the first 64 varieties of a page share spacing, sowing date, germination days and colour.");
+        push_once(notes, crate::said!("Only the first 64 varieties of a page share spacing, sowing date, germination days and color."));
     }
     if cells.commit(after, page)? {
         now = parts::read(after, page);

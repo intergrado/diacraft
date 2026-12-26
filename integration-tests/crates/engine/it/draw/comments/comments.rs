@@ -400,6 +400,15 @@ fn a_drawing_whose_comments_part_could_not_be_read_takes_no_new_comment_in_words
     assert_eq!(snapshot(&s), before);
 }
 
+#[test]
+fn comment_next_previous_and_author_refuse_a_parameter_their_words_do_not_name() {
+    let mut s = session();
+    for command in ["comment.next", "comment.previous", "comment.author"] {
+        let words = refused(&mut s, command, json!({"default": 1}));
+        assert!(words.contains("unknown parameter") && words.contains("default"), "{command}: {words}");
+    }
+}
+
 /// Show Markup is a View setting that is no undo step (`docs/commands/review.md`, the row of `comment.markers`: a setting of the drawing that is no undo step, by the View settings' rule), and by that rule an undo and a redo
 /// leave it as it was set (`Session::edit_view`, `view::carry_settings`): an Undo of the edit before it does not turn the markers back on.
 #[test]

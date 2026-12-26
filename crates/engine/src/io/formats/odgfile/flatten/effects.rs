@@ -16,11 +16,11 @@ use diacraft_doc::{Cell, CellAddr, Document, Owner, Reading, Shape, ShapeRef, Sh
 use diacraft_odg::ShownLooks;
 use gradient_shown::gradient_shown;
 
-use super::{MAX_SHAPE_DEPTH, MAX_STEPS, Work};
+use super::{MAX_SHAPE_DEPTH, Work};
 use crate::formatting::{LookReader, LookVal, lighting_angle, look_eval_ctx};
 
 /// The most steps one walk takes: a drawing of a million shapes that all show a bevel is inside it.
-const MOST_STEPS: u64 = MAX_STEPS * 8;
+const MOST_STEPS: u64 = 48_000_000;
 
 /// What a shape's place in the map costs besides its sheet: the entry, in a table that may be half empty.
 const ENTRY: u64 = 2 * size_of::<((u32, u32), Arc<Sheet>)>() as u64;
@@ -96,11 +96,9 @@ fn shown_of(look: &LookReader<'_, '_>, at: &SheetRef, shape: &Shape, work: &mut 
     if turn == 0.0 && kind("BevelTopType", work)? == 0.0 && kind("BevelBottomType", work)? == 0.0 {
         return Ok(None);
     }
-    // The viewpoint of a perspective is made from the shape's size.
-    let size: &[&str] = if turn == 2.0 { &["Width", "Height"] } else { &[] };
     let mut shown = Sheet::default();
     let mut follows_another = false;
-    for name in diacraft_odg::EXTRUSION_CELLS.iter().chain(size) {
+    for name in &diacraft_odg::EXTRUSION_CELLS {
         work.tick(1)?;
         let Some(value) = value_of(look, at, name) else { continue };
         let own = shape.sheet.cell(name);

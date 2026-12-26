@@ -2,12 +2,13 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::{Shown, is_step};
+use super::placed::thing;
+use super::{Shown, has_own_point, is_step};
 use crate::error::Error;
-use crate::model::{Area, End, Label, Lane, Link, Page, Place, Pool, Step};
+use crate::model::{Area, End, Label, Lane, Link, Look, Page, Place, Pool, Step};
 use crate::notes::class;
 use crate::rank::ranks;
-use crate::raw::{Inside, Origin, Owner, Sort};
+use crate::raw::{Format, Inside, Origin, Owner, RawDiagram, Sort};
 use crate::resolve::{Model, Thing};
 
 /// The page being made, and where on it each element is.
@@ -20,22 +21,48 @@ struct Build<'m, 'a> {
 }
 
 impl Build<'_, '_> {
-    /// Adds a pool with the lanes of `process`, or with one that has no name. → its place in the page's list.
-    fn pool(&mut self, label: Label, many: bool, process: Option<usize>, shown: &mut Shown) -> Result<usize, Error> {
+    /// Adds a pool with the lanes of `process`, or with one that has no name. → its place in the page's list. It holds the settings of `participant`, when it stands for one, and of the process.
+    fn pool(&mut self, (label, many): (Label, bool), participant: Option<usize>, process: Option<usize>, shown: &mut Shown) -> Result<usize, Error> {
         let at = self.page.pools.len();
         let held = process.and_then(|process| self.model.raw.processes.get(process)).map(|process| process.lanes.clone()).unwrap_or_default();
         shown.add_pool(held.len())?;
         let mut lanes = Vec::with_capacity(held.len().max(1));
         for (place, lane) in held.iter().enumerate() {
-            lanes.extend(self.model.lane(*lane, 0.0));
+            let settings = self.model.lane_settings(*lane, None);
+            lanes.extend(self.model.lane(*lane, 0.0).map(|lane| Lane { settings, ..lane }));
             self.ends.insert(Thing::Lane(*lane), End::Lane { pool: at, lane: place });
             shown.things.insert(Thing::Lane(*lane));
         }
         if lanes.is_empty() {
             lanes.push(Lane::default());
         }
-        self.page.pools.push(Pool { label, many, is_vertical: false, place: Place::Open, strip: None, lanes });
+        let (process_name, is_public) = self.model.process_said(process);
+        let settings = self.model.pool_settings(participant, process, None, shown);
+        let (number, process) = (process, self.model.process_id(process));
+        let (look, place) = (Look::default(), Place::Open);
+        self.page.pools.push(Pool {
+            label,
+            process,
+            number,
+            many,
+            is_vertical: false,
+            place,
+            strip: None,
+            lanes,
+            look,
+            text_size: None,
+            process_name,
+            is_public,
+            settings,
+        });
         Ok(at)
+    }
+
+    /// Lays the lanes of the pool at `pool` as the participant at `at` has them.
+    fn turn(&mut self, pool: usize, at: usize) {
+        if let Some((pool, one)) = self.page.pools.get_mut(pool).zip(self.model.raw.participants.get(at)) {
+            pool.is_vertical = one.is_vertical;
+        }
     }
 
     /// Adds the shapes `nodes` of `process`, in `pool` when it has one.
@@ -51,16 +78,20 @@ impl Build<'_, '_> {
         for at in nodes {
             if activity(self.model, *at).is_some() { last.push(*at) } else { first.push(*at) }
         }
-        let lanes = self.lanes_of(process);
+        let lanes = if pool.is_some() { self.lanes_of(process) } else { HashMap::new() };
         let ranks = self.ranks(process, nodes);
         for at in first.iter().chain(&last) {
             let place = self.page.nodes.len();
             let Some(mut node) = self.model.shape(*at, Place::Open) else { continue };
             shown.add_node()?;
-            self.model.tell_boundary(*at, shown);
-            shown.things.insert(Thing::Node(*at));
+            node.settings = self.model.node_settings(*at, None);
+            let is_first = shown.things.insert(Thing::Node(*at));
             self.ends.insert(Thing::Node(*at), End::Node(place));
-            match activity(self.model, *at).and_then(|activity| self.ends.get(&Thing::Node(activity))) {
+            let host = activity(self.model, *at).and_then(|activity| self.ends.get(&Thing::Node(activity)));
+            if is_first && !matches!(host, Some(End::Node(_))) {
+                self.model.tell_boundary(*at);
+            }
+            match host {
                 Some(End::Node(activity)) => node.attached = Some(*activity),
                 _ if is_step(&node.kind) => {
                     let (lane, rank) = (lanes.get(at).copied().unwrap_or_default(), ranks.get(at).copied().unwrap_or_default());
@@ -112,53 +143,81 @@ impl Build<'_, '_> {
                 let mut sources = sides.from.iter().filter_map(end);
                 let (from, more) = (sources.next(), sources.count());
                 let Some((from, to)) = from.zip(sides.to.first().and_then(end)) else { continue };
-                let Some((label, kind)) = self.model.link(at) else { continue };
+                let Some((label, kind, condition, categories)) = self.model.link(at) else { continue };
                 shown.add_link()?;
                 shown.things.insert(Thing::Flow(at));
+                shown.lines.insert(at);
                 self.model.tell_sources(at, more.saturating_add(1));
-                if on_flows {
+                if [from, to].iter().any(|end| matches!(end, End::Link(_))) {
                     self.model.raw.notes.add(class::END_UNGLUED, &label.id);
-                } else {
-                    // Only a connector between shapes has a middle that another can be drawn to.
-                    self.ends.insert(Thing::Flow(at), End::Link(self.page.links.len()));
                 }
-                self.page.links.push(Link { label, kind, from, to, path: Vec::new() });
+                if !on_flows {
+                    // Only a connector between shapes has a middle that another can be drawn to.
+                    let (link, has_point) = (self.page.links.len(), self.model.raw.flows.get(at).is_some_and(|flow| has_own_point(flow.sort)));
+                    self.ends.insert(Thing::Flow(at), if has_point { End::Flow(link) } else { End::Link(link) });
+                }
+                let settings = self.model.link_settings(at, None, false);
+                let (number, path, look) = (Some(at), Vec::new(), Look::default());
+                let link = Link {
+                    label,
+                    number,
+                    kind,
+                    condition,
+                    from,
+                    to,
+                    path,
+                    envelope: None,
+                    look,
+                    label_place: None,
+                    text_size: None,
+                    categories,
+                    settings,
+                };
+                self.page.links.push(link);
             }
         }
         Ok(())
     }
 }
 
-pub(super) fn page(model: &mut Model<'_>, shown: &mut Shown) -> Result<Page, Error> {
+/// The page of what `diagram` names, or of the whole file.
+pub(super) fn page(model: &mut Model<'_>, shown: &mut Shown, diagram: Option<&RawDiagram<'_>>) -> Result<Page, Error> {
     hide_contents(model, shown);
+    let named: Option<HashSet<Thing>> =
+        diagram.map(|diagram| diagram.shapes.iter().filter_map(|shape| thing(model.raw.owner(shape.of.as_ref()?))).collect());
+    let is_here = |thing: Thing| named.as_ref().is_none_or(|named| named.contains(&thing));
     let mut by_process: HashMap<Option<usize>, Vec<usize>> = HashMap::new();
     for (at, node) in model.raw.nodes.iter().enumerate() {
         let is_drawn =
             matches!(node.origin, Origin::Step | Origin::Boundary | Origin::DataObjectReference | Origin::DataStoreReference | Origin::Annotation);
-        if is_drawn && node.inside.parent.is_none() {
+        if is_drawn && !node.is_left_out && node.inside.parent.is_none() && is_here(Thing::Node(at)) {
             by_process.entry(node.inside.process).or_default().push(at);
         }
     }
     let flows = flows_by_process(model, &by_process);
-    let mut build = Build { model, page: Page::default(), ends: HashMap::new(), flows };
+    let in_pools: HashSet<usize> = model.shows.iter().copied().flatten().collect();
+    let name = diagram.map(|diagram| diagram.name.to_string()).unwrap_or_default();
+    let mut build = Build { model, page: Page { name, ..Page::default() }, ends: HashMap::new(), flows };
     for at in 0..build.model.raw.participants.len() {
+        if build.model.raw.participants.get(at).is_none_or(|one| one.is_left_out) || !is_here(Thing::Participant(at)) {
+            continue;
+        }
         let process = build.model.shows.get(at).copied().flatten();
-        let Some((label, many)) = build.model.participant(at) else { continue };
-        let pool = build.pool(label, many, process, shown)?;
+        let Some(frame) = build.model.participant(at) else { continue };
+        let pool = build.pool(frame, Some(at), process, shown)?;
+        build.turn(pool, at);
         build.ends.insert(Thing::Participant(at), End::Pool(pool));
         shown.things.insert(Thing::Participant(at));
         let nodes = process.and_then(|process| by_process.remove(&Some(process))).unwrap_or_default();
         build.area(Some(pool), process, &nodes, shown)?;
     }
     for process in 0..build.model.raw.processes.len() {
-        if build.model.shows.contains(&Some(process)) {
-            continue;
-        }
         let nodes = by_process.remove(&Some(process)).unwrap_or_default();
-        let has_lanes = build.model.raw.processes.get(process).is_some_and(|process| !process.lanes.is_empty());
+        // The steps of a process whose pool is on another page stand here with no frame.
+        let has_lanes = !in_pools.contains(&process) && build.model.raw.processes.get(process).is_some_and(|process| !process.lanes.is_empty());
         let pool = if has_lanes {
             let Some(label) = build.model.pool_of_process(process, shown) else { continue };
-            Some(build.pool(label, false, Some(process), shown)?)
+            Some(build.pool((label, false), None, Some(process), shown)?)
         } else {
             None
         };
@@ -168,13 +227,24 @@ pub(super) fn page(model: &mut Model<'_>, shown: &mut Shown) -> Result<Page, Err
     build.area(None, None, &by_process.remove(&None).unwrap_or_default(), shown)?;
     build.links(shown)?;
     if !build.page.areas.is_empty() {
-        build.model.raw.notes.add(class::LAYOUT_MADE, "no diagram");
+        let why = match build.model.raw.format {
+            Format::Bpmn => "no diagram",
+            Format::Xpdl => "no places",
+        };
+        build.model.raw.notes.add(class::LAYOUT_MADE, why);
     }
+    let stands = build.model.stands(None, build.ends.keys().copied(), shown);
+    build.page.ids = build.model.page_ids("", stands);
+    build.page.process = stands.process;
+    build.page.settings = build.model.page_settings(diagram, stands, shown);
     Ok(build.page)
 }
 
-/// Counts each sub-process that holds something, drawn closed, and takes what it holds out of what is told to be missing.
+/// Counts each sub-process that holds something, drawn closed, and takes what it holds out of what is told to be missing. The front that reads an XPDL file has counted its own.
 fn hide_contents(model: &mut Model<'_>, shown: &mut Shown) {
+    if model.raw.format == Format::Xpdl {
+        return;
+    }
     let mut holders = HashSet::new();
     let mut hide = |thing: Thing, inside: Inside| {
         if let Some(parent) = inside.parent {
@@ -200,7 +270,7 @@ fn flows_by_process(model: &Model<'_>, drawn: &HashMap<Option<usize>, Vec<usize>
     let homes: HashMap<usize, Option<usize>> = drawn.iter().flat_map(|(process, nodes)| nodes.iter().map(|at| (*at, *process))).collect();
     let mut found: HashMap<Option<usize>, Vec<(usize, usize)>> = HashMap::new();
     for (flow, sides) in model.raw.flows.iter().zip(&model.sides) {
-        let Some(sides) = sides.as_ref().filter(|_| matches!(flow.sort, Sort::Sequence { .. })) else { continue };
+        let Some(sides) = sides.as_ref().filter(|_| matches!(flow.sort, Sort::Sequence(_))) else { continue };
         let (Some(Thing::Node(from)), Some(Thing::Node(to))) = (sides.from.first(), sides.to.first()) else { continue };
         let Some(home) = homes.get(to) else { continue };
         let activity = model.attached.get(*from).copied().flatten().filter(|activity| homes.get(activity) == Some(home));

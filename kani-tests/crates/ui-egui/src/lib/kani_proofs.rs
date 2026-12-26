@@ -14,7 +14,7 @@ use std::time::Duration;
 use crate::new_page::parse_hex;
 use crate::notice::{LIFETIME, ends_at};
 use crate::ribbon::controls::submenu_height;
-use crate::ribbon::line_ends::art;
+use crate::ribbon::lines::line_ends::art;
 use crate::snap_dialog::slider_width;
 
 /// The characters a tile's colour is drawn from: the hash, digits and letters at both ends of what is hexadecimal (`0`, `9`, `a`, `f`, `A`, `F`), the letter past it (`g`), a blank, and
@@ -254,8 +254,8 @@ fn the_splash_is_drawn_from_the_cover_exactly_above_one_pixel_to_the_point_at_it
     kani::cover!(cover & (size.x == ART.0), "the panel at its full size on a dense screen");
 }
 
-/// `save_kinds::macro_twin` (the macro-enabled type the Save As dialog offers beside a VSDX type) for **every** extension of four bytes that is text: `vsdm`, `vssm`
-/// and `vstm` exactly for `vsdx`, `vssx` and `vstx` in any ASCII case, nothing for every other text, and a twin has no twin.
+/// `save_kinds::macro_twin` (the macro-enabled type the Save As dialog offers beside a type that holds no project) for **every** extension of four bytes that is text: `vsdm`, `vssm`
+/// and `vstm` exactly for `vsdx` or `bpmn`, `vssx` and `vstx` in any ASCII case, nothing for every other text, and a twin has no twin.
 #[kani::proof]
 #[kani::unwind(6)]
 fn a_vsdx_type_has_its_macro_enabled_twin_in_any_case_and_a_twin_has_none() {
@@ -264,7 +264,7 @@ fn a_vsdx_type_has_its_macro_enabled_twin_in_any_case_and_a_twin_has_none() {
     let Ok(text) = std::str::from_utf8(&raw) else { return };
     let got = macro_twin(text);
     let named = |word: &[u8; 4]| raw.iter().zip(word).all(|(b, w)| b.to_ascii_lowercase() == *w);
-    let want = if named(b"vsdx") {
+    let want = if named(b"vsdx") || named(b"bpmn") {
         Some("vsdm")
     } else if named(b"vssx") {
         Some("vssm")
@@ -276,6 +276,7 @@ fn a_vsdx_type_has_its_macro_enabled_twin_in_any_case_and_a_twin_has_none() {
     assert!(got == want);
     assert!(got.is_none_or(|twin| macro_twin(twin).is_none()));
     kani::cover!(got == Some("vstm"), "a template's twin");
+    kani::cover!((got == Some("vsdm")) & named(b"bpmn"), "the twin of a process file");
 }
 
 // ---- A gradient stop's opacity and a percent's hundredths ----

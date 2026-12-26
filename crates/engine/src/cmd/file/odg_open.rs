@@ -7,7 +7,7 @@ use diacraft_vsdx::{LimitKind, VsdxError};
 use super::{Alone, Loaded, odg_variant_of_extension, problem_beside, refused_beside};
 use crate::HeldMemory;
 use crate::Session;
-use crate::error::{OpenProblem, Result, cannot_open, shown};
+use crate::error::{OpenProblem, Result, after_lead, cannot_open, shown};
 use crate::memory::Reservation;
 
 /// A flat drawing template is not opened (a template is the package `.otg`: a flat one has no reader's route of its own yet), in words that name no part of the file.
@@ -26,11 +26,14 @@ pub(super) fn refuse_a_flat_template(cmd: &str, bytes: &[u8]) -> Result<()> {
 /// file, and the name is only noted. A name that says neither (`.fodg`, none) is told nothing: the bytes decide.
 pub(super) fn odg_extension_note(path: &str, variant: diacraft_odg::Variant) -> Option<String> {
     let named = odg_variant_of_extension(Path::new(path).extension()?.to_str()?)?;
-    let is = |kind: diacraft_odg::Variant| match kind {
-        diacraft_odg::Variant::Drawing => "an OpenDocument drawing",
-        diacraft_odg::Variant::Template => "an OpenDocument drawing template",
-    };
-    (named != variant).then(|| format!("the extension says {}, and the package is {}", is(named), is(variant)))
+    (named != variant).then(|| match variant {
+        diacraft_odg::Variant::Drawing => {
+            crate::said!("the extension says an OpenDocument drawing template, and the package is an OpenDocument drawing").to_owned()
+        }
+        diacraft_odg::Variant::Template => {
+            crate::said!("the extension says an OpenDocument drawing, and the package is an OpenDocument drawing template").to_owned()
+        }
+    })
 }
 
 /// The limits of an `.odg` read made under `room`, with the file's `bytes` already in memory: the reader's own, with each cap that counts memory lowered to what the
@@ -127,9 +130,16 @@ fn odg_problem(e: &diacraft_odg::OdgError) -> OpenProblem {
 /// class words and part names escaped, and no content.
 fn odg_refused(e: &diacraft_odg::OdgError) -> String {
     let how = match odg_problem(e) {
-        OpenProblem::NotAPackage => "this is not a drawing file",
-        OpenProblem::TooBig => "this file is too big to open safely",
-        _ => "this file is damaged",
+        OpenProblem::NotAPackage => crate::said!("this is not a drawing file"),
+        OpenProblem::TooBig => crate::said!("this file is too big to open safely"),
+        _ => crate::said!("this file is damaged"),
     };
-    shown(&format!("{how} ({}): {e}", e.class()))
+    let words = e.to_string();
+    // A cause in DiaCraft's words alone is told whole, behind the plain words. One that quotes the file is told alone and cut short, so that
+    // nothing of the file reaches the message.
+    match e.plain_words() {
+        Some(_) if !e.quotes_the_file() => crate::shown(&format!("{how} ({}): {words}", e.class()), 300),
+        Some(plain) => shown(&format!("{how} ({}): {}", e.class(), after_lead(plain, &words))),
+        None => shown(&format!("{how} ({}): {words}", e.class())),
+    }
 }

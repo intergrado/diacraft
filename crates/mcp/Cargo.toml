@@ -30,6 +30,8 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # This crate's own tests step the clock of a connection's deadlines through `test-support`, so they turn it on, whichever package is tested.
 diacraft-mcp = { workspace = true, features = ["test-support"] }
+# A test sets a language, in which the answers stay English.
+diacraft-i18n = { workspace = true }
 diacraft-testkit = { workspace = true }
 diacraft-testkit-base = { workspace = true }
 proptest = { workspace = true }

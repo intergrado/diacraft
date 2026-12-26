@@ -6,8 +6,10 @@
 //! the decoded size is worked out from the letters and never allocated before it is known to be within [`MAX_ICON_BYTES`], and the window is
 //! told the kind of picture from its first bytes. The file's `IconSize` attribute says nothing here and is never read.
 
+pub(crate) mod drawn;
 mod icon_problem;
 
+pub(crate) use drawn::IconMaker;
 pub(crate) use icon_problem::IconProblem;
 
 use diacraft_container::base64::sextet;

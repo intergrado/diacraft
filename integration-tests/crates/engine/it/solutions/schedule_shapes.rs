@@ -10,13 +10,21 @@ use crate::{blank_session, run};
 /// The ways a copy of shapes is made.
 const COPIES: [&str; 5] = ["paste", "duplicate", "copy to a page", "duplicate the page", "paste in another drawing"];
 
+/// How the group of a grouped timeline stands: as it was made, turned by a quarter, or flipped left to right.
+#[derive(Clone, Copy)]
+enum Stands {
+    AsMade,
+    Turned,
+    Flipped,
+}
+
 /// The ids of the page's own shapes, not of their members.
-fn tops(s: &Session) -> Vec<u32> {
+pub(super) fn tops(s: &Session) -> Vec<u32> {
     doc(s).page(1).unwrap().shapes.iter().filter(|shape| !shape.del).map(|shape| shape.id).collect()
 }
 
 /// Copies every shape of the page and pastes it on the same page. → the ids of the copies.
-fn pasted(s: &mut Session) -> Vec<u32> {
+pub(super) fn pasted(s: &mut Session) -> Vec<u32> {
     let all = tops(s);
     run(s, "edit.copy", json!({"ids": all, "page": 1}));
     run(s, "edit.paste", json!({"page": 1}));
@@ -79,13 +87,13 @@ fn a_new_start_keeps_the_end_that_a_calendar_and_a_timeline_hold() {
 }
 
 /// The task bars of the page's chart, the first task's first.
-fn bars(s: &Session) -> Vec<u32> {
+pub(super) fn bars(s: &Session) -> Vec<u32> {
     let shapes = &doc(s).page(1).unwrap().shapes;
     shapes.iter().filter(|shape| shape.name_u.as_deref().is_some_and(|name| name.starts_with("Task bar"))).map(|shape| shape.id).collect()
 }
 
 /// The value of a row of a task bar's Shape Data.
-fn data(s: &mut Session, id: u32, row: &str) -> serde_json::Value {
+pub(super) fn data(s: &mut Session, id: u32, row: &str) -> serde_json::Value {
     run(s, "sheet.cell", json!({"id": id, "page": 1, "cell": format!("Prop.{row}")}))["value"].clone()
 }
 
@@ -151,7 +159,7 @@ fn tops_of(s: &Session, page: u32) -> Vec<u32> {
 }
 
 /// The number that the `User` row `row` of shape `id` of page `page` holds: its own, or its master's 0.
-fn named(s: &mut Session, page: u32, id: u32, row: &str) -> u32 {
+pub(super) fn named(s: &mut Session, page: u32, id: u32, row: &str) -> u32 {
     let value = run(s, "sheet.cell", json!({"id": id, "page": page, "cell": format!("User.{row}")}))["value"].as_f64().unwrap_or_default();
     format!("{value}").parse().unwrap()
 }
@@ -465,4 +473,199 @@ fn a_part_of_a_master_that_names_a_shape_the_master_does_not_hold_is_dropped_nam
     let before = places(&mut s, &[dropped]);
     run(&mut s, "gantt.task", json!({"action": "new", "ids": [frame], "page": 1}));
     assert_eq!((got, places(&mut s, &[dropped])), (0, before), "what the dropped part names, and where it is after the chart is built again");
+}
+
+/// The value of a cell of shape `id` of page 1.
+pub(super) fn cell(s: &mut Session, id: u32, name: &str) -> f64 {
+    run(s, "sheet.cell", json!({"id": id, "page": 1, "cell": name}))["value"].as_f64().unwrap()
+}
+
+/// The day a date row of shape `id`'s Shape Data holds.
+fn day(s: &mut Session, id: u32, row: &str) -> String {
+    data(s, id, row).as_str().unwrap_or_default().chars().take(10).collect()
+}
+
+/// The point at the share `f` of the line from the first end to the second.
+pub(super) fn along([a, b]: [(f64, f64); 2], f: f64) -> (f64, f64) {
+    (a.0 + f * (b.0 - a.0), a.1 + f * (b.1 - a.1))
+}
+
+/// The ends of the timeline `line` of page 1.
+pub(super) fn ends_of(s: &mut Session, line: u32) -> [(f64, f64); 2] {
+    ["Begin", "End"].map(|end| (cell(s, line, &format!("{end}X")), cell(s, line, &format!("{end}Y"))))
+}
+
+/// The shape `id` holds the day `on`, names the timeline `line` and has its pin at `at`.
+fn assert_on_line(s: &mut Session, id: u32, on: &str, line: u32, at: (f64, f64)) {
+    let held = (day(s, id, "Start"), named(s, 1, id, "Timeline"));
+    assert_eq!(held, (on.to_owned(), line), "the day and the timeline of shape {id}");
+    let (x, y) = (cell(s, id, "PinX"), cell(s, id, "PinY"));
+    assert!((x - at.0).hypot(y - at.1) < 1.0e-6, "shape {id} stands at ({x}, {y}), not at {at:?}");
+}
+
+/// A timeline of the 100 days from 5 January 2026, grouped with a rectangle, the group then as `stands` says. → the drawing, the line's id, the group's id and the ends of the line on the page.
+fn grouped_timeline(stands: Stands) -> (Session, u32, u32, [(f64, f64); 2]) {
+    let mut s = blank_session();
+    let line = drop_shape(&mut s, "timeline.block-timeline", 5.5, 4.0);
+    run(&mut s, "timeline.configure", json!({"id": line, "start": "2026-01-05", "finish": "2026-04-15", "page": 1}));
+    let made = ends_of(&mut s, line);
+    let beside = drop_shape(&mut s, "rectangle", 1.0, 1.0);
+    let group = id_of(&run(&mut s, "shape.group", json!({"ids": [line, beside], "page": 1})));
+    // A group turns and flips about its pin.
+    let (x, y) = (cell(&mut s, group, "PinX"), cell(&mut s, group, "PinY"));
+    let ends = match stands {
+        Stands::AsMade => made,
+        Stands::Turned => {
+            run(&mut s, "shape.rotate", json!({"ids": [group], "by": 90, "page": 1}));
+            made.map(|(px, py)| (x - (py - y), y + (px - x)))
+        }
+        Stands::Flipped => {
+            run(&mut s, "shape.flip", json!({"ids": [group], "axis": "horizontal", "page": 1}));
+            made.map(|(px, py)| (2.0 * x - px, py))
+        }
+    };
+    (s, line, group, ends)
+}
+
+/// A milestone dropped on the line of a grouped timeline, a quarter of the way along: it takes the day of that place and stays there.
+fn a_drop_on_a_grouped_line(mut s: Session, line: u32, ends: [(f64, f64); 2]) {
+    let at = along(ends, 0.25);
+    let milestone = drop_shape(&mut s, "timeline.diamond-milestone", at.0, at.1);
+    assert_on_line(&mut s, milestone, "2026-01-30", line, at);
+}
+
+#[test]
+fn a_milestone_dropped_on_a_timeline_in_a_group_takes_its_day_and_names_it() {
+    let (s, line, _, ends) = grouped_timeline(Stands::AsMade);
+    a_drop_on_a_grouped_line(s, line, ends);
+}
+
+#[test]
+fn a_milestone_dropped_on_a_timeline_in_a_turned_group_takes_its_day_and_names_it() {
+    let (s, line, _, ends) = grouped_timeline(Stands::Turned);
+    assert!((ends[0].0 - ends[1].0).abs() < 1.0e-6, "the turned line runs up the page: {ends:?}");
+    a_drop_on_a_grouped_line(s, line, ends);
+}
+
+#[test]
+fn a_milestone_dropped_on_a_timeline_in_a_flipped_group_takes_its_day_and_names_it() {
+    let (s, line, _, ends) = grouped_timeline(Stands::Flipped);
+    assert!(ends[0].0 > ends[1].0, "the flipped line runs from right to left: {ends:?}");
+    a_drop_on_a_grouped_line(s, line, ends);
+}
+
+/// A timeline that is in no group gives a drop on its line the day and the pin it gave before.
+#[test]
+fn a_milestone_dropped_on_a_timeline_of_the_page_takes_its_day_and_names_it() {
+    let mut s = blank_session();
+    let line = drop_shape(&mut s, "timeline.block-timeline", 5.5, 4.0);
+    run(&mut s, "timeline.configure", json!({"id": line, "start": "2026-01-05", "finish": "2026-04-15", "page": 1}));
+    let ends = ends_of(&mut s, line);
+    a_drop_on_a_grouped_line(s, line, ends);
+}
+
+#[test]
+fn configuring_a_timeline_in_a_group_moves_a_milestone_that_was_dropped_on_it() {
+    for stands in [Stands::AsMade, Stands::Turned, Stands::Flipped] {
+        let (mut s, line, _, ends) = grouped_timeline(stands);
+        let at = along(ends, 0.25);
+        let milestone = drop_shape(&mut s, "timeline.diamond-milestone", at.0, at.1);
+        // Twice the days: the milestone keeps its day and stands an eighth of the way along.
+        run(&mut s, "timeline.configure", json!({"id": line, "finish": "2026-07-24", "page": 1}));
+        assert_on_line(&mut s, milestone, "2026-01-30", line, along(ends, 0.125));
+    }
+}
+
+#[test]
+fn a_new_date_moves_a_milestone_along_the_timeline_in_a_group_that_it_is_on() {
+    for stands in [Stands::AsMade, Stands::Turned, Stands::Flipped] {
+        let (mut s, line, _, ends) = grouped_timeline(stands);
+        let at = along(ends, 0.25);
+        let milestone = drop_shape(&mut s, "timeline.diamond-milestone", at.0, at.1);
+        run(&mut s, "timeline.configure", json!({"id": milestone, "start": "2026-03-26", "page": 1}));
+        assert_on_line(&mut s, milestone, "2026-03-26", line, along(ends, 0.8));
+    }
+}
+
+/// The interim marks of page 1, those in groups counted.
+fn marks(s: &Session) -> usize {
+    let mut lists = vec![&doc(s).page(1).unwrap().shapes];
+    let mut found = 0;
+    while let Some(list) = lists.pop() {
+        for shape in list.iter().filter(|shape| !shape.del) {
+            found += usize::from(shape.name_u.as_deref().is_some_and(|name| name.split('.').next() == Some("Interim")));
+            lists.push(&shape.children);
+        }
+    }
+    found
+}
+
+/// The marks a timeline placed before it was grouped stay on the page; configuring it takes them away and puts the new ones in its group.
+#[test]
+fn configuring_a_timeline_that_was_grouped_without_its_marks_leaves_one_set_of_marks() {
+    let (mut s, line, group, _) = grouped_timeline(Stands::AsMade);
+    let answer = run(&mut s, "timeline.configure", json!({"id": line, "finish": "2026-07-24", "page": 1}));
+    assert_eq!(json!(marks(&s)), answer["marks"], "the marks of the page and of the group");
+    let members = doc(&s).page(1).unwrap().shapes.iter().find(|shape| shape.id == group).unwrap().children.iter().count();
+    assert_eq!(json!(members - 2), answer["marks"], "the new marks join the group of the line");
+}
+
+#[test]
+fn an_expanded_timeline_takes_the_dates_of_a_timeline_in_a_group() {
+    let (mut s, line, _, _) = grouped_timeline(Stands::AsMade);
+    let expanded = drop_shape(&mut s, "timeline.expanded-timeline", 5.5, 2.0);
+    assert_eq!(named(&mut s, 1, expanded, "Follows"), line);
+    assert_eq!([day(&mut s, expanded, "Start"), day(&mut s, expanded, "Finish")], ["2026-01-05", "2026-04-15"]);
+}
+
+#[test]
+fn a_synchronized_milestone_follows_a_milestone_in_a_group() {
+    let mut s = blank_session();
+    drop_shape(&mut s, "timeline.block-timeline", 5.5, 4.0);
+    let milestone = drop_shape(&mut s, "timeline.diamond-milestone", 5.5, 4.0);
+    let beside = drop_shape(&mut s, "rectangle", 1.0, 1.0);
+    run(&mut s, "shape.group", json!({"ids": [milestone, beside], "page": 1}));
+    let follower = drop_shape(&mut s, "timeline.synchronized-milestone", 7.0, 2.0);
+    assert_eq!(named(&mut s, 1, follower, "Follows"), milestone);
+}
+
+#[test]
+fn synchronizing_a_milestone_puts_it_on_a_timeline_in_a_group() {
+    let (mut s, line, _, ends) = grouped_timeline(Stands::Turned);
+    let (near, far) = (along(ends, 0.25), along(ends, 0.75));
+    let followed = drop_shape(&mut s, "timeline.diamond-milestone", near.0, near.1);
+    let follower = drop_shape(&mut s, "timeline.diamond-milestone", far.0, far.1);
+    run(&mut s, "shape.run_action", json!({"id": follower, "row": "SynchronizeMilestone", "page": 1}));
+    assert_eq!(named(&mut s, 1, follower, "Follows"), followed);
+    assert_on_line(&mut s, follower, "2026-01-30", line, near);
+}
+
+/// 30 April 2030, 20:30 UTC: in a zone nine hours east it is already May.
+fn a_session_on_the_last_evening_of_april() -> Session {
+    let mut s = blank_session();
+    s.pin_clock(Some("2030-04-30T20:30:00Z".parse::<jiff::Timestamp>().unwrap().as_second()));
+    s.pin_zone(Some(jiff::tz::TimeZone::fixed(jiff::tz::offset(9))));
+    s
+}
+
+/// The params the drop dialog of the shape `id` starts from.
+fn settings_of(s: &Session, id: u32) -> Value {
+    diacraft_engine::schedule::settings(doc(s), 1, id, s.local_now().as_ref()).unwrap()["params"].clone()
+}
+
+#[test]
+fn a_dropped_month_calendar_is_of_the_zones_month() {
+    let mut s = a_session_on_the_last_evening_of_april();
+    let dropped = run(&mut s, "shape.drop", json!({"master": "calendar.month", "page": 1, "x": 4.0, "y": 4.0}));
+    let notes = dropped["notes"].to_string();
+    assert!(notes.contains("from 2030-05-01 to 2030-05-31"), "{notes}");
+}
+
+#[test]
+fn a_new_timeline_and_a_new_gantt_chart_start_on_the_zones_day() {
+    let mut s = a_session_on_the_last_evening_of_april();
+    let line = drop_shape(&mut s, "timeline.block-timeline", 5.5, 4.0);
+    assert_eq!(settings_of(&s, line)["start"], "2030-05-01");
+    let frame = drop_shape(&mut s, "gantt.gantt-chart-frame", 5.5, 6.0);
+    assert_eq!(settings_of(&s, frame)["start"], "2030-05-01");
 }

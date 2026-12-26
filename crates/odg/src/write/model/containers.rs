@@ -14,7 +14,7 @@ use diacraft_doc::{Document, Placed, RawAttrs, RawElement, RawNode};
 use diacraft_sort::SharedSort as _;
 
 use super::document::Left;
-use super::{WORDS_KEPT, WORDS_NAMES, bounded, ensure_declarations, set_version};
+use super::{WORDS_KEPT, WORDS_NAMES, bounded, require_declarations, set_version};
 use crate::limits::Limits;
 use crate::package::base::VERSION;
 use crate::write::markup::kept::{Bindings, binds, declaration_ok, declare_into, declared_by, in_force, is_qname, placeable};
@@ -172,7 +172,7 @@ fn place_root_attrs(root: &mut El, attrs: &RawAttrs, work: &mut WriteWork) -> Re
     };
     let mut pairs: Vec<(String, String)> = attrs.iter().map(|(k, v)| (k.to_owned(), standard(k, v))).collect();
     let declared =
-        ensure_declarations(&mut pairs, &[("office", OFFICE), ("style", STYLE), ("text", TEXT), ("draw", DRAW), ("fo", FO), ("svg", SVG)])?;
+        require_declarations(&mut pairs, &[("office", OFFICE), ("style", STYLE), ("text", TEXT), ("draw", DRAW), ("fo", FO), ("svg", SVG)])?;
     set_version(&mut pairs, &declared, OFFICE, VERSION);
     // An attribute of the root whose prefix the root does not declare is not written.
     let unplaced = drop_unbound(&mut pairs, &Bindings::new(), work)?;

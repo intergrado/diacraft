@@ -369,3 +369,8 @@ pub fn write(s: &Stencil) -> Result<String, String> {
     }
     Ok(out)
 }
+
+/// `line {at}: {why}`, the words of a fault of one line of a stencil index.
+pub(super) fn numbered(at: usize, why: &str) -> String {
+    format!("line {at}: {why}")
+}

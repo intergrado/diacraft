@@ -1,5 +1,9 @@
 //! Temporary typed source records; retained only while constructing cells.
+mod inner;
+pub(crate) mod last_keys;
 mod points;
+
+pub(crate) use inner::{Corner, EllipseArc};
 
 use crate::setting::Setting;
 use crate::{
@@ -7,12 +11,10 @@ use crate::{
     model::price::{POINT, RECORD},
     work::Budget,
 };
+use inner::Inner;
+use last_keys::LastKeys;
 use serde::{Deserialize, Deserializer};
-use std::f64::consts::TAU;
-use std::{collections::BTreeSet, ops::Range};
-
-/// How far short of a whole turn a sweep written with few decimals may fall and still be one.
-const WHOLE_TURN_SLACK: f64 = 1e-6;
+use std::collections::BTreeSet;
 
 /// The element types the source editor keeps when it loads a file (`draw` is read as `line`, `selection` is an editor helper). Any other type is dropped.
 const KNOWN_TYPES: [&str; 14] = [
@@ -36,7 +38,8 @@ const SIZED_KEYS: &str = "startArrowhead|endArrowhead|strokeColor|backgroundColo
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct Binding {
-    #[serde(rename = "elementId")]
+    /// The id of the element held. A binding that names none has an empty one, which no element has: its end is left free.
+    #[serde(default, rename = "elementId", deserialize_with = "or_default")]
     pub target: String,
     #[serde(default, rename = "focus")]
     pub focus: Option<f64>,
@@ -48,33 +51,6 @@ pub(crate) struct Binding {
     pub mode: Option<String>,
 }
 
-/// What the reader takes from inside the three objects an element may hold, kept beside the typed fields.
-#[derive(Default)]
-struct Inner {
-    corner: Corner,
-    constant_width: bool,
-    arc: EllipseArc,
-}
-
-/// What a `roundness` object says: its `type` and, for the adaptive type, its `value`.
-#[derive(Debug, Default, Clone, Copy)]
-pub(crate) struct Corner {
-    pub kind: Option<f64>,
-    pub value: Option<f64>,
-}
-
-/// What an ellipse's `arc` says.
-#[derive(Debug, Default, Clone, Copy)]
-pub(crate) enum EllipseArc {
-    /// No arc, or one that goes a whole turn or more.
-    #[default]
-    Whole,
-    /// The wedge between the centre and an arc: where the arc starts and how far it goes, in radians.
-    Wedge { start: f64, sweep: f64 },
-    /// An `arc` that does not say both, or goes nowhere.
-    Unreadable,
-}
-
 #[derive(Debug, Deserialize)]
 pub(crate) struct BoundElement {
     pub id: String,
@@ -84,7 +60,7 @@ pub(crate) struct BoundElement {
 
 #[derive(Debug, Default, Deserialize)]
 pub(crate) struct Element {
-    #[serde(default, deserialize_with = "text_or_empty")]
+    #[serde(default, deserialize_with = "or_default")]
     pub id: String,
     #[serde(default, rename = "frameId")]
     pub frame: Option<String>,
@@ -92,7 +68,7 @@ pub(crate) struct Element {
     pub name: Option<String>,
     #[serde(default, rename = "fileId")]
     pub file: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub scale: Vec<Option<f64>>,
     #[serde(default)]
     pub crop: Setting,
@@ -102,28 +78,28 @@ pub(crate) struct Element {
     pub bound: Option<Vec<BoundElement>>,
     #[serde(default, rename = "labelPosition")]
     pub label_position: Option<f64>,
-    #[serde(default, rename = "type", deserialize_with = "text_or_empty")]
+    #[serde(default, rename = "type", deserialize_with = "or_default")]
     pub kind: String,
-    #[serde(default, deserialize_with = "number_or_zero")]
+    #[serde(default, deserialize_with = "or_default")]
     pub x: f64,
-    #[serde(default, deserialize_with = "number_or_zero")]
+    #[serde(default, deserialize_with = "or_default")]
     pub y: f64,
-    #[serde(default, deserialize_with = "number_or_zero")]
+    #[serde(default, deserialize_with = "or_default")]
     pub width: f64,
-    #[serde(default, deserialize_with = "number_or_zero")]
+    #[serde(default, deserialize_with = "or_default")]
     pub height: f64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub angle: f64,
-    #[serde(default, rename = "isDeleted")]
+    #[serde(default, rename = "isDeleted", deserialize_with = "or_default")]
     pub deleted: bool,
-    #[serde(default, rename = "groupIds")]
+    #[serde(default, rename = "groupIds", deserialize_with = "or_default")]
     pub groups: Vec<String>,
-    #[serde(default, rename = "points")]
+    #[serde(default, rename = "points", deserialize_with = "or_default")]
     pub saved_points: points::SavedPoints,
     /// The points of `saved_points` that are two numbers.
     #[serde(skip)]
     pub points: Vec<[f64; 2]>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub pressures: Vec<Option<f64>>,
     #[serde(default, rename = "startBinding")]
     pub start_binding: Option<Binding>,
@@ -175,7 +151,7 @@ pub(crate) struct Element {
     pub vertical_align: Setting,
     #[serde(default, rename = "lineHeight")]
     pub line_height: Setting,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub locked: bool,
     #[serde(default, rename = "text")]
     pub text: Option<String>,
@@ -194,119 +170,54 @@ pub(crate) struct Element {
 pub(crate) struct Scene {
     pub elements: Vec<Element>,
     pub background: Setting,
+    /// Whether a key of the root is written twice.
+    pub repeated: bool,
+}
+
+/// What the walk of one element finds before it is read.
+struct Walked {
+    /// Which of x, y, width and height the file wrote (`null` counts as left out).
+    written: [bool; 4],
+    inner: Inner,
+    /// The places of the last value of each key of the element that is read.
+    last: LastKeys,
+    /// How many items of its `boundElements` name no element.
+    unnamed: u64,
+    /// Whether a key is written twice, in the element or in what it holds.
+    repeated: bool,
 }
 
 type Each = for<'a, 'b> fn(&'a mut Budget<'b>) -> Result<(), ImportError>;
-
-impl Inner {
-    fn read(&mut self, key: &str, value: Option<&[u8]>) -> Result<(), ImportError> {
-        let Some(value) = value else {
-            return Err(ImportError::malformed());
-        };
-        match key {
-            "roundness" => self.corner = corner(value)?,
-            "strokeOptions" => self.constant_width = constant_width(value)?,
-            "arc" => self.arc = ellipse_arc(value)?,
-            _ => {}
-        }
-        Ok(())
-    }
-}
 
 fn sized(key: &str) -> bool {
     SIZED_KEYS.split('|').any(|k| k == key)
 }
 
-/// The fields of a `roundness` object; anything else names neither.
-fn corner(raw: &[u8]) -> Result<Corner, ImportError> {
-    let mut found = Corner::default();
-    if raw.first() == Some(&b'{') {
-        json::object(raw, |key, span| {
-            let number = raw.get(span).and_then(|v| serde_json::from_slice::<f64>(v).ok());
-            match key {
-                "type" => found.kind = number,
-                "value" => found.value = number,
-                _ => {}
-            }
-            Ok(())
-        })?;
-    }
-    Ok(found)
-}
-
-/// Whether a freehand stroke's `strokeOptions` asks for one width all along (`variability` `constant`).
-fn constant_width(raw: &[u8]) -> Result<bool, ImportError> {
-    let mut constant = false;
-    if raw.first() == Some(&b'{') {
-        json::object(raw, |key, span| {
-            if key == "variability" {
-                // The longest spelling of the word, every letter escaped, is 50 bytes: a longer value is another word.
-                constant =
-                    raw.get(span).filter(|v| v.len() <= 50).is_some_and(|v| serde_json::from_slice::<String>(v).is_ok_and(|s| s == "constant"));
-            }
-            Ok(())
-        })?;
-    }
-    Ok(constant)
-}
-
-fn ellipse_arc(raw: &[u8]) -> Result<EllipseArc, ImportError> {
-    if raw == b"null" {
-        return Ok(EllipseArc::Whole);
-    }
-    let (mut start, mut sweep) = (None, None);
-    if raw.first() == Some(&b'{') {
-        json::object(raw, |key, span| {
-            let number = raw.get(span).and_then(|v| serde_json::from_slice::<f64>(v).ok()).filter(|n| n.is_finite());
-            match key {
-                "start" => start = number,
-                "sweep" => sweep = number,
-                _ => {}
-            }
-            Ok(())
-        })?;
-    }
-    Ok(match (start, sweep) {
-        (Some(_), Some(sweep)) if sweep >= TAU - WHOLE_TURN_SLACK => EllipseArc::Whole,
-        (Some(start), Some(sweep)) if sweep > 0. => EllipseArc::Wedge { start: start % TAU, sweep },
-        _ => EllipseArc::Unreadable,
-    })
-}
-
-/// A number the file may leave out or write as `null`: both read as 0 (and `decode` counts the repair).
-fn number_or_zero<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
-    Ok(Option::<f64>::deserialize(d)?.unwrap_or(0.0))
-}
-
-/// A text the file may leave out or write as `null`: both read as empty.
-fn text_or_empty<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
-    Ok(Option::<String>::deserialize(d)?.unwrap_or_default())
+/// A value the file may leave out or write as `null`: both read as the type's default (a repair of a position or a size is counted by `repair`).
+fn or_default<'de, D: Deserializer<'de>, T: Deserialize<'de> + Default>(d: D) -> Result<T, D::Error> {
+    Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
 }
 
 pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, ImportError> {
+    let root = LastKeys::of(last_keys::ROOT, bytes)?;
+    let mut repeated = root.repeated;
+    let page_background = match root.value(bytes, "appState") {
+        Some(raw) => background(raw, &mut repeated)?,
+        None => Setting::Missing,
+    };
     let mut elements = Vec::new();
     let mut ids = BTreeSet::new();
-    let mut page_background = Setting::Missing;
-    let mut seen_background = false;
-    let mut has_elements = false;
     // The places of the elements that have no id or repeat one: each is given a new id once every element's own id is known.
     let mut renamed = Vec::new();
-    json::object(bytes, |key, range| {
-        if key == "appState" {
-            let raw = bytes.get(range.clone()).ok_or_else(ImportError::malformed)?;
-            if let Some(setting) = background(raw, &mut seen_background)? {
-                page_background = setting;
+    // Only the last `elements` is taken up, and only now that the root is walked: one that loses costs nothing and leaves nothing.
+    match root.value(bytes, "elements") {
+        // A scene with no elements, or `null`, is an empty drawing.
+        None | Some(b"null") => budget.note("elements_missing", "elements")?,
+        Some(list) => json::array(list, |raw| {
+            if raw.first() != Some(&b'{') {
+                budget.charge(1, 0)?;
+                return budget.note("element_dropped", "no object");
             }
-        }
-        if key != "elements" {
-            return Ok(());
-        }
-        // A scene with no elements, or `null`, is an empty drawing (counted below).
-        if bytes.get(range.clone()) == Some(b"null".as_slice()) {
-            return Ok(());
-        }
-        has_elements = true;
-        json::array(bytes.get(range).ok_or_else(ImportError::malformed)?, |raw| {
             if elements.len() >= budget.limits.max_elements.min(100_000) {
                 return Err(ImportError::limit());
             }
@@ -320,44 +231,43 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
             elements.push(e);
             budget.report.work.elements += 1;
             Ok(())
-        })
-    })?;
-    if !has_elements {
-        budget.note("elements_missing", "elements")?;
+        })?,
     }
     renumber(&mut elements, &renamed, &mut ids, budget)?;
-    Ok(Scene { elements, background: page_background })
+    Ok(Scene { elements, background: page_background, repeated })
 }
 
-fn background(raw: &[u8], seen: &mut bool) -> Result<Option<Setting>, ImportError> {
-    let mut found = None;
-    if raw != b"null" {
-        json::object(raw, |key, span| {
-            if key == "viewBackgroundColor" {
-                if *seen {
-                    return Err(ImportError::malformed());
-                }
-                *seen = true;
-                json::capped_string(raw.get(span.clone()).ok_or_else(ImportError::malformed)?, 256)?;
-                if span.len() > 1538 {
-                    return Err(ImportError::limit());
-                }
-                found = serde_json::from_slice(raw.get(span).ok_or_else(ImportError::malformed)?).map_err(|_| ImportError::malformed())?;
-            }
-            Ok(())
-        })?;
+/// The page colour that `appState` names last.
+fn background(raw: &[u8], repeated: &mut bool) -> Result<Setting, ImportError> {
+    if raw == b"null" {
+        return Ok(Setting::Missing);
     }
-    Ok(found)
+    let mut last = LastKeys::new(&["viewBackgroundColor"]);
+    json::object(raw, |key, span| {
+        if key == "viewBackgroundColor" {
+            json::capped_string(raw.get(span.clone()).ok_or_else(ImportError::malformed)?, 256)?;
+            if span.len() > 1538 {
+                return Err(ImportError::limit());
+            }
+        }
+        last.see(key, span);
+        Ok(())
+    })?;
+    *repeated |= last.repeated;
+    match last.value(raw, "viewBackgroundColor") {
+        Some(colour) => serde_json::from_slice(colour).map_err(|_| ImportError::malformed()),
+        None => Ok(Setting::Missing),
+    }
 }
 
-fn precheck(raw: &[u8], budget: &mut Budget<'_>) -> Result<([bool; 4], Inner), ImportError> {
-    // Which of x, y, width and height the file wrote (`null` counts as left out).
-    let mut written = [false; 4];
-    let mut inner = Inner::default();
+fn precheck(raw: &[u8], budget: &mut Budget<'_>) -> Result<Walked, ImportError> {
+    let mut walked = Walked { written: [false; 4], inner: Inner::default(), last: LastKeys::new(last_keys::ELEMENT), unnamed: 0, repeated: false };
     json::object(raw, |key, span| {
-        let present = raw.get(span.clone()) != Some(b"null".as_slice());
+        let value = raw.get(span.clone()).ok_or_else(ImportError::malformed)?;
+        let present = value != b"null";
+        walked.last.see(key, span.clone());
         if let Some(at) = ["x", "y", "width", "height"].iter().position(|k| *k == key) {
-            written[at] = present;
+            walked.written[at] = present;
         }
         let string_cap = match key {
             "id" | "containerId" | "frameId" | "fileId" => Some(budget.limits.max_id_bytes.min(256)),
@@ -367,33 +277,34 @@ fn precheck(raw: &[u8], budget: &mut Budget<'_>) -> Result<([bool; 4], Inner), I
             _ => None,
         };
         if let Some(cap) = string_cap {
-            json::capped_string(raw.get(span.clone()).ok_or_else(ImportError::malformed)?, cap)?;
+            json::capped_string(value, cap)?;
         }
         if key == "boundElements" {
-            capped_bound(raw, span.clone(), budget)?;
+            let (unnamed, repeated) = capped_bound(value, budget)?;
+            walked.unnamed = unnamed;
+            walked.repeated |= repeated;
         }
-        inner.read(key, raw.get(span.clone()))?;
+        walked.repeated |= walked.inner.read(key, value)?;
         if matches!(key, "roundness" | "crop" | "seed") {
             // Read as an object or a number, and kept as it is when the file writes a text there.
             budget.charge(0, u64::try_from(span.len()).map_err(|_| ImportError::limit())?)?;
         }
+        // A list written as `null` is a list left out.
         match key {
-            "scale" => counted_array(raw, span.clone(), 2, budget, |_| Ok(()))?,
-            "pressures" => counted_array(raw, span.clone(), budget.limits.max_points_each.min(20_000), budget, |b| b.charge(1, 32))?,
-            "points" => counted_array(raw, span.clone(), budget.limits.max_points_each.min(20_000), budget, |b| {
+            "scale" if present => counted_array(value, 2, budget, |_| Ok(()))?,
+            "pressures" if present => counted_array(value, budget.limits.max_points_each.min(20_000), budget, |b| b.charge(1, 32))?,
+            "points" if present => counted_array(value, budget.limits.max_points_each.min(20_000), budget, |b| {
                 b.report.work.points = b.report.work.points.checked_add(1).ok_or_else(ImportError::limit)?;
                 if b.report.work.points > u64::try_from(b.limits.max_points_total.min(1_000_000)).map_err(|_| ImportError::limit())? {
                     return Err(ImportError::limit());
                 }
                 b.charge(1, POINT)
             })?,
+            "groupIds" if present => capped_groups(value, budget)?,
             _ => {}
         }
         if matches!(key, "startBinding" | "endBinding") {
-            capped_binding(raw, span.clone(), budget)?;
-        }
-        if key == "groupIds" {
-            capped_groups(raw, span.clone(), budget)?;
+            walked.repeated |= capped_binding(value, budget)?;
         }
         let max = if key == "id" { budget.limits.max_id_bytes.min(256) } else { 256 };
         if matches!(key, "id" | "type" | "containerId" | "fileId" | "frameId") && span.len() > max.saturating_mul(6).saturating_add(2) {
@@ -409,12 +320,13 @@ fn precheck(raw: &[u8], budget: &mut Budget<'_>) -> Result<([bool; 4], Inner), I
         }
         Ok(())
     })?;
-    Ok((written, inner))
+    walked.repeated |= walked.last.repeated;
+    Ok(walked)
 }
 
-fn counted_array(raw: &[u8], span: Range<usize>, cap: usize, b: &mut Budget<'_>, each: Each) -> Result<(), ImportError> {
+fn counted_array(list: &[u8], cap: usize, b: &mut Budget<'_>, each: Each) -> Result<(), ImportError> {
     let mut count = 0usize;
-    json::array(raw.get(span).ok_or_else(ImportError::malformed)?, |_| {
+    json::array(list, |_| {
         count = count.checked_add(1).ok_or_else(ImportError::limit)?;
         if count > cap {
             return Err(ImportError::limit());
@@ -423,10 +335,12 @@ fn counted_array(raw: &[u8], span: Range<usize>, cap: usize, b: &mut Budget<'_>,
     })
 }
 
-fn capped_binding(raw: &[u8], span: Range<usize>, budget: &Budget<'_>) -> Result<(), ImportError> {
-    let binding = raw.get(span).ok_or_else(ImportError::malformed)?;
+/// Whether a key of the binding is written twice.
+fn capped_binding(binding: &[u8], budget: &Budget<'_>) -> Result<bool, ImportError> {
+    let mut last = LastKeys::new(last_keys::BINDING);
     if binding != b"null" {
         json::object(binding, |field, value| {
+            last.see(field, value.clone());
             if matches!(field, "elementId" | "mode") {
                 json::capped_string(
                     binding.get(value.clone()).ok_or_else(ImportError::malformed)?,
@@ -439,40 +353,49 @@ fn capped_binding(raw: &[u8], span: Range<usize>, budget: &Budget<'_>) -> Result
             Ok(())
         })?;
     }
-    Ok(())
+    Ok(last.repeated)
 }
 
-fn capped_bound(raw: &[u8], span: Range<usize>, budget: &mut Budget<'_>) -> Result<(), ImportError> {
-    let v = raw.get(span).ok_or_else(ImportError::malformed)?;
-    if v != b"null" {
+/// How many items of `boundElements` name no element, and whether a key of an item is written twice. An item that is no object names none.
+fn capped_bound(list: &[u8], budget: &mut Budget<'_>) -> Result<(u64, bool), ImportError> {
+    let (mut unnamed, mut repeated) = (0u64, false);
+    if list != b"null" {
         let mut count = 0usize;
-        json::array(v, |item| {
+        json::array(list, |item| {
             count = count.checked_add(1).ok_or_else(ImportError::limit)?;
             if count > budget.limits.max_elements.min(100_000) {
                 return Err(ImportError::limit());
             }
             budget.charge(1, 1024)?;
-            json::object(item, |key, span| {
-                if matches!(key, "id" | "type") {
-                    json::capped_string(
-                        item.get(span).ok_or_else(ImportError::malformed)?,
-                        if key == "id" { budget.limits.max_id_bytes.min(256) } else { 256 },
-                    )?;
-                }
-                Ok(())
-            })?;
+            let mut last = LastKeys::new(last_keys::BOUND);
+            if item.first() == Some(&b'{') {
+                json::object(item, |key, span| {
+                    if matches!(key, "id" | "type") {
+                        json::capped_string(
+                            item.get(span.clone()).ok_or_else(ImportError::malformed)?,
+                            if key == "id" { budget.limits.max_id_bytes.min(256) } else { 256 },
+                        )?;
+                    }
+                    last.see(key, span);
+                    Ok(())
+                })?;
+            }
             if item.len() > 4096 {
                 return Err(ImportError::limit());
+            }
+            repeated |= last.repeated;
+            if !last.names_an_element(item) {
+                unnamed = unnamed.checked_add(1).ok_or_else(ImportError::limit)?;
             }
             Ok(())
         })?;
     }
-    Ok(())
+    Ok((unnamed, repeated))
 }
 
-fn capped_groups(raw: &[u8], span: Range<usize>, budget: &mut Budget<'_>) -> Result<(), ImportError> {
+fn capped_groups(list: &[u8], budget: &mut Budget<'_>) -> Result<(), ImportError> {
     let mut count = 0usize;
-    json::array(raw.get(span).ok_or_else(ImportError::malformed)?, |id| {
+    json::array(list, |id| {
         count = count.checked_add(1).ok_or_else(ImportError::limit)?;
         if count > budget.limits.max_group_depth.min(64) || id.len() > budget.limits.max_id_bytes.min(256).saturating_mul(6).saturating_add(2) {
             return Err(ImportError::limit());
@@ -483,13 +406,30 @@ fn capped_groups(raw: &[u8], span: Range<usize>, budget: &mut Budget<'_>) -> Res
 }
 
 fn take(raw: &[u8], ids: &mut BTreeSet<String>, budget: &mut Budget<'_>) -> Result<(Element, bool), ImportError> {
-    let (written, inner) = precheck(raw, budget)?;
-    let mut e: Element = serde_json::from_slice(raw).map_err(|_| ImportError::malformed())?;
+    let walked = precheck(raw, budget)?;
+    // `serde` refuses a field written twice, and an item without an `id` or a `type`: it is given the element without them.
+    let plain = if walked.repeated || walked.unnamed > 0 {
+        let size = u64::try_from(raw.len()).map_err(|_| ImportError::limit())?;
+        budget.charge(size, size)?;
+        Some(walked.last.object(raw)?)
+    } else {
+        None
+    };
+    let mut e: Element = serde_json::from_slice(plain.as_deref().unwrap_or(raw)).map_err(|_| ImportError::malformed())?;
     e.points = std::mem::take(&mut e.saved_points.kept);
-    (e.corner, e.constant_width, e.arc) = (inner.corner, inner.constant_width, inner.arc);
+    (e.corner, e.constant_width, e.arc) = (walked.inner.corner, walked.inner.constant_width, walked.inner.arc);
     let repeated = admit(&mut e, ids, budget)?;
     crate::legacy::upgrade(&mut e, budget)?;
-    repair(&mut e, written, budget)?;
+    repair(&mut e, walked.written, budget)?;
+    // What is repaired of an element that is drawn is counted.
+    if !e.deleted {
+        if walked.repeated {
+            budget.note("key_repeated", &e.id)?;
+        }
+        for _ in 0..walked.unnamed {
+            budget.note("label_inconsistent", &e.id)?;
+        }
+    }
     Ok((e, repeated))
 }
 
@@ -535,11 +475,14 @@ fn admit(e: &mut Element, ids: &mut BTreeSet<String>, budget: &mut Budget<'_>) -
         budget.note("element_dropped", &e.kind)?;
         e.deleted = true;
     }
+    if !e.deleted && is_deleted_on_opening(e) {
+        budget.note("empty_element_dropped", &e.id)?;
+        e.deleted = true;
+    }
     // What is repaired of an element that is drawn is counted; the same repair of one that is not drawn is made without a count.
     let live = !e.deleted;
-    if e.groups.iter().any(|g| g.is_empty() || g.len() > budget.limits.max_id_bytes.min(256)) {
-        return Err(ImportError::new(ErrorKind::InvalidReference, "scenejson_group_invalid", "the scene contains an empty or oversized group ID"));
-    }
+    // A group of no name is no group.
+    e.groups.retain(|g| !g.is_empty());
     budget.identity(e.id.len(), ids.len())?;
     let repeated = e.id.is_empty() || ids.contains(&e.id);
     if !repeated {
@@ -565,6 +508,23 @@ fn admit(e: &mut Element, ids: &mut BTreeSet<String>, budget: &mut Budget<'_>) -
         }
     }
     Ok(repeated)
+}
+
+/// Whether the source editor deletes the element when it opens a file: a text of no words, an arrow of two points that lie within 0.1 px of each other, and any other
+/// element whose width and height are both 0, a line only where its points go nowhere too. A freehand stroke stays, for it is the editor's dot. A line or an arrow with fewer
+/// than two points is judged as it is mended, its two points at the corners of its box.
+fn is_deleted_on_opening(e: &Element) -> bool {
+    const NEAR: f64 = 0.1;
+    let sizeless = e.width == 0.0 && e.height == 0.0;
+    match (e.kind.as_str(), e.points.as_slice()) {
+        ("text", _) => e.text.as_deref().is_none_or(str::is_empty),
+        ("freedraw", _) => false,
+        ("arrow", [[ax, ay], [zx, zy]]) => (ax - zx).abs() <= NEAR && (ay - zy).abs() <= NEAR,
+        ("arrow", [_, _, ..]) => false,
+        ("arrow", _) => e.width.abs() <= NEAR && e.height.abs() <= NEAR,
+        ("line", [first, rest @ ..]) if !rest.is_empty() => sizeless && rest.iter().all(|point| point == first),
+        _ => sizeless,
+    }
 }
 
 /// A label position held within 0 to 1, as the source editor holds it, and whether it had to be moved there; one that is no number is none.

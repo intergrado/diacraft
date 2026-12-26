@@ -246,11 +246,11 @@ fn a_target_with_no_connection_points_is_glued_to_the_whole_shape_and_the_end_is
     // The report's edit: a connector from a plain box (no `Connection` rows, its own or its master's) to a shape that has points.
     let dir = Dir::new();
     let mut s = opened(&dir);
-    let made = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 1}, "to": {"id": 3}}));
+    let made = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 1}, "to": {"id": 3, "point": 3}}));
     let c = id_of(&made);
     assert_eq!(made["begin"], json!({"id": 1, "point": null}), "{made}");
     assert_eq!(made["end"]["id"], 3, "{made}");
-    assert!(made["end"]["point"].is_u64(), "the shape that has points is glued at one: {made}");
+    assert!(made["end"]["point"].is_u64(), "the shape that has points is glued at the one named: {made}");
     let d = doc(&s);
     let rows = glue_rows(d, c);
     assert_eq!(rows.len(), 2, "{rows:?}");
@@ -291,7 +291,7 @@ fn a_named_point_of_a_shape_with_none_is_refused_in_words_and_nothing_is_added()
     let dir = Dir::new();
     let mut s = opened(&dir);
     let before = doc(&s).clone();
-    let e = s.execute("connector.add", &json!({"page": 1, "from": {"id": 1, "point": 0}, "to": {"id": 3}})).unwrap_err().to_string();
+    let e = s.execute("connector.add", &json!({"page": 1, "from": {"id": 1, "point": 0}, "to": {"id": 3, "point": 3}})).unwrap_err().to_string();
     assert!(e.contains("shape 1 has no connection point 0"), "{e}");
     assert_eq!(*doc(&s), before);
 }
@@ -351,7 +351,7 @@ fn a_connector_made_is_where_the_next_change_to_its_shapes_leaves_it() {
 fn the_end_follows_its_shape_when_the_shape_moves_and_stays_on_its_box() {
     let dir = Dir::new();
     let mut s = opened(&dir);
-    let c = id_of(&run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 1}, "to": {"id": 3}})));
+    let c = id_of(&run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 1}, "to": {"id": 3, "point": 3}})));
     let before = end_at(doc(&s), c, true);
     run(&mut s, "shape.move", json!({"ids": [1], "dx": 0.5, "dy": 3.0}));
     let d = doc(&s);
@@ -459,7 +459,7 @@ fn a_shape_with_an_empty_connection_section_is_glued_to_as_a_whole() {
     let dir = Dir::new();
     let mut s = opened(&dir);
     assert!(diacraft_engine::draw::connection_points(doc(&s), 1, 4).is_empty());
-    let made = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 4}, "to": {"id": 3}}));
+    let made = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 4}, "to": {"id": 3, "point": 3}}));
     assert_eq!(made["begin"], json!({"id": 4, "point": null}), "{made}");
     let d = doc(&s);
     assert!(on_outline(end_at(d, id_of(&made), true), box_of(d, 4)));
@@ -470,7 +470,7 @@ fn a_shape_with_an_empty_connection_section_is_glued_to_as_a_whole() {
 fn a_shape_of_no_size_is_glued_to_at_its_place_and_nothing_goes_wrong_when_it_moves() {
     let dir = Dir::new();
     let mut s = opened(&dir);
-    let made = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 5}, "to": {"id": 3}}));
+    let made = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 5}, "to": {"id": 3, "point": 3}}));
     let c = id_of(&made);
     assert_eq!(made["begin"], json!({"id": 5, "point": null}), "{made}");
     let d = doc(&s);
@@ -494,7 +494,7 @@ fn a_group_with_no_points_is_glued_to_as_a_whole_and_the_end_follows_the_group()
     let mut s = opened(&dir);
     let group = id_of(&run(&mut s, "shape.group", json!({"ids": [1, 2]})));
     assert!(diacraft_engine::draw::connection_points(doc(&s), 1, group).is_empty(), "a group made here has no connection point");
-    let made = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": group}, "to": {"id": 3}}));
+    let made = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": group}, "to": {"id": 3, "point": 3}}));
     let c = id_of(&made);
     assert_eq!(made["begin"], json!({"id": group, "point": null}), "{made}");
     let d = doc(&s);
@@ -567,7 +567,7 @@ fn the_glue_comes_back_from_a_save_in_each_format_and_from_a_save_into_the_file_
     for ext in ["diacraft", "vsdx", "odg", "in"] {
         let dir = Dir::new();
         let mut s = opened(&dir);
-        let made = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 1}, "to": {"id": 3}}));
+        let made = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 1}, "to": {"id": 3, "point": 3}}));
         let c = id_of(&made);
         let (box_1, box_3) = (box_of(doc(&s), 1), box_of(doc(&s), 3));
         let begin = end_at(doc(&s), c, true);
@@ -610,11 +610,11 @@ fn a_shape_with_no_points_on_a_layer_that_allows_no_glue_is_refused_in_words_lik
     run(&mut s, "layer.add", json!({"name": "Bare", "glue": false}));
     run(&mut s, "layer.assign", json!({"ids": [1], "layers": ["Bare"]}));
     let before = doc(&s).clone();
-    let e = s.execute("connector.add", &json!({"page": 1, "from": {"id": 1}, "to": {"id": 3}})).unwrap_err().to_string();
+    let e = s.execute("connector.add", &json!({"page": 1, "from": {"id": 1}, "to": {"id": 3, "point": 3}})).unwrap_err().to_string();
     assert!(e.contains("shape 1 ") && e.contains("Glue box is off"), "{e}");
     assert_eq!(*doc(&s), before, "a refusal changes nothing");
     // A shape of no layer is glued to, and the end cannot then be moved to the one on the layer.
-    let c = id_of(&run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 2}, "to": {"id": 3}})));
+    let c = id_of(&run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 2}, "to": {"id": 3, "point": 3}})));
     let e = s.execute("connector.reconnect", &json!({"id": c, "end": "begin", "target": {"id": 1}})).unwrap_err().to_string();
     assert!(e.contains("shape 1 ") && e.contains("Glue box is off"), "{e}");
     assert_eq!(check_session(&s), Ok(()));

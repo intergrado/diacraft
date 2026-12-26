@@ -15,7 +15,7 @@ use diacraft_doc::{CellAddr, Document, MAX_SHAPE_DEPTH, Owner, RowKey, Shape, Sh
 
 use super::defs::{Column, Match, Report, Rows, Section, Source};
 use super::inventory::{self, Tally};
-use crate::draw::shapedata::{Field, read_at};
+use crate::draw::shapedata::{Field, Listed, read_at};
 use crate::draw::worked::Worked;
 use crate::draw::{Problem, Reader};
 
@@ -148,7 +148,7 @@ fn is_table(worked: &Worked<'_>, at: &ShapeRef) -> bool {
 /// The text the shape at `at` shows, its fields' results in place, read until it holds more than `most` bytes (a text of a megabyte is not copied whole to be cut).
 fn shown_text(worked: &Worked<'_>, at: &ShapeRef, most: usize) -> String {
     let mut out = String::new();
-    for part in crate::draw::shown_parts_with(worked.resolver(), at).iter() {
+    for part in crate::draw::shown_parts_with(worked, at).iter() {
         match part {
             TextPart::Chars(s) => out.push_str(s),
             TextPart::Fld { text, .. } => out.push_str(text),
@@ -161,9 +161,23 @@ fn shown_text(worked: &Worked<'_>, at: &ShapeRef, most: usize) -> String {
     out
 }
 
-/// The shown value of the Shape Data row `row` of `fields`; empty for a row the shape lacks or holds hidden (`even_hidden` reads it all the same).
+/// The Shape Data row `row` of `fields` that a column reads: none for a row the shape lacks or holds hidden (`even_hidden` reads it all the same).
+fn field_of<'f>(fields: &'f [Field], row: &str, even_hidden: bool) -> Option<&'f Field> {
+    fields.iter().find(|f| f.row.eq_ignore_ascii_case(row)).filter(|f| even_hidden || !f.invisible)
+}
+
+/// The shown value of the Shape Data row `row` of `fields` ([`field_of`]), empty where there is none.
 fn shown_field(fields: &[Field], row: &str, even_hidden: bool) -> String {
-    fields.iter().find(|f| f.row.eq_ignore_ascii_case(row)).filter(|f| even_hidden || !f.invisible).map(|f| f.shown.clone()).unwrap_or_default()
+    field_of(fields, row, even_hidden).map(|f| f.shown.clone()).unwrap_or_default()
+}
+
+/// How many of the cells that `columns` make of `listed` show a value that was cut as it was read.
+pub(super) fn values_cut(listed: &Listed, columns: &[Column]) -> usize {
+    let cut = |column: &&Column| match column.source {
+        Source::Prop(row) => field_of(&listed.fields, row, column.even_hidden).is_some_and(|f| listed.cut_values.contains(&f.row)),
+        _ => false,
+    };
+    columns.iter().filter(cut).count()
 }
 
 /// The component tag of the shape at `at`, or nothing for a shape with none and for a tag equal to `unnumbered`.
@@ -253,12 +267,12 @@ pub(super) fn walk_page(
 }
 
 /// The Shape Data rows of the shape at `at`, or none when they cannot be read (`unread` counts those).
-pub(super) fn fields_at(doc: &Document, at: &ShapeRef, unread: &mut usize) -> Vec<Field> {
+pub(super) fn fields_at(doc: &Document, at: &ShapeRef, unread: &mut usize) -> Listed {
     match read_at(doc, at) {
-        Ok(listed) => listed.fields,
+        Ok(listed) => listed,
         Err(_) => {
             *unread = unread.saturating_add(1);
-            Vec::new()
+            Listed::default()
         }
     }
 }
@@ -280,7 +294,7 @@ pub(super) fn matches_by_text(worked: &Worked<'_>, page: u32, top: &ShapeList, r
 
 /// The note for shapes whose Shape Data could not be read whole.
 pub(super) fn unread_note(unread: usize) -> String {
-    format!("The Shape Data of {unread} shapes could not be read whole, and their cells are empty.")
+    format!(crate::said!("The Shape Data of {unread} shapes could not be read whole, and their cells are empty."), unread = unread)
 }
 
 /// Reads page `page` of `doc` for `report`.
@@ -297,7 +311,10 @@ pub fn scan(doc: &Document, page: u32, report: &Report) -> Result<Scanned, Probl
     out.read = reads.total;
     if matches!(end, End::PageCap | End::TotalCap) {
         out.cut = true;
-        out.notes.push(format!("The page holds more than {MAX_REPORT_SHAPES} shapes: the report read the first {MAX_REPORT_SHAPES}."));
+        out.notes.push(format!(
+            crate::said!("The page holds more than {MAX_REPORT_SHAPES} shapes: the report read the first {MAX_REPORT_SHAPES}."),
+            MAX_REPORT_SHAPES = MAX_REPORT_SHAPES
+        ));
     }
     if unread > 0 {
         out.notes.push(unread_note(unread));
@@ -307,13 +324,16 @@ pub fn scan(doc: &Document, page: u32, report: &Report) -> Result<Scanned, Probl
 
 /// The row of a table for the shape at `at`, its cells cut; `unread` counts a shape whose Shape Data could not be read.
 fn row_at(doc: &Document, worked: &Worked<'_>, at: &ShapeRef, columns: &[Column], unread: &mut usize) -> Vec<String> {
-    let fields = fields_at(doc, at, unread);
-    columns.iter().map(|c| cell(worked, at, &fields, c, Cells::Cut)).collect()
+    let listed = fields_at(doc, at, unread);
+    columns.iter().map(|c| cell(worked, at, &listed.fields, c, Cells::Cut)).collect()
 }
 
 /// The note of a run that keeps fewer rows than there are matches.
 fn rows_note() -> String {
-    format!("More than {MAX_REPORT_ROWS} shapes match: the report keeps the first {MAX_REPORT_ROWS}.")
+    format!(
+        crate::said!("More than {MAX_REPORT_ROWS} shapes match: the report keeps the first {MAX_REPORT_ROWS}."),
+        MAX_REPORT_ROWS = MAX_REPORT_ROWS
+    )
 }
 
 /// The scan of one of the process lists: a row for each shape of the report's class in the order of [`matches_by_text`], the first [`MAX_REPORT_ROWS`]
@@ -380,7 +400,11 @@ fn by_master(reader: &Reader<'_>, page: u32, top: &ShapeList, report: &Report, r
 
 /// The words a run that matches nothing answers, when the scan read `read` shapes.
 pub(crate) fn nothing_matched(report: &Report, read: usize) -> String {
-    inventory::with_what_it_counts(report, read, format!("No shape on the page matches the report \"{}\", so nothing was placed.", report.name))
+    inventory::with_what_it_counts(
+        report,
+        read,
+        format!(crate::said!("No shape on the page matches the report \"{name}\", so nothing was placed."), name = report.name),
+    )
 }
 
 #[cfg(test)]

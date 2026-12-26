@@ -13,7 +13,7 @@ pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
         "ee-semiconductors-classic.tunnel-diode" => super::super::semiconductors::draw::tunnel_diode,
         "ee-semiconductors-classic.backward-diode" => super::super::semiconductors::draw::backward_diode,
         "ee-semiconductors-classic.varactor" => super::super::semiconductors::draw::varactor,
-        "ee-semiconductors-classic.four-layer-diode" => super::super::semiconductors::draw::four_layer_diode,
+        "ee-semiconductors-classic.four-layer-diode" => draw::four_layer_diode,
         "ee-semiconductors-classic.diac" => super::super::semiconductors::draw::diac,
         "ee-semiconductors-classic.bipolar" => super::super::semiconductors::draw::bipolar,
         "ee-semiconductors-classic.darlington" => super::super::semiconductors::draw::darlington,

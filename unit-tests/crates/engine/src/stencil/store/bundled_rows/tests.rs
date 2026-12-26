@@ -31,3 +31,14 @@ fn every_bundled_row_is_the_file_the_generator_holds_with_the_masters_the_row_sa
         assert_eq!((row.title, row.folder.id), (source.title, source.folder.id), "{}", row.id);
     }
 }
+
+#[test]
+fn a_closed_bundled_stencil_lists_the_masters_that_its_open_file_would() {
+    let row = find("crops-flowers").unwrap();
+    let listing = row.listing();
+    assert_eq!(listing["id"], "crops-flowers");
+    assert_eq!(listing["bundled"], true);
+    let masters = listing["masters"].as_array().unwrap();
+    assert_eq!(masters.len(), row.masters);
+    assert!(masters.iter().all(|m| m["name"].as_str().is_some_and(|n| !n.is_empty()) && m["id"].is_string()), "{listing}");
+}

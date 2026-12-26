@@ -4,6 +4,7 @@
 //! The themes here are composed for these tests, with a value at each position that no neighbour holds.
 
 mod parts;
+mod shadow_corner;
 
 use std::sync::Arc;
 
@@ -22,6 +23,7 @@ use diacraft_vsdx::{
 
 use crate::read_ok;
 use crate::theme::theme_custom::scheme_name;
+use parts::shadow;
 
 const CT_THEME: &str = "application/vnd.openxmlformats-officedocument.theme+xml";
 
@@ -35,48 +37,6 @@ fn ph(mods: Vec<ColorTransform>) -> ThemeColour {
 
 fn solid(mods: Vec<ColorTransform>) -> FillEntry {
     FillEntry::Solid(ph(mods))
-}
-
-fn line(width: i64, dash: &str, fill: FillEntry) -> LineEntry {
-    LineEntry {
-        width_emu: Some(width),
-        cap: Some("flat".to_owned()),
-        compound: Some("sng".to_owned()),
-        dash: Some(dash.to_owned()),
-        fill: Some(fill),
-    }
-}
-
-fn shadow(blur: i64, dist: i64, alpha: i32) -> EffectEntry {
-    EffectEntry {
-        outer_shadow: Some(ShadowEntry {
-            blur_emu: blur,
-            dist_emu: dist,
-            dir: 2_700_000,
-            scale_x: 1.0,
-            scale_y: 1.0,
-            skew_x: 0,
-            skew_y: 0,
-            colour: ThemeColour { base: ThemeBase::Rgb(Rgba::BLACK), modifiers: vec![ColorTransform::Alpha(alpha)] },
-        }),
-        ..EffectEntry::default()
-    }
-}
-
-fn ex(pattern: u32, end: u32) -> Option<LineEx> {
-    Some(LineEx {
-        rounding_emu: Some(0),
-        start: Some(0),
-        start_size: Some(2),
-        end: Some(end),
-        end_size: Some(2),
-        pattern: Some(pattern),
-        sketch: None,
-    })
-}
-
-fn font(style: u32, slot: SchemeSlot) -> Option<FontProps> {
-    Some(FontProps { style: Some(style), colour: Some(ThemeColour { base: ThemeBase::Slot(slot), modifiers: Vec::new() }) })
 }
 
 /// A whole theme: twelve colours, four colour variants (the second `monotone`), four style variants of four styles, six entries in each list of
@@ -141,6 +101,8 @@ fn every_effect() -> EffectEntry {
             scale_y: 1.0,
             skew_x: 0,
             skew_y: 0,
+            align: Some("tl".into()),
+            rotate_with_shape: Some(true),
             colour: black(40_000),
         }),
         has_inner_shadow: false,
@@ -703,8 +665,9 @@ mod generated {
     fn arb_effect() -> impl Strategy<Value = EffectEntry> {
         // The skews and a negative vertical scale too, which make an oblique shadow.
         let skews = (-5_400_000_i64..5_400_000, -5_400_000_i64..5_400_000);
-        let shadow = (0_i64..500_000, 0_i64..500_000, 0_i64..21_600_000, 0_i32..300_000, -300_000_i32..300_000, skews, arb_colour()).prop_map(
-            |(blur, dist, dir, sx, sy, (kx, ky), colour)| ShadowEntry {
+        let corner = (prop::option::of(arb_name(&["tl", "t", "tr", "l", "ctr", "r", "bl", "b", "br"])), prop::option::of(any::<bool>()));
+        let shadow = (0_i64..500_000, 0_i64..500_000, 0_i64..21_600_000, 0_i32..300_000, -300_000_i32..300_000, skews, corner, arb_colour())
+            .prop_map(|(blur, dist, dir, sx, sy, (kx, ky), (align, rotate_with_shape), colour)| ShadowEntry {
                 blur_emu: blur,
                 dist_emu: dist,
                 dir,
@@ -712,9 +675,10 @@ mod generated {
                 scale_y: f64::from(sy) / 100_000.0,
                 skew_x: kx,
                 skew_y: ky,
+                align: align.map(Arc::from),
+                rotate_with_shape,
                 colour,
-            },
-        );
+            });
         let rest = (
             prop::option::of((0_i64..2_000_000, arb_colour()).prop_map(|(radius_emu, colour)| Box::new(GlowEntry { radius_emu, colour }))),
             prop::option::of(0_i64..2_000_000),

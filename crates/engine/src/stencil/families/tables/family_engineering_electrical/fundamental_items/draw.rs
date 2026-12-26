@@ -2,7 +2,7 @@
 //! it records (`facts.rs`). Each is drawn about the line between its connection points, so the classic file's smaller masters, whose looks the spec words alike, draw with the
 //! same builder in their own boxes.
 
-use super::super::kit::{Cv, F, Step, frame_at, line_frame};
+use super::super::kit::{Cv, F, Step, frame_at};
 use super::super::parts;
 use crate::stencil::maths::SameMaths;
 
@@ -33,25 +33,7 @@ pub(in crate::stencil) fn capacitor(c: &mut Cv) {
 }
 
 pub(in crate::stencil) fn inductor(c: &mut Cv) {
-    let (a, b) = c.ends(0, 1, ((0.0, 0.0), (1.0, 0.0))); // bumps stand on their ends: the foot of the box without two points
-    let f = line_frame(a, b);
-    let r = f.half / 4.0;
-    c.bumps(a, b, 4, 1.0);
-    let core = r * 1.45;
-    let magnetic = c.not_is("Core", "Magnetic");
-    c.hidden_when(&magnetic, |c| c.fl(&f, &[(-f.half, core), (f.half, core)]));
-    let gap = c.not_is("Core", "Magnetic with Gap");
-    c.hidden_when(&gap, |c| {
-        c.fl(&f, &[(-f.half, core), (-r * 0.4, core)]);
-        c.fl(&f, &[(r * 0.4, core), (f.half, core)]);
-    });
-    let fixed = format!("STRSAME({},\"Fixed\")", c.prop("Adjustability"));
-    c.hidden_when(&fixed, |c| parts::slant_arrow(c, &f, f.half * 0.8, r * 2.2));
-    for k in 1..=3 {
-        let taps = format!("LOOKUP({},\"0;1;2;3\")<{k}", c.prop("Taps"));
-        let s = -f.half + r * (2.0 * f64::from(k));
-        c.hidden_when(&taps, |c| c.fl(&f, &[(s, 0.0), (s, r * 2.6)]));
-    }
+    super::super::coil::inductor(c);
 }
 
 pub(in crate::stencil) fn half_inductor(c: &mut Cv) {
@@ -88,6 +70,8 @@ pub(in crate::stencil) fn delay_element(c: &mut Cv) {
     let (b, t) = body(c, &f, 0.55, 1.6);
     c.leads(&f, b);
     c.frect(&f, -b, -t, b, t);
+    // The classic master's points stand out of its box.
+    super::super::classic::delay_leads(c);
     let bar = b * 0.12;
     c.fl(&f, &[(-bar, -t * 0.6), (-bar, t * 0.6)]);
     c.fl(&f, &[(bar, -t * 0.6), (bar, t * 0.6)]);
@@ -319,6 +303,7 @@ pub(in crate::stencil) fn ferrite_core(c: &mut Cv) {
     c.fl(&f, &[(-f.half, -gap), (f.half, -gap)]);
     let back = f.half * 0.25;
     c.fl(&f, &[(-back, -gap * 3.0), (back, -gap * 3.0)]);
+    super::super::classic::core_lead(c);
 }
 
 pub(in crate::stencil) fn fuse(c: &mut Cv) {

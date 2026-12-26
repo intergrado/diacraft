@@ -1,14 +1,18 @@
 //! The shapes of the file that the save writes again as new ones: each goes, and the shape is written where it stood.
 
-use std::collections::{HashMap, HashSet};
+mod other_element;
+
+use std::collections::HashSet;
 
 use diacraft_doc::Page;
 
-use super::Nodes;
+use super::classify_shape::WORDS_INTO_GROUP;
+use super::{Node, Nodes};
 use crate::index::PageShapes;
 use crate::limits::Limits;
 use crate::write::elements::{own, picture_words};
 use crate::write::{WriteError, WriteWork};
+use other_element::needs_another;
 
 /// The groups of the model's page that the file holds as groups and of whose members the model keeps none: their members were all made again (the Planting Key's, when it shows
 /// other parts). Such a group is written as a new group where it stood and the file's goes, so no element of the file is moved or edited. A group that keeps one member of the file's is not
@@ -32,42 +36,65 @@ pub(super) fn groups(doc: &Page, base: &Page, held: &PageShapes, limits: &Limits
             out.insert(shape.id);
         }
     }
-    emptied(doc, base, held, limits, work, &mut out)?;
     Ok(out)
 }
 
-/// The shapes that hold deleted-member markers and have member shapes on one side alone: a delete left such a group with its markers alone, or an undo gave it a member again. The
-/// file holds the one as a `draw:g` and the other as a single element whose data holds the markers, so no edit of the element that is there makes the other: each is written anew where it stood.
-fn emptied(doc: &Page, base: &Page, held: &PageShapes, limits: &Limits, work: &mut WriteWork, out: &mut HashSet<u32>) -> Result<(), WriteError> {
-    if work.del_markers.is_empty() && work.base_del_markers.is_empty() {
-        return Ok(());
-    }
-    // Of each shape of the file's page that holds markers on either side: whether it has member shapes there.
-    let mut had: HashMap<u32, bool> = HashMap::new();
-    let mut pending: Vec<&diacraft_doc::Shape> = base.shapes.iter().map(|s| &**s).collect();
-    while let Some(shape) = pending.pop() {
-        work.charge_compared(limits)?;
-        if !work.base_del_markers.of(base.id, Some(shape.id)).is_empty() || !work.del_markers.of(doc.id, Some(shape.id)).is_empty() {
-            had.insert(shape.id, !shape.children.is_empty());
+/// Puts in `replaced` the shapes of the file whose element cannot say what they are now: those that gained or lost a picture ([`pictures`]), the objects whose words changed ([`reworded_objects`]), the groups of the file that are none any more, and the shapes that
+/// are a group now ([`made_a_group`]), the groups that lost their members and hold shapes again among them ([`PageShapes::was_a_group`]), and those that another element draws now ([`needs_another`]). `held` says which elements are a `draw:g`, and which are the plain shape that a group without its members draws, and
+/// `file` what outline each element has. The page is `height` inches high. → Whether there is one.
+pub(super) fn shapes(
+    (nodes, height): (&Nodes<'_>, f64),
+    (held, file): (&PageShapes, &PageShapes),
+    replaced: &mut HashSet<u32>,
+    work: &mut WriteWork,
+) -> Result<bool, WriteError> {
+    let before = replaced.len();
+    for now in &nodes.doc {
+        let is_group = own::is_drawn_group(now.shape);
+        if (held.is_group(now.id) && !is_group)
+            || (is_group && (held.was_a_group(now.id) || made_a_group(nodes, now)?))
+            || needs_another(nodes, now, (file, height), &mut work.cells_compared)
+        {
+            replaced.insert(now.id);
         }
-        pending.extend(shape.children.iter().map(|c| &**c));
     }
-    let mut pending: Vec<&diacraft_doc::Shape> = doc.shapes.iter().map(|s| &**s).collect();
-    while let Some(shape) = pending.pop() {
-        work.charge_compared(limits)?;
-        // It had members and has none, or had none and has some.
-        if had.get(&shape.id) == Some(&shape.children.is_empty()) && held.ordinal(shape.id).is_some() {
-            out.insert(shape.id);
+    reworded_objects(nodes, replaced, &mut work.cells_compared);
+    let regrouped = replaced.len() > before;
+    Ok(pictures(nodes, replaced)? || regrouped)
+}
+
+/// Puts in `replaced` the frames of embedded objects and tables whose words changed: no element of such a frame holds words of the shape's own, so the frame is written again, with its object and the
+/// files beside it, and its words ride in DiaCraft's data.
+fn reworded_objects(nodes: &Nodes<'_>, replaced: &mut HashSet<u32>, steps: &mut u64) {
+    for now in nodes.doc.iter().filter(|now| picture_words::is_object(now.shape)) {
+        let Some(was) = nodes.by_ord.get(&now.ord).and_then(|at| nodes.base.get(*at)) else { continue };
+        if picture_words::is_object(was.shape) && !own::words_same(was.shape, now.shape, steps) {
+            replaced.insert(now.id);
         }
-        pending.extend(shape.children.iter().map(|c| &**c));
     }
-    Ok(())
+}
+
+/// Whether the group `now` is a plain shape of the file: a data graphic of items makes it a group of the shapes that draw them, and Convert to Group one that others are put in. No element of a plain
+/// shape holds a shape, so the group is written where it stood. A shape of the file that went into it moves with its own element. **An object goes with its element and the files beside it**, which no
+/// group is given, and the words that another program wrote in a picture would go unseen: both are refused.
+fn made_a_group(nodes: &Nodes<'_>, now: &Node<'_>) -> Result<bool, WriteError> {
+    let Some(was) = nodes.by_ord.get(&now.ord).and_then(|at| nodes.base.get(*at)) else { return Ok(false) };
+    if own::is_drawn_group(was.shape) {
+        return Ok(false);
+    }
+    if picture_words::is_object_frame(was.shape) {
+        return Err(WriteError::Unsupported(WORDS_INTO_GROUP));
+    }
+    if picture_words::holds_others_words(was.shape) {
+        return Err(WriteError::Unsupported(picture_words::WORDS_TAKEN_WITH_PICTURE));
+    }
+    Ok(true)
 }
 
 /// Puts in `replaced` the shapes whose picture the model took away, gave another or gave first: a picture is a frame round its image and a shape without one is an outline, so no edit of
 /// the one element makes the other. What the shape keeps of its element's markup the new one is given, or the note says it has no place there. **The words another program wrote in the image** would go
 /// with it and nobody would know, so such a change is refused. An object frame is none of them. → Whether there is one.
-pub(super) fn pictures(nodes: &Nodes<'_>, replaced: &mut HashSet<u32>) -> Result<bool, WriteError> {
+fn pictures(nodes: &Nodes<'_>, replaced: &mut HashSet<u32>) -> Result<bool, WriteError> {
     let before = replaced.len();
     for now in &nodes.doc {
         let Some(was) = nodes.by_ord.get(&now.ord).and_then(|at| nodes.base.get(*at)) else { continue };

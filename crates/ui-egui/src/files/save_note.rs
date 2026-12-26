@@ -10,9 +10,10 @@
 //! note of what a LibreOffice save would drop is the engine's `notes`, shown once a session in the banner (`save.rs`).
 
 use diacraft_engine::across::{Carried, Target, words};
-use diacraft_engine::check::Outcome;
+use diacraft_engine::check::{Outcome, sentences};
 use diacraft_engine::drawiofile::written::{self, Written};
 use diacraft_engine::file::FileFormat;
+use diacraft_i18n::{filled, reason, tl};
 use egui::{Context, Rect};
 use serde_json::{Value, json};
 
@@ -73,7 +74,7 @@ impl DiacraftApp {
     /// Draws the note over the drawing area `area`, its top at `top` (below the banner when there is one): a card with a heading, each part as a paragraph, and a button that dismisses it.
     pub(crate) fn save_note_overlay(&mut self, ctx: &Context, t: Tokens, area: Rect, top: f32) {
         let Some(note) = self.saving.note.clone() else { return };
-        let heading = format!("A note about {}", note.name);
+        let heading = filled(tl!("A note about {name}"), &[("name", &note.name)]);
         let card = NoteCard {
             id: "save_note",
             element: "save-note",
@@ -86,7 +87,7 @@ impl DiacraftApp {
             words_width: (area.width() - 40.0 - 24.0 - 30.0).clamp(120.0, 520.0),
             room: (area.bottom() - top - 16.0 - 16.0 - 24.0).max(80.0),
             top: egui::pos2(area.center().x, top),
-            close: ("Dismiss note", "Dismiss"),
+            close: (tl!("Dismiss note"), tl!("Dismiss")),
         };
         if self.note_card(ctx, t, &card).1 {
             self.saving.note = None;
@@ -102,7 +103,7 @@ pub(crate) fn parts_of(format: Option<FileFormat>, result: &Value) -> Vec<String
     let mut parts = written_parts(result);
     parts.extend(carried_parts(format, result));
     if let Some(outcome) = result.get("checked").and_then(Outcome::from_json) {
-        parts.extend(diacraft_engine::check::words(&outcome).iter().map(|part| diacraft_engine::shown(part, PART_CHARS)));
+        parts.extend(checked_parts(&outcome));
     }
     parts
 }
@@ -110,7 +111,16 @@ pub(crate) fn parts_of(format: Option<FileFormat>, result: &Value) -> Vec<String
 /// The sentences of the summary of a diagram's write (the engine's words for its `written` field), each held to a limit, or none for a result with no such field.
 fn written_parts(result: &Value) -> Vec<String> {
     let Some(written) = result.get("written").and_then(Written::from_json) else { return Vec::new() };
-    written::words(&written).iter().map(|part| diacraft_engine::shown(part, PART_CHARS)).collect()
+    said(&written::words(&written))
+}
+
+/// The parts of the note for what the check found: each sentence in the display language, after the name of the class it is about.
+fn checked_parts(outcome: &Outcome) -> Vec<String> {
+    let said = |(label, sentence): (Option<&str>, String)| match label {
+        Some(label) => format!("{}: {}", reason(label), reason(&sentence)),
+        None => reason(&sentence).into_owned(),
+    };
+    sentences(outcome).into_iter().map(|part| diacraft_engine::shown(&said(part), PART_CHARS)).collect()
 }
 
 /// The parts of the note for the data the file carries (the engine's words for the `carried` field).
@@ -118,10 +128,17 @@ fn carried_parts(format: Option<FileFormat>, result: &Value) -> Vec<String> {
     let target = match format {
         Some(FileFormat::Vsdx) => Target::Vsdx,
         Some(FileFormat::Odg) => Target::Odg,
-        Some(FileFormat::Diacraft | FileFormat::Drawio | FileFormat::Excalidraw) | None => return Vec::new(),
+        Some(FileFormat::Diacraft | FileFormat::Drawio | FileFormat::Excalidraw | FileFormat::Bpmn) | None => return Vec::new(),
     };
-    let Some(carried) = result.get("carried").and_then(Carried::from_json) else { return Vec::new() };
-    words(target, &carried).iter().map(|part| diacraft_engine::shown(part, PART_CHARS)).collect()
+    let Some(mut carried) = result.get("carried").and_then(Carried::from_json) else { return Vec::new() };
+    // The names of the classes are words of their own, which the sentence around them holds as they are.
+    carried.classes = carried.classes.iter().map(|class| reason(class).into_owned()).collect();
+    said(&words(target, &carried))
+}
+
+/// The engine's sentences `words` as the note shows them: each in the display language and held to a limit.
+fn said<S: AsRef<str>>(words: &[S]) -> Vec<String> {
+    words.iter().map(|part| diacraft_engine::shown(&reason(part.as_ref()), PART_CHARS)).collect()
 }
 
 #[cfg(test)]

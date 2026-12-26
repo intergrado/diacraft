@@ -15,10 +15,11 @@ pub use evaluation::Evaluation;
 use std::cell::Cell;
 use std::sync::Arc;
 
-use diacraft_formula::{Expr, Formula, Qualifier};
+use diacraft_formula::{CellRef, Expr, Formula, Qualifier};
 
 use self::met_names::MetNames;
 use crate::eval::calls::registry::lookup;
+use crate::eval::references::data_rows::data_rows;
 
 /// The functions that act (the reference's page lists them as ones a rule may call and should not): a validation evaluation does nothing for each, and the call is TRUE. `SETF` and
 /// `SETATREF` are not here: the evaluator has them, and a validation evaluation never writes what they ask (`SetfMode::Inert`).
@@ -29,13 +30,17 @@ const ACTION_FUNCTIONS: [&str; 8] = ["CALLTHIS", "DOCMD", "GOTOPAGE", "HYPERLINK
 #[derive(Clone, Debug)]
 pub struct Expression {
     formula: Arc<Formula>,
+    /// The Shape Data rows it names of the sheet it is worked out on.
+    rows: Arc<[CellRef]>,
 }
 
 impl Expression {
     /// Parses `text`.
     #[must_use]
     pub fn parse(text: &str) -> Expression {
-        Expression { formula: Arc::new(diacraft_formula::parse(text)) }
+        let formula = diacraft_formula::parse(text);
+        let rows = formula.ast.as_ref().map(data_rows).unwrap_or_default();
+        Expression { formula: Arc::new(formula), rows: rows.into() }
     }
 
     /// The name of every function the expression calls, as written, in the order met, each name once (without regard to letter case). A text that does not parse calls none.

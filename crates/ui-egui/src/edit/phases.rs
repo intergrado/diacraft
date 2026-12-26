@@ -1,17 +1,55 @@
 //! The phases of one frame of the drawing area: comments and modals, the pointer frame, the scene and handle updates, the context click, text and extension input, the canvas pointer and tips.
 
+use std::time::Duration;
+
+use diacraft_i18n::tn;
 use egui::{Context, Response, Ui};
 
 use super::{Pointer, Tool, held_keys};
 use crate::app::DiacraftApp;
 use crate::edit::{Cx, HIT_REACH};
+use crate::features::subprocess::marker::open_words;
 use crate::help::ScreenTips as _;
+use crate::help::tips::TipThing;
+
+/// How much of a page one frame reads ahead of what asks for it: for how long, and how many shapes and looks at the members of groups at the most (a page of 5,000 shapes and as many members is
+/// read in one frame where the machine is that fast); and after how many of them the clock is looked at.
+const READ_FOR: Duration = Duration::from_millis(20);
+const READ_AT_ONCE: usize = 20_000;
+const LOOK_AFTER: usize = 64;
 
 impl DiacraftApp {
+    /// Reads the scene of `page` on for one frame's share, the shapes nearest the pointer first, or the middle of the view where the pointer is elsewhere (`scene/demand.rs`). → whether there is
+    /// more to read, for which the caller asks for another frame.
+    pub(crate) fn read_scene_ahead(&mut self, page: u32) -> bool {
+        let focus = self.ui.edit.hover.or_else(|| self.ui.views.get(&page).map(|view| view.center)).unwrap_or_default();
+        let clock = self.clock.clone();
+        let (began, mut look_at) = (clock.now(), LOOK_AFTER);
+        let mut more = |read: usize| {
+            if read < look_at {
+                return true;
+            }
+            look_at = read.saturating_add(LOOK_AFTER);
+            read < READ_AT_ONCE && clock.now().saturating_sub(began) < READ_FOR
+        };
+        self.ui.edit.scene.as_mut().is_some_and(|scene| !scene.read_ahead(focus, &mut more))
+    }
+
+    /// Whether the scene of the page on view is still being read ahead: once begun, it is read to its end, a share a frame.
+    pub(crate) fn is_reading_scene(&self) -> bool {
+        let scene = self.ui.edit.scene.as_ref().filter(|scene| Some(scene.page) == self.ui.page && scene.revision == self.session.revision());
+        scene.is_some_and(|scene| !scene.is_whole())
+    }
+
     /// The comments of the drawing, read once for each revision (`features/comments.rs`): the markers are painted from them, and a question or a file read drops the drag.
     pub(super) fn edit_comments_and_modal(&mut self, ctx: &Context, cx: &Cx) -> bool {
         // The comments of the drawing, read once for each revision (`features/comments.rs`): the markers are painted from them.
         self.comments_listing();
+        // The shapes that lead to a sub-process page, read once for each revision, for their markers.
+        self.read_subprocess_marks(cx.page);
+        // The shapes that carry a sign of the simulation view.
+        self.read_simulation_marks(cx.page);
+        self.read_simulation_counters(cx.page);
         // A question is on the screen, or a file is being read: the pointer is the card's, not the drawing's. A
         // drag that was on when the card came up is dropped, and not finished at the card's button.
         if self.is_modal_open() {
@@ -57,12 +95,24 @@ impl DiacraftApp {
             || !self.ui.edit.selection.is_empty()
             || (matches!(self.ui.edit.tool, Tool::Connector | Tool::Text | Tool::VerticalText | Tool::TextBlock | Tool::Draw(_)) && over.is_some())
             || self.ui.edit.after.is_some()
+            // The lines between the phases are over the page's own shapes, so the pointer asks the scene what else is there.
+            || over.is_some() && self.swimlane_present()
             // View > Connection Points marks the points of the shapes in view, which the scene holds.
             || self.ui.show_connection_points
             // AutoConnect's arrows are on the shape the pointer rests on, which the scene finds.
-            || (over.is_some() || self.ui.edit.tile.is_some()) && self.autoconnect_live();
+            || (over.is_some() || self.ui.edit.tile.is_some()) && self.autoconnect_live()
+            || self.is_reading_scene();
         if wants_scene {
+            let held = |app: &DiacraftApp| app.ui.edit.scene.as_ref().map(|scene| (scene.page, scene.revision));
+            let before = held(self);
             self.ensure_scene(cx.page);
+            // A scene made in this frame has had its share of the frame.
+            if held(self) == before {
+                self.read_scene_ahead(cx.page);
+            }
+            if self.is_reading_scene() {
+                ctx.request_repaint();
+            }
         }
         self.prune_guide(cx.page);
         self.settle_preview(ctx, cx.page);
@@ -79,17 +129,23 @@ impl DiacraftApp {
         self.controls_update(cx);
         // The vertices and control points the Pencil shows on the shape selected (`points.rs`).
         self.points_update(cx);
+        // The lines between the phases of a cross-functional flowchart (`phase_line.rs`).
+        self.phase_lines_update(cx.page);
+        // The markers of the sub-process pages, as links for assistive technology and the keyboard (`features/subprocess/marker.rs`).
+        self.subprocess_links(ui, cx);
+        // The signs of the simulation view, with their words (`features/simulation/marks.rs`).
+        self.tell_of_the_simulation_marks(ui, cx);
+        self.tell_of_the_simulation_counters(ui, cx);
         // Whether the pin shows (`pin.rs`): before the press, so that a press on the pin that shows is the pin's.
         let finger = frame.pressed && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Touch { .. })));
         self.pin_update(ctx, cx, frame.over, crate::edit::handles::pin::Touch { pressed: frame.pressed, finger });
         self.points_accessibility(ui, cx);
+        self.shape_focus_accessibility(ui, cx);
         if let Some(unread) = self.ui.edit.scene.as_ref().map(|s| s.unread).filter(|n| *n > 0)
             && !self.ui.edit.told_unread
         {
             self.ui.edit.told_unread = true;
-            self.set_notice(&format!(
-                "This page has more shapes than the mouse can select yet; {unread} are left out. The commands still reach them."
-            ));
+            self.set_notice(&unread_words(unread));
         }
     }
 
@@ -143,13 +199,23 @@ impl DiacraftApp {
             }
         }
         self.canvas_cursor(ctx, cx, frame.over);
+        let dragging = self.ui.edit.gesture.as_ref().is_some_and(|gesture| gesture.active);
+        if !dragging && frame.over.is_some_and(|at| self.marker_answers(cx, at).is_some()) {
+            ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
     }
 
     /// The control handle's tip, a shape's ScreenTip, or the gesture's one tip over the drawing area.
     pub(super) fn show_edit_tips(&mut self, ctx: &Context, response: &Response, cx: &Cx, frame: &Pointer) {
         // Hovering a control handle shows what it does: its row's tip. Where there is none, a shape that has a ScreenTip shows it (`insert/screen_tip.rs`). Both are the
         // drawing's tip of Show other ScreenTips, and one tip is up at a time.
-        let mut tip = frame.over.and_then(|at| self.control_tip(cx, cx.page_at(at)).or_else(|| self.points_tip(cx, cx.page_at(at))));
+        let marker = frame.over.filter(|_| self.ui.edit.gesture.is_none() || frame.pressed).and_then(|at| self.marker_answers(cx, at));
+        let mut tip = marker.map(|marker| (TipThing::Marker { page: cx.page, id: marker.id }, open_words(&marker.name)));
+        tip = tip.or_else(|| frame.over.filter(|_| self.ui.edit.gesture.is_none() || frame.pressed).and_then(|at| self.simulation_mark_tip(cx, at)));
+        tip = tip.or_else(|| {
+            frame.over.filter(|_| self.ui.edit.gesture.is_none() || frame.pressed).and_then(|at| self.simulation_counter_tip(ctx, cx, at))
+        });
+        tip = tip.or_else(|| frame.over.and_then(|at| self.control_tip(cx, cx.page_at(at)).or_else(|| self.points_tip(cx, cx.page_at(at)))));
         // A press on the drawing begins a gesture, and no tip comes up while it lasts. The press itself reaches the tip, which it shuts as a press does a ribbon control's.
         if tip.is_none()
             && (self.ui.edit.gesture.is_none() || frame.pressed)
@@ -157,8 +223,21 @@ impl DiacraftApp {
         {
             tip = self.shape_screen_tip(ctx, cx, at);
         }
-        if let Some(tip) = tip {
-            response.clone().drawing_tip(tip);
+        if let Some((thing, words)) = tip {
+            response.clone().drawing_tip(thing, words);
         }
     }
 }
+
+/// What the notice says of the `unread` shapes of a page that the mouse cannot select yet.
+fn unread_words(unread: usize) -> String {
+    tn!(
+        u64::try_from(unread).unwrap_or(u64::MAX),
+        "This page has more shapes than the mouse can select yet; {n} is left out. The commands still reach it.",
+        "This page has more shapes than the mouse can select yet; {n} are left out. The commands still reach them."
+    )
+}
+
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/ui-egui/src/edit/phases/tests.rs"]
+mod tests;

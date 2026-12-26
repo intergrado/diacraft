@@ -52,7 +52,7 @@ pub(crate) fn reopen(xml: &str) -> Document {
 }
 
 /// The `diagram` elements of `xml`, whole, in order.
-fn diagrams(xml: &str) -> Vec<&str> {
+pub(crate) fn diagrams(xml: &str) -> Vec<&str> {
     xml.split("</diagram>").filter_map(|part| part.find("<diagram ").map(|at| &part[at..])).collect()
 }
 
@@ -249,7 +249,6 @@ fn v24_page_size_and_scale() {
     let (xml, saved) = save(&doc);
     assert!(xml.contains(r#"<mxGraphModel page="1" pageScale="1" pageWidth="850" pageHeight="1100">"#), "{xml}");
     assert_eq!(saved.pages, 1);
-
     let scaled = sized(PageBuilder::new(), 17.0, 22.0).cell("DrawingScale", "2").shape(rect(1, 10.0, 20.0, 2.0, 1.0));
     let doc = one_page(scaled);
     let (xml, saved) = save(&doc);
@@ -273,9 +272,9 @@ fn v24_page_size_and_scale() {
     assert_eq!(count(&saved.written, "drawio_write_scale_dropped"), 1);
 }
 
-/// The colour page: the page "Background colour" with one rectangle, as the reader makes it.
-fn colour_page(line_pattern: &str) -> PageBuilder {
-    letter().name("Background colour").background().shape(
+/// The colour page: the page `name` with one rectangle, as the reader makes it.
+pub(crate) fn colour_page(name: &str, line_pattern: &str) -> PageBuilder {
+    letter().name(name).background().shape(
         box_geometry(boxed(1, 4.25, 5.5, 8.5, 11.0), 8.5, 11.0)
             .cell("FillForegnd", "#FFCC00")
             .cell("LinePattern", line_pattern)
@@ -289,7 +288,7 @@ pub(crate) fn v25_doc(line_pattern: &str) -> Document {
         .page(1, letter().name("B").back_page(4))
         .page(2, letter().name("C").back_page(3))
         .page(3, letter().name("D").background().shape(ellipse(1, 2.0, 2.0, 1.0, 1.0)))
-        .page(4, colour_page(line_pattern))
+        .page(4, colour_page("Background color", line_pattern))
         .build()
 }
 
@@ -316,7 +315,7 @@ fn v25_background_pages_and_the_colour_page() {
     // Read back: the drawing again.
     let back = reopen(&xml);
     assert_eq!(back.pages.len(), 5);
-    let colour = back.pages.iter().find(|p| &*p.name == "Background colour").expect("the colour page");
+    let colour = back.pages.iter().find(|p| &*p.name == "Background color").expect("the colour page");
     assert!(colour.background);
     let names = |name: &str| back.pages.iter().find(|p| &*p.name == name).expect("page");
     assert_eq!(names("A").back_page, Some(colour.id));
@@ -750,8 +749,11 @@ fn every_class_the_mapping_counts_has_its_sentence() {
         "drawio_write_group_as_line",
         "drawio_write_runs_joined",
         "drawio_write_behaviour_dropped",
+        "drawio_write_params_dropped",
+        "drawio_write_group_figure_hidden",
         "drawio_write_comment_dropped",
         "drawio_write_scale_dropped",
+        "drawio_write_page_grown",
         "drawio_write_macros_left_out",
     ];
     assert_eq!(CLASSES.iter().map(|(class, _, _)| *class).collect::<Vec<_>>(), table);
@@ -759,12 +761,10 @@ fn every_class_the_mapping_counts_has_its_sentence() {
         assert!(!one.is_empty() && !many.is_empty(), "{class}");
         assert!(!one.contains("draw.io") && !many.contains("draw.io"), "{class}: no sentence names the format");
     }
-    // The sources of the mapping name no class that is not in the table.
     let mut found = 0;
     for (path, source) in module_sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src/draw/copy/diagram_copy"), 15) {
         for (at, _) in source.match_indices("\"drawio_write_") {
-            let rest = &source[at + 1..];
-            let word = &rest[..rest.find('"').unwrap()];
+            let word = source[at + 1..].split('"').next().unwrap();
             assert!(table.contains(&word), "{}: {word} has no sentence", path.display());
             found += 1;
         }
@@ -1032,7 +1032,7 @@ fn runs(doc: &Document, page: u32, id: u32) -> Vec<(String, bool)> {
     };
     let mut out: Vec<(String, bool)> = Vec::new();
     let mut row = 0;
-    for part in shown_parts_with(&res, &at).iter() {
+    for part in shown_parts_with(&diacraft_engine::draw::worked::Worked::new(doc), &at).iter() {
         let text = match part {
             diacraft_doc::TextPart::Cp(ix) => {
                 row = *ix;

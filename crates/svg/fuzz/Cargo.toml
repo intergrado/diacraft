@@ -25,10 +25,10 @@ diacraft-doc = { path = "../../doc" }
 # reach a workspace of its own. These lines are the root's (its comments say why each is there) and move with them; the font line is the one
 # independent workspaces repeat for diacraft-fonts, as the calc and odg fuzz crates do.
 [patch.crates-io]
-epaint_default_fonts = { git = "https://github.com/intergrado/egui.git", rev = "c8792b019599fab7f71b9831e0cdbe869e3b9fae" }
-linesweeper = { git = "https://github.com/intergrado/craft-libs", rev = "dfbd5e87dc3e2e1e3ccd87ead9a589ddd79fd9de" }
+epaint_default_fonts = { git = "https://github.com/intergrado/egui.git", rev = "b9391a62a79704b78c7d3a8050e156e084159d47" }
+linesweeper = { git = "https://github.com/intergrado/craft-libs", rev = "44be7c3e8ff87e4e34e83f3d37620b2936453003" }
 
-# The input and the properties of the target, which the reader's tests include (`integration-tests/crates/svg/it/read_fuzz.rs` includes `src/lib.rs`).
+# The input and the properties of the target, which the reader's tests include (`integration-tests/crates/svg/it/read/read_fuzz.rs` includes `src/lib.rs`).
 [lib]
 test = false
 doc = false

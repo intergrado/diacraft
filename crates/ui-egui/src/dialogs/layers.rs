@@ -1,16 +1,17 @@
 //! The Layer Properties, Assign to Layer and New Layer dialogs of Home > Editing > Layers.
 //!
-//! * **Layer Properties** lists the page's layers with their boxes and colour, and works on a draft: Apply and OK send one `command.batch`,
+//! * **Layer Properties** lists the page's layers with their boxes and colour, and works on a draft: Apply and OK send one `layer.apply`,
 //!   one undo step, and Apply is greyed while the draft would send nothing (R34 (c)). Remove asks first about a layer that has shapes,
 //!   and a locked layer cannot be active.
-//! * **Assign to Layer** shows a box for each layer, ticked, clear or mixed over the shapes selected, and OK sends one `command.batch`,
-//!   "Assign to layer". On a page with no layer it opens with New Layer over it (R34 (a)).
+//! * **Assign to Layer** shows a box for each layer, ticked, clear or mixed over the shapes selected, and OK makes the layers and the
+//!   assignments as one undo step, "Assign to layer". On a page with no layer it opens with New Layer over it (R34 (a)).
 //! * **New Layer** (R34 (b)) is New... of either: OK gives the name to the dialog under it, which makes the layer with its own OK.
 //!
 //! A name the engine refuses is said in the dialog, which stays open. `docs/commands/page.md`, "Layers", gives the rules.
 
 mod assign_dialog;
 mod assign_view;
+mod columns;
 mod properties_dialog;
 mod properties_view;
 mod row;
@@ -19,14 +20,17 @@ pub(crate) use assign_dialog::AssignDialog;
 pub(crate) use properties_dialog::PropertiesDialog;
 
 use assign_view::{Pressed, assign_actions, assign_footer, assign_keys, assign_layers};
+use columns::{COLUMNS, FLAGS};
 use properties_view::{properties_actions, properties_colour_row, properties_name_box, properties_remove_question, properties_transparency};
 use row::Row;
 
 use diacraft_engine::draw::layers::{Layer, MAX_NAME_CHARS, check_new_name, lists_of, page_layers};
-use egui::{Context, CornerRadius, Id, Key, Modifiers, RichText, Sense, Stroke, Ui, vec2};
+use diacraft_i18n::{context_text, filled, nc_, reason, text, tl};
+use egui::{Context, CornerRadius, Id, Key, RichText, Sense, Stroke, Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
+use crate::commands::refusal::refusal_words;
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets::{BoxMark, paint_check_box};
 use crate::window::widgets::{follow_keyboard, room_of_rows, rows_in_view};
@@ -182,13 +186,11 @@ impl DiacraftApp {
     /// Sends what the Layer Properties dialog changed. `close` ends the dialog after (OK), else it starts again from the page as it is (Apply). A refusal is said in the dialog.
     fn apply_layer_properties(&mut self, close: bool) {
         let Some(dialog) = self.ui.layers.properties.as_ref() else { return };
-        let (page, commands) = (dialog.page, dialog.commands());
-        // A batch even for one command, so that the step of Undo is named as the dialog is.
-        let result = if commands.is_empty() {
-            Ok(())
-        } else {
-            let steps: Vec<Value> = commands.iter().map(|(id, params)| json!({"command": id, "params": params})).collect();
-            self.execute("command.batch", &json!({"commands": steps, "label": "Layer Properties"})).map(|_| ())
+        let (page, changes) = (dialog.page, dialog.changes());
+        // One command for them all: a page holds more layers than a batch takes commands.
+        let result = match changes {
+            None => Ok(()),
+            Some(changes) => self.execute("layer.apply", &changes).map(|_| ()),
         };
         match result {
             Ok(()) if close => self.close_layer_properties(),
@@ -199,7 +201,7 @@ impl DiacraftApp {
             }
             Err(e) => {
                 if let Some(d) = self.ui.layers.properties.as_mut() {
-                    d.error = Some(e.to_string());
+                    d.error = Some(refusal_words(&e));
                 }
             }
         }
@@ -213,14 +215,14 @@ impl DiacraftApp {
             [(id, params)] => self.execute(id, params).map(|_| ()),
             many => {
                 let steps: Vec<Value> = many.iter().map(|(id, params)| json!({"command": id, "params": params})).collect();
-                self.execute("command.batch", &json!({"commands": steps, "label": "Assign to layer"})).map(|_| ())
+                self.execute("command.batch", &json!({"commands": steps, "label": nc_!("command", "Assign to layer")})).map(|_| ())
             }
         };
         match result {
             Ok(()) => self.close_assign_layer(),
             Err(e) => {
                 if let Some(d) = self.ui.layers.assign.as_mut() {
-                    d.error = Some(e.to_string());
+                    d.error = Some(refusal_words(&e));
                 }
             }
         }
@@ -288,23 +290,23 @@ impl DiacraftApp {
             ctx.request_repaint();
             return None;
         }
-        let width = (ctx.content_rect().width() - 80.0).clamp(240.0, 320.0);
+        let width = (crate::dialog_room(ctx).width() - 80.0).clamp(240.0, 320.0);
         let (mut ok, mut cancel) = (false, false);
         let typing = ctx.text_edit_focused();
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("new_layer_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("new_layer_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("New Layer").font(theme::font(size::TAB + 1.0)).color(t.text));
+            ui.label(RichText::new(tl!("New Layer")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Layer name").font(theme::font(size::LABEL)).color(t.text_dim));
+                ui.label(RichText::new(tl!("Layer name")).font(theme::font(size::LABEL)).color(t.text_dim));
                 let edit = ui.add(
                     egui::TextEdit::singleline(&mut new.name)
                         .desired_width(ui.available_width())
                         .char_limit(MAX_NAME_CHARS)
                         .font(theme::font(size::LABEL)),
                 );
-                let edit = edit.accessible_name("Layer name");
+                let edit = edit.accessible_name(tl!("Layer name"));
                 seen.push(("new_layer.name".to_owned(), edit.rect, true));
                 if edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                     ok = true;
@@ -325,7 +327,7 @@ impl DiacraftApp {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "new_layer", None);
-                for (label, key) in [("OK", "new_layer.ok"), ("Cancel", "new_layer.cancel")] {
+                for (label, key) in [(tl!("OK"), "new_layer.ok"), (tl!("Cancel"), "new_layer.cancel")] {
                     let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                     seen.push((key.to_owned(), b.rect, true));
                     if b.clicked() {
@@ -338,10 +340,10 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        if crate::window::widgets::take_escape(ctx, self.ui.menu_was_open) {
             cancel = true;
         }
-        if !typing && crate::window::widgets::take_default_enter(ctx) {
+        if !typing && crate::window::widgets::take_default_enter(ctx, self.ui.menu_was_open) {
             ok = true;
         }
         if cancel {
@@ -353,7 +355,7 @@ impl DiacraftApp {
         match check_new_name(&new.name, taken.iter().map(String::as_str)) {
             Ok(name) => Some(NewLayerAnswer::Add(name)),
             Err(refused) => {
-                new.error = Some(refused.message);
+                new.error = Some(reason(&refused.message).into_owned());
                 // The name box takes the keyboard again, for the name to be changed.
                 new.focused = false;
                 ctx.request_repaint();
@@ -363,7 +365,7 @@ impl DiacraftApp {
     }
 
     fn properties_dialog(&mut self, ctx: &Context, t: Tokens) {
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(320.0, 680.0);
         let list_h = (screen.height() - 330.0).clamp(90.0, 230.0);
         let table = self.swatch_table();
@@ -373,9 +375,9 @@ impl DiacraftApp {
         // Escape takes the keyboard from the box before the box is drawn, so what Escape ends is what was there before.
         let renaming = d.renaming.is_some();
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("layer_properties_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("layer_properties_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Layer Properties").font(theme::font(size::TAB + 1.0)).color(t.text));
+            ui.label(RichText::new(tl!("Layer Properties")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
             let scroll = egui::ScrollArea::vertical()
                 .id_salt("layer_properties_list")
@@ -396,10 +398,10 @@ impl DiacraftApp {
             }
             ui.add_space(6.0);
             // Apply waits for the draft to have something to send.
-            let changed = !d.commands().is_empty();
+            let changed = d.changes().is_some();
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "layer_properties", None);
-                for (label, key) in [("OK", "layers.ok"), ("Apply", "layers.apply"), ("Cancel", "layers.cancel")] {
+                for (label, key) in [(tl!("OK"), "layers.ok"), (tl!("Apply"), "layers.apply"), (tl!("Cancel"), "layers.cancel")] {
                     let enabled = key != "layers.apply" || changed;
                     let b =
                         ui.add_enabled(enabled, egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
@@ -420,7 +422,7 @@ impl DiacraftApp {
         }
         // With New Layer over it the keys are New Layer's.
         let own_keys = d.new_layer.is_none() && !egui::Popup::is_any_open(ctx);
-        if own_keys && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        if own_keys && crate::window::widgets::take_escape(ctx, self.ui.menu_was_open) {
             // Escape ends the question or the typing before it ends the dialog.
             if d.confirm.is_some() {
                 d.confirm = None;
@@ -430,7 +432,7 @@ impl DiacraftApp {
                 cancel = true;
             }
         }
-        if own_keys && !typing && d.confirm.is_none() && crate::window::widgets::take_default_enter(ctx) {
+        if own_keys && !typing && d.confirm.is_none() && crate::window::widgets::take_default_enter(ctx, self.ui.menu_was_open) {
             ok = true;
         }
         self.ui.layers.properties = Some(d);
@@ -444,16 +446,16 @@ impl DiacraftApp {
     }
 
     fn assign_dialog(&mut self, ctx: &Context, t: Tokens) {
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(280.0, 400.0);
         let list_h = (screen.height() - 300.0).clamp(90.0, 240.0);
         let Some(mut d) = self.ui.layers.assign.take() else { return };
         let mut press = Pressed::default();
         let typing = ctx.text_edit_focused();
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("assign_layer_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("assign_layer_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Layer").font(theme::font(size::TAB + 1.0)).color(t.text));
+            ui.label(RichText::new(tl!("Layer")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
             assign_layers(ui, &t, &mut d, list_h, &mut seen);
             assign_actions(ui, &mut d, &mut seen);
@@ -461,7 +463,7 @@ impl DiacraftApp {
         });
         crate::dialogs::ask::keep_centred(ctx, modal.response.rect);
         self.note_assign_seen(seen);
-        assign_keys(ctx, typing, &d, &mut press);
+        assign_keys(ctx, typing, self.ui.menu_was_open, &d, &mut press);
         self.finish_assign(d, press);
     }
 }
@@ -512,8 +514,8 @@ fn properties_list(ui: &mut Ui, t: &Tokens, d: &mut PropertiesDialog, table: &[(
     // The header stands right above the first row laid out, so that each row is where it would be with all of them laid out.
     room_of_rows(ui, ROW_PITCH, rows.start);
     egui::Grid::new("layer_properties_grid").num_columns(9).min_col_width(26.0).spacing(vec2(6.0, 2.0)).show(ui, |ui| {
-        for head in ["Name", "#", "Visible", "Print", "Active", "Lock", "Snap", "Glue", "Color"] {
-            ui.label(RichText::new(head).font(theme::font(size::LABEL)).color(t.text_dim));
+        for head in COLUMNS {
+            ui.label(RichText::new(context_text("dialog.layers", head)).font(theme::font(size::LABEL)).color(t.text_dim));
         }
         ui.end_row();
         ui.skip_ahead_auto_ids(rows.start * IDS_OF_A_ROW);
@@ -539,10 +541,10 @@ fn properties_list(ui: &mut Ui, t: &Tokens, d: &mut PropertiesDialog, table: &[(
             }
             ui.label(RichText::new(row.shapes().to_string()).font(theme::font(size::LABEL)).color(t.text_dim));
             let mut flags = [row.visible, row.print, row.active, row.lock, row.snap, row.glue];
-            for (k, key) in ["visible", "print", "active", "lock", "snap", "glue"].into_iter().enumerate() {
+            for (k, (key, said)) in FLAGS.into_iter().enumerate() {
                 let enabled = !(key == "active" && row.lock);
                 let on = flags.get(k).copied().unwrap_or(false);
-                if tick(ui, t, on, enabled, &format!("{} {key}", row.name), format!("layers.row.{at}.{key}"), seen)
+                if tick(ui, t, on, enabled, &filled(text(said), &[("layer", &row.name)]), format!("layers.row.{at}.{key}"), seen)
                     && let Some(flag) = flags.get_mut(k)
                 {
                     *flag = !*flag;
@@ -562,7 +564,7 @@ fn properties_list(ui: &mut Ui, t: &Tokens, d: &mut PropertiesDialog, table: &[(
             }
             row.lock = lock;
             let coloured = row.colour.is_some();
-            if tick(ui, t, coloured, true, &format!("{} color", row.name), format!("layers.row.{at}.color"), seen) {
+            if tick(ui, t, coloured, true, &filled(tl!("{layer} color"), &[("layer", &row.name)]), format!("layers.row.{at}.color"), seen) {
                 row.colour = if coloured { None } else { d.colour_for_box(table) };
                 d.selected = Some(at);
             }

@@ -1,9 +1,11 @@
-//! **A data file read beside the session.** A command that reads a data file has two halves: the one that reads and parses the file, which may take long, and the one that changes the drawing. A
-//! program that must not wait asks [`Session::file_work`] for the first, runs it on any thread ([`FileWork::run`]), hands what it read to the session ([`Session::hold_files_read`]) and runs
-//! the command, which then reads nothing. The command alone does both in a row, with the same answer and the same refusals.
+//! **A file read beside the session.** A command that reads a data file, or the files of a dictionary, has two halves: the one that reads and parses them,
+//! which may take long, and the one that changes the drawing or the person's settings. A program that must not wait asks [`Session::file_work`] for the
+//! first, runs it on any thread ([`FileWork::run`]), hands what it read to the session ([`Session::hold_files_read`]) and runs the command, which then
+//! reads nothing. The command alone does both in a row, with the same answer and the same refusals.
 //!
 //! **The file is read under the automation roots of the thread that runs the work**, so a program takes its scope with it (`file_access::ScopeHandle`).
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -14,12 +16,14 @@ use super::data_link::read_file;
 use super::data_refresh::{self, SetAsked, SourceAsked};
 use super::files_read::{FilesRead, ReadHalf};
 use crate::Session;
+use crate::cmd::diagrams::org_photos;
+use crate::cmd::text::proofing::{self, Given};
 use crate::cmd::{checked_params, find_command};
 use crate::data_refresh::FileMemory;
 use crate::error::{EngineError, Result, bad, shown};
 use crate::org_import::{self, EmployeeSource};
 
-/// The reading half of a command that reads data files, or of a step of the organization chart wizard. It holds nothing of the session: it runs on any thread.
+/// The reading half of a command that reads data files, a dictionary's files or a folder of pictures, or of a step of the organization chart wizard. It holds nothing of the session: it runs on any thread.
 pub struct FileWork {
     command: &'static str,
     params: Value,
@@ -35,6 +39,8 @@ enum Half {
     Chart,
     Employees { path: String, format: Option<String> },
     EmployeeTable { source: Arc<EmployeeSource>, choice: usize, headers: bool },
+    Dictionary(Given),
+    Photos { folder: String, names: HashSet<String> },
 }
 
 impl FileWork {
@@ -83,6 +89,8 @@ impl FileWork {
                 None => own(&asked.set).into_iter().collect(),
             },
             Half::Employees { path, .. } => vec![path.clone()],
+            Half::Photos { folder, .. } => vec![folder.clone()],
+            Half::Dictionary(_) => ["aff", "dic", "file"].iter().filter_map(|key| self.params.get(key)?.as_str().map(str::to_owned)).collect(),
         };
         paths.into_iter().map(|path| std::path::absolute(&path).unwrap_or_else(|_| PathBuf::from(path))).collect()
     }
@@ -99,14 +107,17 @@ impl FileWork {
             Half::Chart => ReadHalf::Chart(org_import::read_chart(&params)),
             Half::Employees { path, format } => ReadHalf::Employees(org_import::open_source(&path, format.as_deref())),
             Half::EmployeeTable { source, choice, headers } => ReadHalf::EmployeeTable(source.table(choice, headers)),
+            Half::Dictionary(given) => ReadHalf::Dictionary(proofing::read(&given)),
+            Half::Photos { folder, names } => ReadHalf::Photos(org_photos::read_folder(&folder, &names)),
         };
         FilesRead::new(command, params, half)
     }
 }
 
 impl Session {
-    /// The half of the command `id` that reads its files, for a program that runs it beside the session: `data.preview`, `data.import`, `data.refresh`, `data.configure_refresh` or
-    /// `orgchart.import`. `None` when this call reads no file, as one of `data.configure_refresh` that changes the interval alone. What the command refuses before it reads is refused here.
+    /// The half of the command `id` that reads its files, for a program that runs it beside the session: `data.preview`, `data.import`, `data.refresh`, `data.configure_refresh`,
+    /// `orgchart.import`, `orgchart.pictures_from_folder` or `language.add_dictionary`. `None` when this call reads no file, as one of `data.configure_refresh` that changes the interval
+    /// alone. What the command refuses before it reads is refused here.
     pub fn file_work(&self, id: &str, params: &Value) -> Result<Option<FileWork>> {
         let spec = find_command(id).ok_or_else(|| EngineError::UnknownCommand(shown(id)))?;
         let params = checked_params(spec, params)?.into_owned();
@@ -120,6 +131,11 @@ impl Session {
                 None => return Ok(None),
             },
             "orgchart.import" => Half::Chart,
+            "language.add_dictionary" => Half::Dictionary(proofing::work_of(self, &params)?),
+            "orgchart.pictures_from_folder" => {
+                let asked = org_photos::asked(self, &params)?;
+                Half::Photos { folder: asked.folder, names: asked.names }
+            }
             _ => return Err(bad(spec.id, "the command reads no data file")),
         };
         Ok(Some(FileWork { command: spec.id, params, half }))

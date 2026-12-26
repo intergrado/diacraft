@@ -88,8 +88,8 @@ fn a_container_has_its_role_its_settings_its_strip_and_four_connection_points() 
 
 #[test]
 fn a_container_and_a_text_box_connect_at_the_middles_of_their_sides() {
-    // Their own four ports, whatever the Rectangle master's are: the top, the left, the bottom and the right, each leaving its side.
-    let want = [(0.5, 1.0, 0.0, 1.0), (0.0, 0.5, -1.0, 0.0), (0.5, 0.0, 0.0, -1.0), (1.0, 0.5, 1.0, 0.0)];
+    // Their own four ports, whatever the Rectangle master's are: the top, the left, the bottom and the right, each facing into the box.
+    let want = [(0.5, 1.0, 0.0, -1.0), (0.0, 0.5, 1.0, 0.0), (0.5, 0.0, 0.0, 1.0), (1.0, 0.5, -1.0, 0.0)];
     for section in
         [crate::stencil::text_box::sides("container", "Container", 3.0, 2.0), crate::stencil::text_box::sides("text_box", "Text Box", 3.0, 2.0)]
     {

@@ -10,22 +10,22 @@
 //! [`MAX_SHAPE_DEPTH`]). A name is checked at the write that sets it ([`check_page_name`]), so a page a file named blank stops no other edit.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss,
-    reason = "model sizes and counts are bounded by the document limits, and style bits, stand-in pixels and bevel steps are range-checked or clamped before the cast"
-)]
 
 pub mod bevel;
+pub mod connector_block;
+pub mod event_glue;
 pub mod formula_glue;
+pub mod handle_glue;
 pub mod lang;
 pub mod print_header_footer;
+pub mod text_wrap;
 
 mod catalogue;
 pub(crate) mod data;
 mod digits;
+mod event_list;
 pub(crate) mod held;
+mod outline_faces;
 pub(crate) mod parts;
 mod sheet;
 mod splitmix;
@@ -35,8 +35,8 @@ mod theme_data;
 
 pub use catalogue::{
     CellClass, CellInfo, DISPLAY_ORDER, DisplaySection, Family, Keying, SECTION_NAMES, SECTION_SPELLINGS, SectionKind, SectionRules, SheetKind,
-    cell_info, direct_cell_spelling, display_group, display_section, ix_to_row_number, keying, listed_cells, next_row_number, row_number_to_ix,
-    section_class, section_spelling,
+    cell_info, direct_cell_spelling, display_group, display_section, geometry_kind, is_relative, ix_to_row_number, keying, listed_cells,
+    next_row_number, row_number_to_ix, section_class, section_spelling,
 };
 pub use data::alt_text;
 pub use data::comments::{
@@ -48,48 +48,59 @@ pub use data::shape_data_sets::{
     SET_CELLS, SHAPE_DATA_SETS_ELEMENT, SetCell, SetField, ShapeDataSet, ShapeDataSets, ShapeDataSetsError,
 };
 pub use data::validation::{
-    Issue, MAX_EXPRESSION_BYTES, MAX_ISSUES, MAX_RULE_SETS, MAX_RULES, MAX_VALIDATION_TEXT_BYTES, Properties, Rule, RuleSet, Validation,
-    ValidationError,
+    Issue, MAX_EXPRESSION_BYTES, MAX_ISSUES, MAX_RULE_SETS, MAX_RULES, MAX_VALIDATION_TEXT_BYTES, Properties, Rule, RuleSet, VALIDATION_CONTENT_TYPE,
+    Validation, ValidationError,
 };
 pub use diacraft_formula::Formula;
 pub use digits::{digits, flag};
+pub use event_list::DocumentEvent;
+pub use held::file_lines::{FileLine, FileLines};
 pub use held::odf;
 pub use held::odf::{
-    DefFamily, Definition, ELEMENT_IDS, FILL_STYLE_CELLS, FILL_STYLE_SECTIONS, Held, HeldGroup, HeldStyleValue, KeptStyle, MAX_DEFINITIONS,
-    MAX_LIST_LEVELS, OWN_GRADIENT_PREFIX, OdfDoc, OdfListLevel, OdfPage, OdfParagraph, OdfRow, OdfRun, OdfShape, OdfStyle, OdfText, OdfTextStyle,
-    TextGroup, copied_text, count_read_here, ext_without_element_ids, fill_style_stamp, held_fill_attr, read_here, without_element_ids,
-    without_names,
+    DefFamily, Definition, ELEMENT_IDS, EMPTY_TEXT_SECTIONS, FILL_STYLE_CELLS, FILL_STYLE_SECTIONS, Held, HeldGroup, HeldStyleValue, KeptStyle,
+    MAX_DEFINITIONS, MAX_LIST_LEVELS, OWN_GRADIENT_PREFIX, OdfDoc, OdfLinkPlace, OdfLinks, OdfListLevel, OdfPage, OdfParagraph, OdfRow, OdfRun,
+    OdfShape, OdfStyle, OdfText, OdfTextStyle, TextGroup, copied_text, count_read_here, empty_text_as_read, empty_text_record, empty_text_stamp,
+    ext_without_element_ids, fill_style_stamp, held_fill_attr, is_empty_text_record, read_here, without_element_ids, without_names,
 };
 pub use held::stamp;
-pub use held::stamp::{Digest, Stamp, stamp_all, stamp_cells, stamp_row, stamp_rows_named, stamp_sections, stamp_text_group, stamp_text_row};
+pub use held::stamp::{
+    Digest, Stamp, stamp_all, stamp_cells, stamp_characters, stamp_row, stamp_rows_named, stamp_sections, stamp_text_group, stamp_text_row,
+};
 pub use held::standin;
+pub use outline_faces::{FACES_ROW, Face, Shade, faces_text, read_faces};
+pub use parts::common_form::CommonForm;
 pub use parts::diacraft_data::{DIACRAFT_URN, DIACRAFT_VERSION, PAGE_BREAKS_CHILD};
 pub use parts::document::{ColorEntry, DocProps, Document, FaceName};
+pub use parts::first_rows::first_rows;
+pub use parts::formula_pages::FormulaPages;
+pub use parts::master_names::MasterKeys;
 pub use parts::package;
 pub use parts::package::{
     ContentTypeRow, CustomProp, DIACRAFT_APPLICATION, Ext, ExtData, ExtSide, Format, KEPT_BLOB, Kept, MAX_PARTS, Part, PartRole, Rel,
-    VSDX_OBJECT_FOLDERS, VsdxHeld, VsdxRest, is_macro_name, is_macro_part, is_object_part, odf_role_of,
+    VSDX_OBJECT_FOLDERS, VsdxHeld, VsdxRest, is_macro_name, is_macro_part, is_object_part, odf_role_of, package_names_diacraft,
 };
 pub use parts::page_names::{is_page_and_digits, page_name_key};
+pub use parts::paragraph_breaks::{breaks_kept, breaks_kept_after, is_indentation};
 pub use parts::part::{Connect, Connects, Master, Page, SchemeId, Style, Theme};
 pub use parts::program_properties::{PROGRAM_PROPERTIES, is_program_property};
 pub use parts::shape::{ForeignData, MAX_SHAPE_DEPTH, Media, REL_SOURCE, SHAPE_ID_ROWS, Shape, ShapeList, ShapeType, ShapeWalk, Text, TextPart};
 pub use parts::snap_words::{MAX_SNAP_ANGLES_READ, SnapWords, is_other_namespace, namespace_attribute};
 pub use parts::window_flags::{WindowFlags, with_drawing_window};
 pub use sheet::cached_unit::CachedUnit;
-pub use sheet::cell::{Cell, CellExtra, FormulaSlot, INHERIT_MARKER, NO_FORMULA_MARKER, Origin, TEXT_VALUE_CELL};
+pub use sheet::cell::{AUTOMATIC_COLOUR, Cell, CellExtra, FormulaSlot, INHERIT_MARKER, NO_FORMULA_MARKER, Origin, TEXT_VALUE_CELL};
 pub use sheet::name::{CellName, SectionName};
 pub use sheet::order::{CellPlace, Cells, first_ten_rank};
 pub use sheet::places::{Counted, cell_names, cells_changed, owner_places_after, owner_places_after_where, places_as_new};
 pub use sheet::raw::{Passthrough, Placed, RawAttrs, RawElement, RawNode, local_name};
 pub use sheet::resolve::{
-    DefaultSpec, EffectiveRow, INSTANCE_ANSWERED_CALLS, Located, MAX_STYLE_STEPS, MasterStep, Member, PathEntry, Rebind, Resolved, Resolver,
-    ResolverStats, RowShape, Source, Warnings, resolve,
+    CALLS_OF_ANY_SHAPE, DefaultSpec, EffectiveRow, INSTANCE_ANSWERED_CALLS, Located, MAX_STYLE_STEPS, MasterStep, Member, PathEntry, Rebind,
+    Resolved, Resolver, ResolverStats, RowShape, Source, Warnings, resolve,
 };
+pub use sheet::root_face;
 pub use sheet::root_text;
 pub use sheet::shared_vec::{CHUNK, Iter, OutOfRange, SharedVec};
 pub use sheet::sheet_ref::{Owner, ShapeRef, SheetRef};
-pub use sheet::string_unit::units_are_ours_to_state;
+pub use sheet::string_unit::{takes_no_string_unit, units_are_ours_to_state};
 pub use sheet::value::{Reading, Value, ValueKind, round6, round9};
 pub use sheet::write::{CellEdit, CellWrite, WriteOrigin, WriteOutcome};
 pub use sheet::{
@@ -125,12 +136,16 @@ pub const MAX_MASTERS: usize = 65_536;
 /// Most shapes in one page part or master part, nested ones counted: 1,000,000. A project rule (see above).
 pub const MAX_SHAPES_PER_PAGE: usize = 1_000_000;
 
+/// The highest shape `ID` that counts as the highest of its page: 2,147,483,647. A shape with a higher one is a
+/// stray: it is kept, found and saved as any other, and the `ID`s of new shapes and the marks of a ledger do not count from it. A project rule.
+pub const COUNTED_ID_LIMIT: u32 = 2_147_483_647;
+
 /// Most `ColorEntry` rows in the colour table: 4,096. A project rule (see above): the fixed palette holds 24 colours and a table adds the
 /// few a drawing defines. A lookup of an entry is a scan of this many at the most.
 pub const MAX_COLOR_ENTRIES: usize = 4_096;
 
-/// Most shapes one command names: 5,000. The window reads at most this many top-level shapes of a page (`edit/scene.rs`, `MAX_ITEMS`), so that what Select All takes
-/// is never more than one command does. A project rule (see above): a list of shapes is checked against it before any is looked for.
+/// Most shapes one command names: 5,000. The window's Select All takes no more of a page (`edit/keyboard/keys.rs`), so that what it takes is never more than one
+/// command does. A project rule (see above): a list of shapes is checked against it before any is looked for.
 pub const MAX_SHAPES_NAMED: usize = 5_000;
 
 /// Longest page name the model holds, in characters: what a file may give a page.
@@ -173,6 +188,7 @@ pub enum DocError {
     #[error("{0} must not be empty or longer than {max} bytes", max = MAX_NAME_BYTES)]
     BadName(&'static str),
     /// A write that would pass a limit of the model, or a document past one.
+    // i18n: what = cells in one place | color table entries | levels of nested shapes | masters | parts | rows in a section | sections in a sheet | shape data sets | shapes in a part | styles
     #[error("a document cannot hold more than {max} {what}")]
     Limit { what: &'static str, max: usize },
     /// A write into a row or section that is deleted here (`Del`): it would be lost, since nothing in a deleted row is read.

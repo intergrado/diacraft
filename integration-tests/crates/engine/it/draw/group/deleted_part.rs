@@ -545,22 +545,32 @@ fn a_draw_io_cube_with_a_deleted_part_is_written_as_what_is_left_of_it() {
     assert!(!xml.contains(&colour), "nothing has the colour of the face that went, {colour}: {xml}");
 }
 
+/// The two shapes that the inner group of the master Nest holds, by the numbers they have in this drawing: a `.vsdx` numbers the shapes of a master from 5, and
+/// the others keep the numbers they had.
+fn inner_parts(d: &Document) -> Vec<u32> {
+    let master = d.masters.iter().find(|master| master.name.as_deref() == Some("Nest")).unwrap();
+    let outer = master.shapes.get(0).unwrap();
+    let inner = outer.children.iter().find(|member| member.kind == ShapeType::Group).unwrap();
+    inner.children.iter().map(|member| member.id).collect()
+}
+
 /// A group of the master that is inside the instance and loses all its members holds its markers alone, inside the group round it: in each file, and after an undo.
-/// A `.vsdx` numbers no shape of a master under 4: it raises the numbers of Nest, 1 to 5, by 4, and the markers name the raised ones.
 #[test]
 fn a_group_in_a_group_that_loses_its_members_keeps_their_markers_in_each_file() {
-    for (name, raised) in [("nest.vsdx", 4), ("nest.diacraft", 0), ("nest.odg", 0)] {
+    for (name, parts) in [("nest.vsdx", vec![8, 9]), ("nest.diacraft", vec![4, 5]), ("nest.odg", vec![4, 5])] {
         let mut s = nest_drawing();
         let dir = Dir::new();
         run(&mut s, "file.save_as", json!({ "path": dir.path(name) }));
         delete(&mut s, &[13, 14]);
-        let gone = vec![4 + raised, 5 + raised];
-        for (step, members, markers) in [("", vec![], gone.clone()), ("edit.undo", vec![Some(13), Some(14)], vec![]), ("edit.redo", vec![], gone)] {
+        assert_eq!(marked(doc(&s), 12), [4, 5], "{name}: the drawing on the screen keeps its numbers");
+        let steps = [("", vec![], parts.clone()), ("edit.undo", vec![Some(13), Some(14)], vec![]), ("edit.redo", vec![], parts.clone())];
+        for (step, members, markers) in steps {
             if !step.is_empty() {
                 run(&mut s, step, json!({}));
             }
             run(&mut s, "file.save", json!({}));
             let back = open(&dir, name);
+            assert_eq!(inner_parts(doc(&back)), parts, "{name}, after {step:?}: the numbers of the master's shapes");
             assert_eq!((shown(doc(&back), 12), marked(doc(&back), 12)), (members, markers), "{name}, after {step:?}");
             assert_eq!((shown(doc(&back), 10), marked(doc(&back), 10)), (vec![Some(11), Some(12)], vec![]), "{name}, after {step:?}");
             check_session(&back).unwrap();
@@ -595,11 +605,24 @@ fn what_is_tied_to_a_cube_stays_with_it_when_an_odg_save_writes_it_anew() {
     }
 }
 
+/// The path of the front of a cube in the markup of `content`, which holds a whole cube alone: the one of its three figures with no slanted edge.
+fn front_path(content: &str) -> String {
+    let paths = content.split("draw:enhanced-path=\"").skip(1).filter_map(|rest| rest.split('"').next());
+    let upright = |path: &&str| {
+        let numbers: Vec<f64> = path.split(' ').filter_map(|word| word.parse().ok()).collect();
+        let corners = numbers.as_chunks::<2>().0;
+        corners.windows(2).all(|leg| leg[0][0] == leg[1][0] || leg[0][1] == leg[1][1])
+    };
+    let fronts: Vec<&str> = paths.filter(upright).collect();
+    let [front] = fronts[..] else { panic!("a cube has one figure with no slanted edge: {fronts:?} in {content}") };
+    format!("draw:enhanced-path=\"{front}\"")
+}
+
 /// Another program draws what the markup says. A cube that has lost both parts in a drawing opened from an `.odg` is one element there, and that element still draws the front (the path a cube
 /// dropped and saved has): the cube by itself and one inside a group.
 #[test]
 fn another_program_still_draws_the_front_of_a_cube_that_lost_both_parts_in_an_opened_odg() {
-    const FRONT: &str = r#"draw:enhanced-path="M 0 21600 L 18720 21600 18720 4320 0 4320 0 21600 Z N""#;
+    let mut front = String::new();
     for nested in [false, true] {
         let Cube { mut s, group, top, side } = cube();
         if nested {
@@ -608,14 +631,18 @@ fn another_program_still_draws_the_front_of_a_cube_that_lost_both_parts_in_an_op
         }
         let dir = Dir::new();
         run(&mut s, "file.save_as", json!({ "path": dir.path("cube.odg") }));
-        assert!(part_of(&dir.read("cube.odg"), "content.xml").contains(FRONT), "nested {nested}: a whole cube draws its front");
+        let whole = part_of(&dir.read("cube.odg"), "content.xml");
+        if !nested {
+            front = front_path(&whole);
+        }
+        assert!(whole.contains(&front), "nested {nested}: a whole cube draws its front, {front}: {whole}");
         let mut back = open(&dir, "cube.odg");
         for part in [top, side] {
             delete(&mut back, &[part]);
             run(&mut back, "file.save", json!({}));
         }
         let content = part_of(&dir.read("cube.odg"), "content.xml");
-        assert!(content.contains(FRONT), "nested {nested}: {content}");
+        assert!(content.contains(&front), "nested {nested}: {front}: {content}");
         check_session(&back).unwrap();
     }
 }

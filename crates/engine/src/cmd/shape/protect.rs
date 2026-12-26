@@ -2,14 +2,14 @@
 //! `locked`, with the words that say why under `says`, as `shape.move` lists the shapes its move locks held.
 //!
 //! **The answer form**, built here once: a command a lock refuses whole, so that nothing
-//! changed, fails in the lock's words ([`refused_whole`], [`held_whole`], [`on_locked_layer`]); one refused in part, the rest done, answers `Ok` ([`note`]); one that
+//! changed, fails in the lock's words ([`refused_whole`], [`held_whole`], [`shapes_on_locked_layer`]); one refused in part, the rest done, answers `Ok` ([`note`]); one that
 //! changes nothing and that no lock passed anything over is no refusal. Each is asked inside the command's own edit, so that the failure puts the (empty) edit back.
 
 use serde_json::{Value, json};
 
 use crate::Session;
-use crate::draw::move_lock::{Held, held_words};
-use crate::draw::protect::{self, CLEAR_LOCK, Lock, Passed, passed_words, refusal};
+use crate::draw::move_lock::{Held, held_refusal};
+use crate::draw::protect::{self, Lock, Passed, passed_words, refusal};
 use crate::error::{EngineError, Result, failed};
 
 /// Adds to the answer `out` the shapes a lock made the route pass over: their `ID`s under `locked`, and why under `says` (`done` is what was not done to them: "deleted").
@@ -23,6 +23,16 @@ pub(in crate::cmd) fn note(passed: &[Passed], done: &str, out: &mut Value) {
         if let Some(words) = passed_words(passed, done) {
             map.insert("says".to_owned(), Value::String(words));
         }
+    }
+}
+
+/// [`note`] for a delete or a cut: where every shape listed stayed for its lock against deletion alone, the answer says `quiet`, and the window says nothing of them.
+pub(in crate::cmd) fn note_deletion(passed: &[Passed], done: &str, out: &mut Value) {
+    note(passed, done, out);
+    if protect::kept_for_delete_lock(passed)
+        && let Some(map) = out.as_object_mut()
+    {
+        map.insert("quiet".to_owned(), Value::Bool(true));
     }
 }
 
@@ -46,27 +56,43 @@ pub(in crate::cmd) fn refused_whole(cmd: &str, changed: bool, passed: &[Passed],
     if changed || passed.is_empty() { Ok(()) } else { Err(refuse(cmd, passed, done)) }
 }
 
-/// [`refused_whole`] for the shapes a move's locks held, in the words of [`held_words`].
+/// [`refused_whole`] for the shapes a move's locks held, in the words of [`held_refusal`].
 pub(in crate::cmd) fn held_whole(cmd: &str, changed: bool, held: &[Held]) -> Result<()> {
-    match held_words(held) {
-        Some(words) if !changed => Err(failed(cmd, format!("{words}{CLEAR_LOCK}"))),
+    match held_refusal(held) {
+        Some(words) if !changed => Err(failed(cmd, words)),
         _ => Ok(()),
     }
 }
 
-/// The words of a command that a locked layer refused whole: `left` says what it left ("2 matches are in shapes"), `done` what was not done ("replaced"). A layer is not
-/// cleared in the Protection dialog, so the words say what to unlock.
-pub(in crate::cmd) fn on_locked_layer(left: &str, done: &str) -> String {
-    format!("{left} on a locked layer, so nothing was {done}: unlock the layer first")
-}
-
-/// "shape 3 is" or "shapes 3, 4 are", at most five named and the rest counted: the shapes a locked layer left out of a layout.
-pub(in crate::cmd) fn shapes_are(ids: &[u32]) -> String {
+/// The words of a layout, a spacing or a move that a locked layer refused whole: the shapes `ids`, at most five named and the rest counted, and what was not `done` to them ("laid
+/// out"). A layer is not cleared in the Protection dialog, so the words say what to unlock.
+pub(in crate::cmd) fn shapes_on_locked_layer(ids: &[u32], done: &str) -> String {
     const NAMED: usize = 5;
-    let named: Vec<String> = ids.iter().take(NAMED).map(u32::to_string).collect();
+    let named = ids.iter().take(NAMED).map(u32::to_string).collect::<Vec<_>>().join(", ");
     let more = ids.len().saturating_sub(NAMED);
-    let tail = if more > 0 { format!(" and {more} more") } else { String::new() };
-    if ids.len() == 1 { format!("shape {} is", named.join(", ")) } else { format!("shapes {}{tail} are", named.join(", ")) }
+    if ids.len() == 1 {
+        format!(
+            // i18n: done = laid out | spaced | turned | moved | lined up | lined up and spaced
+            crate::said!("shape {ids} is on a locked layer, so nothing was {done}: unlock the layer first"),
+            ids = &named,
+            done = &done
+        )
+    } else if more == 0 {
+        format!(
+            // i18n: done = laid out | spaced | turned | moved | lined up | lined up and spaced
+            crate::said!("shapes {ids} are on a locked layer, so nothing was {done}: unlock the layer first"),
+            ids = &named,
+            done = &done
+        )
+    } else {
+        format!(
+            // i18n: done = laid out | spaced | turned | moved | lined up | lined up and spaced
+            crate::said!("shapes {ids} and {more} more are on a locked layer, so nothing was {done}: unlock the layer first"),
+            ids = &named,
+            more = &more,
+            done = &done
+        )
+    }
 }
 
 /// The shapes `ids` named on `page` that `lock` leaves to the command `cmd`, and the ones it passes over (`draw::protect::split_own`); when every shape named is passed over, the
@@ -84,3 +110,7 @@ pub(in crate::cmd) fn free_of(s: &Session, page: u32, ids: &[u32], lock: Lock, c
 pub(in crate::cmd) fn formattable(s: &Session, page: u32, ids: &[u32], cmd: &str) -> Result<(Vec<u32>, Vec<Passed>)> {
     free_of(s, page, ids, Lock::Format, cmd, "formatted")
 }
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/engine/src/cmd/shape/protect/tests.rs"]
+mod tests;

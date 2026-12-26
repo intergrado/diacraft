@@ -5,30 +5,35 @@
 //!
 //! * [`lay_out_classifier`] lays one out, finding its shapes by `ID` ([`Lens`]), never by a walk of the page's list.
 //! * [`arrive`] is a drop's, a move's or a paste's step: the middle is in a list's zone when its box or the band below holds it
-//!   ([`hold_of`]), but a paste joins by the box alone ([`Zone`]).
+//!   ([`holding`]), but a paste joins by the box alone ([`Zone`]).
 //! * [`follow_containers`] keeps the items in their classifier's containers, [`follow_edit`] lays out the classifiers an edit
 //!   changed, and `list_drag`, [`list_place`], [`insert_items`] and [`reorder_items`] serve a drag and the commands.
 
+mod band;
 mod classifiers;
+mod held_in;
 mod hold;
 mod list_drag;
 mod list_kind;
 mod list_mover;
 mod rules;
+mod turn;
 mod way;
+mod widths;
 
 pub use list_drag::ListDrag;
 pub use list_kind::ListKind;
 pub use list_mover::ListMover;
 
+pub(crate) use band::Zone;
 pub(super) use classifiers::{Classifiers, lists_of_items};
+pub(crate) use turn::rows_that_turn;
+pub(super) use widths::settle_arrivals;
 
 use std::collections::{HashMap, HashSet};
 
 use diacraft_calc::{Budget, Changes, EvalResult, Value as Calc, evaluate_text_with, write_value};
-use diacraft_doc::{
-    Cell, CellAddr, Document, FormulaSlot, RowKey, Shape, ShapeRef, ShapeType, SheetRef, Source, TextPart, WriteOrigin, WriteOutcome,
-};
+use diacraft_doc::{Cell, CellAddr, Document, FormulaSlot, RowKey, Shape, ShapeRef, ShapeType, SheetRef, TextPart, WriteOrigin, WriteOutcome};
 use diacraft_formula::Expr;
 use diacraft_sort::SharedSort as _;
 use diacraft_units::{Quantity, Unit};
@@ -38,22 +43,18 @@ use super::membership::Graph;
 use super::page::{Page, Rect, Unique, Work, categories_of, typed_container};
 use super::settings::Settings;
 use super::{MAX_LIST_MEMBERS, Problem, locked_words, not_admitted, not_here};
-use crate::draw::drop_scale::{Scaling, exact_length, size_cells};
 use crate::draw::layers::{Locks, follower_words};
 use crate::draw::move_lock::MoveLock;
 use crate::draw::ties::{IN_CONTAINER, IN_LIST, LIST_MEMBERS, Ties};
-use crate::draw::worked::Worked;
-use crate::draw::{Reader, page_index, settle, shape_mut, units_per_inch};
+use crate::draw::{Reader, page_index, settle, units_per_inch};
+use held_in::HeldIn;
 use hold::Hold;
 use rules::Rules;
+use turn::{ListFrame, bounds_in, holding, turn_joined, working_frame};
 use way::Way;
 
 /// Boxes and lengths that differ by less than this (in drawing units) are the same.
 const EPS: f64 = 1.0e-9;
-
-/// The depth of the band below a classifier whose items run down that joins a shape, in inches on paper: the reference joined one let go 9.152 mm below the bottom edge, the deepest read,
-/// and 10 mm is DiaCraft's choice, the least round length past it.
-const BAND_IN: f64 = 10.0 / 25.4;
 
 /// The most classifiers one edit lays out in the step after it.
 const MAX_FOLLOWED: usize = 1_024;
@@ -103,16 +104,11 @@ struct Subject {
     /// Whether its items' heights follow their place (a database entity's, whose required categories name `DbListItem`: an attribute's `User.ItemIndex` reads `LISTORDER()`),
     /// so that the ties are worked out before the heights are read.
     by_place: bool,
+    /// The list's frame, in which `left`, `top` and the boxes of the layout are.
+    frame: ListFrame,
     /// Where its left and top edges are, which the layout keeps.
     left: f64,
     top: f64,
-}
-
-/// Where a classifier list takes an arriving shape: its box and the band below it (a drop, a move and a duplicate), or its box alone (a paste).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Zone {
-    BoxAndBand,
-    BoxOnly,
 }
 
 /// What a drop, a move or a paste did to the classifiers.
@@ -124,13 +120,13 @@ pub(super) struct Arrived {
     pub lists: Vec<u32>,
     /// The shapes that joined or kept their place, by the classifier they are in.
     pub joined: Vec<(u32, Vec<u32>)>,
-    /// The items a move took out of a classifier: each takes its master's width again ([`restore_widths`]).
-    pub left: Vec<u32>,
+    /// The items a move took out of a classifier, each with the list it left: it takes its master's width again ([`settle_arrivals`]).
+    pub left: Vec<(u32, u32)>,
 }
 
 // ---- the place of a drop, and the commands -----------------------------------------------------------------------------------------------------------------------
 
-/// Where a shape would join a classifier list: the list, the place (0-based) and the insertion bar's two ends in paper inches.
+/// Where a shape would join a classifier list, or a lane land in its list: the list, the place (0-based), the bar.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ListPlace {
     pub list: u32,
@@ -138,13 +134,13 @@ pub struct ListPlace {
     pub bar: Bar,
 }
 
-/// A shape a Lock Container holds: its middle must stay in the box of that container (a classifier's, in the band below it too), or the move is refused whole.
+/// An item that Lock Container of its classifier holds: its middle must stay in the box of the classifier, or in the band below it, or the move is refused whole.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Pen {
     middle: (f64, f64),
     inside: Rect,
-    /// How deep the band below `inside` holds the shape too, in paper inches: 0 for none.
-    band: f64,
+    /// Whether the band below `inside` holds the shape too (a list whose items run down, neither turned nor flipped).
+    band: bool,
     lock: MoveLock,
 }
 
@@ -215,6 +211,27 @@ impl<'a> Lens<'a> {
 
     fn turned(&self, id: u32) -> bool {
         self.sheet(id).is_some_and(|s| self.reader.pose(&s).is_turned_or_flipped())
+    }
+
+    /// Whether the shape `id` is turned and flipped as the list `list` is.
+    fn turned_as(&self, list: u32, id: u32) -> bool {
+        let (Some(list), Some(item)) = (self.sheet(list), self.sheet(id)) else { return false };
+        ListFrame::of(&self.reader, &list).holds(&self.reader, &item)
+    }
+
+    /// The frame the list `list` with the rows `items` is laid out in, as [`working_frame`] has it.
+    fn working_frame(&self, list: u32, items: &[u32]) -> Option<ListFrame> {
+        let frame = ListFrame::of(&self.reader, &self.sheet(list)?);
+        (!frame.is_turned() || items.iter().all(|item| self.turned_as(list, *item))).then_some(frame)
+    }
+
+    /// The box of the shape `id` in `frame`.
+    fn bounds_in(&self, frame: ListFrame, id: u32) -> Result<Option<Rect>, Problem> {
+        if !frame.is_turned() {
+            return self.bounds(id);
+        }
+        self.work.charge(8)?;
+        Ok(self.at(id).and_then(|at| frame.box_of(&self.reader.corners(&at))))
     }
 
     fn one_d(&self, id: u32) -> bool {
@@ -377,6 +394,18 @@ fn length(n: Option<f64>) -> f64 {
     n.filter(|v| v.is_finite()).map_or(0.0, |v| v.max(0.0))
 }
 
+/// The items of the lists of page `page` that are no lists of lanes or of phases: what writes a page as another kind of diagram leaves them out.
+pub(crate) fn plain_list_items(doc: &Document, page: u32) -> Result<HashSet<u32>, Problem> {
+    let p = Page::read(doc, page)?;
+    let mut out = HashSet::new();
+    for id in &p.containers {
+        if p.typed(*id) == Some("List") && lists::role(&p, *id)? == Role::Other {
+            out.extend(p.list_members_of(*id)?);
+        }
+    }
+    Ok(out)
+}
+
 /// What the list `id` is: `None` for a shape that is no list.
 pub fn list_info(doc: &Document, page: u32, id: u32) -> Result<Option<ListInfo>, Problem> {
     let p = Page::read(doc, page)?;
@@ -388,7 +417,12 @@ pub fn list_info(doc: &Document, page: u32, id: u32) -> Result<Option<ListInfo>,
     // The layout's own reading: a one-sided name is no item.
     let items = list_items(doc, page, id)?;
     let laid = match kind {
-        ListKind::Classifier => items.len() <= MAX_LIST_MEMBERS && !lens.turned(id) && !Settings::read(&p, id)?.locked && !p.on_locked_layer(id)?,
+        ListKind::Classifier => {
+            items.len() <= MAX_LIST_MEMBERS
+                && lens.working_frame(id, &items).is_some()
+                && !Settings::read(&p, id)?.locked
+                && !p.on_locked_layer(id)?
+        }
         ListKind::Lanes | ListKind::Phases => lists::direction(&p, id)?.is_some(),
         ListKind::Other => false,
     };
@@ -460,78 +494,6 @@ fn work_out(doc: &mut Document, before: &Document, page: u32, changed: Vec<(Shee
     Ok(())
 }
 
-/// Gives each of `ids`, items a move took out of a classifier, its master's width again, around its pin: the width the layout wrote over it goes, so that it inherits
-/// the master's and its local pin and text follow. **What is not the layout's stays**: a width the item holds as a formula (the person's own, a `GUARD` among them, which the layout keeps too) and the
-/// width of a shape with no master to take one from. An item dropped beyond the range of its drawing scale (`DropOnPageScale`) takes the master's width times that factor, as its drop did.
-pub(super) fn restore_widths(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(), Problem> {
-    // An item that holds `User.ItemIndex` reads its place from its ties (`LISTORDER()`, -1 out of any list), and an entity's attribute its height from that: the ties the move
-    // wrote are worked out first.
-    let placed: Vec<u32> = {
-        let worked = Worked::new(doc);
-        let addr = row("ItemIndex");
-        ids.iter()
-            .copied()
-            .filter(|id| {
-                page_index::find_shape(doc, page, *id)
-                    .is_some_and(|at| worked.resolver().resolve(&SheetRef::Shape(at), &addr).is_some_and(|found| found.formula.cell.is_some()))
-            })
-            .collect()
-    };
-    work_out_ties(doc, page, placed)?;
-    // What each item takes: `None` inherits the master's width, `Some` is the master's at the item's drop factor.
-    let mut takes: Vec<(u32, ShapeRef, Option<f64>)> = Vec::new();
-    {
-        let worked = Worked::new(doc);
-        let lens = Lens::new(doc, page);
-        let addr = CellAddr::direct("Width");
-        for id in ids {
-            // An item turned or flipped keeps its own width in a list, so it keeps it out of one.
-            if lens.turned(*id) {
-                continue;
-            }
-            let Some(at) = page_index::find_shape(doc, page, *id) else { continue };
-            let Some(own) = doc.shape(&at).and_then(|shape| shape.sheet.cell("Width")) else { continue };
-            if matches!(own.formula, FormulaSlot::Local(_)) {
-                continue;
-            }
-            let Ok(Some(step)) = worked.resolver().master_step(&at) else { continue };
-            let master = SheetRef::Shape(step.shape);
-            if worked.resolver().resolve(&master, &addr).is_none_or(|found| found.formula.source == Source::Default) {
-                continue;
-            }
-            let factor = worked.number_named(&SheetRef::Shape(at.clone()), "DropOnPageScale").filter(|f| f.is_finite() && *f > 0.0);
-            let scaled = factor
-                .and_then(|factor| size_cells(&worked, &master, &Scaling::of(factor, 1.0), false))
-                .and_then(|cells| cells.into_iter().find(|(name, _)| *name == "Width").map(|(_, value)| value));
-            takes.push((*id, at, scaled));
-        }
-    }
-    if takes.is_empty() {
-        return Ok(());
-    }
-    // Working the cells out reads the page once, as the layout's writes do: charged to the edit's budget.
-    Work::new().charge(16 + doc.page(page).map_or(0, |p| p.shapes.len()) / 64)?;
-    let before = doc.clone();
-    let mut changed: Vec<(SheetRef, CellAddr)> = Vec::with_capacity(takes.len());
-    let mut touched = Unique::new();
-    for (id, at, value) in takes {
-        let shape = shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed(format!("shape {id} went away")))?;
-        let mut sheet = shape.counted_sheet();
-        let addr = CellAddr::direct("Width");
-        match value {
-            Some(value) => {
-                sheet.set_cell(&addr, exact_length(value)).map_err(|e| Problem::failed(e.to_string()))?;
-            }
-            None => {
-                sheet.remove_cell(&addr);
-            }
-        }
-        changed.push((SheetRef::Shape(at), addr));
-        touched.push(id);
-    }
-    work_out(doc, &before, page, changed, touched.into_vec())
-}
-
 /// Works out what reads the `Relationships` of the shapes `ids` of `page`: the ties a join, a leave or a reorder wrote (a shape that is not on the page is passed over).
 fn work_out_ties(doc: &mut Document, page: u32, ids: impl IntoIterator<Item = u32>) -> Result<(), Problem> {
     let changed: Vec<(SheetRef, CellAddr)> = ids
@@ -568,24 +530,25 @@ fn has_formula(reader: &Reader<'_>, sheet: &SheetRef, name: &str) -> bool {
         .is_some_and(|cell| matches!(cell.formula, FormulaSlot::Local(_) | FormulaSlot::Inherit))
 }
 
-/// The classifier `list`, when it is one that is laid out: not under Lock Container, not on a locked layer, not turned or flipped. Items that are connectors, or that an
-/// earlier classifier lays out, are left out.
+/// The classifier `list`, when it is one that is laid out: not under Lock Container, not on a locked layer, and, when turned or flipped, with rows turned and flipped as
+/// it is. Items that are connectors, or that an earlier classifier lays out, are left out.
 fn subject(lens: &Lens<'_>, list: u32) -> Result<Option<Subject>, Problem> {
-    if !lens.is_classifier(list)? || lens.turned(list) || lens.locked(list) {
+    if !lens.is_classifier(list)? || lens.locked(list) {
         return Ok(None);
     }
     if lens.locked_layer(&mut Locks::default(), list)?.is_some() {
         return Ok(None);
     }
-    let Some(b) = lens.bounds(list)? else { return Ok(None) };
     let mut items = Vec::new();
     for item in lens.items(list)? {
         if !lens.one_d(item) && !lens.taken_by_an_earlier(list, item)? {
             items.push(item);
         }
     }
+    let Some(frame) = lens.working_frame(list, &items) else { return Ok(None) };
+    let Some(b) = lens.bounds_in(frame, list)? else { return Ok(None) };
     let by_place = lens.categories(list, "msvSDListRequiredCategories")?.iter().any(|word| word.eq_ignore_ascii_case("DbListItem"));
-    Ok(Some(Subject { rules: Rules::read(lens, list), items, by_place, left: b.x0, top: b.y1 }))
+    Ok(Some(Subject { rules: Rules::read(lens, list), items, by_place, frame, left: b.x0, top: b.y1 }))
 }
 
 /// The first pass: every item takes the width of the inside; an item turned or flipped keeps its own. A list that runs across takes no first pass: every classifier runs down.
@@ -597,14 +560,15 @@ fn width_writes(lens: &Lens<'_>, s: &Subject, list: u32) -> Vec<Write> {
     if !(inside.is_finite() && inside > 0.0) {
         return Vec::new();
     }
-    s.items.iter().filter(|id| !lens.turned(**id)).map(|id| (*id, "Width", inside)).collect()
+    let own_width = |id: &u32| if s.frame.is_turned() { !lens.turned_as(list, *id) } else { lens.turned(*id) };
+    s.items.iter().filter(|id| !own_width(id)).map(|id| (*id, "Width", inside)).collect()
 }
 
-/// The boxes of the items, as they are now: the width along `way`, the width across it.
-fn sizes(lens: &Lens<'_>, items: &[u32], way: Way) -> Result<Vec<(u32, f64, f64, Rect)>, Problem> {
+/// The boxes of the items in the list's `frame`, as they are now: the width along `way`, the width across it.
+fn sizes(lens: &Lens<'_>, frame: ListFrame, items: &[u32], way: Way) -> Result<Vec<(u32, f64, f64, Rect)>, Problem> {
     let mut out = Vec::with_capacity(items.len());
     for id in items {
-        let Some(b) = lens.bounds(*id)? else { continue };
+        let Some(b) = lens.bounds_in(frame, *id)? else { continue };
         let (w, h) = (b.width(), b.height());
         let (along, across) = if way.vertical() { (h, w) } else { (w, h) };
         out.push((*id, along, across, b));
@@ -652,9 +616,10 @@ fn places(rules: &Rules, boxes: &[(u32, f64, f64, Rect)], (left, top): (f64, f64
     out
 }
 
-/// The pin writes that put the shape `id`'s box with its left edge at `left` and its top edge at `top`.
-fn pin_writes(lens: &Lens<'_>, id: u32, b: &Rect, (left, top): (f64, f64)) -> [Write; 2] {
-    [(id, "PinX", lens.number(id, "PinX") + (left - b.x0)), (id, "PinY", lens.number(id, "PinY") + (top - b.y1))]
+/// The pin writes that put the shape `id`'s box `b` with its left edge at `left` and its top edge at `top`, all three in the list's `frame`.
+fn pin_writes(lens: &Lens<'_>, frame: ListFrame, id: u32, b: &Rect, (left, top): (f64, f64)) -> [Write; 2] {
+    let (dx, dy) = frame.step_on_page((left - b.x0, top - b.y1));
+    [(id, "PinX", lens.number(id, "PinX") + dx), (id, "PinY", lens.number(id, "PinY") + dy)]
 }
 
 /// Lays out the classifier list `list` in the current edit. → whether anything was written. A shape that is no classifier list writes nothing and is no error. **A list with
@@ -666,6 +631,7 @@ pub(crate) fn lay_out_classifier(doc: &mut Document, page: u32, list: u32) -> Re
 /// [`lay_out_classifier`], keeping the top edge at `top` where one is given, else where the list's is.
 fn lay_out(doc: &mut Document, page: u32, list: u32, top: Option<f64>) -> Result<bool, Problem> {
     let Some(mut s) = subject(&Lens::new(doc, page), list)? else { return Ok(false) };
+    let held = HeldIn::read(doc, page, list)?;
     s.top = top.unwrap_or(s.top);
     // A join, a leave or a reorder wrote ties that the cells reading them (`LISTORDER()`, `LISTSHEETREF()`) have not seen: an entity's items' heights follow them.
     if s.by_place {
@@ -690,7 +656,7 @@ fn lay_out(doc: &mut Document, page: u32, list: u32, top: Option<f64>) -> Result
             let least = empty_height(lens.number(list, "Height"), s.rules.header.unwrap_or(0.0), s.rules.margin);
             least.map(|height| (list, "Height", height)).into_iter().collect()
         } else {
-            let boxes = sizes(&lens, &s.items, s.rules.way)?;
+            let boxes = sizes(&lens, s.frame, &s.items, s.rules.way)?;
             let Some((width, height)) = outer(&s.rules, &boxes) else { return Ok(written) };
             if s.rules.way.vertical() { vec![(list, "Height", height)] } else { vec![(list, "Width", width), (list, "Height", height)] }
         }
@@ -698,33 +664,21 @@ fn lay_out(doc: &mut Document, page: u32, list: u32, top: Option<f64>) -> Result
     written |= put(doc, page, &size)?;
     let pins = {
         let lens = Lens::new(doc, page);
-        let Some(b) = lens.bounds(list)? else { return Ok(written) };
-        let mut pins: Vec<Write> = pin_writes(&lens, list, &b, (s.left, s.top)).to_vec();
-        let boxes = sizes(&lens, &s.items, s.rules.way)?;
+        let Some(b) = lens.bounds_in(s.frame, list)? else { return Ok(written) };
+        let mut pins: Vec<Write> = pin_writes(&lens, s.frame, list, &b, (s.left, s.top)).to_vec();
+        let boxes = sizes(&lens, s.frame, &s.items, s.rules.way)?;
         for (id, l, t) in places(&s.rules, &boxes, (s.left, s.top), (lens.number(list, "Width"), lens.number(list, "Height"))) {
             if let Some((_, _, _, now)) = boxes.iter().find(|b| b.0 == id) {
-                pins.extend(pin_writes(&lens, id, now, (l, t)));
+                pins.extend(pin_writes(&lens, s.frame, id, now, (l, t)));
             }
         }
         pins
     };
     written |= put(doc, page, &pins)?;
     if written {
-        fit_holders(doc, page, list)?;
+        held.fit(doc, page)?;
     }
     Ok(written)
-}
-
-/// Fits the containers a classifier that was laid out stands in: it may be a different size. A classifier in no container costs no read of the page.
-fn fit_holders(doc: &mut Document, page: u32, list: u32) -> Result<(), Problem> {
-    let holders = {
-        let lens = Lens::new(doc, page);
-        lens.ties(list)?.ids(IN_CONTAINER)
-    };
-    if !holders.is_empty() {
-        super::fit::refit(doc, page, &holders, false)?;
-    }
-    Ok(())
 }
 
 // ---- what may join -----------------------------------------------------------------------------------------------------------------------------------------------
@@ -778,31 +732,6 @@ fn admits_categories(page: &Page<'_>, list: u32, categories: &[&str]) -> Result<
     Ok(!named(&page.categories(list, "msvSDListExcludedCategories")?))
 }
 
-/// The depth of the band in the drawing units of a page that has `k` of them to a paper inch.
-fn band_depth(k: f64) -> f64 {
-    if k.is_finite() && k > 0.0 { BAND_IN * k } else { BAND_IN }
-}
-
-/// How far below the bottom edge of `b` the point is when it is in the band `depth` deep there: strictly between the left and right edges, more than nothing and at most `depth` down.
-fn band_below(b: &Rect, depth: f64, (x, y): (f64, f64)) -> Option<f64> {
-    let below = b.y0 - y;
-    (x > b.x0 + EPS && x < b.x1 - EPS && below > EPS && below <= depth + EPS).then_some(below)
-}
-
-/// How the classifier `list`, whose box is `b`, holds `point`, if it does: in the box, or, where `zone` says so, in the band below it for a list whose items run down and that is neither
-/// turned nor flipped.
-fn hold_of(page: &Page<'_>, list: u32, b: &Rect, point: (f64, f64), zone: Zone) -> Option<Hold> {
-    if b.contains(point) {
-        return Some(Hold { band: false, measure: b.area() });
-    }
-    if zone == Zone::BoxOnly {
-        return None;
-    }
-    let below = band_below(b, band_depth(page.k), point)?;
-    let sheet = page.sheet(list)?;
-    (way_of(page, list) == Way::Down && !page.reader.pose(&sheet).is_turned_or_flipped()).then_some(Hold { band: true, measure: below })
-}
-
 /// The classifier whose zone ([`Zone`]) holds the point `centre` and that takes a shape for which `admits` says so: the best hold ([`Hold::beats`]), never one among `moving`, turned or
 /// flipped, under Lock Container or on a locked layer. A list drawn later wins a tie.
 fn target_at(
@@ -819,14 +748,13 @@ fn target_at(
         if moving.contains(list) || !page.usable(*list)? {
             continue;
         }
-        let Some(b) = page.bounds(*list)? else { continue };
-        let Some(hold) = hold_of(page, *list, &b, centre, zone) else { continue };
+        let items = classifiers.items_of(*list).unwrap_or_default();
+        let Some(hold) = holding(page, *list, items, centre, zone)? else { continue };
         if !admits(*list)? {
             continue;
         }
-        let Some(sheet) = page.sheet(*list) else { continue };
         let (locked, layer) = Classifiers::frozen(page, *list)?;
-        if locked || layer || page.reader.pose(&sheet).is_turned_or_flipped() {
+        if locked || layer || working_frame(page, *list, items)?.is_none() {
             continue;
         }
         if best.is_none_or(|(held, _)| !held.beats(hold)) {
@@ -842,13 +770,19 @@ fn way_of(page: &Page<'_>, list: u32) -> Way {
     Way::of(page.reader.is_set(&sheet, &row("msvSDListDirection")).then(|| page.reader.addr_number(&sheet, &row("msvSDListDirection"))))
 }
 
-/// The place (0-based) among `others` (the list's items but the ones moved) that a middle at `centre` gives: before the first whose middle lies after it along the way, else the end.
-fn place_of(page: &Page<'_>, way: Way, others: &[u32], centre: (f64, f64)) -> Result<usize, Problem> {
+/// The place (0-based) among `others` (the list's items but the ones moved) that a middle at `centre` of the list's `frame` gives: before the first whose middle lies after it along the way,
+/// else the end.
+fn place_of(page: &Page<'_>, frame: ListFrame, way: Way, others: &[u32], centre: (f64, f64)) -> Result<usize, Problem> {
     let mut middles = Vec::with_capacity(others.len());
     for id in others {
-        middles.push(page.bounds(*id)?.map(|b| b.centre()));
+        middles.push(bounds_in(page, frame, *id)?.map(|b| b.centre()));
     }
     Ok(first_after(way, &middles, centre))
+}
+
+/// The frame the list `list` with the rows `items` puts an arriving shape's place in: its own when it is laid out in it, else the page's.
+fn place_frame(page: &Page<'_>, list: u32, items: &[u32]) -> Result<Option<ListFrame>, Problem> {
+    Ok(working_frame(page, list, items)?.or_else(|| page.sheet(list).map(|s| ListFrame::of(&page.reader, &s).upright())))
 }
 
 /// The index of the first of `middles` that lies after `centre` along the way, else their number. A shape with no box has no middle and is passed over.
@@ -905,9 +839,9 @@ pub(super) fn arrive(
         }
         if let Some(c) = current {
             let (locked, layer) = Classifiers::frozen(page, c)?;
-            let held = match (page.bounds(*id)?, page.bounds(c)?) {
-                (Some(me), Some(b)) => hold_of(page, c, &b, me.centre(), zone).is_some(),
-                _ => true,
+            let held = match page.bounds(*id)? {
+                Some(me) => holding(page, c, classifiers.items_of(c).unwrap_or_default(), me.centre(), zone)?.is_some() || page.bounds(c)?.is_none(),
+                None => true,
             };
             if locked && !held {
                 return Err(locked_words(*id, c, "moved out of it"));
@@ -945,8 +879,8 @@ fn list_of_source(
         return Ok(None);
     }
     let (locked, layer) = Classifiers::frozen(page, list)?;
-    let turned = page.sheet(list).is_none_or(|sheet| page.reader.pose(&sheet).is_turned_or_flipped());
-    Ok((!locked && !layer && !turned).then_some((list, source)))
+    let unlaid = working_frame(page, list, classifiers.items_of(list).unwrap_or_default())?.is_none();
+    Ok((!locked && !layer && !unlaid).then_some((list, source)))
 }
 
 /// The classifier the shape `id` goes to: the one that holds its middle best and takes it; the one it is in while its middle is in that one's zone and nothing holds it better.
@@ -962,7 +896,7 @@ fn target_for(
     let joins = never_joins(page, id)?.is_none() && page.usable(id)?;
     let found = target_at(page, classifiers, me.centre(), moving, zone, |list| Ok(joins && current != Some(list) && page.admits(list, id)?))?;
     let stays = match current {
-        Some(c) => page.bounds(c)?.and_then(|b| hold_of(page, c, &b, me.centre(), zone)).map(|hold| (c, hold)),
+        Some(c) => holding(page, c, classifiers.items_of(c).unwrap_or_default(), me.centre(), zone)?.map(|hold| (c, hold)),
         None => None,
     };
     Ok(match (stays, found) {
@@ -991,7 +925,7 @@ fn apply_moves(
             graph.list_leave(page, *c, *id)?;
             touched.push(*c);
             departed.insert((*c, *id));
-            out.left.push(*id);
+            out.left.push((*id, *c));
         }
     }
     let mut targets = Unique::new();
@@ -1005,10 +939,11 @@ fn apply_moves(
         let order: Vec<u32> = classifiers.items_of(list).unwrap_or_default().iter().copied().filter(|id| !departed.contains(&(list, *id))).collect();
         // The copies of items that go right after their sources and the shapes that go where their middles say.
         let (copies, block): (Vec<u32>, Vec<u32>) = going.iter().filter(|g| g.2 == Some(list)).map(|g| g.0).partition(|id| after.contains_key(id));
-        let block = in_order(page, way_of(page, list), &order, block)?;
+        let Some(frame) = place_frame(page, list, &order.iter().copied().filter(|id| !block.contains(id)).collect::<Vec<u32>>())? else { continue };
+        let block = in_order(page, frame, way_of(page, list), &order, block)?;
         let set: HashSet<u32> = block.iter().copied().collect();
         let others: Vec<u32> = order.iter().copied().filter(|id| !set.contains(id)).collect();
-        let first = block.first().and_then(|id| page.bounds(*id).transpose()).transpose()?;
+        let first = block.first().and_then(|id| bounds_in(page, frame, *id).transpose()).transpose()?;
         // A shape with no box is passed over, as it always was.
         let block = if first.is_some() { block } else { Vec::new() };
         if block.is_empty() && copies.is_empty() {
@@ -1016,7 +951,7 @@ fn apply_moves(
         }
         let mut new = others;
         if let Some(first) = first {
-            let at = place_of(page, way_of(page, list), &new, first.centre())?;
+            let at = place_of(page, frame, way_of(page, list), &new, first.centre())?;
             let at = at.min(new.len());
             new.splice(at..at, block.iter().copied());
         }
@@ -1041,12 +976,12 @@ fn apply_moves(
     Ok(())
 }
 
-/// `block` in the order of where the shapes' middles lie along the way, the order the list has them now settling a tie.
-fn in_order(page: &Page<'_>, way: Way, now: &[u32], block: Vec<u32>) -> Result<Vec<u32>, Problem> {
+/// `block` in the order of where the shapes' middles lie along the way of the list's `frame`, the order the list has them now settling a tie.
+fn in_order(page: &Page<'_>, frame: ListFrame, way: Way, now: &[u32], block: Vec<u32>) -> Result<Vec<u32>, Problem> {
     let index: HashMap<u32, usize> = now.iter().enumerate().map(|(n, id)| (*id, n)).collect();
     let mut keyed: Vec<(f64, usize, u32)> = Vec::with_capacity(block.len());
     for id in block {
-        let along = page.bounds(id)?.map_or(0.0, |b| way.along(b.centre()));
+        let along = bounds_in(page, frame, id)?.map_or(0.0, |b| way.along(b.centre()));
         keyed.push((along, index.get(&id).copied().unwrap_or(usize::MAX), id));
     }
     keyed.shared_sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
@@ -1091,6 +1026,7 @@ pub(super) fn follow_containers(
                     affected.push(*c);
                 }
             }
+            super::membership::lane_ties::in_order(page, graph, *item)?;
         }
     }
     Ok(affected.into_vec())
@@ -1233,22 +1169,23 @@ fn top_to_keep(before: &Document, doc: &Document, page: u32, list: u32) -> Resul
     if items != then.items(list)? || !items.iter().all(|item| same(*item)) {
         return Ok(None);
     }
-    Ok(then.bounds(list)?.map(|b| b.y1))
+    let Some(frame) = now.working_frame(list, &items) else { return Ok(None) };
+    Ok(then.bounds_in(frame, list)?.map(|b| b.y1))
 }
 
 /// The bar across the list's inside where a shape at place `at` among the items `others` would go: between two items, above the first or below the last.
-fn bar_at(page: &Page<'_>, list: u32, way: Way, others: &[u32], at: usize) -> Result<Option<Bar>, Problem> {
-    let (Some(sheet), Some(b)) = (page.sheet(list), page.bounds(list)?) else { return Ok(None) };
+fn bar_at(page: &Page<'_>, frame: ListFrame, list: u32, way: Way, others: &[u32], at: usize) -> Result<Option<Bar>, Problem> {
+    let (Some(sheet), Some(b)) = (page.sheet(list), bounds_in(page, frame, list)?) else { return Ok(None) };
     let margin = length(Some(page.reader.addr_number(&sheet, &row("msvSDContainerMargin"))));
     let header = length(Some(page.reader.addr_number(&sheet, &row("HdrHgt"))));
     let inside = Rect { x0: b.x0 + margin, y0: b.y0 + margin, x1: b.x1 - margin, y1: b.y1 - header - margin };
     // The coordinate across the bar: the far edge of the item before the place, else the near edge of the one after it, else the start of the inside.
     let before = match at.checked_sub(1).and_then(|n| others.get(n)) {
-        Some(id) => page.bounds(*id)?,
+        Some(id) => bounds_in(page, frame, *id)?,
         None => None,
     };
     let after = match others.get(at) {
-        Some(id) => page.bounds(*id)?,
+        Some(id) => bounds_in(page, frame, *id)?,
         None => None,
     };
     let line = match way {
@@ -1257,12 +1194,21 @@ fn bar_at(page: &Page<'_>, list: u32, way: Way, others: &[u32], at: usize) -> Re
         Way::Right => before.map(|r| r.x1).or_else(|| after.map(|r| r.x0)).unwrap_or(inside.x0),
         Way::Left => before.map(|r| r.x0).or_else(|| after.map(|r| r.x1)).unwrap_or(inside.x1),
     };
-    Ok(Some(if way.vertical() { ((inside.x0, line), (inside.x1, line)) } else { ((line, inside.y0), (line, inside.y1)) }))
+    let (a, b) = if way.vertical() { ((inside.x0, line), (inside.x1, line)) } else { ((line, inside.y0), (line, inside.y1)) };
+    Ok(Some((frame.on_page(a), frame.on_page(b))))
 }
 
 /// Where a shape with these categories, whose middle is at `centre` (paper inches, y up, as the window's drop preview has it), would join a classifier list. `moving` are the shapes being
-/// dragged: never a target, and left out of the places. `None` when no classifier list takes it there.
-pub fn list_place(doc: &Document, page: u32, centre: (f64, f64), categories: &[&str], moving: &[u32]) -> Result<Option<ListPlace>, Problem> {
+/// dragged: never a target, and left out of the places. `zoom` is the screen's points to a paper inch, which sets how deep the band below a list is. `None` when no classifier list takes it
+/// there.
+pub fn list_place(
+    doc: &Document,
+    page: u32,
+    centre: (f64, f64),
+    categories: &[&str],
+    moving: &[u32],
+    zoom: f64,
+) -> Result<Option<ListPlace>, Problem> {
     if !(centre.0.is_finite() && centre.1.is_finite()) {
         return Ok(None);
     }
@@ -1278,7 +1224,8 @@ pub fn list_place(doc: &Document, page: u32, centre: (f64, f64), categories: &[&
     let moving: HashSet<u32> = moving.iter().copied().collect();
     let point = (centre.0 * k, centre.1 * k);
     // A drop's bar: the box and the band below it.
-    let Some((list, _)) = target_at(&p, &classifiers, point, &moving, Zone::BoxAndBand, |list| admits_categories(&p, list, categories))? else {
+    let zone = Zone::BoxAndBand { zoom };
+    let Some((list, _)) = target_at(&p, &classifiers, point, &moving, zone, |list| admits_categories(&p, list, categories))? else {
         return Ok(None);
     };
     let others: Vec<u32> = classifiers
@@ -1288,14 +1235,15 @@ pub fn list_place(doc: &Document, page: u32, centre: (f64, f64), categories: &[&
         .map(|(_, items)| items.iter().copied().filter(|id| !moving.contains(id)).collect())
         .unwrap_or_default();
     let way = way_of(&p, list);
-    let at = place_of(&p, way, &others, point)?;
-    let Some((a, b)) = bar_at(&p, list, way, &others, at)? else { return Ok(None) };
+    let Some(frame) = working_frame(&p, list, classifiers.items_of(list).unwrap_or_default())? else { return Ok(None) };
+    let at = place_of(&p, frame, way, &others, frame.local(point))?;
+    let Some((a, b)) = bar_at(&p, frame, list, way, &others, at)? else { return Ok(None) };
     let paper = |(x, y): (f64, f64)| if k.is_finite() && k > 0.0 { (x / k, y / k) } else { (x, y) };
     Ok(Some(ListPlace { list, at, bar: (paper(a), paper(b)) }))
 }
 
 /// Whether a `GUARD` holds a cell the move of the shape would write, on an axis its locks do not hold: the move is refused (`move_shapes`).
-fn move_guarded(reader: &Reader<'_>, sheet: &SheetRef, lock: MoveLock) -> bool {
+pub(super) fn move_guarded(reader: &Reader<'_>, sheet: &SheetRef, lock: MoveLock) -> bool {
     let (x, y): (&[&str], &[&str]) = if reader.is_one_d(sheet) { (&["BeginX", "EndX"], &["BeginY", "EndY"]) } else { (&["PinX"], &["PinY"]) };
     let guarded =
         |name: &str| reader.resolver().resolve(sheet, &CellAddr::direct(name)).is_some_and(|f| f.formula.cell.is_some_and(Cell::is_guarded));
@@ -1335,22 +1283,12 @@ pub fn list_drag(doc: &Document, page: u32, ids: &[u32], copy: bool) -> Result<L
                     let (locked, layer) = Classifiers::frozen(&p, holder)?;
                     if locked && let Some(r) = p.bounds(holder)? {
                         let turned = p.sheet(holder).is_some_and(|s| p.reader.pose(&s).is_turned_or_flipped());
-                        let band = if !turned && way_of(&p, holder) == Way::Down { BAND_IN } else { 0.0 };
+                        let band = !turned && way_of(&p, holder) == Way::Down;
                         out.pens.push(Pen { middle, inside: paper(r), band, lock });
                     }
                     stays = locked || layer;
                 }
                 None => {}
-            }
-            for container in p.containers_of(*id)? {
-                if moved.contains(&container) {
-                    continue;
-                }
-                if super::lock_holds(&p, container, *id)?
-                    && let Some(r) = p.candidate(container)?.rect
-                {
-                    out.pens.push(Pen { middle, inside: paper(r), band: 0.0, lock });
-                }
             }
             out.guarded |= move_guarded(&p.reader, &sheet, lock);
         }
@@ -1453,6 +1391,7 @@ pub(crate) fn insert_items(doc: &mut Document, page: u32, list: u32, ids: &[u32]
         return Ok(fresh);
     }
     graph.write(doc, page)?;
+    turn_joined(doc, page, list, &fresh)?;
     for l in lists {
         lay_out_classifier(doc, page, l)?;
     }
@@ -1461,7 +1400,7 @@ pub(crate) fn insert_items(doc: &mut Document, page: u32, list: u32, ids: &[u32]
 }
 
 /// Moves the items `ids` of the list `list` to the 1-based place `at` (out of range: the nearest valid place), keeping the order they had, and lays the list out. A list of lanes or
-/// phases is laid out as one of its commands would; any other list has its order changed and nothing moved. → the new order.
+/// phases is laid out as one of its commands would (every list of phases is locked, and that is no refusal); any other has its order changed and nothing moved. → the new order.
 pub(crate) fn reorder_items(doc: &mut Document, page: u32, list: u32, ids: &[u32], at: usize) -> Result<Vec<u32>, Problem> {
     let (graph, kind, order, changed) = {
         let p = Page::read(doc, page)?;
@@ -1471,7 +1410,7 @@ pub(crate) fn reorder_items(doc: &mut Document, page: u32, list: u32, ids: &[u32
         let Some(kind) = kind_in(&p, list)? else { return Err(Problem::bad(format!("shape {list} is no list"))) };
         if kind == ListKind::Classifier {
             editable(&p, list)?;
-        } else if Settings::read(&p, list)?.locked {
+        } else if kind != ListKind::Phases && Settings::read(&p, list)?.locked {
             return Err(Problem::failed(format!("list {list} is locked (Lock Container): unlock it first")));
         }
         // The items the layout takes: a one-sided name is no item, as for an `ID` that is not one. The lanes and phases are the shapes the list names, which the lane layout counts.
@@ -1504,7 +1443,7 @@ pub(crate) fn reorder_items(doc: &mut Document, page: u32, list: u32, ids: &[u32
         }
         ListKind::Lanes | ListKind::Phases if changed => {
             super::swimlane::set_order(doc, page, list, &order)?;
-            lists::after_delete(doc, page, &[list])?;
+            lists::after_reorder(doc, page, list)?;
         }
         _ => {
             graph.write(doc, page)?;

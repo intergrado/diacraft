@@ -448,16 +448,15 @@ fn with_nothing_ahead_an_arrow_key_moves_one_ruler_tick_at_the_zoom() {
 
 // ---------------------------------------------------------------------------------------------------------------- 7. the drop preview with the master's own connection points
 
-/// A shape dropped near another's connection point lands where the ghost showed, the master's own connection points pulled with it as `shape.drop` pulls the new
-/// shape's: the master's last connection point is 0.03 inch right of and 0.04 inch above the target's left-middle point, and the ghost and the new shape's
-/// middle are where that point is on it.
+/// A shape dropped near a guide point lands where the ghost showed, the master's own connection points pulled with it as `shape.drop` pulls the new shape's:
+/// its last one is let go 0.03 inch right of and 0.04 inch above the guide point, and the ghost and the new shape are where it is on that point.
 #[test]
 fn a_drop_by_a_connection_point_lands_where_its_ghost_showed() {
     for (master, tile) in [("rectangle", "Rectangle"), ("triangle", "Triangle"), ("parallelogram", "Parallelogram")] {
         let mut w = edit_window([1280.0, 900.0]);
         no_grid(&mut w);
-        // The point the pull is taken to: the left-middle of a rectangle at (7, 4), its box from 6.25 to 7.75.
-        drop_at(&mut w, "rectangle", 7.0, 4.0);
+        let page = page_id(&w);
+        run_command(&mut w, "guide.add", json!({"page": page, "x": 6.25, "y": 4.0}));
         let spec = diacraft_engine::stencil::find_master(master).unwrap();
         let (width, height) = (spec.width, spec.height);
         let offsets = spec.connection_offsets();
@@ -832,7 +831,8 @@ fn a_drag_held_still_snaps_as_soon_as_the_reader_answers() {
         }
     });
     let mut w = gated_window(&dir, &fixture::crowded_vsdx(2_000), hook);
-    // Shape 1054 is the 0.08 inch square with its lower left at (5.5, 1.2); its neighbours are a tenth of an inch apart, so a drag of 0.3125 inch is pulled.
+    run_command(&mut w, "snap.set", json!({"snap_handles": true}));
+    // Shape 1054, the 0.08 inch square with its lower left at (5.5, 1.2), goes 0.3125 inch level: its right corners come 0.0075 inch short of the next one's, handles that pull it.
     let from = at(&w, 5.54, 1.24);
     for _ in 0..3 {
         move_to(&mut w, from);
@@ -849,8 +849,7 @@ fn a_drag_held_still_snaps_as_soon_as_the_reader_answers() {
         w.step();
         std::thread::sleep(Duration::from_millis(2));
     }
-    // The pointer has not moved: only frames.
-    w.step();
+    w.step(); // The pointer has not moved: only frames.
     w.step();
     let ready = w.state().drag_preview().unwrap();
     assert!(ready.snap && !ready.marks.is_empty(), "the snap came with the reader's answer: {ready:?}");
@@ -987,7 +986,7 @@ fn the_angle_mark_of_a_turn_is_at_the_pin_and_not_the_middle_of_the_box() {
     let id = drop_at(&mut w, "rectangle", 4.0, 3.0);
     let other = drop_at(&mut w, "rectangle", 8.0, 6.0);
     turn(&mut w, other, 33.0);
-    run_command(&mut w, "shape.pin", json!({"ids": [id], "at": "top-left", "page": page}));
+    run_command(&mut w, "shape.pin", json!({"ids": [id], "at": "top-left", "shape_stays": true, "page": page}));
     // The box is (3.25, 2.5) to (4.75, 3.5): the pin is its top left, (3.25, 3.5), and the middle is (4, 3).
     click_at(&mut w, 4.0, 3.0);
     assert_eq!(w.state().selection(), [id]);
@@ -1126,7 +1125,7 @@ fn pointed_stencil() -> Vec<u8> {
 
 /// A master of a stencil file dropped by its own connection point, which no corner and no middle of its box is, lands where its ghost showed: the preview pulls the master's
 /// points (the engine reads them off the shape a drop on a copy of the document makes), as `shape.drop` pulls the new shape's. The point is 0.4 left of and 0.4 above the box's
-/// middle; the target's left-middle point is (6.25, 4); the box's middle is held 0.03 right of and 0.02 below where that puts the point on it.
+/// middle; a guide point is at (6.25, 4); the box's middle is held 0.03 right of and 0.02 below where that puts the point on it.
 #[test]
 fn a_stencil_file_master_dropped_by_a_point_off_its_places_lands_where_its_ghost_showed() {
     let dir = TempDir::new("pointed");
@@ -1135,7 +1134,8 @@ fn a_stencil_file_master_dropped_by_a_point_off_its_places_lands_where_its_ghost
         app.with_stencil_picker(crate::stencils::stencil_files::picker(path.clone()))
     });
     no_grid(&mut w);
-    drop_at(&mut w, "rectangle", 7.0, 4.0);
+    let page = page_id(&w);
+    run_command(&mut w, "guide.add", json!({"page": page, "x": 6.25, "y": 4.0}));
     w.state_mut().execute("shapes.openStencil", &json!({})).unwrap();
     w.rest();
     let tile = w.state().element("shapes.tile.Pointed").expect("the file's master has a tile").rect.center();

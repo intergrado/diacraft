@@ -12,6 +12,8 @@ pub struct Exported {
     pub height: u32,
     /// What was left out or drawn by a stand-in, as [`Rendered::skipped`](crate::Rendered::skipped) says it.
     pub skipped: Vec<Skipped>,
+    /// How many shapes a layer hides the file holds, not drawn: only an SVG asked for them has any.
+    pub hidden_shapes: usize,
 }
 
 impl Exported {

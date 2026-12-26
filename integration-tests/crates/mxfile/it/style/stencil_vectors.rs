@@ -544,7 +544,8 @@ fn points_outside_the_box_are_kept_and_numbers_that_are_none_are_zero() {
 #[test]
 fn a_stencil_on_a_hidden_cell_with_no_fill_keeps_the_marks_of_the_shape() {
     let read = read_cells(&cell("2", &shape_of("<rect x=\"0\" y=\"0\" w=\"10\" h=\"10\"/><fillstroke/>"), "fillColor=none;", 10.0, 10.0));
-    assert_eq!(flags(&read), [(true, false)]);
+    assert_eq!(flags(&read), [(false, false)]);
+    assert_eq!(S(&only(&read)).o("FillPattern"), Some(0.0), "the style's none is the pattern");
 }
 
 #[test]

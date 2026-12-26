@@ -11,6 +11,7 @@
 
 mod emit;
 mod header;
+mod inset;
 mod look;
 mod parts;
 mod rows;
@@ -31,7 +32,7 @@ use super::placeholders::Expander;
 use crate::PaperScale;
 use crate::error::DrawioError;
 use crate::html::{self, Align, Options};
-use crate::model::passes::fixups::What;
+use crate::model::figures::outlines::Inset;
 use crate::model::passes::kit::Forms;
 use crate::model::{Builder, PageFacts, ShapeOut, contents::data, passes::cost};
 use crate::read::cells::{Cell, CellId};
@@ -52,10 +53,11 @@ const BOLD_BITS: u8 = 1 | 16;
 const ITALIC_BITS: u8 = 2 | 32;
 
 /// Where the text block of a shape is.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(in crate::model) enum Block {
-    /// The shape's own box, `w` by `h` inches, and its header when it is a swimlane or a table with one: this writer places the block, in the frame `turn` says.
-    Own { w: f64, h: f64, header: Option<Header>, turn: Turn },
+    /// The shape's own box, `w` by `h` inches, its header when it is a swimlane or a table with one, and how far in from the sides of its frame an outline that has its label in a part
+    /// of it has it (`inset`): this writer places the block, in the frame `turn` says.
+    Own { w: f64, h: f64, header: Option<Header>, inset: Option<Inset>, turn: Turn },
     /// The text of a label cell that is a shape of its own: the connector pass gave the block its box, and the background is this writer's.
     Label,
     /// A connector's own text: the connector pass places the block and sets its background.
@@ -190,17 +192,38 @@ fn plan(b: &Builder, reading: &mut Reading<'_>, label: &html::Label, look: &Look
     Ok(plan)
 }
 
+/// Whether the run draws nothing: a size of 0, or a colour with no opacity.
+fn draws_nothing(fmt: &html::RunFmt) -> bool {
+    fmt.size_px == Some(0.0) || fmt.color.is_some_and(|colour| colour.a == 0)
+}
+
 /// The label's parts: its characters and fields, with the markers where the row of a run or a paragraph changes.
 fn emit<'a>(b: &mut Builder, reading: &mut Reading<'_>, label: &html::Label, plan: &Plan, mut out: Emit<'a>) -> Result<Emit<'a>, DrawioError> {
     let (multi_c, multi_p) = (plan.chars.list.len() > 1, plan.paras.list.len() > 1);
     let (mut cur_c, mut cur_p): (Option<u32>, Option<u32>) = (None, None);
     let mut at = 0usize;
+    // Whether some paragraph before this one shows, and whether the letters made last are hidden ones.
+    let (mut shown_before, mut in_hidden) = (false, false);
     for (pi, para) in label.paras.iter().enumerate() {
-        if pi > 0 {
-            out.parts.chars("\n");
-        }
         // The marker of the first run, and the paragraph's: the run's first, as a `cp` comes before the `pp` that opens the same place.
         let first = plan.crow.get(at).copied().filter(|_| !para.runs.is_empty());
+        // A paragraph of hidden letters alone has no line of its own: the line break before it is hidden with it, and so is the one after the hidden paragraphs that start a label.
+        let shows = para.runs.is_empty() || para.runs.iter().any(|run| !draws_nothing(&run.fmt));
+        if pi > 0 {
+            let seen = shows && shown_before;
+            // The break is on a row that fits it, so that a save knows a hidden one and a shown empty line keeps its height: that of the letters that hide the line, or row 0 after hidden ones.
+            let row = if seen { in_hidden.then_some(0) } else { first.filter(|_| !shows) };
+            if let Some(row) = row.filter(|row| multi_c && cur_c != Some(*row)) {
+                out.parts.marker(TextPart::Cp(row));
+                cur_c = Some(row);
+            }
+            if seen {
+                out.parts.chars("\n");
+            } else {
+                out.parts.hidden("\n");
+            }
+        }
+        shown_before |= shows;
         if multi_c && (pi == 0 || first.is_some()) {
             let want = first.unwrap_or(0);
             if cur_c != Some(want) {
@@ -220,7 +243,12 @@ fn emit<'a>(b: &mut Builder, reading: &mut Reading<'_>, label: &html::Label, pla
                 out.parts.marker(TextPart::Cp(row));
                 cur_c = Some(row);
             }
-            out.text(b, reading, &run.text)?;
+            in_hidden = draws_nothing(&run.fmt);
+            if in_hidden {
+                out.parts.hidden(&run.text);
+            } else {
+                out.text(b, reading, &run.text)?;
+            }
         }
     }
     Ok(out)
@@ -240,7 +268,11 @@ pub(in crate::model) fn write(
     let TextIn { cell, cid, style, paints, block, own } = input;
     let Some(raw) = cell.label.as_deref().filter(|l| !l.is_empty()) else { return Ok(()) };
     let opts = Options { font_px: style.font_size(facts.paper), math: facts.text.math, cell: &cell.id, line_feeds_break: style.flag(Key::Nl2Br) };
-    let mut label = if style.html() { html::read_html(raw, &opts, reading)? } else { html::read_plain(raw, &opts, reading)? };
+    let shape = (facts.text.page_id, out.id);
+    reading.text_of = Some(shape);
+    let read = if style.html() { html::read_html(raw, &opts, reading) } else { html::read_plain(raw, &opts, reading) };
+    reading.text_of = None;
+    let mut label = read?;
     label.set_direction(style.text_direction());
     if label.is_empty() {
         return Ok(());
@@ -251,7 +283,6 @@ pub(in crate::model) fn write(
     let props = std::mem::take(&mut out.props);
     let wants = cell.user.as_deref().is_some_and(|u| u.placeholders);
     let expander = wants.then(|| Expander::new(facts, (cell, cid), (own, true), reading.limits.max_label_bytes, reading.limits.max_placeholders));
-    let prior_fixups = b.fixups.len();
     let made = emit(
         b,
         reading,
@@ -265,12 +296,8 @@ pub(in crate::model) fn write(
         if ex.frozen {
             reading.note_lazy(warn::PLACEHOLDER_FROZEN, || page_case(name, &cell.id));
         }
-        if ex.cut {
+        if ex.cut && reading.first_cut(Some(shape)) {
             reading.note_lazy(html::warn::LABEL_TOO_LONG, || page_case(name, &cell.id));
-        }
-        // Every fixup queued by emit is a page count. A count that grows must not report an already cut label again.
-        if b.fixups.len() > prior_fixups && (ex.cut || raw.len() > reading.limits.max_label_bytes) {
-            b.wait_for(facts.text.page_id, out.id, What::LabelCutReported)?;
         }
     }
     if plan.dropped {
@@ -349,8 +376,8 @@ fn block_cells(
     if style.flag(Key::NoLabel) {
         cells.put("HideText", ModelCell::number(1.0));
     }
-    if let Block::Own { w, h, header, turn } = block {
-        own_block(forms, cells, style, (w, h), header, turn)?;
+    if let Block::Own { w, h, header, inset, turn } = block {
+        own_block(forms, cells, style, (w, h), (header, inset.as_ref()), turn)?;
     }
     Ok(())
 }
@@ -386,7 +413,7 @@ fn own_block(
     cells: &mut Cells,
     style: &Style,
     (w, h): (f64, f64),
-    header: Option<Header>,
+    (header, inset): (Option<Header>, Option<&Inset>),
     turn: Turn,
 ) -> Result<(), DrawioError> {
     let turned = !style.flag(Key::Horizontal);
@@ -404,6 +431,10 @@ fn own_block(
     }
     let (place_v, place_h) = (style.vertical_label_position(), style.label_position());
     let outside = place_v != VAlign::Middle || place_h != HAlign::Center;
+    // draw.io bounds a label that is in its box alone. No shape whose frame is turned has such bounds.
+    if let Some(inset) = inset.filter(|_| !outside && turn.quarters == 0) {
+        return inset::block(forms, cells, style, (w, h), inset, turn.flip);
+    }
     if outside || turned || turn.swaps() || !style.wraps() {
         cells.put("TxtWidth", forms.length(&width, across)?);
     }

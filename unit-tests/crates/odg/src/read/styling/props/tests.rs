@@ -3,7 +3,8 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, FormulaSlot, Value};
 
 use super::{
-    BAND_SUFFIX, DIAMOND, MARKER_PREFIX, OwnMarker, Reader, SIZE_BASES, cells, diamond_width, own_marker, parse_marker, same_cell, size_class, spread,
+    BAND_SUFFIX, DIAMOND, MARKER_PREFIX, OwnMarker, Reader, SIZE_BASES, WIDTH_TOLERANCE, cells, diamond_width, nearest_class, own_marker,
+    parse_marker, same_cell, spread,
 };
 use crate::limits::Limits;
 
@@ -15,6 +16,11 @@ fn valued(text: &str) -> Cell {
 /// A cell with the local formula `source` (its own parse).
 fn formula(source: &str) -> Cell {
     Cell { formula: FormulaSlot::Local(Arc::new(diacraft_formula::parse(source))), ..Cell::default() }
+}
+
+/// The size class of number `n` whose width at `weight_pt` is within the tolerance of `width_pt`.
+fn size_class(n: u32, weight_pt: f64, width_pt: f64) -> Option<usize> {
+    nearest_class(n, weight_pt, width_pt).and_then(|(class, off)| (off <= WIDTH_TOLERANCE).then_some(class))
 }
 
 #[test]

@@ -6,15 +6,18 @@
 //!
 //! The bar is a panel of its own, under the ribbon and over everything else, so that the whole window shifts once when the first sheet opens and once when the last closes.
 
+use diacraft_i18n::{reason, tl};
 use egui::{Align2, CornerRadius, Frame, Panel, Pos2, Rect, Sense, Stroke, Ui, pos2, vec2};
 
+use super::Dock;
 use super::bar::{self, BAR_H, BarIn, Press};
 use super::edit::{Begin, Then};
+use super::footer::gone_words;
 use super::grid::{self, GridIn, Note};
 use super::tabs::{self, TAB_H, TabAct, TabsIn};
 use super::view::Sel;
-use super::{Dock, gone_words};
 use crate::app::DiacraftApp;
+use crate::commands::refusal::said_words;
 use crate::help::ScreenTips as _;
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets::{self, paint_button_bg};
@@ -53,7 +56,8 @@ impl DiacraftApp {
         self.session()
             .document()
             .and_then(|d| page.and_then(|p| d.page(p)).map(|p| diacraft_engine::shown(&p.name, 40)))
-            .unwrap_or_else(|| "Drawing".to_owned())
+            // i18n: the name of the tab of the drawing's page beside the sheets, when the page has no name.
+            .unwrap_or_else(|| tl!("Drawing").to_owned())
     }
 
     /// The formula bar, under the ribbon body, while a sheet is open.
@@ -75,7 +79,7 @@ impl DiacraftApp {
         let words = edit
             .as_ref()
             .filter(|e| !e.in_card)
-            .and_then(|e| e.refusal.as_ref().map(|r| e.fault.as_ref().map_or_else(|| r.clone(), |f| f.words.clone())));
+            .and_then(|e| e.refusal.as_ref().map(|r| e.fault.as_ref().map_or_else(|| said_words(r), |f| reason(&f.words).into_owned())));
         if let Some(tab) = self.ui.sheet.tabs.get_mut(active) {
             tab.edit = edit;
         }
@@ -147,6 +151,7 @@ impl DiacraftApp {
                         ui.set_min_size(rect.size());
                         self.sheet_body(ui, &t, rect);
                     });
+                name_sheet_handle(ui, "sheet_below");
                 let rect = panel.response.rect;
                 ui.painter().hline(rect.x_range(), rect.top(), Stroke::new(1.0, t.separator));
                 self.ui.sheet.area = Some(rect);
@@ -166,6 +171,7 @@ impl DiacraftApp {
                         ui.set_min_size(rect.size());
                         self.sheet_body(ui, &t, rect);
                     });
+                name_sheet_handle(ui, "sheet_beside");
                 let rect = panel.response.rect;
                 ui.painter().vline(rect.left(), rect.y_range(), Stroke::new(1.0, t.separator));
                 self.ui.sheet.area = Some(rect);
@@ -262,10 +268,10 @@ impl DiacraftApp {
         ui.painter().text(text.center(), Align2::CENTER_CENTER, words, theme::font(size::TAB), t.text);
         let button = Rect::from_center_size(centre + vec2(0.0, 18.0), vec2(80.0, 26.0));
         let close = ui.interact(button, ui.scope_id().with("sheet_gone_close"), Sense::click());
-        widgets::name_button(&close, true, "Close");
+        widgets::name_button(&close, true, tl!("Close"));
         paint_button_bg(ui, button, &close, true, false, t, 4);
         ui.painter().rect_stroke(button, CornerRadius::same(4), Stroke::new(1.0, t.input_border), egui::StrokeKind::Inside);
-        ui.painter().text(button.center(), Align2::CENTER_CENTER, "Close", theme::font(size::LABEL), t.text);
+        ui.painter().text(button.center(), Align2::CENTER_CENTER, tl!("Close"), theme::font(size::LABEL), t.text);
         notes.push(Note { name: "sheet.gone".to_owned(), rect: text, enabled: false });
         notes.push(Note { name: "sheet.gone.close".to_owned(), rect: button, enabled: true });
         if close.clicked() {
@@ -290,7 +296,7 @@ impl DiacraftApp {
         painter.galley(pos2(footer.left() + 8.0, footer.center().y - galley.size().y / 2.0), galley, ink);
         // The footer's words are whole in its tooltip.
         let resp = ui.interact(footer, ui.scope_id().with("sheet_footer"), Sense::hover());
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("Status: {text}")));
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, tl!("Status: {text}").replace("{text}", &text)));
         resp.screen_tip(text);
         self.note("sheet.footer", footer, false);
     }
@@ -344,6 +350,12 @@ impl DiacraftApp {
         }
         ctx.request_repaint();
     }
+}
+
+/// Names the handle that sizes the sheet docked as `panel`.
+fn name_sheet_handle(ui: &Ui, panel: &str) {
+    // i18n: The name of the handle at the edge of the ShapeSheet window, which makes the window larger or smaller.
+    widgets::name_resize_handle(ui, panel, tl!("Resize the ShapeSheet window"));
 }
 
 /// The dock that is drawn for the one chosen, in a band `band_width` points wide: Beside is shown as Below in a narrow band.

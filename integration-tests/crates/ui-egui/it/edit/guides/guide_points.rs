@@ -246,7 +246,7 @@ fn size_and_position_and_shape_data_name_the_selected_point() {
     assert_eq!(shown(&w, "pane.size.y"), "3 in");
     assert_eq!(shown(&w, "pane.size.width"), "0 in");
     assert_eq!(shown(&w, "pane.size.height"), "0 in");
-    assert!(!w.state().element("pane.size.x").unwrap().enabled, "a point is moved on the drawing");
+    assert!(w.state().element("pane.size.x").unwrap().enabled, "a typed X moves a point");
     // A click on the cross: the pane loses its target.
     click_at(&mut w, 2.0, 3.0);
     w.get_by_label("Size & Position");

@@ -10,23 +10,32 @@
 
 pub(crate) mod family;
 pub(crate) mod import;
+pub(crate) mod jobs;
+mod people;
+mod photos;
 pub(crate) mod style;
+mod task;
 
 use std::path::Path;
 
 use diacraft_engine::EngineError;
 use diacraft_engine::draw::relayout::org_family;
+use diacraft_i18n::{n_, reason, tl, tn};
 use serde_json::{Map, Value, json};
 
 use crate::app::DiacraftApp;
 use crate::commands::optional_text;
+use crate::commands::refusal::{refusal_reason, without_names};
 use crate::insert::picture::note_sentence;
 
 /// The most shapes the tab asks the engine about at once.
 const MAX_ASKED: usize = 1_024;
 
+/// The operations of `window.orgChartDo`.
+const OPERATIONS: &str = "layout, relayout, style, family, arrange, picture, picture_delete, picture_hide, export or pictures";
+
 /// What the status bar says of a picture put on a position whose picture frame has no size (the Vacancy's frame is 0 by 0).
-const HELD: &str = "The picture is kept and not shown: this position's picture frame has no size.";
+const HELD: &str = n_!("The picture is kept and not shown: this position's picture frame has no size.");
 
 /// What the engine says of the shape selected.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -175,8 +184,7 @@ impl DiacraftApp {
                 // A family with no portrait slot keeps a picture and shows none of it, which the status bar says once the command is done.
                 self.ui.insert.note = match answer["pictures_not_shown"].as_u64().unwrap_or(0) {
                     0 => None,
-                    1 => Some("1 picture is kept and not shown by this style.".to_owned()),
-                    n => Some(format!("{n} pictures are kept and not shown by this style.")),
+                    n => Some(tn!(n, "{n} picture is kept and not shown by this style.", "{n} pictures are kept and not shown by this style.")),
                 };
             }
             "family" => {
@@ -184,7 +192,8 @@ impl DiacraftApp {
                 // Change Style's Apply Automatic Layouts to Shape Styles: checked, the chart is laid out again as a second undo step, "Layout".
                 let answer = self.execute("orgchart.change_family", &json!({"family": family, "page": page, "layout": self.ui.org_auto_layout}))?;
                 if let Some(why) = answer["layout_refused"].as_str() {
-                    self.ui.insert.note = Some(format!("The style is applied, and the chart was not laid out again: {why}"));
+                    self.ui.insert.note =
+                        Some(tl!("The style is applied, and the chart was not laid out again: {why}").replace("{why}", &reason(without_names(why))));
                 }
                 // The family's stencil opens in the Shapes window, and is the one shown, as the reference opens the stencil of the style chosen (
                 // provisional). The family is chosen already: a stencil that does not open is said and refuses nothing.
@@ -193,7 +202,7 @@ impl DiacraftApp {
                         Ok(_) => {
                             self.show_stencil(stencil);
                         }
-                        Err(e) => self.ui.insert.note = Some(format!("The family's stencil did not open: {e}")),
+                        Err(e) => self.ui.insert.note = Some(tl!("The family's stencil did not open: {why}").replace("{why}", &refusal_reason(&e))),
                     }
                 }
             }
@@ -208,6 +217,8 @@ impl DiacraftApp {
                 let id = self.single_position(ID)?;
                 return self.org_picture(id, path);
             }
+            "export" => self.org_export(path)?,
+            "pictures" => self.org_pictures(page, path)?,
             "picture_delete" => {
                 let id = self.single_position(ID)?;
                 self.execute("orgchart.picture_delete", &json!({"id": id, "page": page}))?;
@@ -217,21 +228,27 @@ impl DiacraftApp {
                 let hidden = self.ui.org.selected.iter().find(|f| f.id == id).is_some_and(|f| f.hidden_picture);
                 self.execute("orgchart.picture_hide", &json!({"id": id, "hidden": !hidden, "page": page}))?;
             }
-            other => {
-                return Err(refused(
-                    ID,
-                    &format!("no operation `{other}`: layout, relayout, style, family, arrange, picture, picture_delete or picture_hide"),
-                ));
-            }
+            other => return Err(refused(ID, &format!("no operation `{other}`: {OPERATIONS}"))),
         }
         Ok(())
     }
 
+    /// Why the operation a control of the tab sends cannot run now, for the operations the window itself decides; `None` for every other control.
+    pub(crate) fn org_verdict(&self, ctl: &crate::ribbon::spec::Ctl) -> Option<std::result::Result<(), String>> {
+        if ctl.command != Some("window.orgChartDo") {
+            return None;
+        }
+        let args = serde_json::from_str::<Value>(ctl.args).ok()?;
+        match args.get("op")?.as_str()? {
+            "export" => Some(self.org_export_verdict()),
+            "pictures" => Some(self.org_pictures_verdict()),
+            _ => None,
+        }
+    }
+
     /// `window.orgChartDo` from a map of parameters.
     pub(crate) fn org_window_command(&mut self, p: &Map<String, Value>) -> diacraft_engine::Result<()> {
-        let op = optional_text("window.orgChartDo", p, "op")?.ok_or_else(|| {
-            refused("window.orgChartDo", "missing `op`: layout, relayout, style, family, arrange, picture, picture_delete or picture_hide")
-        })?;
+        let op = optional_text("window.orgChartDo", p, "op")?.ok_or_else(|| refused("window.orgChartDo", &format!("missing `op`: {OPERATIONS}")))?;
         self.org_do(op, optional_text("window.orgChartDo", p, "value")?, optional_text("window.orgChartDo", p, "path")?)
     }
 
@@ -257,7 +274,7 @@ impl DiacraftApp {
         let answer = self.execute("orgchart.picture_set", &params)?;
         self.ui.insert.note = if answer.get("held").and_then(Value::as_bool) == Some(true) {
             // A frame of no size (the Vacancy's) keeps the picture and draws nothing of it. Said in the window's words, which name no shape number.
-            Some(HELD.to_owned())
+            Some(diacraft_i18n::text(HELD).to_owned())
         } else {
             answer.get("note").and_then(Value::as_str).map(note_sentence)
         };

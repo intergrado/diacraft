@@ -7,14 +7,14 @@
 //! item.
 
 use diacraft_container::xml::El;
-use diacraft_doc::{Shape, Sheet};
+use diacraft_doc::{Cell, Shape, Sheet};
 
 use crate::error::OdgError;
 use crate::ext::fingerprint::{
-    Outline, OutlineFp, OutlineKind, cell_fp, format_fp, is_grid_cell, is_shadow_cell, name_fp, other_marker_fp, outline_parts, picture_fp,
+    Fp, Outline, OutlineFp, OutlineKind, cell_fp, format_fp, is_grid_cell, is_shadow_cell, name_fp, other_marker_fp, outline_parts, picture_fp,
     plain_format_fp, plain_of, shadow_fp, text_fp,
 };
-use crate::ext::tier3::{Natives, Needs};
+use crate::ext::tier3::{MarkupCell, Natives, Needs};
 use crate::read::Reader;
 use crate::read::kept::stamps::charge;
 use crate::read::styling::props::Out;
@@ -62,26 +62,34 @@ pub(in crate::read) fn natives<'t>(
     }
     for name in &needs.cells {
         r.take_items(1)?;
-        // A line end whose marker is not DiaCraft's own holds the stand-in 4, as DiaCraft's own number 4 does: they are told apart by the marker.
-        let fp = if local.other_ends.contains(&name.as_str()) {
-            other_marker_fp(name)
-        } else if is_grid_cell(name) {
-            // Judged by what the whole chain of the style says, whatever the shape takes from its links.
-            cell_fp(name, local.said.iter().find(|(said, _)| *said == name.as_str()).map(|(_, cell)| cell))
-        } else if is_shadow_cell(name) {
-            // The shadow's items are judged by the shadow the markup says, not each by one attribute.
-            shadow_fp(name, sheet)
-        } else {
-            cell_fp(name, sheet.cells.get(name.as_str()))
-        };
-        out.cells.insert(name.clone(), fp);
+        out.cells.insert(name.clone(), said_of(name, sheet, local));
     }
     Ok(out)
 }
 
+/// What the markup says of the cell `name`: `sheet` is what it gave the shape of its own, and `local` what the shape's style says.
+fn said_of(name: &str, sheet: &Sheet, local: &Out) -> MarkupCell<Fp> {
+    // The shadow's items are judged by the shadow the markup says, not each by one attribute: by what the shape's own style says, and by what is left of it without the values that a style above it says as well.
+    if is_shadow_cell(name) {
+        let left = shadow_fp(name, sheet);
+        let own = local.said.shadow.as_ref().map_or(left, |shadow| shadow_fp(name, shadow));
+        return MarkupCell::new(own, left, true, own);
+    }
+    let shown = local.said.cells.iter().find(|(said, _)| *said == name).map(|(_, cell)| cell);
+    let is_own = local.said.own.contains(&name);
+    // Judged by what the whole chain of the style says, whatever the shape takes from its links.
+    if is_grid_cell(name) {
+        return MarkupCell::whole(cell_fp(name, shown), is_own);
+    }
+    // A line end whose marker is not DiaCraft's own holds the stand-in 4, as DiaCraft's own number 4 does: they are told apart by the marker.
+    let fp = |other_ends: &[&str], cell: Option<&Cell>| if other_ends.contains(&name) { other_marker_fp(name) } else { cell_fp(name, cell) };
+    let left = fp(&local.other_ends, sheet.cells.get(name));
+    MarkupCell::new(fp(&local.said.other_ends, shown), left, is_own, cell_fp(name, None))
+}
+
 /// The fingerprint of the outline of the element `el`: a custom shape's geometry element, a path's `svg:d`, a polygon's or polyline's `draw:points`. `None` when
 /// a custom shape has no geometry element.
-fn outline_of<'t>(r: &mut Reader, names: &mut Names<'t>, el: &'t El, kind: OutlineKind) -> Result<Option<OutlineFp>, OdgError> {
+pub(in crate::read) fn outline_of<'t>(r: &mut Reader, names: &mut Names<'t>, el: &'t El, kind: OutlineKind) -> Result<Option<OutlineFp>, OdgError> {
     match kind {
         OutlineKind::Path | OutlineKind::Points => {
             let attrs = names.attrs(el);

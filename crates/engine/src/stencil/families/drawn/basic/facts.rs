@@ -228,7 +228,7 @@ pub(in crate::stencil) static FACTS: [Facts; 58] = [
         us_in: Some((0.75, 0.0, 2)),
         vector_mm: Some((19.0, 0.0)),
         points: &[
-            Mark { x: 0.0, y: 0.0, arrival: Some(90.0), both: false, row: None },
+            Mark { x: 0.0, y: 0.0, arrival: Some(270.0), both: false, row: None },
             Mark { x: 0.748, y: 0.0, arrival: None, both: false, row: None },
             Mark { x: 0.0, y: 0.748, arrival: None, both: false, row: None },
             Mark { x: -0.748, y: 0.0, arrival: None, both: false, row: None },

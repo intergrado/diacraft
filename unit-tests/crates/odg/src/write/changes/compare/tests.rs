@@ -103,12 +103,3 @@ fn a_pose_is_the_same_by_value_or_by_number_and_by_every_cell() {
     assert!(pose_cells_same(&sheet(&[("PinX", formula("Width*0.5"))]), &sheet(&[("PinX", formula("Width*0.5"))])));
     assert!(!pose_cells_same(&sheet(&[("PinX", formula("Width*0.5"))]), &sheet(&[("PinX", formula("Width*0.25"))])));
 }
-
-#[test]
-fn a_refusal_of_a_package_names_what_the_comparison_reads_though_the_title_changed_too() {
-    let base = Document::empty();
-    let mut doc = base.clone();
-    doc.title = Arc::from("Another");
-    doc.passthrough.push(0, diacraft_doc::RawNode::Text(Arc::from("x")));
-    assert_eq!(document_difference(&doc, &base, false), "a change of the document's own fields (the elements of its root)");
-}

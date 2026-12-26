@@ -24,6 +24,17 @@ pub(crate) enum Kind {
     Lazy(LazyFn),
 }
 
+/// The spelling of the numbers that become texts while something is worked out (`reading/spelling.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Spelling {
+    /// The one that holds where the call stands: a function that hands a text on.
+    Caller,
+    /// With the decimal mark of the drawing's language: a function that looks at a text as it is shown and gives no text.
+    Shown,
+    /// With the point: a function that reads its texts as numbers, as formulas or as entries of a list.
+    Universal,
+}
+
 /// One function.
 #[derive(Clone, Copy)]
 pub(crate) struct FnDef {
@@ -35,6 +46,8 @@ pub(crate) struct FnDef {
     pub kind: Kind,
     /// Whether an eager function is given an argument that is an error or unsupported, instead of the call giving it back.
     pub sees_failures: bool,
+    /// How the numbers in its arguments become texts, where it differs from what its batch says ([`all`]).
+    pub spelling: Option<Spelling>,
 }
 
 /// An eager function's argument slots, an empty one `None`.
@@ -45,39 +58,48 @@ pub(crate) type EagerFn = fn(&mut Evaluator<'_, '_>, &Site<'_>, &[Option<Value>]
 /// A lazy function: the call itself.
 pub(crate) type LazyFn = fn(&mut Evaluator<'_, '_>, &Site<'_>) -> Value;
 
+impl FnDef {
+    /// The function with a spelling of its own.
+    pub(crate) const fn spelled(self, spelling: Spelling) -> FnDef {
+        FnDef { spelling: Some(spelling), ..self }
+    }
+}
+
 pub(crate) const fn eager(name: &'static str, min: u8, max: u8, f: EagerFn) -> FnDef {
-    FnDef { name, min, max, kind: Kind::Eager(f), sees_failures: false }
+    FnDef { name, min, max, kind: Kind::Eager(f), sees_failures: false, spelling: None }
 }
 
 /// An eager function that is handed an argument that is an error or unsupported, and decides what to do with it.
 pub(crate) const fn eager_seeing(name: &'static str, min: u8, max: u8, f: EagerFn) -> FnDef {
-    FnDef { name, min, max, kind: Kind::Eager(f), sees_failures: true }
+    FnDef { name, min, max, kind: Kind::Eager(f), sees_failures: true, spelling: None }
 }
 
 pub(crate) const fn lazy(name: &'static str, min: u8, max: u8, f: LazyFn) -> FnDef {
-    FnDef { name, min, max, kind: Kind::Lazy(f), sees_failures: false }
+    FnDef { name, min, max, kind: Kind::Lazy(f), sees_failures: false, spelling: None }
 }
 
-/// Every function of every batch landed, in no order.
-fn all() -> Vec<&'static FnDef> {
-    let mut v: Vec<&'static FnDef> = Vec::new();
-    for batch in [
-        crate::functions::ops::DEFS,
-        crate::functions::math::DEFS,
-        crate::functions::logic::DEFS,
-        crate::functions::trig::DEFS,
-        crate::functions::cells::DEFS,
-        crate::functions::color::DEFS,
-        crate::functions::date::DEFS,
-        crate::functions::doc::DEFS,
-        crate::functions::ellipse::DEFS,
-        crate::functions::marker::DEFS,
-        crate::functions::geom::DEFS,
-        crate::functions::path::DEFS,
-        crate::functions::text::DEFS,
-        crate::functions::validation::DEFS,
+/// Every function of every batch landed, in no order, each with its spelling: its own, or that of its batch. A batch of functions that take numbers alone reads its texts in the universal
+/// one.
+fn all() -> Vec<FnDef> {
+    let mut v: Vec<FnDef> = Vec::new();
+    for (batch, spelling) in [
+        (crate::functions::ops::DEFS, Spelling::Universal),
+        (crate::functions::math::DEFS, Spelling::Universal),
+        (crate::functions::logic::DEFS, Spelling::Caller),
+        (crate::functions::trig::DEFS, Spelling::Universal),
+        (crate::functions::cells::DEFS, Spelling::Caller),
+        (crate::functions::color::DEFS, Spelling::Universal),
+        (crate::functions::date::DEFS, Spelling::Universal),
+        (crate::functions::doc::DEFS, Spelling::Caller),
+        (crate::functions::ellipse::DEFS, Spelling::Universal),
+        (crate::functions::marker::DEFS, Spelling::Caller),
+        (crate::functions::geom::DEFS, Spelling::Universal),
+        (crate::functions::lists::DEFS, Spelling::Universal),
+        (crate::functions::path::DEFS, Spelling::Universal),
+        (crate::functions::text::DEFS, Spelling::Caller),
+        (crate::functions::validation::DEFS, Spelling::Caller),
     ] {
-        v.extend(batch.iter());
+        v.extend(batch.iter().map(|def| FnDef { spelling: def.spelling.or(Some(spelling)), ..*def }));
     }
     v
 }
@@ -99,8 +121,8 @@ fn cmp_ignore_case(a: &str, b: &str) -> Ordering {
     }
 }
 
-fn table() -> &'static [&'static FnDef] {
-    static TABLE: OnceLock<Vec<&'static FnDef>> = OnceLock::new();
+fn table() -> &'static [FnDef] {
+    static TABLE: OnceLock<Vec<FnDef>> = OnceLock::new();
     TABLE.get_or_init(|| {
         let mut v = all();
         v.shared_sort_by(|a, b| a.name.cmp(b.name));
@@ -111,7 +133,7 @@ fn table() -> &'static [&'static FnDef] {
 /// The function called `name`, in any letter case.
 pub(crate) fn lookup(name: &str) -> Option<&'static FnDef> {
     let t = table();
-    t.binary_search_by(|d| cmp_ignore_case(d.name, name)).ok().and_then(|i| t.get(i)).copied()
+    t.binary_search_by(|d| cmp_ignore_case(d.name, name)).ok().and_then(|i| t.get(i))
 }
 
 /// The names of every function that is evaluated, in capitals and in order: for the report of functions implemented against specified.

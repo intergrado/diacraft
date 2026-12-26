@@ -6,7 +6,8 @@
 //! the shortest clear candidate wins by length and [`Lengths::bend`] for each bend, the first of a tie. An end inside its box, or leaving it
 //! inwards, has no box to leave, and with no clear candidate the route of rules 1 to 6 stands. The two boxes are the only obstacles here.
 
-use crate::draw::route::{self, Dir, Lengths, P, Turn, directions, dot, flaws, length_of, near, step, sub, tidy};
+use crate::draw::line_end::{Leg, length_along};
+use crate::draw::route::{self, Dir, Lengths, P, Turn, directions, dot, flaws, keeps_ways, near, step, sub, tidy};
 
 /// A leg that only grazes a box, or touches its edge, is not inside it.
 const INSET: f64 = 1.0e-6;
@@ -14,6 +15,12 @@ const INSET: f64 = 1.0e-6;
 /// How far a middle leg of a way round keeps from the boxes, in paper inches (the specifications' `LineToNode` of a quarter-inch page is 0.125):
 /// it lies on a line a [`Lengths::jog`] from a box's edge, and a line nearer than this is no candidate.
 pub(super) const CLEARANCE: f64 = 0.125;
+
+/// What a way round keeps to: the boxes it may not enter, and the legs of the lines its ends stand on, which it runs along as little as it can.
+pub(super) struct Kept<'a> {
+    pub(super) boxes: Vec<&'a Quad>,
+    pub(super) lines: &'a [Leg],
+}
 
 /// A shape's box on the page: its four corners, in order round it (either way).
 pub type Quad = [P; 4];
@@ -38,11 +45,16 @@ pub fn route_clear(
         return plain;
     }
     let (u, v) = directions(b, bdir, e, edir);
-    let boxes: Vec<&Quad> = [begin_box.filter(|q| leaves(q, b, u)), end_box.filter(|q| leaves(q, e, v))].into_iter().flatten().collect();
-    if boxes.is_empty() || clear(&plain, &boxes, 0.0) {
+    let kept = Kept { boxes: obstacles([begin_box, end_box], (b, u), (e, v)), lines: &[] };
+    if kept.boxes.is_empty() || clear(&plain, &kept.boxes, 0.0) {
         return plain;
     }
-    around(b, u, e, v, &boxes, lengths).unwrap_or(plain)
+    around(b, u, e, v, &kept, lengths).unwrap_or(plain)
+}
+
+/// The boxes of the two ends, each at its place and leaving by its way, that are obstacles: not one that its end is inside of, or leaves inwards.
+pub(super) fn obstacles([begin_box, end_box]: [Option<&Quad>; 2], (b, u): (P, Dir), (e, v): (P, Dir)) -> Vec<&Quad> {
+    [begin_box.filter(|q| leaves(q, b, u)), end_box.filter(|q| leaves(q, e, v))].into_iter().flatten().collect()
 }
 
 /// Whether an end on `quad` can leave it along `out`: it is not inside the box, and a step out is not either.
@@ -58,7 +70,7 @@ pub fn crosses(points: &[P], b: P, bdir: Option<Dir>, e: P, edir: Option<Dir>, b
         return false;
     }
     let (u, v) = directions(b, bdir, e, edir);
-    let boxes: Vec<&Quad> = [begin_box.filter(|q| leaves(q, b, u)), end_box.filter(|q| leaves(q, e, v))].into_iter().flatten().collect();
+    let boxes = obstacles([begin_box, end_box], (b, u), (e, v));
     !boxes.is_empty() && !clear(points, &boxes, 0.0)
 }
 
@@ -147,15 +159,15 @@ fn lines(a: f64, c: f64, boxes: &[&Quad], span: impl Fn(&Quad) -> (f64, f64), jo
 /// The shortest clear route of the family: out of each end by a standoff, then three middle legs (across, along, across, or the reverse) on the
 /// ends' own lines, the middle between them, or a standoff past each box and past both ends. The full standoff at both ends is tried first, and a
 /// half one where that finds nothing.
-fn around(b: P, u: Dir, e: P, v: Dir, boxes: &[&Quad], lengths: &Lengths) -> Option<Vec<P>> {
+pub(super) fn around(b: P, u: Dir, e: P, v: Dir, kept: &Kept<'_>, lengths: &Lengths) -> Option<Vec<P>> {
     let (out, back) = (lengths.standoff(u), lengths.standoff(v));
     [(out, back), (out / 2.0, back), (out, back / 2.0), (out / 2.0, back / 2.0)]
         .into_iter()
-        .find_map(|stubs| shortest(b, u, e, v, boxes, stubs, lengths))
+        .find_map(|stubs| shortest(b, u, e, v, kept, stubs, lengths))
 }
 
-#[expect(clippy::cast_precision_loss, reason = "a candidate way has at most seven points, exact in f64")]
-fn shortest(b: P, u: Dir, e: P, v: Dir, boxes: &[&Quad], (out, back): (f64, f64), lengths: &Lengths) -> Option<Vec<P>> {
+fn shortest(b: P, u: Dir, e: P, v: Dir, kept: &Kept<'_>, (out, back): (f64, f64), lengths: &Lengths) -> Option<Vec<P>> {
+    let boxes = kept.boxes.as_slice();
     let (bs, es) = (step(b, u, out), step(e, v, back));
     let xs = lines(
         bs.0,
@@ -177,17 +189,16 @@ fn shortest(b: P, u: Dir, e: P, v: Dir, boxes: &[&Quad], (out, back): (f64, f64)
         },
         lengths.jog,
     );
-    let mut best: Option<(f64, Vec<P>)> = None;
+    let mut best: Option<(f64, f64, Vec<P>)> = None;
     let mut consider = |points: Vec<P>| {
         let points = tidy(points);
-        let leaves = points.get(1).is_some_and(|second| dot(sub(*second, b), u.vector()) > 0.0);
-        let arrives = points.len().checked_sub(2).and_then(|i| points.get(i)).is_some_and(|before| dot(sub(e, *before), v.vector()) < 0.0);
-        if !leaves || !arrives || flaws(&points) > 0 || !clear(&points, boxes, lengths.clearance) {
+        if !keeps_ways(&points, u, v) || flaws(&points) > 0 || !clear(&points, boxes, lengths.clearance) {
             return;
         }
-        let price = length_of(&points) + lengths.bend * points.len().saturating_sub(2) as f64;
-        if best.as_ref().is_none_or(|(least, _)| price < *least - 1.0e-12) {
-            best = Some((price, points));
+        let (along, price) = (length_along(&points, kept.lines), lengths.price(&points));
+        let is_better = |least: f64, cheapest: f64| along < least - 1.0e-9 || (along <= least + 1.0e-9 && price < cheapest - 1.0e-12);
+        if best.as_ref().is_none_or(|(least, cheapest, _)| is_better(*least, *cheapest)) {
+            best = Some((along, price, points));
         }
     };
     // Across, along, across: out of `bs` to a line `y`, along it to a line `x`, and across to `es`'s height.
@@ -202,7 +213,7 @@ fn shortest(b: P, u: Dir, e: P, v: Dir, boxes: &[&Quad], (out, back): (f64, f64)
             consider(vec![b, bs, (x, bs.1), (x, y), (es.0, y), es, e]);
         }
     }
-    best.map(|(_, points)| points)
+    best.map(|(.., points)| points)
 }
 
 #[cfg(test)]

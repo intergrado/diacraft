@@ -149,10 +149,10 @@ impl Edits {
     /// The words of the edit, and a word of the limit that stopped a rule.
     fn finish(mut self, read_cut: bool) -> Vec<String> {
         if read_cut {
-            self.notes.push("A limit of the panel rules was reached: some parts of the drawing were not read.".to_owned());
+            self.notes.push(crate::said!("A limit of the panel rules was reached: some parts of the drawing were not read.").to_owned());
         }
         if self.cut {
-            self.notes.push("A limit of the panel rules was reached: some parts of the drawing were not updated.".to_owned());
+            self.notes.push(crate::said!("A limit of the panel rules was reached: some parts of the drawing were not updated.").to_owned());
         }
         self.notes
     }

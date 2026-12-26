@@ -24,7 +24,6 @@ mod history;
 mod io;
 mod journal;
 mod language;
-mod lengths;
 mod master_window;
 mod measure;
 mod proof;
@@ -37,6 +36,7 @@ mod support;
 mod template;
 mod theme;
 mod threads;
+mod uml_lists;
 mod validate;
 mod view;
 
@@ -78,10 +78,15 @@ pub fn borderless_session() -> Session {
 /// save syncs its file and its folder, and the save of a drawing that no file holds renders its thumbnail in the machine's faces, read again each time when none are shared: with hundreds of saves
 /// in one test that is much of its time, and none of it is what the test says. A commit measures text in the bundled faces when none are shared, so no cell of a drawing is different.
 pub fn for_a_sweep(s: &mut Session) -> &mut Session {
-    static FACES: std::sync::Once = std::sync::Once::new();
-    FACES.call_once(|| drop(diacraft_engine::measure::use_bundled_fonts()));
+    share_the_bundled_faces();
     diacraft_engine::memfs::use_on_this_thread(true);
     s
+}
+
+/// The bundled faces, read once and shared for the process, for a test that draws many pages.
+pub fn share_the_bundled_faces() {
+    static FACES: std::sync::Once = std::sync::Once::new();
+    FACES.call_once(|| drop(diacraft_engine::measure::use_bundled_fonts()));
 }
 
 /// The bytes a save wrote at `path` in the files in memory, taken out of them.
@@ -127,6 +132,17 @@ pub fn run(s: &mut Session, id: &str, params: Value) -> Value {
 pub fn legacy_for(params: &Value) -> Option<diacraft_engine::stencil::synthetic::Installed> {
     let named = |m: &str| m.starts_with("legacy.") || m.starts_with("Legacy ");
     params["master"].as_str().is_some_and(named).then(diacraft_engine::stencil::synthetic::legacy::install)
+}
+
+/// Adds blank pages to the drawing of `s` until it has `count`, in one edit: what a `page.add` for each would make, with no command for each.
+pub fn pages_up_to(s: &mut Session, count: usize) {
+    s.edit("Many pages", |doc| {
+        while doc.pages.len() < count {
+            doc.add_page(None).unwrap();
+        }
+        Ok(())
+    })
+    .unwrap();
 }
 
 /// A session with a document of two pages, "Baseline" and "Second", made by two edits, so undo has

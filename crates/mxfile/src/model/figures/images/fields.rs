@@ -38,10 +38,11 @@ pub(super) fn show(doc: &mut Document, next: &HashMap<u32, u32>, tally: &mut Tal
         };
         let seen = Seen { number, count, user: users.get(&page.id) };
         let page_name = page.name.to_string();
+        let page_id = page.id;
         let found = fixups::paths(page, reading, usize::MAX, |shape| shape.sheet.sections.iter().any(|s| s.name.as_str() == "Field"))?;
         for (_, path) in found {
             let Some(shape) = doc.pages.get_mut(at).and_then(|page| fixups::shape_at(Arc::make_mut(page), &path)) else { continue };
-            if set(shape, seen, tally, reading)? {
+            if set(shape, seen, tally, reading)? && reading.first_cut(Some((page_id, shape.id))) {
                 reading.note_lazy(crate::html::warn::LABEL_TOO_LONG, || page_case(&page_name, &shape.id.to_string()));
             }
         }

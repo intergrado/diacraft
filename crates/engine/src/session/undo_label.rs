@@ -22,8 +22,14 @@ pub(crate) const MOVE_OBJECTS: &str = "Move Objects";
 pub(crate) const MODIFY_CONTROL: &str = "Modify Control";
 /// A connector's leg dragged.
 pub(crate) const MANUAL_EDIT: &str = "Manual Edit";
+/// The line behind a phase of a flowchart dragged, or a phase or a lane sized by a handle (`shape.resize`, `swimlane.resize`).
+pub(crate) const SIZE_OBJECT: &str = "Size Object";
 /// Text typed into a shape and committed.
 pub(crate) const SET_TEXT: &str = "Set Text";
+/// A correction of AutoCorrect, a step of its own above the text's [`SET_TEXT`].
+pub(crate) const AUTOCORRECT: &str = "AutoCorrect";
+/// The page on view changed (`Session::note_page_shown`).
+pub(crate) const GO_TO_PAGE: &str = "Go To Page";
 /// The Text dialog's OK.
 pub const CHARACTER_PROPERTIES: &str = "Character Properties";
 /// Ctrl+D.
@@ -36,14 +42,41 @@ pub(crate) const ROTATE_SHAPE: &str = "Rotate Shape";
 pub(crate) const FLIP_SHAPE: &str = "Flip Shape";
 /// The Shape Name dialog's OK, and `shape.rename`.
 pub(crate) const SPECIAL_PROPERTIES: &str = "Special Properties";
+/// Edit Points: a vertex dragged or nudged, a segment bent or straightened, a curve's mark dragged, an arc's eccentricity set.
+pub(crate) const EDIT_SEGMENT: &str = "Edit Segment";
+/// Edit Points: a Ctrl+click or Insert adds a vertex.
+pub(crate) const ADD_VERTEX: &str = "Add Vertex";
+/// Edit Points: the vertex selected taken out.
+pub(crate) const DELETE_VERTEX: &str = DELETE;
+/// Bring Forward and Send Backward, of the Bring to Front and Send to Back menus.
+pub const BRING_FORWARD: &str = "Bring Forward";
+pub const SEND_BACKWARD: &str = "Send Backward";
+/// A page's edge dragged with Ctrl held: the window's batch.
+pub const CHANGE_PAGE_DIMENSIONS: &str = "Change Page Dimensions";
 /// Reverse Ends: the ends of a connector swapped.
 pub(crate) const SWAP_ENDS: &str = "Swap Ends";
+/// Right Angle, Straight and Curved on connectors, of the Connectors menu and of a connector's own.
+pub(crate) const RIGHT_ANGLE_CONNECTOR: &str = "Right-Angle Connector";
+pub(crate) const STRAIGHT_CONNECTOR: &str = "Straight Connector";
+pub(crate) const CURVED_CONNECTOR: &str = "Curved Connector";
+/// Reset Connector.
+pub(crate) const REROUTE_CONNECTOR: &str = "Reroute Connector";
 pub const BRING_TO_FRONT: &str = "Bring to Front";
 pub const SEND_TO_BACK: &str = "Send to Back";
 /// A shape's context command that runs a behaviour of its master.
 pub(crate) const SHAPE_ACTION: &str = "Shape Action";
 /// A value typed in the Shape Data window.
 pub(crate) const SHAPE_DATA: &str = "Shape Data";
+/// A scenario of the simulation added.
+pub(crate) const NEW_SCENARIO: &str = "New Scenario";
+/// The settings of a scenario changed.
+pub(crate) const SCENARIO_SETTINGS: &str = "Scenario Settings";
+/// A scenario of the simulation deleted.
+pub(crate) const DELETE_SCENARIO: &str = "Delete Scenario";
+/// Values given to shapes or resources in a scenario.
+pub(crate) const SIMULATION_VALUES: &str = "Simulation Values";
+/// An edit of the drawing's list of roles and entities, with what it changes on the activities.
+pub(crate) const RESOURCES: &str = "Resources";
 /// Shape data sets applied to shapes.
 pub(crate) const APPLY_SET: &str = "Apply set";
 /// A comment's text committed (a new comment with its text is one step, named so too).
@@ -88,12 +121,18 @@ pub(crate) const ADD_ONE_D_SHAPE: &str = "Add 1-D Shape";
 pub(crate) const ADD_SEGMENT: &str = "Add Segment";
 /// A two-dimensional shape placed with Size & Position.
 pub(crate) const SIZE_POSITION_TWO_D: &str = "Size & Position 2-D";
+/// A guide moved or turned with Size & Position.
+pub(crate) const SIZE_POSITION: &str = "Size & Position";
 /// A page that is not a background added: the page tabs' plus, Shift+F11, Insert, New Page and Blank Page.
 pub const NEW_PAGE: &str = "New Page";
 /// A page tab's right click, Insert, then OK in Page Setup (the window's batch around `page.add`).
 pub const INSERT_PAGE: &str = "Insert Page";
 /// Insert, New Page, Duplicate This Page, and the page tab's Duplicate (`page.duplicate`).
 pub(crate) const DUPLICATE_PAGE: &str = "Duplicate Page";
+/// Process, Subprocess, Create New (`process.create_subprocess`).
+pub(crate) const NEW_SUB_PROCESS: &str = "New Sub-Process";
+/// Process, Subprocess, Create from Selection (`process.move_to_subprocess`).
+pub(crate) const MOVE_TO_SUB_PROCESS: &str = "Move to Sub-Process";
 
 // ---- not read yet: DiaCraft's own names -----------------------------------------------------------------------------------------------------
 
@@ -101,6 +140,8 @@ pub(crate) const DUPLICATE_PAGE: &str = "Duplicate Page";
 pub(crate) const MOVE_SEVERAL: &str = "Move shapes";
 /// An arrow key on several shapes.
 pub(crate) const MOVE_SEVERAL_BY_KEY: &str = "Move shapes";
+/// A ruler's zero moved by hand, or put back, with the grid following (`page.ruler_grid` with `grid_follows`).
+pub(crate) const MOVE_RULER_ZERO: &str = "Move Ruler Zero";
 /// A resize by a handle.
 pub(crate) const RESIZE_SHAPE: &str = "Resize shape";
 pub(crate) const RESIZE_SHAPES: &str = "Resize shapes";
@@ -119,7 +160,8 @@ pub(crate) const MOVE_SHAPES_BY: &str = "Moving Selection";
 pub(crate) const GROUP_SHAPES: &str = "Group";
 pub(crate) const UNGROUP_SHAPES: &str = "Ungroup shapes";
 pub(crate) const RECONNECT_CONNECTOR: &str = "Reconnect connector";
-pub(crate) const RESET_CONNECTOR: &str = "Reset connector";
+/// Connectors, with nothing selected (a page's style for its new connectors), and a routing style that the menu does not have.
+pub(crate) const CONNECTOR_STYLE: &str = "Connector style";
 /// The ribbon's Fill, Line, and the Format Shape pane.
 pub(crate) const FORMAT_SHAPES: &str = "Format shapes";
 /// The ribbon's Font Size and Bold, and the Text dialog's Font and Paragraph tabs.
@@ -128,12 +170,6 @@ pub(crate) const FORMAT_TEXT: &str = "Format text";
 pub(crate) const SET_SIZE: &str = "Set size";
 /// The Size & Position window, for a one-dimensional shape or shapes of both kinds.
 pub(crate) const SET_POSITION: &str = "Set position";
-/// Edit Points: a vertex dragged or nudged, added, deleted, a segment bent or straightened, an arc's eccentricity set.
-pub(crate) const MOVE_VERTEX: &str = "Move Vertex";
-pub(crate) const ADD_VERTEX: &str = "Add Vertex";
-pub(crate) const DELETE_VERTEX: &str = "Delete Vertex";
-pub(crate) const CHANGE_SEGMENT: &str = "Change Segment";
-pub(crate) const CHANGE_ARC: &str = "Change Arc";
 /// A formula entered in a ShapeSheet cell; a cell cleared is "Clear formula".
 pub(crate) const ENTER_FORMULA: &str = "Set Formula or Name";
 /// An AutoConnect that names no master: a copy, or a join of two shapes.
@@ -141,8 +177,6 @@ pub const AUTOCONNECT: &str = "AutoConnect";
 pub(crate) const ADD_CONTAINER: &str = "Add container";
 /// The Connector tool.
 pub(crate) const ADD_CONNECTOR: &str = "Add connector";
-pub const BRING_FORWARD: &str = "Bring forward";
-pub const SEND_BACKWARD: &str = "Send backward";
 /// The Org Chart's Card Styles gallery.
 pub(crate) const CHANGE_ORG_CHART_STYLE: &str = "Change Org Chart Style";
 /// The Shape Data Sets window's Add, Rename, Define and Delete: a set added any way is the step Define Shape Data, as one defined is, and a Delete is Data Set Delete. A Rename keeps DiaCraft's own name.
@@ -177,6 +211,8 @@ pub(crate) const DELETE_REPEATED_WORD: &str = "Delete Repeated Word";
 pub(crate) const DELETE_ALL_REPEATED: &str = "Delete All Repeated Words";
 /// The language, or Do not check spelling, of text set in the Language window: DiaCraft's own name.
 pub const SET_LANGUAGE: &str = "Set Language";
+/// Process, Subprocess, Link to Existing (`process.link_subprocess`): DiaCraft's own name.
+pub(crate) const LINK_TO_SUB_PROCESS: &str = "Link to Sub-Process";
 
 // ---- the rule that lets a result choose ----------------------------------------------------------------------------------------------------------------
 

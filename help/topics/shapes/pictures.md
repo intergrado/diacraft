@@ -2,10 +2,10 @@
 id: pictures
 title: Add pictures and SVG drawings
 summary: Put a picture or an SVG drawing on the page, by dropping a file or from Insert, and turn an SVG into shapes you can edit.
-keywords: picture, image, photo, logo, insert, drop, drag, file, png, jpeg, gif, bmp, tiff, emf, wmf, svg, svgz, vector, convert to group, shapes, transparent, see-through, invisible
+keywords: picture, image, photo, logo, insert, drop, drag, file, png, jpeg, gif, bmp, tiff, emf, wmf, emz, wmz, svg, svgz, vector, convert to group, shapes, transparent, see-through, invisible
 site: no
 ---
-A picture becomes a shape on the page, which you can move, size and turn like other shapes. DiaCraft takes PNG, JPEG, GIF, BMP, TIFF, EMF, WMF, SVG and SVGZ files, and tells them apart by their bytes, not by their names.
+A picture becomes a shape on the page, which you can move, size and turn like other shapes. DiaCraft takes PNG, JPEG, GIF, BMP, TIFF, EMF, WMF, EMZ, WMZ, SVG and SVGZ files, and tells them apart by their bytes, not by their names.
 
 ## Insert a picture {#insert}
 
@@ -14,7 +14,11 @@ A picture becomes a shape on the page, which you can move, size and turn like ot
 
 The picture goes to the middle of the page, selected, as one step of Undo. A bitmap is 96 pixels to the inch, and an SVG takes the size it states. A picture is made smaller when it would pass 80 percent of the page.
 
-A GIF and a TIFF are kept as they are and shown as a placeholder.
+A GIF is drawn with its first frame, and a TIFF with its first page. A TIFF of a form that DiaCraft does not draw, such as one of CMYK colors, is kept as it is and shown as a placeholder.
+
+A compressed metafile, EMZ or WMZ, is unpacked, and your drawing holds the plain EMF or WMF.
+
+An OpenDocument drawing that you save holds each TIFF as it is, with a PNG copy beside it that other programs can show.
 
 A BMP whose pixels are all see-through shows nothing. In a 32-bit BMP the fourth byte of each pixel is how see-through it is. A file that leaves that byte at 0 everywhere has no visible pixels.
 
@@ -26,7 +30,7 @@ The other rows of the Pictures menu, **Stock Images** and **Online Pictures**, a
 
 Drag a picture file from your file manager onto the open drawing. DiaCraft places it on the page you see, selected, and asks nothing, since your drawing stays as it is. In the web app the picture goes where you let it go. In the desktop app it goes to the middle of the part of the page in view.
 
-A drawing file you drop opens instead, after asking about unsaved changes, and so does a picture that holds a `.drawio` diagram. See [Open a recent drawing](topic:reopen-drawings).
+A drawing file you drop opens in a tab of its own instead, and so does a picture that holds a `.drawio` diagram. See [Open a recent drawing](topic:reopen-drawings).
 
 ## SVG drawings {#svg}
 

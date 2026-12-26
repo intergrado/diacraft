@@ -17,7 +17,7 @@ pub enum Scope {
     /// (`pages.rs`). A page that is not there gives an empty commit.
     Page(u32),
     /// A part of [`Scope::Page`]: the shapes at the places from `from` to before `to` of the list of the page with the `ID` `page`, each with its members, and with the shape at place 0 the
-    /// page's own sheet. Commits of the parts of a page one after another write what one commit of the page writes, and each remembers the cells of its part and what they read, and no more.
+    /// page's own sheet. It remembers the cells of its part and what they read, and no more. [`crate::commit_page_in_parts`] works a whole page out in such parts.
     Shapes { page: u32, from: usize, to: usize },
 }
 

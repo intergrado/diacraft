@@ -33,8 +33,8 @@ At the top of the pane, **Filter by** chooses the comments the pane lists:
 - **All**, chosen at first: every comment of the drawing.
 - **Page**: the comments of the page on view.
 - **Recent**: every comment, with the page of the newest one brought into view.
-- **Collapsed**: no comment, since none counts as collapsed. **Expanded** lists every comment.
-- The name of each person who commented: the comments and replies that person wrote.
+- **Collapsed**: the comment you chose **Expand Comment** for, until you choose **Collapse Comment**. **Expanded** lists every other comment and reply.
+- The name of each person who commented: the comments and replies that person wrote, without the comments they answer.
 
 ## Reply, edit and delete {#reply}
 
@@ -58,12 +58,16 @@ A comment shows on the page as a small speech bubble with its author's initial. 
 
 ## Your name {#author}
 
-**Commenting as** in the pane gives the name and the initials of your new comments: **Author** and **A** until you change them. Choose **Change**, type a name and up to eight letters of initials, and choose **OK**.
+**Commenting as** in the pane gives the name and the initials of your new comments. They are the **Name** and **Initials** of [File, Options, General](topic:options#general), and **Author** and **A** while you have given no name.
 
-The name is yours for this session. It goes into the drawing only with a comment, and it changes no comment already written.
+To use another name until you close DiaCraft, choose **Change** in the pane, type a name and up to eight letters of initials, and choose **OK**.
+
+Your name goes into a drawing only with a comment, and it changes no comment already written.
 
 ## In saved files {#files}
 
 A `.diacraft` drawing keeps every comment and reply. VSDX and OpenDocument drawings keep the comments too. VSDX has no replies of its own, so DiaCraft adds a note of which comment each reply answers. Another program may show a thread's comments one after another.
+
+Once you delete a person's last comment, the files you save from then on leave out their name and initials. Once you delete the drawing's last comment, those files hold nothing about comments at all.
 
 DiaCraft does not mark a comment as done.

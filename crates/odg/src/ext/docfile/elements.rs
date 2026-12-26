@@ -1,5 +1,8 @@
 //! Which page and which shape of the file, as it is now, each page and each shape of the model is.
 
+use std::sync::Arc;
+
+use crate::ext::units::members::Members;
 use crate::index::{PageShapes, ShapeIndex};
 use crate::write::Structure;
 
@@ -16,6 +19,8 @@ pub(crate) struct Elements<'a> {
     pub held: &'a ShapeIndex,
     /// The index reading the file again gives: the element of each shape of `base`, by the `ID` the reader numbered it with.
     pub fresh: &'a ShapeIndex,
+    /// The units the file has for the first members of the model's groups whose own data do not say them.
+    pub members: &'a Arc<Members>,
 }
 
 impl<'a> Elements<'a> {

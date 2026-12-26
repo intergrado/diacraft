@@ -9,9 +9,11 @@ use diacraft_doc::Document;
 
 use super::old_thumbnail;
 
-/// The copy of `doc` that a save writes, or `None` when nothing of it was let go: `doc` is written as it is.
+/// The copy of `doc` that a save writes, or `None` when nothing of it was let go: `doc` is written as it is. A drawing may hold parts of a VSDX package and of an OpenDocument one, whichever file it
+/// stands on, so both are asked.
 pub(crate) fn without(doc: &Document) -> Option<Document> {
-    diacraft_vsdx::let_go(doc)
+    let less = diacraft_vsdx::let_go(doc);
+    diacraft_odg::let_go(less.as_ref().unwrap_or(doc)).or(less)
 }
 
 /// [`without`] for a writer that is given the drawing shared: the drawing itself when nothing of it was let go.

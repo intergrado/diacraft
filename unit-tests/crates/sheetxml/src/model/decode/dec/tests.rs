@@ -71,6 +71,28 @@ fn scope_of(root: &El) -> Scope<Ours> {
     fragment_scope(&mut dec, root).expect("a scope")
 }
 
+/// **What a decode holds only while it runs is told apart from the model it leaves**: the scope of an element that declares a namespace is charged and let go of. A charge that is refused is no such thing.
+#[test]
+fn the_scope_of_an_element_is_charged_and_is_let_go_of() {
+    let plain = El { name: "d:a".to_owned(), attrs: Vec::new(), children: Vec::new() };
+    let declares = El { attrs: vec![("xmlns:p".to_owned(), "urn:p".to_owned())], ..plain.clone() };
+    let sc = scope_of(&plain);
+    let blobs = MemBlobs::new();
+    let (mut budget, mut notes) = (Budget::new(HUGE, HUGE, HUGE), Vec::new());
+    let mut dec = Dec::new(&mut budget, &mut notes, &blobs);
+    dec.enter(&sc, &plain).unwrap();
+    assert_eq!((dec.budget.bytes, dec.budget.let_go()), (HUGE, 0), "it declares nothing");
+    dec.enter(&sc, &declares).unwrap();
+    let frame = HUGE - dec.budget.bytes;
+    assert!(frame > 0 && dec.budget.let_go() == frame, "{frame}");
+    dec.budget.charge_bytes(100).unwrap();
+    assert_eq!((HUGE - dec.budget.bytes, dec.budget.let_go()), (frame + 100, frame), "the model's bytes are held still");
+    let (mut budget, mut notes) = (Budget::new(HUGE, frame - 1, HUGE), Vec::new());
+    let mut dec = Dec::new(&mut budget, &mut notes, &blobs);
+    assert!(dec.enter(&sc, &declares).is_err());
+    assert_eq!(dec.budget.let_go(), 0, "nothing was made");
+}
+
 /// A flat call of `args` arguments and one more: that many nodes and a few.
 fn flat_call(args: usize) -> String {
     format!("SUM({}1)", "1,".repeat(args))

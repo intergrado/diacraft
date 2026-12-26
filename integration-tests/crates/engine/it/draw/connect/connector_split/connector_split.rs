@@ -22,6 +22,8 @@ const A_X: f64 = 2.0;
 const B_X: f64 = 8.0;
 /// The middle of the connector, where C is dropped.
 const MIDDLE: f64 = 5.0;
+/// Where C stands once a split has put it 0.375 in from A: A's right side at 2.75, C 1.5 in long.
+const BY_A: f64 = 3.875;
 
 /// Where C is let go and where the split leaves it, on the drawing.
 const V12: [((f64, f64), (f64, f64)); 4] =
@@ -38,13 +40,13 @@ fn drawing() -> (Session, u32, u32, u32) {
 }
 
 /// The shapes the two ends of connector `id` are glued to.
-fn ends(s: &Session, id: u32) -> (Option<u32>, Option<u32>) {
+pub(super) fn ends(s: &Session, id: u32) -> (Option<u32>, Option<u32>) {
     let info = connector_info(doc(s), 1, id);
     (info.begin.map(EndGlue::shape), info.end.map(EndGlue::shape))
 }
 
 /// Every pair of shapes some connector of page 1 joins, as (begin, end), with the connector.
-fn joined(s: &Session) -> Vec<(u32, u32, u32)> {
+pub(super) fn joined(s: &Session) -> Vec<(u32, u32, u32)> {
     let d = doc(s);
     let ids: Vec<u32> = d.page(1).unwrap().shapes.iter().map(|shape| shape.id).collect();
     ids.into_iter()
@@ -55,23 +57,23 @@ fn joined(s: &Session) -> Vec<(u32, u32, u32)> {
         .collect()
 }
 
-fn number(s: &Session, id: u32, cell: &str) -> f64 {
+pub(super) fn number(s: &Session, id: u32, cell: &str) -> f64 {
     let d = doc(s);
     let at = d.find_shape(Owner::Page(1), id).unwrap();
     Resolver::new(d).resolve(&SheetRef::Shape(at), &CellAddr::direct(cell)).unwrap().value.cell.unwrap().value.as_ref().unwrap().number().unwrap()
 }
 
-fn undo_steps(s: &Session) -> usize {
+pub(super) fn undo_steps(s: &Session) -> usize {
     s.history().map_or(0, |h| h.undo_len())
 }
 
 /// The connector a split added, from the answer's `split`.
-fn added(answer: &Value) -> u32 {
+pub(super) fn added(answer: &Value) -> u32 {
     u32::try_from(answer["split"]["added"].as_u64().unwrap_or_else(|| panic!("no split in {answer}"))).unwrap()
 }
 
 /// Given a connector from A to B with splitting on at all three levels, when a 2-D shape C is dropped on it, expect connectors A to C and C to B and none from A to B, in the
-/// drop's one undo step; C, let go 1.5 in from A (its own length), stays where it fell; undo leaves the one connector from A to B.
+/// drop's one undo step; C, let go 1.5 in from A and from B, is put 0.375 in from A; undo leaves the one connector from A to B.
 #[test]
 fn v4_a_shape_dropped_on_a_connector_splits_it_into_a_to_c_and_c_to_b_in_one_undo_step() {
     let (mut s, a, b, x) = drawing();
@@ -88,8 +90,8 @@ fn v4_a_shape_dropped_on_a_connector_splits_it_into_a_to_c_and_c_to_b_in_one_und
     assert_eq!(pairs.iter().filter(|p| **p == (a, c)).count(), 1, "{pairs:?}");
     assert_eq!(pairs.iter().filter(|p| **p == (c, b)).count(), 1, "{pairs:?}");
     assert_eq!(undo_steps(&s), steps + 1, "one undo step");
-    // C is no nearer A than its own length, and its middle is on the line: the split does not move it.
-    assert!((number(&s, c, "PinX") - MIDDLE).abs() < 1e-9 && (number(&s, c, "PinY") - Y).abs() < 1e-9);
+    // C is 1.5 in from A and from B, near both, at one distance: it goes 0.375 in from A, where the connector begins, with its middle on the line.
+    assert!((number(&s, c, "PinX") - BY_A).abs() < 1e-9 && (number(&s, c, "PinY") - Y).abs() < 1e-9);
     // The second part is the first's kind: the same master (none here) and its arrowhead at B.
     let d = doc(&s);
     let (first, second) = (d.find_shape(Owner::Page(1), x).unwrap(), d.find_shape(Owner::Page(1), y).unwrap());
@@ -139,7 +141,7 @@ fn a_shape_that_does_not_split_leaves_the_connector_whole() {
     assert_eq!(ends(&s, x), (Some(a), Some(c)));
 }
 
-/// A shape moved onto a connector splits it as a drop does, in the move's one undo step, and stays where the move put it.
+/// A shape moved onto a connector splits it as a drop does, in the move's one undo step, and stands where a drop there would.
 #[test]
 fn a_shape_moved_onto_a_connector_splits_it_in_the_moves_one_undo_step() {
     let (mut s, a, b, x) = drawing();
@@ -152,7 +154,7 @@ fn a_shape_moved_onto_a_connector_splits_it_in_the_moves_one_undo_step() {
     assert_eq!(ends(&s, x), (Some(a), Some(c)));
     assert_eq!(ends(&s, y), (Some(c), Some(b)));
     assert_eq!(undo_steps(&s), steps + 1, "one undo step");
-    assert!((number(&s, c, "PinX") - MIDDLE).abs() < 1e-9 && (number(&s, c, "PinY") - Y).abs() < 1e-9);
+    assert!((number(&s, c, "PinX") - BY_A).abs() < 1e-9 && (number(&s, c, "PinY") - Y).abs() < 1e-9);
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(doc(&s).pages, before.pages);
 }
@@ -243,7 +245,7 @@ fn a_shape_that_fills_the_gap_between_the_ends_splits_nothing() {
     let (mut s, a, _, x) = drawing();
     let c = id_of(&run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 1, "x": MIDDLE, "y": Y })));
     assert_eq!(ends(&s, x), (Some(a), Some(c)), "V4 first");
-    // A is 1.5 wide at 2 (its right side at 2.75) and C at 5 (its left side at 4.25): a rectangle 1.5 wide at 3.5 reaches both ends of the connector from A to C.
+    // A is 1.5 wide at 2 (its right side at 2.75) and C at 3.875 (its left side at 3.125): a rectangle 1.5 wide at 3.5 reaches both ends of the connector from A to C.
     let filler = run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 1, "x": 3.5, "y": Y }));
     assert!(filler.get("split").is_none(), "{filler}");
     assert_eq!(ends(&s, x), (Some(a), Some(c)));
@@ -292,7 +294,8 @@ fn arrive(s: &mut Session, (x, y): (f64, f64), moved_from: Option<f64>) -> Value
 }
 
 /// And the near case: C on the line, or a tenth or 0.24 of its shorter side off it, splits the connector: the first part ends at C's left side and the second
-/// begins at its right side, with the whole glue on A and B and with glue to their connection points (where C leaves gaps of 0.375 and 0.125 in).
+/// begins at its right side, with the whole glue on A and B and with glue to their connection points. C is let go with gaps of 0.375 and 0.125 in, so it goes 0.375 in from B,
+/// the nearer end shape.
 #[test]
 fn v4_and_v5_a_shape_on_the_line_or_under_a_quarter_off_it_splits_it() {
     // Every case is tried before any is reported, so a failure names them all.
@@ -307,7 +310,7 @@ fn v4_and_v5_a_shape_on_the_line_or_under_a_quarter_off_it_splits_it() {
             let (first, last) = (connector_info(doc(&s), 1, x).end, connector_info(doc(&s), 1, second).begin);
             assert!(matches!((first, last), (Some(EndGlue::Whole { .. }), Some(EndGlue::Whole { .. }))), "C at {y}: {first:?} {last:?}");
             let sides = (number(&s, x, "EndX"), number(&s, second, "BeginX"));
-            if (sides.0 - 3.625).abs() >= 1.0e-6 || (sides.1 - 5.125).abs() >= 1.0e-6 {
+            if (sides.0 - 3.375).abs() >= 1.0e-6 || (sides.1 - 4.875).abs() >= 1.0e-6 {
                 wrong.push(format!(
                     "whole {whole}, C at {y}, moved from {moved_from:?}: the first ends at x {}, the second begins at x {}",
                     sides.0, sides.1
@@ -432,7 +435,7 @@ fn v9_both_parts_are_glued_to_the_whole_of_the_dropped_shape() {
 
 /// Where the page point `p` is in the frame of shape `id`, a top-level shape that is not flipped: turned back about its pin by its angle, from its local pin. A cell the shape does not
 /// hold reads 0.
-fn local_of(s: &Session, id: u32, p: (f64, f64)) -> (f64, f64) {
+pub(super) fn local_of(s: &Session, id: u32, p: (f64, f64)) -> (f64, f64) {
     let d = doc(s);
     let at = d.find_shape(Owner::Page(1), id).unwrap();
     let res = Resolver::new(d);
@@ -591,12 +594,12 @@ fn v12_a_split_puts_the_shape_on_the_line_and_clear_of_the_first_shape_when_it_s
     assert!(wrong.is_empty(), "C is put on the line:\n{}", wrong.join("\n"));
 }
 
-/// Item 2: the gap at the release against C's own length (1.5 in): a gap under it is made 0.375 in, a gap of it or over it is kept. The readings put the bound
-/// between 1.25 and 2.24 in. A's right side is at 3.25 and C's left side at its middle less 0.75.
+/// Item 2: the gap at the release against 1.55 in on paper: a gap under it is made 0.375 in, a gap over it is kept. The readings put the bound between 1.5
+/// and 1.6 in. A's right side is at 3.25 and C's left side at its middle less 0.75.
 #[test]
 fn a_shape_is_moved_only_when_its_gap_to_the_first_shape_is_less_than_its_own_length() {
     let mut wrong = Vec::new();
-    for (middle, kept) in [(4.107, false), (4.3, false), (5.25, false), (5.49, false), (5.5, true), (5.75, true), (6.2398, true)] {
+    for (middle, kept) in [(4.107, false), (4.3, false), (5.25, false), (5.49, false), (5.5, false), (5.6, true), (5.75, true), (6.2398, true)] {
         let (mut s, ..) = wide_drawing();
         let (c, answer, ..) = gesture(&mut s, (middle, 6.5), None);
         let want = (if kept { middle } else { 4.375 }, 6.5);
@@ -604,10 +607,11 @@ fn a_shape_is_moved_only_when_its_gap_to_the_first_shape_is_less_than_its_own_le
             wrong.push(format!("C let go at {middle} (a gap of {}) stands at {:?}, not {want:?}: {answer}", middle - 4.0, pin(&s, c)));
         }
     }
-    assert!(wrong.is_empty(), "the gap is kept from 1.5 in:\n{}", wrong.join("\n"));
+    assert!(wrong.is_empty(), "the gap is kept over 1.55 in:\n{}", wrong.join("\n"));
 }
 
-/// The first shape is the one the connector begins at, not the nearer: a connector drawn from B to A measures from B, and a shape let go near A (the far end) stays there.
+/// Both end shapes are looked at, whichever way the connector was drawn: drawn from B to A, a shape let go near B is put 0.375 in from B, and one let go near A, the far end, the
+/// same distance from A.
 #[test]
 fn the_gap_is_measured_from_the_shape_the_connector_begins_at() {
     // Let go 1.0 in from B (its right side at 8.25, B's left side at 9.25): it is put 0.375 in from B, its middle at 8.125.
@@ -615,11 +619,11 @@ fn the_gap_is_measured_from_the_shape_the_connector_begins_at() {
     let (c, answer, ..) = gesture(&mut s, (7.5, 6.49), None);
     assert_eq!(answer["split"]["cut"], back, "{answer}");
     assert!(stands_at(&s, c, (8.125, 6.5)), "{:?}", pin(&s, c));
-    // Let go 0.107 in from A, the far end: it stays there, on the line.
+    // Let go 0.107 in from A, the far end: it is put 0.375 in from A, on the line.
     let (mut s, _, _, back) = wide_drawing_back();
     let (c, answer, ..) = gesture(&mut s, (4.107, 6.49), None);
     assert_eq!(answer["split"]["cut"], back, "{answer}");
-    assert!(stands_at(&s, c, (4.107, 6.5)), "{:?}", pin(&s, c));
+    assert!(stands_at(&s, c, (4.375, 6.5)), "{:?}", pin(&s, c));
 }
 
 /// The gap is the page's `AvenueSizeX`, not 0.375 in when the page holds another.
@@ -709,7 +713,7 @@ fn a_connector_that_begins_at_no_shape_leaves_the_shape_where_it_was_let_go_alon
     assert!(stands_at(&s, c, (4.5, 9.5)), "{:?}", pin(&s, c));
 }
 
-/// A line with bends is not read: C let go on a leg of a path with bends stays where it was let go, off the leg or not.
+/// C let go on a leg of a path with bends, 3 in from both turns, stays where it was let go along the leg, its middle on the leg.
 #[test]
 fn a_path_with_bends_leaves_the_shape_where_it_was_let_go() {
     let mut s = Session::isolated();
@@ -718,7 +722,7 @@ fn a_path_with_bends_leaves_the_shape_where_it_was_let_go() {
     polyline_route(&mut s, x, (1.0, 2.0), &[(1.0, 6.0), (7.0, 6.0)], (7.0, 2.0));
     let (c, answer, ..) = gesture(&mut s, (4.0, 6.1), None);
     assert_eq!(answer["split"]["cut"], x, "the top of the path: {answer}");
-    assert!(stands_at(&s, c, (4.0, 6.1)), "C stays: {:?}", pin(&s, c));
+    assert!(stands_at(&s, c, (4.0, 6.0)), "C goes onto the leg: {:?}", pin(&s, c));
 }
 
 #[test]

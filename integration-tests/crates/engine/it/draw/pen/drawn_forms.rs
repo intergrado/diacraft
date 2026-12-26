@@ -115,7 +115,7 @@ fn a_pencil_stroke_that_closes_and_an_arc_that_closes_a_path_hold_the_references
     run(&mut s, "shape.draw", json!({"page": 1, "tool": "line", "points": [[7, 1], [7, 3]], "continue": line}));
     run(&mut s, "shape.draw", json!({"page": 1, "tool": "arc", "points": [[7, 3], [5, 1]], "continue": line, "close": true}));
     let d = doc(&s);
-    assert_eq!(kinds(d, line), ["MoveTo", "LineTo", "LineTo", "ArcTo"]);
+    assert_eq!(kinds(d, line), ["MoveTo", "LineTo", "LineTo", "EllipticalArcTo"]);
     assert_closing(d, line, 4, "arc");
     assert_eq!(check_session(&s), Ok(()));
 }

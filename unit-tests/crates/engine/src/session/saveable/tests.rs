@@ -85,7 +85,7 @@ fn small(step: u64, pool: u64) -> Room {
 }
 
 /// The least pool of an open that the save's check of `doc` passes in.
-fn least_pool(doc: &Document) -> u64 {
+pub(super) fn least_pool(doc: &Document) -> u64 {
     let (mut low, mut high) = (0u64, 256 << 20);
     while low < high {
         let mid = (low + high) / 2;

@@ -61,9 +61,10 @@ pub(crate) fn is_no_font(key: &str) -> bool {
     key.is_empty() || key == "0"
 }
 
-/// The open faces that stand in for a name, best first, as keys. Empty if the name has no twin. Arimo, Tinos and Cousine are
-/// the Liberation faces' designs under their other names. `calibri light` takes Carlito as the nearest face, with no claim that
-/// the widths match.
+/// The faces that stand in for a name, best first, as keys: the open twins of a face, or the face that an open one is made to match.
+/// Empty if the name has no twin. Arimo, Tinos and Cousine are the Liberation faces' designs under their other names.
+/// `calibri light` takes Carlito as the nearest face, with no claim that the widths match. The three hand faces of an Excalidraw
+/// scene take the handwriting face, again with no claim about the widths.
 pub fn stand_ins(key: &str) -> &'static [&'static str] {
     match key {
         "arial" => &["liberation sans", "arimo"],
@@ -74,6 +75,9 @@ pub fn stand_ins(key: &str) -> &'static [&'static str] {
         "liberation mono" => &["courier new", "cousine"],
         "calibri" | "calibri light" => &["carlito"],
         "cambria" => &["caladea"],
+        "carlito" => &["calibri"],
+        "caladea" => &["cambria"],
+        "virgil" | "excalifont" | "comic shanns" => &["caveat"],
         _ => &[],
     }
 }
@@ -123,6 +127,7 @@ pub(crate) fn class_of_name(key: &str) -> Option<GenericClass> {
         "bookman",
         "century schoolbook",
         "cambria",
+        "caladea",
         "constantia",
         "minion",
         "baskerville",

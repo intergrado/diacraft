@@ -475,7 +475,7 @@ fn two_windows_cannot_take_the_shared_list_past_a_hundred_favourites() {
     assert!(held.iter().all(|p| favorites.contains(&p.to_str().unwrap().to_owned())), "and no favourite was dropped for it");
     let notes = two.take_notes();
     assert_eq!(notes.len(), 1, "{notes:?}");
-    assert!(notes[0].contains("the list keeps no more than 100 favourites"), "{notes:?}");
+    assert!(notes[0].contains("the list keeps no more than 100 favorites"), "{notes:?}");
     assert_eq!(two.favorites().count(), MAX_FAVORITES, "the second window shows the shared list");
 }
 

@@ -1,0 +1,30 @@
+[package]
+name = "diacraft-report"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "A document of headings, text, lists, tables and pictures, the web page written from it, and a reader of texts written in Markdown"
+publish = false
+autotests = false
+
+[features]
+# `markdown::read`: a text written in Markdown, read into blocks. A feature, so that a crate that only writes a report does not bring the reader.
+markdown = ["dep:craft-flow", "dep:craft-markdown", "dep:craft-wordmodel"]
+
+[dependencies]
+# The shared Markdown reader, and the types of what it gives.
+craft-flow = { workspace = true, optional = true }
+craft-markdown = { workspace = true, optional = true }
+craft-wordmodel = { workspace = true, optional = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+diacraft-testkit-base = { workspace = true }
+
+[lints]
+workspace = true
+
+[[test]]
+name = "it"
+path = "../../integration-tests/crates/report/it/main.rs"

@@ -1,118 +1,106 @@
 //! What a scene keeps for the one built after it.
 //!
 //! The scene is built again after every change of the drawing, and nearly all the cells a build reads are the ones the build before read (a
-//! page of 400 crops holds 5,000 shapes). **A top-level shape and everything below it is read once for as long as it is the very shape the
+//! page of 400 crops holds 5,000 shapes). **A top-level shape, and everything below it, is read once for as long as it is the very shape the
 //! document holds**: the document shares what an edit did not write (`SharedVec`, `Arc<Shape>`), so a shape whose `Arc` is the one the last
 //! build read has the cells it had, and so have its members; a shape an edit wrote is another `Arc`, and is read again. A read also depends on
-//! the masters, the styles and the page's unit ([`Stamp`]). **A shape that asked for a cell that holds a formula and no saved value is never
-//! kept**, since what such a cell gives depends on any cell of the document (`Worked`). Four numbers shared by the whole page run down as it
-//! is read ([`Room`]): a copy takes from them what the read took, and is made only where the room left does not change what the read gives
-//! ([`Carry::find`]).
+//! the masters, the styles and the page's unit ([`Stamp`](super::stamp::Stamp)). **A shape that asked for a cell that holds a formula and no
+//! saved value is never kept**, since what such a cell gives depends on any cell of the document (`Worked`). Numbers shared by the whole page
+//! run down as it is read ([`Room`]): what is kept takes from them what its read took, and is kept only where the room left does not change
+//! what the read gives ([`Took::stands_with`]).
 
 mod room;
 
-pub(super) use room::Room;
+use room::Room;
 
-use std::collections::HashMap;
-use std::ops::Range;
-use std::sync::Arc;
+use super::curves::Budget;
+use super::{Item, Reading, Shared};
 
-use diacraft_engine::doc::{Master, Shape, SharedVec, Style};
-
-use super::{Item, Reading};
-
-/// What reading one top-level shape and its members took of the [`Room`].
-#[derive(Clone, Copy, Debug)]
+/// What reading one top-level shape, or the members it holds, took of the [`Room`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Spent {
-    members: usize,
     vertices: usize,
     bytes: usize,
     visits: usize,
 }
 
-/// One top-level shape of a page as the scene read it: the shape, the room it was read at and what it took, and where its item and its members are in the scene.
-#[derive(Clone, Debug)]
-pub(super) struct Span {
-    /// The shape itself, kept so that its address is its alone while the scene lives.
-    shape: Arc<Shape>,
-    start: Room,
+/// Where a read begins: the room there is, the constructors refused for want of room so far, and the cells with a formula and no saved value asked for so far.
+pub(super) struct Mark {
+    room: Room,
+    curves: Budget,
+    refused: usize,
+    asked: u64,
+}
+
+/// What a read took of what the shapes of a page share, and whether the scene built after this one may keep what it gave.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Took {
     spent: Spent,
-    /// Whether no limit of the page bound the read (`Room::is_ample` at its end).
-    ample: bool,
-    /// The place of its item among the scene's `items`; `None` for a shape that gave none.
-    pub(super) item: Option<usize>,
-    /// The places of its members among the scene's `members`.
-    pub(super) members: Range<usize>,
+    /// What it took of the room for curves.
+    curves: Budget,
+    /// Whether it asked for nothing of what the page shares, so that no limit of the page can bind it.
+    free: bool,
+    /// Whether no limit of the page bound the read (`Room::is_ample` at its end), and it asked for no cell that holds a formula and no saved value.
+    stands: bool,
+    /// The members it gave, for the read of a group's, and the points of the outlines it gave.
+    members: usize,
+    points: usize,
 }
 
-/// What a scene's read of a page depends on besides the shapes: the page and its unit, whether every group's members were read, and the lists of masters and styles that the cells are
-/// inherited through.
-pub(super) struct Stamp {
-    pub(super) page: u32,
-    pub(super) per_inch: f64,
-    pub(super) all_members: bool,
-    pub(super) masters: SharedVec<Arc<Master>>,
-    pub(super) styles: SharedVec<Arc<Style>>,
-}
-
-/// The shapes of one scene, as it read them, for the scene built after it.
-pub(super) struct Carry {
-    stamp: Stamp,
-    spans: Vec<Span>,
-    by_shape: HashMap<*const Shape, usize>,
-}
-
-impl Carry {
-    /// A carry for the shapes read under `stamp`, none yet.
-    pub(super) fn new(stamp: Stamp) -> Carry {
-        Carry { stamp, spans: Vec::new(), by_shape: HashMap::new() }
+impl Took {
+    /// The mark of a read that begins now.
+    pub(super) fn begin(reading: &Reading<'_>) -> Mark {
+        let shared = reading.shared;
+        Mark { room: Room::of(shared), curves: shared.curves.left(), refused: shared.refused(), asked: reading.worked.consulted() }
     }
 
-    /// Whether what this carry's shapes were read under is what `stamp` is: the same page and unit, the same masters and styles (the very lists), and members read the same way.
-    pub(super) fn fits(&self, stamp: &Stamp) -> bool {
-        let (had, now) = (&self.stamp, stamp);
-        had.page == now.page
-            && had.per_inch.to_bits() == now.per_inch.to_bits()
-            && had.all_members == now.all_members
-            && had.masters.is_same_list_as(&now.masters)
-            && had.styles.is_same_list_as(&now.styles)
+    /// What the read that began at `mark` and gave `items`, of which `members` are a group's, took.
+    pub(super) fn since(reading: &Reading<'_>, mark: &Mark, items: &[Item], members: usize) -> Took {
+        let end = Room::of(reading.shared);
+        let spent = mark.room.spent_to(end);
+        let curves = mark.curves.less(reading.shared.curves.left());
+        let free = spent == Spent::default() && curves == Budget::default() && reading.shared.refused() == mark.refused;
+        let points = items.iter().flat_map(|item| &item.outline).map(Vec::len).sum();
+        let ample = end.is_ample() && reading.shared.curves.is_ample();
+        Took { spent, curves, free, stands: (free || ample) && reading.worked.consulted() == mark.asked, members, points }
     }
 
-    /// The span that read `shape`, if the shape is the one it read and a read of it now, with `room` left, gives what it gave: the room is the one it was read at, or it is one no limit
-    /// binds, as the read's was.
-    pub(super) fn find(&self, shape: &Arc<Shape>, room: Room) -> Option<&Span> {
-        let span = self.spans.get(*self.by_shape.get(&Arc::as_ptr(shape))?)?;
-        (span.start == room || (span.ample && room.spares(&span.spent))).then_some(span)
-    }
-
-    /// Notes the read of `shape` that took the room from `start` to `end` and gave the item at `item` and the members at `members`. Only for a read that asked for no cell that holds a
-    /// formula and no saved value.
-    pub(super) fn note(&mut self, shape: &Arc<Shape>, (start, end): (Room, Room), item: Option<usize>, members: Range<usize>) {
-        let span = Span { shape: Arc::clone(shape), start, spent: start.spent_to(end), ample: end.is_ample(), item, members };
-        self.by_shape.insert(Arc::as_ptr(shape), self.spans.len());
-        self.spans.push(span);
-    }
-
-    /// Notes the copy of `span` that was made at `start`, giving the item at `item` and the members at `members`, and takes from `reading` what the read it copies took.
-    pub(super) fn note_copy(&mut self, reading: &Reading<'_>, span: &Span, start: Room, item: Option<usize>, members: Range<usize>) {
-        reading.spend(&span.spent);
-        let copy = Span { start, item, members, ..span.clone() };
-        self.by_shape.insert(Arc::as_ptr(&copy.shape), self.spans.len());
-        self.spans.push(copy);
+    /// Whether the read, made now with what `shared` has left, would give what it gave: no limit bound it, and none would.
+    pub(super) fn stands_with(&self, shared: &Shared) -> bool {
+        self.stands && (self.free || Room::of(shared).spares(&self.spent) && shared.curves.spares(self.curves))
     }
 }
 
-impl Reading<'_> {
-    /// Takes from what the page shares what a read that is copied took when it was made, so that the shapes after it read as they did.
-    fn spend(&self, spent: &Spent) {
+impl Shared {
+    /// How many reads of constructors and curves were refused for want of room so far.
+    fn refused(&self) -> usize {
+        self.polylines.refused.get().saturating_add(self.curves.refused())
+    }
+
+    /// Takes from what the page shares what a read whose result is kept took when it was made, so that the shapes after it read as they did, and counts what it gave as held.
+    pub(super) fn keep(&self, took: &Took) {
         let take = |cell: &std::cell::Cell<usize>, by: usize| cell.set(cell.get().saturating_sub(by));
-        take(&self.polylines.vertices, spent.vertices);
-        take(&self.polylines.bytes, spent.bytes);
-        take(&self.visits, spent.visits);
+        take(&self.polylines.vertices, took.spent.vertices);
+        take(&self.polylines.bytes, took.spent.bytes);
+        take(&self.visits, took.spent.visits);
+        self.curves.take(took.curves);
+        self.hold(took);
     }
-}
 
-/// A copy of an item of the scene before, as a read would have given it: the glue of a connector is the page's `Connect` rows, which the build reads again.
-pub(super) fn copy_of(item: &Item) -> Item {
-    Item { glue: [None, None], ..item.clone() }
+    /// Counts what a read gave as held.
+    pub(super) fn hold(&self, took: &Took) {
+        self.members.set(self.members.get().saturating_add(took.members));
+        self.points.set(self.points.get().saturating_add(took.points));
+    }
+
+    /// Gives back what a read took, when what it gave is let go.
+    pub(super) fn let_go(&self, took: &Took) {
+        let give = |cell: &std::cell::Cell<usize>, by: usize| cell.set(cell.get().saturating_add(by));
+        give(&self.polylines.vertices, took.spent.vertices);
+        give(&self.polylines.bytes, took.spent.bytes);
+        give(&self.visits, took.spent.visits);
+        self.curves.give(took.curves);
+        self.members.set(self.members.get().saturating_sub(took.members));
+        self.points.set(self.points.get().saturating_sub(took.points));
+    }
 }

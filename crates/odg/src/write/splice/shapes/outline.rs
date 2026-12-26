@@ -3,12 +3,16 @@
 //! `draw:enhanced-geometry`. The text comes from [`super::super::super::elements::geometry`]; any other kind of element, and any outline that module refuses, is refused in
 //! words with nothing written. The attributes written on the geometry element are read back after the save ([`super::super::super::check_made_kids`]).
 
+mod frame_box;
+
 use super::super::super::WriteError;
 use super::super::super::elements::frame::Editor;
+use super::super::super::elements::geometry::flat::outline_in_file;
 use super::super::super::elements::geometry::plain_form::plain_form;
-use super::super::super::elements::geometry::{PageWindow, in_view_box, modifiers_text, num, path_text, points_text, written_outline};
-use super::super::super::elements::own::{GeoEdit, draws_its_ends};
-use super::super::super::markup::scan::{Kid, Kind, ScanShape};
+use super::super::super::elements::geometry::shown::no_point;
+use super::super::super::elements::geometry::{PageWindow, in_view_box, modifiers_text, num, path_text, points_text};
+use super::super::super::elements::own::GeoEdit;
+use super::super::super::markup::scan::{Kind, ScanShape};
 use super::super::attrs::TagEdit;
 use crate::ext::fingerprint::{Fp, Outline, OutlineKind, outline_fp};
 use crate::read::elements::geometry::{ViewBox, view_box};
@@ -54,32 +58,32 @@ impl Editor<'_, '_> {
                 Ok(written(shape.kind, geo, &text, &stated))
             }
             Kind::Custom => {
-                let kid = self
-                    .kids
-                    .get(shape.kids.0 as usize..shape.kids.1 as usize)
-                    .unwrap_or_default()
-                    .iter()
-                    .find_map(|k| if let Kid::Geometry { open, scope, .. } = k { Some((*open, *scope)) } else { None })
+                let element = self
+                    .geometry_of(shape)
                     .ok_or(WriteError::Unsupported("a custom shape with no draw:enhanced-geometry to write an outline into"))?;
-                let mut tag = TagEdit::untracked(self.bytes, kid.0, kid.1, self.work)?;
+                let mut tag = TagEdit::untracked(self.bytes, element.open, element.scope, self.work)?;
                 let mut wrote: Vec<(Ns, &'static str)> = Vec::new();
                 let (mut path, mut subpaths) = (None, None);
+                let (stated, mut new_box) = self.box_of_geometry((shape, element), &mut tag, (&geo.sheet, geo.outline))?;
+                if new_box {
+                    wrote.push((Ns::Svg, "viewBox"));
+                }
                 if geo.outline {
                     // An outline with a section that is not filled, not stroked or not shown (an org chart family's member, a styled swimlane's lane) is
-                    // written in the sets of a new custom shape, or by its values; `file_outline` says which, and any other stays refused in the words of the plain form.
-                    let made = written_outline(&geo.sheet, window).map_err(WriteError::Unsupported)?;
+                    // written in the sets of a new custom shape, or by its values; `file_outline` says which. A flat one that no path says has the outline that stands for it, and any other is
+                    // refused in words.
+                    let made = outline_in_file(&geo.sheet, window).map_err(WriteError::Unsupported)?;
                     subpaths = (!made.reader_form && !made.aligned).then_some(made.subpaths);
                     let mut text = made.path;
                     // **The path is written in the element's own view box, which is kept**: the writer makes it in the 21600 box, and a box of another size or place
                     // would read it that many times too large. A box the reader cannot read is its own 21600 box (no box at all too); one of no width or height draws the frame, and takes the
                     // path's own box.
-                    let mut new_box = false;
-                    match tag.find(&mut self.scopes, Ns::Svg, "viewBox", self.work).map(|at| view_box(&tag.text(at))) {
-                        Some(Some(Ok(vb))) if vb != OWN_BOX => {
+                    match stated {
+                        Some(Ok(vb)) if vb != OWN_BOX => {
                             text = in_view_box(&text, &vb)
                                 .ok_or(WriteError::Unsupported("an outline whose path cannot be written in the shape's view box"))?;
                         }
-                        Some(Some(Err(_))) => {
+                        Some(Err(_)) => {
                             self.write(&mut tag, Ns::Svg, "viewBox", "0 0 21600 21600")?;
                             wrote.push((Ns::Svg, "viewBox"));
                             new_box = true;
@@ -88,6 +92,11 @@ impl Editor<'_, '_> {
                     }
                     self.write(&mut tag, Ns::Draw, "enhanced-path", &text)?;
                     wrote.push((Ns::Draw, "enhanced-path"));
+                    // A reader takes the second path of a shape that came from DrawingML before this one, and it says the outline the shape had.
+                    if let Some(at) = tag.find(&mut self.scopes, Ns::Drawooo, "enhanced-path", self.work) {
+                        self.work.charge_attribute(self.limits)?;
+                        tag.remove(&mut self.splicer, at)?;
+                    }
                     // (A view box written anew is a part of the outline whose fingerprint is not made here: such a path is not stamped.)
                     path = (!new_box).then(|| crate::ext::fingerprint::path_part(&text));
                 }
@@ -100,11 +109,6 @@ impl Editor<'_, '_> {
                     wrote.push((Ns::Draw, "modifiers"));
                 }
                 Ok(Outlined { wrote, path, whole: None, subpaths })
-            }
-            // **A connector's element draws its route alone, and a line's its first path from its two ends**, which the route's and the frame's steps write: the paths beside
-            // them, and a line's first path that runs from end to end, ride in DiaCraft's data (`classify_shape::beside_route`), and the element has nothing of them to write.
-            Kind::Connector | Kind::Line if geo.modifiers.is_empty() && (shape.kind == Kind::Connector || draws_its_ends(&geo.sheet)) => {
-                Ok(Outlined::default())
             }
             // A change that is not an outline is a handle's (modifiers are read for custom shapes only), so the change here is an outline's.
             _ => Err(WriteError::Unsupported(
@@ -126,8 +130,14 @@ impl Editor<'_, '_> {
 
 /// The attribute, and its text, that says the outline of a polygon, a polyline or a path in the view box `vb`.
 fn outline_text(kind: Kind, geo: &GeoEdit, vb: &ViewBox) -> Result<(Ns, &'static str, String), WriteError> {
+    let none = no_point(&geo.sheet);
     match kind {
+        Kind::Path if none => Ok((Ns::Svg, "d", format!("M {} {} Z", num(vb.left.round()), num(vb.top.round())))),
         Kind::Path => Ok((Ns::Svg, "d", path_text(&geo.sheet, vb).map_err(WriteError::Unsupported)?)),
+        _ if none => {
+            let corner = format!("{},{}", num(vb.left.round()), num(vb.top.round()));
+            Ok((Ns::Draw, "points", format!("{corner} {corner}")))
+        }
         _ => Ok((Ns::Draw, "points", points_text(&geo.sheet, vb, kind == Kind::Polygon).map_err(WriteError::Unsupported)?)),
     }
 }
@@ -144,7 +154,10 @@ fn written(kind: Kind, geo: &GeoEdit, text: &str, stated: &str) -> Outlined {
     outline.view_box = Some(stated);
     // (One subpath a section, so the rows carried beside are all of the model's: the ones a read makes are replaced.)
     let sections = geo.sheet.sections.iter().filter(|s| s.name.as_str() == "Geometry").count();
-    Outlined { whole: Some(outline_fp(&outline)), subpaths: (!plain_form(&geo.sheet, element)).then_some(sections), ..Outlined::default() }
+    // Points that all stand on one corner are no outline of the shape's: the rows carried are the model's, none of them a point, in the place of the one section a read of points makes (a
+    // path of no length makes none).
+    let subpaths = if no_point(&geo.sheet) { Some(usize::from(kind != Kind::Path)) } else { (!plain_form(&geo.sheet, element)).then_some(sections) };
+    Outlined { whole: Some(outline_fp(&outline)), subpaths, ..Outlined::default() }
 }
 
 /// A view box as the text `svg:viewBox` holds: four numbers separated by a space, each as [`num`] writes it. `None` when the text would not read back as `vb`.

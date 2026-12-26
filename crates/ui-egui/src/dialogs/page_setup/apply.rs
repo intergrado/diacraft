@@ -41,7 +41,7 @@ impl DiacraftApp {
                 dialog.keep_listed_size(&before);
                 self.ui.page_setup.dialog = Some(dialog);
             }
-            Err(why) => self.set_notice(&why.to_string()),
+            Err(why) => self.say_failure(&why),
         }
     }
 }

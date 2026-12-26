@@ -1,15 +1,20 @@
-//! Character references in the markup of a label: `&amp;` and its five named kin, and numeric references. The draw.io reader's labels
-//! (S-R25's first row) and the DOT reader's are decoded here.
+//! Character references in the markup of a label: names such as `&amp;`, and numeric references.
 //!
-//! **A reference needs its `;`**, within [`WINDOW`] bytes of its `&`: one without it, and a name that is not one of the six (`amp`, `lt`,
-//! `gt`, `quot`, `apos`, `nbsp`), is not a reference, and its `&` is a character like any other. A browser reads a few references with no
-//! `;`; the label reader does not. A number is read with saturating arithmetic, so a reference of a hundred digits is a number past the
-//! last character and not an overflow, and the numbers HTML gives other characters are the standard's (0x80 to 0x9F are Windows-1252's;
-//! a surrogate or a number past U+10FFFF is U+FFFD). `docs/provenance.md` says what was adapted from WordCraft's `entity.rs`.
+//! draw.io's labels (S-R25) and Mermaid's codes are drawn by a browser, and read every name of the HTML standard that ends in `;`, as it does. DOT's labels
+//! and GraphML's HTML labels read every name of HTML 4.01, and the shortest reader, six names: `amp`, `lt`, `gt`, `quot`, `apos` and `nbsp`.
+//! **A reference needs its `;`**, within [`WINDOW`] bytes of its `&`: one without it, or with a name the reader does not read, is
+//! text. A number is read with saturating arithmetic, so a reference of a hundred digits is past the last character and not an
+//! overflow, and the numbers HTML gives other characters are the standard's (0x80 to 0x9F are Windows-1252's; a surrogate or a number
+//! past U+10FFFF is U+FFFD). `docs/provenance.md` says what was adapted from WordCraft's `entity.rs`.
 
+mod decoded;
+mod html_names;
+mod names;
+
+pub use decoded::Decoded;
 use std::borrow::Cow;
 
-/// How far past an `&` the `;` of a reference is looked for, in bytes: 33, as WordCraft's reader has it. A name is at most 6 letters and a number at most 8 characters
+/// How far past an `&` the `;` of a reference is looked for, in bytes: 33, as WordCraft's reader has it. A name is at most 31 letters and a number at most 8 characters
 /// (`#x10FFFF`) unless it is padded with zeros, and looking further would rescan the rest of the text for every stray `&`. Each `&` costs at most this many steps, and the label
 /// reader charges them before it decodes ([`cost`]).
 pub const WINDOW: usize = 33;
@@ -25,6 +30,20 @@ pub fn decode_reference(body: &str) -> Option<char> {
         "apos" => Some('\''),
         "nbsp" => Some('\u{A0}'),
         _ => numeric(body.strip_prefix('#')?),
+    }
+}
+
+/// The character a body stands for where a label may use the names of HTML 4.01: what [`decode_reference`] reads, and every name of HTML 4.01. A name is case-sensitive.
+pub fn decode_html4_reference(body: &str) -> Option<char> {
+    decode_reference(body).or_else(|| names::named(body))
+}
+
+/// What a body stands for where a browser reads the label: every name of the HTML standard that ends in `;`, and numbers. A name is case-sensitive: `&COPY;` is one, `&Copy;`
+/// is none.
+pub fn decode_html_reference(body: &str) -> Option<Decoded> {
+    match body.strip_prefix('#') {
+        Some(rest) => numeric(rest).map(Decoded::one),
+        None => html_names::named(body).and_then(Decoded::of),
     }
 }
 
@@ -67,6 +86,11 @@ fn windows_1252(byte: u32) -> char {
 /// The reference whose `&` is at byte `at` of `raw`: the character, and the byte after its `;`. `None` when `at` is no `&`, there is no `;` within [`WINDOW`] bytes, or the body
 /// between them is not a reference this reader knows.
 pub fn reference_at(raw: &str, at: usize) -> Option<(char, usize)> {
+    reference_by(raw, at, decode_reference)
+}
+
+/// [`reference_at`] with the names `decode` reads.
+fn reference_by<T>(raw: &str, at: usize, decode: fn(&str) -> Option<T>) -> Option<(T, usize)> {
     let bytes = raw.as_bytes();
     if bytes.get(at) != Some(&b'&') {
         return None;
@@ -75,13 +99,28 @@ pub fn reference_at(raw: &str, at: usize) -> Option<(char, usize)> {
     let to = from.checked_add(WINDOW).map_or(bytes.len(), |end| end.min(bytes.len()));
     let semi = bytes.get(from..to)?.iter().position(|b| *b == b';')?;
     let end = from.checked_add(semi)?;
-    let c = decode_reference(raw.get(from..end)?)?;
-    Some((c, end.checked_add(1)?))
+    let decoded = decode(raw.get(from..end)?)?;
+    Some((decoded, end.checked_add(1)?))
 }
 
 /// `raw` with its references replaced by what they stand for: borrowed when it holds no `&`. Linear: every byte is looked at once, and the look ahead of an `&` is [`WINDOW`]
 /// bytes at most.
 pub fn unescape(raw: &str) -> Cow<'_, str> {
+    unescape_by(raw, |body| decode_reference(body).map(Decoded::one))
+}
+
+/// [`unescape`] with every name of HTML 4.01, as [`decode_html4_reference`] reads them.
+pub fn unescape_html4(raw: &str) -> Cow<'_, str> {
+    unescape_by(raw, |body| decode_html4_reference(body).map(Decoded::one))
+}
+
+/// [`unescape`] as a browser reads a label: every name of the HTML standard that ends in `;`, as [`decode_html_reference`] reads them.
+pub fn unescape_html(raw: &str) -> Cow<'_, str> {
+    unescape_by(raw, decode_html_reference)
+}
+
+/// [`unescape`] with the names `decode` reads.
+fn unescape_by(raw: &str, decode: fn(&str) -> Option<Decoded>) -> Cow<'_, str> {
     if !raw.contains('&') {
         return Cow::Borrowed(raw);
     }
@@ -94,9 +133,9 @@ pub fn unescape(raw: &str) -> Cow<'_, str> {
         };
         let amp = at.saturating_add(k);
         out.push_str(raw.get(at..amp).unwrap_or(""));
-        match reference_at(raw, amp) {
-            Some((c, next)) => {
-                out.push(c);
+        match reference_by(raw, amp, decode) {
+            Some((decoded, next)) => {
+                out.extend(decoded);
                 at = next;
             }
             None => {

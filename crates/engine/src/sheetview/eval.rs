@@ -5,7 +5,7 @@
 //! to [`EVALUATE_STEPS`] steps of the evaluator, counted and never timed; past them the answer says `budget_exhausted`.
 
 use diacraft_calc::{Budget, EvalOptions, EvalResult, evaluate_text_with};
-use diacraft_doc::{CellAddr, Document, SheetRef};
+use diacraft_doc::{CellAddr, Document, FormulaPages, SheetRef};
 use diacraft_formula::{ParseError, ParseErrorKind};
 use serde_json::{Value, json};
 
@@ -80,9 +80,13 @@ pub(crate) fn fault_of(error: &ParseError, given: &str, front: usize) -> Fault {
     Fault { kind: error.kind.name(), offset, words: fault_words(error.kind, given, offset) }
 }
 
-/// Works `given` out as the formula of `at` (a cell, whose unit the result is fitted to) on `sheet`, or as one of the sheet's own when `at` is `None`. Nothing is written.
+/// Works `given` out as the formula of `at` (a cell, whose unit the result is fitted to) on `sheet`, or as one of the sheet's own when `at` is `None`. Nothing is written. A page is found as a
+/// write finds it: by the name of its tab first.
 pub fn evaluate(doc: &Document, sheet: &SheetRef, at: Option<&CellAddr>, given: &str, options: &EvalOptions) -> Dry {
     let (body, front) = cut_text(given);
+    // A text with a fault is worked out as it was typed, so that the fault is where it was typed.
+    let kept = FormulaPages::new(doc).kept(body);
+    let body = kept.as_ref().map_or(body, |formula| &*formula.source);
     let done = evaluate_text_with(doc, sheet, at, body, options, &Budget::with_steps(EVALUATE_STEPS));
     let nothing = || Typed { value: CellValue::None, unit: None, shown: String::new(), literal: String::new() };
     let mut dry =

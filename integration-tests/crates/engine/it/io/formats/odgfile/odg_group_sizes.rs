@@ -236,7 +236,7 @@ fn an_org_chart_position_read_from_an_odg_follows_its_size_as_the_drawing_never_
     assert_eq!(formula_of(&before, "Height").as_deref(), Some("Sheet.G!Height*0.03"));
     // The rule stands under the name and, while the card shows no picture, under the centred words.
     assert_eq!(formula_of(&before, "PinX").as_deref(), Some("IF(Sheet.G!User.DiaCraftOrgPictureHidden=1,Sheet.G!Width*0.5,Sheet.G!Width*0.71)"));
-    assert_eq!(formula_of(&before, "PinY").as_deref(), Some("Sheet.G!Height*0.342619048"));
+    assert_eq!(formula_of(&before, "PinY").as_deref(), Some("Sheet.G!Height*0.342619048-Sheet.G!User.DiaCraftOrgNameGrowth"));
     assert_as_twin(&s, id, &t, read, "read");
     resize_to_width(&mut s, id, 3.25);
     resize_to_width(&mut t, read, 3.25);
@@ -282,7 +282,7 @@ fn the_member_groups_entry_holds_its_formulas_and_a_save_with_no_edit_writes_the
         ("Width", "Sheet.1!Width*0.5"),
         ("Height", "Sheet.1!Height*0.03"),
         ("PinX", "IF(Sheet.1!User.DiaCraftOrgPictureHidden=1,Sheet.1!Width*0.5,Sheet.1!Width*0.71)"),
-        ("PinY", "Sheet.1!Height*0.342619048"),
+        ("PinY", "Sheet.1!Height*0.342619048-Sheet.1!User.DiaCraftOrgNameGrowth"),
     ] {
         let at = entry.find(&format!("N=\"{cell}\"")).unwrap_or_else(|| panic!("no {cell} in {entry}"));
         let element = &entry[at..at + entry[at..].find('>').unwrap()];

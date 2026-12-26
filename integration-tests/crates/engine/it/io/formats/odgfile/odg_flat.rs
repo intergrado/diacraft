@@ -5,6 +5,7 @@
 
 use diacraft_doc::Document;
 use diacraft_engine::{EngineError, OpenProblem, Session};
+use diacraft_odg::Say;
 use diacraft_testkit_base::base64::base64_lines;
 use serde_json::{Value, json};
 
@@ -279,7 +280,10 @@ fn odg_package_every_edit_is_saved_into_a_flat_drawing_as_it_is_into_its_package
             Ok(saved) => saved,
             Err(refused) => {
                 let words = refused.to_string();
-                assert!(words.contains("masters") && words.contains("edit.undo") && words.contains("saved only as a flat file"), "{what}: {words}");
+                assert!(
+                    words.contains(Say::Flat.words()) && words.contains("edit.undo") && words.contains("saved only as a flat file"),
+                    "{what}: {words}"
+                );
                 assert_eq!(dir.read("b.fodg"), four().flat_bytes(), "{what}: the file is as it was");
                 masters_refused.push(what);
                 continue;
@@ -331,8 +335,9 @@ fn odg_package_a_change_the_flat_writer_refuses_is_refused_in_words_with_the_way
     let dirty = crate::snapshot(&s);
     let words = refused(&mut s);
     assert!(words.contains("page") && words.contains("edit.undo"), "{words}");
+    let way_out = words.split_once(Say::Flat.words()).map_or("", |(_, rest)| rest);
     assert!(
-        words.contains("opened from a flat file is saved only as a flat file") && !words.contains(".odg"),
+        way_out.contains("opened from a flat file is saved only as a flat file") && !way_out.contains(".odg"),
         "the way out is a flat file's: {words}"
     );
     assert_eq!(dir.read("plan.fodg"), input, "the file is as it was");
@@ -456,10 +461,10 @@ fn odg_package_a_shape_an_undo_put_back_is_saved_with_its_glue_in_both_forms() {
     }
 }
 
-/// The copy of an object that has a picture, in a flat file (the object inline): refused in words by the flattening, with the undo as the way
-/// out, in the words of a flat file; nothing is written, and the undone drawing saves.
+/// The copy of an object that has a picture, in a flat file (the object inline): the frame of the copy holds the object and the picture again, and each is there after the
+/// reopen. The copy of a form control is refused in words by the flattening, with the undo as the way out, in the words of a flat file; nothing is written, and the undone drawing saves.
 #[test]
-fn odg_package_the_copy_of_an_inline_object_in_a_flat_drawing_is_refused_with_the_way_out_of_a_flat_file() {
+fn odg_package_the_copy_of_an_inline_object_in_a_flat_drawing_holds_the_object_and_one_of_a_form_control_is_refused() {
     let mut png = Vec::new();
     let mut encoder = png::Encoder::new(&mut png, 2, 2);
     encoder.set_color(png::ColorType::Rgba);
@@ -471,10 +476,23 @@ fn odg_package_the_copy_of_an_inline_object_in_a_flat_drawing_is_refused_with_th
         "<draw:frame draw:style-name=\"gr1\" draw:layer=\"layout\" draw:name=\"O\" svg:width=\"4cm\" svg:height=\"3cm\" svg:x=\"2cm\" svg:y=\"9cm\"><draw:object><office:document office:mimetype=\"{DRAWING}\" office:version=\"1.3\"><office:body><office:drawing/></office:body></office:document></draw:object><draw:image draw:mime-type=\"image/png\"><office:binary-data>{wrapped}</office:binary-data></draw:image></draw:frame>"
     );
     let dir = Dir::new();
-    let input = Drawing::new().page(&format!("{}{frame}", rect("A", (2.0, 3.0, 4.0, 2.0), ""))).flat_bytes();
+    let control = r#"<draw:control draw:name="C" draw:control="c1" svg:x="12cm" svg:y="9cm" svg:width="4cm" svg:height="2cm"/>"#;
+    let input = Drawing::new().page(&format!("{}{frame}{control}", rect("A", (2.0, 3.0, 4.0, 2.0), ""))).flat_bytes();
     let (mut s, _) = opened(&dir, "plan.fodg", &input);
     let o = crate::support::odg_build::id_of(s.document().unwrap(), 0, "O");
     run(&mut s, "shape.duplicate", json!({ "ids": [o] }));
+    assert_eq!(save(&mut s)["edited"], true);
+    let input = dir.read("plan.fodg");
+    let text = String::from_utf8(input.clone()).unwrap();
+    assert_eq!((text.matches("</draw:object>").count(), text.matches("<office:drawing/>").count()), (2, 2), "each frame holds the object: {text}");
+    let (mut again, _) = opened(&dir, "again.fodg", &input);
+    let shapes = &again.document().unwrap().pages.get(0).unwrap().shapes;
+    let pictures = shapes.iter().filter(|shape| shape.foreign.as_ref().and_then(|f| f.picture.as_ref()).is_some_and(|p| *p.bytes == *png));
+    assert_eq!(pictures.count(), 2, "and the picture that stands for it");
+    assert_eq!(save(&mut again)["edited"], false, "a second save is no edit");
+
+    let c = crate::support::odg_build::id_of(s.document().unwrap(), 0, "C");
+    run(&mut s, "shape.duplicate", json!({ "ids": [c] }));
     let said = refused(&mut s);
     assert!(said.contains("an object") && said.contains("not copied"), "{said}");
     assert!(

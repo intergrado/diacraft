@@ -1,6 +1,6 @@
 //! What a geometry's quantities are worked out against.
 
-use super::super::equations::{self, ByName, Compiled, Env, Eval};
+use super::super::equations::{self, ByName, Compiled, Env, Eval, FrameSize};
 use super::super::geometry::ViewBox;
 use super::Q;
 use crate::error::OdgError;
@@ -14,7 +14,7 @@ pub(super) struct Ctx<'a> {
     pub(super) by_name: ByName<'a>,
     pub(super) vb: ViewBox,
     pub(super) stretch: (f64, f64),
-    pub(super) log: (f64, f64),
+    pub(super) log: FrameSize,
     pub(super) has_fill: bool,
     pub(super) has_stroke: bool,
     pub(super) mods: Vec<f64>,
@@ -29,6 +29,11 @@ pub(super) struct Ctx<'a> {
 impl Ctx<'_> {
     pub(super) fn env(&self) -> Env<'_> {
         Env { vb: self.vb, stretch: self.stretch, log: self.log, has_fill: self.has_fill, has_stroke: self.has_stroke, mods: &self.mods }
+    }
+
+    /// The word that a place written as `word` is read as ([`equations::as_side_of_the_box`]).
+    pub(super) fn place<'w>(&self, word: &'w str) -> &'w str {
+        equations::as_side_of_the_box(word.trim(), self.log)
     }
 
     /// The values of the equations `compiled`, each worked out once (`equations::evaluate_all`).

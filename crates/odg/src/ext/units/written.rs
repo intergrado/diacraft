@@ -9,6 +9,7 @@ use std::sync::Arc;
 use diacraft_doc::{OdfShape, Section, Shape};
 
 use super::{Of, Unit, Units, lengths};
+use crate::ext::payload::Tier2;
 use crate::read::values::units::LenUnit;
 use crate::write::markup::lengths::{unit_of_suffix, unit_of_word};
 
@@ -24,9 +25,10 @@ pub(crate) struct NewWriting<'a> {
 }
 
 impl NewWriting<'_> {
-    /// The list for the shape, whose sections `carried` DiaCraft's data holds whole.
-    pub(crate) fn units(&self, carried: &[Arc<Section>]) -> Units {
-        let carried: HashSet<(&str, Option<u32>)> = carried.iter().map(|s| (s.name.as_str(), s.ix)).collect();
+    /// The list for the shape, whose data `tier2` holds sections whole and says which are the master's: neither has a length of the markup's.
+    pub(crate) fn units(&self, tier2: &Tier2) -> Units {
+        let masters = tier2.as_master.iter().flat_map(|item| &item.sections).map(|way| ("Geometry", way.ix()));
+        let carried: HashSet<(&str, Option<u32>)> = tier2.sections.iter().map(|s| (s.name.as_str(), s.ix)).chain(masters).collect();
         let own = |name: &str| self.shape.sheet.cells.get(name).map(|cell| self.own(name, &cell.unit));
         let row = |section: &Section, at: usize, name: &str| {
             if carried.contains(&(section.name.as_str(), section.ix)) {

@@ -1,23 +1,29 @@
 //! The phases of a Change Shape edit: the shapes named on the page, the shapes changed, and what reads the cells worked out again.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use diacraft_doc::{CellAddr, Document, SectionKey, ShapeRef, SheetRef};
 
 use super::{
-    Changed, Done, Ids, MAX_NEW_MEMBERS, NewMaster, Old, Replacement, Skipped, Verdict, as_list_item, at_masters_size, bring, classify,
-    drop_instance, gather, give_new_ids, lay_out_lists, master_facts, members_below, merged_shape, new_id, old_places, recentre, repair_glue,
-    write_data, written,
+    Changed, Done, Ids, MAX_NEW_MEMBERS, NewMaster, Old, Replacement, Skipped, Verdict, as_list_item, at_masters_size, bring, change_graphic,
+    classify, drop_instance, gather, give_new_ids, lay_out_lists, master_facts, members_below, merged_shape, new_id, number_of, old_places, recentre,
+    repair_glue, write_data, written,
+};
+use crate::draw::data_graphic::{
+    self,
+    host::{locked, redrawn},
 };
 use crate::draw::local::{below, charge_all, localise_geometry};
-use crate::draw::names::instance_name;
+use crate::draw::names::{instance_name, of_master};
 use crate::draw::scan::Named;
-use crate::draw::{Problem, Reader, layers, shape_mut};
+use crate::draw::{Problem, Reader, layers, shape_mut, shapeops};
+use crate::solutions::process::simulation::follow;
+use crate::stencil::hooks::forget_unless_event;
 
 /// What the changed shapes are still to do after the loop that changes them.
 pub(super) enum Started {
-    Finished(Changed),
+    Finished(Box<Changed>),
     Running(Box<Run>),
 }
 
@@ -27,6 +33,8 @@ pub(super) struct Run {
     done: Vec<Done>,
     before: Document,
     lock_data: bool,
+    /// The highest `ID` the session has given on the page.
+    above: u32,
 }
 
 /// The state of the loop that changes each shape named.
@@ -98,22 +106,39 @@ pub(super) fn change_places(
             && let Some(first) = report.skipped.first()
         {
             let more = report.skipped.len().saturating_sub(1);
-            let tail = if more == 0 { String::new() } else { format!(" ({more} more shapes were left as they are)") };
-            return Err(Problem::failed(format!("nothing was changed: {}{tail}", first.why)));
+            let why = &first.why;
+            let words = match more {
+                0 => format!(crate::said!("nothing was changed: {why}"), why = why),
+                more => crate::counted!(
+                    more,
+                    "nothing was changed: {why} ({n} more shapes were left as they are)",
+                    "nothing was changed: {why} ({n} more shapes were left as they are)",
+                    why = why
+                ),
+            };
+            return Err(Problem::failed(words));
         }
-        return Ok(Started::Finished(report));
+        return Ok(Started::Finished(Box::new(report)));
     }
+    // The members that those of the new master took the place of are gone, and what the simulation says of them goes too.
+    let gone: BTreeSet<u32> = done.iter().flat_map(|d| d.old.removed.iter().copied()).collect();
+    follow::forget_shapes(doc, page, &gone)?;
     give_new_ids(doc, page, give, &mut report, &mut done)?;
-    Ok(Started::Running(Box::new(Run { report, done, before, lock_data: new.locks.data })))
+    Ok(Started::Running(Box::new(Run { report, done, before, lock_data: new.locks.data, above })))
 }
 
-/// A shape whose members are made again is not one that holds a member on a locked layer: asked of the shapes that are changed, before the first is.
+/// A shape whose members are made again is not one that holds a member on a locked layer, or an item of a data graphic that may not go: asked of the shapes that are
+/// changed, before the first is.
 fn refuse_locked_members(doc: &Document, page: u32, places: &[(u32, ShapeRef)], new: &NewMaster) -> Result<(), Problem> {
-    if !layers::has_locked_layer(doc, page) {
+    let shows = |at: &ShapeRef| doc.shape(at).is_some_and(|shape| change_graphic::shows_items(doc, shape));
+    if !layers::has_locked_layer(doc, page) && !places.iter().any(|(_, at)| shows(at)) {
         return Ok(());
     }
-    let changed: Vec<u32> = places.iter().filter(|(id, at)| matches!(classify(doc, at, *id, new), Verdict::Change)).map(|(id, _)| *id).collect();
-    layers::refuse_locked_member(doc, page, &changed, "changed")
+    let changed = places.iter().filter(|(id, at)| matches!(classify(doc, at, *id, new), Verdict::Change));
+    let (hosts, others): (Vec<_>, Vec<_>) = changed.partition(|(_, at)| shows(at));
+    let ids = |of: &[&(u32, ShapeRef)]| of.iter().map(|(id, _)| *id).collect::<Vec<u32>>();
+    layers::refuse_locked_member(doc, page, &ids(&others), "changed")?;
+    locked::refuse_changing(doc, page, &ids(&hosts))
 }
 
 /// Changes one shape named to the new master, or says why it was left.
@@ -123,13 +148,18 @@ fn change_one(changing: &mut Changing<'_, '_>, id: u32, at: &ShapeRef) -> Result
         Verdict::Unchanged => changing.report.unchanged.push(id),
         Verdict::Change => {
             let page = changing.page;
-            let mut old = gather(changing.doc, at, id)?;
+            // What its data graphic wrote on the shape is no part of what the shape keeps: the graphic is drawn again on the changed shape.
+            let bare = redrawn::without_its_cells(changing.doc, page, at)?;
+            let mut old = gather(bare.as_ref().unwrap_or(&*changing.doc), at, id)?;
             // A figure drawn along a line, old or new, is made anew as a drop of it is; a plain connector keeps what it has.
             let figure = old.one_d
                 && (drawn_along(changing.doc, &SheetRef::Shape(at.clone()))
                     || changing.new.sheet.as_ref().is_some_and(|s| drawn_along(changing.doc, s)));
             if figure {
-                make_anew(&mut old);
+                make_anew(&mut old, drew_an_outline(changing.doc, at));
+            } else if old.one_d {
+                // A plain connector keeps the items of its data graphic, which are the only members it can hold: its frame is the same.
+                old.removed.clear();
             }
             let lists = crate::draw::container::classifier_lists_of(changing.doc, page, at)?;
             if !lists.is_empty() {
@@ -142,7 +172,7 @@ fn change_one(changing: &mut Changing<'_, '_>, id: u32, at: &ShapeRef) -> Result
             let carry = if changing.new.copy.is_empty() {
                 Vec::new()
             } else {
-                super::change_copy::carried(changing.doc, at, changing.new.sheet.as_ref(), &changing.new.copy)
+                super::change_copy::carried(bare.as_ref().unwrap_or(&*changing.doc), at, changing.new.sheet.as_ref(), &changing.new.copy)
             };
             // Each new shape takes an `ID` above the ones this change gave before it: an instance taken off the page holds none.
             let floor = if changing.give == Ids::New { changing.above.max(changing.report.highest_id) } else { changing.above };
@@ -180,9 +210,14 @@ fn change_one(changing: &mut Changing<'_, '_>, id: u32, at: &ShapeRef) -> Result
             let places = if old.one_d { Vec::new() } else { old_places(changing.doc, at) };
             // The new master's name, as the page is now: the shapes changed before hold theirs, and the shape itself does not count. The number after
             // the point is the `ID` the shape has once it is changed.
-            let name = old.auto_name.then(|| instance_name(changing.doc, page, &changing.new.name, now, Some(id)));
+            let name = old.auto_name.then(|| {
+                let stem = changing.doc.master(changing.new.id).map_or_else(|| changing.new.name.clone(), |master| of_master(master));
+                instance_name(changing.doc, page, &stem, now, Some(id))
+            });
             let merged = merged_shape(&old, changing.new, dropped.as_deref(), (&numbers, keeps), name)?;
             *shape_mut(changing.doc, page, &at.path).ok_or_else(|| Problem::failed("the shape went away"))? = merged;
+            // The shape keeps its shape data, so only the new master says whether it is still an event that may have a trigger back.
+            forget_unless_event(changing.doc, at, changing.new.sheet.as_ref())?;
             changing.report.changed.push(id);
             changing.report.renumbered.push((id, now));
             changing.done.push(Done { id, at: at.clone(), old, carry, places, lists });
@@ -194,17 +229,39 @@ fn change_one(changing: &mut Changing<'_, '_>, id: u32, at: &ShapeRef) -> Result
 /// Whether the shape is a figure drawn along a line: it has members, or a thickness of its own (a route style of centre to centre, and a height).
 fn drawn_along(doc: &Document, sheet: &SheetRef) -> bool {
     let reader = Reader::new(doc);
-    let members = matches!(sheet, SheetRef::Shape(at) if doc.shape(at).is_some_and(|shape| !shape.children.is_empty()));
+    let members = matches!(sheet, SheetRef::Shape(at) if doc.shape(at).is_some_and(|shape| change_graphic::holds_its_own(doc, shape)));
     members || ((reader.number(sheet, "ShapeRouteStyle") - 16.0).abs() < 0.5 && reader.number(sheet, "Height") > 0.0)
 }
 
+/// Whether the shape at `at` draws a closed outline that takes a fill, its own or a member's. The items of its data graphic are no part of the shape.
+fn drew_an_outline(doc: &Document, at: &ShapeRef) -> bool {
+    let Some(shape) = doc.shape(at) else { return false };
+    let mut places = vec![at.clone()];
+    for (k, member) in shape.children.iter().enumerate() {
+        if let Ok(k) = u32::try_from(k)
+            && !data_graphic::is_member(doc, member)
+        {
+            places.push(at.child(k));
+            places.extend(below(doc, &at.child(k)));
+        }
+    }
+    let shapes: Vec<(u32, ShapeRef)> = places.into_iter().filter_map(|place| doc.shape(&place).map(|s| (s.id, place.clone()))).collect();
+    shapeops::draws_closed_outline(doc, &shapes)
+}
+
 /// Takes from the old shape what a figure's new instance has of its own: its height, its routing and its outline. Its ends and the formulas of its frame stay.
-fn make_anew(old: &mut Old) {
+/// A line has no inside, so nobody chose its No Fill: where the old shape drew no closed outline (`outlined` false), its `FillPattern` 0 goes too and the figure
+/// has its own fill.
+fn make_anew(old: &mut Old, outlined: bool) {
     old.frozen.retain(|(name, _)| *name != "Height");
     let shape = Arc::make_mut(&mut old.shape);
     let mut sheet = shape.counted_sheet();
     for name in ["Height", "ObjType", "GlueType"] {
         sheet.remove_cell(&CellAddr::direct(name));
+    }
+    let no_fill = sheet.sheet.cell("FillPattern").is_some_and(|cell| !cell.owns_formula() && number_of(cell) == Some(0.0));
+    if no_fill && !outlined {
+        sheet.remove_cell(&CellAddr::direct("FillPattern"));
     }
     sheet.remove_sections(|section| matches!(section.name.as_str(), "Geometry" | "Connection"));
     let route = |row: &diacraft_doc::Row| row.name.as_deref() == Some("DiaCraftRoute");
@@ -218,7 +275,7 @@ fn make_anew(old: &mut Old) {
 
 /// What reads a cell the change wrote is worked out again, then the outline of a member is made local as a group's members have it.
 pub(super) fn finish(doc: &mut Document, page: u32, run: Box<Run>) -> Result<Changed, Problem> {
-    let Run { mut report, done, before, lock_data } = *run;
+    let Run { mut report, done, before, lock_data, above } = *run;
     let changed: Vec<(SheetRef, CellAddr)> = done.iter().flat_map(|d| written(&d.at, d.old.one_d)).collect();
     crate::draw::drop_scale::recalculate(doc, page, changed)?;
     let mut moved: Vec<(SheetRef, CellAddr)> = Vec::new();
@@ -239,10 +296,14 @@ pub(super) fn finish(doc: &mut Document, page: u32, run: Box<Run>) -> Result<Cha
             localise_geometry(doc, page, &listed)?;
         }
     }
+    report.highest_id = report.highest_id.max(change_graphic::drawn_again(doc, page, &done, above.max(report.highest_id))?);
     report.reglued = repair_glue(doc, page, &done)?;
     lay_out_lists(doc, page, &done)?;
     let touched: Vec<u32> = done.iter().map(|d| d.id).collect();
     let moved_ends: Vec<u32> = report.reglued.iter().map(|r| r.connector).collect();
     crate::draw::settle::settle(doc, &before, page, &touched, &moved_ends)?;
+    // The values that moved to a new number stay only where the new shape takes them.
+    crate::solutions::process::simulation::follow::drop_untaken(doc, &before, page, &report.renumbered)?;
+    crate::draw::rename::follow_changed(doc, &before, page, &report.renumbered)?;
     Ok(report)
 }

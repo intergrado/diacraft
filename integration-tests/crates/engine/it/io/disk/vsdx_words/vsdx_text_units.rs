@@ -1,0 +1,825 @@
+//! The text a cell holds says `STR`, but for the four cells of Shape Data that say no unit, and a text field has a picture.
+//!
+//! The files of the program that opens ours hold no `U` on the `Label`, `Prompt`, `Format` and `SortKey` of a `Property` row, so DiaCraft writes none there.
+//! A program that reads the `U` of a cell takes a text with none for a number it cannot read:
+//! a text with no unit reads as a number the program cannot read, so an org chart shows `0 0` for every name and title, and a text field with an empty `Format` shows nothing, since an empty picture gives empty text.
+//! Every test here reads **the bytes a save wrote**, in both writers: Save As writes the model (`file.save_as`) and Save into the file splices (`file.save`).
+//!
+//! `problems` is the check: every one of the four cells of Shape Data that says a unit, every other cell of a text kind that says no `STR`, every `Value` of Shape Data, a user-defined cell or a
+//! field that holds a text with no unit, and every field row whose `Format` is empty.
+
+use std::collections::BTreeSet;
+
+use diacraft_engine::Session;
+use diacraft_opc::xml::{El, Node, parse};
+use diacraft_testkit::package::{PageSpec, VsdxBuilder, shape};
+use serde_json::json;
+
+use crate::draw::shapes::edit::id_of;
+use crate::io::disk::vsdx_words::vsdx_str_foreign::app;
+use crate::run;
+use crate::support::native_common::Dir;
+
+macro_rules! stencil_parts {
+    ($($part:ident => $k:literal),* $(,)?) => {
+        $(
+            mod $part {
+                #[test]
+                fn every_master_of_every_shipped_stencil_says_str_on_its_text_cells() {
+                    super::every_master_says_str_on_its_text_cells($k);
+                }
+            }
+        )*
+
+        /// The parts there is a test for.
+        const TESTED_PARTS: &[usize] = &[$($k),*];
+    };
+}
+
+stencil_parts! {
+    part_1 => 0,
+    part_2 => 1,
+    part_3 => 2,
+    part_4 => 3,
+    part_5 => 4,
+    part_6 => 5,
+}
+
+/// The parts the sweep of the shipped stencils is cut into, each a test of its own that nextest runs side by side: a part holds every stencil whose place in the catalogue leaves its number
+/// when divided by this count, so that the parts together hold each stencil once.
+const STENCIL_PARTS: usize = 6;
+
+/// What puts Shape Data in a drawing that is open: each way there is, and the name of it.
+const MAKERS: [Maker; 9] = [
+    ("a command", by_command),
+    ("the ShapeSheet window's rows", by_the_shapesheet_windows_rows),
+    ("a linked record", by_a_linked_record),
+    ("a set of shape data", by_a_set),
+    ("a paste", by_a_paste),
+    ("an employee table", by_an_employee_table),
+    ("a data graphic", by_a_data_graphic),
+    ("the planting key", by_the_planting_key),
+    ("a master of a stencil", by_a_master),
+];
+
+/// The files of other diagram programs whose Shape Data a drawing takes when it opens one.
+const FOREIGN_DIAGRAMS: [(&str, &str); 3] = [
+    (
+        "graph.graphml",
+        r#"<?xml version="1.0" encoding="UTF-8"?><graphml xmlns="http://graphml.graphdrawing.org/xmlns"><key id="d0" for="node" attr.name="color" attr.type="string"/><graph edgedefault="directed"><node id="n0"><data key="d0">green</data></node></graph></graphml>"#,
+    ),
+    (
+        "boxes.drawio",
+        r#"<mxfile><diagram name="Page-1"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><object id="a" label="Box" cost="5" owner="Ada"><mxCell style="rounded=0;" vertex="1" parent="1"><mxGeometry x="100" y="100" width="120" height="60" as="geometry"/></mxCell></object></root></mxGraphModel></diagram></mxfile>"#,
+    ),
+    (
+        "process.bpmn",
+        r#"<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:c="http://www.omg.org/spec/DD/20100524/DC"><process id="p"><userTask id="task" name="Inspect"/></process><d:BPMNDiagram><d:BPMNPlane bpmnElement="p"><d:BPMNShape bpmnElement="task"><c:Bounds x="144" y="96" width="96" height="48"/></d:BPMNShape></d:BPMNPlane></d:BPMNDiagram></definitions>"#,
+    ),
+];
+
+/// A way Shape Data gets into an open drawing: its name, and what does it.
+type Maker = (&'static str, fn(&mut Session, &Dir));
+
+/// The cells of Shape Data that say no unit at all.
+fn takes_no_unit(section: &str, name: &str) -> bool {
+    section == "Property" && matches!(name, "Label" | "Prompt" | "Format" | "SortKey")
+}
+
+/// The other cells of a text kind in the data sections: a string whatever it reads as, so that each says `STR`.
+fn is_text_cell(section: &str, name: &str) -> bool {
+    matches!((section, name), ("Field", "Format") | ("User", "Prompt"))
+}
+
+fn is_number(v: &str) -> bool {
+    !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'-' | b'+' | b'e' | b'E')) && v.parse::<f64>().is_ok()
+}
+
+fn walk(el: &El, section: &str, row: &str, part: &str, out: &mut Vec<String>) {
+    let (mut section, mut row) = (section.to_owned(), row.to_owned());
+    if el.is("Section") {
+        section = el.attr("N").unwrap_or("").to_owned();
+    }
+    if el.is("Row") {
+        row = el.attr("N").or_else(|| el.attr("IX")).unwrap_or("").to_owned();
+    }
+    if el.is("Cell") && matches!(section.as_str(), "Property" | "User" | "Field") {
+        let (name, v, u) = (el.attr("N").unwrap_or(""), el.attr("V"), el.attr("U"));
+        let at = format!("{part} {section}/{row}/{name} V={v:?} U={u:?} F={:?}", el.attr("F"));
+        if takes_no_unit(&section, name) && u.is_some() {
+            out.push(format!("a unit on a cell that takes none: {at}"));
+        }
+        if is_text_cell(&section, name) && v.is_some() && u != Some("STR") {
+            out.push(format!("a text cell with no STR: {at}"));
+        }
+        if name == "Value" && u.is_none() && v.is_some_and(|v| !v.is_empty() && !is_number(v) && !v.starts_with('#')) {
+            out.push(format!("a text value with no unit: {at}"));
+        }
+        if section == "Field" && name == "Format" && v.is_none_or(|v| v.trim().is_empty()) {
+            out.push(format!("a field with an empty Format: {at}"));
+        }
+    }
+    for child in &el.children {
+        if let Node::El(child) = child {
+            walk(child, &section, &row, part, out);
+        }
+    }
+}
+
+/// What is wrong with the text cells of the pages and masters of a VSDX file.
+fn problems(bytes: &[u8]) -> Vec<String> {
+    let package = diacraft_opc::Package::read(bytes, &diacraft_opc::Limits::default()).expect("a package");
+    let mut out = Vec::new();
+    let names: Vec<String> = package.parts().map(str::to_owned).collect();
+    for name in names {
+        if name.ends_with(".xml") && (name.contains("/pages/") || name.contains("/masters/")) {
+            let root = parse(package.part(&name).expect("the part")).expect("xml");
+            walk(&root, "", "", &name, &mut out);
+        }
+    }
+    out
+}
+
+/// The text of a part whose name ends with `suffix`.
+fn part(bytes: &[u8], suffix: &str) -> String {
+    let package = diacraft_opc::Package::read(bytes, &diacraft_opc::Limits::default()).expect("a package");
+    let name = package.parts().find(|p| p.ends_with(suffix)).unwrap_or_else(|| panic!("no part ends with {suffix}")).to_owned();
+    String::from_utf8(package.part(&name).expect("the part").to_vec()).expect("text")
+}
+
+fn save_as(s: &mut Session, dir: &Dir, name: &str) -> Vec<u8> {
+    let path = dir.path(name);
+    run(s, "file.save_as", json!({ "path": path }));
+    std::fs::read(&path).expect("the file")
+}
+
+fn opened(path: &str) -> Session {
+    let mut s = Session::isolated();
+    run(&mut s, "file.open", json!({ "path": path }));
+    s
+}
+
+fn first_page(s: &Session) -> u32 {
+    s.document().unwrap().pages.iter().find(|p| !p.background).unwrap().id
+}
+
+#[track_caller]
+fn assert_clean(what: &str, bytes: &[u8]) {
+    let found = problems(bytes);
+    assert!(found.is_empty(), "{what}:\n{}", found.join("\n"));
+}
+
+/// The org chart template with three positions dropped and their names and titles filled in.
+#[expect(clippy::cast_precision_loss, reason = "the org chart's three positions are exact in f64")]
+fn org_chart() -> (Session, Vec<u32>) {
+    let mut s = Session::isolated();
+    run(&mut s, "file.new", json!({"template": "organization_chart"}));
+    let mut ids = Vec::new();
+    for (i, (master, name, title)) in
+        [("executive", "Ann Lee", "Chief Executive"), ("manager", "Bo Chan", "Head of Sales"), ("position", "Cy Dunn", "Analyst")]
+            .into_iter()
+            .enumerate()
+    {
+        let id = id_of(&run(
+            &mut s,
+            "shape.drop",
+            json!({"master": format!("orgchart.{master}"), "page": 1, "x": 2.0 + 2.5 * i as f64, "y": 6.0 - i as f64}),
+        ));
+        run(&mut s, "shapedata.set", json!({"id": id, "row": "Name", "value": name}));
+        run(&mut s, "shapedata.set", json!({"id": id, "row": "Title", "value": title}));
+        ids.push(id);
+    }
+    (s, ids)
+}
+
+#[test]
+fn an_org_chart_says_str_on_every_text_cell_in_the_model_writer() {
+    let dir = Dir::new();
+    let (mut s, _) = org_chart();
+    let bytes = save_as(&mut s, &dir, "org.vsdx");
+    assert_clean("Save As of the org chart", &bytes);
+    // The cells of the instances that inherit their formula, which showed `0 0`: the cached text says `STR` itself.
+    let page = part(&bytes, "/pages/page1.xml");
+    for shown in ["Ann Lee", "Chief Executive", "Bo Chan", "Head of Sales", "Cy Dunn", "Analyst"] {
+        assert!(page.contains(&format!(r#"<Cell N="Value" V="{shown}" U="STR" F="Inh"/>"#)), "{shown} in a field row of the page:\n{page}");
+        assert!(page.contains(&format!(r#"<Cell N="Value" V="{shown}" U="STR"/>"#)), "{shown} in a Shape Data row of the page:\n{page}");
+    }
+    // The master's field rows have a picture for a text, and say it is a string.
+    let master = part(&bytes, "/masters/master1.xml");
+    assert_eq!(master.matches(r#"<Cell N="Format" V="@" U="STR"/>"#).count(), 2, "the name's field and the title's:\n{master}");
+    // The Shape Data rows say no unit on their label, their sort key and their picture, the empty one too.
+    assert!(master.contains(r#"<Cell N="Label" V="Name"/>"#) && master.contains(r#"<Cell N="SortKey" V="0001"/>"#), "{master}");
+    assert!(master.contains(r#"<Cell N="Format" V=""/>"#), "{master}");
+}
+
+#[test]
+fn an_org_chart_edited_in_its_file_says_str_in_the_save_into_the_file() {
+    let dir = Dir::new();
+    let (mut s, ids) = org_chart();
+    save_as(&mut s, &dir, "org.vsdx");
+    // The file is opened, a name is changed, a shape is dropped and named, and the file is saved into: the splice writes the cells the edit made.
+    let mut back = opened(&dir.path("org.vsdx"));
+    run(&mut back, "shapedata.set", json!({"id": ids[1], "row": "Name", "value": "Bo Chang"}));
+    run(&mut back, "shapedata.set", json!({"id": ids[2], "row": "Email", "value": "cy@example.org"}));
+    let fresh = id_of(&run(&mut back, "shape.drop", json!({"master": "orgchart.assistant", "page": 1, "x": 9.0, "y": 3.0})));
+    run(&mut back, "shapedata.set", json!({"id": fresh, "row": "Name", "value": "Di Eng"}));
+    run(&mut back, "shapedata.set", json!({"id": fresh, "row": "Title", "value": "Assistant to the Head"}));
+    run(&mut back, "file.save", json!({}));
+    let bytes = std::fs::read(dir.path("org.vsdx")).unwrap();
+    assert_clean("a save into the org chart file", &bytes);
+    let page = part(&bytes, "/pages/page1.xml");
+    for shown in ["Bo Chang", "Di Eng", "Assistant to the Head"] {
+        assert!(page.contains(&format!(r#"V="{shown}" U="STR""#)), "{shown} says STR in the page the splice wrote:\n{page}");
+    }
+    assert!(page.contains(r#"V="cy@example.org" U="STR""#), "{page}");
+    // What the file says reads back as what the session shows.
+    let page_id = first_page(&back);
+    for (id, name) in [(ids[1], "Bo Chang"), (fresh, "Di Eng")] {
+        let data = run(&mut opened(&dir.path("org.vsdx")), "shapedata.list", json!({"id": id, "page": page_id}));
+        let value = data["fields"].as_array().unwrap().iter().find(|f| f["row"] == "Name").map(|f| f["value"].clone());
+        assert_eq!(value, Some(json!(name)), "{data}");
+    }
+}
+
+#[test]
+fn an_unedited_save_is_the_file_it_read_and_a_files_own_cells_keep_what_they_had() {
+    // A file as another program may write it: text cells with no unit, an inherited one, a field with an empty `Format`. None is touched by an edit elsewhere.
+    let own = r#"<Section N="Property"><Row N="Name"><Cell N="Value" V="Ann"/><Cell N="Label" V="Name"/><Cell N="Prompt" V=""/><Cell N="Type" V="0"/><Cell N="Format" V=""/></Row></Section>
+<Section N="User"><Row N="Note"><Cell N="Value" V="kept" F="Inh"/></Row></Section>
+<Section N="Field"><Row IX="0"><Cell N="Value" V="Ann" F="Prop.Name"/><Cell N="Format" V=""/><Cell N="Type" V="0"/></Row></Section>"#;
+    let cells = r#"<Cell N="PinX" V="2" U="IN"/><Cell N="PinY" V="2" U="IN"/><Cell N="Width" V="1" U="IN"/><Cell N="Height" V="1" U="IN"/>"#;
+    let page =
+        PageSpec::new(1, "Page-1").shapes(&format!("{}{}", shape(1, &format!("{cells}{own}")), shape(2, &cells.replace("V=\"2\"", "V=\"5\""))));
+    let bytes = VsdxBuilder::new().page(page).build();
+    let dir = Dir::new();
+    let path = dir.write("theirs.vsdx", &bytes);
+    let mut s = opened(&path);
+    let before = part(&bytes, "/pages/page1.xml");
+    let block = |text: &str| text[text.find("<Section N=\"Property\"").unwrap()..text.find("</Shape>").unwrap()].to_owned();
+    // A save with no edit is the file as it is: the page the other program wrote, byte for byte (the properties name the writer, which is all a save of the file as it is changes).
+    let unedited = dir.write("unedited.vsdx", &bytes);
+    run(&mut opened(&unedited), "file.save", json!({}));
+    assert_eq!(part(&std::fs::read(&unedited).unwrap(), "/pages/page1.xml"), before, "an unedited save writes the page it read");
+    // An edit elsewhere (the other shape moves) and a save into the file: the cells it did not touch are as they were, byte for byte.
+    run(&mut s, "shape.move", json!({"ids": [2], "dx": 1.0, "dy": 0.5}));
+    run(&mut s, "file.save", json!({}));
+    let saved = std::fs::read(&path).unwrap();
+    assert_eq!(block(&part(&saved, "/pages/page1.xml")), block(&before), "a file's own cells keep what they had");
+    // The save named DiaCraft as the writer of the file. A save of it again gives its `User` and `Field` rows no unit all the same: the cells the
+    // file holds stay as they are.
+    let mut again = opened(&path);
+    run(&mut again, "file.save", json!({}));
+    let resaved = part(&std::fs::read(&path).unwrap(), "/pages/page1.xml");
+    assert_eq!(block(&resaved), block(&before), "a second save gives the same cells as the first:\n{resaved}");
+    // The cell that is edited says what it holds.
+    let mut edit = opened(&path);
+    run(&mut edit, "shapedata.set", json!({"id": 1, "row": "Name", "value": "Bea"}));
+    run(&mut edit, "file.save", json!({}));
+    let edited = part(&std::fs::read(&path).unwrap(), "/pages/page1.xml");
+    assert!(edited.contains(r#"<Cell N="Value" V="Bea" U="STR"/>"#), "{edited}");
+    assert!(edited.contains(r#"<Cell N="Label" V="Name"/>"#), "the label nobody edited is as the file had it:\n{edited}");
+}
+
+/// A drawing with one box, every kind of field inserted into it. → the session, the box.
+fn fields_everywhere() -> (Session, u32) {
+    let mut s = Session::isolated();
+    run(&mut s, "file.new", json!({}));
+    let id = id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 4.0, "y": 5.0})));
+    run(
+        &mut s,
+        "shapedata.define",
+        json!({"id": id, "fields": [
+            {"name": "Owner", "label": "Owner", "type": "string", "value": "Pat"},
+            {"name": "Size", "label": "Size", "type": "number", "value": "12.5"},
+            {"name": "Level", "label": "Level", "type": "fixed_list", "format": "Low;High", "value": "High"},
+            {"name": "Due", "label": "Due", "type": "date", "value": "2026-03-04"},
+        ]}),
+    );
+    (s, id)
+}
+
+/// Every field there is to insert: (the params of `text.insert_field`, the picture it is made with).
+fn every_field() -> Vec<(serde_json::Value, &'static str)> {
+    vec![
+        (json!({"category": "date_time", "field": "current"}), "{<211>}"),
+        (json!({"category": "date_time", "field": "creation"}), "{<211>}"),
+        (json!({"category": "document", "field": "creator"}), "@"),
+        (json!({"category": "document", "field": "title"}), "@"),
+        (json!({"category": "geometry", "field": "width"}), "esc(7)"),
+        (json!({"category": "geometry", "field": "angle"}), "esc(12)"),
+        (json!({"category": "object", "field": "name"}), "@"),
+        (json!({"category": "object", "field": "id"}), "esc(0)"),
+        (json!({"category": "page", "field": "name"}), "@"),
+        (json!({"category": "page", "field": "page_number"}), "esc(0)"),
+        (json!({"category": "page", "field": "page_count"}), "esc(0)"),
+        (json!({"category": "shape_data", "field": "Owner"}), "@"),
+        (json!({"category": "shape_data", "field": "Level"}), "@"),
+        (json!({"category": "shape_data", "field": "Size"}), "esc(0)"),
+        (json!({"category": "shape_data", "field": "Due"}), "{<211>}"),
+        (json!({"category": "custom", "formula": "\"plain\""}), "@"),
+        (json!({"category": "custom", "formula": "Width*2"}), "esc(0)"),
+        (json!({"category": "custom", "formula": "NOW()"}), "{<211>}"),
+        (json!({"category": "user_cell", "field": "Note"}), "@"),
+    ]
+}
+
+fn insert_every_field(s: &mut Session, id: u32) {
+    for said in every_field_inserted(s, id) {
+        assert!(!said["format"].as_str().unwrap_or_default().is_empty(), "no field is made with an empty format: {said}");
+    }
+}
+
+/// Inserts every field of [`every_field`]. → what each insertion said: its params as `field` and the `format` it was made with.
+fn every_field_inserted(s: &mut Session, id: u32) -> Vec<serde_json::Value> {
+    // A user cell of text for the last field to show.
+    run(s, "sheet.add_section", json!({"id": id, "section": "User-defined Cells"}));
+    run(s, "sheet.add_row", json!({"id": id, "section": "User", "name": "Note"}));
+    run(s, "sheet.set_cell", json!({"id": id, "cell": "User.Note", "formula": "\"remember\""}));
+    let mut done = Vec::new();
+    for (params, _) in every_field() {
+        let mut p = params.clone();
+        p["id"] = json!(id);
+        let said = s.execute("text.insert_field", &p).unwrap_or_else(|e| panic!("{params}: {e}"));
+        done.push(json!({"field": params, "format": said["format"]}));
+    }
+    done
+}
+
+/// The `Format` cells of the `Field` section of the first shape that has one, in row order: (the picture, the unit).
+fn field_formats(page_xml: &str) -> Vec<(String, Option<String>)> {
+    let root = parse(page_xml.as_bytes()).expect("xml");
+    fn find<'a>(el: &'a El, out: &mut Vec<&'a El>) {
+        if el.is("Section") && el.attr("N") == Some("Field") {
+            out.push(el);
+        }
+        for c in &el.children {
+            if let Node::El(child) = c {
+                find(child, out);
+            }
+        }
+    }
+    let mut sections = Vec::new();
+    find(&root, &mut sections);
+    let section = sections.first().expect("a Field section");
+    section
+        .elements()
+        .filter(|r| r.is("Row"))
+        .filter_map(|r| r.elements().find(|c| c.attr("N") == Some("Format")))
+        .map(|c| (c.attr("V").unwrap_or("").to_owned(), c.attr("U").map(str::to_owned)))
+        .collect()
+}
+
+#[test]
+fn a_field_of_each_type_is_written_with_its_picture_and_says_str_in_the_model_writer() {
+    let dir = Dir::new();
+    let (mut s, id) = fields_everywhere();
+    insert_every_field(&mut s, id);
+    let bytes = save_as(&mut s, &dir, "fields.vsdx");
+    assert_clean("Save As of a shape with a field of every type", &bytes);
+    let got = field_formats(&part(&bytes, "/pages/page1.xml"));
+    let want: Vec<(String, Option<String>)> = every_field().iter().map(|(_, picture)| ((*picture).to_owned(), Some("STR".to_owned()))).collect();
+    assert_eq!(got, want, "the picture and the unit of each field row, in the order they were inserted");
+}
+
+#[test]
+fn and_in_the_save_into_the_file() {
+    let dir = Dir::new();
+    let (mut s, id) = fields_everywhere();
+    save_as(&mut s, &dir, "into.vsdx");
+    // The fields are put in after the file is opened, so that the splice writes the new rows.
+    let mut back = opened(&dir.path("into.vsdx"));
+    insert_every_field(&mut back, id);
+    run(&mut back, "file.save", json!({}));
+    let bytes = std::fs::read(dir.path("into.vsdx")).unwrap();
+    assert_clean("a save into a file that took fields of every type", &bytes);
+    let got = field_formats(&part(&bytes, "/pages/page1.xml"));
+    let want: Vec<(String, Option<String>)> = every_field().iter().map(|(_, picture)| ((*picture).to_owned(), Some("STR".to_owned()))).collect();
+    assert_eq!(got, want);
+}
+
+#[test]
+fn a_blank_format_is_not_a_format_and_a_given_one_is_kept() {
+    let (mut s, id) = fields_everywhere();
+    let blank = run(&mut s, "text.insert_field", json!({"id": id, "category": "document", "field": "creator", "format": "  "}));
+    assert_eq!(blank["format"], "@", "a blank format is none given: {blank}");
+    let given = run(&mut s, "text.insert_field", json!({"id": id, "category": "document", "field": "title", "format": "@+"}));
+    assert_eq!(given["format"], "@+", "{given}");
+    let choices = run(&mut s, "text.field_choices", json!({"id": id}));
+    let listed: Vec<(String, String)> = choices["categories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|c| c["fields"].as_array().unwrap().iter())
+        .map(|f| (f["id"].as_str().unwrap().to_owned(), f["format"].as_str().unwrap().to_owned()))
+        .collect();
+    assert!(listed.iter().all(|(_, format)| !format.is_empty()), "the dialog lists no field with no picture: {listed:?}");
+}
+
+/// The cells of the stencils' masters and the shapes dropped from them: every master of the stencil `id` dropped on a new page, and saved.
+#[expect(clippy::cast_precision_loss, reason = "a stencil's dropped masters are a small count, exact in f64")]
+fn dropped_from(stencil: &str, masters: &[&str]) -> Vec<u8> {
+    let dir = Dir::new();
+    let mut s = Session::isolated();
+    run(&mut s, "file.new", json!({}));
+    let _ = s.execute("stencil.open", &json!({"id": stencil}));
+    for (i, master) in masters.iter().enumerate() {
+        let (x, y) = (1.5 + (i % 5) as f64 * 1.8, 8.0 - (i / 5) as f64 * 1.6);
+        run(&mut s, "shape.drop", json!({"master": master, "page": 1, "x": x, "y": y}));
+    }
+    save_as(&mut s, &dir, "stencil.vsdx")
+}
+
+#[test]
+fn the_network_c4_and_uml_stencils_label_their_shapes_in_cells_that_say_no_unit() {
+    for (stencil, masters, label) in [
+        // DiaCraft's own network masters show their name through a field (the spec's masters have no text on drop).
+        ("network", vec!["network.cloud", "network.load-balancer", "network.internet"], "Manufacturer"),
+        ("c4", vec!["c4.person", "c4.container", "c4.component", "c4.boundary"], "Description"),
+        (
+            "uml-class",
+            vec![
+                "legacy.uml-class.class",
+                "legacy.uml-class.interface",
+                "legacy.uml-class.enumeration",
+                "legacy.uml-class.package",
+                "uml-class.object",
+            ],
+            "Abstract",
+        ),
+    ] {
+        let bytes = dropped_from(stencil, &masters);
+        assert_clean(&format!("the {stencil} stencil's masters"), &bytes);
+        let first = part(&bytes, "/masters/master1.xml");
+        assert!(first.contains(&format!(r#"<Cell N="Label" V="{label}"/>"#)), "{stencil}: a label says no unit:\n{first}");
+        // The masters that show a text through a field give it a picture, which says it is a string too.
+        if stencil != "uml-class" {
+            assert!(first.contains(r#"<Cell N="Format" V="@" U="STR"/>"#), "{stencil}: {first}");
+        }
+    }
+}
+
+/// The stencils one part of the sweep drops every master of.
+fn stencils_of(part: usize) -> impl Iterator<Item = &'static diacraft_engine::stencil::StencilSpec> {
+    diacraft_engine::stencil::stencils().iter().skip(part).step_by(STENCIL_PARTS)
+}
+
+/// Every master of each stencil of the part dropped on a new page, one drawing for each stencil, and saved: no text cell of the file lacks its `STR`, and none of the four cells of Shape Data says a unit.
+#[expect(clippy::cast_precision_loss, reason = "a stencil's masters are a small count, exact in f64")]
+fn every_master_says_str_on_its_text_cells(part: usize) {
+    for stencil in stencils_of(part) {
+        let masters: Vec<&str> = stencil.masters().iter().filter(|m| !m.is_hidden()).map(|m| m.id).collect();
+        let dir = Dir::new();
+        let mut s = Session::isolated();
+        run(&mut s, "file.new", json!({}));
+        let _ = s.execute("stencil.open", &json!({"id": stencil.id}));
+        for (i, master) in masters.iter().enumerate() {
+            let (x, y) = (1.0 + (i % 6) as f64 * 1.4, 9.0 - (i / 6 % 8) as f64 * 1.1);
+            // A part of a structure (a swimlane) is refused alone, and the master is still in the file when the drop copied it in first.
+            let _ = s.execute("shape.drop", &json!({"master": master, "page": 1, "x": x, "y": y}));
+        }
+        let bytes = save_as(&mut s, &dir, "all.vsdx");
+        let found = problems(&bytes);
+        assert!(found.is_empty(), "the {} stencil:\n{}", stencil.id, found.join("\n"));
+    }
+}
+
+#[test]
+fn the_parts_of_the_sweep_hold_every_shipped_stencil_once() {
+    assert_eq!(TESTED_PARTS, (0..STENCIL_PARTS).collect::<Vec<_>>(), "a test for each part of the sweep");
+    let mut seen = BTreeSet::new();
+    for part in 0..STENCIL_PARTS {
+        let held: Vec<&str> = stencils_of(part).map(|stencil| stencil.id).collect();
+        assert!(!held.is_empty(), "part {part} holds a stencil");
+        for id in held {
+            assert!(seen.insert(id), "{id} is in two parts");
+        }
+    }
+    let shipped: BTreeSet<&str> = diacraft_engine::stencil::stencils().iter().map(|stencil| stencil.id).collect();
+    assert_eq!(seen, shipped, "the parts hold the stencils there are");
+    assert!(seen.len() >= 8, "the sweep looked at the stencils there are: {seen:?}");
+}
+
+/// The cells of a text kind by the catalogue (every section, not only the data ones) that hold a value and say no `STR`, and of the four cells of Shape Data those that say a unit.
+fn text_kind_problems(bytes: &[u8]) -> Vec<String> {
+    fn go(el: &El, section: Option<&str>, row: &str, part: &str, out: &mut Vec<String>) {
+        let mut section = section;
+        let mut row = row.to_owned();
+        if el.is("Section") {
+            section = el.attr("N");
+        }
+        if el.is("Row") {
+            row = el.attr("N").or_else(|| el.attr("IX")).unwrap_or("").to_owned();
+        }
+        if el.is("Cell") && !part.ends_with("document.xml") {
+            let name = el.attr("N").unwrap_or("");
+            let kind = diacraft_doc::cell_info(section, name).kind;
+            let wrong = if takes_no_unit(section.unwrap_or(""), name) {
+                el.attr("U").is_some()
+            } else {
+                kind == diacraft_doc::ValueKind::Text && el.attr("V").is_some() && el.attr("U") != Some("STR")
+            };
+            if wrong {
+                out.push(format!("{part} {section:?}/{row}/{name} V={:?} U={:?} F={:?}", el.attr("V"), el.attr("U"), el.attr("F")));
+            }
+        }
+        for child in &el.children {
+            if let Node::El(child) = child {
+                go(child, section, &row, part, out);
+            }
+        }
+    }
+    let package = diacraft_opc::Package::read(bytes, &diacraft_opc::Limits::default()).expect("a package");
+    let mut out = Vec::new();
+    let names: Vec<String> = package.parts().map(str::to_owned).collect();
+    for name in names {
+        if name.ends_with(".xml") && (name.contains("/pages/") || name.contains("/masters/")) {
+            go(&parse(package.part(&name).expect("the part")).expect("xml"), None, "", &name, &mut out);
+        }
+    }
+    out
+}
+
+#[test]
+fn a_drawing_made_with_the_commands_that_write_text_cells_says_str_on_each() {
+    let dir = Dir::new();
+    let mut s = Session::isolated();
+    run(&mut s, "file.new", json!({}));
+    let a = id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 3.0, "y": 5.0})));
+    let b = id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 6.0, "y": 5.0})));
+    run(
+        &mut s,
+        "hyperlink.set",
+        json!({"id": a, "links": [{"description": "Spec", "address": "https://example.org/spec", "sub_address": "top", "extra_info": "x", "frame": "_top"}]}),
+    );
+    run(&mut s, "layer.add", json!({"name": "Notes"}));
+    run(&mut s, "shape.alt_text", json!({"id": b, "title": "Box B", "description": "The second box"}));
+    run(
+        &mut s,
+        "shapedata.define",
+        json!({"id": b, "fields": [{"name": "Cost", "label": "Cost", "type": "number", "prompt": "In euros", "sort_key": "a", "value": "3"}]}),
+    );
+    run(&mut s, "text.format", json!({"ids": [a], "bullet": 1}));
+    run(&mut s, "container.add", json!({"ids": [a, b]}));
+    run(&mut s, "callout.insert", json!({"ids": [a]}));
+    run(&mut s, "swimlane.create", json!({}));
+    let bytes = save_as(&mut s, &dir, "commands.vsdx");
+    let found = text_kind_problems(&bytes);
+    assert!(found.is_empty(), "Save As:\n{}", found.join("\n"));
+    assert_clean("Save As", &bytes);
+    // The check is not empty: the cells it looks at are there, and say what they are.
+    let page = part(&bytes, "/pages/page1.xml");
+    for cell in [
+        r#"<Cell N="Address" V="https://example.org/spec" U="STR""#,
+        r#"<Cell N="Description" V="Spec" U="STR""#,
+        r#"<Cell N="Prompt" V="In euros"/>"#,
+        r#"<Cell N="SortKey" V="a"/>"#,
+        r#"<Cell N="Label" V="Cost"/>"#,
+    ] {
+        assert!(page.contains(cell), "{cell} in the page:\n{page}");
+    }
+    // A layer's name is in the page's own sheet, which the pages part holds.
+    let pages = part(&bytes, "/pages/pages.xml");
+    assert!(pages.contains(r#"<Cell N="Name" V="Notes" U="STR""#), "{pages}");
+    // And the same commands after the file is opened: the splice writes them.
+    let mut back = Session::isolated();
+    run(&mut back, "file.open", json!({"path": dir.path("commands.vsdx")}));
+    let c = id_of(&run(&mut back, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 9.0, "y": 7.0})));
+    run(&mut back, "hyperlink.set", json!({"id": c, "links": [{"description": "Home", "address": "https://example.org"}]}));
+    run(
+        &mut back,
+        "shapedata.define",
+        json!({"id": c, "fields": [{"name": "Owner", "label": "Owner", "type": "string", "prompt": "Who", "value": "Pat"}]}),
+    );
+    run(&mut back, "layer.add", json!({"name": "More"}));
+    run(&mut back, "file.save", json!({}));
+    let saved = std::fs::read(dir.path("commands.vsdx")).unwrap();
+    let found = text_kind_problems(&saved);
+    assert!(found.is_empty(), "a save into the file:\n{}", found.join("\n"));
+    assert_clean("a save into the file", &saved);
+}
+
+/// How many of the four cells of Shape Data the pages and masters of a VSDX file hold, and those among them that say a unit.
+fn four_cells(bytes: &[u8]) -> (usize, Vec<String>) {
+    fn go(el: &El, section: &str, part: &str, seen: &mut usize, out: &mut Vec<String>) {
+        let section = if el.is("Section") { el.attr("N").unwrap_or("") } else { section };
+        let name = el.attr("N").unwrap_or("");
+        if el.is("Cell") && takes_no_unit(section, name) {
+            *seen += 1;
+            if el.attr("U").is_some() {
+                out.push(format!("{part} {section}/{name} V={:?} U={:?}", el.attr("V"), el.attr("U")));
+            }
+        }
+        for child in &el.children {
+            if let Node::El(child) = child {
+                go(child, section, part, seen, out);
+            }
+        }
+    }
+    let package = diacraft_opc::Package::read(bytes, &diacraft_opc::Limits::default()).expect("a package");
+    let (mut seen, mut out) = (0, Vec::new());
+    for name in package.parts().filter(|name| name.ends_with(".xml") && (name.contains("/pages/") || name.contains("/masters/"))) {
+        go(&parse(package.part(name).expect("the part")).expect("xml"), "", name, &mut seen, &mut out);
+    }
+    (seen, out)
+}
+
+/// The faults of the four cells in the file `bytes` that `what` made, which holds some.
+fn faults_of_the_four(what: &str, bytes: &[u8]) -> Vec<String> {
+    let (seen, found) = four_cells(bytes);
+    assert!(seen > 0, "{what}: the file holds no cell to look at");
+    found.into_iter().map(|at| format!("{what}: {at}")).collect()
+}
+
+fn rectangle(s: &mut Session, x: f64) -> u32 {
+    id_of(&run(s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": x, "y": 5.0})))
+}
+
+fn by_command(s: &mut Session, _: &Dir) {
+    let id = rectangle(s, 3.0);
+    let fields = json!([{"name": "Cost", "label": "Cost", "type": "number", "prompt": "In euros", "sort_key": "a", "value": "3"}]);
+    run(s, "shapedata.define", json!({"id": id, "fields": fields}));
+    run(s, "shapedata.set", json!({"id": id, "row": "Cost", "value": "4"}));
+}
+
+fn by_the_shapesheet_windows_rows(s: &mut Session, _: &Dir) {
+    let id = rectangle(s, 3.0);
+    run(s, "sheet.add_section", json!({"id": id, "section": "Shape Data"}));
+    run(s, "sheet.add_row", json!({"id": id, "section": "Property", "name": "Extra"}));
+}
+
+fn by_a_linked_record(s: &mut Session, dir: &Dir) {
+    let id = rectangle(s, 3.0);
+    run(s, "shape.set_text", json!({"id": id, "text": "A-2"}));
+    let path = dir.write("costs.csv", b"Key,Cost\nA-2,20\n");
+    let made = run(s, "data.import", json!({"kind": "csv", "path": path}));
+    let set = made["sets"][0]["id"].as_u64().expect("a data set");
+    run(s, "data.autolink", json!({"set": set, "rules": [{"column": "Key", "to": "text"}]}));
+}
+
+fn by_a_set(s: &mut Session, _: &Dir) {
+    let (from, to) = (rectangle(s, 3.0), rectangle(s, 6.0));
+    run(s, "shapedata.define", json!({"id": from, "fields": [{"name": "Owner", "label": "Owner", "type": "string", "value": "Ann"}]}));
+    run(s, "shapedata.set_add", json!({"name": "First", "source": "shape", "shape": from}));
+    run(s, "shapedata.set_apply", json!({"sets": ["First"], "ids": [to]}));
+    let fields = json!([{"row": "Owner", "label": "Keeper", "prompt": "Who keeps it"}]);
+    run(s, "shapedata.set_define", json!({"name": "First", "fields": fields}));
+}
+
+fn by_a_paste(s: &mut Session, _: &Dir) {
+    let id = rectangle(s, 3.0);
+    run(s, "shapedata.define", json!({"id": id, "fields": [{"name": "Owner", "label": "Owner", "type": "string", "value": "Ann"}]}));
+    run(s, "edit.copy", json!({"ids": [id]}));
+    run(s, "edit.paste", json!({}));
+}
+
+fn by_an_employee_table(s: &mut Session, dir: &Dir) {
+    let path = dir.write("people.csv", b"ID,Manager,Name,Title\n1,,Mina,Chief\n2,1,Jae,Analyst\n");
+    let mapping = json!({"identifier": 0, "reports_to": 1, "name": 2, "title": 3, "properties": [0, 2, 3]});
+    run(s, "orgchart.import", json!({"path": path, "mapping": mapping}));
+}
+
+fn by_a_data_graphic(s: &mut Session, _: &Dir) {
+    let id = rectangle(s, 3.0);
+    let fields = json!([
+        {"label": "Name", "name": "Name", "type": "string", "value": "Alpha"},
+        {"label": "Progress", "name": "Progress", "type": "number", "value": "21"}
+    ]);
+    run(s, "shapedata.define", json!({"id": id, "fields": fields}));
+    let items = json!([{"type": "text", "field": "{Name}"}, {"type": "data_bar", "field": "{Progress}"}]);
+    run(s, "data_graphic.define", json!({"name": "Look", "items": items}));
+    run(s, "data_graphic.apply", json!({"graphic": "Look", "ids": [id]}));
+}
+
+fn by_a_master(s: &mut Session, _: &Dir) {
+    run(s, "stencil.open", json!({"id": "network"}));
+    run(s, "shape.drop", json!({"master": "network.router", "page": 1, "x": 3.0, "y": 5.0}));
+}
+
+fn by_the_planting_key(s: &mut Session, _: &Dir) {
+    run(s, "stencil.open", json!({"id": "garden-planning"}));
+    run(s, "shape.drop", json!({"master": "garden-planning.planting-key", "page": 1, "x": 5.0, "y": 4.0}));
+}
+
+/// Every maker of Shape Data, saved by both writers: Save As writes the model, and a save into a file that held none splices the rows in.
+#[test]
+fn shape_data_that_diacraft_makes_says_no_unit_on_the_four_from_every_maker_and_both_writers() {
+    let mut faults = Vec::new();
+    for (what, make) in MAKERS {
+        let dir = Dir::new();
+        let mut s = Session::isolated();
+        run(&mut s, "file.new", json!({}));
+        make(&mut s, &dir);
+        faults.extend(faults_of_the_four(&format!("{what}, Save As"), &save_as(&mut s, &dir, "model.vsdx")));
+        let mut blank = Session::isolated();
+        run(&mut blank, "file.new", json!({}));
+        save_as(&mut blank, &dir, "into.vsdx");
+        let mut back = opened(&dir.path("into.vsdx"));
+        make(&mut back, &dir);
+        run(&mut back, "file.save", json!({}));
+        faults.extend(faults_of_the_four(&format!("{what}, into the file"), &dir.read("into.vsdx")));
+    }
+    for (name, text) in FOREIGN_DIAGRAMS {
+        let dir = Dir::new();
+        let mut s = opened(&dir.write(name, text.as_bytes()));
+        faults.extend(faults_of_the_four(&format!("{name}, Save As"), &save_as(&mut s, &dir, "model.vsdx")));
+        let mut back = opened(&dir.path("model.vsdx"));
+        let page = first_page(&back);
+        let shape = back.document().unwrap().page(page).unwrap().shapes.iter().next().expect("a shape").id;
+        let fields = json!([{"name": "More", "label": "More", "type": "string", "prompt": "Say more", "value": "x"}]);
+        run(&mut back, "shapedata.define", json!({"id": shape, "page": page, "fields": fields}));
+        run(&mut back, "file.save", json!({}));
+        faults.extend(faults_of_the_four(&format!("{name}, into the file"), &dir.read("model.vsdx")));
+    }
+    assert!(faults.is_empty(), "{} cells say a unit:\n{}", faults.len(), faults.join("\n"));
+}
+
+/// The `Property` section of the first page of a package, as the text of the part.
+fn property_section(bytes: &[u8]) -> String {
+    let page = part(bytes, "/pages/page1.xml");
+    let from = page.find("<Section N=\"Property\"").expect("Shape Data");
+    page[from..].split_once("</Section>").expect("the section's end").0.to_owned()
+}
+
+/// A file of another program, and one DiaCraft saved before, keep the `STR` they hold on the four on a save that does not write them: byte for byte on a save into the file.
+#[test]
+fn a_str_on_the_four_that_a_file_holds_stays_through_a_move() {
+    let own = r#"<Section N="Property"><Row N="Name"><Cell N="Value" V="Ann" U="STR"/><Cell N="Label" V="Name" U="STR"/><Cell N="Prompt" V="Who" U="STR"/><Cell N="Type" V="0"/><Cell N="Format" V="" U="STR"/><Cell N="SortKey" V="0001" U="STR"/></Row></Section>"#;
+    let cells = r#"<Cell N="PinX" V="2" U="IN"/><Cell N="PinY" V="2" U="IN"/><Cell N="Width" V="1" U="IN"/><Cell N="Height" V="1" U="IN"/>"#;
+    for program in ["Other Writer 9", "DiaCraft"] {
+        let page = PageSpec::new(1, "Page-1").shapes(&shape(1, &format!("{cells}{own}")));
+        let bytes = VsdxBuilder::new().app(&app(program)).page(page).build();
+        let dir = Dir::new();
+        let mut s = opened(&dir.write("theirs.vsdx", &bytes));
+        run(&mut s, "shape.move", json!({"ids": [1], "dx": 1.0, "dy": 0.5}));
+        run(&mut s, "file.save", json!({}));
+        assert_eq!(property_section(&dir.read("theirs.vsdx")), property_section(&bytes), "{program}: a save into the file");
+        let written = property_section(&save_as(&mut s, &dir, "model.vsdx"));
+        for cell in
+            [r#"N="Label" V="Name" U="STR""#, r#"N="Prompt" V="Who" U="STR""#, r#"N="Format" V="" U="STR""#, r#"N="SortKey" V="0001" U="STR""#]
+        {
+            assert!(written.contains(cell), "{program}: {cell} in the model writer's file:\n{written}");
+        }
+    }
+}
+
+/// A label and a sort key that formulas give: worked out again, saved with no unit, and the same text once the file is opened again, a sort key `0001` too.
+#[test]
+fn a_label_and_a_sort_key_that_formulas_give_say_no_unit_and_read_the_same_once_opened_again() {
+    let dir = Dir::new();
+    let mut s = Session::isolated();
+    run(&mut s, "file.new", json!({}));
+    let id = rectangle(&mut s, 4.0);
+    run(&mut s, "shapedata.define", json!({"id": id, "fields": [{"name": "Code", "label": "Code", "type": "string", "value": "x"}]}));
+    run(&mut s, "sheet.add_section", json!({"id": id, "section": "User-defined Cells"}));
+    for (name, words) in [("Words", "Asset"), ("Key", "0001")] {
+        run(&mut s, "sheet.add_row", json!({"id": id, "section": "User", "name": name}));
+        run(&mut s, "sheet.set_cell", json!({"id": id, "cell": format!("User.{name}"), "formula": format!("\"{words}\"")}));
+    }
+    run(&mut s, "sheet.set_cell", json!({"id": id, "cell": "Prop.Code.Label", "formula": "=User.Words"}));
+    run(&mut s, "sheet.set_cell", json!({"id": id, "cell": "Prop.Code.SortKey", "formula": "=User.Key"}));
+    // The words change, and the label is worked out again.
+    run(&mut s, "sheet.set_cell", json!({"id": id, "cell": "User.Words", "formula": "\"Asset code\""}));
+    let bytes = save_as(&mut s, &dir, "label.vsdx");
+    assert_clean("Save As", &bytes);
+    let written = property_section(&bytes);
+    assert!(written.contains(r#"<Cell N="Label" V="Asset code" F="User.Words"/>"#), "{written}");
+    assert!(written.contains(r#"<Cell N="SortKey" V="0001" F="User.Key"/>"#), "{written}");
+    let mut back = opened(&dir.path("label.vsdx"));
+    let page = first_page(&back);
+    let listed = run(&mut back, "shapedata.list", json!({"id": id, "page": page}));
+    let field = &listed["fields"][0];
+    assert_eq!((field["label"].as_str(), field["sort_key"].as_str()), (Some("Asset code"), Some("0001")), "{listed}");
+    run(&mut back, "sheet.set_cell", json!({"id": id, "cell": "User.Key", "formula": "\"0002\""}));
+    run(&mut back, "file.save", json!({}));
+    let saved = dir.read("label.vsdx");
+    assert_clean("a save into the file", &saved);
+    let written = property_section(&saved);
+    assert!(written.contains(r#"<Cell N="SortKey" V="0002" F="User.Key"/>"#), "{written}");
+}
+
+/// Not a check: writes the files the LibreOffice comparison opens (`FIX_LO_DIR` names the folder), so that what LibreOffice Draw shows of their text
+/// can be put beside what another build's files show: `cargo test -p diacraft-engine --test it write_the_files_for_libreoffice -- --ignored` with the
+/// variable set.
+#[test]
+#[ignore = "writes files for a black-box comparison; set FIX_LO_DIR"]
+fn write_the_files_for_libreoffice() {
+    let Ok(out) = std::env::var("FIX_LO_DIR") else { return };
+    let dir = std::path::PathBuf::from(out);
+    std::fs::create_dir_all(&dir).unwrap();
+    let keep = |name: &str, bytes: &[u8]| std::fs::write(dir.join(name), bytes).unwrap();
+    let scratch = Dir::new();
+    let (mut org, _) = org_chart();
+    keep("org.vsdx", &save_as(&mut org, &scratch, "org.vsdx"));
+    let (mut fields, id) = fields_everywhere();
+    every_field_inserted(&mut fields, id);
+    keep("fields.vsdx", &save_as(&mut fields, &scratch, "fields.vsdx"));
+    keep("network.vsdx", &dropped_from("network", &["network.router", "network.switch", "network.firewall", "network.cloud"]));
+    keep("c4.vsdx", &dropped_from("c4", &["c4.person", "c4.container", "c4.component", "c4.boundary"]));
+    keep(
+        "uml.vsdx",
+        &dropped_from(
+            "uml-class",
+            &["legacy.uml-class.class", "legacy.uml-class.interface", "legacy.uml-class.enumeration", "legacy.uml-class.package", "uml-class.object"],
+        ),
+    );
+}

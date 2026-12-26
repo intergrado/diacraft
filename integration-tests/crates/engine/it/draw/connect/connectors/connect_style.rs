@@ -71,7 +71,7 @@ fn straight_lines_join_the_two_ends_with_one_leg_and_keep_it_when_a_shape_moves(
     let r = run(&mut s, "connector.style", json!({"style": "straight", "ids": [c]}));
     assert_eq!(r, json!({"page": 1, "style": "straight", "styled": 1, "default_changed": false}));
     let d = doc(&s);
-    assert_eq!((cell(d, c, "ShapeRouteStyle"), cell(d, c, "ConLineRouteExt")), (Some(2.0), Some(1.0)), "Straight lines");
+    assert_eq!((cell(d, c, "ShapeRouteStyle"), cell(d, c, "ConLineRouteExt")), (Some(16.0), Some(1.0)), "Straight lines");
     assert_eq!(kinds(d, c), ["MoveTo", "LineTo"]);
     assert!(near_point(route(d, c)[0], (3.75, 4.0)) && near_point(route(d, c)[1], (8.25, 6.0)), "{:?}", route(d, c));
     // The shapes move: the connector stays one straight leg between the points it is glued to.
@@ -356,20 +356,15 @@ fn right_angle_takes_a_curved_or_straight_connector_back_to_legs() {
 }
 
 #[test]
-fn the_page_default_is_what_a_new_connector_takes_and_it_routes_nothing_again() {
+fn the_page_default_is_what_a_new_connector_takes_and_the_connectors_there_take_it_at_once() {
     let (mut s, a, b, c) = z_pair();
     let r = run(&mut s, "connector.style", json!({"style": "curved"}));
-    assert_eq!(r, json!({"page": 1, "style": "curved", "styled": 0, "default_changed": true}));
+    assert_eq!(r, json!({"page": 1, "style": "curved", "styled": 1, "default_changed": true}));
     let d = doc(&s);
     assert_eq!((page_cell(d, "RouteStyle"), page_cell(d, "LineRouteExt")), (Some(1.0), Some(2.0)));
-    assert_eq!(
-        kinds(d, c),
-        ["MoveTo", "LineTo", "LineTo", "LineTo"],
-        "the connector there is has the route it had (the reroute is the window's to ask for)"
-    );
+    assert_eq!(kinds(d, c), ["MoveTo", "NURBSTo"], "the connector there is has no style of its own");
     let later = id_of(&run(&mut s, "connector.add", json!({"from": {"id": b, "point": 2}, "to": {"id": a, "point": 0}})));
     assert_eq!(kinds(doc(&s), later).last().map(String::as_str), Some("NURBSTo"), "a new connector takes the page's style");
-    // The old one takes it at its next route (the project rule).
     run(&mut s, "shape.move", json!({"ids": [b], "dx": 0.0, "dy": 1.0}));
     assert_eq!(kinds(doc(&s), c), ["MoveTo", "NURBSTo"]);
     // The same again changes nothing and is no undo step.

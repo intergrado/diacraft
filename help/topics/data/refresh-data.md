@@ -17,11 +17,11 @@ See [Data sets in a drawing](topic:data-sets#refresh) for the rules of a refresh
 - [Refresh Data...](ctl:DataRefreshDialog): opens the box that lists the data sets.
 - [Autolink After Refresh](ctl:DataAutolinkAfterRefresh): a check item. While it is ticked, a refresh links the rows it adds to shapes of the page that hold no row of the data set. It uses the rules of your last Link Data. If the data set has no rules, the Automatic Link wizard opens once. See [Link shapes to rows of data](topic:link-data).
 
-The button and the first two items are greyed until the drawing holds a data set. Autolink After Refresh needs only a drawing.
+The button and the first two items are grayed until the drawing holds a data set. Autolink After Refresh needs only a drawing.
 
 ## The question before a file is read {#trust}
 
-DiaCraft reads a file without asking only when you picked it since you started the program, by importing it or with Change Data Source. For any other file it asks first: **Refresh reads** the file's path, **Read it?** Choose **Read** to refresh that data set, or **Cancel** to read nothing of it.
+DiaCraft reads a file without asking only when you picked it since you started the program, by importing it or with Change Data Source. For any other file it first names the file's path and asks whether to read it. Choose **Read** to refresh that data set, or **Cancel** to read nothing of it.
 
 The answer holds for that file until you close DiaCraft, so two data sets that read one file ask once. A refresh by the clock never asks. A data set whose file you have not said yes to waits for a refresh you make yourself.
 
@@ -29,14 +29,16 @@ The answer holds for that file until you close DiaCraft, so two data sets that r
 
 The list names each data set with the time it was last refreshed, in UTC, and how its last refresh went. That is **Completed**, or **Unable to connect** when its file could not be read. While a file is being read it says **Reading**.
 
+A drawing file can keep a data set out of this list.
+
 You can go on working while DiaCraft reads the files. The rows and the linked shapes change when every file has been read. They wait while you type in a shape or have another dialog open.
 
 A press on **Data Source** at the head of the list changes the order of a refresh: the order of the tabs, then by name, then by name backwards.
 
-- **Refresh** refreshes the data sets selected. It is greyed until one is selected. Hold Ctrl and press a row to select several.
+- **Refresh** refreshes the data sets selected. It is grayed until one is selected. Hold Ctrl and press a row to select several.
 - **Refresh All** refreshes every data set in the list.
-- **Stop** ends a refresh whose files are still being read. The list says **Canceled**, and nothing changes. It is greyed at other times.
-- **Configure...** opens [Configure Refresh](topic:refresh-data#configure) for the data set selected. It is greyed until one is.
+- **Stop** ends a refresh whose files are still being read. The list says **Canceled**, and nothing changes. It is grayed at other times.
+- **Configure...** opens [Configure Refresh](topic:refresh-data#configure) for the data set selected. It is grayed until one is.
 - **Show this dialog box on file open**: the box opens when a drawing with this ticked is opened. Nothing is read until you press Refresh. It is not available in the browser.
 - **Close** closes the box, and a refresh under way goes on. **Help** opens this topic.
 
@@ -50,8 +52,8 @@ In the browser DiaCraft cannot read a path, so Refresh opens the browser's file 
 
 - **Data Source** shows the name, the location, the range and the filter.
 - **Change Data Source...** first warns that replacing the source might break existing shape links. Choose **OK** and the Data Selector opens on its file page: pick the file and, for a workbook, its sheet or range. Nothing is read until the next refresh, and the columns are matched by their names.
-- **Refresh every**, with **Interval in minutes** from 1 to 1,440, makes DiaCraft refresh the data set while the drawing is open. The interval is greyed until the box is ticked. A refresh by the clock needs the file to be one you have said yes to, and is a step of Undo of its own.
-- **Unique Identifier**: **Match by selected column values** with the columns that together tell the rows apart, or **Match by row order**. A file may fix the key, and then these are greyed.
+- **Refresh every**, with **Interval in minutes** from 1 to 1,440, makes DiaCraft refresh the data set while the drawing is open. The interval is grayed until the box is ticked. A refresh by the clock needs the file to be one you have said yes to, and is a step of Undo of its own.
+- **Unique Identifier**: **Match by selected column values** with the columns that together tell the rows apart, or **Match by row order**. A file may fix the key, and then these are grayed.
 - **Overwrite user changes to shape data** makes a refresh write a field you typed over too.
 
 ## Conflicts {#conflicts}
@@ -62,9 +64,9 @@ The pane lists at most 4,096 shapes. When more are in conflict, a line under the
 
 - **Delete Shape** deletes the shape selected, and **Delete All Listed Shapes** every listed shape whose row is gone.
 - **Keep Shape** and **Keep All Listed Shapes** keep the shapes, with their values and no link. Undo offers Delete Conflict.
-- Both "All Listed" buttons leave the shapes the list does not show. Resolve the listed ones, and the next ones appear.
+- **Delete All Listed Shapes** and **Keep All Listed Shapes** leave the shapes the list does not show. Resolve the listed ones, and the next ones appear.
 - **Automatically Link...** opens the Automatic Link wizard for the data set of the shape selected.
-- **Select Matching Row...** is for a shape whose row now has the key of another row. It lists up to 64 rows the shape could belong to, and **OK** links it to the one you pick. When there are more, a line under the list says so, such as "Listed: 64 of 300 rows."
+- **Select Matching Row...** is for a shape whose row now has the key of another row. It lists up to 64 rows the shape could belong to, each with its values, and **OK** links it to the one you pick. When there are more, a line under the list says so, such as "Listed: 64 of 300 rows."
 - **Ignore All Conflicts** unlinks every shape of such a row. They keep their values, and both rows stay.
 
-Delete Shape, Keep Shape and Automatically Link... are greyed until you select a shape in the list. A shape on a locked layer is refreshed like any other, and Delete Shape does not delete a shape that a lock keeps.
+Delete Shape, Keep Shape and Automatically Link... are grayed until you select a shape in the list. A shape on a locked layer is refreshed like any other, and Delete Shape does not delete a shape that a lock keeps.

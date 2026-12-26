@@ -1,15 +1,21 @@
 //! The phases of `shape.drop`: the masters a rule drops instead, the work inside the edit and the answer.
 
+use std::collections::HashSet;
+
 use diacraft_doc::Document;
 use serde_json::{Value, json};
 
-use super::{Held, add_snap, add_split, dropped_tops, hold, snap_dropped, split_landed};
+use super::drop_attach::DropAttach;
+use super::{Held, add_snap, add_split, drop_master, hold, split_landed};
 use crate::Session;
-use crate::cmd::params::page_scale;
+use crate::cmd::required_u32;
 use crate::cmd::snap_params::{self, Ask};
 use crate::draw::{self, Problem};
 use crate::error::Result;
-use crate::stencil::hooks::Look;
+use crate::history::Selected;
+use crate::local_time::Now;
+use crate::snap::{Rect, Subject, Use};
+use crate::stencil::hooks::{Arrived, Fitted, Look};
 use crate::stencil::{self, MasterSpec, PartKind};
 
 /// What the drop knows before its edit: the page, the master, the place and the session's settings.
@@ -24,10 +30,12 @@ pub(super) struct DropPlace<'a> {
     pub(super) read: Option<&'a snap_params::Settled>,
     pub(super) follow: bool,
     pub(super) today: jiff::civil::Date,
-    pub(super) now: Option<i64>,
+    pub(super) now: &'a Option<Now>,
     pub(super) into_group: Option<u32>,
     /// Whether the page grows for the shape (a batch of drops grows it once, after the last).
     pub(super) fit: bool,
+    /// The screen's points to a paper inch at the drop.
+    pub(super) zoom: f64,
 }
 
 /// What the edit of a drop of a stencil's master does with the instance that was made: the page, the place and the session's settings.
@@ -42,6 +50,8 @@ pub(super) struct Landing<'a> {
     pub(super) into_group: Option<u32>,
     /// Whether the page grows for the shape.
     pub(super) fit: bool,
+    /// The screen's points to a paper inch at the drop.
+    pub(super) zoom: f64,
 }
 
 /// The drop of a stencil's master after [`land`]: what was made, the snap, what was passed over, the connector split and the group joined.
@@ -51,6 +61,8 @@ pub(super) struct Landed {
     pub(super) locked: Vec<String>,
     pub(super) split: Option<(u32, u32)>,
     pub(super) joined: draw::group_drop::Joined,
+    /// The ends of a drain part that joined others.
+    pub(super) fitted: Vec<Fitted>,
 }
 
 /// What the edit of a drop made.
@@ -63,6 +75,46 @@ pub(super) struct DropMade {
     pub(super) split: Option<(u32, u32)>,
     pub(super) family: Option<Look>,
     pub(super) joined: draw::group_drop::Joined,
+    /// The ends of a drain part that joined others.
+    pub(super) fitted: Vec<Fitted>,
+}
+
+/// What a drop of a connector's master takes, for `connector.add`: the page, the place in paper inches and the session's settings. Its ends are put after, so it is not snapped, the page
+/// does not grow for it and it joins no group.
+#[derive(Clone, Copy)]
+pub(in crate::cmd) struct Bare<'a> {
+    pub(in crate::cmd) page: u32,
+    pub(in crate::cmd) at: (f64, f64),
+    pub(in crate::cmd) above: u32,
+    pub(in crate::cmd) follow: bool,
+    pub(in crate::cmd) now: &'a Option<Now>,
+    /// The screen's points to a paper inch.
+    pub(in crate::cmd) zoom: f64,
+}
+
+/// `shape.drop` ([`drop_master`]). Its step keeps that nothing was selected before it, whatever was: an Undo of a drop leaves nothing selected. A drop in a batch makes no step of
+/// its own, and the batch's keeps nothing of it.
+pub(super) fn drop_command(s: &mut Session, p: &Value) -> Result<Value> {
+    let before = s.step_mark();
+    let answer = match DropAttach::read(p)? {
+        None => drop_master(s, p)?,
+        Some(attach) => {
+            let page = required_u32(p, "page", "shape.drop")?;
+            let drop = |s: &mut Session| -> Result<Value> {
+                let mut answer = drop_master(s, p)?;
+                attach.run(s, page, &mut answer)?;
+                Ok(answer)
+            };
+            if s.in_group() { drop(s)? } else { s.grouped(crate::undo_label::DROP_ON_PAGE, drop)? }
+        }
+    };
+    if let (Some(before), Some(now)) = (before, s.step_mark()) {
+        let nothing = Selected::of(required_u32(p, "page", "shape.drop")?, &[]);
+        for step in now.since(&before) {
+            s.note_selection(step, Some(nothing.clone()), None);
+        }
+    }
+    Ok(answer)
 }
 
 /// Runs the masters whose drop is done by a rule instead of a shape: a report, a built group, a lane or phase, a pool or a lane. Such a drop uses neither `snap` nor
@@ -107,7 +159,7 @@ fn run_special(s: &mut Session, spec: &'static MasterSpec, page: u32, x: f64, y:
             // The Pool is made by code and not by an instance of its master, so the range of eight of the page's scale (`draw/page/drop_scale.rs`) is taken here, as the window's
             // preview takes it (`snap::drop_preview`): a built-in master is drawn at 1:1, and beyond the range of eight the pool keeps its size on paper (the master's times the ratio, which is `k`);
             // within it, its drawing size.
-            let k = page_scale(s, page);
+            let k = draw::drop_scale::drop_units(s.document_or("shape.drop")?, page);
             // The size and the drawing units that one inch of it is in: the least of a lane is held to the size in its own unit.
             let (size, inch) = draw::drop_scale::built_in_fit(spec.width, spec.height, k);
             return crate::cmd::swimlane::drop_pool(s, page, (x, y), size, inch).map(Some);
@@ -124,7 +176,7 @@ fn run_special(s: &mut Session, spec: &'static MasterSpec, page: u32, x: f64, y:
 
 /// The work a drop does inside its edit, from the master's rule to the split of a connector under the shape.
 pub(super) fn place_dropped(doc: &mut Document, k: f64, place: &DropPlace<'_>) -> std::result::Result<DropMade, Problem> {
-    let DropPlace { page, spec, from, at: (x, y), above, ask, read, follow, today, now, into_group, fit } = *place;
+    let DropPlace { page, spec, from, at: (x, y), above, ask, read, follow, today, now, into_group, fit, zoom } = *place;
     // A position of the ten org chart families is dropped as the master of the same kind in the chart's family, in this same edit; one dropped in its
     // place is its own stencil's master, so the stencil asked for no longer names it.
     let dropping = draw::relayout::org_family::drop_master(doc, page, spec);
@@ -152,14 +204,17 @@ pub(super) fn place_dropped(doc: &mut Document, k: f64, place: &DropPlace<'_>) -
     // A shape let go over a group that accepts drops joins it, and a container leaves it to the group.
     let joined = super::group_drop::join_dropped(doc, page, into_group, &[info.id])?;
     // A shape dropped inside a container joins it; one on a locked layer is passed over, and noted.
-    let locked = if joined.ids.is_empty() { draw::container::arrive(doc, page, &[info.id])?.locked } else { Vec::new() };
+    let still = HashSet::new();
+    let locked = if joined.ids.is_empty() { draw::container::arrive_but(doc, page, &[info.id], &still, zoom)?.locked } else { Vec::new() };
     let notes = draw::container::locked_notes(doc, page, &locked)?;
     // A duct dropped with its point on another duct's turns into place, takes its size and glues to it, in the same undo step.
     crate::stencil::hooks::ducts_arrive(doc, page, &[info.id])?;
+    // A drain part dropped on or beside a free end goes there and takes its size.
+    let fitting = fit_dropped(doc, page, &mut info, (x * k, y * k), fit)?;
     // A position of an org chart dropped inside another becomes its report, and the chart is laid out again, in this same edit.
     let (linked, left) = draw::relayout::org::on_drop_with(doc, page, info.id, (x * k, y * k), above.max(info.id), dropping.positions.as_deref());
     let mut notes = notes;
-    notes.extend(left);
+    notes.extend(fitting.notes.into_iter().chain(left));
     // The containers on a locked layer the layout passed over are noted too.
     if let Some(done) = &linked {
         notes.extend(draw::container::locked_notes(doc, page, &done.laid.done.passed)?);
@@ -185,26 +240,64 @@ pub(super) fn place_dropped(doc: &mut Document, k: f64, place: &DropPlace<'_>) -
     let split = match stencil::hooks::split_pipeline(doc, page, info.id, spec, (x * k, y * k), above.max(info.id)) {
         Ok(split) => split.map(|done| (done.cut, done.added)),
         Err(problem) => {
-            notes.push(format!("the pipeline under the valve was not split: {}", problem.message));
+            notes.push(format!(crate::said!("the pipeline under the valve was not split: {why}"), why = problem.message));
             None
         }
     };
+    // A drain part dropped on a pipe is cut into it, unless it joined an end.
+    let top = above.max(info.id);
+    let split = match split {
+        None if fitting.fitted.is_empty() => cut_fitting(doc, page, &mut info, (x * k, y * k), top, &mut notes),
+        split => split,
+    };
     // A dimension, a Room measure or a title block shows what its fields work out to where it lands.
-    stencil::hooks::show_fields(doc, page, info.id, spec, now);
+    stencil::hooks::show_fields(doc, page, info.id, spec, now.as_ref());
     // A shape dropped on a connector splits it, in this same edit. It comes last, so that it reads the shape where the hooks
-    // above left it and as they built it; a valve that split a pipeline and a position that became a report made a connector of their own, and split nothing more.
+    // above left it and as they built it; a valve that split a pipeline, a position that became a report and a drain part that joined another split nothing more.
     let split = match (split, &linked) {
         (Some(done), _) => Some(done),
         (None, Some(_)) => None,
-        (None, None) if joined.ids.is_empty() => split_landed(doc, page, info.id, above.max(info.id), &mut notes),
+        (None, None) if joined.ids.is_empty() && fitting.fitted.is_empty() => {
+            split_landed(doc, page, (info.id, true), above.max(info.id), &mut notes)
+        }
         (None, None) => None,
     };
-    Ok(DropMade { info, k, snapped, notes, linked, split, family: dropping.family, joined })
+    Ok(DropMade { info, k, snapped, notes, linked, split, family: dropping.family, joined, fitted: fitting.fitted })
+}
+
+/// The join of a drain part that was just dropped with the pointer at `at`: its size in the answer is what it is then.
+fn fit_dropped(doc: &mut Document, page: u32, info: &mut draw::DropInfo, at: (f64, f64), fit: bool) -> std::result::Result<Arrived, Problem> {
+    let fitting = stencil::hooks::fitting_dropped(doc, page, info.id, at, fit)?;
+    // The join is asked first: the search for the shape walks the page, and most drops are of no drain part.
+    if !fitting.fitted.is_empty()
+        && let Some(frame) = draw::shape_frame(doc, page, info.id)
+    {
+        (info.width, info.height) = (frame.width, frame.height);
+    }
+    Ok(fitting)
+}
+
+/// The cut of a drain part into the pipe it was dropped on, in the drop's own edit: the two pipes, and the part's size in the answer as it now stands. A note says
+/// why nothing was cut.
+fn cut_fitting(doc: &mut Document, page: u32, info: &mut draw::DropInfo, at: (f64, f64), above: u32, notes: &mut Vec<String>) -> Option<(u32, u32)> {
+    match stencil::hooks::cut_pipe(doc, page, info.id, at, above) {
+        Ok(Some(done)) => {
+            if let Some(frame) = draw::shape_frame(doc, page, info.id) {
+                (info.width, info.height) = (frame.width, frame.height);
+            }
+            Some((done.cut, done.added))
+        }
+        Ok(None) => None,
+        Err(problem) => {
+            notes.push(problem.message);
+            None
+        }
+    }
 }
 
 /// What every drop of a stencil's master does after the instance is made (`done`), in the drop's own edit; `k` is the page's drawing units to a paper inch.
-pub(super) fn land(doc: &mut Document, k: f64, done: stencil::OpenedDrop, landing: &Landing<'_>) -> std::result::Result<Landed, Problem> {
-    let Landing { page, at: (x, y), above, ask, read, follow, into_group, fit } = *landing;
+pub(super) fn land(doc: &mut Document, k: f64, mut done: stencil::OpenedDrop, landing: &Landing<'_>) -> std::result::Result<Landed, Problem> {
+    let Landing { page, at: (x, y), above, ask, read, follow, into_group, fit, zoom } = *landing;
     // The instance and its members follow the page's theme where the master gives them no style, or keep their own look.
     crate::theme::new_shapes(doc, page, &[done.info.id], follow)?;
     crate::draw::layers::join_active(doc, page, done.info.id)?;
@@ -215,16 +308,31 @@ pub(super) fn land(doc: &mut Document, k: f64, done: stencil::OpenedDrop, landin
     let snapped = snapped.map(|sn| hold(doc, page, &[done.info.id], sn)).transpose()?;
     // A shape let go over a group that accepts drops joins it, and a container leaves it to the group.
     let joined = super::group_drop::join_dropped(doc, page, into_group, &[done.info.id])?;
-    let held = if joined.ids.is_empty() { draw::container::arrive(doc, page, &[done.info.id])?.locked } else { Vec::new() };
+    let still = HashSet::new();
+    let held = if joined.ids.is_empty() { draw::container::arrive_but(doc, page, &[done.info.id], &still, zoom)?.locked } else { Vec::new() };
     let mut locked = draw::container::locked_notes(doc, page, &held)?;
+    // A drain part joins as one of the built-in stencil does, and else is cut into the pipe under it: the rules read the part's own cells.
+    let fitting = fit_dropped(doc, page, &mut done.info, (x * k, y * k), fit)?;
+    locked.extend(fitting.notes);
+    let above = above.max(done.highest_id);
+    let cut = if fitting.fitted.is_empty() { cut_fitting(doc, page, &mut done.info, (x * k, y * k), above, &mut locked) } else { None };
     // A shape dropped on a connector splits it, in this same edit, after the hooks above as for a built-in master.
-    let split = if joined.ids.is_empty() { split_landed(doc, page, done.info.id, above.max(done.highest_id), &mut locked) } else { None };
-    Ok(Landed { done, snapped, locked, split, joined })
+    let split = match cut {
+        None if joined.ids.is_empty() && fitting.fitted.is_empty() => split_landed(doc, page, (done.info.id, true), above, &mut locked),
+        cut => cut,
+    };
+    Ok(Landed { done, snapped, locked, split, joined, fitted: fitting.fitted })
+}
+
+/// Adds to a drop's answer the pipes or connectors its `split` names, and the join of a drain part.
+pub(super) fn note_split(out: &mut Value, split: Option<(u32, u32)>, fitted: &[Fitted]) {
+    add_split(out, split);
+    super::fitted::note_dropped(out, fitted);
 }
 
 /// The answer of `shape.drop`: the shape's place and size, notes, scale factor, split, family, join and snap.
 pub(super) fn drop_answer(doc: Option<&Document>, page: u32, made: DropMade) -> Value {
-    let DropMade { mut info, k, snapped, mut notes, linked, split, family, joined } = made;
+    let DropMade { mut info, k, snapped, mut notes, linked, split, family, joined, fitted } = made;
     // A door, a window or an opening that landed in a wall was seated in it by the walls' step, after the drop, and took the wall's thickness: `doc` is the drawing after that step.
     if let Some(doc) = doc
         && draw::floorplan::is_opening_master(doc, info.master)
@@ -248,13 +356,86 @@ pub(super) fn drop_answer(doc: Option<&Document>, page: u32, made: DropMade) -> 
         out["reports_to"] = json!(done.manager);
         out["connector"] = json!(done.linked.connector);
     }
-    add_split(&mut out, split);
+    note_split(&mut out, split, &fitted);
     // The chart's family, when the master dropped is not the one asked for.
     if let Some(look) = family {
         out["family"] = json!(look.word());
     }
     add_snap(&mut out, snapped.as_ref());
     out
+}
+
+/// The snap of the shape `made`, just dropped: its box (its size, centred at (`x`, `y`) paper inches) against the page's targets, the shape itself never one. When it
+/// moves the shape, the move is part of the drop. A page-sized frame stands on the page's middle and is not pulled off it: a caller that asked is told it moved nothing.
+/// `None` when the caller did not ask.
+fn snap_dropped(
+    doc: &mut diacraft_doc::Document,
+    read: Option<&snap_params::Settled>,
+    page: u32,
+    k: f64,
+    (x, y): (f64, f64),
+    made: &draw::DropInfo,
+    ask: Option<Ask>,
+) -> std::result::Result<Option<crate::snap::Snapped>, Problem> {
+    let Some(ask) = ask else { return Ok(None) };
+    if made.page_sized {
+        return Ok(Some(crate::snap::Snapped::default()));
+    }
+    let (id, w, h) = (made.id, made.width / k, made.height / k);
+    let rect = Rect { x0: x - w / 2.0, y0: y - h / 2.0, x1: x + w / 2.0, y1: y + h / 2.0 };
+    // The dropped shape's own connection points are pulled with its box.
+    let own = snap_params::own_points(doc, page, &[id], (0.0, 0.0));
+    let snapped = snap_params::run_with(doc, read.map(snap_params::Settled::page), Subject::Box(rect), Use::Place, &[id], &own, ask);
+    if snapped.dx != 0.0 || snapped.dy != 0.0 {
+        draw::move_shapes(doc, page, &[id], snapped.dx * k, snapped.dy * k)?;
+    }
+    Ok(Some(snapped))
+}
+
+/// The top-level shapes a drop made on `page`, whose list held `before` shapes: the shape dropped, `id`, and, when the list grew by more than one, the others the drop's edit made, which
+/// are the last ones of the list (a Gantt chart's rows and columns). Read from the end of the list, never by a walk of the page.
+fn dropped_tops(doc: &diacraft_doc::Document, page: u32, before: usize, id: u32) -> Vec<u32> {
+    let Some(shapes) = doc.page(page).map(|p| &p.shapes) else { return vec![id] };
+    let grown = shapes.len().saturating_sub(before);
+    if grown <= 1 {
+        return vec![id];
+    }
+    let mut made = vec![id];
+    made.extend(
+        (shapes.len() - grown..shapes.len()).filter_map(|at| shapes.get(at)).map(|shape| shape.id).filter(|made_id| *made_id != id).take(grown - 1),
+    );
+    made
+}
+
+/// The drop of the built-in stencil `stencil`'s master `spec` as [`Bare`] asks, in the edit of the caller; `k` is the page's drawing units to a paper inch. → the instance and the drop's notes.
+pub(in crate::cmd) fn bare_built_in(
+    doc: &mut Document,
+    k: f64,
+    bare: &Bare<'_>,
+    spec: &'static MasterSpec,
+    stencil: &str,
+) -> std::result::Result<(u32, Vec<String>), Problem> {
+    let Bare { page, at, above, follow, now, zoom } = *bare;
+    let today = crate::schedule::dates::today(now.as_ref()).unwrap_or(jiff::civil::Date::constant(2000, 1, 1));
+    let from = Some(stencil);
+    let place = DropPlace { page, spec, from, at, above, ask: None, read: None, follow, today, now, into_group: None, fit: false, zoom };
+    let DropMade { info, mut notes, .. } = place_dropped(doc, k, &place)?;
+    notes.extend(info.note);
+    Ok((info.id, notes))
+}
+
+/// What [`bare_built_in`] does, for a master of a stencil file or of the drawing, whose instance `done` is made.
+pub(in crate::cmd) fn bare_opened(
+    doc: &mut Document,
+    k: f64,
+    bare: &Bare<'_>,
+    done: stencil::OpenedDrop,
+) -> std::result::Result<(u32, Vec<String>), Problem> {
+    let Bare { page, at, above, follow, zoom, .. } = *bare;
+    let landing = Landing { page, at, above, ask: None, read: None, follow, into_group: None, fit: false, zoom };
+    let Landed { done, locked, .. } = land(doc, k, done, &landing)?;
+    let notes = done.brought.notes.iter().chain(&locked).chain(&done.info.note).cloned().collect();
+    Ok((done.info.id, notes))
 }
 
 #[cfg(test)]

@@ -136,11 +136,11 @@ fn text(t: &Text) -> El {
     let children = t
         .parts
         .iter()
-        // ODF's markup and a newer build's are never written into a VSDX `Text`.
-        .filter(|p| !matches!(p, TextPart::OdfRaw(_) | TextPart::NativeRaw(_)))
+        // ODF's markup, a newer build's and the words of a hidden run are never written into a VSDX `Text`.
+        .filter(|p| !matches!(p, TextPart::OdfRaw(_) | TextPart::NativeRaw(_) | TextPart::Hidden(_)))
         .map(|p| match p {
             TextPart::Chars(c) => Node::Text(c.to_string()),
-            TextPart::OdfRaw(_) | TextPart::NativeRaw(_) => Node::Text(String::new()), // filtered out above
+            TextPart::OdfRaw(_) | TextPart::NativeRaw(_) | TextPart::Hidden(_) => Node::Text(String::new()), // filtered out above
             TextPart::Cp(n) => Node::El(el("cp", vec![("IX".into(), n.to_string())], vec![])),
             TextPart::Pp(n) => Node::El(el("pp", vec![("IX".into(), n.to_string())], vec![])),
             TextPart::Tp(n) => Node::El(el("tp", vec![("IX".into(), n.to_string())], vec![])),

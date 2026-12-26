@@ -342,7 +342,7 @@ impl<'d> Evaluator<'d, '_> {
         }
     }
 
-    fn fill_entry(&mut self, sel: &Sel<'d>) -> Out<Found<'d, FillEntry>> {
+    pub(super) fn fill_entry(&mut self, sel: &Sel<'d>) -> Out<Found<'d, FillEntry>> {
         let list: &'d [Option<FillEntry>] = &sel.lists.entries.lists(sel.connector).fills;
         self.entry(sel, "QuickStyleFillMatrix", list, |v| v.fill_idx)
     }
@@ -422,7 +422,7 @@ impl<'d> Evaluator<'d, '_> {
     /// `TextColor`, `LineColor` and `FillColor` after the contrast step of `QuickStyleVariation`: bit 2, 4 or 8.
     // Cuts QuickStyleVariation.
     #[expect(clippy::cast_possible_truncation, reason = "QuickStyleVariation is cut")]
-    fn stepped(&mut self, sel: &Sel<'d>, p: P) -> Out<Value> {
+    pub(super) fn stepped(&mut self, sel: &Sel<'d>, p: P) -> Out<Value> {
         let base = self.base_colour(sel, p)?;
         let Value::Color(c) = base else { return Ok(base) };
         let bit = match p {
@@ -466,7 +466,7 @@ impl<'d> Evaluator<'d, '_> {
         match p {
             P::Slot(n) => self.slot(sel, n),
             P::VariantColour(k) => self.variant_colour(sel, usize::from(k), false).map(Value::Color),
-            P::TextColour | P::FillColour | P::LineColour => self.stepped(sel, p),
+            P::TextColour | P::FillColour | P::LineColour => self.stepped(sel, p).and_then(|own| self.readable(sel, p, own)),
             P::FillColour2 | P::ShadowColour => self.base_colour(sel, p),
             P::Stop { line, n, what } => self.stop(sel, p, line, usize::from(n), what),
             P::LineWeight
@@ -731,7 +731,7 @@ pub(crate) fn unsupported() -> Value {
     Value::unsupported("THEMEVAL")
 }
 
-fn spent() -> Value {
+pub(super) fn spent() -> Value {
     Value::Error(LOOP_ERROR)
 }
 

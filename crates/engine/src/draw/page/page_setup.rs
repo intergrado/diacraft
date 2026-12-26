@@ -8,8 +8,10 @@
 //! the labels, Auto Size when no cell says it
 //! and the measurement units (`crate::lengths`).
 
+mod measure;
 mod values;
 
+pub(crate) use self::measure::take_measure;
 use self::values::{is, whole};
 use std::sync::Arc;
 
@@ -18,6 +20,7 @@ use diacraft_doc::{Cell, CellAddr, CellEdit, Document, SheetRef, Value};
 use diacraft_render::print::{Cut, PrintSetup};
 use diacraft_units::{Measure, Unit};
 
+use crate::draw::handwriting::drop_mark;
 use crate::draw::paper::{self, DEFAULT_PAPER, Orientation, Paper, SCALES, ScalePreset, SizePreset};
 use crate::draw::read::{Reader, units_per_inch};
 use crate::draw::settle::{route_recalculated, settle_kept};
@@ -350,6 +353,23 @@ fn check_inches(what: &str, inches: f64) -> Result<(), Problem> {
     }
 }
 
+/// `DrawingSizeType` of a size of its own at `k` drawing units to a paper inch: 3, or 4 on a scaled page.
+fn custom_label(k: f64) -> f64 {
+    if (k - 1.0).abs() < SAME { 3.0 } else { 4.0 }
+}
+
+/// The cells of `names` that `sheet` holds, each with the number it has and the unit it shows in.
+fn held(reader: &Reader<'_>, sheet: &SheetRef, names: &[&'static str]) -> Vec<Put> {
+    names
+        .iter()
+        .filter_map(|&name| {
+            let value = number_if_set(reader, sheet, name)?;
+            let unit = diacraft_units::parse_unit(&unit_of(reader, sheet, name)).map(Unit::code);
+            Some(Put { name, value, unit })
+        })
+        .collect()
+}
+
 /// Gives the page a size. → whether the document changed.
 pub fn set_size(doc: &mut Document, page: u32, choice: SizeChoice) -> Result<bool, Problem> {
     set_size_with_origin(doc, page, choice, (0.0, 0.0))
@@ -383,8 +403,7 @@ pub(crate) fn set_size_with_origin(doc: &mut Document, page: u32, choice: SizeCh
             }
             f64::from(p.size_type)
         }
-        SizeChoice::Custom { .. } if (g.k - 1.0).abs() < SAME => 3.0,
-        SizeChoice::Custom { .. } => 4.0,
+        SizeChoice::Custom { .. } => custom_label(g.k),
     };
     cells.extend(keep_auto_size(doc, page));
     cells.push(Put::plain("DrawingSizeType", label));
@@ -394,11 +413,7 @@ pub(crate) fn set_size_with_origin(doc: &mut Document, page: u32, choice: SizeCh
     }
     // Size-dependent shapes have already recalculated. Changing the origin carries all of them together,
     // guides and glued ends included, without routing that move twice.
-    let cells = crate::draw::page_fit::shift_contents(doc, page, carry)?;
-    let carried = !cells.is_empty();
-    if carried {
-        settle_kept(doc, page, &Changes { cells, ..Changes::default() })?;
-    }
+    let carried = crate::draw::page_fit::carry_contents(doc, page, carry, Vec::new())?;
     Ok(resized || carried)
 }
 
@@ -428,11 +443,11 @@ pub fn set_orientation(doc: &mut Document, page: u32, target: Orientation) -> Re
 pub fn set_paper(doc: &mut Document, page: u32, choice: PaperChoice) -> Result<bool, Problem> {
     geometry(doc, &Reader::new(doc), page)?;
     let mut cells = Vec::new();
-    if let Some(kind) = choice.kind {
-        if paper::paper(kind).is_none() {
-            return Err(Problem::bad(format!("paper {kind} is not one whose size is known (see page.presets)")));
+    if let Some(number) = choice.kind {
+        if paper::paper(number).is_none() {
+            return Err(Problem::bad(format!("paper {number} is not one whose size is known (see page.presets)")));
         }
-        cells.push(Put::plain("PaperKind", f64::from(kind)));
+        cells.push(Put::plain("PaperKind", f64::from(number)));
     }
     if let Some(way) = choice.orientation {
         cells.push(Put::plain("PrintPageOrientation", way.print_code()));
@@ -541,26 +556,17 @@ pub(crate) fn follow_size(doc: &mut Document, to: u32, from: u32) -> Result<bool
             return Err(Problem::bad(format!("there is no page {page}")));
         }
     }
-    let puts: Vec<Put> = {
-        let reader = Reader::new(doc);
-        let sheet = SheetRef::Page(from);
-        SIZE_CELLS
-            .into_iter()
-            .filter_map(|name| {
-                let value = number_if_set(&reader, &sheet, name)?;
-                let unit = diacraft_units::parse_unit(&unit_of(&reader, &sheet, name)).map(Unit::code);
-                Some(Put { name, value, unit })
-            })
-            .collect()
-    };
+    let puts = held(&Reader::new(doc), &SheetRef::Page(from), &SIZE_CELLS);
     apply(doc, to, &puts)
 }
 
 /// Gives the page `to` the page setup of the page `from`: its whole page sheet, so size, orientation, scale, units, shadow, ruler and grid.
+/// `to` is a page just added, so it takes no mark of handwritten labels: it follows the drawing's.
 pub(crate) fn copy_setup(doc: &mut Document, from: u32, to: u32) -> Result<(), Problem> {
     let sheet = doc.page(from).map(|p| Arc::clone(&p.sheet)).ok_or_else(|| Problem::bad(format!("there is no page {from}")))?;
     let target = crate::draw::page_mut(doc, to).ok_or_else(|| Problem::bad(format!("there is no page {to}")))?;
     target.sheet = sheet;
+    drop_mark(doc, &SheetRef::Page(to));
     Ok(())
 }
 

@@ -19,7 +19,8 @@ pub enum Found {
     Text,
     /// A processing instruction that differs, or is on one side only.
     Instruction,
-    /// The same children in another order (reported once, at the parent).
+    /// The same children in another order (reported once, at the parent), or the keyed children both sides have, where their order is content
+    /// ([`Keyed::ordered`](crate::canon::Keyed::ordered)).
     Order,
 }
 

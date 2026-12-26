@@ -426,12 +426,12 @@ impl Editor<'_, '_> {
     pub(in crate::write) fn as_read_kind(&mut self, n: &NewShape, kind: Kind) -> Result<(Option<AsRead>, usize, Kind), WriteError> {
         // Counted before anything is made, **by what is walked and cloned**: each held value, each of its attributes and kept nodes, the attributes and the children of the elements it keeps,
         // and each unit are a step (a shape with one held value of 100,000 attributes is 100,000 steps).
-        // **A shape that holds the element of a callout, a dimension line or a 3-D scene is read in a save into the file as well**: a copy of one is written as that element again.
-        let reads = self.work.model_path || writes_kept_markup(&n.shape);
+        // **A shape that holds a geometry or an element of its program's own is read in a save into the file as well** ([`writes_kept_markup`]): a copy of one is written with it again.
+        let reads = self.work.model_path || n.object.is_some() || writes_kept_markup(&n.shape);
         if reads && let Some(slot) = n.shape.ext.get() {
             self.work.charge_steps(walked(&slot.odf))?;
         }
-        let (read, refused) = match (reads && n.shape.children.is_empty()).then(|| AsRead::of(&n.shape)) {
+        let (read, refused) = match (reads && !own::is_drawn_group(&n.shape)).then(|| AsRead::of(&n.shape)) {
             Some(Ok(read)) => (Some(read), 0),
             Some(Err(NotRead::Refused(count))) => (None, count),
             _ => (None, 0),
@@ -448,8 +448,8 @@ impl Editor<'_, '_> {
             (Some(r), Kind::Custom) if writes_plain(r, n, &n.shape.sheet) => Kind::Plain,
             (_, kind) => kind,
         };
-        // A save into the file reads nothing of the file for a shape it writes as a stand-in: it writes it as it always did.
-        let read = if !self.work.model_path && !matches!(kind, Kind::Object | Kind::Plain) { None } else { read };
+        // A save into the file reads nothing of the file for a shape it writes as a stand-in: it writes it as it always did. (An object that an undo brought back is written as it was read.)
+        let read = read.filter(|_| self.work.model_path || n.object.is_some() || AsRead::is_written_with(kind, true));
         Ok((read, refused, kind))
     }
 
@@ -612,9 +612,9 @@ pub(crate) fn holds_mapped_frame(shape: &Shape) -> bool {
     frame && as_read::more_than_text(shape)
 }
 
-/// Whether `shape` keeps markup of its file that a save into the file writes again with it: the element of an object, or a text frame's image map or contour.
+/// Whether `shape` keeps markup of its file that a save into the file writes again with it: the element of an object, a text frame's image map or contour, or a custom shape's own geometry.
 pub(crate) fn writes_kept_markup(shape: &Shape) -> bool {
-    holds_object_element(shape) || holds_mapped_frame(shape)
+    holds_object_element(shape) || holds_mapped_frame(shape) || as_read::holds_own_geometry(shape)
 }
 
 /// Whether a text box is written as its own `draw:frame`, unflipped, with its flips in DiaCraft's data (the bullet on objects written again, item 2): it holds more than its

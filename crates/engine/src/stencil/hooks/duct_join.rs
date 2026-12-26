@@ -10,7 +10,7 @@ use diacraft_doc::{Cell, CellAddr, CellEdit, Document, FormulaSlot, RowKey, Shap
 
 use super::frame::{from_pin, turned};
 use crate::draw::{ConnectionPoint, Problem, Reader, evaluate_cell, settle, sheet_refs, write_cells};
-use crate::stencil::{builtin_stencil, number_text, stencil_of_guid};
+use crate::stencil::{known_master, number_text};
 
 /// How near two connection points must be, in paper inches, for a duct to join another: a drop or a drag that lets go with its point on the other's (a snap puts it there).
 const NEAR_PAPER: f64 = 0.08;
@@ -48,12 +48,9 @@ pub(super) fn ties(id: &str) -> Option<&'static [&'static str]> {
     DUCTS.iter().find(|(duct, _)| *duct == local).map(|(_, rows)| *rows)
 }
 
-/// The master spec of a drawing master if it is a duct of HVAC Ductwork that joins: told by its identity (`BaseID`, else `UniqueID`) through the catalogue's table, no lookup by name.
+/// The master spec of a drawing master if it is a duct of HVAC Ductwork that joins: told by its identity ([`known_master`]) through the catalogue's tables, no lookup by name.
 fn duct_master(master: &diacraft_doc::Master) -> Option<&'static crate::stencil::MasterSpec> {
-    let guid = master.raw.get("BaseID").or(master.unique_id.as_deref())?;
-    let stencil = stencil_of_guid(guid).filter(|id| *id == "hvac-ductwork")?;
-    let guid = guid.trim();
-    let spec = builtin_stencil(stencil)?.masters().iter().find(|spec| spec.identities().iter().any(|own| own.eq_ignore_ascii_case(guid)))?;
+    let (_, spec) = known_master(master).filter(|(stencil, _)| *stencil == "hvac-ductwork")?;
     ties(spec.id).map(|_| spec)
 }
 
@@ -209,7 +206,7 @@ fn join(
     );
     let (Some(pa), Some(pb)) = (pa.get(i).copied(), pb.get(j).copied()) else { return Ok(()) };
     let (pose_a, pose_b) = (reader.pose(&a_sheet), reader.pose(&b_sheet));
-    // The way B's point faces in B's frame, its flips kept (the page's way turned back by B's angle).
+    // The way B's point faces in B's frame, its flips kept (the page's way turned back by B's angle). The points of all ducts face alike, so that two that are against each other meet.
     let (s, c) = (-pose_b.angle).sin_cos();
     let local = (pb.dir_x * c - pb.dir_y * s, pb.dir_x * s + pb.dir_y * c);
     let turn = if pa.dir_x.hypot(pa.dir_y) > 1e-12 && local.0.hypot(local.1) > 1e-12 {

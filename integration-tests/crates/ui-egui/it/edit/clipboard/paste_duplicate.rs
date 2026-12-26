@@ -11,6 +11,7 @@ use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 
 use crate::edit::clipboard::clipboard::page_step;
+use crate::edit::text::autocorrect::turn_off;
 use crate::edit::text::editing::{edit_window, frame_of, key, legacy_drop, shape_ids, type_text};
 use crate::support::{Rest, Window, press, run_command};
 
@@ -104,7 +105,9 @@ fn the_undo_took_the_copy_and_opened_the_editor(w: &Window, original: u32, text:
 /// Access Toolbar takes the copy away and opens the editor again, which has the keyboard.
 #[test]
 fn the_menus_duplicate_while_text_is_edited_copies_the_shape_and_one_undo_opens_the_editor_again() {
-    let (mut w, original) = editing_abc();
+    let mut w = edit_window([1280.0, 900.0]);
+    turn_off(&mut w);
+    let original = open_abc(&mut w);
     press(&mut w, "ribbon.Home.PasteMenu.menu");
     w.rest();
     assert!(w.state().element("menu.PasteDuplicate").is_some_and(|e| e.enabled), "the row is live while the text is edited");
@@ -204,7 +207,7 @@ fn only_the_step_that_closed_an_editor_opens_one_again() {
     assert!(!editing(&w));
 }
 
-/// A View setting changed in between is no step, and neither is another page shown: the Undo shows the step's page again and opens the editor there.
+/// A View setting changed in between is no step, and another page shown is a step of its own: the next Undo shows the step's page again and opens the editor there.
 #[test]
 fn the_editor_opens_again_after_a_view_setting_and_on_the_page_of_the_step() {
     let mut w = edit_window([1280.0, 900.0]);
@@ -216,8 +219,12 @@ fn the_editor_opens_again_after_a_view_setting_and_on_the_page_of_the_step() {
     run_command(&mut w, "window.settings.set", json!({"grid": false}));
     run_command(&mut w, "page.select", json!({"id": second}));
     assert_eq!(w.state().window_state()["page"], second);
+    // The change of page is a step of its own: the first Undo only goes back to the page, and opens nothing.
     key(&mut w, Key::Z, CTRL);
     assert_eq!(w.state().window_state()["page"], first, "the page of the step is shown again");
+    assert_eq!(shape_ids(&w).len(), 2);
+    assert!(!editing(&w));
+    key(&mut w, Key::Z, CTRL);
     assert_eq!(shape_ids(&w), [original]);
     open_on(&w, original, "abc");
 }

@@ -43,7 +43,8 @@ impl Opened {
     fn assert_ends_on_shapes(&self) -> usize {
         let connects = &self.doc().pages.get(0).unwrap().connects;
         let mut ends = 0;
-        for row in connects.iter() {
+        // The record of an attached event is from its pin, which is no end of a connector.
+        for row in connects.iter().filter(|row| row.is_an_end()) {
             let end = row.from_cell.as_deref().unwrap().strip_suffix('X').unwrap();
             let at = self.end_of(row.from_sheet, end);
             let off = self.off_outline(row.to_sheet, at);
@@ -116,4 +117,8 @@ fn the_flow_of_a_boundary_event_starts_on_the_event() {
     let o = open(&process(body));
     assert_eq!(o.assert_ends_on_shapes(), 6);
     o.assert_no_loop(&["f1", "f2"]);
+    // The event is no obstacle while the shapes are laid out, and holds what its master gives again afterwards.
+    let event = o.of("b");
+    assert!((o.num(event, "ObjType") - 4.0).abs() > 0.5);
+    assert_eq!(o.shape(event).sheet.cell("ObjType"), None);
 }

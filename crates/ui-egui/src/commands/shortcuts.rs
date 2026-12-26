@@ -4,21 +4,38 @@
 //! Windows and Linux, Command on the Mac), the last word is the key. A shortcut runs its command only if the
 //! command can run now, and a key the window used is consumed so that nothing else sees it.
 
+mod key_place;
+mod key_text;
+mod platform_keys;
+mod text_keys;
+mod typed_text;
+
+pub use key_place::KeyPlace;
+pub use key_text::parse;
+pub use typed_text::types_text;
+
+pub(crate) use key_text::shown_key;
+pub(crate) use platform_keys::{DESKTOP_ALSO, MAC_ALSO, OFF_MAC_ALSO, WEB_ALSO};
+pub(crate) use typed_text::{consume_exact, let_typed_text_win};
+
+use KeyPlace::{Drawing, DrawingAndText, Text};
 use diacraft_engine::command_specs;
+use diacraft_i18n::n_;
 use diacraft_sort::SharedSort as _;
 use egui::os::OperatingSystem;
 use egui::text_selection::LabelSelectionState;
-use egui::{Event, InputState, Key, KeyboardShortcut, Modifiers};
+use egui::{Event, Key, KeyboardShortcut, Modifiers};
 use serde_json::{Value, json};
+use text_keys::{take_keypad_zoom, text_press};
 
 use crate::app::DiacraftApp;
-use crate::commands::UI_COMMANDS;
+use crate::commands::{shortcut_allowed, ui_commands};
 
 /// Second shortcuts for commands whose registry entry carries one: the keys a person may reach for first. **Assumed (no spec gives it):** Ctrl+Y redoes, as Ctrl+Shift+Z does (the registry's
 /// `edit.redo` has the latter alone). **The zoom keys are the inventory's**:
 /// Alt+F6 zooms in, Alt+Shift+F6 zooms out and Ctrl+Shift+W fits the page to the window; the window's own Ctrl+= and Ctrl+- stay beside them. On a Mac, Fit to Window has a key of its own
-/// ([`MAC_KEYS`]). **Ctrl+Plus zooms in too** (Command+Plus on a Mac), from the main row and the keypad: without it the press falls to egui's window zoom, which scales the whole interface.
-/// A US layout types `+` as Shift+`=`, so this takes Ctrl+Shift+=, which is Superscript in the reference application: revisit it when Superscript gets a key.
+/// ([`MAC_KEYS`]). **Ctrl+Plus zooms in too** (Command+Plus on a Mac), from the main row and the keypad. No zoom key scales the window itself: egui's window zoom is off (`window/theme/visuals.rs`).
+/// A US layout types `+` as Shift+`=`, which a shape's open text takes for Superscript instead (`text_keys.rs`).
 const ALSO: &[(&str, &str)] = &[
     ("edit.redo", "Cmd+Y"),
     ("view.zoomIn", "Alt+F6"),
@@ -26,19 +43,6 @@ const ALSO: &[(&str, &str)] = &[
     ("view.zoomOut", "Alt+Shift+F6"),
     ("view.fitPage", "Cmd+Shift+W"),
 ];
-/// Second keys everywhere but on a Mac. **Ctrl+G groups**, as Ctrl+Shift+G, the registry's own key, does ("Group, Ctrl+G or
-/// Ctrl+Shift+G", documented). On a Mac Command+G is the system's "find the next one", so Group keeps Option+Command+G there ([`MAC_KEYS`]).
-///
-/// **Ctrl+Tab and Ctrl+Shift+Tab go to the next window and the one before it**, beside Ctrl+F6 and Ctrl+Shift+F6, the keys of the command ("Snap and glue, pages, windows,
-/// zoom"). A Mac keeps both for the system's own use (the next group of controls), and the window's keys there are Command+F6 and Shift+Command+F6 alone. A browser keeps Ctrl+Tab in a
-/// tab ([`BROWSER_KEPT`]), so there Ctrl+F6 is the key that works.
-pub(crate) const OFF_MAC_ALSO: &[(&str, &str)] =
-    &[("shape.group", "Cmd+G"), ("window.nextView", "Ctrl+Tab"), ("window.previousView", "Ctrl+Shift+Tab")];
-
-/// Second keys on a Mac only: **Backspace deletes the selection**, beside Delete, since the key a Mac keyboard marks delete sends Backspace and Delete is Fn+Delete there (Forward Delete).
-/// **Ours**: no spec gives the reference app's keys on a Mac. Backspace runs as Delete does, only while no text is being edited: with a shape's text open, or any other text field, the key is the
-/// text's. Windows and Linux keep Delete alone, the key the shortcut list names.
-pub(crate) const MAC_ALSO: &[(&str, &str)] = &[("shape.delete", "Backspace")];
 
 /// The Mac's own key for a command whose key there is one the system, the app menu or the Mac's standard keys give to something else: the command, the
 /// key it has elsewhere, and its key on a Mac: on macOS no shortcut is one the system or the
@@ -92,72 +96,89 @@ pub const MAC_KEYS: &[(&str, &str, &str)] = &[
     ("window.search", "Alt+Q", "Cmd+Alt+F"),
 ];
 
-/// Keys of the browser version only: the command and its key, written as the registry writes it. **Ctrl+W (Cmd+W on a Mac) closes the window**, as it does in a browser's tab and in an
-/// installed web app's window, asking about unsaved changes first (`app.closeWindow`). **Ours**: no specification gives a key for closing in the reference application (Alt+F4 closes the active
-/// window). The desktop window keeps no Ctrl+W: its frame has the close button and Alt+F4 is the system's.
-pub(crate) const WEB_ALSO: &[(&str, &str)] = &[("app.closeWindow", "Cmd+W")];
-
 /// The keys a browser keeps for itself in a tab and never passes to the page: the key as the registry writes it (`Cmd` is the platform's command key, Ctrl on Windows and Linux and Command on a Mac), and
 /// what the browser does with it. **Measured** on Chrome 158 and Firefox 160 on Linux, with real key presses (`docs/website.md`, "Measured"); the keys Chromium's own list
 /// (`IsReservedCommandOrKey` of `chrome/browser/ui/browser_command_controller.cc`: new tab, new window, new incognito window, close tab, close window, restore tab, select next and previous tab, exit)
 /// and Firefox's add are taken from them and from the browsers' own help, and **not measured on a Mac or on Windows**. In a window of its own, and in full screen with the keyboard locked, a
 /// browser passes these keys to the page first.
 pub const BROWSER_KEPT: &[(&str, &str)] = &[
-    ("Cmd+N", "opens a new browser window"),
-    ("Cmd+Shift+N", "opens a private browser window"),
-    ("Cmd+T", "opens a new tab"),
-    ("Cmd+Shift+T", "opens the tab that was closed last"),
-    ("Cmd+W", "closes the tab"),
-    ("Cmd+Shift+W", "closes the browser window"),
-    ("Ctrl+Tab", "switches to the next tab"),
-    ("Ctrl+Shift+Tab", "switches to the previous tab"),
-    ("Ctrl+PageDown", "switches to the next tab"),
-    ("Ctrl+PageUp", "switches to the previous tab"),
-    ("Cmd+Q", "quits the browser"),
-    ("Ctrl+Shift+Q", "quits the browser"),
+    // i18n: What a browser does with a key it keeps in a tab; the browser is the subject.
+    ("Cmd+N", n_!("opens a new browser window")),
+    // i18n: What a browser does with a key it keeps in a tab; the browser is the subject.
+    ("Cmd+Shift+N", n_!("opens a private browser window")),
+    // i18n: What a browser does with a key it keeps in a tab; the browser is the subject.
+    ("Cmd+T", n_!("opens a new tab")),
+    // i18n: What a browser does with a key it keeps in a tab; the browser is the subject.
+    ("Cmd+Shift+T", n_!("opens the tab that was closed last")),
+    // i18n: What a browser does with a key it keeps in a tab; the browser is the subject.
+    ("Cmd+W", n_!("closes the tab")),
+    // i18n: What a browser does with a key it keeps in a tab; the browser is the subject.
+    ("Cmd+Shift+W", n_!("closes the browser window")),
+    // i18n: What a browser does with a key it keeps in a tab; the browser is the subject.
+    ("Ctrl+Tab", n_!("switches to the next tab")),
+    // i18n: What a browser does with a key it keeps in a tab; the browser is the subject.
+    ("Ctrl+Shift+Tab", n_!("switches to the previous tab")),
+    // i18n: What a browser does with a key it keeps in a tab; the browser is the subject.
+    ("Ctrl+PageDown", n_!("switches to the next tab")),
+    // i18n: What a browser does with a key it keeps in a tab; the browser is the subject.
+    ("Ctrl+PageUp", n_!("switches to the previous tab")),
+    // i18n: What a browser does with a key it keeps in a tab; the browser is the subject.
+    ("Cmd+Q", n_!("quits the browser")),
+    // i18n: What a browser does with a key it keeps in a tab; the browser is the subject.
+    ("Ctrl+Shift+Q", n_!("quits the browser")),
 ];
 
 /// The keys of the window. Ctrl+Shift+> and Ctrl+Shift+< are written with the keys they are on, the full stop and the comma, as egui names
 /// them (the symbol itself has no key of its own; see [`pressed`]).
 pub const WINDOW_KEYS: &[WindowKey] = &[
-    key("Cmd+B", "format.toggle", r#"{"what":"bold"}"#, "inventory-shapes: Bold, italic and underline", true),
-    key("Cmd+I", "format.toggle", r#"{"what":"italic"}"#, "inventory-shapes: Bold, italic and underline", true),
-    key("Cmd+U", "format.toggle", r#"{"what":"underline"}"#, "inventory-shapes: Bold, italic and underline", true),
-    key("Cmd+Shift+.", "format.size", r#"{"step":"up"}"#, "inventory-shapes: Font and size", true),
-    key("Cmd+Shift+,", "format.size", r#"{"step":"down"}"#, "inventory-shapes: Font and size", true),
-    key("Cmd+Shift+L", "format.text", r#"{"align":"left"}"#, "inventory-shapes: Horizontal paragraph alignment", true),
-    key("Cmd+Shift+C", "format.text", r#"{"align":"center"}"#, "inventory-shapes: Horizontal paragraph alignment", true),
-    key("Cmd+Shift+R", "format.text", r#"{"align":"right"}"#, "inventory-shapes: Horizontal paragraph alignment", true),
-    key("Cmd+Shift+J", "format.text", r#"{"align":"justify"}"#, "inventory-shapes: Horizontal paragraph alignment", true),
+    key("Cmd+B", "format.toggle", r#"{"what":"bold"}"#, "inventory-shapes: Bold, italic and underline", DrawingAndText),
+    key("Cmd+I", "format.toggle", r#"{"what":"italic"}"#, "inventory-shapes: Bold, italic and underline", DrawingAndText),
+    key("Cmd+U", "format.toggle", r#"{"what":"underline"}"#, "inventory-shapes: Bold, italic and underline", DrawingAndText),
+    key("Cmd+Shift+D", "format.toggle", r#"{"what":"double_underline"}"#, "a-home-font-paragraph R22: Ctrl+Shift+D", DrawingAndText),
+    // The two keys of a text: elsewhere both zoom in.
+    key("Cmd+=", "format.toggle", r#"{"what":"subscript"}"#, "a-home-font-paragraph R22: Ctrl+=", Text),
+    key("Cmd+Shift+=", "format.toggle", r#"{"what":"superscript"}"#, "a-home-font-paragraph R22: Ctrl+Shift+=", Text),
+    key("Cmd+Shift+.", "format.size", r#"{"step":"up"}"#, "inventory-shapes: Font and size", DrawingAndText),
+    key("Cmd+Shift+,", "format.size", r#"{"step":"down"}"#, "inventory-shapes: Font and size", DrawingAndText),
+    key("Cmd+Shift+L", "format.text", r#"{"align":"left"}"#, "inventory-shapes: Horizontal paragraph alignment", DrawingAndText),
+    key("Cmd+Shift+C", "format.text", r#"{"align":"center"}"#, "inventory-shapes: Horizontal paragraph alignment", DrawingAndText),
+    key("Cmd+Shift+R", "format.text", r#"{"align":"right"}"#, "inventory-shapes: Horizontal paragraph alignment", DrawingAndText),
+    key("Cmd+Shift+J", "format.text", r#"{"align":"justify"}"#, "inventory-shapes: Horizontal paragraph alignment", DrawingAndText),
     // The two cases that have a key: each is on or off, as the Case box has them one at a time.
-    key("Cmd+Shift+A", "format.toggle", r#"{"what":"all_caps"}"#, "a-home-font-paragraph R10: Ctrl+Shift+A", true),
-    key("Cmd+Shift+K", "format.toggle", r#"{"what":"small_caps"}"#, "a-home-font-paragraph R10: Ctrl+Shift+K", true),
-    key("Cmd+Shift+T", "format.text", r#"{"valign":"top"}"#, "inventory-shapes: Vertical text alignment", true),
-    key("Cmd+Shift+M", "format.text", r#"{"valign":"middle"}"#, "inventory-shapes: Vertical text alignment", true),
-    key("Cmd+Shift+V", "format.text", r#"{"valign":"bottom"}"#, "inventory-shapes: Vertical text alignment", true),
-    key("Cmd+L", "arrange.rotate", r#"{"by":90}"#, "inventory-shapes: Rotate 90 and flip", false),
-    key("Cmd+R", "arrange.rotate", r#"{"by":-90}"#, "inventory-shapes: Rotate 90 and flip", false),
-    key("Cmd+H", "arrange.flip", r#"{"axis":"horizontal"}"#, "inventory-shapes: Rotate 90 and flip", false),
-    key("Cmd+J", "arrange.flip", r#"{"axis":"vertical"}"#, "inventory-shapes: Rotate 90 and flip", false),
-    key("F3", "window.pane", r#"{"pane":"format_shape","shown":true}"#, "inventory-styling: Format Shape pane with live preview", false),
+    key("Cmd+Shift+A", "format.toggle", r#"{"what":"all_caps"}"#, "a-home-font-paragraph R10: Ctrl+Shift+A", DrawingAndText),
+    key("Cmd+Shift+K", "format.toggle", r#"{"what":"small_caps"}"#, "a-home-font-paragraph R10: Ctrl+Shift+K", DrawingAndText),
+    key("Cmd+Shift+T", "format.text", r#"{"valign":"top"}"#, "inventory-shapes: Vertical text alignment", DrawingAndText),
+    key("Cmd+Shift+M", "format.text", r#"{"valign":"middle"}"#, "inventory-shapes: Vertical text alignment", DrawingAndText),
+    key("Cmd+Shift+V", "format.text", r#"{"valign":"bottom"}"#, "inventory-shapes: Vertical text alignment", DrawingAndText),
+    key("Cmd+L", "arrange.rotate", r#"{"by":90}"#, "inventory-shapes: Rotate 90 and flip", Drawing),
+    key("Cmd+R", "arrange.rotate", r#"{"by":-90}"#, "inventory-shapes: Rotate 90 and flip", Drawing),
+    key("Cmd+H", "arrange.flip", r#"{"axis":"horizontal"}"#, "inventory-shapes: Rotate 90 and flip", Drawing),
+    key("Cmd+J", "arrange.flip", r#"{"axis":"vertical"}"#, "inventory-shapes: Rotate 90 and flip", Drawing),
+    key("F3", "window.pane", r#"{"pane":"format_shape","shown":true}"#, "inventory-styling: Format Shape pane with live preview", Drawing),
     // F7 alone runs Spelling; Shift+F7, Ctrl+Shift+F7 and Alt+F7 keep their window meanings. It works while a text is edited, which it sends first.
-    key("F7", "window.spelling", "{}", "language-proofing: F7 starts the spelling check, as in the other Office programs", true),
-    key("F11", "window.textDialog", r#"{"tab":"Font"}"#, "inventory-shapes: Font and size", true),
-    key("Shift+F11", "window.insertPage", "{}", "c-keyboard-shortcuts E10: Shift+F11 inserts a page at the end", false),
-    key("Alt+F9", "window.snapGlue", r#"{"tab":"General"}"#, "inventory-document: Snap on or off (Alt+F9 opens the dialog)", false),
-    key("Shift+F5", "window.pageSetup", r#"{"tab":"Page Size"}"#, "c-keyboard-shortcuts: Page Setup dialog, Shift+F5", false),
-    key("Cmd+Shift+F", "arrange.order", r#"{"to":"front"}"#, "inventory-shapes: Bring to front and send to back", false),
-    key("Cmd+Shift+B", "arrange.order", r#"{"to":"back"}"#, "inventory-shapes: Bring to front and send to back", false),
+    key("F7", "window.spelling", "{}", "language-proofing: F7 starts the spelling check, as in the other Office programs", DrawingAndText),
+    key("F11", "window.textDialog", r#"{"tab":"Font"}"#, "inventory-shapes: Font and size", DrawingAndText),
+    key("Shift+F11", "window.insertPage", "{}", "c-keyboard-shortcuts E10: Shift+F11 inserts a page at the end", Drawing),
+    key("Alt+F9", "window.snapGlue", r#"{"tab":"General"}"#, "inventory-document: Snap on or off (Alt+F9 opens the dialog)", Drawing),
+    key("Shift+F5", "window.pageSetup", r#"{"tab":"Page Size"}"#, "c-keyboard-shortcuts: Page Setup dialog, Shift+F5", Drawing),
+    key("Cmd+Shift+F", "arrange.order", r#"{"to":"front"}"#, "inventory-shapes: Bring to front and send to back", Drawing),
+    key("Cmd+Shift+B", "arrange.order", r#"{"to":"back"}"#, "inventory-shapes: Bring to front and send to back", Drawing),
     // Double and halve the connection points of the edge under the pointer, else of all edges of the shapes selected: **ours**
-    // ("Ctrl+Alt+K", "Command+Option+K on a Mac"). They stand aside in a text box (`in_text_box` false), and **take
+    // ("Ctrl+Alt+K", "Command+Option+K on a Mac"). They stand aside in a text box (`Drawing`), and **take
     // their press even then** (`run_shortcuts`): egui lets an extra Alt or Shift match, so Ctrl+Alt+Shift+K would be Small Caps by Ctrl+Shift+K.
-    key("Cmd+Alt+K", "window.connectionPointsDo", r#"{"action":"double"}"#, "ours: the owner's key for doubling connection points (CPDOUBLE)", false),
+    key(
+        "Cmd+Alt+K",
+        "window.connectionPointsDo",
+        r#"{"action":"double"}"#,
+        "ours: the owner's key for doubling connection points (CPDOUBLE)",
+        Drawing,
+    ),
     key(
         "Cmd+Alt+Shift+K",
         "window.connectionPointsDo",
         r#"{"action":"halve"}"#,
         "ours: the owner's key for halving connection points (CPDOUBLE)",
-        false,
+        Drawing,
     ),
 ];
 
@@ -206,8 +227,8 @@ pub struct WindowKey {
     pub params: &'static str,
     /// Which line of the specifications names the key, or "ours".
     pub source: &'static str,
-    /// The key also works while a shape's text box is open: it formats the characters selected in it.
-    pub in_text_box: bool,
+    /// Where the key works.
+    pub place: KeyPlace,
 }
 
 /// A key to press: the command it runs, the parameters it runs it with, and the key.
@@ -215,7 +236,7 @@ struct Binding {
     id: &'static str,
     params: &'static str,
     shortcut: KeyboardShortcut,
-    in_text_box: bool,
+    place: KeyPlace,
 }
 
 /// A key of the window: the command it runs, the parameters it runs it with, and the key as the registry writes it (the Mac's own on a Mac).
@@ -223,7 +244,7 @@ pub struct Listed {
     pub command: &'static str,
     pub params: &'static str,
     pub key: &'static str,
-    in_text_box: bool,
+    place: KeyPlace,
 }
 
 impl KeyTaker {
@@ -260,9 +281,9 @@ impl DiacraftApp {
             && !ctx.text_edit_focused()
     }
 
-    /// Whether a pane that is for reading has the keyboard: the Help pane, or the grid of the External Data window. Delete and the clipboard keys then leave the drawing alone.
+    /// Whether a pane that is for reading has the keyboard: the Help pane, or the grid of the External Data window or of a simulation's results. The keys that change the drawing then leave it alone.
     fn pane_has_the_keys(&self) -> bool {
-        self.help_keys_held() || self.external_data_keys_held()
+        self.help_keys_held() || self.external_data_keys_held() || self.simulation_results_keys_held()
     }
 
     /// Runs the command of each shortcut pressed in this frame.
@@ -270,13 +291,13 @@ impl DiacraftApp {
     /// **Which keys are free**. With a question on the screen or a file being read, none: the keys are the card's.
     /// With the File view open or a text box open, only the shortcuts of the commands on files (New, Open, Save, Save As, and Close in the browser version): the rest would
     /// change a drawing the person is not looking at (Delete under the File view), or are the box's (Ctrl+Z in a text box undoes typing,
-    /// not the drawing). A label being typed is sent when New, Open, Save or Save As run.
+    /// not the drawing). A label being typed is sent when New, Open, Save or Save As run. While the drawing in front is being saved, only those that leave it alone.
     pub(crate) fn run_shortcuts(&mut self, ctx: &egui::Context) {
-        if self.is_modal_open() {
+        let beside_a_save = self.saves_alone_in_the_way();
+        if self.is_modal_open() && !beside_a_save {
             return;
         }
-        let editing = self.ui.edit.editing_text();
-        let backstage = self.ui.backstage.is_some();
+        let (editing, backstage) = (self.ui.edit.editing_text(), self.ui.backstage.is_some());
         // While the ShapeSheet has the focus its keys are its own: Delete, Ctrl+A, Ctrl+D and the rest would change a drawing the person is not looking at. Files, the window's
         // own commands and views, and undo and redo (the drawing's, whatever made the step) stay.
         let sheet = self.sheet_keys_held();
@@ -284,34 +305,38 @@ impl DiacraftApp {
         // open or not**: its keys are its own.
         let other_box = self.shape_filter_keys_held() || (ctx.text_edit_focused() && ctx.memory(|m| m.focused()) != self.text_box_field());
         // With the Help pane's text selected, Copy is egui's own: the drawing's clipboard stays out while the pane, or the External Data window's grid, has the keyboard.
-        if !backstage && !other_box && !editing && !ctx.text_edit_focused() && !self.pane_has_the_keys() {
+        if !beside_a_save && !backstage && !other_box && !editing && !ctx.text_edit_focused() && !self.pane_has_the_keys() {
             self.run_clipboard_events(ctx);
+        }
+        // The keypad's plus zooms in a shape's text too: the two keys of a text are on the main row.
+        if editing && !beside_a_save && !backstage && !other_box && take_keypad_zoom(ctx) && self.shortcut_enabled("view.zoomIn", "").is_ok() {
+            self.run_shortcut_command(ctx, "view.zoomIn", "");
+            ctx.request_repaint();
         }
         for binding in shortcuts_for(ctx.os(), self.in_browser()) {
             let id = binding.id;
             // Close joins the commands on files (the browser version's Ctrl+W): it works in the File view and in a text box, where the label being typed is sent first.
             // The Open page's key (Ctrl+O) is one of them: it works in the File view and in a text box.
             let files = id.starts_with("file.") || id == "app.closeWindow" || id == "window.openView";
-            let sheet_allows = !sheet || crate::sheet::shortcut_allowed(id);
-            // F5 in a shape's text ends the edit, keeping what was typed, then starts Presentation Mode, and Ctrl+D ends it and duplicates the shape:
-            // the command sends the text first (`ends_text_edit`).
-            // Next Window and Previous Window do the same: they send the text and show the other window (`drawing_views/switch.rs`).
-            let ends_the_edit = ["window.presentation", "clipboard.duplicate", "window.nextView", "window.previousView"].contains(&id);
+            let sheet_allows = !sheet || shortcut_allowed(id);
+            // F5 in a shape's text ends the edit, keeping what was typed, then starts Presentation Mode, and Ctrl+D ends it and duplicates the shape; Next,
+            // Previous and Close Window send the text and show the other window. Ctrl+Z over a box nothing was typed in takes back a step of the drawing.
+            let ends_the_edit = self.runs_over_the_editor(id);
             // F1 is taken before every other key (`help/context.rs`, `run_context_help_key`), and is listed with Help for the help's list of keys.
             // The search key opens the title bar's box from anywhere the title bar shows, a text edit and another box too.
             let searches = id == "window.search";
-            // Delete and Backspace are the drawing's: not while the Help pane or the External Data window's grid has the keyboard (the keys are theirs).
-            if id == "shape.delete" && self.pane_has_the_keys() {
+            // While the Help pane or the External Data window's grid has the keyboard, only the keys that leave the drawing alone run, as while the sheet has it.
+            if (beside_a_save && !crate::files::save::job::runs_beside_a_save(id)) || (!shortcut_allowed(id) && self.pane_has_the_keys()) {
                 continue;
             }
-            let allowed = files || searches || (!backstage && !other_box && sheet_allows && (!editing || binding.in_text_box || ends_the_edit));
+            let allowed = files || searches || (!backstage && !other_box && sheet_allows && binding.place.allows(editing, ends_the_edit));
             // The keys that double and halve connection points take their press when they stand aside as well (`edit/connectors/conn_edges.rs`): egui lets an extra Alt or Shift match a shortcut, so a press
             // left over would go to Ctrl+Shift+K (Small Caps) or Ctrl+K (Link) instead. They also stand aside while a menu is open. A press that typed a character (AltGr+K is ł on some layouts) never gets here: `let_typed_text_win` takes it out of the frame first.
             let ours = id == "window.connectionPointsDo";
             if !allowed && !ours {
                 continue;
             }
-            if !pressed(ctx, &binding.shortcut) {
+            if !pressed(ctx, &binding.shortcut, binding.place) {
                 continue;
             }
             if ours && (!allowed || self.menu_open(ctx)) {
@@ -332,12 +357,16 @@ impl DiacraftApp {
         if id == "window.openView" && self.browser_files() {
             return Ok(());
         }
+        // The key closes as the cross of a tab does, the drawing with its last window (`close_front_window`), and waits only with no drawing open.
+        if id == "window.closeView" {
+            return self.close_drawing_verdict();
+        }
         if id == "window.connectionPointsDo" { self.connection_verdict_for(params) } else { self.command_enabled(id) }
     }
 
-    /// Ctrl+C, Ctrl+X and Ctrl+V from a desktop. **egui-winit turns them into `Event::Copy`, `Event::Cut` and `Event::Paste` and sends no key**, so the
-    /// table of keys never sees them: this takes the events (when no text field has the keyboard, which would want them for its text) and runs the
-    /// commands. The text a paste event carries is the system clipboard's, and is not used: a paste is the session's clipboard (`clipboard.rs`).
+    /// The clipboard events `Event::Copy`, `Event::Cut` and `Event::Paste`, taken when no text field has the keyboard, which would want them for its text. **A desktop takes
+    /// Ctrl+C, X and V itself** (`clipboard_shortcuts: false`, `run_raw_clipboard_keys`): it asks egui for the event of a copy or a cut, and runs a paste at once. A browser and
+    /// the tests send the events. A paste event's text is not used: the paste asks the system clipboard, or takes the session's copy (`clipboard.rs`).
     /// With nothing selected, a Copy while text of a label is selected is the label's: egui copies it, and no page is copied over it.
     fn run_clipboard_events(&mut self, ctx: &egui::Context) {
         let label_text =
@@ -365,7 +394,7 @@ impl DiacraftApp {
     }
 
     /// What a shortcut does for the command `id`. Some commands take what only the window knows: a path (the dialogs ask for it), the
-    /// selection, a question about unsaved changes first.
+    /// selection, a context to ask or to read a file with.
     fn run_shortcut_command(&mut self, ctx: &egui::Context, id: &str, params: &str) {
         match id {
             "file.open" => self.pick_and_open(ctx),
@@ -377,6 +406,7 @@ impl DiacraftApp {
             // Ctrl+P shows the Print view (the engine's `file.print` writes the PDF and has no view to show).
             "file.print" => self.open_print_view(),
             "shape.delete" => self.delete_selection(),
+            id if self.key_closes_a_tab(id) => self.close_front_window(ctx),
             // The key's own letter is not typed into the box: the characters of this frame are the key's (copied in idea from WordCraft's `swallow_shortcut_text`).
             "window.search" => {
                 ctx.input_mut(|i| i.events.retain(|e| !matches!(e, Event::Text(_))));
@@ -386,33 +416,11 @@ impl DiacraftApp {
                 // The parameters of a window key are written in the table above; a table entry that is not JSON is a bug the test finds.
                 let params: Value = if params.is_empty() { json!({}) } else { serde_json::from_str(params).unwrap_or_else(|_| json!({})) };
                 if let Err(e) = self.execute(id, &params) {
-                    self.set_notice(&e.to_string());
+                    self.say_failure(&e);
                 }
             }
         }
     }
-}
-
-/// The shortcut a registry string names, if it names one this window knows how to press.
-pub fn parse(spec: &str) -> Option<KeyboardShortcut> {
-    let mut modifiers = Modifiers::NONE;
-    let mut key = None;
-    let mut words = spec.split('+').peekable();
-    while let Some(word) = words.next() {
-        // A key that is `+` itself ends the string with an empty last word; it is not one this window uses.
-        let last = words.peek().is_none();
-        match word {
-            "Cmd" if !last => modifiers |= Modifiers::COMMAND,
-            "Ctrl" if !last => modifiers |= Modifiers::CTRL,
-            "Shift" if !last => modifiers |= Modifiers::SHIFT,
-            "Alt" if !last => modifiers |= Modifiers::ALT,
-            "=" if last => key = Some(Key::Equals),
-            "-" if last => key = Some(Key::Minus),
-            name if last => key = Key::from_name(name),
-            _ => return None,
-        }
-    }
-    key.map(|k| KeyboardShortcut::new(modifiers, k))
 }
 
 /// Whether a browser keeps `shortcut` for itself in a tab ([`BROWSER_KEPT`]): it never reaches the page there, and a command on it needs a window of its own, or full screen with the keyboard locked.
@@ -497,9 +505,9 @@ pub fn is_alt_or_f10_alone(key: &str, code: &str, ctrl: bool, meta: bool, shift:
     named && !(ctrl || meta || shift)
 }
 
-/// The key press that runs command `id` on `os`, if it has one (the first binding of it; `web` adds the keys of the browser version). `id` is the engine's own id or the window's.
+/// The key press that runs command `id` on `os`, if it has one (its own key before a second one; `web` adds the keys of the browser version). `id` is the engine's own id or the window's.
 pub fn shortcut_of(os: OperatingSystem, id: &str, web: bool) -> Option<KeyboardShortcut> {
-    shortcuts_for(os, web).into_iter().find(|b| b.id == window_id(id)).map(|b| b.shortcut)
+    key_list(os, web).into_iter().filter(|k| k.command == window_id(id)).find_map(|k| parse(k.key))
 }
 
 /// Whether the page takes `shortcut` from the browser, if a command of the window has it: **every chord of the command key** (Ctrl, or Command on a Mac), **every function key** and **Alt+Q** (the search box), **except the
@@ -526,8 +534,13 @@ fn page_takes(shortcut: &KeyboardShortcut) -> bool {
 /// window has on `os` (`WEB_ALSO` included) that [`page_takes`] says the page takes. The browser passes them to the page (in a window of its own, in full screen with the keyboard locked, and,
 /// for all but the keys of [`BROWSER_KEPT`], in a tab), and the page calls `preventDefault()` on each (`apps/diacraft-web/src/page/web.rs`).
 pub fn keys_to_take(os: OperatingSystem) -> Vec<KeyboardShortcut> {
-    let mut taken: Vec<KeyboardShortcut> = shortcuts_for(os, true).into_iter().map(|b| b.shortcut).filter(page_takes).collect();
-    taken.dedup();
+    let mut taken: Vec<KeyboardShortcut> = Vec::new();
+    for shortcut in shortcuts_for(os, true).into_iter().map(|b| b.shortcut).filter(page_takes) {
+        // A key of the drawing and a key of the text may be the one press.
+        if !taken.contains(&shortcut) {
+            taken.push(shortcut);
+        }
+    }
     taken
 }
 
@@ -540,8 +553,8 @@ pub(crate) fn key_on(os: OperatingSystem, id: &str, spec: &'static str) -> &'sta
     MAC_KEYS.iter().find(|(command, elsewhere, _)| *command == id && *elsewhere == spec).map_or(spec, |(_, _, mac)| *mac)
 }
 
-const fn key(shortcut: &'static str, command: &'static str, params: &'static str, source: &'static str, in_text_box: bool) -> WindowKey {
-    WindowKey { shortcut, command, params, source, in_text_box }
+const fn key(shortcut: &'static str, command: &'static str, params: &'static str, source: &'static str, place: KeyPlace) -> WindowKey {
+    WindowKey { shortcut, command, params, source, place }
 }
 
 /// The key to show beside the control that runs the window command `command`, as this system writes it (`Ctrl+Alt+R`, `Option+Cmd+R` on a Mac): `None` for a command whose key is not shown
@@ -550,7 +563,7 @@ pub fn hint_for(ctx: &egui::Context, command: &str) -> Option<String> {
     if !KEY_SHOWN.contains(&command) {
         return None;
     }
-    shortcut_of(ctx.os(), command, true).map(|shortcut| ctx.format_shortcut(&shortcut))
+    shortcut_of(ctx.os(), command, true).map(|shortcut| shown_key(ctx, &shortcut))
 }
 
 /// The window command that stands for the engine command `id` when its key is pressed.
@@ -562,25 +575,22 @@ fn window_id(id: &str) -> &str {
 /// keys of [`WINDOW_KEYS`]. What presses the keys ([`shortcuts_for`]) and what writes them (the help's Keyboard shortcuts and links) read this one list.
 pub(crate) fn key_list(os: OperatingSystem, web: bool) -> Vec<Listed> {
     let engine = command_specs().iter().filter_map(|c| c.shortcut.map(|s| (c.id, s)));
-    let window = UI_COMMANDS.iter().filter_map(|c| c.shortcut.map(|s| (c.id, s)));
+    let window = ui_commands().filter_map(|c| c.shortcut.map(|s| (c.id, s)));
     let also = ALSO.iter().map(|(id, s)| (*id, *s));
     let off_mac_also = OFF_MAC_ALSO.iter().filter(|_| os != OperatingSystem::Mac).map(|(id, s)| (*id, *s));
     let mac_also = MAC_ALSO.iter().filter(|_| os == OperatingSystem::Mac).map(|(id, s)| (*id, *s));
     let web_also = WEB_ALSO.iter().filter(|_| web).map(|(id, s)| (*id, *s));
+    let desktop_also = DESKTOP_ALSO.iter().filter(|_| !web).map(|(id, s)| (*id, *s));
     let mut all: Vec<Listed> = engine
         .chain(window)
         .chain(also)
         .chain(off_mac_also)
         .chain(mac_also)
         .chain(web_also)
-        .map(|(id, s)| Listed { command: window_id(id), params: "", key: key_on(os, id, s), in_text_box: false })
+        .chain(desktop_also)
+        .map(|(id, s)| Listed { command: window_id(id), params: "", key: key_on(os, id, s), place: Drawing })
         .collect();
-    all.extend(WINDOW_KEYS.iter().map(|k| Listed {
-        command: k.command,
-        params: k.params,
-        key: key_on(os, k.command, k.shortcut),
-        in_text_box: k.in_text_box,
-    }));
+    all.extend(WINDOW_KEYS.iter().map(|k| Listed { command: k.command, params: k.params, key: key_on(os, k.command, k.shortcut), place: k.place }));
     all
 }
 
@@ -604,7 +614,7 @@ pub(crate) fn key_for(os: OperatingSystem, web: bool, command: &str, args: &str)
 fn shortcuts_for(os: OperatingSystem, web: bool) -> Vec<Binding> {
     let mut all: Vec<Binding> = key_list(os, web)
         .into_iter()
-        .filter_map(|k| parse(k.key).map(|shortcut| Binding { id: k.command, params: k.params, shortcut, in_text_box: k.in_text_box }))
+        .filter_map(|k| parse(k.key).map(|shortcut| Binding { id: k.command, params: k.params, shortcut, place: k.place }))
         .collect();
     let count = |m: &Modifiers| [m.alt, m.ctrl, m.shift, m.command, m.mac_cmd].into_iter().filter(|b| *b).count();
     all.shared_sort_by_key(|b| std::cmp::Reverse(count(&b.shortcut.modifiers)));
@@ -614,7 +624,7 @@ fn shortcuts_for(os: OperatingSystem, web: bool) -> Vec<Binding> {
 /// Whether `shortcut` was pressed in this frame, and takes the press: **the press must be the shortcut's exactly** ([`press_matches`]), and every such press of the frame is taken, so that nothing
 /// else reads it. **A key the layout types with Shift held** (`>` on the full stop's key, `<` on the comma's) comes from the desktop as the symbol, which egui has no key for, with the physical key
 /// beside it: the physical key stands in.
-fn pressed(ctx: &egui::Context, shortcut: &KeyboardShortcut) -> bool {
+fn pressed(ctx: &egui::Context, shortcut: &KeyboardShortcut, place: KeyPlace) -> bool {
     // Before the input is borrowed: `Context::os` reads the context, which `input_mut` holds.
     let os = ctx.os();
     let by_position = matches!(shortcut.logical_key, Key::Period | Key::Comma);
@@ -622,55 +632,18 @@ fn pressed(ctx: &egui::Context, shortcut: &KeyboardShortcut) -> bool {
         let mut found = false;
         i.events.retain(|e| {
             let Event::Key { key, physical_key, pressed: true, modifiers, .. } = e else { return true };
-            let hit = press_matches(os, shortcut, *key, *modifiers)
-                || (by_position && *physical_key == Some(shortcut.logical_key) && press_matches(os, shortcut, shortcut.logical_key, *modifiers));
+            // A key of a text is matched by where on the keyboard it was typed too.
+            let hit = if place == Text {
+                text_press(os, shortcut, *key, *physical_key, *modifiers)
+            } else {
+                press_matches(os, shortcut, *key, *modifiers)
+                    || (by_position && *physical_key == Some(shortcut.logical_key) && press_matches(os, shortcut, shortcut.logical_key, *modifiers))
+            };
             found |= hit;
             !hit
         });
         found
     })
-}
-
-/// Whether an event is text a person typed: the characters a key typed (`Event::Text`, which is how AltGr's and a dead key's arrive), and no control character.
-fn is_typed_text(event: &Event) -> bool {
-    matches!(event, Event::Text(text) if !text.is_empty() && !text.chars().any(char::is_control))
-}
-
-/// **A press that typed a character is the text's**. With AltGr many layouts type characters (€ and @ on the German and others, ł on the Czech, Hungarian and Slovak, ś, ą and ż on the Polish), and the
-/// press can arrive with Ctrl and Alt held together (in a browser on Windows, and as Ctrl with the left Alt key on a Windows desktop, whose text the pinned egui fork's E22 keeps; the AltGr key itself arrives on
-/// a Windows desktop with no modifier, and on Linux AltGr is neither Ctrl nor Alt), so a frame that holds typed text (`Event::Text`) holds the key press that typed it, with Ctrl and Alt in it. **Such a press is taken out of the frame's events
-/// before anything reads them**: no Ctrl+key command of the window runs for it (it is no Ctrl+K, Ctrl+S or Ctrl+Z of anyone's), and egui's own text box does not read it as one of its Ctrl keys either
-/// (Ctrl+K cuts the rest of the line, Ctrl+U the line before the caret), so the text arrives alone, in a shape's text, the Shape Data and dialog fields, and the ShapeSheet's cell editor and bar.
-/// A press with Command and Option on a Mac types no text, and in a frame with none is left to its shortcut.
-pub(crate) fn let_typed_text_win(ctx: &egui::Context) {
-    ctx.input_mut(|i| {
-        if !i.events.iter().any(is_typed_text) {
-            return;
-        }
-        i.events.retain(|e| {
-            !matches!(e, Event::Key { pressed: true, modifiers, .. } if modifiers.alt && (modifiers.ctrl || modifiers.command || modifiers.mac_cmd))
-        });
-    });
-}
-
-/// Whether the text a key typed with `modifiers` held is a character the person typed, and not what a chord leaves behind (a system may send the `k` of Ctrl+K as text). **Off a Mac** that is a press with
-/// no Ctrl and no Alt (which is how the AltGr key arrives on a Windows desktop), and Ctrl and Alt together (AltGr in a browser on Windows, which types a character on many layouts); Ctrl alone and Alt alone are the window's keys. **On a Mac** Option types characters (å, a dead key's accent),
-/// with or without Shift, so it is the text's too; Command and Control make a chord.
-pub fn types_text(os: OperatingSystem, modifiers: &Modifiers) -> bool {
-    let chord = modifiers.ctrl || modifiers.command || modifiers.mac_cmd;
-    if os == OperatingSystem::Mac { !chord } else { modifiers.alt == chord }
-}
-
-/// egui's `consume_key` with the modifiers matched exactly, for the chords the window runs outside its table of keys (Ctrl+Enter, Ctrl+Home): egui's own match lets an extra Alt or Shift stand, and
-/// Ctrl and Alt together can be AltGr (see [`let_typed_text_win`]).
-pub(crate) fn consume_exact(i: &mut InputState, modifiers: Modifiers, key: Key) -> bool {
-    let mut found = false;
-    i.events.retain(|e| {
-        let hit = matches!(e, Event::Key { key: k, pressed: true, modifiers: m, .. } if *k == key && m.matches_exact(modifiers));
-        found |= hit;
-        !hit
-    });
-    found
 }
 
 #[cfg(test)]

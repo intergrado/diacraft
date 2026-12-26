@@ -11,17 +11,21 @@
 
 mod delivery;
 mod dropped_file;
+mod file_place;
 mod name_card;
+mod name_note;
 mod purpose;
 mod want;
 
 pub use dropped_file::DroppedFile;
+pub use file_place::place;
 pub use want::Want;
 
+pub(crate) use file_place::{NameChange, written};
 pub(crate) use name_card::NameCard;
+pub(crate) use name_note::NameNote;
 pub(crate) use purpose::Purpose;
 
-use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
@@ -29,23 +33,26 @@ use std::time::Duration;
 
 use diacraft_engine::file::ExcalidrawExport;
 use diacraft_engine::file_access::ScopeHandle;
+use diacraft_i18n::{filled, n_, reason, tc, tl};
 use egui::{Context, Id, Key, Modifiers, vec2};
 
 use crate::app::DiacraftApp;
 use crate::files::chooser::Chooser;
 use crate::files::file_dialog::FileDialog;
-use crate::files::save_kinds::{DRAWIO_EXTENSION, DRAWIO_PNG, DRAWIO_SVG, EXCALIDRAW_EXTENSION, SaveKind, SaveRequest, kind_of};
+use crate::files::kind_words::kind_words;
+use crate::files::save_kinds::{BPMN_EXTENSION, DRAWIO_EXTENSION, DRAWIO_PNG, DRAWIO_SVG, EXCALIDRAW_EXTENSION, SaveKind, SaveRequest, kind_of};
+use crate::host::file_thread;
 use crate::window::theme::{self, Tokens, size};
+use name_note::{carried_change, said_of_download};
 
-thread_local! {
-    static PLACES: Cell<u64> = const { Cell::new(0) };
-}
+/// The most characters the card's box for the name takes: far past what a name keeps (`file_place.rs`), so that a pasted name is kept in the box and the cut is shown, not made without a word.
+const TYPED_CHARS: usize = 1024;
 
-/// The longest name a place keeps, in bytes: a browser's file name can be any length, and a path is no place for a megabyte.
-const NAME_BYTES: usize = 160;
+/// The room the card takes for a note on the name, which the list of kinds gives up.
+const NOTE_ROOM: f32 = 80.0;
 
-/// The height of the list of kinds in the name card: thirteen rows of a radio button, the most kinds a save is offered.
-const KINDS_HEIGHT: f32 = 334.0;
+/// The height of the list of kinds in the name card: twenty-two rows of a radio button, the most kinds an export is offered.
+const KINDS_HEIGHT: f32 = 550.0;
 
 /// The frames that are drawn between work being asked for and being done: one at least, so the progress card is on the screen before the page is held.
 const FRAMES_BEFORE_WORK: u64 = 2;
@@ -104,14 +111,24 @@ pub trait FileHost: Send + Sync {
 
     /// Lets go of whatever the host keeps for `path`: the file in memory that was not opened, the handle to the file a save writes in place.
     fn release(&self, path: &Path);
+
+    /// A drawing whose file is at `path` closed, and no other open drawing has it: the host lets go of all it keeps for it, the handle a save wrote in place with too.
+    /// [`FileHost::release`] is also asked right after a file was read, when the handle is still wanted.
+    fn forget_drawing(&self, path: &Path) {
+        self.release(path);
+    }
 }
 
 /// A file handed to the host, and what to say when it has been delivered.
 struct Delivery {
+    /// The file's name.
+    name: String,
     /// The first sentence of what the save, export or print said ("Saved plan.vsdx."), which the way the file was delivered follows.
     head: String,
     /// What the save said after that (a note about the file), which follows the way it was delivered.
     tail: String,
+    /// What is said of a name that `place` changed, when the file is downloaded under it.
+    renamed: Option<String>,
     rx: Receiver<Result<Delivered, String>>,
 }
 
@@ -134,7 +151,7 @@ pub(crate) struct Hosting {
     deferred: Vec<Deferred>,
     /// Files dropped on the page that have not had their turn.
     drops: std::collections::VecDeque<DroppedFile>,
-    /// The drawings a drop handed to the open, kept until the next drop: one the person cancelled is let go then.
+    /// The drawings a drop handed to the open, kept until the next drop: one that was cancelled is let go then.
     handed: Vec<PathBuf>,
 }
 
@@ -179,7 +196,7 @@ impl DiacraftApp {
         let scope = ScopeHandle::capture();
         let body = move || scope.run(body);
         if self.hosting.host.is_none() {
-            return std::thread::Builder::new().name(name.to_owned()).stack_size(8 * 1024 * 1024).spawn(body).map(|_| ());
+            return file_thread::spawn(name, body);
         }
         if self.hosting.deferred.len() >= MOST_PENDING {
             return Err(std::io::Error::other("too much work is waiting"));
@@ -235,11 +252,12 @@ impl DiacraftApp {
             match delivery.rx.try_recv() {
                 Ok(Ok(how)) => self.report_delivery(delivery, how),
                 Ok(Err(why)) => {
-                    self.opening.banner = Some(format!("The file could not be handed over: {why} The drawing was not changed."));
+                    let failed = tl!("The file could not be handed over: {why} The drawing was not changed.");
+                    self.delivery_failed(filled(failed, &[("why", &reason(&why))]));
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => waiting.push(delivery),
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    self.opening.banner = Some("The file could not be handed over: the browser gave no answer.".to_owned());
+                    self.delivery_failed(tl!("The file could not be handed over: the browser gave no answer.").to_owned());
                 }
             }
         }
@@ -250,18 +268,23 @@ impl DiacraftApp {
         self.advance_save_delivery(ctx);
     }
 
+    fn delivery_failed(&mut self, words: String) {
+        self.opening.banner = Some(words.clone());
+        self.call_off_close(words);
+    }
+
     fn report_delivery(&mut self, delivery: Delivery, how: Delivered) {
-        let Delivery { head, tail, .. } = delivery;
-        let clause = match &how {
-            Delivered::Downloaded | Delivered::Fallback(_) => "Your browser has downloaded the file.",
-            Delivered::Wrote => "It was written to the file you chose.",
+        let Delivery { head, tail, renamed, .. } = delivery;
+        let (clause, renamed) = match &how {
+            Delivered::Downloaded | Delivered::Fallback(_) => (tl!("Your browser has downloaded the file."), renamed),
+            // A file written in place keeps the name that the person chose.
+            Delivered::Wrote => (tl!("It was written to the file you chose."), None),
         };
-        self.set_drawing_notice(&if tail.is_empty() { format!("{head} {clause}") } else { format!("{head} {clause} {tail}") });
+        let parts = [head.as_str(), clause, renamed.as_deref().unwrap_or_default(), tail.as_str()];
+        self.set_drawing_notice(&parts.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" "));
         if let Delivered::Fallback(why) = how {
-            self.opening.banner = Some(format!(
-                "The file could not be written where you chose ({}), so your browser downloaded it instead.",
-                diacraft_engine::shown(&why, 160)
-            ));
+            let elsewhere = tl!("The file could not be written where you chose ({why}), so your browser downloaded it instead.");
+            self.opening.banner = Some(filled(elsewhere, &[("why", &diacraft_engine::shown(&why, 160))]));
         }
     }
 
@@ -271,9 +294,9 @@ impl DiacraftApp {
             for file in &dropped {
                 host.release(&file.path);
             }
-            self.set_notice(
-                "A file dropped on the page was not opened: answer the question or wait for the file being read or saved, and drop it again.",
-            );
+            self.set_notice(tl!(
+                "A file dropped on the page was not opened: answer the question or wait for the file being read or saved, and drop it again."
+            ));
             return;
         }
         for path in std::mem::take(&mut self.hosting.handed) {
@@ -282,7 +305,7 @@ impl DiacraftApp {
         self.hosting.drops.extend(dropped);
     }
 
-    /// Gives the next dropped file its turn: a picture is placed under where it was let go, a drawing opens (after the question about unsaved changes), and the ones after it wait for it.
+    /// Gives the next dropped file its turn: a picture is placed under where it was let go, a drawing opens in a tab of its own, and the ones after it wait for it.
     fn advance_drops(&mut self, ctx: &Context, host: &Arc<dyn FileHost>) {
         if self.hosting.drops.is_empty() {
             return;
@@ -291,8 +314,8 @@ impl DiacraftApp {
         if self.save_delivery_pending() {
             return;
         }
+        // A question holds them back the same way, and the press or key that answers it draws the frames after it: none is asked for while it waits for the person.
         if self.is_modal_open() {
-            ctx.request_repaint();
             return;
         }
         let Some(file) = self.hosting.drops.pop_front() else { return };
@@ -314,14 +337,24 @@ impl DiacraftApp {
         if self.hosting.deliveries.len() >= MOST_PENDING {
             // A host that has not answered sixteen files: the bytes are let go, and the person is told.
             host.release(path);
-            self.opening.banner = Some(
-                "The browser has not finished handing over the earlier files, so this one was not handed over. Wait, and save again.".to_owned(),
-            );
+            let waiting = tl!("The browser has not finished handing over the earlier files, so this one was not handed over. Wait, and save again.");
+            self.opening.banner = Some(waiting.to_owned());
             return;
         }
         let rx = host.deliver(ctx, path);
-        self.hosting.deliveries.push(Delivery { head: head.to_owned(), tail: tail.to_owned(), rx });
+        let (name, renamed) = (delivery_file_name(path), said_of_download(path));
+        self.hosting.deliveries.push(Delivery { name, head: head.to_owned(), tail: tail.to_owned(), renamed, rx });
         ctx.request_repaint();
+    }
+
+    /// The name of a file of an export, a report or a print that the host has not yet handed over.
+    pub(crate) fn delivery_name(&self) -> Option<&str> {
+        self.hosting.deliveries.first().map(|delivery| delivery.name.as_str())
+    }
+
+    /// Lets go of the files of exports, reports and prints that the host has not answered for: what the host does with them after is not told. The drawing's own save is not one of them.
+    pub(crate) fn forget_deliveries(&mut self) {
+        self.hosting.deliveries.clear();
     }
 
     /// Asks for the name of a file to write for `purpose`: with the host's own dialog when it has one, or with the window's card. A save's answer is taken by `advance_save`, an export's by
@@ -333,16 +366,17 @@ impl DiacraftApp {
             let answer = host.choose_save(ctx, &request);
             let dialog = match purpose {
                 Purpose::Save | Purpose::SaveStencil => FileDialog::Save,
-                Purpose::Export => FileDialog::Export,
+                Purpose::Export | Purpose::SimulationResults => FileDialog::Export,
                 Purpose::PrintPdf => FileDialog::Print,
             };
             return Some(self.chooser(dialog, answer).of_purpose(purpose));
         }
         if request.kinds.is_empty() {
-            self.set_notice("There is no type this can be saved as.");
+            self.set_notice(tl!("There is no type this can be saved as."));
             return None;
         }
-        self.hosting.card = Some(NameCard::new(purpose, request));
+        let carried = carried_change(self.session.drawing_path().filter(|_| purpose != Purpose::SaveStencil), &request.name);
+        self.hosting.card = Some(NameCard::new(purpose, request).carrying(carried));
         ctx.request_repaint();
         None
     }
@@ -350,22 +384,23 @@ impl DiacraftApp {
     /// The name card, when there is one: a heading, the name, the kinds, and Save and Cancel. Escape cancels, Enter saves.
     pub(crate) fn name_card(&mut self, ctx: &Context, t: Tokens) {
         let Some(mut card) = self.hosting.card.take() else { return };
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let mut picked: Option<usize> = None;
         let mut saved = false;
         let mut cancelled = false;
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
         let answer = card.answer();
-        // In a window too short for the whole list the list shrinks and scrolls, and the card still fits: the rest of the card is about 240 points.
-        let kinds_height = (screen.height() - 240.0).clamp(72.0, KINDS_HEIGHT);
-        let modal = egui::Modal::new(Id::unique("card_name")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        // In a window too short for the whole list the list shrinks and scrolls, and the card still fits: the rest of the card is about 240 points, more with a note on the name.
+        let note_room = if card.note().is_some() { NOTE_ROOM } else { 0.0 };
+        let kinds_height = (screen.height() - 240.0 - note_room).clamp(72.0, KINDS_HEIGHT);
+        let modal = crate::modal(ctx, Id::unique("card_name")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_max_width((screen.width() - 80.0).clamp(240.0, 440.0));
             let heading = card.purpose.heading();
             let label = ui.add(egui::Label::new(egui::RichText::new(heading).font(theme::font(size::TAB + 1.0)).color(t.text)).wrap());
             label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, heading));
             ui.add(
                 egui::Label::new(
-                    egui::RichText::new("Your browser saves the file to its downloads folder, under the name you give.")
+                    egui::RichText::new(tl!("Your browser saves the file to its downloads folder, under the name you give."))
                         .font(theme::font(size::LABEL))
                         .color(t.text_dim),
                 )
@@ -373,6 +408,9 @@ impl DiacraftApp {
             );
             ui.add_space(8.0);
             let edit = name_field(ui, t, &mut card, &mut seen);
+            if let Some(note) = card.note() {
+                seen.push(("name_card.written".to_owned(), note.show(ui, &t), true));
+            }
             picked = kind_list(ui, t, &card, kinds_height, &mut seen);
             ui.add_space(10.0);
             let (save, cancel) = card_buttons(ui, answer.is_some(), &mut seen);
@@ -407,7 +445,7 @@ impl DiacraftApp {
         if !cancelled {
             return false;
         }
-        // A save that waited on the name (a New, an Open or the close that asked about unsaved changes) does not happen.
+        // A save that waited on the name (the close that asked about unsaved changes) does not happen.
         if matches!(card.purpose, Purpose::Save | Purpose::SaveStencil) {
             self.saving.after = None;
             self.saving.closing.picking = None;
@@ -419,7 +457,9 @@ impl DiacraftApp {
         if !saved {
             return false;
         }
-        let Some(name) = card.answer() else { return false };
+        let Some(typed) = card.answer() else { return false };
+        // The card showed the name the download will have: `place` has nothing left to change, so nothing more is said of it.
+        let name = written(&typed).0;
         let path = place(&name);
         // A save or an export named after the diagram the drawing was opened from is asked about first: a download may replace it.
         if matches!(card.purpose, Purpose::Save | Purpose::Export) && self.names_the_opened_diagram(&name) {
@@ -437,21 +477,31 @@ impl DiacraftApp {
             }
             Purpose::Export => self.export_to(ctx, path),
             Purpose::PrintPdf => self.print_pdf_to(ctx, path),
+            Purpose::SimulationResults => self.write_simulation_results(ctx, path),
         }
         true
     }
 
-    /// The kinds an export is offered as: what the engine writes, as the desktop's dialog lists them. A diagram of every page and a scene of one come last, and only where the engine writes
-    /// them for this drawing (never for a stencil).
+    /// The kinds an export is offered as: what the engine writes, as the desktop's dialog lists them. A diagram of every page, a scene of one and a flowchart of one come last, and only where the
+    /// engine writes them for this drawing (never for a stencil).
     pub(crate) fn export_kinds(&self) -> Vec<SaveKind> {
         let mut kinds = vec![
-            SaveKind { label: "PNG image (.png)", extension: "png" },
-            SaveKind { label: "SVG drawing (.svg)", extension: "svg" },
-            SaveKind { label: "PDF document (.pdf)", extension: "pdf" },
-            SaveKind { label: "Web page (.html)", extension: "html" },
-            SaveKind { label: "Presentation (.pptx)", extension: "pptx" },
+            SaveKind { label: n_!("PNG image (.png)"), extension: "png" },
+            SaveKind { label: n_!("SVG drawing (.svg)"), extension: "svg" },
+            SaveKind { label: n_!("Compressed SVG image (.svgz)"), extension: "svgz" },
+            SaveKind { label: n_!("JPG image (.jpg)"), extension: "jpg" },
+            SaveKind { label: n_!("GIF image (.gif)"), extension: "gif" },
+            SaveKind { label: n_!("TIFF image (.tif)"), extension: "tif" },
+            SaveKind { label: n_!("BMP image (.bmp)"), extension: "bmp" },
+            SaveKind { label: n_!("Enhanced Metafile (.emf)"), extension: "emf" },
+            SaveKind { label: n_!("Compressed Enhanced Metafile (.emz)"), extension: "emz" },
+            SaveKind { label: n_!("Windows Metafile (.wmf)"), extension: "wmf" },
+            SaveKind { label: n_!("Compressed Windows Metafile (.wmz)"), extension: "wmz" },
+            SaveKind { label: n_!("PDF document (.pdf)"), extension: "pdf" },
+            SaveKind { label: n_!("Web page (.html)"), extension: "html" },
+            SaveKind { label: n_!("Presentation (.pptx)"), extension: "pptx" },
         ];
-        for extension in [DRAWIO_EXTENSION, DRAWIO_SVG, DRAWIO_PNG] {
+        for extension in [DRAWIO_EXTENSION, DRAWIO_SVG, DRAWIO_PNG, BPMN_EXTENSION] {
             if self.session.save_as_allows(extension) {
                 kinds.extend(kind_of(extension));
             }
@@ -459,19 +509,20 @@ impl DiacraftApp {
         if self.session.save_as_allows(EXCALIDRAW_EXTENSION) {
             kinds.extend(ExcalidrawExport::ALL.map(|form| SaveKind { label: form.label(), extension: form.extension() }));
         }
+        kinds.extend((!self.session.is_stencil()).then_some(crate::files::save_kinds::MERMAID_KIND));
         kinds
     }
 
     /// The only kind a print to a file is offered as.
     pub(crate) fn pdf_kinds() -> Vec<SaveKind> {
-        vec![SaveKind { label: "PDF document (.pdf)", extension: "pdf" }]
+        vec![SaveKind { label: n_!("PDF document (.pdf)"), extension: "pdf" }]
     }
 }
 
 fn name_field(ui: &mut egui::Ui, t: Tokens, card: &mut NameCard, seen: &mut Vec<(String, egui::Rect, bool)>) -> egui::Response {
-    ui.label(egui::RichText::new("File name").font(theme::font(size::LABEL)).color(t.text_dim));
+    ui.label(egui::RichText::new(tl!("File name")).font(theme::font(size::LABEL)).color(t.text_dim));
     let edit =
-        ui.add(egui::TextEdit::singleline(&mut card.name).desired_width(ui.available_width()).char_limit(NAME_BYTES).font(theme::font(size::LABEL)));
+        ui.add(egui::TextEdit::singleline(&mut card.name).desired_width(ui.available_width()).char_limit(TYPED_CHARS).font(theme::font(size::LABEL)));
     edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "name_card.name"));
     seen.push(("name_card.name".to_owned(), edit.rect, true));
     if card.fresh {
@@ -486,13 +537,13 @@ fn kind_list(ui: &mut egui::Ui, t: Tokens, card: &NameCard, kinds_height: f32, s
         return None;
     }
     ui.add_space(6.0);
-    ui.label(egui::RichText::new("Type").font(theme::font(size::LABEL)).color(t.text_dim));
-    // As wide as the card, so the scroll bar is at the card's edge and not over the end of the longest label; tall enough for every kind there is (thirteen) without scrolling.
+    ui.label(egui::RichText::new(tl!("Type")).font(theme::font(size::LABEL)).color(t.text_dim));
+    // As wide as the card, so the scroll bar is at the card's edge and not over the end of the longest label; tall enough for every kind there is (twenty-two) without scrolling.
     let mut picked = None;
-    egui::ScrollArea::vertical().max_height(kinds_height).auto_shrink([false, true]).id_salt("name_card_kinds").show(ui, |ui| {
+    crate::card_scroll(kinds_height).auto_shrink([false, true]).id_salt("name_card_kinds").show(ui, |ui| {
         for (n, kind) in card.request.kinds.iter().enumerate() {
             let chosen = card.kind_named().unwrap_or(card.kind) == n;
-            let row = ui.radio(chosen, egui::RichText::new(kind.label).font(theme::font(size::LABEL)));
+            let row = ui.radio(chosen, egui::RichText::new(kind_words(kind.label, kind.extension)).font(theme::font(size::LABEL)));
             seen.push((format!("name_card.kind.{}", kind.extension), row.rect, true));
             if row.clicked() {
                 picked = Some(n);
@@ -507,10 +558,13 @@ fn card_buttons(ui: &mut egui::Ui, can_save: bool, seen: &mut Vec<(String, egui:
     let mut cancelled = false;
     ui.horizontal(|ui| {
         crate::window::widgets::dialog_help(ui, "card_name", None);
-        let save = ui.add_enabled(can_save, egui::Button::new(egui::RichText::new("Save").font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
+        let save = ui.add_enabled(
+            can_save,
+            egui::Button::new(egui::RichText::new(tc!("command", "Save")).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)),
+        );
         seen.push(("name_card.save".to_owned(), save.rect, can_save));
         saved = save.clicked();
-        let cancel = ui.add(egui::Button::new(egui::RichText::new("Cancel").font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
+        let cancel = ui.add(egui::Button::new(egui::RichText::new(tl!("Cancel")).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
         seen.push(("name_card.cancel".to_owned(), cancel.rect, true));
         cancelled = cancel.clicked();
     });
@@ -531,39 +585,9 @@ fn choose_picked_kind(card: &mut NameCard, picked: Option<usize>) {
     }
 }
 
-/// The path in the engine's memory for a file called `name`: `/web/N/name`, N a number no other place has, so that two files called alike never meet, and **the name never holds a separator or a
-/// control character** (they become `_`) and is never empty, so the path is one name in one folder and nothing in it leads anywhere else. A name longer than [`NAME_BYTES`] is cut in its stem and
-/// keeps its extension.
-pub fn place(name: &str) -> PathBuf {
-    let n = PLACES.with(|c| {
-        let n = c.get().wrapping_add(1);
-        c.set(n);
-        n
-    });
-    PathBuf::from(format!("/web/{n}/{}", safe_name(name)))
-}
-
-/// `name` as one file name: separators and control characters made `_`, ends trimmed, `file` for what is left empty or only dots, and cut to [`NAME_BYTES`] in its stem.
-pub(crate) fn safe_name(name: &str) -> String {
-    let cleaned: String = name.chars().map(|c| if c == '/' || c == '\\' || c.is_control() { '_' } else { c }).collect();
-    let cleaned = cleaned.trim();
-    if cleaned.chars().all(|c| c == '.') {
-        return "file".to_owned();
-    }
-    if cleaned.len() <= NAME_BYTES {
-        return cleaned.to_owned();
-    }
-    // The extension is what follows the last dot, when it is short: it is kept, and the stem is cut to what room is left.
-    let (stem, extension) = match cleaned.rfind('.') {
-        Some(dot) if cleaned.len() - dot <= 24 => cleaned.split_at(dot),
-        _ => (cleaned, ""),
-    };
-    let room = NAME_BYTES - extension.len();
-    let mut end = room.min(stem.len());
-    while !stem.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}{extension}", &stem[..end])
+/// What a person calls the file at `path`, cut short.
+fn delivery_file_name(path: &Path) -> String {
+    path.file_name().map_or_else(|| tl!("The file").to_owned(), |name| diacraft_engine::shown(&name.to_string_lossy(), 64))
 }
 
 #[cfg(test)]

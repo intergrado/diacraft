@@ -5,6 +5,8 @@
 //! it is created with) and an off-centre pin as `Width*0.25`, shapes turned (`Angle` 30 degrees as `0.5235987755983`) and flipped, a member of a
 //! turned group, and a page with a drawing scale, where the cells are in drawing units and a paper inch is `units_per_inch` of them.
 
+mod glued_ends;
+
 use diacraft_doc::{CellAddr, Document, Lookup, Owner};
 use diacraft_engine::draw::{connection_points, shape_corners};
 use diacraft_engine::{EngineError, Session};
@@ -14,6 +16,7 @@ use serde_json::{Value as Json, json};
 use crate::draw::shapes::edit::{doc, drop_shape, id_of, num, route};
 use crate::draw::shapes::edit_foreign::Dir;
 use crate::{Snapshot, blank_session, check_session, run, snapshot};
+use glued_ends::glued_ends_are_at_their_places;
 
 /// How near two numbers are the same: a cell holds nine places.
 const TOL: f64 = 1.0e-8;
@@ -224,7 +227,7 @@ fn a_shape_is_pinned_at_each_of_the_nine_places_and_stays_where_it_is() {
     assert_eq!(run(&mut s, "shape.pin", json!({"ids": [a], "at": "Centre"})), json!({"page": 1, "pinned": 0}));
     assert_unchanged(&s, &before, "the pin it has");
     for (name, (fx, fy)) in nine {
-        let r = run(&mut s, "shape.pin", json!({"ids": [a], "at": name}));
+        let r = run(&mut s, "shape.pin", json!({"ids": [a], "at": name, "shape_stays": true}));
         let d = doc(&s);
         assert_eq!(r, json!({"page": 1, "pinned": 1}), "{name}");
         assert_same_corners(name, &was, &corners(d, a));
@@ -244,7 +247,7 @@ fn a_shape_is_pinned_at_each_of_the_nine_places_and_stays_where_it_is() {
 fn a_pin_is_a_formula_of_the_size_so_a_shape_pinned_top_left_keeps_its_top_left_corner_when_it_is_sized() {
     let mut s = blank_session();
     let a = drop_shape(&mut s, "rectangle", 4.0, 3.0);
-    run(&mut s, "shape.pin", json!({"ids": [a], "at": "top-left"}));
+    run(&mut s, "shape.pin", json!({"ids": [a], "at": "top-left", "shape_stays": true}));
     let top_left = corners(doc(&s), a)[3];
     assert!(near_p(top_left, (3.25, 3.5)));
     run(&mut s, "shape.size", json!({"ids": [a], "width": 4.0, "height": 2.5}));
@@ -265,7 +268,7 @@ fn a_turned_and_flipped_shape_with_a_pin_off_the_middle_is_pinned_without_moving
         let (mut s, _dir) = open_page(&file_box(10, 4.0, 3.0, &extra), "");
         let (was, angle) = (corners(doc(&s), 10), angle_of(doc(&s), 10));
         for (name, corner) in [("top-left", Some(3)), ("top-right", Some(2)), ("bottom-right", Some(1)), ("bottom-left", Some(0)), ("center", None)] {
-            run(&mut s, "shape.pin", json!({"ids": [10], "at": name}));
+            run(&mut s, "shape.pin", json!({"ids": [10], "at": name, "shape_stays": true}));
             let d = doc(&s);
             assert_same_corners(&format!("{what}, {name}"), &was, &corners(d, 10));
             assert!(near(angle_of(d, 10), angle), "{what}: the angle is not touched");
@@ -318,7 +321,7 @@ fn several_shapes_are_pinned_in_one_step_and_a_shape_already_there_is_not_counte
     let c = drop_shape(&mut s, "hexagon", 9.0, 2.0);
     let was: Vec<[P; 4]> = [a, b, c].iter().map(|id| corners(doc(&s), *id)).collect();
     let steps = s.history().unwrap().undo_len();
-    let r = run(&mut s, "shape.pin", json!({"ids": [a, b, c, a], "at": "bottom-left"}));
+    let r = run(&mut s, "shape.pin", json!({"ids": [a, b, c, a], "at": "bottom-left", "shape_stays": true}));
     assert_eq!(r, json!({"page": 1, "pinned": 3}), "a shape named twice is counted once");
     assert_eq!(s.history().unwrap().undo_len(), steps + 1, "one undo step");
     for (id, w) in [a, b, c].iter().zip(&was) {
@@ -341,7 +344,7 @@ fn a_pin_is_one_undo_step_that_takes_back_the_very_document() {
     let mut s = blank_session();
     let a = drop_shape(&mut s, "rectangle", 4.0, 3.0);
     let before = doc(&s).clone();
-    run(&mut s, "shape.pin", json!({"ids": [a], "at": "top-right"}));
+    run(&mut s, "shape.pin", json!({"ids": [a], "at": "top-right", "shape_stays": true}));
     assert_ne!(doc(&s), &before);
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(doc(&s), &before);
@@ -363,13 +366,13 @@ fn a_line_is_refused_a_pin_and_a_group_and_the_member_of_a_turned_group_take_one
     let group = id_of(&run(&mut s, "shape.group", json!({"ids": [a, b]})));
     let members = [corners(doc(&s), a), corners(doc(&s), b)];
     let group_was = corners(doc(&s), group);
-    run(&mut s, "shape.pin", json!({"ids": [group], "at": "top-left"}));
+    run(&mut s, "shape.pin", json!({"ids": [group], "at": "top-left", "shape_stays": true}));
     let d = doc(&s);
     assert_same_corners("group", &group_was, &corners(d, group));
     assert_same_corners("member a", &members[0], &corners(d, a));
     assert_same_corners("member b", &members[1], &corners(d, b));
     // A member named with its group is pinned too, and nothing moves: the group's pin and the member's are two cells.
-    assert_eq!(run(&mut s, "shape.pin", json!({"ids": [group, a], "at": "bottom-right"}))["pinned"], 2);
+    assert_eq!(run(&mut s, "shape.pin", json!({"ids": [group, a], "at": "bottom-right", "shape_stays": true}))["pinned"], 2);
     let d = doc(&s);
     assert_same_corners("group again", &group_was, &corners(d, group));
     assert_same_corners("member a again", &members[0], &corners(d, a));
@@ -377,7 +380,7 @@ fn a_line_is_refused_a_pin_and_a_group_and_the_member_of_a_turned_group_take_one
     // The member of a group turned a quarter turn and flipped: the pin is in the group's frame, carried by the member's own pose, so no frame is crossed.
     let (mut t, _dir) = open_page(&group_with_members("1.5707963267949", r#"<Cell N="FlipY" V="1"/>"#), "");
     let was = corners(doc(&t), 11);
-    run(&mut t, "shape.pin", json!({"ids": [11], "at": "top-right"}));
+    run(&mut t, "shape.pin", json!({"ids": [11], "at": "top-right", "shape_stays": true}));
     assert_same_corners("member of a turned and flipped group", &was, &corners(doc(&t), 11));
     // Its pin in the group's frame is its own top-right corner: the member is 1 by 1 and unturned in that frame.
     assert!(near_p(pin(doc(&t), 11), (1.5, 1.5)), "{:?}", pin(doc(&t), 11));
@@ -600,8 +603,8 @@ fn a_page_with_auto_size_grows_to_take_in_a_shape_that_is_sized_past_its_edge() 
     assert_eq!(s.history().unwrap().undo_len(), steps + 1, "in the one undo step");
     run(&mut s, "edit.undo", json!({}));
     assert!(near(width(&mut s), 11.0));
-    // A pin does not move a shape and does not grow the page.
-    run(&mut s, "shape.pin", json!({"ids": [a], "at": "bottom-right"}));
+    // A pin that keeps the shape where it is does not grow the page.
+    run(&mut s, "shape.pin", json!({"ids": [a], "at": "bottom-right", "shape_stays": true}));
     assert!(near(width(&mut s), 11.0));
 }
 
@@ -1042,29 +1045,6 @@ fn random_command(r: &mut Rng, live: &[u32], lines: &[u32]) -> (&'static str, Js
     }
 }
 
-/// Every glued end of the page is on its connection point, or, glued to the whole of a shape that has none, on its box.
-fn glued_ends_are_on_their_points(d: &Document) -> Result<(), String> {
-    for c in &d.page(1).ok_or("no page")?.connects {
-        let part = c.to_part.ok_or("a Connect row with no ToPart")?;
-        let (x_cell, y_cell) = if c.from_cell.as_deref() == Some("BeginX") { ("BeginX", "BeginY") } else { ("EndX", "EndY") };
-        let (x, y) = (num(d, c.from_sheet, x_cell), num(d, c.from_sheet, y_cell));
-        if part == 3 {
-            let corners = diacraft_engine::draw::shape_corners(d, 1, c.to_sheet).ok_or("a whole-shape glue to a shape with no box")?;
-            if !crate::draw::connect::connectors::connect_whole::on_box(corners, (x, y)) {
-                return Err(format!("{x_cell} of {} is ({x}, {y}), which is not on the box {corners:?} of shape {}", c.from_sheet, c.to_sheet));
-            }
-            continue;
-        }
-        let index = part.checked_sub(100).ok_or("a Connect row with no ToPart")?;
-        let point =
-            connection_points(d, 1, c.to_sheet).into_iter().find(|p| p.index == index).ok_or("a Connect row names a point that is not there")?;
-        if !((x - point.x).abs() < 1.0e-6 && (y - point.y).abs() < 1.0e-6) {
-            return Err(format!("{x_cell} of {} is ({x}, {y}) and its point is ({}, {})", c.from_sheet, point.x, point.y));
-        }
-    }
-    Ok(())
-}
-
 #[test]
 fn a_few_hundred_random_pins_sizes_ends_and_lengths_leave_the_ends_on_their_points_and_undo_back_to_blank() {
     for seed in [0x9E37_79B9_7F4A_7C15_u64, 0xD1B5_4A32_D192_ED03, 0x2545_F491_4F6C_DD1D] {
@@ -1087,7 +1067,7 @@ fn a_few_hundred_random_pins_sizes_ends_and_lengths_leave_the_ends_on_their_poin
             }
             assert_eq!(s.panics_caught(), 0, "seed {seed:#x} step {step}: {id} {params}");
             check_session(&s).unwrap_or_else(|e| panic!("seed {seed:#x} step {step}: {id} {params}: {e}"));
-            glued_ends_are_on_their_points(doc(&s)).unwrap_or_else(|e| panic!("seed {seed:#x} step {step}: after {id} {params}: {e}"));
+            glued_ends_are_at_their_places(doc(&s)).unwrap_or_else(|e| panic!("seed {seed:#x} step {step}: after {id} {params}: {e}"));
         }
         eprintln!("seed {seed:#x}: {ran:?}");
         for kind in ["shape.pin", "shape.size", "shape.set_end", "shape.set_length"] {

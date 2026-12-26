@@ -725,10 +725,10 @@ fn a_guide_in_reach_wins_over_the_grid_whatever_the_strengths_and_out_of_reach_t
     assert!(near(&json!(x), 3.0 + 4.0 * PX) && hits.as_array().unwrap().is_empty(), "Grid 3 and Guides 1: it stays: {x} {hits}");
 }
 
-/// V25 (between two places): a vertex in reach wins over an outline whatever the strengths, with places of the box's own, which make the call ask the outlines apart, and
-/// without; an outline wins where the vertex is out of reach.
+/// V25 (between two places): a box passes a vertex in reach and goes to an outline in reach, whatever the strengths, with places of the box's own, which make the call ask the
+/// outlines apart, and without. A place at the box's corner goes to the vertex wherever it reaches, and to the outline where it does not.
 #[test]
-fn a_vertex_in_reach_wins_over_an_outline_whatever_the_strengths_and_out_of_reach_the_outline_does() {
+fn a_box_passes_a_vertex_and_goes_to_an_outline_in_reach_and_a_place_goes_to_the_vertex_first() {
     use diacraft_engine::snap::{Query, Rect, SnapPage, SnapSettings, Strength, Subject, Target, Use, snap};
     let mut s = blank_session();
     rectangle(&mut s);
@@ -741,28 +741,25 @@ fn a_vertex_in_reach_wins_over_an_outline_whatever_the_strengths_and_out_of_reac
     let x1 = 3.0 - 6.0 * PX;
     let y0 = 6.0 + 6.0 * PX;
     let r = Rect { x0: x1 - 0.5, y0, x1, y1: y0 + 0.5 };
-    let goes = |settings: &SnapSettings, own: &[(f64, f64)]| {
-        let query = Query { subject: Subject::Box(r), using: Use::Place, moving: &[], zoom: 96.0, own_points: own };
+    let goes = |settings: &SnapSettings, subject: Subject, own: &[(f64, f64)]| {
+        let query = Query { subject, using: Use::Place, moving: &[], zoom: 96.0, own_points: own };
         let out = snap(doc, &page, settings, &query);
-        (out.dx, out.dy, out.hits.first().map(|h| h.target))
+        (out.hits.first().map(|h| h.target), (out.dx / PX).round(), (out.dy / PX).round())
     };
+    let (outline, vertex, nothing) = ((Some(Target::Outline), 6.0, 0.0), (Some(Target::Vertex), 6.0, -6.0), (None, 0.0, 0.0));
     // A place of the moving shape's own, far from anything: it makes the call ask the outlines apart.
     let far = [(9.0, 9.0)];
-    for own in [&[][..], &far[..]] {
-        for strength in [
-            Strength::default(),
-            Strength { points: 12, geometry: 24, ..Strength::default() },
-            Strength { points: 12, geometry: 0, ..Strength::default() },
-        ] {
-            settings.strength = strength;
-            let (dx, dy, target) = goes(&settings, own);
-            assert_eq!(target, Some(Target::Vertex), "{strength:?}, {} places of its own: the vertex", own.len());
-            assert!((dx - 6.0 * PX).abs() < 1e-6 && (dy + 6.0 * PX).abs() < 1e-6, "6 pixels right and 6 down, to the corner: {dx} {dy}");
+    for (points, geometry, boxed, place) in [(10, 8, outline, vertex), (12, 24, outline, vertex), (12, 0, nothing, vertex), (5, 24, outline, outline)]
+    {
+        settings.strength = Strength { points, geometry, ..Strength::default() };
+        for own in [&[][..], &far[..]] {
+            assert_eq!(
+                goes(&settings, Subject::Box(r), own),
+                boxed,
+                "the box, Points {points}, Geometry {geometry}, {} places of its own",
+                own.len()
+            );
         }
-        // The vertex, 8.5 pixels off, is out of Points 5's reach: the side, 6 pixels off, is within Geometry 24.
-        settings.strength = Strength { points: 5, geometry: 24, ..Strength::default() };
-        let (dx, dy, target) = goes(&settings, own);
-        assert_eq!(target, Some(Target::Outline), "Points 5 and Geometry 24, {} places of its own: the outline", own.len());
-        assert!((dx - 6.0 * PX).abs() < 1e-6 && dy.abs() < 1e-6, "6 pixels right, to the side: {dx} {dy}");
+        assert_eq!(goes(&settings, Subject::Point((x1, y0)), &[]), place, "a place, Points {points}, Geometry {geometry}");
     }
 }

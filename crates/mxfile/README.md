@@ -92,8 +92,17 @@ the root style, as other readers' shapes do.
   triangle, hexagon, parallelogram, trapezoid, step, process, note, card, cylinders, document, swimlane and others. `size`,
   `direction` and `rounded` apply. A `table` with a `startSize` has its title in that header. A `tableRow` draws the sides its
   style gives. A name of draw.io's libraries that `library_keys.tsv` lists is marked for the DiaCraft master it names, or drawn as
-  an ellipse, and is not counted. Any other shape is a box stand-in, counted in `drawio_shape_approximated` and named in a `User`
-  row `drawio_shape`.
+  an ellipse whatever its `direction`, and is not counted. Any other shape is a box stand-in, counted in
+  `drawio_shape_approximated` and named in a `User` row `drawio_shape`. A block arrow keeps its `direction`, `dy` and `notch`
+  (`drawio_arrow_values`), and a BPMN or C4 shape the words of its style that drew it (`drawio_library_values`), for a master too.
+  Every library shape keeps the settings that the reader does not read (`drawio_params`, `src/model/figures/library/params.rs`).
+  `library::params_of` checks that text again for a save.
+- **draw.io's own outlines** (`src/model/figures/outlines/figures/`). `cloud`, `singleArrow`, `doubleArrow`, `curlyBracket`,
+  `module`, `folder`, `cube`, `umlFrame`, `callout` and `umlLifeline` are adapted from draw.io's source. Their measures in px are
+  lengths, held in the box (`src/model/figures/lengths/`). Some have their label in a part of the box
+  (`src/model/figures/outlines/label_inset.rs`).
+  Each keeps its name, the values that drew it (`drawio_library_values`) and its `direction` (`drawio_direction`).
+  `library::Figure` builds the outline again from them, which a save compares the shape with.
 - **Fill, line and shadow.** Fill pattern, colour and transparency, a linear gradient, dash pattern, line colour and weight, and a
   shadow. A colour's own opacity counts in the transparency.
 - **Groups.** A group is drawn behind its members (`DisplayMode` 1), as draw.io draws a cell behind what it holds. The picture of a
@@ -114,8 +123,13 @@ the root style, as other readers' shapes do.
 
 The connectors of a page are made before its shapes (`model/connectors/edges`). Each is a one-dimensional shape with the frame
 cells, glue formulas and `User.DiaCraftRoute` row of `connector.add`, so the engine edits it as its own. A connector has no fill.
-A `shape` other than draw.io's own `connector` is drawn as a plain connector and counted; its name, fill colour and widths are
-kept in `User` rows, so that a save writes them again.
+
+- **Wide arrows** (`src/model/connectors/block.rs`). `flexArrow`, `arrowConnector`, `arrow` and `link` are drawn as an outline
+  along the route, adapted from draw.io's source: a second `Geometry` section whose places are formulas of the route's rows.
+  `block::Block` holds the measures, reads them back from the `User` rows, makes the outline for a route (the engine asks it again
+  whenever it routes the connector) and says what a save writes.
+- **Any other `shape`** than draw.io's own `connector` is drawn as a plain connector and counted. Its name, fill colour and widths
+  are kept in `User` rows, so that a save writes them again.
 
 - **Ends.** A floating end of a straight or a curved connector lies where the line from its shape's centre toward the next route
   point crosses the outline. That of a right-angle connector lies where draw.io's bends put it, level or upright with the bend
@@ -124,11 +138,13 @@ kept in `User` rows, so that a save writes them again.
   row there or to a row the reader adds. A `portConstraint` side counts only for a right-angle connector with no
   waypoint and for an entity-relation connector, and is the side draw.io takes. An end with no shape is free and counted
   (`drawio_end_unresolved`).
+- **Ends on a callout or a lifeline** whose style names its own perimeter. An end lies on the callout's body, or on the point of the
+  lifeline's line that is nearest to the next route point. That point gets a row with no direction.
 - **Connection rows.** A shape has the four standard rows, one row per point of `points=[[x,y,...]]`, or none.
 - **The route.** draw.io's routers are not documented, so the route is close, not exact. With no `edgeStyle`, it is straight
   through the waypoints. A right-angle style turns at each waypoint. An elbow one takes draw.io's bends instead, which its first
   waypoint alone places. An entity-relation one leaves its waypoints out, as draw.io never reads them, unless `noEdgeStyle=1` takes the style away. With no waypoints, the route is provisional and listed in `Report::to_route` for the engine to route.
-  `curved=1` is a quadratic spline, and a loop sits 20 px out of the right side. A loop with `orthogonalLoop=1`, one fixed exit
+  `curved=1` is a quadratic spline, and a loop sits 20 px out of the right side of the shape as it is turned. A loop with `orthogonalLoop=1`, one fixed exit
   point and no waypoints has no length, as draw.io shows no line for it.
 - **Line ends.** `startArrow` and `endArrow` map to the model's numbered line ends by size class. A near match is counted in
   `drawio_arrow_approximated`, and `jumpStyle` is dropped and counted.

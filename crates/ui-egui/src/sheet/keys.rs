@@ -12,6 +12,7 @@
 mod nav;
 
 use diacraft_engine::doc::Document;
+use diacraft_i18n::{reason, tl};
 use egui::os::OperatingSystem;
 use egui::{Context, Event, InputState, Key, Modifiers};
 use serde_json::{Value, json};
@@ -229,7 +230,7 @@ impl DiacraftApp {
     /// Puts `words` in the footer for as long as the selection stays where it is.
     pub(crate) fn sheet_say(&mut self, words: String) {
         if let Some(tab) = self.ui.sheet.tabs.get_mut(self.ui.sheet.active) {
-            tab.note = Some((tab.selected.clone(), words));
+            tab.note = Some((tab.selected.clone(), reason(&words).into_owned()));
         }
     }
 
@@ -264,7 +265,7 @@ impl DiacraftApp {
             return;
         }
         if text.len() > MAX_EDIT_BYTES {
-            self.sheet_say("The text on the clipboard is longer than 65,536 characters: a formula is at most that long.".to_owned());
+            self.sheet_say(tl!("The text on the clipboard is longer than 65,536 characters: a formula is at most that long.").to_owned());
             return;
         }
         match self.sheet_begin_edit(Begin::Typing(text)) {

@@ -1,4 +1,5 @@
 use super::*;
+use crate::edit::scene::Ink;
 
 #[test]
 fn a_stencil_file_is_listed_with_its_ids_for_a_drop_its_icons_and_without_its_hidden_masters() {
@@ -187,7 +188,7 @@ fn a_hostile_group_is_drawn_to_the_caps_and_no_further() {
     let scene = Scene::build_all(session.document().unwrap(), page, session.revision()).unwrap();
     let item = scene.get(group).unwrap();
     assert_eq!(members_of(&scene, group).len(), MAX_TILE_MEMBERS, "the members read are capped");
-    let (_, paths) = drawn(&scene, item);
+    let (_, paths) = drawn(&scene, &[item]);
     assert_eq!(paths.len(), MAX_TILE_MEMBERS);
     // The points: the paths in order, the one that crosses the limit shortened, the rest left out.
     let long: Vec<Vec<P>> = (0..10).map(|_| (0..5_000).map(|k| (f64::from(k), 0.0)).collect()).collect();
@@ -196,6 +197,73 @@ fn a_hostile_group_is_drawn_to_the_caps_and_no_further() {
     assert_eq!(cut_to(long.clone(), 0), Vec::<Vec<P>>::new());
     assert_eq!(cut_to(long, usize::MAX).len(), 10);
     assert!(cut_to(vec![vec![], vec![(0.0, 0.0)]], 5).len() == 1, "an empty path is left out");
+}
+
+/// The figure of the built-in master `id`.
+fn figure_named(id: &str) -> Figure {
+    let masters = render_agreement::every_builtin_master();
+    figure_of(masters.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("no master {id}"))).unwrap_or_else(|| panic!("{id} has no figure"))
+}
+
+/// A block arrow is a line with two ends and a group: its tile is the arrow its members draw, as large across as the arrow is, and not the line from its begin to its end.
+#[test]
+fn a_block_arrow_with_two_ends_shows_its_arrow_and_not_the_line_between_its_ends() {
+    for id in ["blocks.1d-single", "blocks.1d-single-open", "blocks-perspective.1d-left-right-arrow", "blocks-perspective.1d-up-down-arrow"] {
+        let figure = figure_named(id);
+        let (across, up) = figure.aspect;
+        assert!(across.min(up) > 0.4, "{id} is an arrow with a body: {:?}", figure.aspect);
+        assert!(
+            figure.areas.iter().map(|(points, _)| points).chain(&figure.lines).any(|path| path.len() >= 7),
+            "{id} draws its head and its shaft: {figure:?}"
+        );
+        assert!(figure.fills.is_empty() && figure.marks.is_empty(), "{id} has no line ends of its own");
+        let between_the_ends = |line: &Vec<P>| line.len() == 2 && geom::distance(line[0], line[1]) > 0.99;
+        assert!(!figure.lines.iter().any(between_the_ends), "{id} draws the line from its begin to its end: {:?}", figure.lines);
+    }
+}
+
+/// A master whose drop places more than one shape is drawn with all of them: a list with the items it is filled with, a chart's frame with its rows and columns, a timeline with its marks.
+#[test]
+fn a_master_that_places_several_shapes_shows_them_all() {
+    // The tab bar: its line, and an outline for each of its three tabs.
+    let tabs = figure_named("ui-dialogs.tab-bar");
+    assert!(tabs.areas.len() + tabs.lines.len() >= 4, "{} areas and {} lines", tabs.areas.len(), tabs.lines.len());
+    for (id, least) in [
+        ("ui-toolbars.drop-down-menu", 4),
+        ("todo-list.task-list", 7),
+        ("todo-list.task-list-4", 8),
+        ("timeline.line-timeline", 8),
+        ("gantt.gantt-chart-frame", 20),
+    ] {
+        let figure = figure_named(id);
+        let parts = figure.areas.len() + figure.lines.len();
+        assert!(parts >= least, "{id} shows {parts} parts, and its drop places {least} at least");
+    }
+}
+
+/// A slider holds the ticks it does not show as lines of no length, out to the right of it: the page paints nothing of them, and they have no part in the tile's box.
+#[test]
+fn a_line_of_no_length_has_no_part_in_a_tile() {
+    let slider = figure_named("ui-controls.slider");
+    let apart = |path: &Vec<P>| path.iter().any(|p| geom::distance(*p, path[0]) > 1.0e-6);
+    assert!(slider.lines.iter().all(apart), "{:?}", slider.lines);
+    let right = slider.areas.iter().map(|(points, _)| points).chain(&slider.lines).flatten().map(|p| p.0).fold(0.0, f64::max);
+    assert!(right > 0.95, "the slider is as long as its tile: {right}");
+}
+
+/// A Swimlane's drop makes the flowchart round it, and its tile is the lane alone.
+#[test]
+fn a_part_of_a_structure_is_drawn_without_the_structure_its_drop_makes() {
+    let mut session = Session::new();
+    session.execute("file.new", &json!({})).unwrap();
+    let page = session.document().unwrap().pages.iter().next().unwrap().id;
+    let dropped = session.execute("shape.drop", &json!({"master": "xfunc.swimlane", "page": page, "x": 5.0, "y": 4.0})).unwrap();
+    let id = u32::try_from(dropped["id"].as_u64().unwrap()).unwrap();
+    let scene = Scene::build_all(session.document().unwrap(), page, session.revision()).unwrap();
+    let lane = scene.get(id).unwrap();
+    assert_eq!(placed(&scene, lane, true).iter().map(|s| s.id).collect::<Vec<_>>(), [id]);
+    assert!(placed(&scene, lane, false).len() > 1, "the drop makes the structure");
+    assert!(render_agreement::every_builtin_master().iter().find(|m| m.id == "xfunc.swimlane").unwrap().part);
 }
 
 /// A white fill with no line is no part of a tile, unless a colour lies under it or it is all there is.
@@ -215,7 +283,7 @@ fn a_white_fill_with_no_line_is_drawn_only_over_a_colour_or_alone() {
         ("nothing is nothing", Vec::new(), Vec::new()),
     ];
     for (what, given, kept) in cases {
-        assert_eq!(seen_on_paper(given), kept.into_iter().cloned().collect::<Vec<_>>(), "{what}");
+        assert_eq!(Item::seen(given), kept, "{what}");
     }
 }
 

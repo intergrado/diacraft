@@ -4,20 +4,31 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Change a shape into another · DiaCraft</title>
-  <meta name="description" content="Turn the shapes you select into another master in DiaCraft with Change Shape, and keep their text, data, colours, place and the connectors glued to them." />
+  <meta name="description" content="Turn the shapes you select into another master in DiaCraft with Change Shape, and keep their text, data, colors, place and the connectors glued to them." />
   <link rel="canonical" href="https://diacraft.dev/help/change-shape" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/change-shape" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/change-shape" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/change-shape" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/change-shape" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/change-shape" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/change-shape" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Change a shape into another · DiaCraft" />
-  <meta property="og:description" content="Turn the shapes you select into another master in DiaCraft with Change Shape, and keep their text, data, colours, place and the connectors glued to them." />
+  <meta property="og:description" content="Turn the shapes you select into another master in DiaCraft with Change Shape, and keep their text, data, colors, place and the connectors glued to them." />
   <meta property="og:url" content="https://diacraft.dev/help/change-shape" />
   <meta property="og:image" content="https://diacraft.dev/assets/social.jpg" />
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Change a shape into another · DiaCraft" />
-  <meta name="twitter:description" content="Turn the shapes you select into another master in DiaCraft with Change Shape, and keep their text, data, colours, place and the connectors glued to them." />
+  <meta name="twitter:description" content="Turn the shapes you select into another master in DiaCraft with Change Shape, and keep their text, data, colors, place and the connectors glued to them." />
   <meta name="twitter:image" content="https://diacraft.dev/assets/social.jpg" />
   <meta name="twitter:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#efe9dc" />
@@ -25,13 +36,13 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
       "@context": "https://schema.org",
       "@type": "TechArticle",
-      "description": "Turn the shapes you select into another master in DiaCraft with Change Shape, and keep their text, data, colours, place and the connectors glued to them.",
+      "description": "Turn the shapes you select into another master in DiaCraft with Change Shape, and keep their text, data, colors, place and the connectors glued to them.",
       "headline": "Change a shape into another",
       "image": "https://diacraft.dev/assets/social.jpg",
       "inLanguage": "en",
@@ -78,19 +89,23 @@
             <li>Open Change Shape. It lists the masters of every stencil open in the Shapes window that the shapes can become.</li>
             <li>Choose a master.</li>
           </ol>
-          <p>All the shapes selected change in one step of Undo, and stay selected. It is greyed while nothing is selected.</p>
+          <p>All the shapes selected change in one step of Undo, and stay selected. It is grayed while nothing is selected.</p>
         </section>
         <section id="keeps">
           <h2>What the new shape keeps</h2>
           <ul>
             <li>Its place and angle, its place in front of or behind other shapes, and its layers.</li>
             <li>Its text, its shape data, its hyperlinks and the fill, line and text format you gave it.</li>
+            <li>Its data graphic, with every item at its usual place round the new shape.</li>
             <li>Its name, when you gave it one.</li>
             <li>Its connectors: an end glued to a connection point goes to the new shape's point nearest the old one, and an end glued to the whole shape stays glued.</li>
             <li>Its place in a container, a list or a callout, and its comments.</li>
+            <li>The milestones and marks that stand on it, when it is a timeline.</li>
           </ul>
-          <p>Its outline and its connection points are the new master's. Its size is the new master's when the old shape had its own master's size, and stays as it was when you had resized it. A shape drawn along a line, such as a road or a block arrow, keeps its two ends and takes the new master's thickness.</p>
-          <p>The changed shape gets a new ID, the next free one on the page, and the formulas of the page that named the old shape name the new one.</p>
+          <p>Its outline and its connection points are the new master's. Its size is the new master's when the old shape had its own master's size, and stays as it was when you had resized it.</p>
+          <p>A drawing made with an earlier version of DiaCraft keeps the shapes it was made with, their connection points too. To renew one, change it to the same shape: select it, open Change Shape and choose the master of the same name.</p>
+          <p>A shape drawn along a line, such as a road or a block arrow, keeps its two ends and takes the new master's thickness. A connector or a line that becomes one is filled as the new master is, unless you gave it a fill of its own.</p>
+          <p>The changed shape gets a new ID, the next free one on the page, and the formulas of the page that named the old shape name the new one. The links that went to the old shape go to the new one, and an issue you told Check Diagram to ignore stays ignored.</p>
         </section>
         <section id="skipped">
           <h2>When a shape is not changed</h2>
@@ -100,9 +115,10 @@
             <li>It is a picture or a guide.</li>
             <li>It is a part of a group made from one master: change the whole group, or ungroup it first.</li>
             <li>It is a group of shapes you made: change the shapes inside it, or ungroup it first.</li>
+            <li>It shows a data graphic that is missing from the drawing: choose <strong>No Data Graphic</strong> for the shape first.</li>
             <li>It is locked against being replaced, or on a locked layer.</li>
           </ul>
-          <p>When none of the shapes can change, nothing happens and the status bar says why. A drawing or a page can also be locked against replacing shapes: then Change Shape is greyed or refused.</p>
+          <p>When none of the shapes can change, nothing happens and the status bar says why. A drawing or a page can also be locked against replacing shapes: then Change Shape is grayed or refused.</p>
         </section>
         <section id="later">
           <h2>Limits</h2>
@@ -137,7 +153,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -145,6 +161,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/change-shape.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/change-shape.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/change-shape.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/change-shape.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/change-shape.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

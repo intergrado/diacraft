@@ -3,7 +3,15 @@ use super::{half_points, write};
 
 fn one(font: &str, size: f64, text: &str) -> Rich {
     Rich {
-        looks: vec![CharLook { font: font.to_owned(), size, color: Rgb(1, 2, 3), bold: false, italic: false, underline: false }],
+        looks: vec![CharLook {
+            font: font.to_owned(),
+            size,
+            color: Rgb(1, 2, 3),
+            bold: false,
+            italic: false,
+            underline: false,
+            double_underline: false,
+        }],
         paragraphs: vec![Para { align: Align::Left, rtl: false, pieces: vec![Piece { look: 0, text: text.to_owned() }] }],
     }
 }

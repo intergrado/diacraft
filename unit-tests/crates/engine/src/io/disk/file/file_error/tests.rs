@@ -2,6 +2,7 @@ use super::*;
 
 use super::super::fixtures::read_opened;
 
+#[cfg(unix)]
 use std::time::Duration;
 
 #[cfg(unix)]

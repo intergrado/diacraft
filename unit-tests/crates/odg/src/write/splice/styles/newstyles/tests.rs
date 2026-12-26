@@ -504,3 +504,30 @@ fn the_names_of_the_styles_by_their_ids_are_the_files_and() {
     listed.sort();
     assert_eq!(listed, [(0, "No Style".to_owned()), (1, "Standard".to_owned()), (2, "Heading".to_owned()), (3, "My_20_Theme".to_owned())]);
 }
+
+/// A read deletes the rows past those of a gradient up to the longest of the file: a style sheet with more or fewer of them is the same one, and one with another colour is not.
+#[test]
+fn the_deleted_rows_past_a_gradient_make_no_other_style_sheet() {
+    let shaded = |colours: &[&str], deleted: u32, name: &str| {
+        let mut section = diacraft_doc::Section::new(name, None);
+        for (ix, colour) in (0..).zip(colours) {
+            let mut row = diacraft_doc::Row { ix: Some(ix), ..Default::default() };
+            row.cells.insert(diacraft_doc::CellName::new("GradientStopColor"), diacraft_doc::Cell::constant(diacraft_doc::Value::from_text(colour)));
+            section.rows.push(std::sync::Arc::new(row));
+        }
+        let ends = section.rows.len();
+        for ix in 0..deleted {
+            let ix = Some(ix + u32::try_from(ends).unwrap());
+            section.rows.push(std::sync::Arc::new(diacraft_doc::Row { ix, del: true, ..Default::default() }));
+        }
+        let mut style = (*style(1, "Standard", 0)).clone();
+        std::sync::Arc::make_mut(&mut style.sheet).sections.push(std::sync::Arc::new(section));
+        style
+    };
+    let read = shaded(&["#FF0000", "#0000FF"], 0, "FillGradient");
+    assert!(style_same(&read, &shaded(&["#FF0000", "#0000FF"], 2, "FillGradient")));
+    assert!(style_same(&shaded(&["#FF0000", "#0000FF"], 2, "FillGradient"), &shaded(&["#FF0000", "#0000FF"], 1, "FillGradient")));
+    assert!(!style_same(&read, &shaded(&["#FF0000", "#00FF00"], 2, "FillGradient")));
+    assert!(!style_same(&read, &shaded(&["#FF0000", "#0000FF", "#0000FF"], 0, "FillGradient")));
+    assert!(!style_same(&shaded(&["#FF0000"], 0, "Tabs"), &shaded(&["#FF0000"], 1, "Tabs")));
+}

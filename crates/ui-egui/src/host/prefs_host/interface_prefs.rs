@@ -1,20 +1,31 @@
 //! `[interface]`: the settings of the window that are not the engine's.
 
 use diacraft_engine::draw::conn_points::{DEFAULT_MIN_GAP, MAX_MIN_GAP, MIN_MIN_GAP};
+use diacraft_engine::draw::pen::DEFAULT_SMOOTHING;
+use diacraft_engine::said;
+use diacraft_i18n::filled;
 use diacraft_units::Unit;
 use serde::{Deserialize, Serialize};
 
+use super::comment_author::author_of;
 use crate::help::ScreenTipStyle;
 use crate::panes::external_data::DataDock;
 use crate::panes::measure::length_text;
 use crate::ribbon::keytips::MacKeyTips;
 use crate::window::i18n::{RegionalFormat, names_a_language};
+use crate::window::theme::ThemeChoice;
 
 /// The minutes between recovery copies at first (File, Options, Save; lists AutoRecover's value, every 10 minutes).
 pub(crate) const DEFAULT_RECOVERY_MINUTES: u16 = 10;
 
+/// The minutes between recovery copies in the browser at first: a page ends more easily than a program, and the browser may drop one in the background without a word.
+pub(crate) const DEFAULT_BROWSER_RECOVERY_MINUTES: u16 = 2;
+
 /// The most minutes between recovery copies: the Save page's box takes 1 to this, and the command 0 (no copies) to this (0 to 120).
 pub(crate) const MOST_RECOVERY_MINUTES: u16 = 120;
+
+/// The most of the Freeform smoothing (File, Options, Advanced): 0 is Tight and 10 is Loose.
+pub(crate) const MOST_FREEFORM_SMOOTHING: u8 = 10;
 
 /// `[interface]`: the settings of the window that are not the engine's. Fields are added here by the designs that need them, each with
 /// `#[serde(default)]` and a default, so that a field added changes nothing in the store; a key a build does not know stays in the file.
@@ -43,11 +54,24 @@ pub struct InterfacePrefs {
     /// has none reads the default, off. A word it does not know is off, and said.
     pub mac_keytips: String,
     /// Save AutoRecover information every this many minutes (File, Options, Save; `window.recoveryInterval`): how often the desktop program writes a recovery copy of a drawing with
-    /// unsaved changes, 0 to `MOST_RECOVERY_MINUTES`; 0 writes none (the Save page's box is clear). A file that has none reads the default, ten. The browser writes none.
+    /// unsaved changes, 0 to `MOST_RECOVERY_MINUTES`; 0 writes none (the Save page's box is clear). A file that has none reads the default, ten. The browser has a number of its own.
     pub recovery_minutes: u16,
+    /// The same row in the browser: how often a page copies a drawing with unsaved changes into the browser's own storage, 0 to `MOST_RECOVERY_MINUTES`; 0 writes none. A store that has
+    /// none reads the default, two.
+    pub browser_recovery_minutes: u16,
+    /// Open file after publishing (the Publish as PDF card): the tick of the last publish. A file that has none reads the default, off.
+    pub open_published: bool,
+    /// Keep the last version of a drawing I close without saving (File, Options, Save; `window.keepLastVersion`): the desktop program keeps it for 7 days under File, Recover.
+    /// A file that has none reads the default, on. It does not depend on the interval above.
+    pub keep_last_version: bool,
+    /// Open a picture after exporting it (File, Options, Save; `window.openExported`): the desktop program opens an exported picture with the system's program for its type. A file
+    /// that has none reads the default, on.
+    pub open_exported_picture: bool,
     /// `[interface.status_bar]`: which items of Customize Status Bar are ticked (a right click on the bar; `window.statusBar`). A file that has none of a key
     /// reads that item's first-run state: ticked, but for Pan & Zoom Window.
     pub(crate) status_bar: crate::window::status_menu::StatusBarPrefs,
+    /// The Quick Access Toolbar: its buttons in order, whether it stands below the ribbon and whether it is hidden (`window.quickAccess`).
+    pub(crate) quick_access: crate::window::title_bar::QuickAccessPrefs,
     /// The newest version of DiaCraft whose window this person has started (`help/update.rs`), as `0.2.7`, or empty before the first: the start of a
     /// newer one says so once. A file that has none reads the default, empty.
     pub last_seen_version: String,
@@ -58,6 +82,9 @@ pub struct InterfacePrefs {
     /// or chosen. A file that no longer exists stays. A file that has none reads none, and an entry that is empty, too long, repeated or past the tenth is dropped when it is read. The
     /// desktop program keeps and reads the list; the browser keeps the files of its own run only and writes none.
     pub data_files: Vec<String>,
+    /// The symbols put into text last, newest first, at most sixteen, each one character (`insert/symbol/recent.rs`), shown under the code box of the Symbol
+    /// dialog. A file that has none reads none, and an entry that is not one character, is a control, stands twice or is past the sixteenth is dropped when it is read.
+    pub recent_symbols: Vec<String>,
     /// Collapse the Search box by default (File, Options, General): the title bar's search box shrinks to a magnifier. A file that has none reads
     /// the default, off. Read and written through `DiacraftApp::search_collapsed` and
     /// [`DiacraftApp::set_search_collapsed`](crate::app::DiacraftApp::set_search_collapsed).
@@ -77,78 +104,146 @@ pub struct InterfacePrefs {
     /// default, off. Read and written through [`DiacraftApp::developer_mode`](crate::app::DiacraftApp::developer_mode) and
     /// `DiacraftApp::set_developer_mode`.
     pub developer_mode: bool,
+    /// The window's colours (File, Options, General, Color theme; `window.theme`): `system`, the desktop's, `light` or `dark`. A file that has none reads `system`. A word it
+    /// does not know is `system`, and said.
+    pub theme: String,
+    /// Enable AutoConnect (File, Options, Advanced; `window.enableAutoConnect`): the program-wide switch over every drawing's View box. A file that
+    /// has none reads the default, on.
+    pub enable_autoconnect: bool,
+    /// How much a stroke of the Freeform tool is smoothed (File, Options, Advanced; `window.freeformSmoothing`): 0 (Tight) to 10 (Loose). A file that
+    /// has none reads the default, 5. One that is outside the range, or no number, is 5, and said.
+    pub freeform_smoothing: f64,
+    /// Pressing ENTER commits shape text (File, Options, Advanced; `window.enterEndsText`): Enter ends the text being typed on the page, and
+    /// Shift+Enter starts a new line. A file that has none reads the default, off.
+    pub enter_ends_text: bool,
+    /// The person's name (File, Options, General): the author of the comments they add; empty gives `Author` and `A`. A file that has none reads the default, empty. One that
+    /// `comment.author` refuses is dropped, and said.
+    pub user_name: String,
+    /// The person's initials (File, Options, General): empty ones are made from the name. A file that has none reads the default, empty. Ones that `comment.author` refuses
+    /// are dropped, and said.
+    pub user_initials: String,
 }
 
 impl InterfacePrefs {
     /// Brings every value into range, and says, in words for the person, what it changed: nothing for values in range.
     pub(super) fn bring_into_range(&mut self) -> Vec<String> {
         let mut notes = Vec::new();
-        if self.recovery_minutes > MOST_RECOVERY_MINUTES {
-            self.recovery_minutes = MOST_RECOVERY_MINUTES;
-            notes.push(format!("the AutoRecover interval was more than {MOST_RECOVERY_MINUTES} minutes; it is {MOST_RECOVERY_MINUTES} now"));
+        for minutes in [&mut self.recovery_minutes, &mut self.browser_recovery_minutes] {
+            if *minutes > MOST_RECOVERY_MINUTES {
+                *minutes = MOST_RECOVERY_MINUTES;
+                let most = MOST_RECOVERY_MINUTES.to_string();
+                notes.push(filled(said!("the AutoRecover interval was more than {minutes} minutes; it is {minutes} now"), &[("minutes", &most)]));
+            }
         }
         if !names_a_language(&self.language) {
-            notes.push(format!(
-                "the language of the window's words (interface.language) was not auto or a language code such as de or pt-BR; it is {} now",
-                diacraft_i18n::DEFAULT_SETTING
-            ));
+            let sentence =
+                said!("the language of the window's words (interface.language) was not auto or a language code such as de or pt-BR; it is {now} now");
+            notes.push(filled(sentence, &[("now", diacraft_i18n::DEFAULT_SETTING)]));
             self.language = diacraft_i18n::DEFAULT_SETTING.to_owned();
         }
         if RegionalFormat::from_word(&self.region).is_none() {
             let [system, language] = [RegionalFormat::System.word(), RegionalFormat::DisplayLanguage.word()];
-            notes.push(format!("how dates are written (interface.region) was not {system} or {language}; it is {system} now"));
+            let sentence = said!("how dates are written (interface.region) was not {system} or {language}; it is {system} now");
+            notes.push(filled(sentence, &[("system", system), ("language", language)]));
             self.region = system.to_owned();
         }
         let min_gap = bounded_min_gap(self.connection_min_gap);
         if min_gap != self.connection_min_gap {
             self.connection_min_gap = min_gap;
-            notes.push(format!(
-                "the minimum distance between doubled connection points (interface.connection_min_gap) was not a distance {}; it is {} now",
-                crate::edit::min_gap_range(),
-                length_text(min_gap, Unit::Millimetre)
-            ));
+            let sentence = said!(
+                "the minimum distance between doubled connection points (interface.connection_min_gap) was not a distance {range}; it is {now} now"
+            );
+            let now = length_text(min_gap, Unit::Millimetre);
+            notes.push(filled(sentence, &[("range", &crate::edit::min_gap_range()), ("now", &now)]));
         }
         let most = crate::backstage::recent_menu::MOST_RECENT_COUNT;
         if self.recent_count > most {
-            notes.push(format!(
-                "the number of recent drawings (interface.recent_count) was {}, more than the {most} the list keeps; it is {most} now",
-                self.recent_count
-            ));
+            let sentence =
+                said!("the number of recent drawings (interface.recent_count) was {count}, more than the {most} the list keeps; it is {most} now");
+            notes.push(filled(sentence, &[("count", &self.recent_count.to_string()), ("most", &most.to_string())]));
             self.recent_count = most;
         }
         if MacKeyTips::from_word(&self.mac_keytips).is_none() {
             let [off, option, shift_option] = MacKeyTips::WORDS;
-            notes.push(format!(
-                "the key that shows KeyTips on a Mac (interface.mac_keytips) was not {off}, {option} or {shift_option}; it is {off} now"
-            ));
+            let sentence = said!("the key that shows KeyTips on a Mac (interface.mac_keytips) was not {off}, {option} or {shift}; it is {off} now");
+            notes.push(filled(sentence, &[("off", off), ("option", option), ("shift", shift_option)]));
             self.mac_keytips = off.to_owned();
         }
         if !self.last_seen_version.is_empty() && crate::help::update::version_of(&self.last_seen_version).is_none() {
-            notes.push("the version of DiaCraft last started (interface.last_seen_version) was not a version; it is forgotten".to_owned());
+            notes.push(said!("the version of DiaCraft last started (interface.last_seen_version) was not a version; it is forgotten").to_owned());
             self.last_seen_version.clear();
         }
         if ScreenTipStyle::from_word(&self.screentip_style).is_none() {
             let [descriptions, names, none] = ScreenTipStyle::ALL.map(ScreenTipStyle::word);
-            notes
-                .push(format!("the ScreenTip style (interface.screentip_style) was not {descriptions}, {names} or {none}; it is {descriptions} now"));
+            let sentence =
+                said!("the ScreenTip style (interface.screentip_style) was not {descriptions}, {names} or {none}; it is {descriptions} now");
+            notes.push(filled(sentence, &[("descriptions", descriptions), ("names", names), ("none", none)]));
             self.screentip_style = descriptions.to_owned();
         }
         let files = crate::features::data::file::tidy_files(&self.data_files);
         if files != self.data_files {
-            notes.push(format!(
-                "the files the Data Selector offers again (interface.data_files) held entries that are empty, too long, repeated or past the {} it keeps; they are dropped",
-                crate::features::data::file::MOST_RECENT
-            ));
+            let sentence = said!(
+                "the files the Data Selector offers again (interface.data_files) held entries that are empty, too long, repeated or past the {most} it keeps; they are dropped"
+            );
+            notes.push(filled(sentence, &[("most", &crate::features::data::file::MOST_RECENT.to_string())]));
             self.data_files = files;
         }
+        self.bring_symbols_into_range(&mut notes);
         if DataDock::from_word(&self.external_data_dock).is_none() {
             let (bottom, right) = (DataDock::Bottom.word(), DataDock::Right.word());
-            notes.push(format!(
-                "the place of the External Data window (interface.external_data_dock) was not {bottom} or {right}; it is {bottom} now"
-            ));
+            let sentence =
+                said!("the place of the External Data window (interface.external_data_dock) was not {bottom} or {right}; it is {bottom} now");
+            notes.push(filled(sentence, &[("bottom", bottom), ("right", right)]));
             self.external_data_dock = bottom.to_owned();
         }
+        self.bring_window_choices_into_range(&mut notes);
+        self.bring_author_into_range(&mut notes);
+        notes.extend(self.quick_access.bring_into_range());
         notes
+    }
+
+    /// The check of the symbols used last: what is no one character, is a control, stands twice or is past the sixteenth is dropped.
+    fn bring_symbols_into_range(&mut self, notes: &mut Vec<String>) {
+        let symbols = crate::insert::symbol::tidy_symbols(&self.recent_symbols);
+        if symbols != self.recent_symbols {
+            let sentence = said!(
+                "the symbols used last (interface.recent_symbols) held entries that are not one character, are controls, repeated or past the {most} it keeps; they are dropped"
+            );
+            notes.push(filled(sentence, &[("most", &crate::insert::symbol::MOST_RECENT_SYMBOLS.to_string())]));
+            self.recent_symbols = symbols;
+        }
+    }
+
+    /// The checks of the settings the Options dialog shows for the window's colours and the Freeform tool.
+    fn bring_window_choices_into_range(&mut self, notes: &mut Vec<String>) {
+        if ThemeChoice::from_word(&self.theme).is_none() {
+            let [system, light, dark] = ThemeChoice::ALL.map(ThemeChoice::word);
+            let sentence = said!("the color theme of the window (interface.theme) was not {system}, {light} or {dark}; it is {system} now");
+            notes.push(filled(sentence, &[("system", system), ("light", light), ("dark", dark)]));
+            self.theme = system.to_owned();
+        }
+        if !(0.0..=f64::from(MOST_FREEFORM_SMOOTHING)).contains(&self.freeform_smoothing) {
+            self.freeform_smoothing = default_freeform_smoothing();
+            let sentence = said!("the Freeform smoothing (interface.freeform_smoothing) was not a number from 0 to {most}; it is {now} now");
+            let (most, now) = (MOST_FREEFORM_SMOOTHING.to_string(), self.freeform_smoothing.to_string());
+            notes.push(filled(sentence, &[("most", &most), ("now", &now)]));
+        }
+    }
+
+    /// The checks of the name and initials of File, Options, General: what `comment.author` refuses is dropped, so that no comment gets it.
+    fn bring_author_into_range(&mut self, notes: &mut Vec<String>) {
+        if !self.user_name.is_empty()
+            && let Err(why) = author_of(Some(&self.user_name), None)
+        {
+            notes.push(filled(said!("the person's name (interface.user_name) was dropped: {why}"), &[("why", &why)]));
+            self.user_name.clear();
+        }
+        if !self.user_initials.is_empty()
+            && let Err(why) = author_of(None, Some(&self.user_initials))
+        {
+            notes.push(filled(said!("the person's initials (interface.user_initials) were dropped: {why}"), &[("why", &why)]));
+            self.user_initials.clear();
+        }
     }
 }
 
@@ -163,18 +258,35 @@ impl Default for InterfacePrefs {
             new_screen_on_launch: false,
             mac_keytips: MacKeyTips::default().word().to_owned(),
             recovery_minutes: DEFAULT_RECOVERY_MINUTES,
+            browser_recovery_minutes: DEFAULT_BROWSER_RECOVERY_MINUTES,
+            keep_last_version: true,
+            open_published: false,
+            open_exported_picture: true,
             status_bar: crate::window::status_menu::StatusBarPrefs::default(),
+            quick_access: crate::window::title_bar::QuickAccessPrefs::default(),
             last_seen_version: String::new(),
             recent_search: Vec::new(),
             data_files: Vec::new(),
+            recent_symbols: Vec::new(),
             collapse_search: false,
             screentip_style: ScreenTipStyle::default().word().to_owned(),
             other_tips: true,
             tip_keys: true,
             external_data_dock: DataDock::default().word().to_owned(),
             developer_mode: false,
+            theme: ThemeChoice::default().word().to_owned(),
+            enable_autoconnect: true,
+            freeform_smoothing: default_freeform_smoothing(),
+            enter_ends_text: false,
+            user_name: String::new(),
+            user_initials: String::new(),
         }
     }
+}
+
+/// The Freeform smoothing of a window that has set none, on the 0 to 10 scale: the engine's default of 0 to 1.
+fn default_freeform_smoothing() -> f64 {
+    DEFAULT_SMOOTHING * f64::from(MOST_FREEFORM_SMOOTHING)
 }
 
 /// `inches` as a minimum distance the setting takes: the nearest end of the range for a number outside it, and the default for one that is no number (a file may say `nan`).

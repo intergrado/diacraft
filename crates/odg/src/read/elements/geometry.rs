@@ -110,13 +110,18 @@ impl ArcAxes {
 
 /// `svg:viewBox`: four numbers separated by white space or commas. `Err(Empty)` for one of width or height 0 or less.
 pub(crate) fn view_box(text: &str) -> Option<Result<ViewBox, BoxFault>> {
-    let numbers: Vec<f64> =
-        text.split(|c: char| c.is_ascii_whitespace() || c == ',').filter(|s| !s.is_empty()).map(units::number_any).collect::<Option<_>>()?;
-    let [left, top, width, height] = numbers.as_slice() else { return None };
-    if *width <= 0.0 || *height <= 0.0 {
+    let [left, top, width, height] = box_numbers(text)?;
+    if width <= 0.0 || height <= 0.0 {
         return Some(Err(BoxFault::Empty));
     }
-    Some(Ok(ViewBox { left: *left, top: *top, width: *width, height: *height }))
+    Some(Ok(ViewBox { left, top, width, height }))
+}
+
+/// The four numbers of `svg:viewBox`, whatever they are.
+pub(crate) fn box_numbers(text: &str) -> Option<[f64; 4]> {
+    let mut numbers = text.split(|c: char| c.is_ascii_whitespace() || c == ',').filter(|s| !s.is_empty()).map(units::number_any);
+    let four = [numbers.next()??, numbers.next()??, numbers.next()??, numbers.next()??];
+    numbers.next().is_none().then_some(four)
 }
 
 /// The rectangle: one section of `RelMoveTo` (0, 0) and `RelLineTo` (1, 0), (1, 1), (0, 1), (0, 0).

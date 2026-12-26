@@ -2,6 +2,7 @@
 
 pub(crate) mod empty_props;
 pub(crate) mod first_save;
+pub(crate) mod linked_pictures;
 pub(crate) mod meta_edits;
 pub(crate) mod picture_changed;
 pub(crate) mod picture_memory;

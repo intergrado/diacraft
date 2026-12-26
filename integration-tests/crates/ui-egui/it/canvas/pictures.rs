@@ -176,10 +176,10 @@ fn the_progress_card_can_be_cancelled_with_its_button_or_escape() {
         }
         window.step();
         assert!(window.state().opening_now().is_none(), "the card is gone (escape: {by_escape})");
-        assert_eq!(answer.try_recv().expect("the control channel is told").unwrap_err(), "Opening crowded.vsdx was cancelled.");
+        assert_eq!(answer.try_recv().expect("the control channel is told").unwrap_err(), "Opening crowded.vsdx was canceled.");
         assert_eq!(window.state().session().revision(), revision, "the drawing that was open is as it was");
         assert!(window.state().open_error().is_none(), "a cancel is not an error");
-        assert!(window.state().notice().is_some_and(|n| n == "Cancelled opening crowded.vsdx."));
+        assert!(window.state().notice().is_some_and(|n| n == "Canceled opening crowded.vsdx."));
         // Another file can be opened now, and nothing the cancelled thread brings back replaces it.
         let quick = fixture::write(dir.path(), "plans.vsdx", &fixture::demo_vsdx());
         let reply = call_until_answered(&mut window, &tx, &quick);

@@ -22,7 +22,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use craft_proof::{EnglishSource, ProofLang};
+use craft_proof::{EnglishSource, PackLocale, ProofLang};
 use diacraft_doc::lang::Tag;
 
 use crate::budget::MAX_DOC_LANGUAGES;
@@ -103,6 +103,8 @@ struct Entry {
     state: State,
     /// The estimated memory of a file dictionary craft-proof's budget does not count.
     bytes: u64,
+    /// The language craft-proof checks the tag in, known once the dictionary is read.
+    language: Option<ProofLang>,
 }
 
 /// What a host says when a dictionary that loaded on its own thread is ready, so that it can draw again.
@@ -155,7 +157,7 @@ impl Sources {
             if table.entries.get(tag.as_str()).is_some_and(|e| e.generation == now) {
                 return;
             }
-            table.entries.insert(tag.as_str().to_owned(), Entry { generation: now, state: State::Loading, bytes: 0 });
+            table.entries.insert(tag.as_str().to_owned(), Entry { generation: now, state: State::Loading, bytes: 0, language: None });
             (table.folders.clone(), table.offered.clone())
         };
         spawn_read(Arc::clone(&self.shared), tag.clone(), folders, offered);
@@ -181,6 +183,14 @@ impl Sources {
             State::Missing(name) => Err(Why::Missing(name)),
             State::Unreadable(reason) => Err(Why::Unreadable(reason)),
         }
+    }
+
+    /// The language craft-proof checks `tag` in: the region's own dictionary where one is installed. It is kept with the state, so a change of folders, packs or
+    /// registered pairs asks again.
+    pub(crate) fn language(&self, tag: &Tag) -> ProofLang {
+        let now = craft_proof::dictionary_generation();
+        let kept = lock(&self.shared.table).entries.get(tag.as_str()).filter(|e| e.generation == now).and_then(|e| e.language);
+        kept.unwrap_or_else(|| language_of(tag))
     }
 
     /// Counts `tag` toward the languages of the open drawing.
@@ -259,17 +269,24 @@ impl Sources {
         out
     }
 
-    /// Where a dictionary that would serve `tag` comes from, when it is known without reading one: what its state says, else one of `available` of the same proofing
-    /// language. `available` is what [`Sources::available`] gave, so that a caller that asks about many languages makes it once.
+    /// Where a dictionary that would serve `tag` comes from, when it is known without reading one: what its state says, else the one of `available` that is the
+    /// tag's region's own, else one of the same proofing language. `available` is what [`Sources::available`] gave, so that a caller that asks about many languages
+    /// makes it once.
     pub fn known_among(&self, tag: &Tag, available: &[(String, Source)]) -> Option<Source> {
         if let Some(State::Ready(source)) = self.state(tag) {
             return Some(source);
         }
-        let wanted = ProofLang::from_tag(Some(tag.as_str()));
-        if wanted == ProofLang::Other {
+        let language = language_of(tag);
+        if language == ProofLang::Other {
             return None;
         }
-        available.iter().find(|(have, _)| ProofLang::from_tag(Some(have)) == wanted).map(|(_, source)| source.clone())
+        let own = language.pack_locale();
+        let whole = ProofLang::from_tag(Some(tag.as_str()));
+        available
+            .iter()
+            .find(|(have, _)| own.is_some() && PackLocale::new(have) == own)
+            .or_else(|| available.iter().find(|(have, _)| ProofLang::from_tag(Some(have)) == whole))
+            .map(|(_, source)| source.clone())
     }
 
     /// The folders dictionaries are read from: the person's, and the packs that ship with the program.
@@ -315,14 +332,15 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 fn read_into(shared: &Shared, tag: &Tag, folders: &Folders, offered: &HashSet<English>) -> State {
     // Read before the load: a change while it runs makes the state stale.
     let generation = craft_proof::dictionary_generation();
-    let (state, bytes) = read(tag, folders, offered);
+    let language = language_of(tag);
+    let (state, bytes) = read(tag, language, folders, offered);
     let mut table = lock(&shared.table);
     if state == State::Loading
         && let Some(english) = English::of(tag)
     {
         table.wanted.insert(english);
     }
-    table.entries.insert(tag.as_str().to_owned(), Entry { generation, state: state.clone(), bytes });
+    table.entries.insert(tag.as_str().to_owned(), Entry { generation, state: state.clone(), bytes, language: Some(language) });
     drop(table);
     state
 }
@@ -347,20 +365,35 @@ fn spawn_read(shared: Arc<Shared>, tag: Tag, folders: Folders, offered: HashSet<
     done(&shared, &tag);
 }
 
+/// The language of `tag` with the dictionaries installed now: a Spanish or German region with a dictionary of its own is checked by it.
+fn language_of(tag: &Tag) -> ProofLang {
+    ProofLang::of_installed(Some(tag.as_str()))
+}
+
+/// Why `tag`, checked in `language`, has no dictionary that reads; `None` when it has one.
+fn not_ready(tag: &Tag, language: ProofLang) -> Option<State> {
+    // craft-proof's answers for a tag are about the tag alone, so a region's own dictionary is asked of its language.
+    if language != ProofLang::from_tag(Some(tag.as_str())) {
+        return (!language.is_proofed())
+            .then(|| craft_proof::dictionary_load_error(language).map_or_else(|| State::Missing(tag.as_str().to_owned()), State::Unreadable));
+    }
+    let name = craft_proof::missing_dictionary(Some(tag.as_str()))?;
+    Some(match craft_proof::unreadable_dictionary(Some(tag.as_str())) {
+        Some((_, _, reason)) => State::Unreadable(reason),
+        None => State::Missing(name.to_owned()),
+    })
+}
+
 /// The state of `tag`, loading its dictionary, and the memory estimate of a file craft-proof does not count.
-fn read(tag: &Tag, folders: &Folders, offered: &HashSet<English>) -> (State, u64) {
-    let language = ProofLang::from_tag(Some(tag.as_str()));
+fn read(tag: &Tag, language: ProofLang, folders: &Folders, offered: &HashSet<English>) -> (State, u64) {
     if English::of(tag).is_some_and(|english| offered.contains(&english) && !english.is_registered()) {
         return (State::Loading, 0);
     }
     if language == ProofLang::Other {
         return (State::Missing(tag.as_str().to_owned()), 0);
     }
-    if let Some(name) = craft_proof::missing_dictionary(Some(tag.as_str())) {
-        return match craft_proof::unreadable_dictionary(Some(tag.as_str())) {
-            Some((_, _, reason)) => (State::Unreadable(reason), 0),
-            None => (State::Missing(name.to_owned()), 0),
-        };
+    if let Some(state) = not_ready(tag, language) {
+        return (state, 0);
     }
     let source = source_of(language, folders);
     let counted = matches!(language, ProofLang::Pack(_) | ProofLang::De | ProofLang::Bg);

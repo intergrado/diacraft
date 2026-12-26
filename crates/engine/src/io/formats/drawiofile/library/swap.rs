@@ -1,19 +1,26 @@
 //! The phases of the swap of marked library shapes.
 
+mod bpmn_data;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::{Document, Owner, Shape, ShapeRef};
+use diacraft_doc::{Cell, CellAddr, Document, Owner, RowKey, Shape, ShapeRef, Sheet, Value};
 use diacraft_mxfile::Report;
+use diacraft_mxfile::library;
 
 use crate::draw::Reader;
 use crate::draw::page_index::{InUse, KeptPageIndex};
 
 use super::alike::Alike;
+use super::hidden::hide_members;
 use super::{
     Mark, Marks, Pending, Prepared, Settled, back_to_stand_ins, connection, glued_rows, instance, navigate, page_mut, paint_parts, put_rows, reglue,
-    settle, share_alike, strip_marks,
+    settle, share_alike, strip_marks, user_text,
 };
+
+/// The master of a note, which points at a shape with a leader that the file's shape has not.
+const NOTE: &str = "bpmn.text-annotation";
 
 /// The marks of a drawing by the master they name and the page they are on.
 type Uses = Vec<BTreeMap<usize, u64>>;
@@ -63,9 +70,11 @@ pub(super) fn swap_each(doc: &mut Document, marks: &Marks, masters: &[Option<Pre
     let mut failed = Failed::new();
     let mut pending = Vec::new();
     for (at, mark) in marks.list.iter().enumerate() {
+        let data = bpmn_data::of(doc, marks, mark, masters);
         let Some(part) = page_mut(doc, mark.page) else { continue };
         let Some(slot) = navigate(&mut part.shapes, &mark.path) else { continue };
         let stand_in: &Shape = slot;
+        let wordless = user_text(&stand_in.sheet, library::MARK_UNLABELLED).is_some();
         let made = masters.get(mark.target).and_then(Option::as_ref).and_then(|master| Some((master, instance(stand_in, mark, master)?)));
         let Some((master, (mut shape, own))) = made else {
             // The shape stays the stand-in it was.
@@ -76,13 +85,27 @@ pub(super) fn swap_each(doc: &mut Document, marks: &Marks, masters: &[Option<Pre
             continue;
         };
         let rows = glued.get(&(mark.page, mark.id)).unwrap_or(&none);
-        let waits = connection(Arc::make_mut(&mut shape.sheet), mark, master, rows);
+        let sheet = Arc::make_mut(&mut shape.sheet);
+        if wordless {
+            draw_no_words(sheet);
+        }
+        bpmn_data::write(sheet, &data);
+        if marks.targets.get(mark.target).is_some_and(|target| target == NOTE) {
+            crate::draw::callouts::keep_as_read(sheet);
+        }
+        let waits = connection(sheet, mark, master, rows);
         *slot = Arc::new(shape);
         if waits {
             pending.push(Pending { mark: at, own });
         }
     }
     (failed, pending)
+}
+
+/// Sets the form of the master without words on an instance (`User.Unlabelled` TRUE). A sheet that has no room for the row shows the words.
+fn draw_no_words(sheet: &mut Sheet) {
+    let on = Cell::with_formula("TRUE", Value::from_number(1.0)).with_unit("BOOL");
+    sheet.set_cell(&CellAddr::in_row("User", None, RowKey::name("Unlabelled"), "Value"), on).ok();
 }
 
 /// Settles the rows of the shapes whose standard rows are glued to or added for, in one reader of the drawing.
@@ -151,6 +174,11 @@ pub(super) fn attach_members(doc: &mut Document, marks: &Marks, masters: &[Optio
         // A refusal leaves the instance without its members listed, which the resolver and the renderer take from the master.
         crate::stencil::attach_members(doc, page, mark.id, master.id, 0).ok();
         paint_parts(doc, mark, master);
+        if mark.hidden
+            && let Some(slot) = page_mut(doc, mark.page).and_then(|page| navigate(&mut page.shapes, &mark.path))
+        {
+            hide_members(&mut Arc::make_mut(slot).children, 0);
+        }
         share_alike(doc, mark, master.id, &mut alike);
     }
 }

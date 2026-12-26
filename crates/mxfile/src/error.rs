@@ -6,6 +6,13 @@
 
 use std::fmt;
 
+/// Marks a sentence that a person reads: the rows of the catalogs are made from these (`cargo xtask i18n`), as from the engine's `said!`.
+macro_rules! said {
+    ($text:literal) => {
+        $text
+    };
+}
+
 /// The class words of the refusals. A harness compares these, and not the wording.
 pub mod class {
     /// The bytes are not a drawing: another root, an image with no drawing, a ZIP, anything else. The engine then tries the next reader.
@@ -61,7 +68,7 @@ impl DrawioError {
 
     /// The bytes are not a drawing.
     pub(crate) fn not_a_drawing() -> DrawioError {
-        DrawioError::new(ErrorKind::NotMine, class::NOT_A_DRAWING, "This file is not a diagram file that DiaCraft reads.")
+        DrawioError::new(ErrorKind::NotMine, class::NOT_A_DRAWING, said!("This file is not a diagram file that DiaCraft reads."))
     }
 
     /// A file, a page or a value over a cap, with the cap said in `what`.
@@ -79,13 +86,16 @@ impl DrawioError {
         DrawioError::new(
             ErrorKind::TooBig,
             class::OUT_OF_MEMORY,
-            format!("The drawing in this file needs more memory than DiaCraft has for it (more than {} for its shapes).", size_words(max)),
+            format!(
+                said!("The drawing in this file needs more memory than DiaCraft has for it (more than {size} for its shapes)."),
+                size = size_words(max)
+            ),
         )
     }
 
     /// Memory ran out.
     pub(crate) fn out_of_memory() -> DrawioError {
-        DrawioError::new(ErrorKind::TooBig, class::OUT_OF_MEMORY, "There was not enough memory to read this file.")
+        DrawioError::new(ErrorKind::TooBig, class::OUT_OF_MEMORY, said!("There was not enough memory to read this file."))
     }
 }
 

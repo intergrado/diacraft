@@ -16,7 +16,7 @@ pub(crate) use survey::Survey;
 
 use std::sync::Arc;
 
-use diacraft_doc::{CellAddr, Document, FormulaSlot, Master, Owner, RowKey, ShapeRef, SheetRef};
+use diacraft_doc::{CellAddr, FormulaSlot, Master, Owner, RowKey, ShapeRef, SheetRef};
 use diacraft_formula::Expr;
 use diacraft_geom::{combined_fill, finite_or_zero, kurbo::Size};
 use kurbo::{Affine, BezPath};
@@ -26,7 +26,7 @@ use crate::cells::read::{Cx, sheet_of};
 use crate::cells::style::{FillLook, Looks};
 use crate::frames::frame::local_transform;
 use crate::frames::limits::{MAX_END_DEPTH, MAX_END_ROWS, MAX_END_SECTIONS, MAX_END_SHAPES};
-use crate::painting::line::ends::{Course, EndPart, classify, subpaths};
+use crate::painting::line::ends::{Course, EndPart, classify, lines, segments};
 
 /// The `PatternFlags` bit that makes a master a line end.
 const IS_END: u32 = 2;
@@ -105,11 +105,6 @@ pub(crate) fn used_name(cx: &Cx<'_, '_>, at: &SheetRef, cell: &str) -> Option<Ar
     }
 }
 
-/// The master a `USE` name finds: the first master of the document whose `NameU` or `UniqueID` is the name, as `calc` finds a master by name.
-pub(crate) fn master_named<'d>(doc: &'d Document, name: &str) -> Option<&'d Master> {
-    doc.masters.iter().find(|m| m.name_u.as_deref() == Some(name) || m.unique_id.as_deref() == Some(name)).map(|m| &**m)
-}
-
 /// Counts what `master` holds against `caps`: `Err(PastCaps)` past one, `Err(NoGeometry)` for a master with no top shape (or not exactly one where `caps` asks for one) or no section in any
 /// shape. A look at each layer of each shape, not at each row, so a master of a million rows costs what a master of ten does; nothing is built. **The one count** a line end and a pattern share.
 pub(crate) fn count(cx: &Cx<'_, '_>, master: &Master, caps: &Caps) -> Result<Count, Refusal> {
@@ -174,9 +169,9 @@ pub(crate) fn survey(cx: &Cx<'_, '_>, master: &Master) -> Result<Survey, Refusal
     Ok(Survey { shapes, rows, flags, master: master.id })
 }
 
-/// How many copies of an end a line of this `path` takes at each of its ends: one for every open piece of it, which is what `ends::plan` puts a mark on.
-pub(crate) fn copies_on(path: &BezPath) -> usize {
-    subpaths(path).iter().filter(|piece| matches!(classify(piece), Course::Open(_))).count()
+/// How many copies of an end a line of this `path` takes at each of its ends: one for every open line of it, which is what `ends::plan` puts a mark on.
+pub(crate) fn copies_on(path: &BezPath, jump_gaps: bool) -> usize {
+    lines(path, jump_gaps).iter().filter(|line| matches!(classify(&segments(line)), Course::Open(_))).count()
 }
 
 /// The text of the `Value` of the `User` row `name` of the shape at `at`.

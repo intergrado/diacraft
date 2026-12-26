@@ -1,5 +1,6 @@
 //! The modal sections, keys, notes and apply of the Page Setup dialog.
 
+use diacraft_i18n::{reason, tl};
 use egui::{Context, Key, Modifiers, RichText, Ui};
 
 use super::dialog_tab::DialogTab;
@@ -56,7 +57,7 @@ impl DiacraftApp {
 
 /// The title and the row of tabs.
 pub(super) fn page_setup_header(ui: &mut Ui, t: &Tokens, dialog: &mut Dialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    ui.label(RichText::new("Page Setup").font(theme::font(size::TAB + 1.0)).color(t.text));
+    ui.label(RichText::new(tl!("Page Setup")).font(theme::font(size::TAB + 1.0)).color(t.text));
     ui.add_space(6.0);
     tab_strip(ui, t, dialog, seen);
     ui.add_space(6.0);
@@ -98,7 +99,7 @@ pub(super) fn page_setup_content(
 /// The refusal of OK, when there is one.
 pub(super) fn page_setup_error(ui: &mut Ui, t: &Tokens, dialog: &Dialog) {
     if let Some(error) = &dialog.error {
-        ui.add(egui::Label::new(RichText::new(error).font(theme::font(size::LABEL)).color(t.notice_text)).wrap());
+        ui.add(egui::Label::new(RichText::new(reason(error)).font(theme::font(size::LABEL)).color(t.notice_text)).wrap());
         ui.add_space(4.0);
     }
 }
@@ -108,7 +109,9 @@ pub(super) fn page_setup_buttons(ui: &mut Ui, dialog: &Dialog, seen: &mut Vec<(S
     ui.horizontal(|ui| {
         crate::window::widgets::dialog_help(ui, "page_setup", Some(dialog.tab.name()));
         let can_apply = dialog.can_apply();
-        for (label, key, enabled) in [("OK", "pagesetup.ok", true), ("Apply", "pagesetup.apply", can_apply), ("Cancel", "pagesetup.cancel", true)] {
+        for (label, key, enabled) in
+            [(tl!("OK"), "pagesetup.ok", true), (tl!("Apply"), "pagesetup.apply", can_apply), (tl!("Cancel"), "pagesetup.cancel", true)]
+        {
             let words = RichText::new(label).font(theme::font(size::LABEL));
             let button = ui.add_enabled(enabled, egui::Button::new(words).min_size(egui::vec2(84.0, 26.0)));
             seen.push((key.to_owned(), button.rect, enabled));
@@ -129,7 +132,7 @@ pub(super) fn page_setup_keys(ctx: &Context, typing: bool, list_open: bool, spac
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             press.cancel = true;
         }
-        if !typing && crate::window::widgets::take_default_enter(ctx) {
+        if !typing && crate::window::widgets::take_default_enter(ctx, list_open) {
             press.ok = true;
         }
     }

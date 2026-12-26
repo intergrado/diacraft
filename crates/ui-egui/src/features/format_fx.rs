@@ -77,7 +77,7 @@ impl StopEdit {
             add: flag(CMD, params, "add_stop").map_err(words)?.unwrap_or(false),
             colour: optional_text(CMD, params, "stop_color")
                 .map_err(words)?
-                .map(|hex| Rgb::parse(hex).ok_or_else(|| "`stop_color` must be a colour like #3C78D8".to_owned()))
+                .map(|hex| Rgb::parse(hex).ok_or_else(|| "`stop_color` must be a color like #3C78D8".to_owned()))
                 .transpose()?,
             position: number_in("stop_position", 0.0, 1.0)?,
             transparency: number_in("stop_transparency", 0.0, 100.0)?,
@@ -257,7 +257,7 @@ impl DiacraftApp {
     }
 
     /// Whether Remove Theme can be used, and in words why not: a shape is selected and one of the shapes selected, or a shape inside one, has a theme it can lose. At most
-    /// the first 5,000 shapes of a selection are read, as for Allow Themes.
+    /// the first 5,000 shapes of a selection are read.
     pub(crate) fn remove_theme_verdict(&self) -> std::result::Result<(), String> {
         let Some(doc) = self.session.document() else { return Err("no document open".to_owned()) };
         if self.ui.edit.selection().is_empty() {
@@ -271,12 +271,12 @@ impl DiacraftApp {
         }
     }
 
-    /// Whether the Allow Themes box reads ticked: no shape selected on the page the selection is on holds one of the six theme locks. With nothing selected it reads ticked, as it
-    /// does for a shape that follows the theme. At most the first 5,000 shapes of a selection are read, as the Protection dialog's are.
+    /// Whether the Allow Themes box reads ticked: the shape selected first holds none of the six theme locks. With nothing selected it reads ticked, as it does for a
+    /// shape that follows the theme.
     pub(crate) fn themes_allowed(&self) -> bool {
         let (Some(doc), Some(page)) = (self.session.document(), self.ui.edit.selection_page()) else { return true };
-        self.ui.edit.selection().is_empty()
-            || self.kept_verdict(|a| &mut a.themes_allowed, || diacraft_engine::theme::themes_allowed(doc, page, &self.selection_read()))
+        let Some(&first) = self.ui.edit.selection().first() else { return true };
+        self.kept_verdict(|a| &mut a.themes_allowed, || diacraft_engine::theme::themes_allowed(doc, page, first))
     }
 
     /// The shapes of the selection a verdict about themes reads.
@@ -312,7 +312,7 @@ impl DiacraftApp {
         let revision = self.session.revision();
         let again = self.ui.panes.format.fx.live.as_ref().is_some_and(|(held, rev)| held == key && *rev == revision);
         if again && let Err(e) = self.execute("edit.undo", &json!({})) {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
             self.ui.panes.format.fx.live = None;
             return;
         }
@@ -328,7 +328,7 @@ impl DiacraftApp {
                 self.ui.panes.format.fx.live = (after != before).then(|| (key.to_owned(), after));
             }
             Err(e) => {
-                self.set_notice(&e.to_string());
+                self.say_failure(&e);
                 self.ui.panes.format.fx.live = None;
             }
         }

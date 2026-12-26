@@ -9,8 +9,9 @@ use std::sync::Arc;
 
 use diacraft_calc::{CellAddress, EvalCtx, EvalOptions, Evaluator, Value};
 use diacraft_doc::{Cell, CellAddr, CellEdit, Document, Owner, RowKey, ShapeRef, SheetRef, WriteOrigin};
+use diacraft_fonts::FontDb;
 use diacraft_render::export::export_limits;
-use diacraft_render::{Limits, Parallel, Renderer, SkipKind, WorkedCache};
+use diacraft_render::{Limits, Parallel, Renderer, SkipKind, WorkedCache, with_face_reader, with_text_measurer};
 use diacraft_testkit::build::{ShapeBuilder, StyleBuilder};
 use diacraft_testkit::theme::ThemeXml;
 
@@ -207,10 +208,15 @@ fn the_frames_of_a_document_work_out_at_most_the_steps_its_cache_has_in_all() {
     }
 }
 
-/// A formula with no saved value of a little over a million steps, which gives `answer`: a text of a thousand letters grown to a million, and each letter of that replaced.
+/// A formula with no saved value of a little over a million steps, which gives `answer`.
 fn a_million_steps(answer: &str) -> Cell {
-    let thousand = "a".repeat(1_000);
-    Cell::with_formula(&format!("LEN(SUBSTITUTE(SUBSTITUTE(\"{thousand}\",\"a\",\"{thousand}\"),\"a\",\"b\"))*0+{answer}"), None)
+    thousands_of_steps(1_000, answer)
+}
+
+/// A formula with no saved value of a little over `thousands` thousand steps, which gives `answer`: a text of as many letters, each grown to a thousand, and each letter of that replaced.
+fn thousands_of_steps(thousands: usize, answer: &str) -> Cell {
+    let (few, thousand) = ("a".repeat(thousands), "a".repeat(1_000));
+    Cell::with_formula(&format!("LEN(SUBSTITUTE(SUBSTITUTE(\"{few}\",\"a\",\"{thousand}\"),\"a\",\"b\"))*0+{answer}"), None)
 }
 
 /// The cells of `doc` that a frame of these limits leaves to their defaults, and the steps it spends on them, with no clock to end it.
@@ -225,7 +231,8 @@ fn left_and_spent(doc: &Arc<Document>, limits: Limits) -> (usize, u64) {
 
 #[test]
 fn an_export_works_out_the_cells_of_a_page_that_a_frame_of_the_window_has_no_steps_for() {
-    let squares = (0..40).map(|i| rect(i + 1, 0.05 * f64::from(i), 0.0, 0.04, 0.04).set(CellAddr::direct("LineCap"), a_million_steps("1")));
+    // Half a million steps for each square, which is within what one shape may take.
+    let squares = (0..80).map(|i| rect(i + 1, 0.05 * f64::from(i), 0.0, 0.04, 0.04).set(CellAddr::direct("LineCap"), thousands_of_steps(500, "1")));
     let doc = Arc::new(one_page(squares.collect()));
     let (left, spent) = left_and_spent(&doc, Limits::default());
     assert!(left > 0 && spent <= Limits::default().max_unsaved_steps, "a window's frame left {left} cells, after {spent} steps");
@@ -234,20 +241,73 @@ fn an_export_works_out_the_cells_of_a_page_that_a_frame_of_the_window_has_no_ste
     assert!(spent > 40_000_000, "{spent} steps");
 }
 
-/// The clock of an export is looked at between shapes: what one shape of a crafted file can ask for is bounded beside it.
-#[test]
-fn one_shape_of_an_export_takes_no_more_steps_than_a_whole_frame_of_the_window() {
-    let mut shape = shape_at(1, 0.5, 0.5, 1.0, 1.0).row_type("Geometry", Some(0), RowKey::Ix(1), "MoveTo");
+/// A shape of an inch whose geometry is 59 formulas with no saved value, of a million steps each.
+fn sixty_million_steps(id: u32, x: f64, y: f64) -> ShapeBuilder {
+    let mut shape = shape_at(id, x, y, 1.0, 1.0).row_type("Geometry", Some(0), RowKey::Ix(1), "MoveTo");
     for row in 2..=60 {
         shape = shape
             .row_type("Geometry", Some(0), RowKey::Ix(row), "LineTo")
             .set(CellAddr::in_row("Geometry", Some(0), RowKey::Ix(row), "X"), a_million_steps("0.5"))
             .row_cell("Geometry", Some(0), RowKey::Ix(row), "Y", "0.5");
     }
-    let (left, spent) = left_and_spent(&Arc::new(one_page(vec![shape])), export_limits());
+    shape
+}
+
+/// The clock of an export is looked at between shapes: what one shape of a crafted file can ask for is bounded beside it.
+#[test]
+fn one_shape_of_an_export_takes_no_more_steps_than_a_whole_frame_of_the_window() {
+    let (left, spent) = left_and_spent(&Arc::new(one_page(vec![sixty_million_steps(1, 0.5, 0.5)])), export_limits());
     let most = Limits::default().max_unsaved_steps;
     assert!(spent <= most, "{spent} steps for one shape, and {most} is the most there are");
     assert!(left > 20, "and the picture says which cells were left: {left} of 59");
+}
+
+/// A frame that meets one crafted shape goes on: the shape has the steps of one shape and no more, in the window and in an export, and the shapes after it are drawn as their formulas say. One of them
+/// names a shape of the page, so it reads the list of the page's shapes.
+#[test]
+fn a_crafted_shape_is_left_to_its_defaults_and_the_shapes_after_it_are_drawn_whole() {
+    let formula = |cell: &str| Cell::with_formula(cell, None);
+    let after = rect(2, 2.0, 0.5, 1.0, 1.0).set(CellAddr::direct("FillForegnd"), formula("RGB(Sheet.3!User.Red,20,30)"));
+    let last = rect(3, 0.0, 2.5, 1.0, 1.0).set(CellAddr::direct("PinX"), formula("1+1")).cell("FillForegnd", "#FF0000");
+    let last = last.row_cell("User", None, RowKey::name("Red"), "Value", "10");
+    let doc = Arc::new(one_page(vec![sixty_million_steps(1, 0.5, 0.5), after, last]));
+    for (what, limits) in [("the window", Limits::default()), ("an export", export_limits())] {
+        let (left, spent) = left_and_spent(&doc, limits);
+        assert!(spent <= 751_000, "{what}: {spent} steps for one crafted shape and two others");
+        assert_eq!(left, 59, "{what}: each of the crafted shape's 59 cells is noted, and none of another shape");
+    }
+    let one = draw_whole(&mut Renderer::new(), &doc);
+    assert!(one.is(2.5, 1.0, (10, 20, 30), 2), "the shape after the crafted one has its own fill: {:?}", one.at(2.5, 1.0));
+    assert!(one.is_red(2.5, 3.0), "the last stands where its formula says: {:?}", one.at(2.5, 3.0));
+    for threads in [2, 7] {
+        let mut renderer = Renderer::new();
+        renderer.set_parallel(Parallel::eager(threads));
+        let many = draw_whole(&mut renderer, &doc);
+        assert!(many.r.rgba_premul == one.r.rgba_premul, "{threads} threads: the frame is not the one drawn on one");
+        assert_eq!(many.r.skipped, one.r.skipped, "{threads} threads");
+    }
+}
+
+/// The faces of a drawing's texts and the fit of its words are read a shape at a time with one reading for them all (a save as `.odg`, the cards of an organization chart).
+#[test]
+fn the_face_and_the_fit_of_a_shape_after_a_crafted_one_are_what_its_formulas_say() {
+    let row = |name: &str| CellAddr::in_row("Character", None, RowKey::Ix(0), name);
+    let words = |id: u32| rect(id, 0.5, 0.5, 1.0, 0.5).cell("TxtWidth", "1").cell("TxtHeight", "0.5").text("two words");
+    // Forty cells of a million steps each, which the crafted cell adds up.
+    let user = |i: u32| CellAddr::in_row("User", None, RowKey::name(&format!("r{i}")), "Value");
+    let sum = (0..40).map(|i| format!("User.r{i}")).collect::<Vec<_>>().join("+");
+    let crafted =
+        |name: &str| (0..40).fold(words(1).set(row(name), Cell::with_formula(&sum, None)), |shape, i| shape.set(user(i), a_million_steps("1")));
+    let plain = words(2).set(row("Font"), Cell::with_formula("\"Ari\"&\"al\"", None)).set(row("Size"), Cell::with_formula("1+1", None));
+    let doc = one_page(vec![crafted("Font"), plain]);
+    let at = |place: u32| ShapeRef::top(Owner::Page(1), place);
+    let named = with_face_reader(&doc, |faces| [0, 1].map(|place| faces.named_font(&at(place), 0)));
+    assert_eq!(named, [None, Some("Arial".to_owned())]);
+    let plain = words(2).set(row("Size"), Cell::with_formula("1+1", None));
+    let doc = one_page(vec![crafted("Size"), plain]);
+    let past =
+        with_text_measurer(&doc, &FontDb::bundled(), |measurer| [0, 1].map(|place| measurer.fit(&at(place), &[], 1.0).map(|fit| fit.overflow)));
+    assert_eq!(past, [Some(false), Some(true)], "words two inches high are past a block of half an inch");
 }
 
 #[test]

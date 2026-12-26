@@ -26,13 +26,14 @@ use diacraft_graphml::{Drawing, ErrorKind, Graph, Notes};
 
 use crate::Session;
 use crate::drawiofile::Done;
-use crate::error::{Result, cannot_open};
+use crate::error::{Result, cannot_import};
 use crate::graphpage::arrange::Drawn;
 use crate::graphpage::lettering::{Families, Ruler, faces};
 use crate::graphpage::refusal::{Refusal, Trouble};
 use crate::graphpage::{Meter, NoMemory};
 use crate::import::Imported;
 use crate::memory::Reservation;
+use crate::said;
 
 /// The longest the drawing's name is, in characters.
 const NAME_CHARS: usize = 128;
@@ -84,20 +85,8 @@ fn refusal(error: &diacraft_graphml::Error) -> Refusal {
 
 /// The refusal of a compressed file.
 fn compressed() -> Refusal {
-    let words = "this is compressed GraphML (.graphmlz), which DiaCraft does not read: save it as a .graphml file, and open that".to_owned();
+    let words = said!("this is compressed GraphML (.graphmlz), which DiaCraft does not read: save it as a .graphml file, and open that").to_owned();
     Refusal { trouble: Trouble::NotOurs, class: "graphml_compressed", words }
-}
-
-/// Whether `words` are those the file called `name` is refused in here. They say what a person can mend in a text, so a window shows them as they are.
-pub fn is_refusal(name: &str, words: &str) -> bool {
-    if !(is_named(name) || is_compressed(name)) {
-        return false;
-    }
-    words.starts_with("this graph cannot be read (graphml_damaged): ")
-        || words.starts_with("this graph is too big to open safely (graphml_too_large): ")
-        || words.starts_with("this graph is too big to open safely (graphml_out_of_memory): ")
-        || words.ends_with(" (graphml_not_a_graph)")
-        || words.ends_with(" (graphml_compressed)")
 }
 
 /// Reads `bytes`, the file called `name`, within `reserved` bytes for the file, what is read of it and the drawing.
@@ -168,11 +157,11 @@ pub(crate) fn open(s: &mut Session, cmd: &str, path: &str, bytes: Vec<u8>, reser
     let size = bytes.len();
     let held = crate::nativefile::open::held_by(s, reservation);
     let (doc, imported) = read(&bytes, path, reservation.bytes())
-        .map_err(|refusal| cannot_open(cmd, refusal.problem(&held), refusal.said(&held, reservation.beside_reads())))?;
+        .map_err(|refusal| cannot_import(cmd, refusal.problem(&held), refusal.refusal(&held), refusal.said(&held, reservation.beside_reads())))?;
     drop(bytes);
     let pages = doc.pages.len();
     s.replace_document(cmd, doc)?;
-    Ok(Done { imported, form: "text", pages, bytes: size })
+    Ok(Done { imported, form: "text", pages, bytes: size, diagram: None })
 }
 
 /// A GraphML file read with no session, for the command line's `export`: `Ok(None)` for a file with another name and for a package, which the caller gives to the next reader.

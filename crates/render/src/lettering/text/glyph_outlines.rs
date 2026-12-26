@@ -1,6 +1,6 @@
-//! The outlines of one run's glyphs, placed in the block's frame.
+//! The outlines of glyphs of one run, placed in the block's frame.
 
-use diacraft_text::GlyphRun;
+use diacraft_text::{GlyphRun, PlacedGlyph};
 use kurbo::{Affine, BezPath};
 
 use crate::frames::frame::Frame;
@@ -9,11 +9,11 @@ use crate::frames::skips::SkipKind;
 use crate::painting::target::Target;
 
 impl<T: Target> Frame<'_, '_, '_, T> {
-    pub(super) fn glyph_outlines(&mut self, run: &GlyphRun, glyphs: &mut usize, who: &dyn Fn() -> String) -> BezPath {
+    pub(super) fn glyph_outlines(&mut self, run: &GlyphRun, placed: &[PlacedGlyph], glyphs: &mut usize, who: &dyn Fn() -> String) -> BezPath {
         let scale = run.size / run.face.units_per_em().max(1.0);
         let lying = if run.turned { Affine::rotate(-std::f64::consts::FRAC_PI_2) } else { Affine::IDENTITY };
         let mut combined = BezPath::new();
-        for g in &run.glyphs {
+        for g in placed {
             if *glyphs >= MAX_GLYPHS_PER_BLOCK {
                 self.cx.note(SkipKind::GlyphsCut, who);
                 break;

@@ -166,13 +166,15 @@ impl Target for Canvas {
         self.surface.ctx.reset_paint_transform();
     }
 
-    fn stroke(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint) {
+    fn stroke_with_paint_transform(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint, paint_transform: Affine) {
         let ctx = &mut self.surface.ctx;
         ctx.set_transform(self.surface.to_px);
         ctx.set_paint(to_vello(paint));
+        ctx.set_paint_transform(paint_transform);
         let (path, stroke) = points::for_stroker(path, stroke);
         ctx.set_stroke(stroke.into_owned());
         ctx.stroke_path(&path);
+        ctx.reset_paint_transform();
     }
 
     fn blurred<F: FnOnce(&mut Canvas)>(&mut self, sigma: f64, draw: F) {
@@ -271,6 +273,10 @@ impl Target for Canvas {
             self.open.pop();
             self.surface.ctx.pop_clip();
         }
+    }
+
+    fn shares_images(&self) -> bool {
+        true
     }
 
     /// The image is stretched, not tiled, and what is drawn is cut by the clip in force.

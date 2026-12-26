@@ -9,6 +9,7 @@ The window has the same parts in the desktop app and in the browser version. Fro
 
 - the title bar;
 - the ribbon;
+- a row of tabs, one for each open drawing, when more than one is open;
 - the drawing area, with the Shapes window at its left and the panes at its right;
 - the page tabs and the status bar.
 
@@ -22,7 +23,7 @@ The strip at the top holds, from the left:
 - The drawing's name and then DiaCraft's, such as *Drawing1 - DiaCraft*. A star in front of the name means the drawing has unsaved changes.
 - **Search**, a box that finds commands and leads into help. See [The Search box](#search).
 - **Comments**, which opens and closes the Comments pane. A number on it says how many comments the drawing holds.
-- **Account**, which is greyed.
+- **Account**, which is grayed.
 
 When DiaCraft draws the window's frame itself, the window's own buttons are at one end of the bar. Then drag an empty part of the bar to move the window, and double-click it to fill the screen or bring the window back.
 
@@ -34,16 +35,20 @@ Type a few words and choose what DiaCraft finds. Click the box, or use [Search](
 
 Before you type, the list shows up to five commands you last ran from the box, newest first, then up to five of your recent drawings. As you type, it shows up to five commands, then **Search help for** your words, then the recent drawings whose names hold every word.
 
-A command matches when each word you type starts a word of its name, of its tab or group, or of one of its keywords, so *add image* finds Pictures. Commands of tabs that are not showing are found too. A control that does nothing, and a command that needs a value typed, are not listed.
+A command matches when each word you type starts a word of its name, of its tab or group, or of one of its keywords, so *add image* finds Pictures. When nothing matches, a word of five letters or more may have one small mistake.
 
-A greyed row cannot run now: point at it to see why. A row with an arrow at its end holds more. A menu opens its items at the side; a gallery or a colour menu opens its tab and drops there.
+Commands of tabs that are not showing are found too. A control that does nothing, a command that needs a value typed, and a command that only a program can use are not listed.
+
+A grayed row cannot run now: point at it, or choose it, to see why. A command that finds nothing to change says so in the status bar. A row with an arrow at its end holds more. A menu opens its items at the side; a gallery or a color menu opens its tab and drops there.
+
+In a translated window, the box finds a command by its name in the display language, and also by its English name and search words. A command with no translated name shows in English.
 
 ### Use the keys {#search-keys}
 
 - [Down](key:Down) and [Up](key:Up) move through the rows. [Enter](key:Enter) runs the row reached, or with none reached the first command.
 - On a split button's row the box runs the button, unless you moved to the row with the arrows: then [Enter](key:Enter) or [Right](key:Right) opens its list.
 - [Right](key:Right) opens a menu row's list, and [Left](key:Left) closes it.
-- [Escape](key:Escape) closes the list and keeps your words. Press it again to empty the box and go back to where you were.
+- [Esc](key:Escape) closes the list and keeps your words. Press it again to empty the box and go back to where you were.
 - [Tab](key:Tab) moves the keyboard on to the next control, and [Shift+Tab](key:Shift+Tab) to the one before.
 - [F1](key:F1) on a row opens the help of its command, and the list stays open.
 
@@ -53,28 +58,36 @@ The box keeps your selection, and the text you are editing with its selected cha
 
 ## The Quick Access Toolbar {#quick-access-toolbar}
 
-Three buttons at the left of the title bar, whatever tab is open:
+Buttons at the left of the title bar, whatever tab is open. They can stand in a row below the ribbon instead, or be hidden ([Show it below the ribbon](topic:the-ribbon#qat-place)). A new window has these three, and you can add more ([Add a button](topic:the-ribbon#qat-add)):
 
 - [Save](cmd:file.save) saves the drawing to its file. A drawing that has no file asks for a name and a type first.
-- [Undo](cmd:edit.undo) takes back your last change, and [Redo](cmd:edit.redo) makes it again ([Ctrl+Y](key:Cmd+Y) too). Each names its step, such as Undo Drop On Page.
+- [Undo](cmd:edit.undo) takes back your last change, and [Redo](cmd:edit.redo) makes it again ([Ctrl+Y](key:Cmd+Y) too). Each names its step, such as Undo Drop On Page. Undo also selects what was selected before the step, on the page you saw then, and Redo what was selected right after it. After the Undo of a dropped shape, nothing is selected.
+- The arrow beside Undo, [Undo Several Steps](cmd:window.undoList), takes back several steps at once. It opens a list of your steps, newest first. The list is grayed while there is nothing to undo, and Redo has no list.
+  - Point at a row, and it and every row above it are marked, then click. The foot of the list says how many steps that takes back.
+  - By keyboard, [Up](key:Up), [Down](key:Down), [Page Up](key:PageUp), [Page Down](key:PageDown), [Home](key:Home) and [End](key:End) move the mark, and [Enter](key:Enter) takes the steps back.
+  - [Esc](key:Escape) or a click elsewhere closes the list and changes nothing.
 
-The arrow after them, **Customize Quick Access Toolbar**, is greyed: the toolbar cannot be changed. Its KeyTips are in [The ribbon and its tabs](topic:the-ribbon#keytips).
+The arrow after the buttons, **Customize Quick Access Toolbar**, lists common commands to add or take away ([The arrow](topic:the-ribbon#qat-arrow)). Buttons that find no room stand in a menu under **More Controls**. Its KeyTips are in [The ribbon and its tabs](topic:the-ribbon#keytips).
 
 ## The ribbon {#ribbon}
 
-Under the title bar, **File** and the tabs, from Home to Help. Some tabs come only while they are needed, such as Org Chart while the drawing holds an organization chart. **Share** and **Comments** at the right end of the tab row are greyed: use the Comments button of the title bar. See [The ribbon and its tabs](topic:the-ribbon).
+Under the title bar, **File** and the tabs, from Home to Help. Some tabs come only while they are needed, such as Org Chart while the drawing holds an organization chart. **Share** and **Comments** at the right end of the tab row are grayed: use the Comments button of the title bar. See [The ribbon and its tabs](topic:the-ribbon).
 
 ## The Shapes window {#shapes}
 
-At the left of the drawing area, the Shapes window holds the open stencils and their shapes, which you drag onto the page. [Shapes](ctl:ShapesWindow) in View, Task Panes minimises it to a narrow strip and brings it back. See [Use the Shapes window](topic:shapes-window).
+At the left of the drawing area, the Shapes window holds the open stencils and their shapes, which you drag onto the page. [Shapes](ctl:ShapesWindow) in View, Task Panes minimizes it to a narrow strip and brings it back. See [Use the Shapes window](topic:shapes-window).
 
 ## The drawing area {#drawing-area}
 
 The page you draw on, with rulers along its top and left and the grid behind the shapes. Right-click the page or a shape for its menu.
 
-From the keyboard, [Shift+F10](key:Shift+F10) or the Menu key opens the menu of the first shape selected, at its middle. When nothing is selected, it opens the page's menu just below where you last clicked the drawing area. [Escape](key:Escape) closes the menu.
+From the keyboard, [Shift+F10](key:Shift+F10) or the Menu key opens the menu of the first shape selected, at its middle. When nothing is selected, it opens the page's menu just below where you last clicked the drawing area. [Esc](key:Escape) closes the menu.
 
 See [Zoom and move around the page](topic:zoom-and-pan) and [Use the drawing grid and the rulers](topic:use-the-grid#ruler-grid).
+
+## The tabs of the drawings {#drawing-tabs}
+
+Above the drawing area, one tab for each open drawing, or for each window of it. The row shows from two tabs on. Choose a tab to go to its drawing. See [Work with several drawings at once](topic:several-drawings).
 
 ## The page tabs {#page-tabs}
 
@@ -100,6 +113,6 @@ Panes stack one above another. Each has a title, a close button and a menu: shar
 
 ## The File view {#file-view}
 
-**File** opens the File view. Its rail at the left has **Home**, **New**, **Open**, **Info**, **Save**, **Save As**, **Print** and **Export**. **Back**, or [Esc](key:Escape), returns to the drawing.
+**File** opens the File view. Its rail at the left has **Home**, **New**, **Open**, **Info**, **Save**, **Save As**, **Print**, **Export** and **Close**. **Back**, or [Esc](key:Escape), returns to the drawing.
 
-At the rail's foot are **Account**, which is greyed, and **About**, which shows DiaCraft's version. Then come **Feedback**, which opens a new issue in your browser ([Get help](topic:get-help#report)), and **Options**. See [The File view](topic:the-file-view).
+At the rail's foot are **Account**, which is grayed, and **About**, which shows DiaCraft's version. Then come **Feedback**, which opens a new issue in your browser ([Get help](topic:get-help#report)), and **Options**. See [The File view](topic:the-file-view).

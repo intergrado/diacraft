@@ -124,7 +124,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
- "getrandom",
+ "getrandom 0.4.4",
  "once_cell",
  "serde",
  "version_check",
@@ -240,7 +240,7 @@ version = "1.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "76a5cf9d05ffa9c878c447b33b069605e890ebcd36d2761f86367873c2ecaa7f"
 dependencies = [
- "windows-sys 0.101.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -251,7 +251,7 @@ checksum = "2c2d00c1b2d84cef823d89d4da02ad8ff1e76c969e029da990b40f16dc834221"
 dependencies = [
  "anstyle",
  "once_cell_polyfill",
- "windows-sys 0.101.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -270,7 +270,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
  "wl-clipboard-rs",
  "x11rb",
 ]
@@ -720,6 +720,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmov"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
+
+[[package]]
 name = "cobs"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -774,6 +780,15 @@ name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
+
+[[package]]
+name = "constant_time_eq"
+version = "0.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "144e7f1de087984240b7816d47f698b414979faa6f40839c5b86d6bd47db57b7"
+dependencies = [
+ "rustversion",
+]
 
 [[package]]
 name = "core-foundation"
@@ -848,7 +863,7 @@ dependencies = [
 [[package]]
 name = "craft-atomic"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "rustix 1.1.6",
  "winapi-util",
@@ -857,7 +872,7 @@ dependencies = [
 [[package]]
 name = "craft-behavior"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "accesskit",
  "bitflags 2.13.2",
@@ -874,9 +889,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-cfb"
+version = "0.1.0"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
+
+[[package]]
+name = "craft-docx"
+version = "0.1.0"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
+dependencies = [
+ "base64",
+ "craft-drawingml",
+ "craft-math",
+ "craft-offcrypto",
+ "craft-opc",
+ "craft-wordmodel",
+ "craft-xml",
+ "jiff",
+ "log",
+ "quick-xml 0.41.0",
+ "thiserror 2.0.21",
+ "unicode-bidi",
+ "zeroize",
+]
+
+[[package]]
+name = "craft-drawingml"
+version = "0.1.0"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
+dependencies = [
+ "craft-xml",
+ "jiff",
+ "kurbo",
+ "log",
+ "serde",
+]
+
+[[package]]
 name = "craft-effects"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=dfbd5e87dc3e2e1e3ccd87ead9a589ddd79fd9de#dfbd5e87dc3e2e1e3ccd87ead9a589ddd79fd9de"
+source = "git+https://github.com/intergrado/craft-libs?rev=44be7c3e8ff87e4e34e83f3d37620b2936453003#44be7c3e8ff87e4e34e83f3d37620b2936453003"
 dependencies = [
  "craft-geom",
  "craft-pathops",
@@ -884,9 +936,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-flow"
+version = "0.1.0"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
+dependencies = [
+ "craft-wordmodel",
+ "log",
+]
+
+[[package]]
 name = "craft-geom"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=dfbd5e87dc3e2e1e3ccd87ead9a589ddd79fd9de#dfbd5e87dc3e2e1e3ccd87ead9a589ddd79fd9de"
+source = "git+https://github.com/intergrado/craft-libs?rev=44be7c3e8ff87e4e34e83f3d37620b2936453003#44be7c3e8ff87e4e34e83f3d37620b2936453003"
 dependencies = [
  "kurbo",
  "serde",
@@ -895,7 +956,7 @@ dependencies = [
 [[package]]
 name = "craft-host"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "bitflags 2.13.2",
  "craft-i18n",
@@ -904,9 +965,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-html"
+version = "0.1.0"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
+
+[[package]]
 name = "craft-i18n"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "brotli 9.1.6",
  "brotli-decompressor 6.4.2",
@@ -935,7 +1001,7 @@ dependencies = [
 [[package]]
 name = "craft-jpeg"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "thiserror 2.0.21",
 ]
@@ -943,7 +1009,7 @@ dependencies = [
 [[package]]
 name = "craft-keymap"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "craft-host",
  "craft-i18n",
@@ -955,9 +1021,57 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-markdown"
+version = "0.1.0"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
+dependencies = [
+ "craft-flow",
+ "craft-html",
+ "craft-wordmodel",
+]
+
+[[package]]
+name = "craft-math"
+version = "0.1.0"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
+dependencies = [
+ "craft-xml",
+ "roxmltree",
+ "serde",
+]
+
+[[package]]
+name = "craft-offcrypto"
+version = "0.1.0"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
+dependencies = [
+ "aes",
+ "base64",
+ "craft-cfb",
+ "craft-xml",
+ "getrandom 0.3.4",
+ "hmac",
+ "sha1",
+ "sha2",
+ "thiserror 2.0.21",
+ "zeroize",
+]
+
+[[package]]
+name = "craft-opc"
+version = "0.1.0"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
+dependencies = [
+ "craft-xml",
+ "craft-zip",
+ "log",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "craft-pathops"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=dfbd5e87dc3e2e1e3ccd87ead9a589ddd79fd9de#dfbd5e87dc3e2e1e3ccd87ead9a589ddd79fd9de"
+source = "git+https://github.com/intergrado/craft-libs?rev=44be7c3e8ff87e4e34e83f3d37620b2936453003#44be7c3e8ff87e4e34e83f3d37620b2936453003"
 dependencies = [
  "craft-geom",
  "kurbo",
@@ -968,7 +1082,7 @@ dependencies = [
 [[package]]
 name = "craft-pdf"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "aes",
  "craft-stream-codecs",
@@ -990,7 +1104,7 @@ dependencies = [
 [[package]]
 name = "craft-plist"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "thiserror 2.0.21",
 ]
@@ -998,7 +1112,7 @@ dependencies = [
 [[package]]
 name = "craft-print"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "craft-host",
  "craft-jpeg",
@@ -1022,7 +1136,7 @@ dependencies = [
 [[package]]
 name = "craft-proof"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "log",
  "miniz_oxide 0.9.1",
@@ -1033,7 +1147,7 @@ dependencies = [
 [[package]]
 name = "craft-settings"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "craft-atomic",
  "craft-host",
@@ -1058,7 +1172,7 @@ dependencies = [
 [[package]]
 name = "craft-stream-codecs"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "fax",
  "hayro-ccitt",
@@ -1069,7 +1183,7 @@ dependencies = [
 [[package]]
 name = "craft-theme"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "bitflags 2.13.2",
  "craft-tracked",
@@ -1084,12 +1198,12 @@ dependencies = [
 [[package]]
 name = "craft-tracked"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 
 [[package]]
 name = "craft-ui-macros"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -1100,7 +1214,7 @@ dependencies = [
 [[package]]
 name = "craft-win32"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "windows-sys 0.61.2",
  "winsafe",
@@ -1109,7 +1223,7 @@ dependencies = [
 [[package]]
 name = "craft-window"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "craft-atomic",
  "craft-behavior",
@@ -1134,13 +1248,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-wordmodel"
+version = "0.1.0"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
+dependencies = [
+ "base64",
+ "craft-math",
+ "log",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "craft-xml"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "quick-xml 0.41.0",
  "serde",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "craft-zip"
+version = "0.1.0"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
+dependencies = [
+ "flate2",
+ "thiserror 2.0.21",
+ "zip",
 ]
 
 [[package]]
@@ -1174,6 +1312,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ctutils"
+version = "0.4.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "46e5308b8efe0682b61acf9a49226e64aadfad52dfe9d6e21566550b0bc3ae13"
+dependencies = [
+ "cmov",
+]
+
+[[package]]
 name = "cursor-icon"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1181,7 +1328,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "diacraft"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "craft-print",
  "craft-window",
@@ -1191,7 +1338,9 @@ dependencies = [
  "diacraft-engine",
  "diacraft-fonts",
  "diacraft-i18n",
+ "diacraft-mcp",
  "diacraft-ui-egui",
+ "diacraft-usage",
  "eframe",
  "egui",
  "egui_kittest",
@@ -1204,25 +1353,40 @@ dependencies = [
  "proptest",
  "rfd",
  "serde_json",
+ "terminal_size",
  "thiserror 2.0.21",
  "trash",
  "url",
  "webbrowser",
  "windows-registry",
  "winit",
+ "winsafe",
 ]
 
 [[package]]
 name = "diacraft-bpmn"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "diacraft-container",
  "diacraft-testkit-base",
 ]
 
 [[package]]
+name = "diacraft-bpsim"
+version = "0.3.1"
+dependencies = [
+ "diacraft-container",
+ "diacraft-doc",
+ "diacraft-sheetxml",
+ "diacraft-sim",
+ "diacraft-testkit-base",
+ "jiff",
+ "proptest",
+]
+
+[[package]]
 name = "diacraft-calc"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "diacraft-calc",
  "diacraft-color",
@@ -1243,7 +1407,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-cli"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anstream",
  "anstyle",
@@ -1258,6 +1422,7 @@ dependencies = [
  "diacraft-engine",
  "diacraft-fonts",
  "diacraft-formula",
+ "diacraft-i18n",
  "diacraft-mcp",
  "diacraft-odg",
  "diacraft-opc",
@@ -1266,6 +1431,7 @@ dependencies = [
  "diacraft-svg",
  "diacraft-testkit",
  "diacraft-testkit-base",
+ "diacraft-usage",
  "diacraft-vsdx",
  "jiff",
  "log",
@@ -1280,7 +1446,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-clipboard"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "clipboard-win",
  "diacraft-clipboard",
@@ -1299,14 +1465,14 @@ dependencies = [
 
 [[package]]
 name = "diacraft-color"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "diacraft-container"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "crc32fast",
  "diacraft-container",
@@ -1318,18 +1484,20 @@ dependencies = [
 
 [[package]]
 name = "diacraft-data"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
+ "diacraft-container",
  "diacraft-data",
  "diacraft-opc",
  "diacraft-testkit-base",
  "jiff",
+ "proptest",
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "diacraft-doc"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "diacraft-color",
  "diacraft-doc",
@@ -1344,8 +1512,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "diacraft-docx"
+version = "0.3.1"
+dependencies = [
+ "craft-docx",
+ "craft-flow",
+ "craft-wordmodel",
+ "diacraft-opc",
+ "diacraft-report",
+ "diacraft-testkit-base",
+ "proptest",
+]
+
+[[package]]
 name = "diacraft-dot"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "diacraft-color",
  "diacraft-container",
@@ -1354,37 +1535,44 @@ dependencies = [
 
 [[package]]
 name = "diacraft-emf"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "craft-geom",
  "craft-pathops",
  "diacraft-color",
  "diacraft-doc",
+ "diacraft-emf",
  "diacraft-fonts",
  "diacraft-metafile",
  "diacraft-render",
  "diacraft-sort",
  "diacraft-text",
  "kurbo",
+ "png",
+ "vello_cpu",
 ]
 
 [[package]]
 name = "diacraft-engine"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64",
  "craft-atomic",
+ "craft-docx",
  "craft-geom",
  "craft-i18n",
  "craft-pathops",
  "craft-pdf",
  "craft-snap",
+ "craft-wordmodel",
  "diacraft-bpmn",
+ "diacraft-bpsim",
  "diacraft-calc",
  "diacraft-color",
  "diacraft-container",
  "diacraft-data",
  "diacraft-doc",
+ "diacraft-docx",
  "diacraft-dot",
  "diacraft-emf",
  "diacraft-engine",
@@ -1393,6 +1581,7 @@ dependencies = [
  "diacraft-geom",
  "diacraft-graphml",
  "diacraft-help",
+ "diacraft-i18n",
  "diacraft-layout",
  "diacraft-mermaid",
  "diacraft-metafile",
@@ -1401,13 +1590,16 @@ dependencies = [
  "diacraft-odg",
  "diacraft-opc",
  "diacraft-pdf",
+ "diacraft-picture",
  "diacraft-pptx",
  "diacraft-prefs",
  "diacraft-proof",
  "diacraft-render",
+ "diacraft-report",
  "diacraft-route",
  "diacraft-scenejson",
  "diacraft-sheetxml",
+ "diacraft-sim",
  "diacraft-sort",
  "diacraft-svg",
  "diacraft-testkit",
@@ -1417,6 +1609,7 @@ dependencies = [
  "diacraft-vdx",
  "diacraft-vsdx",
  "flate2",
+ "gif",
  "image-webp",
  "jiff",
  "js-sys",
@@ -1433,11 +1626,13 @@ dependencies = [
  "thiserror 2.0.21",
  "tiff",
  "web-time",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
 name = "diacraft-fonts"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "diacraft-fonts",
  "diacraft-testkit-base",
@@ -1451,7 +1646,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-formula"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "diacraft-testkit-base",
  "diacraft-units",
@@ -1460,7 +1655,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-geom"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "diacraft-geom",
  "kurbo",
@@ -1470,7 +1665,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-graphml"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "diacraft-color",
  "diacraft-container",
@@ -1481,9 +1676,10 @@ dependencies = [
 
 [[package]]
 name = "diacraft-help"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "diacraft-help",
+ "flate2",
  "icu_normalizer",
  "icu_properties",
  "proptest",
@@ -1491,7 +1687,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-i18n"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "craft-i18n",
  "diacraft-i18n",
@@ -1502,7 +1698,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-layout"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "diacraft-sort",
  "proptest",
@@ -1510,10 +1706,11 @@ dependencies = [
 
 [[package]]
 name = "diacraft-mcp"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "diacraft-container",
  "diacraft-engine",
+ "diacraft-i18n",
  "diacraft-mcp",
  "diacraft-testkit",
  "diacraft-testkit-base",
@@ -1526,27 +1723,30 @@ dependencies = [
 
 [[package]]
 name = "diacraft-mermaid"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
+ "diacraft-color",
  "diacraft-container",
  "diacraft-testkit-base",
 ]
 
 [[package]]
 name = "diacraft-metafile"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "craft-geom",
  "craft-pathops",
  "diacraft-metafile",
+ "diacraft-testkit-base",
  "encoding_rs",
+ "flate2",
  "kurbo",
  "proptest",
 ]
 
 [[package]]
 name = "diacraft-mxfile"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64",
  "diacraft-calc",
@@ -1567,7 +1767,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-native"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "crc32fast",
  "diacraft-container",
@@ -1582,7 +1782,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-odg"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "crc32fast",
  "diacraft-container",
@@ -1605,7 +1805,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-opc"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "crc32fast",
  "diacraft-container",
@@ -1618,23 +1818,42 @@ dependencies = [
 
 [[package]]
 name = "diacraft-pdf"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "craft-pdf",
  "diacraft-color",
  "diacraft-doc",
  "diacraft-fonts",
+ "diacraft-picture",
  "diacraft-render",
+ "diacraft-report",
  "diacraft-testkit",
  "diacraft-testkit-base",
+ "diacraft-text",
+ "jiff",
  "kurbo",
  "png",
  "web-time",
 ]
 
 [[package]]
+name = "diacraft-picture"
+version = "0.3.1"
+dependencies = [
+ "fax",
+ "flate2",
+ "gif",
+ "jpeg-encoder",
+ "png",
+ "tiff",
+ "weezl",
+ "zune-core",
+ "zune-jpeg",
+]
+
+[[package]]
 name = "diacraft-pptx"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "diacraft-container",
  "diacraft-opc",
@@ -1643,7 +1862,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-prefs"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "craft-atomic",
  "craft-settings",
@@ -1661,7 +1880,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-proof"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "craft-proof",
  "diacraft-container",
@@ -1669,6 +1888,7 @@ dependencies = [
  "diacraft-fonts",
  "diacraft-prefs",
  "diacraft-proof",
+ "diacraft-testkit-base",
  "icu_normalizer",
  "proptest",
  "thiserror 2.0.21",
@@ -1676,7 +1896,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-render"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "craft-effects",
  "craft-geom",
@@ -1693,8 +1913,10 @@ dependencies = [
  "diacraft-testkit",
  "diacraft-testkit-base",
  "diacraft-text",
+ "gif",
  "kurbo",
  "png",
+ "tiff",
  "vello_cpu",
  "web-time",
  "zune-core",
@@ -1702,8 +1924,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "diacraft-report"
+version = "0.3.1"
+dependencies = [
+ "craft-flow",
+ "craft-markdown",
+ "craft-wordmodel",
+ "diacraft-testkit-base",
+ "proptest",
+]
+
+[[package]]
 name = "diacraft-route"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "diacraft-route",
  "proptest",
@@ -1711,7 +1944,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-scenejson"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64",
  "diacraft-calc",
@@ -1731,7 +1964,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-sheetxml"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64",
  "diacraft-container",
@@ -1746,17 +1979,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "diacraft-sim"
+version = "0.3.1"
+dependencies = [
+ "diacraft-testkit-base",
+ "libm",
+ "proptest",
+]
+
+[[package]]
 name = "diacraft-sort"
-version = "0.3.0"
+version = "0.3.1"
+
+[[package]]
+name = "diacraft-sql"
+version = "0.3.1"
+dependencies = [
+ "diacraft-container",
+ "diacraft-data",
+ "diacraft-testkit-base",
+]
 
 [[package]]
 name = "diacraft-stencil-gen"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "craft-atomic",
  "diacraft-engine",
+ "diacraft-help",
  "diacraft-render",
- "kurbo",
  "png",
  "serde_json",
  "sha2",
@@ -1764,7 +2015,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-svg"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64",
  "diacraft-calc",
@@ -1775,6 +2026,7 @@ dependencies = [
  "diacraft-geom",
  "diacraft-opc",
  "diacraft-render",
+ "diacraft-report",
  "diacraft-sort",
  "diacraft-testkit",
  "kurbo",
@@ -1788,7 +2040,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-testkit"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "crc32fast",
  "diacraft-container",
@@ -1805,7 +2057,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-testkit-base"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -1813,7 +2065,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-text"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "diacraft-color",
  "diacraft-fonts",
@@ -1827,10 +2079,11 @@ dependencies = [
 
 [[package]]
 name = "diacraft-ui-egui"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64",
  "craft-atomic",
+ "diacraft-bpmn",
  "diacraft-calc",
  "diacraft-clipboard",
  "diacraft-container",
@@ -1842,9 +2095,11 @@ dependencies = [
  "diacraft-i18n",
  "diacraft-layout",
  "diacraft-opc",
+ "diacraft-picture",
  "diacraft-prefs",
  "diacraft-proof",
  "diacraft-render",
+ "diacraft-report",
  "diacraft-route",
  "diacraft-sort",
  "diacraft-testkit",
@@ -1863,18 +2118,27 @@ dependencies = [
  "serde_json",
  "tiff",
  "web-time",
+ "winit",
 ]
 
 [[package]]
 name = "diacraft-units"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "diacraft-testkit-base",
 ]
 
 [[package]]
+name = "diacraft-usage"
+version = "0.3.1"
+dependencies = [
+ "anstyle",
+ "unicode-width",
+]
+
+[[package]]
 name = "diacraft-vdx"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "diacraft-color",
  "diacraft-container",
@@ -1886,7 +2150,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-vsdx"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64",
  "crc32fast",
@@ -1908,7 +2172,7 @@ dependencies = [
 
 [[package]]
 name = "diacraft-web"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64",
  "diacraft-clipboard",
@@ -1943,6 +2207,7 @@ dependencies = [
  "block-buffer",
  "const-oid",
  "crypto-common",
+ "ctutils",
 ]
 
 [[package]]
@@ -1963,7 +2228,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.101.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2028,7 +2293,7 @@ checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 [[package]]
 name = "ecolor"
 version = "0.37.0"
-source = "git+https://github.com/intergrado/egui.git?rev=c8792b019599fab7f71b9831e0cdbe869e3b9fae#c8792b019599fab7f71b9831e0cdbe869e3b9fae"
+source = "git+https://github.com/intergrado/egui.git?rev=b9391a62a79704b78c7d3a8050e156e084159d47#b9391a62a79704b78c7d3a8050e156e084159d47"
 dependencies = [
  "bytemuck",
  "emath",
@@ -2037,7 +2302,7 @@ dependencies = [
 [[package]]
 name = "eframe"
 version = "0.37.0"
-source = "git+https://github.com/intergrado/egui.git?rev=c8792b019599fab7f71b9831e0cdbe869e3b9fae#c8792b019599fab7f71b9831e0cdbe869e3b9fae"
+source = "git+https://github.com/intergrado/egui.git?rev=b9391a62a79704b78c7d3a8050e156e084159d47#b9391a62a79704b78c7d3a8050e156e084159d47"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -2072,7 +2337,7 @@ dependencies = [
 [[package]]
 name = "egui"
 version = "0.37.0"
-source = "git+https://github.com/intergrado/egui.git?rev=c8792b019599fab7f71b9831e0cdbe869e3b9fae#c8792b019599fab7f71b9831e0cdbe869e3b9fae"
+source = "git+https://github.com/intergrado/egui.git?rev=b9391a62a79704b78c7d3a8050e156e084159d47#b9391a62a79704b78c7d3a8050e156e084159d47"
 dependencies = [
  "accesskit",
  "ahash",
@@ -2091,7 +2356,7 @@ dependencies = [
 [[package]]
 name = "egui-wgpu"
 version = "0.37.0"
-source = "git+https://github.com/intergrado/egui.git?rev=c8792b019599fab7f71b9831e0cdbe869e3b9fae#c8792b019599fab7f71b9831e0cdbe869e3b9fae"
+source = "git+https://github.com/intergrado/egui.git?rev=b9391a62a79704b78c7d3a8050e156e084159d47#b9391a62a79704b78c7d3a8050e156e084159d47"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -2110,7 +2375,7 @@ dependencies = [
 [[package]]
 name = "egui-winit"
 version = "0.37.0"
-source = "git+https://github.com/intergrado/egui.git?rev=c8792b019599fab7f71b9831e0cdbe869e3b9fae#c8792b019599fab7f71b9831e0cdbe869e3b9fae"
+source = "git+https://github.com/intergrado/egui.git?rev=b9391a62a79704b78c7d3a8050e156e084159d47#b9391a62a79704b78c7d3a8050e156e084159d47"
 dependencies = [
  "accesskit_winit",
  "arboard",
@@ -2135,7 +2400,7 @@ dependencies = [
 [[package]]
 name = "egui_glow"
 version = "0.37.0"
-source = "git+https://github.com/intergrado/egui.git?rev=c8792b019599fab7f71b9831e0cdbe869e3b9fae#c8792b019599fab7f71b9831e0cdbe869e3b9fae"
+source = "git+https://github.com/intergrado/egui.git?rev=b9391a62a79704b78c7d3a8050e156e084159d47#b9391a62a79704b78c7d3a8050e156e084159d47"
 dependencies = [
  "bytemuck",
  "egui",
@@ -2148,7 +2413,7 @@ dependencies = [
 [[package]]
 name = "egui_kittest"
 version = "0.37.0"
-source = "git+https://github.com/intergrado/egui.git?rev=c8792b019599fab7f71b9831e0cdbe869e3b9fae#c8792b019599fab7f71b9831e0cdbe869e3b9fae"
+source = "git+https://github.com/intergrado/egui.git?rev=b9391a62a79704b78c7d3a8050e156e084159d47#b9391a62a79704b78c7d3a8050e156e084159d47"
 dependencies = [
  "eframe",
  "egui",
@@ -2167,7 +2432,7 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 [[package]]
 name = "emath"
 version = "0.37.0"
-source = "git+https://github.com/intergrado/egui.git?rev=c8792b019599fab7f71b9831e0cdbe869e3b9fae#c8792b019599fab7f71b9831e0cdbe869e3b9fae"
+source = "git+https://github.com/intergrado/egui.git?rev=b9391a62a79704b78c7d3a8050e156e084159d47#b9391a62a79704b78c7d3a8050e156e084159d47"
 dependencies = [
  "bytemuck",
 ]
@@ -2227,7 +2492,7 @@ dependencies = [
 [[package]]
 name = "epaint"
 version = "0.37.0"
-source = "git+https://github.com/intergrado/egui.git?rev=c8792b019599fab7f71b9831e0cdbe869e3b9fae#c8792b019599fab7f71b9831e0cdbe869e3b9fae"
+source = "git+https://github.com/intergrado/egui.git?rev=b9391a62a79704b78c7d3a8050e156e084159d47#b9391a62a79704b78c7d3a8050e156e084159d47"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -2252,7 +2517,7 @@ dependencies = [
 [[package]]
 name = "epaint_default_fonts"
 version = "0.37.0"
-source = "git+https://github.com/intergrado/egui.git?rev=c8792b019599fab7f71b9831e0cdbe869e3b9fae#c8792b019599fab7f71b9831e0cdbe869e3b9fae"
+source = "git+https://github.com/intergrado/egui.git?rev=b9391a62a79704b78c7d3a8050e156e084159d47#b9391a62a79704b78c7d3a8050e156e084159d47"
 dependencies = [
  "brotli 9.1.6",
  "brotli-decompressor 6.4.2",
@@ -2271,7 +2536,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2535,6 +2800,20 @@ dependencies = [
 
 [[package]]
 name = "getrandom"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "899def5c37c4fd7b2664648c28120ecec138e4d395b459e5ca34f9cce2dd77fd"
+dependencies = [
+ "cfg-if",
+ "js-sys",
+ "libc",
+ "r-efi 5.3.0",
+ "wasip2",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "getrandom"
 version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f"
@@ -2542,7 +2821,7 @@ dependencies = [
  "cfg-if",
  "js-sys",
  "libc",
- "r-efi",
+ "r-efi 7.2.0",
  "rand_core",
  "wasm-bindgen",
 ]
@@ -2748,7 +3027,7 @@ checksum = "9f4d0e94ddd48749f06bbe4e5389fb9799a0c45bcaf00495042076ef05e3241a"
 [[package]]
 name = "hayro-cmap"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "brotli 8.0.4",
  "hayro-postscript",
@@ -2757,7 +3036,7 @@ dependencies = [
 [[package]]
 name = "hayro-interpret"
 version = "0.7.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "bitflags 2.13.2",
  "hayro-cmap",
@@ -2775,7 +3054,7 @@ dependencies = [
 [[package]]
 name = "hayro-jbig2"
 version = "0.3.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "fearless_simd 0.4.1",
  "hayro-ccitt",
@@ -2793,12 +3072,12 @@ dependencies = [
 [[package]]
 name = "hayro-postscript"
 version = "0.1.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 
 [[package]]
 name = "hayro-syntax"
 version = "0.7.2"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "flate2",
  "hayro-ccitt",
@@ -2828,6 +3107,15 @@ name = "hex"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
+
+[[package]]
+name = "hmac"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
+dependencies = [
+ "digest",
+]
 
 [[package]]
 name = "hybrid-array"
@@ -3276,9 +3564,15 @@ version = "0.1.36"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a1cd2b3c7d559deea925c21c9ec750b70fccb124d77d9d66bdaad54796a61be2"
 dependencies = [
- "getrandom",
+ "getrandom 0.4.4",
  "libc",
 ]
+
+[[package]]
+name = "jpeg-encoder"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0370574b86f7eca156b9f298392b5e69a23f8c86f3f865add60bbc2e79467a6"
 
 [[package]]
 name = "js-sys"
@@ -3321,7 +3615,7 @@ dependencies = [
 [[package]]
 name = "krilla"
 version = "0.8.2"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "base64",
  "bumpalo",
@@ -3409,7 +3703,7 @@ checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
 [[package]]
 name = "linesweeper"
 version = "0.5.0"
-source = "git+https://github.com/intergrado/craft-libs?rev=dfbd5e87dc3e2e1e3ccd87ead9a589ddd79fd9de#dfbd5e87dc3e2e1e3ccd87ead9a589ddd79fd9de"
+source = "git+https://github.com/intergrado/craft-libs?rev=44be7c3e8ff87e4e34e83f3d37620b2936453003#44be7c3e8ff87e4e34e83f3d37620b2936453003"
 dependencies = [
  "arrayvec",
  "kurbo",
@@ -3605,6 +3899,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee6cda3051665f1fb8d9e08fc35c96d5a244fb1be711a03b71118828afc9a873"
 dependencies = [
  "jni-sys 0.3.1",
+]
+
+[[package]]
+name = "nix"
+version = "0.32.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77730ed34f01f4990cb2ea67fec715ecebc6fab9a6396cf83c5529b13f581bdc"
+dependencies = [
+ "bitflags 2.13.2",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
 ]
 
 [[package]]
@@ -4030,7 +4336,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "54a351c59c9045dfd196da7bc84279dbe6d891c2fc0bb19b988de169dd60f1c9"
 dependencies = [
  "libc",
- "windows-sys 0.101.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4404,6 +4710,12 @@ dependencies = [
 
 [[package]]
 name = "r-efi"
+version = "5.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69cdb34c158ceb288df11e18b4bd39de994f6657d83847bdffdbd7f346754b0f"
+
+[[package]]
+name = "r-efi"
 version = "7.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
@@ -4414,7 +4726,7 @@ version = "0.10.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7"
 dependencies = [
- "getrandom",
+ "getrandom 0.4.4",
  "rand_core",
 ]
 
@@ -4640,7 +4952,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4767,6 +5079,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782"
 dependencies = [
  "serde_core",
+]
+
+[[package]]
+name = "sha1"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aacc4cc499359472b4abe1bf11d0b12e688af9a805fa5e3016f9a386dc2d0214"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "digest",
 ]
 
 [[package]]
@@ -5000,7 +5323,7 @@ dependencies = [
 [[package]]
 name = "subsetter"
 version = "0.2.6"
-source = "git+https://github.com/intergrado/craft-libs?rev=6d8492b77ff9deb14d97cdd7c436858c8926e975#6d8492b77ff9deb14d97cdd7c436858c8926e975"
+source = "git+https://github.com/intergrado/craft-libs?rev=869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a#869fdebacaf7f13cf8c4526a7bd2b7f59e9ce39a"
 dependencies = [
  "kurbo",
  "rustc-hash 2.1.5",
@@ -5070,10 +5393,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5092,7 +5415,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "230a1b821ccbd75b185820a1f1ff7b14d21da1e442e22c0863ea5f08771a8874"
 dependencies = [
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5293,6 +5616,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "typed-path"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ce898823d8cd0f028662d2f349694b1af0a5cc9be83f1d213a00d3147445e1e"
+
+[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5469,6 +5798,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "09ac3b126d3914f9849036f826e054cbabdc8519970b8998ddaf3b5bd3c65f11"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "wasip2"
+version = "1.0.4+wasi-0.2.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b67efb37e106e55ce722a510d6b5f9c17f083e5fc79afc2badeb12cc313d9487"
+dependencies = [
+ "wit-bindgen",
 ]
 
 [[package]]
@@ -5879,7 +6217,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6195,6 +6533,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ef0ffc427f045c0cc9ebffd6f4f91153dcd2a1547b5c3c29ee3f541e16e95c6"
 
 [[package]]
+name = "wit-bindgen"
+version = "0.57.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
+
+[[package]]
 name = "wl-clipboard-rs"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6317,7 +6661,7 @@ checksum = "5a9ad9395d31fa8d98f36d24dd4385da5ddf54e17dfa2a1a95e3cc5036e9b9a2"
 
 [[package]]
 name = "xtask"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "craft-geom",
  "craft-pathops",
@@ -6462,6 +6806,20 @@ name = "zeroize"
 version = "1.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
+dependencies = [
+ "zeroize_derive",
+]
+
+[[package]]
+name = "zeroize_derive"
+version = "1.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c50655cbb0fe3fc43170059e702f1ce5e19b84cec58dc87b037a09935c2f328"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "zerotrie"
@@ -6498,6 +6856,25 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "zip"
+version = "9.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2818a6b0a5ec71ca380f55ac6af397b26bfdb8e3764115e2e628245e096a6611"
+dependencies = [
+ "constant_time_eq",
+ "crc32fast",
+ "flate2",
+ "getrandom 0.4.4",
+ "indexmap",
+ "libc",
+ "memchr",
+ "nix",
+ "typed-path",
+ "windows-sys 0.101.0",
+ "zeroize",
 ]
 
 [[package]]

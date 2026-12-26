@@ -34,7 +34,7 @@ Choose a field in the list to see its boxes at the right:
 | Hidden | Leaves the field out of the Shape Data window |
 | Ask on drop | Asks for the value when the shape is dropped, as described below |
 
-A box that does not apply to the type is greyed. **Language** applies to String, Fixed List, Variable List and Date, and **Calendar** to Date. A new field keeps the language it shows, whatever its type, and only a new Date field gets a calendar. **List formats** applies to every type but Boolean, Fixed List and Variable List.
+A box that does not apply to the type is grayed. **Language** applies to String, Fixed List, Variable List and Date, and **Calendar** to Date. A new field keeps the language it shows, whatever its type, and only a new Date field gets a calendar. **List formats** applies to every type but Boolean, Fixed List and Variable List.
 
 **List formats** shows each format as an example, and the one you choose goes into the **Format** box. It lists:
 

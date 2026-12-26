@@ -80,6 +80,11 @@ impl<'a> Reading<'a> {
     }
 }
 
+/// The place of the shape of `id` on `page` that has `nth` shapes of its `ID` before it, as the check counts them.
+pub(crate) fn place_of(doc: &Document, page: u32, id: u32, nth: u32) -> Option<ShapeRef> {
+    page_shapes(doc, page).into_iter().find(|step| step.id == id && step.nth == nth).map(|step| step.at)
+}
+
 /// The pages in the order the check walks them.
 pub(crate) fn page_order(doc: &Document) -> Vec<u32> {
     let mut pages: Vec<u32> = doc.pages.iter().filter(|page| !page.background).map(|page| page.id).collect();

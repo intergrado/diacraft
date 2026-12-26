@@ -30,6 +30,7 @@ fn hold_named(s: &mut Session, p: &Value, cmd: &str) -> Result<()> {
 /// The stencil `p` names as `stencil`, among the built-in stencils and the open files.
 fn view_named<'a>(opened: &'a stencil::OpenedStencils, p: &Value, cmd: &str) -> Result<View<'a>> {
     let id = required_text(p, "stencil", cmd)?;
+    // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
     View::find(opened, id).ok_or_else(|| bad(cmd, format!("no stencil `{}` (see stencil.list)", shown(id))))
 }
 
@@ -67,6 +68,7 @@ pub(super) fn quick(s: &mut Session, p: &Value) -> Result<Value> {
         };
         return Ok(sized_quick(json!({ "stencils": stencils, "offer": { "stencil": from, "masters": offered }, "readable": readable }), units));
     };
+    // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
     let view = View::find(opened, id).ok_or_else(|| bad(ID, format!("no stencil `{}` (see stencil.list)", shown(id))))?;
     let (from, items) = quick::offer_from(opened, &view, &held);
     let offered: Vec<Value> = items.into_iter().map(|i| i.json).collect();
@@ -92,6 +94,7 @@ pub(super) fn add_quick(s: &mut Session, p: &Value) -> Result<Value> {
     let key = master_key(p, ID)?;
     let at = optional_whole(p, "at", ID)?.map(|n| usize::try_from(n).unwrap_or(usize::MAX));
     let master =
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         view.resolve(&key).ok_or_else(|| bad(ID, format!("no master `{}` in the stencil `{}` (see stencil.list)", shown(&key), shown(view.id()))))?;
     s.edit_view(ID, |doc| {
         let mut held = Held::of(Some(doc)).map_err(|e| failed(ID, e.words()))?;
@@ -109,6 +112,7 @@ pub(super) fn remove_quick(s: &mut Session, p: &Value) -> Result<Value> {
     let view = view_named(&opened, p, ID)?;
     let key = master_key(p, ID)?;
     let master =
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         view.resolve(&key).ok_or_else(|| bad(ID, format!("no master `{}` in the stencil `{}` (see stencil.list)", shown(&key), shown(view.id()))))?;
     s.edit_view(ID, |doc| {
         let mut held = Held::of(Some(doc)).map_err(|e| failed(ID, e.words()))?;
@@ -142,8 +146,10 @@ pub(super) fn icon(s: &mut Session, p: &Value) -> Result<Value> {
         // The drawing's own masters, read now.
         Arc::new(stencil::document_stencil::opened(s.document_or(ID)?))
     } else {
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         stencil_for_use(s, sid, ID)?.ok_or_else(|| bad(ID, format!("no stencil `{}` is open (see stencil.list)", shown(sid))))?
     };
+    // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
     let entry = stencil.find(&key).ok_or_else(|| bad(ID, format!("no master `{}` in stencil `{}` (see stencil.list)", shown(&key), stencil.id())))?;
     let named = shown(&entry.name);
     match stencil.icon_bytes(entry) {
@@ -152,6 +158,7 @@ pub(super) fn icon(s: &mut Session, p: &Value) -> Result<Value> {
             Ok(json!({ "format": format.word(), "bytes": bytes.len(), "data": data }))
         }
         Err(IconError::None) => Err(failed(ID, format!("master `{named}` has no icon"))),
+        // i18n: words = too large | not base64 | not read, since the stencil holds more icon text than is read | not read, since the master could not be read from the stencil's file
         Err(IconError::Problem(problem)) => Err(failed(ID, format!("the icon of master `{named}` is {}", problem.words()))),
     }
 }

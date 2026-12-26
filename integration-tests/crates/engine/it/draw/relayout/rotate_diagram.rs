@@ -14,6 +14,7 @@ use crate::draw::connect::connectors::connect_whole::reopened;
 use crate::draw::protect::protect::box_at;
 use crate::draw::shapes::edit::{doc, id_of, num, route};
 use crate::draw::shapes::edit_foreign::{Dir, box_master};
+use crate::support::facing::join_points;
 use crate::{blank_session, check_session, run, snapshot};
 
 const WAYS: [&str; 4] = ["rotate_right", "rotate_left", "flip_vertical", "flip_horizontal"];
@@ -59,9 +60,9 @@ fn sized(s: &mut Session, (x, y): P, w: f64, h: f64) -> u32 {
     id
 }
 
-/// A connector glued shape to shape, from `from` to `to`.
+/// A connector from `from` to `to`, glued to the points of the two shapes that face each other.
 fn join(s: &mut Session, from: u32, to: u32) -> u32 {
-    id_of(&run(s, "connector.add", json!({"from": {"id": from}, "to": {"id": to}})))
+    id_of(&join_points(s, 1, from, to))
 }
 
 /// The drawing: A, B, C and the loose D, 2 by 1.

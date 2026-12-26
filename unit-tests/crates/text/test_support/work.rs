@@ -11,6 +11,7 @@ thread_local! {
     static SHAPER_CALLS: Cell<u64> = const { Cell::new(0) };
     static FACE_SEARCHES: Cell<u64> = const { Cell::new(0) };
     static GLYPH_COPIES: Cell<u64> = const { Cell::new(0) };
+    static HANDWRITING_LOOKUPS: Cell<u64> = const { Cell::new(0) };
 }
 
 /// Starts every count over.
@@ -19,6 +20,7 @@ pub fn reset() {
     SHAPER_CALLS.with(|c| c.set(0));
     FACE_SEARCHES.with(|c| c.set(0));
     GLYPH_COPIES.with(|c| c.set(0));
+    HANDWRITING_LOOKUPS.with(|c| c.set(0));
 }
 
 /// The clusters the line breaker looked at (one for each step of a line, and one for each cluster a tab's segment scans).
@@ -45,6 +47,12 @@ pub fn glyph_copies() -> u64 {
     GLYPH_COPIES.with(Cell::get)
 }
 
+/// The times a layout asked the font database for the handwriting face.
+#[must_use]
+pub fn handwriting_lookups() -> u64 {
+    HANDWRITING_LOOKUPS.with(Cell::get)
+}
+
 pub(crate) fn cluster_step() {
     CLUSTER_STEPS.with(|c| c.set(c.get().saturating_add(1)));
 }
@@ -55,6 +63,10 @@ pub(crate) fn glyph_copy(n: usize) {
 
 pub(crate) fn shaper_call() {
     SHAPER_CALLS.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+pub(crate) fn handwriting_lookup() {
+    HANDWRITING_LOOKUPS.with(|c| c.set(c.get().saturating_add(1)));
 }
 
 pub(crate) fn face_search() {

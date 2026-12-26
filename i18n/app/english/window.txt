@@ -1,0 +1,13 @@
+# Texts of the window that only programs meet: they stay English and are no rows of the list.
+# One text on each line, as `i18n/app/source.tsv` writes a text (the two texts of a count joined by `|`), with the reason in a comment above. The names of the places
+# do not count. A text that no source holds is an error.
+# A wrong pane name of a command of the control channel: the window sends the names of its own panes.
+no pane `{name}`
+# A wrong pane name of a command of the control channel: the window sends the names of its own panes.
+`{title}` is not open
+# A master of window.masterHelp that no stencil holds: the menu of a master sends its own.
+no master `{master}`
+# A wrong cell or row of window.sheetSelect, a command of the control channel.
+no {what} in this sheet
+# A parameter that a command does not take: the window's calls send their own params.
+unknown parameter `{unknown}`; {known}

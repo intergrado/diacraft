@@ -147,10 +147,10 @@ fn the_law_holds_a_kind_to_its_bytes_an_eighth_and_twenty_four_and_the_items_tha
 }
 
 /// `index::ReadCost` (what the read that made a model cost, in the units of a save's estimate) for **every** count: the model is its items at [`crate::index::ITEM_BYTES`]
-/// (64) and its pictures; what a read holds beside it is its tree at [`crate::index::TREE_NODE_BYTES`] an item and the parts it inflated; and a save's peak is the model twice and
-/// the read beside it. Each exactly, the largest number where it passes it: nothing wraps to a small estimate.
+/// (64) and its pictures; what a read holds beside it is its tree at [`crate::index::TREE_NODE_BYTES`] an item and the parts it inflated; and what every save holds at the least is
+/// the model once and the read beside it. Each exactly, the largest number where it passes it: nothing wraps to a small estimate.
 #[kani::proof]
-fn a_reads_cost_is_its_items_at_sixty_four_bytes_and_its_pictures_and_a_save_holds_it_twice_beside_the_read() {
+fn a_reads_cost_is_its_items_at_sixty_four_bytes_and_its_pictures_and_a_save_holds_it_once_beside_the_read() {
     use crate::index::{ITEM_BYTES, ReadCost, TREE_NODE_BYTES};
     let cost = ReadCost { items: kani::any(), media_bytes: kani::any(), tree_nodes: kani::any(), inflated_bytes: kani::any(), ..ReadCost::default() };
     let most = u128::from(u64::MAX);
@@ -158,8 +158,8 @@ fn a_reads_cost_is_its_items_at_sixty_four_bytes_and_its_pictures_and_a_save_hol
     let transient = (u128::from(cost.tree_nodes) * u128::from(TREE_NODE_BYTES) + u128::from(cost.inflated_bytes)).min(most);
     assert!(ITEM_BYTES == 64);
     assert!(u128::from(cost.model_bytes()) == model && u128::from(cost.transient_bytes()) == transient);
-    assert!(u128::from(cost.save_bytes()) == (2 * model + transient).min(most));
-    kani::cover!((model < most) & (2 * model + transient > most), "a save whose peak passes the largest number though its model does not");
+    assert!(u128::from(cost.save_bytes()) == (model + transient).min(most));
+    kani::cover!((model < most) & (model + transient > most), "a save whose peak passes the largest number though its model does not");
 }
 
 /// `docfile::is_group_entry` (a group's own entry of the document file, and not the item of its VSDX data made beside it) for **every** name of seven characters of

@@ -168,39 +168,37 @@ fn pin_of(s: &Session, id: u32) -> (f64, f64) {
 
 #[test]
 fn a_connection_point_of_a_shape_pinned_by_a_formula_and_no_saved_value_is_where_the_shape_is() {
-    // A is at x = 3 by the formula `=1+2`: its point, the middle of its right side, is at (3.5, 3). B is at 7 and its point is a quarter in from its left and a tenth up, so
-    // 0.05 right of and 0.04 above A's when B is moved to a pin of (3.8, 3.44).
-    let page = page_of(vec![pointed(1, Err("1+2"), 3.0, (1.0, 0.5)), pointed(2, Ok(7.0), 3.0, (0.25, 0.1))]);
+    // A is at x = 3 by the formula `=1+2`: its point, a tenth in from its right side and up at 0.7, is at (3.4, 3.2). A place 0.05 right of and 0.04 above it goes to it.
+    let page = page_of(vec![pointed(1, Err("1+2"), 3.0, (0.9, 0.7))]);
     let mut s = session_with(page);
     only_connection_points(&mut s);
-    let moved = run(&mut s, "shape.move", json!({"ids": [2], "dx": 3.8 - 7.0, "dy": 0.44, "snap": true, "page": 1}));
-    assert_eq!(moved["snap"]["hits"][0]["target"], json!("connection_point"), "{moved}");
-    assert_eq!(moved["snap"]["hits"][0]["shape"], json!(1));
-    let (x, y) = pin_of(&s, 2);
-    assert!(near(x, 3.75) && near(y, 3.4), "B's point on A's: {x} {y}");
+    let at = run(&mut s, "snap.at", json!({"page": 1, "x": 3.45, "y": 3.24}));
+    assert_eq!(at["hits"][0]["target"], json!("connection_point"), "{at}");
+    assert_eq!(at["hits"][0]["shape"], json!(1));
+    assert!(near(number(&at["dx"]), -0.05) && near(number(&at["dy"]), -0.04), "the place on A's point: {at}");
 }
 
 #[test]
 fn the_own_points_of_a_moved_shape_pinned_by_a_formula_and_no_saved_value_snap_from_where_it_is() {
-    // The shape that moves is B, pinned by `=3+4` and no value: its point goes with it from 7.
+    // The shape that moves is B, pinned by `=3+4` and no value: its point goes with it from 7, and is let go by the handle in the middle of A's right side.
     let page = page_of(vec![pointed(1, Ok(3.0), 3.0, (1.0, 0.5)), pointed(2, Err("3+4"), 3.0, (0.25, 0.1))]);
     let mut s = session_with(page);
-    only_connection_points(&mut s);
+    only(&mut s, &["snap_handles"]);
     let moved = run(&mut s, "shape.move", json!({"ids": [2], "dx": 3.8 - 7.0, "dy": 0.44, "snap": true, "page": 1}));
-    assert_eq!(moved["snap"]["hits"][0]["target"], json!("connection_point"), "{moved}");
+    assert_eq!(moved["snap"]["hits"][0]["target"], json!("handle"), "{moved}");
     let (x, y) = pin_of(&s, 2);
-    assert!(near(x, 3.75) && near(y, 3.4), "B's point on A's: {x} {y}");
+    assert!(near(x, 3.75) && near(y, 3.4), "B's point on A's handle: {x} {y}");
 }
 
 #[test]
 fn snap_at_reads_the_box_of_a_shape_pinned_by_a_formula_as_it_is() {
-    // `snap.at` for the box where B's point would be 0.05 right of and 0.04 above A's: -0.05, -0.04 pulls it on.
+    // `snap.at` for the box where B's point would be 0.05 right of and 0.04 above the handle of A's right side: -0.05, -0.04 pulls it on.
     let page = page_of(vec![pointed(1, Err("1+2"), 3.0, (1.0, 0.5)), pointed(2, Ok(7.0), 3.0, (0.25, 0.1))]);
     let mut s = session_with(page);
-    only_connection_points(&mut s);
+    only(&mut s, &["snap_handles"]);
     let at = run(&mut s, "snap.at", json!({"page": 1, "ids": [2], "left": 3.3, "bottom": 2.94, "right": 4.3, "top": 3.94}));
     assert!(near(number(&at["dx"]), -0.05) && near(number(&at["dy"]), -0.04), "{at}");
-    assert_eq!(at["hits"][0]["target"], json!("connection_point"));
+    assert_eq!(at["hits"][0]["target"], json!("handle"));
 }
 
 // ---- the box and the outline of a target ----------------------------------------------------------------------------------------------------------

@@ -76,7 +76,7 @@ fn routed_with_readers(readers: u32) -> (Document, u32, u32) {
 /// Routes connector `wire` of page 1 again, as Reset Connector asks, within `steps`. → how many routes were written.
 fn route_again(doc: &mut Document, wire: u32, steps: &mut u64, strict: bool) -> Result<usize, Problem> {
     let before = doc.clone();
-    let routing = Routing { steps, limit: 1, strict, anchors: None, follow: &[] };
+    let routing = Routing { steps, limit: 1, strict, anchors: None, follow: &[], given: None };
     route_after_within(doc, &before, 1, &[], &[], &[wire], routing).map(|done| done.routed)
 }
 
@@ -229,7 +229,7 @@ fn each_refusal_of_a_refresh_of_fields_is_told_as_past_the_steps() {
 fn joined_as_a_file_joins() -> (Document, [u32; 2]) {
     let mut s = blank();
     let ids = [drop_rectangle(&mut s, 2.0, 2.0), drop_rectangle(&mut s, 7.0, 4.0)];
-    let wire = id_of(&run(&mut s, "connector.add", json!({"from": {"id": ids[0]}, "to": {"id": ids[1]}})));
+    let wire = id_of(&run(&mut s, "connector.add", json!({"from": {"id": ids[0], "point": 1}, "to": {"id": ids[1], "point": 3}})));
     run(&mut s, "sheet.delete_row", json!({"id": wire, "section": "User", "row": "DiaCraftRoute"}));
     (s.document().unwrap().clone(), ids)
 }

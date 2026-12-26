@@ -1,77 +1,100 @@
 //! Insert, Text, Symbol: a character picker.
 //!
-//! R16 gives little: a Symbol button with an arrow, greyed with nothing selected and no text open, and by its ids a gallery and a More Symbols
-//! dialog; no page or image shows either. So the contents are ours: the Symbol menu lists the symbols a drawing's text most often wants, and
-//! More Symbols... opens a dialog of six sets (Common, Currency, Arrows, Math, Greek, Shapes), a grid of characters with the one chosen shown larger
-//! with its code point, and Insert and Close; a double-click inserts a character. The sets hold only what the bundled faces draw (the grid is set in
-//! the monospace family, Hack with Ubuntu Light behind it, and a test holds each character to it), so no character is a box. With a text box open the
-//! characters selected in it are replaced and the box opens again after the symbol; with one shape selected and no box, it goes at the end of its
-//! text. `text.insert` makes the edit (one undo step, "Insert text"), and `shape.set_text` with a range when characters are selected. The window
-//! commands are `window.symbols {close?}` (the dialog) and `window.symbol {text}` (a symbol at once, as a menu row).
+//! The Symbol menu lists the symbols a drawing's text most often wants, and More Symbols... opens a dialog that shows every character of a font:
+//! a list of fonts (it opens on the face of the text where the symbol goes), a list of subsets (six sets of our own, then the Unicode blocks the
+//! font has a character in), a grid of characters, the one chosen shown larger beside the box **Character code**, and Insert and Close. A
+//! double-click inserts a character. A block holds what the regular face draws; a set is shown whole, and a character the face lacks is drawn by
+//! another face, as the page draws it. With a text box open the characters selected in it are replaced and the box opens again after the symbol;
+//! with one shape selected and no box, it goes at the end of its text. `text.insert` makes the edit (one undo step, "Insert text"), with `font`
+//! when the face chosen is not the text's own. A second tab lists dashes, spaces and signs by name (`special.rs`), and the last sixteen characters
+//! put in stand under the code box (`recent.rs`). The window commands are `window.symbols {tab?, font?, subset?, code?, insert?, close?}` (the
+//! dialog) and `window.symbol {text, font?}` (a symbol at once, as a menu row).
+
+mod below;
+mod card;
+mod code;
+mod dialog;
+mod face;
+mod grid;
+mod keys;
+mod lists;
+mod recent;
+mod recent_row;
+mod sets;
+mod sheets;
+mod special;
+mod subset;
+
+pub use sets::SETS;
 
 use diacraft_engine::Result;
-use egui::{Context, CornerRadius, Id, Key, Modifiers, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
-use serde_json::{Value, json};
+use diacraft_engine::draw::text_write_refusal;
+use diacraft_engine::formatting::look_of_range;
+use diacraft_engine::measure::{SharedFonts, measure_fonts_now};
+pub(crate) use dialog::SymbolDialog;
+pub(crate) use recent::{MOST_RECENT_SYMBOLS, tidy_symbols};
+use serde_json::{Map, Value, json};
 
+use self::dialog::{SymbolTab, tab_named, tab_word};
+use self::subset::Subset;
 use crate::app::DiacraftApp;
-use crate::commands::bad;
-use crate::help::ScreenTips as _;
-use crate::insert::links::{heading, list_row};
-use crate::window::theme::{self, Tokens, size};
+use crate::commands::refusal::refusal_words;
+use crate::commands::{bad, flag, optional_text};
 
-/// The sets of the dialog: a name, and the characters.
-pub const SETS: [(&str, &str); 6] = [
-    ("Common", "©®™°±×÷µ¶§†‡•…‰′″¿¡«»‹›“”‘’„–—¼½¾¹²³№"),
-    ("Currency", "$¢£¤¥€₹₩₪₫₴₦"),
-    ("Arrows", "←↑→↓↔↕⇐⇑⇒⇓⇔↖↗↘↙↩↪↺↻"),
-    ("Math", "±×÷−∓∞≈≠≡≤≥∑∏√∫∂∆∇∈∉∩∪⊂⊃⊆⊇∧∨¬∀∃∅π"),
-    ("Greek", "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρστυφχψω"),
-    ("Shapes", "■□▲△▶▷▼▽◀◁◆◇●○◎"),
-];
+/// The name of the command that drives the dialog.
+const ID: &str = "window.symbols";
 
-/// The side of a character's button, in points.
-const CELL: f32 = 30.0;
+/// The most characters of a code a program gives that are kept, as many as the box takes.
+const CODE_CHARS: usize = 16;
 
-/// The Symbol dialog while it is open.
-#[derive(Clone, Debug)]
-pub(crate) struct SymbolDialog {
-    page: u32,
-    id: u32,
-    /// The characters selected in the text box that was open (`(start, end)`; a caret is `start == end`), which the symbol replaces.
-    caret: Option<(usize, usize)>,
-    was_editing: bool,
-    set: usize,
-    selected: Option<char>,
-    error: Option<String>,
-}
-
-/// What a press in the Symbol dialog chose, taken after the card is drawn.
-#[derive(Default)]
-struct Pressed {
+/// What a program asks of the dialog.
+struct Asked<'a> {
+    tab: Option<SymbolTab>,
+    font: Option<&'a str>,
+    subset: Option<Subset>,
+    code: Option<&'a str>,
     insert: bool,
-    close: bool,
 }
 
 impl DiacraftApp {
     /// The dialog's state for the window state and the tests: `null` when it is closed.
     pub(crate) fn symbol_state(&self) -> Value {
         let Some(d) = &self.ui.insert.symbol else { return Value::Null };
-        json!({"id": d.id, "page": d.page, "set": SETS.get(d.set).map(|s| s.0), "selected": d.selected.map(String::from), "error": d.error})
+        let data = d.reader.data_for(&d.family);
+        let blocks = data.as_deref().map(|data| data.blocks().map(|at| Subset::Block(at).name()).collect::<Vec<_>>());
+        let set = matches!(d.subset, Subset::Set(_)).then(|| d.subset.name());
+        json!({
+            "id": d.id,
+            "page": d.page,
+            "set": set,
+            "tab": tab_word(d.tab),
+            "selected": d.to_insert(data.as_deref()).map(|(c, _)| c.to_string()),
+            "recent": d.recent.iter().copied().map(String::from).collect::<Vec<_>>(),
+            "error": d.error,
+            "font": d.family,
+            "subset": d.subset.name(),
+            "blocks": blocks.unwrap_or_default(),
+            "code": d.code,
+            "note": d.note,
+            "loading": data.is_none(),
+        })
     }
 
     /// Whether Symbol can run now, and if not why: a text box is open, or one shape is selected.
     pub(crate) fn symbol_enabled(&self) -> std::result::Result<(), String> {
         self.command_enabled("text.insert")?;
-        if self.ui.edit.editing_text() || self.one_shape_selected().is_some() {
-            Ok(())
-        } else {
-            Err("select one shape, or open its text, to put a symbol in it".to_owned())
+        // An open text box is of a text that is not locked.
+        if self.ui.edit.editing_text() {
+            return Ok(());
         }
+        let Some((page, id)) = self.one_shape_selected() else {
+            return Err("select one shape, or open its text, to put a symbol in it".to_owned());
+        };
+        self.session.document().and_then(|doc| text_write_refusal(doc, page, id)).map_or(Ok(()), Err)
     }
 
     /// Opens the dialog: a text box that is open ends first (what was typed is kept) and its selection is where the symbol goes.
     pub(crate) fn open_symbols(&mut self) -> Result<()> {
-        const ID: &str = "window.symbols";
         if self.ui.insert.symbol.is_some() {
             return Ok(());
         }
@@ -79,24 +102,115 @@ impl DiacraftApp {
         let caret = self.edited_text_selection();
         self.commit_pending_text();
         let (page, id) = self.one_shape_selected().ok_or_else(|| bad(ID, "select one shape, or open its text, to put a symbol in it"))?;
-        self.ui.insert.symbol = Some(SymbolDialog { page, id, caret, was_editing, set: 0, selected: None, error: None });
+        let at = caret.map_or_else(|| self.text_chars(page, id).unwrap_or(0), |(start, _)| start);
+        let own = self.face_at(page, id, at);
+        let mut dialog = SymbolDialog::new(page, id, caret, was_editing, own);
+        dialog.recent = self.symbols_used();
+        self.ui.insert.symbol = Some(dialog);
         Ok(())
+    }
+
+    /// The face of the text of shape `id` at character `at`, where a symbol goes; the default face where the shape does not say.
+    fn face_at(&self, page: u32, id: u32, at: usize) -> String {
+        let look = self.session().document().and_then(|doc| look_of_range(doc, page, &[id], at, at).ok());
+        let named = look.and_then(|range| range.look.font);
+        named.or_else(|| measure_fonts_now().and_then(|db| db.default_family())).unwrap_or_default()
+    }
+
+    /// The `window.symbols {tab?, font?, subset?, code?, insert?, close?}` command: opens the dialog, and does on it what the parameters ask, in
+    /// that order.
+    pub(crate) fn command_symbols(&mut self, p: &Map<String, Value>) -> Result<()> {
+        if flag(ID, p, "close")?.unwrap_or(false) {
+            self.close_symbols();
+            return Ok(());
+        }
+        let subset = match optional_text(ID, p, "subset")? {
+            // i18n: A set is a group of symbols of the Symbol dialog.
+            Some(name) => Some(Subset::named(name).ok_or_else(|| bad(ID, format!("`{name}` is not a set or a Unicode block")))?),
+            None => None,
+        };
+        let tab = match optional_text(ID, p, "tab")? {
+            Some(name) => Some(tab_named(name).ok_or_else(|| bad(ID, format!("`{name}` is not a tab of the Symbol dialog")))?),
+            None => None,
+        };
+        let asked = Asked {
+            tab,
+            font: optional_text(ID, p, "font")?,
+            subset,
+            code: optional_text(ID, p, "code")?,
+            insert: flag(ID, p, "insert")?.unwrap_or(false),
+        };
+        self.open_symbols()?;
+        self.drive_symbols(&asked)
+    }
+
+    /// Does what a program asks of the open dialog.
+    fn drive_symbols(&mut self, asked: &Asked<'_>) -> Result<()> {
+        let font = asked.font.map(|name| self.listed_family(name)).transpose()?;
+        let Some(dialog) = self.ui.insert.symbol.as_mut() else { return Ok(()) };
+        // A font, a subset and a code are of the tab Symbols, which they bring to the front.
+        let of_symbols = font.is_some() || asked.subset.is_some() || asked.code.is_some();
+        if let Some(tab) = asked.tab.or_else(|| of_symbols.then_some(SymbolTab::Symbols)) {
+            dialog.show_tab(tab);
+        }
+        if let Some(font) = font {
+            dialog.set_family(&font);
+        }
+        let data = dialog.reader.data_for(&dialog.family);
+        if let Some(subset) = asked.subset {
+            if let (Subset::Block(at), Some(data)) = (subset, &data)
+                && data.block_chars(at).is_empty()
+            {
+                return Err(bad(ID, format!("`{}` has no character in {}", dialog.family, subset.name())));
+            }
+            dialog.show(subset);
+        }
+        if let Some(code) = asked.code {
+            dialog.code = code.chars().take(CODE_CHARS).collect();
+            match &data {
+                Some(data) => dialog.go_to_code(data),
+                None => dialog.code_wanted = true,
+            }
+        }
+        if asked.insert {
+            if dialog.tab == SymbolTab::Symbols && data.is_none() {
+                return Err(bad(ID, "the font is still being read"));
+            }
+            if dialog.to_insert(data.as_deref()).is_none() {
+                return Err(bad(ID, "no character is chosen"));
+            }
+            self.apply_symbol();
+            if let Some(why) = self.ui.insert.symbol.as_ref().and_then(|d| d.error.clone()) {
+                return Err(bad(ID, why));
+            }
+        }
+        Ok(())
+    }
+
+    /// `name` as the list of fonts spells it; a font that is not in the list is refused. Before the list is read, the faces themselves are
+    /// asked, and where neither is there yet the name is taken as given.
+    fn listed_family(&self, name: &str) -> Result<String> {
+        let refused = || bad(ID, format!("`{name}` is not in the list of fonts"));
+        if let Some(all) = self.ui.format.fonts.families() {
+            let wanted = name.to_lowercase();
+            return all.iter().find(|family| family.to_lowercase() == wanted).cloned().ok_or_else(refused);
+        }
+        let known = self.ui.format.shared.as_ref().and_then(SharedFonts::try_get).is_none_or(|db| db.has_family(name));
+        known.then(|| name.to_owned()).ok_or_else(refused)
     }
 
     pub(crate) fn close_symbols(&mut self) {
         self.ui.insert.symbol = None;
     }
 
-    /// Puts `text` in the text of the one shape selected: in place of the characters selected in the box that was open (`caret`), else at the end. One edit; the box opens again after it when one
-    /// was open. → the engine's answer.
-    fn put_symbol(&mut self, page: u32, id: u32, caret: Option<(usize, usize)>, was_editing: bool, text: &str) -> Result<Value> {
-        let answer = match caret {
-            Some((start, end)) if start < end => {
-                self.execute("shape.set_text", &json!({"id": id, "page": page, "text": text, "start": start, "end": end}))?
-            }
-            Some((start, _)) => self.execute("text.insert", &json!({"id": id, "page": page, "text": text, "at": start}))?,
-            None => self.execute("text.insert", &json!({"id": id, "page": page, "text": text}))?,
-        };
+    /// Puts `text` in the text of the one shape selected, in the face `font` when one is named: in place of the characters selected in the box that was open (`caret`), else at the end. One edit;
+    /// the box opens again after it when one was open. → the engine's answer.
+    fn put_symbol(&mut self, page: u32, id: u32, caret: Option<(usize, usize)>, was_editing: bool, text: &str, font: Option<&str>) -> Result<Value> {
+        // A point has no `to`: nothing is replaced. With no caret there is no `at` either, and the text goes at the end.
+        let at = caret.map(|(start, _)| start);
+        let to = caret.and_then(|(start, end)| (start < end).then_some(end));
+        let answer = self.execute("text.insert", &json!({"id": id, "page": page, "text": text, "at": at, "to": to, "font": font}))?;
+        self.note_symbol_used(text);
         if was_editing {
             let after = caret.map_or_else(|| self.text_chars(page, id).unwrap_or(0), |(start, _)| start + text.chars().count());
             self.reopen_text(page, id, Some((after, after)));
@@ -104,22 +218,25 @@ impl DiacraftApp {
         Ok(answer)
     }
 
-    /// The dialog's Insert: the character chosen goes in, and the dialog closes; a refusal is said in the dialog.
+    /// The dialog's Insert: the character chosen on the tab on view goes in, and the dialog closes; a refusal is said in the dialog.
     fn apply_symbol(&mut self) {
-        let Some(d) = self.ui.insert.symbol.clone() else { return };
-        let Some(c) = d.selected else { return };
-        match self.put_symbol(d.page, d.id, d.caret, d.was_editing, &c.to_string()) {
+        let Some(d) = &self.ui.insert.symbol else { return };
+        let data = d.reader.data_for(&d.family);
+        let Some((c, font)) = d.to_insert(data.as_deref()) else { return };
+        let font = font.map(str::to_owned);
+        let (page, id, caret, was_editing) = (d.page, d.id, d.caret, d.was_editing);
+        match self.put_symbol(page, id, caret, was_editing, &c.to_string(), font.as_deref()) {
             Ok(_) => self.close_symbols(),
             Err(e) => {
                 if let Some(open) = self.ui.insert.symbol.as_mut() {
-                    open.error = Some(e.to_string());
+                    open.error = Some(refusal_words(&e));
                 }
             }
         }
     }
 
-    /// The `window.symbol {text}` command: `text` goes in at once, with no dialog, as a row of the Symbol menu does.
-    pub(crate) fn command_symbol(&mut self, text: &str) -> Result<Value> {
+    /// The `window.symbol {text, font?}` command: `text` goes in at once, with no dialog, as a row of the Symbol menu does.
+    pub(crate) fn command_symbol(&mut self, text: &str, font: Option<&str>) -> Result<Value> {
         const ID: &str = "window.symbol";
         if text.is_empty() {
             return Err(bad(ID, "`text` must hold the characters to put in"));
@@ -128,145 +245,7 @@ impl DiacraftApp {
         let caret = self.edited_text_selection();
         self.commit_pending_text();
         let (page, id) = self.one_shape_selected().ok_or_else(|| bad(ID, "select one shape, or open its text, to put a symbol in it"))?;
-        self.put_symbol(page, id, caret, was_editing, text)
-    }
-
-    pub(crate) fn symbol_dialog(&mut self, ctx: &Context, t: Tokens) {
-        let Some(mut dialog) = self.ui.insert.symbol.take() else { return };
-        let screen = ctx.content_rect();
-        let width = (screen.width() - 60.0).clamp(300.0, 520.0);
-        let mut pressed = Pressed::default();
-        let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("symbol_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
-            ui.set_width(width);
-            ui.label(RichText::new("Symbol").font(theme::font(size::TAB + 1.0)).color(t.text));
-            ui.add_space(8.0);
-            pressed.insert |= symbol_grid_and_list(ui, &t, width, &mut dialog, &mut seen);
-            symbol_font_row(ui, &t, &dialog);
-            symbol_error_and_buttons(ui, &t, &dialog, &mut seen, &mut pressed);
-        });
-        crate::dialogs::ask::keep_centred(ctx, modal.response.rect);
-        self.symbol_note_seen(seen);
-        symbol_escape(ctx, &mut pressed);
-        self.symbol_finish(dialog, pressed);
-    }
-
-    /// Notes the elements the dialog showed, for the tests and `ui.inspect`.
-    fn symbol_note_seen(&mut self, seen: Vec<(String, egui::Rect, bool)>) {
-        for (name, rect, enabled) in seen {
-            self.note(name, rect, enabled);
-        }
-    }
-
-    /// Stores the dialog and applies what was pressed: Close closes it, Insert puts the character in.
-    fn symbol_finish(&mut self, dialog: SymbolDialog, pressed: Pressed) {
-        self.ui.insert.symbol = Some(dialog);
-        if pressed.close {
-            self.close_symbols();
-        } else if pressed.insert {
-            self.apply_symbol();
-        }
-    }
-}
-
-/// The sets list and the character grid. → whether a character was double-clicked to insert it.
-fn symbol_grid_and_list(ui: &mut Ui, t: &Tokens, width: f32, dialog: &mut SymbolDialog, seen: &mut Vec<(String, egui::Rect, bool)>) -> bool {
-    let mut insert = false;
-    ui.horizontal_top(|ui| {
-        ui.spacing_mut().item_spacing.x = 12.0;
-        ui.vertical(|ui| {
-            ui.set_width(110.0);
-            heading(ui, t, "Set");
-            ui.spacing_mut().item_spacing.y = 2.0;
-            for (at, (name, _)) in SETS.iter().enumerate() {
-                if list_row(ui, t, name, at == dialog.set, format!("symbol.set.{}", name.to_lowercase()), seen) && at != dialog.set {
-                    dialog.set = at;
-                    dialog.selected = None;
-                    dialog.error = None;
-                }
-            }
-        });
-        ui.vertical(|ui| {
-            heading(ui, t, "Characters");
-            let chars: Vec<char> = SETS.get(dialog.set).map(|s| s.1.chars().collect()).unwrap_or_default();
-            let per_row = (((width - 134.0) / (CELL + 3.0)).floor() as usize).max(4);
-            egui::ScrollArea::vertical().id_salt("symbol_grid").max_height(CELL * 5.0 + 16.0).auto_shrink([false, true]).show(ui, |ui| {
-                ui.spacing_mut().item_spacing = vec2(3.0, 3.0);
-                for line in chars.chunks(per_row) {
-                    ui.horizontal(|ui| {
-                        for &c in line {
-                            let (rect, resp) = ui.allocate_exact_size(vec2(CELL, CELL), Sense::click_and_drag());
-                            let on = dialog.selected == Some(c);
-                            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, c.to_string()));
-                            let painter = ui.painter_at(rect);
-                            painter.rect(
-                                rect,
-                                CornerRadius::same(3),
-                                if on {
-                                    t.accent_soft
-                                } else if resp.hovered() {
-                                    t.hover
-                                } else {
-                                    t.input_fill
-                                },
-                                Stroke::new(1.0, if on { t.accent } else { t.input_border }),
-                                StrokeKind::Inside,
-                            );
-                            painter.text(rect.center(), egui::Align2::CENTER_CENTER, c, egui::FontId::monospace(size::LABEL + 3.0), t.text);
-                            seen.push((format!("symbol.char.{:04X}", c as u32), rect, true));
-                            resp.clone().screen_tip(format!("U+{:04X}", c as u32));
-                            if resp.clicked() {
-                                dialog.selected = Some(c);
-                                dialog.error = None;
-                            }
-                            if resp.double_clicked() {
-                                dialog.selected = Some(c);
-                                insert = true;
-                            }
-                        }
-                    });
-                }
-            });
-        });
-    });
-    insert
-}
-
-/// The font row: the character chosen larger with its code point, or a prompt.
-fn symbol_font_row(ui: &mut Ui, t: &Tokens, dialog: &SymbolDialog) {
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        match dialog.selected {
-            Some(c) => ui.label(RichText::new(format!("{c}  U+{:04X}", c as u32)).font(egui::FontId::monospace(size::LABEL + 3.0)).color(t.text)),
-            None => ui.label(RichText::new("Choose a character.").font(theme::font(size::LABEL)).color(t.text_disabled)),
-        };
-    });
-}
-
-/// The error line and the Insert and Close buttons.
-fn symbol_error_and_buttons(ui: &mut Ui, t: &Tokens, dialog: &SymbolDialog, seen: &mut Vec<(String, egui::Rect, bool)>, pressed: &mut Pressed) {
-    if let Some(error) = &dialog.error {
-        ui.add_space(4.0);
-        ui.label(RichText::new(error.as_str()).font(theme::font(size::LABEL)).color(t.notice_text));
-    }
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        crate::window::widgets::dialog_help(ui, "symbol", None);
-        for (label, key, is_insert) in [("Insert", "symbol.insert", true), ("Close", "symbol.close", false)] {
-            let enabled = !is_insert || dialog.selected.is_some();
-            let b = ui.add_enabled(enabled, egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
-            seen.push((key.to_owned(), b.rect, enabled));
-            if b.clicked() {
-                if is_insert { pressed.insert = true } else { pressed.close = true }
-            }
-        }
-    });
-}
-
-/// Escape is Close while no menu is open.
-fn symbol_escape(ctx: &Context, pressed: &mut Pressed) {
-    if !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-        pressed.close = true;
+        self.put_symbol(page, id, caret, was_editing, text, font)
     }
 }
 

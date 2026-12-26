@@ -8,6 +8,7 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellName, Cells, Connect, Connects, Row, Rows, Section, Shape, Value};
 use diacraft_engine::Session;
 use diacraft_testkit::package::{PageSpec, VsdxBuilder, shape};
+use diacraft_testkit_base::parts::Part;
 use serde_json::json;
 
 use crate::draw::connect::connectors::connect_style::cell;
@@ -18,8 +19,8 @@ use crate::{blank_session, check_session, run};
 
 // ---- the crossing test of a fixed route, on pages a crafted file can make ----
 
-/// How many connectors the crowded pages hold.
-const CROWD: u32 = 10_000;
+/// How many connectors the crowded pages hold: enough that a search of the page or a read for each of them shows in the counts.
+const CROWD: u32 = 4_000;
 
 /// Runs `f`, which is one command, and counts the recalculation it made: the commits and their steps.
 fn counted<T>(what: &str, f: impl FnOnce() -> T) -> (T, u64, u64) {
@@ -40,14 +41,17 @@ fn the_connector_commands_on_a_page_of_500_shapes_and_300_connectors_work_out_wh
         assert!(commits <= most_commits, "{what} made {commits} commits");
         assert!(steps < whole, "{what} took {steps} steps, the whole page {whole}");
     };
-    // AutoConnect from a shape with a connector on each side: a drop, a move and a connector, each worked out for what it changed.
+    // AutoConnect from a shape with a connector on each side: a drop, a move, a connector and its text, each worked out for what it changed. The place next to the shape is taken, so the new
+    // connector, glued to the whole of both shapes, goes round the shape between them by another side of the shape it is glued to. Its frame goes along (item 5), and what reads the
+    // frame is worked out once more. The connectors of the page are glued to points and keep their ends.
     let (r, commits, steps) =
         counted("autoconnect (a copy, the place taken)", || run(&mut s, "connector.autoconnect", json!({"from": middle, "direction": "up"})));
     assert!(r["id"].as_u64().is_some());
-    check("autoconnect of a copy", 3, commits, steps);
+    check("autoconnect of a copy", 5, commits, steps);
+    // The place below is free, so the new connector needs no way round a shape: the same commits without the one for a frame.
     let (_, commits, steps) =
         counted("autoconnect (a master)", || run(&mut s, "connector.autoconnect", json!({"from": middle, "direction": "down", "master": "hexagon"})));
-    check("autoconnect of a master", 3, commits, steps);
+    check("autoconnect of a master", 4, commits, steps);
     // A style on 100 connectors, Reset on the same, and the hand edit of one.
     let (_, commits, steps) =
         counted("connector.style of 100 connectors (curved)", || run(&mut s, "connector.style", json!({"style": "curved", "ids": connectors})));
@@ -67,10 +71,12 @@ fn the_connector_commands_on_a_page_of_500_shapes_and_300_connectors_work_out_wh
     let (_, commits, steps) =
         counted("connector.line_jumps (the page's style, 300 connectors rebuilt)", || run(&mut s, "connector.line_jumps", json!({"style": 2})));
     check("connector.line_jumps", 1, commits, steps);
+    // Three commits: the move; the ends of the two connectors AutoConnect made, which are glued to the whole of the shape that moves and are put again; and what reads the frame of the
+    // copy's connector, which goes round the shape between by another side at each new route and takes its frame along (item 5).
     let (_, commits, steps) = counted("one move with the jump pass", || run(&mut s, "shape.move", json!({"ids": [middle], "dx": 0.05, "dy": -0.1})));
-    check("one move", 1, commits, steps);
+    check("one move", 3, commits, steps);
     // The reroute setting of 100 connectors is a cell each and works nothing out; a move of a shape they are glued to then asks each whether a leg of the
-    // route it has crosses a shape it is glued to, which is geometry and no recalculation, so the move is still one commit of the steps it was.
+    // route it has crosses a shape it is glued to, which is geometry and no recalculation, so the move is still the commits it was.
     let (r, commits, steps) = counted("connector.reroute of 100 connectors (on crossover)", || {
         run(&mut s, "connector.reroute", json!({"ids": connectors, "mode": "on_crossover"}))
     });
@@ -79,7 +85,7 @@ fn the_connector_commands_on_a_page_of_500_shapes_and_300_connectors_work_out_wh
     let (_, commits, steps) = counted("a move with 100 connectors set to reroute on crossover", || {
         run(&mut s, "shape.move", json!({"ids": [middle], "dx": -0.05, "dy": 0.1}))
     });
-    check("a move with 100 connectors on crossover", 1, commits, steps);
+    check("a move with 100 connectors on crossover", 3, commits, steps);
     assert_eq!(check_session(&s), Ok(()));
     assert_eq!(s.document().unwrap().page(1).unwrap().connects.len(), 2 * CONNECTORS + 4);
 }
@@ -185,7 +191,8 @@ fn finding_and_joining_a_neighbour_on_a_page_of_500_shapes_and_300_connectors_re
         run(&mut s, "connector.autoconnect", json!({"from": middle, "direction": "right", "to": middle + 2}))
     });
     assert_eq!(r["created"], false);
-    assert!(commits <= 2 && steps < whole, "joining took {commits} commits of {steps} steps, the whole page {whole}");
+    // The connector, its text, and what reads its frame: it goes round the shape between the two by another side of them (item 5).
+    assert!(commits <= 3 && steps < whole, "joining took {commits} commits of {steps} steps, the whole page {whole}");
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -254,17 +261,18 @@ fn move_cost(s: &mut Session, a: u32, what: &str) -> (u64, u64) {
     (rows, finds)
 }
 
-/// A move of a shape that ten thousand connectors set to reroute on crossover are glued to asks each whether a leg of
+/// A move of a shape that four thousand connectors set to reroute on crossover are glued to asks each whether a leg of
 /// its route enters a box, and the test reads **at most a hand path's scale of rows** of the route (16 times [`MAX_HAND_POINTS`], line jumps and all;
 /// a route of more is held not to cross and is not read at all), **searches the page for no shape** (the connectors and the shapes they are glued to are found with the
 /// rest of the move, and the glue of each end in one pass over the page's `Connect` rows), and reads the connection points of a shape an end is glued to once, within
 /// [`MAX_CONNECTION_ROWS`]. Against the floor: the same page with the connectors set never to reroute, which nothing tests.
-#[test]
-fn a_move_of_the_shape_ten_thousand_connectors_on_crossover_are_glued_to_reads_each_route_within_a_hand_paths_rows_and_never_searches_the_page() {
+fn a_move_of_the_shape_four_thousand_connectors_on_crossover_are_glued_to_reads_each_route_within_a_hand_paths_rows_and_never_searches_the_page(
+    part: Part,
+) {
     use diacraft_engine::draw::MAX_HAND_POINTS;
     use diacraft_engine::snap::MAX_CONNECTION_ROWS;
     let cap = u64::try_from(16 * MAX_HAND_POINTS).unwrap();
-    for rows in [4_000_u32, 6] {
+    for rows in part.of([4_000_u32, 6]) {
         let (mut s, a, _) = crowded(CROWD, rows, "never");
         let (floor_rows, floor_finds) = move_cost(&mut s, a, &format!("{CROWD} connectors of {rows} rows, never"));
         drop(s);
@@ -285,6 +293,8 @@ fn a_move_of_the_shape_ten_thousand_connectors_on_crossover_are_glued_to_reads_e
         assert_eq!(check_session(&s), Ok(()));
     }
 }
+
+diacraft_testkit_base::in_parts!(a_move_of_the_shape_four_thousand_connectors_on_crossover_are_glued_to_reads_each_route_within_a_hand_paths_rows_and_never_searches_the_page: part_1, part_2);
 
 /// Counted: the same move against **a yardstick of plain connectors** (the same page with the connectors set to reroute freely, each routed again by the
 /// move: what routing them costs), and the floor (set never to reroute: nothing tested, nothing routed). The test of a fixed route reads each route within a hand path's rows

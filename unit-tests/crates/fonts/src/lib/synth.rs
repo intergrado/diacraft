@@ -70,6 +70,11 @@ pub struct SynthFont {
     /// Characters whose glyph's outline is two contours of one point each, at the corners of the glyph's box: no area, and no ink. A
     /// colour emoji face may keep such an outline beside each picture, to give the glyph its box.
     pub point_outlines: Vec<char>,
+    /// The `cmap` table as it is to be written, in place of the one made from `glyphs`: for a map that claims more than the face
+    /// has, is out of order, or is broken.
+    pub raw_cmap: Option<Vec<u8>>,
+    /// The `cmap` is one of symbols (platform 3, encoding 0), as Wingdings has, whose codes stand at U+F020 to U+F0FF.
+    pub symbol: bool,
 }
 
 impl SynthFont {
@@ -101,7 +106,15 @@ impl SynthFont {
             legacy_family: None,
             fs_type: 0,
             point_outlines: Vec::new(),
+            raw_cmap: None,
+            symbol: false,
         }
+    }
+
+    /// Give the face a `cmap` of symbols: see [`SynthFont::symbol`].
+    pub fn symbols(mut self) -> SynthFont {
+        self.symbol = true;
+        self
     }
 
     /// Name the style, such as `Bold`, setting the bold and italic bits from the words in it.
@@ -167,7 +180,7 @@ impl SynthFont {
         let all: Vec<&GlyphSpec> = std::iter::once(&notdef).chain(glyphs.iter()).chain(ligature_glyphs.iter()).collect();
         let mut tables: Vec<([u8; 4], Vec<u8>)> = vec![
             (*b"OS/2", self.os2(&glyphs)),
-            (*b"cmap", cmap(&glyphs)),
+            (*b"cmap", self.raw_cmap.clone().unwrap_or_else(|| cmap(&glyphs, if self.symbol { 0 } else { 10 }))),
             (*b"head", self.head()),
             (*b"hhea", self.hhea(&all)),
             (*b"hmtx", hmtx(&all)),
@@ -498,14 +511,14 @@ fn maxp(glyph_count: usize, contours: u16) -> Vec<u8> {
     t
 }
 
-/// A format 12 cmap, platform 3 encoding 10, one group a character.
+/// A format 12 cmap, platform 3 and the encoding given (10 for Unicode, 0 for symbols), one group a character.
 #[expect(clippy::cast_possible_truncation, reason = "OpenType cmap format 12 lengths and glyph ids are u32 and the test face is small")]
-fn cmap(glyphs: &[GlyphSpec]) -> Vec<u8> {
+fn cmap(glyphs: &[GlyphSpec], encoding: u16) -> Vec<u8> {
     let mut t = Vec::new();
     t.extend_from_slice(&0u16.to_be_bytes());
     t.extend_from_slice(&1u16.to_be_bytes());
     t.extend_from_slice(&3u16.to_be_bytes());
-    t.extend_from_slice(&10u16.to_be_bytes());
+    t.extend_from_slice(&encoding.to_be_bytes());
     t.extend_from_slice(&12u32.to_be_bytes());
     t.extend_from_slice(&12u16.to_be_bytes());
     t.extend_from_slice(&0u16.to_be_bytes());

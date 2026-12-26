@@ -22,7 +22,9 @@ The task panes stand at the right of the drawing area. Each shows one thing abou
 | Help | [Help](ctl:Help) on the Help tab |
 | External Data | **Dock at Right** in the menu of [the External Data window](topic:external-data-window), which sits below the drawing until you choose that |
 
-A box in the Task Panes menu is ticked while its pane is open: choose it again to close the pane. **Navigation**, the last row of that menu, is greyed, and its tip says "Not available yet". The Developer tab shows once you tick it in File, Options, Customize Ribbon: see [Set DiaCraft's options](topic:options#customize-ribbon).
+A box in the Task Panes menu is ticked while its pane is open: choose it again to close the pane. **Navigation**, the last row of that menu, is grayed, and its tip says "Not available yet". The Developer tab shows once you tick it in File, Options, Customize Ribbon: see [Set DiaCraft's options](topic:options#customize-ribbon).
+
+When a key opens a pane, the keyboard goes to the pane's title. [Tab](key:Tab) moves on through the pane, and [Esc](key:Escape) goes back to the drawing with your selection kept.
 
 To close a pane, choose the cross at the right of its title. The title of Size & Position holds the name of the shape selected.
 
@@ -35,8 +37,8 @@ A pane that opens takes a space of its own at the bottom of the stack. Several p
 Each pane's title has a menu, the button with three dots named after the pane, such as **Size & Position options**. It holds:
 
 - **Share a space with**, followed by the name of each other pane that is open. The pane joins that pane's space, and the space shows tabs along its bottom, one for each pane. Choose a tab to bring its pane to the top.
-- **Take a space of its own**, which takes the pane out of a shared space into a space at the bottom of the stack. It is greyed while the pane has a space to itself.
-- **Move the space up** and **Move the space down**, which move the pane's whole space one place in the stack. Each is greyed at the end of the stack.
+- **Take a space of its own**, which takes the pane out of a shared space into a space at the bottom of the stack. It is grayed while the pane has a space to itself.
+- **Move the space up** and **Move the space down**, which move the pane's whole space one place in the stack. Each is grayed at the end of the stack.
 
 ## Float a pane over the drawing {#float}
 

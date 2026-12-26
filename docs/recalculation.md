@@ -111,8 +111,13 @@ tab stops and margins, and the scale of the page or master the shape is on, and 
 measures. The path functions and the functions that carry a point between frames are linked the same way. So are `HASCATEGORY`
 (`User.msvShapeCategories`) and `THEME` (`User.msvThemeColors` and `User.msvThemeEffects`) on the sheet they are read on.
 
-**What is not followed.** What `THEMEVAL` reads of the sheet's theme cells. The editing commands change none of those, and a caller
-whose edit does sets `Changes::whole_page`.
+The colour of words on DiaCraft's own themes goes by what the words stand on. In a drawing with
+such a theme, the graph links the cells it is worked out from to each `Color` cell that calls `THEMEVAL`, and to any cell that asks it
+for `TextColor`. They are the fill's cells and its gradient's rows, each section's `NoFill` and `NoShow`, `Width`, `Height`, the six
+cells of the text block and the size of the letters.
+
+**What is not followed.** What `THEMEVAL` reads of the sheet's scheme and Quick Style cells. The editing commands change none of
+those, and a caller whose edit does sets `Changes::whole_page`.
 
 ### What the walk costs
 
@@ -141,11 +146,32 @@ what it read of the shapes it replaced.
 - What the graph reads of the rest of the document: the masters, the styles and the names of the pages.
 - For each sheet that reads beyond itself, what the sheet put in the graph, so that its old entries can be taken out when its formulas
   change.
+- What the instances of a master have alike, once for all of them: see
+  [What the instances of a master have alike](#what-the-instances-of-a-master-have-alike).
 - The graphs of the pages a change reached through a cell that names a page (`Pages[..]`), up to `MAX_KEPT_PAGES`. Each is made when a
   change first reaches a cell of the page, and kept in step the same way.
 - The page links, which `crates/calc/src/propagate/pages/page_links.rs` makes and keeps.
 
 A page with no formula that reads beyond its sheet holds an empty graph, and a document that reads none is held for nothing.
+
+### What the instances of a master have alike
+
+The members of a group's instance read each other through the formulas they take from the master. On a page of thousands of BPMN
+Tasks, each a dozen shapes, that is some 280 readings a Task, and the same ones in every Task. So they are held once.
+
+- **The structure of an instance** (`Structure`) is its shapes in the order of the page, each with the shape of the master it stands
+  for, its deleted-member marker and the master of its own that a member may have. It decides which member `Sheet.<id>` of the master
+  is in the instance, and nothing else does (`Resolver::rebind`).
+- **A pattern** (`Pattern`) holds what the members of an instance of one structure read, by their places in the instance. It is made for
+  the first instance of the structure. Every other one costs its place on the page.
+- **A formula is in the pattern** when each of its references is a plain `Sheet.<id>` of the master, or a cell of the page's sheet or
+  the document's (`found_by_structure`). A name, a row's number, a call, a page's name or a reference that finds no sheet may give
+  another answer in another instance. Such a formula is asked for each instance, as is the frame of a group that the instance is in.
+- The formulas a sheet holds itself, and those a style gives it, are the sheet's own and in no pattern.
+
+When a cell changes, `Graph::readers` gives the readers each sheet put in the graph and those of the patterns, in the order of a walk
+of the page. A member less, a member more or one moved is a change that the graph does not follow, and the graph is made again. So an
+instance keeps its pattern as long as the graph is kept.
 
 ### How it is brought up to date
 
@@ -168,7 +194,8 @@ opened over the one it was made for.
 - A replaced sheet whose formulas are as they were changes nothing in the graph: an edit that writes values, such as a move, a fill
   or the results of a recalculation. One whose formulas changed is classified again, after its old entries are taken out.
 - A replaced sheet that gained, lost or retyped a row or a section changes how a reference to a row of it may be spelled. So the
-  sheets that read it through another are classified again too, found by the keys of that sheet, which the graph lists by sheet.
+  sheets that read it through another are classified again too, found by the keys of that sheet, which the graph lists by sheet. The
+  readers of a pattern are not: what they read is found by the structure, whatever the rows.
 
 ### The same graph a walk would make
 
@@ -182,11 +209,15 @@ The walk the index replaces is kept as a test oracle, and the tests hold the two
 
 ### What it costs
 
-- The graph is charged as the walk charged it, each entry by the same figure, to the budget of the commit that makes it: 320 bytes
-  for each reading it holds (a cell, and the cell that reads it). A page of wired shapes holds some 280 bytes a reading.
+- The graph is charged to the budget of the commit that makes it. Each reading it holds (a cell, and the cell that reads it) is 320
+  bytes, and each sheet that has readings of its own is 512. A page of wired shapes holds some 280 bytes a reading.
 - A commit that uses a kept graph is charged the whole graph first (`ReaderIndex::held_bytes`). So a graph made within a budget is
   within it again.
 - The engine's session counts what it holds of the index with its own memory (`Session::held_memory`).
+- An instance that has a pattern is charged 160 bytes and 4 for each number of its path, and a pattern its readings and 256 bytes for
+  each shape of its structure. An instance of a master that reads nothing beyond its sheets has no pattern and costs nothing.
+- The readers that patterns give for one cell are charged before they are listed, and until each is noted: a step, 320 bytes and 4
+  for each number of its path. A cell of the page's sheet may have as many as the formulas of a master times its instances.
 - The kept graphs of all pages together may be charged `MAX_KEPT_BYTES`, 256 MiB: the graph of a page of some 80,000 wired shapes.
   Past it the graphs of other pages go first, then that of the page of the edit.
 - A page whose own graph is past the cap has it made again by each edit, which asks every formula of the page. On a page of 53,000
@@ -325,7 +356,8 @@ The rules are.
 ### What is not written
 
 - A cell whose result is unknown: an unsupported function, a formula that does not parse, an action cell.
-- A cell whose saved value is `Themed`, or a date past the year 9999.
+- A cell whose saved value is `Themed`, or a date past the year 9999. An instance that inherits such a cell is given none: it reads
+  the theme of its page through the marker, and nothing of a theme stays on it when the page takes another or none.
 - A cell the chain gives no formula to.
 - A cell whose evaluation met the native depth limit.
 - Every cell once the budget is spent.
@@ -348,12 +380,36 @@ had. The rule differs from it, raw, in 2.6% of the angles and 0.5% of the ratios
 
 - `commit` and `commit_in` work out every formula cell of the document or of one page.
 - `commit_in` with `Scope::Shapes` works out a part of a page: the shapes at some places of its list with their members, and with the
-  first of them the page's own sheet. The parts of a page one after another write what one commit of the page writes. The evaluator
-  remembers the cells of one part at a time, so an import of many shapes needs less memory.
+  first of them the page's own sheet. `commit_page_in_parts` works a whole page out in such parts: see
+  [A page in parts](#a-page-in-parts).
 - `commit_changed` works out the cells an edit changed and the cells that read them, transitively. `changes_between` finds the first,
   and `crates/calc/src/propagate/affected.rs` the rest. **The chain goes on from a cell only if it was written.**
 
 The cells are written by the same rules.
+
+### A page in parts
+
+A commit remembers every cell it has worked out until it ends, about 1 KB each, so a page of some tens of thousands of shapes asks for
+hundreds of megabytes. `commit_page_in_parts` (`crates/calc/src/propagate/commit/parts.rs`) works such a page out some top-level shapes at a
+time. A part is worked out, written and let go of, so the commit holds one part and not the page.
+
+- **How a page is cut.** A part takes the shapes that follow each other in the page while their estimate
+  (`commit_scratch_estimate`) comes to no more than the caller allows. It takes one shape at the least, and a group whole. The
+  estimate of a part is held to a quarter of the budget's memory, because a commit holds more than its estimate. A page that is one
+  part is worked out as `commit_in` does.
+- **The page holds what one commit of it writes, cell for cell.** A cell that reads a shape of another part works that cell out for
+  itself, and comes to the value the other part writes. That costs steps where many formulas read across the parts.
+- **What goes by which cell is asked for first is kept from part to part**: the cells of a loop, a cell that met the depth limit, and
+  the random numbers. The cells the instances inherit are worked out after every cell the sheets hold where one of them would be the
+  first of a loop or draw a random number. The `SETF` calls write in the order of one commit.
+- The one difference is a chain of some sixteen cells that read each other through calls. An earlier part's end of it is not
+  remembered, so the chain may meet the depth limit, and its last cells then keep the values the file saved.
+- The parts share the steps of one budget. Each part lists the names and the places of the page's shapes again where a formula names a
+  shape, a step for each shape.
+- The caller is told when each part is written, and may end the commit there for want of memory.
+
+The imports of draw.io files, scenes and legacy XML drawings work their pages out this way where the room left beside the drawing is
+short (`crates/engine/src/io/formats/drawiofile/room.rs`, `work_out`). A part is a quarter of that room, and 50,000 cells at the least.
 
 ### A pass over the whole page that answers an edit
 
@@ -361,6 +417,11 @@ When the comparison cannot follow the edit cell by cell (`Changes::whole_page`: 
 formula cell the page holds is worked out, as `commit_in` does. **It is measured from the document the edit started from**
 (`Changes::since`).
 
+- **The ends of connectors.** An end that the pass puts elsewhere keeps the place that the drawing held, where nothing it
+  stands on changed. The edit wrote neither the end nor its glue. The shape it is glued to, and each group around it, hold the frame
+  they held: `PinX`, `PinY`, `LocPinX`, `LocPinY`, `Width`, `Height`, `Angle` and the flips. Its connection point holds its numbers.
+  The pass is then run again with the numbers of such ends held, so that what reads an end reads that place. The formulas stay.
+  A page with no glue runs once.
 - **The masters' cells.** Each formula cell of a master shape that an instance of the page inherits from is worked out where the edit
   changed its result, that is where it differs from its result in the document before. It is written by the rules above, so an
   instance that leaves the cell to its master reads the written value through it. A master's cell the edit did not change keeps the

@@ -105,3 +105,28 @@ fn the_sheets_of_a_print_are_drawn_with_a_cache_for_the_document_drawn_and_the_r
     with_worked_cache(&mut bare, &doc, |_, _| ());
     assert!(bare.worked_cache().is_none(), "and a renderer that had none has none");
 }
+
+/// A print of a new drawing whose header at the left is `header`, its fields told in UTC.
+fn clock_key_of(header: &str, at: i64) -> Option<String> {
+    let mut session = crate::Session::new();
+    session.execute("file.new", &serde_json::json!({})).unwrap();
+    session.execute("file.set_print_header_footer", &serde_json::json!({"header_left": header})).unwrap();
+    let origin = PrintOrigin { unix_seconds: Some(at), zone: Some(TimeZone::UTC), ..PrintOrigin::default() };
+    origin.preview_clock_key(session.document().unwrap())
+}
+
+/// The preview's clock key is as fine as what it is redrawn for: a time field moves it each minute and no oftener, a date alone each day.
+#[test]
+fn the_preview_clock_key_moves_each_minute_for_a_time_and_each_day_for_a_date() {
+    // 2009-07-01T23:30:00Z, then 20 seconds on in the same minute, then the next minute.
+    let at = a_summer_night();
+    for header in ["&t", "&T", "&d &t", "&D &T"] {
+        assert_eq!(clock_key_of(header, at), clock_key_of(header, at + 20), "{header}: the same minute");
+        assert_ne!(clock_key_of(header, at), clock_key_of(header, at + 60), "{header}: the next minute");
+    }
+    for header in ["&d", "&D"] {
+        assert_eq!(clock_key_of(header, at - 3_600), clock_key_of(header, at), "{header}: the same day");
+        assert_ne!(clock_key_of(header, at), clock_key_of(header, at + 3_600), "{header}: the next day");
+    }
+    assert_eq!(clock_key_of("&p", at), None, "no date and no time");
+}

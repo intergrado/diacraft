@@ -40,6 +40,7 @@ impl Placements {
                 begin: end_of(s.get("begin")),
                 end: end_of(s.get("end")),
                 length: number(s, "length"),
+                across: number(s, "across"),
             });
         }
         Some(Placements { shapes: read })

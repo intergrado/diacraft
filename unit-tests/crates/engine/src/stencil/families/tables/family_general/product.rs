@@ -653,7 +653,7 @@ fn a_faces_eyes_and_a_cylinders_lid_are_drawn_over_the_figure_under_them() {
 #[test]
 fn the_vanishing_point_keeps_its_identity_and_its_size_of_nothing_and_drops_and_previews_as_numbers() {
     let spec = find_master("blocks-perspective.vanishing-point").unwrap();
-    assert_eq!(spec.guid(), "{D1AC0142-0000-4000-8000-000000000013}");
+    assert_eq!(spec.guid(), "{D1AC0142-0000-4000-8000-000000000016}");
     assert_eq!((spec.size_in(Units::Us), spec.size_in(Units::Metric)), ((0.0, 0.0), (0.0, 0.0)));
     for units in [Units::Us, Units::Metric] {
         let mut s = session();
@@ -678,7 +678,8 @@ fn the_vanishing_point_keeps_its_identity_and_its_size_of_nothing_and_drops_and_
 }
 
 /// The six one-dimensional figures with a height or a slope hold frames of their own (GEN-1D-1): each drops with its ends its length apart along its line, centred on the drop, on a US page
-/// and a metric one, the width that length and the height the figure's; the root drops with No Fill, a perspective arrow's faces keep their fills, and an end moved turns and stretches it.
+/// and a metric one, the width that length and the height the figure's; the root drops with No Fill, a perspective arrow's faces keep their fills, and an end moved turns and stretches it. **1-D double is
+/// one closed block arrow with no member**, so its root is the body and drops filled, as the body member of 1-D single does.
 #[test]
 fn the_one_dimensional_figures_with_frames_of_their_own_drop_between_their_ends_with_no_fill_on_the_root() {
     let mut bad = Vec::new();
@@ -704,8 +705,9 @@ fn the_one_dimensional_figures_with_frames_of_their_own_drop_between_their_ends_
             if !near(width, long) || !near(height, if f.flat() { 0.0 } else { high }) || !near(angle.to_radians().sin(), vy / vx.hypot(vy)) {
                 bad.push(format!("{said}: {width} by {height} at {angle}"));
             }
-            if inches(&mut s, shape, "FillPattern") != 0.0 {
-                bad.push(format!("{said}: the root is filled"));
+            let body = id == "blocks.1d-double";
+            if (inches(&mut s, shape, "FillPattern") != 0.0) != body {
+                bad.push(format!("{said}: the root is {}", if body { "not filled" } else { "filled" }));
             }
             let members: Vec<u32> = s.document().unwrap().shape(&top(s.document().unwrap(), shape)).unwrap().children.iter().map(|m| m.id).collect();
             if id.starts_with("blocks-perspective.") && !members.iter().any(|m| inches(&mut s, *m, "FillPattern") == 1.0) {

@@ -3,9 +3,10 @@
 //! * **Floating** (the style names no point): of a straight or a curved connector, where the line from the shape's centre toward the next point of the route crosses
 //!   its outline ([`perimeter`]); of a right-angle one, where draw.io's bends put it ([`right_angle`]). Glued to the whole shape (`ToPart` 3), so that the engine places
 //!   it by its own rule when the shape moves.
-//! * **Fixed** (`exitX` and `exitY`, or `entryX` and `entryY`): that point of the box plus `Dx` and `Dy` px, moved to the outline when the perimeter is on, glued
-//!   by point glue to the `Connection` row there or to one the reader adds ([`points`](super::points)). **Constrained** ([`sides`]): a floating end of a connector
-//!   that reads a `portConstraint`, on the side draw.io takes, by point glue, so that it stays on that side when the shape moves.
+//! * **Fixed** (`exitX` and `exitY`, or `entryX` and `entryY`): that point of the box plus `Dx` and `Dy` px, turned and mirrored as draw.io does ([`Posed`]), moved to the
+//!   outline when the perimeter is on, glued to the `Connection` row there or to one the reader adds. **Constrained** ([`sides`]): a floating end of a connector
+//!   that reads a `portConstraint`, on the side draw.io takes, by point glue, so that it stays on that side when the shape moves. **On a stem**, the line of a
+//!   lifeline below its head: any floating end, by point glue, so that each message keeps its height when the lifeline moves.
 //! * **On another connector** ([`onto`](super::onto)), placed before these. **Free**: at its own point, with no glue. An end that names no shape is
 //!   free at its point, the nearest waypoint, the other end or the page's origin, and is counted in `drawio_end_unresolved`.
 
@@ -15,6 +16,8 @@ mod right_angle;
 mod sides;
 mod tgt;
 mod which;
+
+pub use right_angle::{EndBox, orthogonal_route};
 
 use crate::model::Builder;
 pub(in crate::model) use conn::Conn;
@@ -26,8 +29,8 @@ use tgt::Tgt;
 pub(in crate::model) use which::Which;
 
 use super::edges::Page;
-use super::perimeter::{self, Xf};
-use super::points::{Cp, Grid, outward};
+use super::perimeter::{self, Outline, Xf};
+use super::points::{Cp, Grid, Posed, outward};
 use super::route::{self, Axis};
 use crate::error::DrawioError;
 use crate::model::figures::outlines::Family;
@@ -76,24 +79,16 @@ pub(in crate::model) struct End {
 pub(in crate::model) struct Resolved {
     pub(in crate::model) ends: [End; 2],
     pub(in crate::model) unresolved: [bool; 2],
-    /// The bends that are the route of an elbow connector with waypoints, in their place; `None` for every other, whose route runs through its waypoints.
+    /// The points that are the route in place of the waypoints: the bends of an elbow connector with waypoints, and the waypoints of a right-angle one moved in line with
+    /// its ends on stems; `None` for every other, whose route runs through its waypoints.
     bends: Option<Vec<Pt>>,
-}
-
-/// The place `exitX` and `exitY` (or `entryX` and `entryY`) name.
-#[derive(Clone, Copy, Debug)]
-struct Fixed {
-    x: f64,
-    y: f64,
-    dx: f64,
-    dy: f64,
-    perimeter: bool,
 }
 
 /// What a connector's cells say about one end.
 struct Spec<'a> {
     tgt: Option<Tgt<'a>>,
-    fixed: Option<Fixed>,
+    /// The place `exitX` and `exitY` (or `entryX` and `entryY`) name, in the shape's own frame.
+    fixed: Option<Cp>,
     /// The sides of the page the end may use, as bits of [`port_sides`]; 0 for any, and for a connector that reads none.
     sides: u8,
     /// The side of the parent's box a port is on, when an entity-relation end names a shape placed by shares of it.
@@ -110,7 +105,7 @@ pub(in crate::model) struct Ctx<'a> {
 }
 
 impl Resolved {
-    /// The points the route runs through between the two ends: the bends of an elbow connector with waypoints, else the waypoints `mids`.
+    /// The points the route runs through between the two ends: those that stand in place of the waypoints, else the waypoints `mids`.
     pub(in crate::model) fn way<'a>(&'a self, mids: &'a [Pt]) -> &'a [Pt] {
         self.bends.as_deref().unwrap_or(mids)
     }
@@ -144,6 +139,18 @@ impl Page {
 }
 
 impl Builder {
+    /// Whether the source of the connector with `style`, attached at `source`, is fixed at the middle of its shape's bottom side on the page, as the ends place it.
+    pub(in crate::model) fn source_at_bottom_middle(
+        reading: &mut Reading<'_>,
+        page: &mut Page,
+        cx: &Ctx<'_>,
+        source: Link,
+        style: &Style,
+    ) -> Result<bool, DrawioError> {
+        let Link::Cell(cid) = source else { return Ok(false) };
+        Ok(Self::target(reading, page, cx, cid)?.is_some_and(|tgt| exit_at_bottom_middle(style, &tgt)))
+    }
+
     /// The shape that cell `cid` is, for an end to name: `None` for a cell that is no shape (a layer, a connector, a label, a cell with neither flag, one left out).
     fn target<'a>(reading: &mut Reading<'_>, page: &mut Page, cx: &Ctx<'a>, cid: CellId) -> Result<Option<Tgt<'a>>, DrawioError> {
         let Some(cell) = cx.graph.cell(cid) else { return Ok(None) };
@@ -152,9 +159,11 @@ impl Builder {
         }
         let i = cid.index();
         let (Some(place), Some(Some(style))) = (cx.walk.places.get(i), cx.walk.styles.get(i)) else { return Ok(None) };
-        let group = page.is_group(reading, cx.graph, cid)?;
         let style: &Style = style;
-        let flip = if group { (false, false) } else { (style.flag(Key::FlipH), style.flag(Key::FlipV)) };
+        // A cell with a picture that is not a picture shape is a group of itself and the picture.
+        let pictured = style.text(Key::Image).is_some() && Family::of(style.text(Key::Shape)) != Family::Image;
+        let group = pictured || page.is_group(reading, cx.graph, cid)?;
+        let flip = if group { (false, false) } else { style.flips() };
         let box_xf = Xf { centre: place.rect.centre(), w: place.rect.width, h: place.rect.height, rotation: place.rotation, flip };
         // An annotation turned by `direction` has its points where draw.io turns them to: in the frame it is drawn in, turned, with the flips changed about.
         let turned = Turned::of(style, group);
@@ -167,7 +176,9 @@ impl Builder {
         };
         // A library shape drawn as a figure has the figure's outline; any other has the one its name says.
         let family = figure_of(style, group).map_or_else(|| Family::of(style.text(Key::Shape)), |(_, family)| family);
-        Ok(Some(Tgt { index: i, id: place.id, cell, style, family, group, xf, rect: place.rect }))
+        // The points are the shape's own cell's, not its front cell's.
+        let posed = Posed::of(cx.walk.fronts.get(&i).map_or(style, |front| front.own.as_ref()), group);
+        Ok(Some(Tgt { index: i, id: place.id, cell, style, family, group, xf, posed, rect: place.rect }))
     }
 
     /// What the connector's cells say about the end `which` of a connector of `kind`.
@@ -208,10 +219,8 @@ impl Builder {
         let (kx, ky, kdx, kdy, kper) = keys;
         let fixed = match (style.num(kx), style.num(ky)) {
             (Some(x), Some(y)) => {
-                // A flipped group has no flip cell to mirror the point with.
-                let given = Cp { x, y, dx: style.num(kdx).unwrap_or(0.0), dy: style.num(kdy).unwrap_or(0.0) };
-                let Cp { x, y, dx, dy } = given.mirrored(tgt.style.group_flip(tgt.group));
-                Some(Fixed { x, y, dx, dy, perimeter: style.flag(kper) })
+                let given = Cp { x, y, dx: style.num(kdx).unwrap_or(0.0), dy: style.num(kdy).unwrap_or(0.0), perimeter: style.flag(kper) };
+                Some(tgt.posed.place(given))
             }
             _ => None,
         };
@@ -220,13 +229,14 @@ impl Builder {
         Ok(Spec { tgt: Some(tgt), fixed, sides, port_half, point, unresolved: false })
     }
 
-    /// Glues an end at `local` of `tgt` (px in its box, y down) to the row there, or to one the reader adds: the row's place is where the end is. A shape that holds as many rows as a
-    /// section can has the end glued to the whole shape at the place, and says so.
-    fn glue_at(&mut self, reading: &mut Reading<'_>, page: &mut Page, tgt: &Tgt<'_>, local: Pt) -> Result<End, DrawioError> {
+    /// Glues an end at `local` of `tgt` (px in its box, y down), whose outline is `outline`, to the row there, or to one the reader adds: the row's place is where the end is. A shape that
+    /// holds as many rows as a section can has the end glued to the whole shape at the place, and says so.
+    fn glue_at(&mut self, reading: &mut Reading<'_>, page: &mut Page, tgt: &Tgt<'_>, outline: &Outline, local: Pt) -> Result<End, DrawioError> {
         let at = tgt.xf.to_page(local);
-        let axis = Some(side_axis(tgt, local));
+        let across = if outline.stem_holds(local) { stem_axis(tgt, outline) } else { None };
+        let axis = Some(across.unwrap_or_else(|| side_axis(tgt, local)));
         if let Entry::Vacant(slot) = page.grids.entry(tgt.index) {
-            let base = stencil::base(self, reading, tgt.style, tgt.cell.connectable)?.mirrored(tgt.style.group_flip(tgt.group));
+            let base = stencil::base(self, reading, tgt.style, tgt.cell.connectable, tgt.posed)?;
             let text_len = tgt.style.text(Key::Points).map_or(0, str::len);
             reading.charge(Unit::StyleBytes, u64::try_from(text_len).unwrap_or(u64::MAX))?;
             reading.charge(Unit::ModelItems, u64::try_from(base.count()).unwrap_or(u64::MAX).saturating_add(1))?;
@@ -246,21 +256,22 @@ impl Builder {
     }
 
     /// A fixed end: the box point with its offset, moved out to the outline when the perimeter is on, glued to its row.
-    fn fixed_end(&mut self, reading: &mut Reading<'_>, page: &mut Page, tgt: &Tgt<'_>, fixed: &Fixed) -> Result<End, DrawioError> {
+    fn fixed_end(&mut self, reading: &mut Reading<'_>, page: &mut Page, tgt: &Tgt<'_>, fixed: &Cp) -> Result<End, DrawioError> {
         let outline = tgt.outline();
         reading.charge(Unit::ModelItems, 8u64.saturating_add(u64::try_from(outline.size()).unwrap_or(u64::MAX)))?;
         let (w, h) = (tgt.xf.w, tgt.xf.h);
         let point = Pt { x: clamp_px(fixed.x * w + fixed.dx), y: clamp_px(fixed.y * h + fixed.dy) };
         let local = if fixed.perimeter { perimeter::crossing(&outline, w, h, point) } else { point };
-        self.glue_at(reading, page, tgt, local)
+        self.glue_at(reading, page, tgt, &outline, local)
     }
 
-    /// A floating end: where the line from the shape's centre to `toward` (a place on the page) crosses its outline.
-    fn floating_point(reading: &mut Reading<'_>, tgt: &Tgt<'_>, toward: Pt) -> Result<Pt, DrawioError> {
-        let outline = tgt.outline();
-        reading.charge(Unit::ModelItems, 8u64.saturating_add(u64::try_from(outline.size()).unwrap_or(u64::MAX)))?;
-        let local = perimeter::crossing(&outline, tgt.xf.w, tgt.xf.h, tgt.xf.to_local(toward));
-        Ok(tgt.xf.to_page(local))
+    /// A floating end at `at`, a place of the page: glued to the whole shape, and on a stem to the point there, so that it keeps its height when the lifeline moves.
+    fn floating_end(&mut self, reading: &mut Reading<'_>, page: &mut Page, tgt: &Tgt<'_>, outline: &Outline, at: Pt) -> Result<End, DrawioError> {
+        let local = tgt.xf.to_local(at);
+        if outline.stem_holds(local) {
+            return self.glue_at(reading, page, tgt, outline, local);
+        }
+        Ok(End { at, glue: Glue::Whole(tgt.id), axis: None, placed: true })
     }
 
     /// The first step: the ends that are fixed, and those that are free at a point of their own, which need nothing else to be placed.
@@ -278,19 +289,30 @@ impl Builder {
         Ok(())
     }
 
-    /// The third step: the other floating ends, which aim at what the ones before them found. A loop leaves the right side: the source by its upper quarter, the target by its lower.
-    fn place_floating(reading: &mut Reading<'_>, pair: &[Spec<'_>; 2], conn: &Conn<'_>, st: &mut Placing) -> Result<(), DrawioError> {
+    /// The third step: the other floating ends, which aim at what the ones before them found. A loop leaves the right side: the source by its upper quarter, the target by its lower
+    /// ([`perimeter::loop_end`]).
+    fn place_floating(
+        &mut self,
+        reading: &mut Reading<'_>,
+        page: &mut Page,
+        pair: &[Spec<'_>; 2],
+        conn: &Conn<'_>,
+        st: &mut Placing,
+    ) -> Result<(), DrawioError> {
         for w in BOTH {
             let Some(spec) = pair.get(w.index()) else { continue };
             let Some(tgt) = spec.tgt.as_ref().filter(|_| st.end(w).is_none()) else { continue };
+            let outline = tgt.outline();
+            reading.charge(Unit::ModelItems, 8u64.saturating_add(u64::try_from(outline.size()).unwrap_or(u64::MAX)))?;
             let at = if conn.looped {
-                let (c, dy) = (tgt.xf.centre, tgt.xf.h * 0.25);
-                Pt { x: clamp_px(c.x + tgt.xf.w * 0.5), y: clamp_px(if w == Which::Source { c.y - dy } else { c.y + dy }) }
+                perimeter::loop_end(&outline, tgt.xf, w == Which::Target)
             } else {
-                Self::floating_point(reading, tgt, st.toward(conn, w, tgt))?
+                // Where the line from the shape's centre to the place the end aims at crosses its outline.
+                tgt.xf.to_page(perimeter::crossing(&outline, tgt.xf.w, tgt.xf.h, tgt.xf.to_local(st.toward(conn, w, tgt))))
             };
+            let end = self.floating_end(reading, page, tgt, &outline, at)?;
             let anchor = st.anchor(w);
-            st.set(w, Some(End { at, glue: Glue::Whole(tgt.id), axis: None, placed: true }), anchor);
+            st.set(w, Some(end), anchor);
         }
         Ok(())
     }
@@ -318,17 +340,27 @@ impl Builder {
             }
         }
         self.place_fixed(reading, page, &pair, &mut st)?;
-        // draw.io draws no line for some loops: the floating end lies on the fixed point.
-        if route::draws_nothing(conn.style, conn.same_shape(), conn.mids.len())
+        let on_bottom = match pair.get(Which::Source.index()) {
+            Some(Spec { tgt: Some(tgt), fixed: Some(fixed), .. }) => route::at_bottom_middle(*fixed, tgt.xf.flip.1),
+            _ => false,
+        };
+        // draw.io draws no line for some loops: the floating end lies on the fixed point. Others it routes to the middle of the bottom side.
+        if route::draws_nothing(conn.style, conn.same_shape(), conn.mids.len(), on_bottom)
             && let Some(source) = st.end(Which::Source)
         {
             st.set(Which::Target, Some(source), Some(source.at));
+        } else if route::routes_to_bottom(conn.style, conn.same_shape(), conn.mids.len(), on_bottom)
+            && let Some(tgt) = pair.get(Which::Target.index()).and_then(|spec| spec.tgt.as_ref())
+        {
+            let below = Cp { x: 0.5, y: if tgt.xf.flip.1 { 0.0 } else { 1.0 }, dx: 0.0, dy: 0.0, perimeter: false };
+            let end = self.fixed_end(reading, page, tgt, &below)?;
+            st.set(Which::Target, Some(end), Some(end.at));
         }
         let bends = match kind {
             Some(kind) => self.place_right_angle(reading, page, &pair, conn, kind, &mut st)?,
             None => None,
         };
-        Self::place_floating(reading, &pair, conn, &mut st)?;
+        self.place_floating(reading, page, &pair, conn, &mut st)?;
         // Last the ends with no place: the first waypoint or the last, else the other end's place, else the page's origin.
         for w in BOTH {
             if st.end(w).is_none() {
@@ -339,6 +371,15 @@ impl Builder {
         let [Some(first), Some(second)] = st.ends else { return Err(DrawioError::too_complex("A connector's ends could not be placed.")) };
         Ok(Resolved { ends: [first, second], unresolved, bends })
     }
+}
+
+/// Whether the fixed exit point of `style` is the middle of the bottom side of `tgt` on the page: placed as the ends themselves place it, after the shape's direction and flips.
+fn exit_at_bottom_middle(style: &Style, tgt: &Tgt<'_>) -> bool {
+    let (Some(x), Some(y)) = (style.num(Key::ExitX), style.num(Key::ExitY)) else { return false };
+    let dx = style.num(Key::ExitDx).unwrap_or(0.0);
+    let dy = style.num(Key::ExitDy).unwrap_or(0.0);
+    let perimeter = style.flag(Key::ExitPerimeter);
+    route::at_bottom_middle(tgt.posed.place(Cp { x, y, dx, dy, perimeter }), tgt.xf.flip.1)
 }
 
 /// The sides a `portConstraint` value allows (S-R30): `north`, `south`, `east` and `west` are looked for anywhere in it (at most its first 256 characters), and 0 is returned when it holds
@@ -353,6 +394,13 @@ pub(in crate::model) fn port_sides(text: &str) -> u8 {
         }
     }
     if bits == NORTH | SOUTH | EAST | WEST { 0 } else { bits }
+}
+
+/// The axis on the page of a leg that stands at a right angle to the stem of `tgt`; `None` for a stem of no length and for every other outline.
+fn stem_axis(tgt: &Tgt<'_>, outline: &Outline) -> Option<Axis> {
+    let Outline::Stem { from, to } = *outline else { return None };
+    let (dx, dy) = tgt.xf.dir_to_page(to.x - from.x, to.y - from.y);
+    (dx != 0.0 || dy != 0.0).then_some(if dx.abs() > dy.abs() { Axis::Upright } else { Axis::Level })
 }
 
 /// The side an end that is at `local` of the shape is on, as the axis of that side's normal on the page.

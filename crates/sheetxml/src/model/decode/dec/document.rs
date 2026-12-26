@@ -77,6 +77,7 @@ impl Dec<'_> {
             shape_data_sets: Arc::new(read.shape_data_sets),
             data_sets: Arc::new(read.data_sets.unwrap_or_default()),
             stand_ins: diacraft_doc::standin::StandIns::default(),
+            file_lines: diacraft_doc::FileLines::default(),
         })
     }
 
@@ -86,7 +87,7 @@ impl Dec<'_> {
             el::PROPS => read.props = self.props(child, csc)?,
             el::COLOR => {
                 if read.colors.len() >= MAX_COLOR_ENTRIES {
-                    return Err(limit("colour table entries", MAX_COLOR_ENTRIES));
+                    return Err(limit("color table entries", MAX_COLOR_ENTRIES));
                 }
                 read.colors.push(self.color(child, csc)?);
             }

@@ -11,15 +11,25 @@ mod classify_shape;
 mod connects_from;
 mod diff;
 mod document;
+mod document_fields;
 mod face_edit;
+mod file_shapes;
 mod fills;
 mod flip;
 mod glue;
 mod group_element;
+mod hidden_texts;
+mod masters_changed;
 mod page_compare;
 mod page_diff;
+mod page_shadows;
+mod renumber;
 mod replaced;
+mod shadow_defaults;
+mod standins;
+mod turned_glue;
 mod unkept;
+mod words_look;
 
 use std::collections::{HashMap, HashSet};
 
@@ -30,23 +40,28 @@ use crate::ext::payload::Glue;
 use crate::index::{PageShapes, PageSource, ShapeIndex};
 use crate::limits::Limits;
 use crate::read::values::units::LenUnit;
+use crate::write::bookkeeping::came_back::WholeObject;
 use crate::write::elements::groups::GroupGlue;
 use crate::write::elements::own::{self, Frame, PageTurn, Pose};
 use crate::write::splice::shapes::route::Route;
 use crate::write::styling::stylemap::{CellVal, PAGE_CELLS, PageEdit, StyleEdit};
-use crate::write::{WriteError, WriteWork, elements, model, paragraphs, splice, styling};
+use crate::write::{WriteError, WriteWork, elements, paragraphs, splice, styling};
 use crate::{read::Affine, write::elements::geometry};
 use args::ComparePage;
 pub(crate) use diff::Diff;
+use document_fields::{document_difference, document_same, metadata_differs};
 pub(crate) use fills::Fills;
 pub(crate) use flip::Flip;
 pub(crate) use page_diff::PageDiff;
+pub(crate) use renumber::Renumber;
+pub(in crate::write) use turned_glue::{is_outline, off_the_quarter_turns, rows_ride, standard_point_moves, turn_or_flips_changed};
+pub(crate) use turned_glue::{read_unflipped, turned_glue_refused};
 
 /// The words of the refusal of such a turn.
 pub(crate) const WORDS_TURNED_GLUE: &str = "a turn of a shape of the file whose connectors are glued to a glue point that LibreOffice places on the box the shape takes up on the page (a glue point the file gives as a draw:glue-point, or a standard one of a polygon, a polyline or a path): it would put the point elsewhere once the shape is turned";
 
 /// The words of the refusal of a flat drawing's group that something names when the save cannot leave its number as it is: a flat document has no document file, which is where a group's `ID` is kept.
-const WORDS_FLAT_GROUP_ID: &str = "a formula or a connection names a group of a flat drawing whose number the save would move (a flat document has no document file to keep a group's ID in; a package keeps it)";
+const WORDS_FLAT_GROUP_ID: &str = "a formula, a connection, a data link or an issue names a group of a flat drawing whose number the save would move (a flat document has no document file to keep a group's ID in; a package keeps it)";
 
 /// The cells of a connector's two ends, the begin's first: the cells the glue of an end feeds (`own::END_CELLS`, by end).
 const END_PAIRS: [[&str; 2]; 2] = [["BeginX", "BeginY"], ["EndX", "EndY"]];
@@ -54,8 +69,8 @@ const END_PAIRS: [[&str; 2]; 2] = [["BeginX", "BeginY"], ["EndX", "EndY"]];
 /// The words of the refusal of a change of a group's frame cells that is neither a move nor a resize.
 pub(crate) const WORDS_GROUP_PIN: &str = "a change of a group's pin that is neither a move nor a resize (the place of its pin in its box set as a number, or a formula on one of its frame cells): a group's frame is the box of its members, which the file holds in the members' places and has no place for a pin of another place";
 
-/// The words of the refusal of a change to a group's name or its master link.
-pub(crate) const WORDS_GROUP_NAME: &str = "a change to a group's name or master link (the name is the key DiaCraft's document file finds the group's data by, and a group's element has no style to carry a link)";
+/// The words of the refusal of a change to a group's link to a master, or to its `Name` alone.
+pub(crate) const WORDS_GROUP_LINK: &str = "a change to a group's link to a master, or to its name in one language alone (a group's element says one name, and has no style to carry the rest)";
 
 /// The words of the refusal of a formula set on the end of a connector that is glued as it was.
 pub(crate) const WORDS_END_FORMULA: &str = "a formula or another attribute set on the end of a connector whose glue is as it was (the ends of a connector are rebuilt from its glue; a formula of their own is not written yet)";
@@ -78,21 +93,6 @@ pub(crate) enum FrameChange {
     Ends([(f64, f64); 2]),
 }
 
-/// An end of a connector of the file glued to one of the four standard points of a shape whose flips changed, or of a group whose side ids changed: its glue id is written again (the ids
-/// beside exactly one flip, and the ids of a group's sides).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Renumber {
-    /// The ordinal of the connector's element, and which end.
-    pub ord: u32,
-    pub start: bool,
-    /// The ordinal of the element it is glued to, and the row of the point.
-    pub target: u32,
-    pub row: u32,
-    /// The id the end is named by now, when the group it is glued to is numbered by the sides its rows are on and the file numbered it another way (or the other way round): written as it is.
-    /// `None` for an end whose id follows from the flips of its shape.
-    pub id: Option<u32>,
-}
-
 /// A change of a shape that remains.
 #[derive(Debug)]
 pub(crate) struct ShapeDiff {
@@ -106,9 +106,9 @@ pub(crate) struct ShapeDiff {
     pub group: bool,
     pub frame: FrameChange,
     pub route: Option<Route>,
-    /// The corners of the route the file holds, when `route` is a route the save does not write (a hop: `Route::Unreadable`): the index the save gives keeps them, so
+    /// The route the file holds, when `route` is a route the save does not write (a hop: `Route::Unreadable`): the index the save gives keeps it, so
     /// that the next save compares the model's route with the file's.
-    pub file_route: Option<Vec<(f64, f64)>>,
+    pub file_route: Option<crate::index::FileRoute>,
     /// The style cells that changed, when the shape was restyled.
     pub style: Option<StyleEdit>,
     /// The paragraphs that changed, when the shape's text was edited.
@@ -117,6 +117,8 @@ pub(crate) struct ShapeDiff {
     pub geo: Option<own::GeoEdit>,
     /// The title and the description, when one changed: the elements `svg:title` and `svg:desc` to write.
     pub alt: Option<splice::shapes::alt::AltEdit>,
+    /// The `draw:name` to write on a group of the file whose name changed (`Some(None)` takes the attribute out): the name of any other shape is a change of its data.
+    pub group_name: Option<Option<std::sync::Arc<str>>>,
     /// What DiaCraft's extension carries of the shape and what this change does to it: present for every changed shape, since a change of the pose,
     /// the text or the names is also a change of the tier 2 that holds the old one.
     pub tier2: Option<own::Tier2Edit>,
@@ -129,6 +131,8 @@ pub(crate) struct ShapeDiff {
     /// The shape's own sheet in the model, and the map of the groups around it to the page: a segment the file holds as a polyline or a path is written from them.
     pub sheet: std::sync::Arc<diacraft_doc::Sheet>,
     pub outer: Affine,
+    /// The turn and the flips of the groups round the shape, on the page.
+    pub outer_turn: PageTurn,
     /// The connection points the model now has, when they are other than the file's: the glue points the save writes into the shape's element so that another program has a point to
     /// attach a connector to.
     pub glue_rows: Option<PointsEdit>,
@@ -146,31 +150,23 @@ pub(crate) struct ShapeDiff {
 /// What the model did to the connection points of a shape of the file: the rows as glue points, as the model has them now, and as the file has them.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PointsEdit {
-    pub now: Vec<geometry::GluePoint>,
-    pub was: Vec<geometry::GluePoint>,
-    /// The shape's size, turn and mirrors in the model, with the box of a plain frame: where its glue point elements are written, in the page's axes for a shape that is turned or mirrored,
-    /// as LibreOffice places them ([`crate::write::elements::geometry::GlueFrame`]). The box is the one of a custom shape or a rectangle; the writer of the elements judges the shape's own.
-    /// `None` for a shape whose width or height is no length above 0: no element is written for it.
+    pub now: Vec<geometry::GlueRow>,
+    pub was: Vec<geometry::GlueRow>,
+    /// The shape's size, turn and mirrors in the model, with the box LibreOffice measures its element's points in: where its glue point elements are written, in the page's axes for a shape
+    /// that is turned or mirrored ([`crate::write::elements::geometry::GlueFrame`]). `None` for a shape whose width or height is no length above 0: no element is written for it.
     pub frame: Option<geometry::GlueFrame>,
-    /// **The shape is turned or flipped other than the file has it**: a `draw:glue-point` element of the file is in the page's axes, so it is the row it made only in the turn and
-    /// the flips the shape was read with, and a turn made since leaves it where it was, to be read back as another place than the row's. No element is then kept: each row past the geometry's
-    /// own points is written its own, for the shape's frame as it is.
+    /// The same as the file has the shape.
+    pub was_frame: Option<geometry::GlueFrame>,
+    /// **The box the points are measured in is another than the file's** ([`geometry::GlueFrame::moved_since`]): a `draw:glue-point` element of the file is in the page's axes, so it is the
+    /// row it made only in the box the shape was read with, and a turn made since leaves it where it was, to be read back as another place than the row's. No element is then kept: each row past
+    /// the geometry's own points is written its own, for the shape's frame as it is.
     pub moved: bool,
-}
-
-/// How a shape stood when its file was read: its turn and flips on the page and its size. What [`rows_ride`] judges the pose it has now against.
-#[derive(Clone, Copy, Debug)]
-pub(in crate::write) struct PoseWas {
-    pub angle: f64,
-    pub flip: (bool, bool),
-    pub size: (f64, f64),
 }
 
 /// The glue points of a turned shape of the file that connectors are glued to: LibreOffice places a `draw:glue-point` in the page's axes, from the box the shape
 /// takes up on the page (`read::connectors::Place`), and the standard points of a polygon, a polyline or a path on the box of its outline, so a turn the file does not
-/// say moves them elsewhere than the model's rows, which turn with the shape. The save refuses such a turn in words (`plan::apply_shape`). The writer has the inverse of that placement now
-/// ([`crate::write::elements::geometry::GlueFrame`]) and writes the elements of the rows it adds at the shape's turn; but a turn made in the session leaves the elements the file held where
-/// the file had them, in the page's axes of the turn it had, so the refusal stays.
+/// say moves them elsewhere than the model's rows, which turn with the shape. The save writes the elements again for the turn ([`crate::write::splice::shapes::glue`]), and refuses in words a
+/// turn that leaves a glued point elsewhere: a standard point of an outline, which no attribute places, and an element that cannot be written ([`turned_glue_refused`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct TurnedGlue {
     /// A connector is glued to a row a `draw:glue-point` of the file made (a row with a held glue point).
@@ -194,8 +190,7 @@ pub(in crate::write) enum NamedPoint {
     Listed { inside: bool },
 }
 
-/// What an end of a connector is glued to: the shape's `ID` in the model as it is, and the part of it, **as `ToPart` says it** (3 for the whole shape, 100 and the row for a connection
-/// point).
+/// What an end of a connector is glued to: the shape's `ID` in the model as it is, and the part of it, **as `ToPart` says it** (3 for the whole shape, 100 and the row for a connection point).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct GlueTo {
     pub target: u32,
@@ -235,6 +230,17 @@ pub(crate) struct FaceEdit {
     pub file: Option<u32>,
     /// The figure as the model has it; `None` takes the element out.
     pub now: Option<FaceNow>,
+    /// The words of the file's element, when no edit reached them: they are written as the file has them.
+    pub words: Option<FileWords>,
+}
+
+/// The words of a group's face that a save leaves as the file has them ([`FaceEdit::words`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct FileWords {
+    /// The ordinal of the face's element in the file.
+    pub face: u32,
+    /// The fingerprints of the characters and of their formatting, as the file's markup says them, when DiaCraft's data of the words is on the element.
+    pub data: Option<crate::ext::fingerprint::WordsFps>,
 }
 
 /// A face of a group as the model has it ([`FaceEdit::now`]).
@@ -275,6 +281,8 @@ pub(crate) struct NewShape {
     pub outer_turn: PageTurn,
     /// Where the shape is in the model: its page and its place among the shapes of the page and the members of the groups around it (its master's alt text is read from there).
     pub at: diacraft_doc::ShapeRef,
+    /// What the save knows of an embedded object or a table, a copy or one that an undo brought back, whose frame is written from its own markup; `None` for any other shape.
+    pub object: Option<WholeObject>,
 }
 
 /// Where a shape still to put is.
@@ -320,12 +328,16 @@ struct Node<'a> {
     outer: Affine,
     outer_turn: PageTurn,
     own_turn: Option<PageTurn>,
+    /// The outline of the shape of the master that the shape stands for is not the one that the file's data was written for ([`masters_changed`]).
+    of_changed_master: bool,
 }
 
 /// The change of one shape that remains, or `None` when it is the same to a save.
 struct Pair<'a> {
     base: &'a Node<'a>,
     doc: &'a Node<'a>,
+    /// The shape that the element in the file reads as: `base`'s, or, on a page that a save of the session made or changed, its element, place and glue points alone, with no words (`save::bare_shape`).
+    file: &'a Shape,
     /// Where a shape's fill pattern is looked for when its own sheet holds none.
     fills: &'a Fills<'a>,
     /// A cell of the pose of a group around the shape changed, or a cell of its own pose did: the pose must be worked out.
@@ -350,6 +362,10 @@ struct Pair<'a> {
     stale: &'a [crate::ext::fingerprint::Key],
     /// The native outputs of the baseline shape's markup that its tier-2 items rest on, as the file had them (`PageShapes::natives`).
     natives: Option<crate::ext::tier3::Natives>,
+    /// What the file's markup says of the words of the shape.
+    words: Option<&'a crate::read::styling::words::MarkupWords>,
+    /// What the style sheets above the shape's own style say of its words, in the file and once it is saved, for a shape that names others than in the file.
+    restyled: Option<[crate::read::styling::words::WordsSaid; 2]>,
     /// The index the caller holds for the page: which routes a save kept ([`PageShapes::kept_route`]).
     held: &'a PageShapes,
     /// The shape is given its `ID` by this save (`PageDiff::stamped`): its style carries it, whatever else the save does to it.
@@ -363,6 +379,7 @@ struct Pair<'a> {
     page: &'a Page,
     places: &'a styling::shadow::Places,
     resolver: &'a diacraft_doc::Resolver<'a>,
+    shadows: &'a page_shadows::PageShadows<'a>,
 }
 
 /// The nodes of the model as it is and of the baseline, and the ordinals the baseline's modelled shapes have.
@@ -399,157 +416,6 @@ type GlueChanges = (Vec<GlueEdit>, Vec<Connect>);
 /// A connection told by the elements it joins and not by their `ID`s (an `ID` the file and the model number alike and a save may renumber): the connector's ordinal, the cell and part it
 /// is from, the shape it joins to, and the cell and part it is to.
 type Join = (u32, Option<std::sync::Arc<str>>, Option<u32>, Joined, Option<std::sync::Arc<str>>, Option<u32>);
-
-/// The glue points to write for a shape of the file whose connection rows the model changed: `None` for a shape whose rows are the file's (the same number of rows, each with the same
-/// `X`, `Y`, `DirX` and `DirY`), or whose rows cannot be written as glue points ([`crate::write::elements::geometry::glue_points_of`]). The rows are compared as cells, not as shares of the frame: a resize
-/// changes the shares of rows that are lengths and is no change of the rows.
-fn points_edit(
-    (file, file_turn): (&diacraft_doc::Shape, PageTurn),
-    (model, model_turn): (&diacraft_doc::Shape, PageTurn),
-    steps: &mut u64,
-) -> Option<PointsEdit> {
-    let rows = |shape: &diacraft_doc::Shape| shape.sheet.sections.iter().find(|s| s.name.as_str() == "Connection").map(|s| s.rows.clone());
-    let (was_rows, now_rows) = (rows(file), rows(model));
-    let (was_rows, now_rows) = (was_rows.unwrap_or_default(), now_rows?);
-    *steps = steps.saturating_add(was_rows.len().max(now_rows.len()) as u64);
-    let number = |row: &diacraft_doc::Row, name: &str| row.cells.get(name).and_then(|c| c.value.as_ref()?.number());
-    let same = was_rows.len() == now_rows.len()
-        && was_rows.iter().zip(&now_rows).all(|(a, b)| {
-            a.ix == b.ix
-                && ["X", "Y", "DirX", "DirY"].iter().all(|name| match (number(a, name), number(b, name)) {
-                    (Some(p), Some(q)) => (p - q).abs() <= 1e-12 * (1.0 + p.abs().max(q.abs())),
-                    (None, None) => true,
-                    _ => false,
-                })
-        });
-    // A line has a length and no height: LibreOffice measures a `draw:glue-point` of a `draw:line` in the box of its two ends on the page.
-    let frame_of = |sheet: &diacraft_doc::Sheet, turn: elements::own::PageTurn| {
-        if sheet.cell("BeginX").is_some() {
-            geometry::GlueFrame::of_line(sheet, turn)
-        } else {
-            geometry::GlueFrame::on_page(sheet, turn, crate::read::Boxed::Frame)
-        }
-    };
-    let frame = frame_of(&model.sheet, model_turn);
-    // A turn or a flip the session made since the file was read: the elements the file holds are in the old page axes (the cells the reader gave the shape are the file's).
-    let was_frame = frame_of(&file.sheet, file_turn);
-    let moved = match (&frame, &was_frame) {
-        (Some(now), Some(was)) => {
-            let turned = now.place.angle - was.place.angle;
-            now.place.flip != was.place.flip || turned.sin().abs() > 1e-9 || turned.cos() < 0.0
-        }
-        _ => false,
-    };
-    // A shape with no element of the file's has none to write again for a turn. The rows of a line DiaCraft's data carries hold no element, but the line itself does.
-    let held = was_rows.iter().any(|r| r.ext.get().and_then(|e| e.odf.held.as_ref()).is_some_and(|h| h.group == diacraft_doc::HeldGroup::Glue))
-        || (model.sheet.cell("BeginX").is_some() && holds_glue_element(file));
-    if same && !(moved && held) {
-        return None;
-    }
-    let now = geometry::glue_points_of(&model.sheet)?;
-    let was = geometry::glue_points_of(&file.sheet).unwrap_or_default();
-    Some(PointsEdit { now, was, frame, moved: moved && held })
-}
-
-/// Whether the element the shape was read from holds a `draw:glue-point` child.
-fn holds_glue_element(shape: &diacraft_doc::Shape) -> bool {
-    shape.ext.get().is_some_and(|data| {
-        data.odf.kept.kept.iter().any(|placed| {
-            matches!(&placed.node, diacraft_doc::RawNode::Element(e) if e.name.rsplit_once(':').map_or(&*e.name, |(_, local)| local) == "glue-point")
-        })
-    })
-}
-
-/// **Whether the `Connection` rows of a shape of the file ride in DiaCraft's data for its pose**: its turn or flips on the page are not the file's, or it is a polygon, a
-/// polyline or a path turned on the page and resized, and a read of the markup the save writes would give other rows than the model's:
-///
-/// * a polygon's, a polyline's or a path's rows: its standard rows are on the box its outline takes up on the page, which does not turn with the shape, and on its frame
-///   once it is written as a custom shape for a flip; its `draw:glue-point` elements are not written again;
-/// * the rows of the `draw:glue-point` elements of a shape of any other kind but a custom shape, a rectangle, an ellipse and a circle (a text frame, a picture): the elements stay where the file
-///   had them, in the page's axes of the pose it had;
-/// * those of a custom shape, a rectangle, an ellipse or a circle, whose elements are written again for the pose ([`crate::write::splice::shapes::glue`]), when the rows leave a gap, so that no element is written
-///   ([`crate::write::elements::geometry::glue_points_of`]), or when a row's way out is no direction along the page's axes, which is written `auto` and reads as none (the ways out).
-fn connection_rows_ride(pair: &Pair<'_>, steps: &mut u64) -> bool {
-    let (b, d) = (pair.base.shape, pair.doc.shape);
-    if live_connection(&d.sheet).is_none() {
-        return false;
-    }
-    let Ok(read) = elements::shapes::AsRead::of(b) else { return false };
-    let frame = |sheet: &diacraft_doc::Sheet, turn: Option<PageTurn>| {
-        geometry::GlueFrame::on_page(sheet, turn.unwrap_or(PageTurn::NONE), crate::read::Boxed::Frame)
-    };
-    let (Some(was), Some(now)) = (frame(&b.sheet, pair.base.own_turn), frame(&d.sheet, pair.doc.own_turn)) else { return false };
-    let was = PoseWas { angle: was.place.angle, flip: was.place.flip, size: was.size };
-    rows_ride(&d.sheet, &read.element, was, &now, steps)
-}
-
-/// The `Connection` section of a sheet that has a row that is not deleted.
-fn live_connection(sheet: &diacraft_doc::Sheet) -> Option<&diacraft_doc::Section> {
-    let section = sheet.sections.iter().find(|s| s.name.as_str() == "Connection")?;
-    section.rows.iter().any(|r| !r.del).then_some(&**section)
-}
-
-/// [`connection_rows_ride`]'s judgement, **the one both writers use** (the model writer has no shape of a file to compare with, and takes the pose from what the shape was read
-/// with): `sheet` is the shape's now, `element` the local name of the element it was read from, `was` its pose then and `now` its frame on the page.
-pub(in crate::write) fn rows_ride(sheet: &diacraft_doc::Sheet, element: &str, was: PoseWas, now: &geometry::GlueFrame, steps: &mut u64) -> bool {
-    let Some(section) = live_connection(sheet) else { return false };
-    *steps = steps.saturating_add(section.rows.len() as u64);
-    let outline = is_outline(element);
-    let turned = now.place.angle - was.angle;
-    let posed = now.place.flip != was.flip || turned.sin().abs() > 1e-9 || turned.cos() < 0.0;
-    // A resize of an outline that is turned on the page: the box its outline takes up there is not its old box stretched.
-    let other = |p: f64, q: f64| (p - q).abs() > 1e-9 * (1.0 + p.abs().max(q.abs()));
-    let resized = outline && now.place.angle.sin().abs() > 1e-9 && (other(now.size.0, was.size.0) || other(now.size.1, was.size.1));
-    if !posed && !resized {
-        return false;
-    }
-    if outline {
-        return true;
-    }
-    let held = |row: &diacraft_doc::Row| row.ext.get().and_then(|e| e.odf.held.as_ref()).is_some_and(|h| h.group == diacraft_doc::HeldGroup::Glue);
-    if !section.rows.iter().any(|row| held(row)) {
-        return false;
-    }
-    if !matches!(element, "custom-shape" | "rect" | "ellipse" | "circle") {
-        return true;
-    }
-    let Some(points) = geometry::glue_points_of(sheet) else { return true };
-    section.rows.iter().zip(&points).any(|(row, point)| {
-        held(row)
-            && point.way.is_some_and(|way| {
-                let (x, y) = now.place.page_direction(way);
-                x != 0.0 && y != 0.0
-            })
-    })
-}
-
-/// Whether an element is one whose standard glue points LibreOffice puts on the box its outline takes up on the page.
-pub(in crate::write) fn is_outline(element: &str) -> bool {
-    matches!(element, "polygon" | "polyline" | "path")
-}
-
-/// Whether a turn (radians) is none of the page's quarter turns, so that the box a shape takes up on the page is not its frame.
-pub(in crate::write) fn off_the_quarter_turns(angle: f64) -> bool {
-    let quarters = angle / std::f64::consts::FRAC_PI_2;
-    (quarters - quarters.round()).abs() > 1e-9
-}
-
-/// Whether the turn and the flips `now` put a shape on the page otherwise than those `was` did (radians, `FlipX`, `FlipY`): two flips are a half turn, so they are compared as one map.
-pub(in crate::write) fn turn_or_flips_changed(was: (f64, (bool, bool)), now: (f64, (bool, bool))) -> bool {
-    let one = |(angle, (x, y)): (f64, (bool, bool))| (if x { angle + std::f64::consts::PI } else { angle }, x != y);
-    let ((was, was_mirrored), (now, now_mirrored)) = (one(was), one(now));
-    was_mirrored != now_mirrored || (now - was).sin().abs() > 1e-9 || (now - was).cos() < 0.0
-}
-
-/// **Whether LibreOffice would end a connector elsewhere than the session does** at a standard point of a polygon, a polyline or a path whose turn or flips changed: the one rule of both writers,
-/// which refuse the save in the turned-glue words when it would.
-pub(in crate::write) fn standard_point_moves(point: NamedPoint) -> bool {
-    match point {
-        NamedPoint::Outline => true,
-        NamedPoint::FrameSide { turned_outline } => turned_outline,
-        NamedPoint::Listed { inside } => !inside,
-    }
-}
 
 /// The shapes of the model's page the file lacks, in order, each after the one before it in the model; a new group is followed by its members the file lacks, deepest last, in
 /// the pre-order the reader numbers them in. **A shape of the file inside a new group is not one of them**: its element is moved into the group's, and so are
@@ -601,7 +467,7 @@ fn push_new<'a>(out: &mut Vec<NewShape>, first: ToPut<'a>, (held, replaced): (&P
         if let Some((parent, in_group)) = new {
             let (outer, outer_turn) = outer.ok_or(words.clone())?;
             out.try_reserve(1).map_err(|_| starved(at))?;
-            out.push(NewShape { shape: std::sync::Arc::clone(shape), after, parent, in_group, outer, outer_turn, at: here.clone() });
+            out.push(NewShape { shape: std::sync::Arc::clone(shape), after, parent, in_group, outer, outer_turn, at: here.clone(), object: None });
         }
         if shape.children.is_empty() {
             continue;
@@ -668,7 +534,7 @@ fn walk<'a>(
             Some(ord) => {
                 let at = out.len();
                 out.try_reserve(1).map_err(|_| starved(at))?;
-                out.push(Node { shape, ord, id: shape.id, parent, home, outer, outer_turn, own_turn });
+                out.push(Node { shape, ord, id: shape.id, parent, home, outer, outer_turn, own_turn, of_changed_master: false });
                 (Some(at), Home::File(ord))
             }
             None if skip_unknown => (None, Home::New),
@@ -721,27 +587,29 @@ fn pose_cells_same(a: &diacraft_doc::Sheet, b: &diacraft_doc::Sheet) -> bool {
 fn classify(pair: &Pair<'_>, work: &mut WriteWork) -> Result<Option<ShapeDiff>, WriteError> {
     let b = pair.base.shape;
     let one_d = own::is_segment(b);
-    let connector = b.children.is_empty() && b.sheet.cell("ShapeRouteStyle").is_some();
+    let connector = pair.is_connector();
     let group = pair.is_group();
-    let classify_shape::ShapeEdits { style, text, geo, mut delta, alt } = classify_shape::shape_edits(pair, connector, work)?;
+    let classify_shape::ShapeEdits { style, text, geo, mut delta, alt, rows_ride } = classify_shape::shape_edits(pair, connector, work)?;
     let style = classify_shape::decide_style(pair, style, &mut delta, work);
-    let (shadow, style) = classify_shape::shown_shadow(pair, style);
+    let (shadow, style) = classify_shape::shown_shadow(pair, style, delta.as_ref(), work);
     classify_shape::check_end_formula(pair, connector)?;
     let (rebuilt, onto, delta) = classify_shape::rebuilt_ends(pair, connector, delta);
     classify_shape::check_group_turn(pair, group)?;
-    classify_shape::check_group_key(group, &delta)?;
     classify_shape::check_group_frame(pair, group, &delta)?;
-    let delta = if group { None } else { delta };
+    let (group_name, delta) = classify_shape::group_key(pair, group, delta, work)?;
     let geo = classify_shape::group_outline(group, geo);
-    let delta = classify_shape::beside_route(pair, &geo, classify_shape::carried_outline(pair, &geo, delta, work), work);
-    let delta = classify_shape::line_flips(pair, one_d, delta);
+    let delta = classify_shape::carried_outline(pair, &geo, delta, work);
+    let delta = classify_shape::frame_cells(pair, one_d, classify_shape::line_flips(pair, one_d, delta));
     let (frame, flip) = classify_shape::frame_and_flip(pair, one_d, group)?;
-    let (route, file_route, respelled) = classify_shape::route_change(pair, connector, &frame, work);
-    let delta = classify_shape::route_rows(pair, route.as_ref(), delta);
+    let redrawn = connector && (rows_ride || classify_shape::is_reframed(pair.base, pair.doc));
+    let (route, file_route, respelled) = classify_shape::route_change(pair, (connector, redrawn), &frame, work);
+    let delta = classify_shape::route_rows(pair, (route.as_ref(), respelled), delta, work);
     let fixed_unglued = classify_shape::fixed_unglued(pair);
     let glue_rows = classify_shape::changed_glue_rows(pair, (one_d, connector, group), work);
     let delta = classify_shape::unit_edits(pair, (group, respelled), classify_shape::connection_rows(pair, (one_d, group), delta, work), work);
     let (delta, extrusion) = classify_shape::extrusion_edit(pair, (one_d, group), delta, work);
+    let (delta, block) = classify_shape::word_block(pair, (text.as_ref(), flip.as_ref()), delta, work);
+    let style = classify_shape::say_words(pair, (style, text.as_ref()), work)?;
     let parts = classify_shape::ShapeParts {
         one_d,
         connector,
@@ -753,6 +621,7 @@ fn classify(pair: &Pair<'_>, work: &mut WriteWork) -> Result<Option<ShapeDiff>, 
         text,
         geo,
         alt,
+        group_name,
         tier2: None,
         glue_rows,
         flip,
@@ -763,10 +632,11 @@ fn classify(pair: &Pair<'_>, work: &mut WriteWork) -> Result<Option<ShapeDiff>, 
         delta,
         onto,
         rebuilt,
+        block,
         shadow,
         fixed_unglued,
     };
-    if classify_shape::unchanged(pair, &parts) {
+    if classify_shape::unchanged(pair, &parts, work) {
         return Ok(None);
     }
     Ok(Some(classify_shape::finish(pair, parts)))
@@ -784,7 +654,7 @@ fn flip_of(pair: &Pair<'_>, pose: &Pose) -> Result<Flip, WriteError> {
     let points = (was != now)
         .then(|| {
             let frame = geometry::GlueFrame::on_page(d, pair.doc.own_turn.unwrap_or(PageTurn::NONE), crate::read::Boxed::Frame);
-            Some(PointsEdit { now: geometry::glue_points_of(d)?, was: Vec::new(), frame: Some(frame?), moved: true })
+            Some(PointsEdit { now: geometry::glue_rows_of(d)?, was: Vec::new(), frame: Some(frame?), was_frame: None, moved: true })
         })
         .flatten();
     let old = own::pose_2d(b, &pair.base.outer).ok_or(WriteError::Unsupported("a position, size or turn cell that is not a number"))?;
@@ -798,33 +668,19 @@ fn flip_of(pair: &Pair<'_>, pose: &Pose) -> Result<Flip, WriteError> {
             FrameChange::Reshape { pose: bare, angle }
         }
     };
-    let scene_children = pair.base.shape.ext.get().map(|data| data.odf.kept.kept.clone()).unwrap_or_default();
     Ok(Flip {
         now: mirrors(now),
         was: mirrors(was),
         turn,
         was_turn,
         was_size: old.size,
-        scene_children,
+        scene_children: pair.base.shape.ext.get().map(|data| data.odf.kept.kept.clone()).unwrap_or_default(),
         outer: pair.doc.outer_turn,
+        upright: turned_glue::stands_upright(pair.base.shape),
         text_turn,
         points,
         bare,
     })
-}
-
-/// What DiaCraft's data has to say of a change of a line's or a connector's `FlipX` and `FlipY`, added to the change `delta`.
-fn with_segment_flips(was: &diacraft_doc::Sheet, now: &diacraft_doc::Sheet, delta: Option<own::Tier2Delta>) -> Option<own::Tier2Delta> {
-    let changed: Vec<&str> = ["FlipX", "FlipY"].into_iter().filter(|name| own::cell_number(was, name) != own::cell_number(now, name)).collect();
-    if changed.is_empty() {
-        return delta;
-    }
-    let mut delta = delta.unwrap_or_default();
-    for name in changed {
-        let cell = diacraft_doc::CellName::new(name);
-        own::carry(&mut delta, &cell, now.cells.get(&cell));
-    }
-    Some(delta)
 }
 
 /// The change of a shape's frame between the two models.
@@ -839,7 +695,9 @@ fn frame_change(pair: &Pair<'_>, one_d: bool) -> Result<FrameChange, WriteError>
         let one = |sheet: &diacraft_doc::Sheet, outer: PageTurn| measure && own::page_flips(sheet, outer).is_some_and(|(x, y)| x != y);
         let (was, now) = (one(b, pair.base.outer_turn), one(d, pair.doc.outer_turn));
         let ends = if now { [new[1], new[0]] } else { new };
-        return Ok(if own::same_ends(&old, &new) && pair.dh == 0.0 && was == now { FrameChange::None } else { FrameChange::Ends(ends) });
+        // An outline is measured by the frame of its shape and not by the ends alone: another frame between the same ends (a width that was typed over) draws another one.
+        let still = own::same_ends(&old, &new) && pair.dh == 0.0 && was == now && !classify_shape::is_drawn_elsewhere(pair);
+        return Ok(if still { FrameChange::None } else { FrameChange::Ends(ends) });
     }
     let (old, new) = (own::pose_2d(b, &pair.base.outer).ok_or(words.clone())?, own::pose_2d(d, &pair.doc.outer).ok_or(words)?);
     let new = if pair.remeasured && pose_rounded(&old, &new) { old } else { new };
@@ -863,87 +721,6 @@ fn frame_change(pair: &Pair<'_>, one_d: bool) -> Result<FrameChange, WriteError>
         Some(angle) => Ok(FrameChange::Reshape { pose: reshaped, angle: crate::read::turn_beside_mirrors(angle, flips.0 == -1.0, flips.1 == -1.0) }),
         None => Err(WriteError::Unsupported("a flip, a scale or a shear of a shape's frame")),
     }
-}
-
-/// The document's fields besides its pages that a save does not write. **In a package, what DiaCraft's document file carries is not among them** (masters, themes,
-/// the document's sheet, the colour table and DiaCraft's own data: `ext::docfile`); in a flat drawing (`flat`), which has no such file, the first four are
-/// (a change of them is refused in words and never dropped), and DiaCraft's own data is the flat extension's, which the caller compares. The font table is
-/// in neither: a drawing read from an `.odg` has an empty one
-/// (the file's own faces are declarations the styles name, not a table), and the engine adds a name to it when a run is given a font; the font a run names is
-/// written as a `style:font-face` declaration beside the text style that names it, so a name in the table changes nothing that is written, and
-/// a save that refused it refused what it could write.
-fn document_same(doc: &Document, base: &Document, flat: bool, file: &[crate::ext::docfile::NativeStyle], steps: &mut u64, model_path: bool) -> bool {
-    doc.version == base.version
-        && (!flat || (doc.title == base.title && props_same(&doc.props, &base.props)))
-        // In a package a style sheet added last is carried (`newstyles.rs`); in a flat drawing, which has no document file for what it holds, the styles are
-        // compared whole.
-        && (if flat { splice::styles::newstyles::styles_same(doc, base) } else { splice::styles::newstyles::plan(doc, base, file, steps, model_path).is_ok() })
-        // The package's document file carries Snap & Glue words and the print header/footer; those settings are compared by its own writer;
-        // a flat drawing has no such file, so its whole `passthrough` is.
-        && (if flat { doc.passthrough == base.passthrough } else { doc.same_but_snap_and_print_settings(base) })
-        // A flat drawing has no document file (a package entry): what that file carries has no place in it, and a change of it is refused. DiaCraft's own data
-        // (`diacraft`) is no part of this either way: the document file carries it in a package, and a flat drawing's extension is the save's to write.
-        && (!flat
-            || (doc.masters == base.masters
-                && doc.themes == base.themes
-                && doc.colors == base.colors
-                && own::sheet_same(&doc.sheet, &base.sheet, steps)))
-}
-
-/// **What a refusal of a change of the document's own fields says it is**: for a package, the first of the document's own fields that [`document_same`] compares and that differs
-/// (its version, then the elements of its root; a change of the style sheets says its own words, and a package's title and properties are written, so no sentence names them).
-/// Every sentence keeps the words "the document's own fields", which callers and tests look for, and is no longer than it must be: the banner of a flat file cuts a long cause
-/// and with it the way out. **A flat drawing keeps the one sentence for all of them** (its banner holds the way out after it, and what a flat file's change is, its masters, is
-/// what the sentence names), and so does a difference none of the fields above is (the Snap & Glue words and the styles are compared as `document_same` does).
-fn document_difference(doc: &Document, base: &Document, flat: bool) -> &'static str {
-    if flat {
-        "a change of the document's own fields, styles or masters"
-    } else if doc.version != base.version {
-        "a change of the document's own fields (its version)"
-    } else if !doc.same_but_snap_and_print_settings(base) {
-        "a change of the document's own fields (the elements of its root)"
-    } else {
-        "a change of the document's own fields, styles or masters"
-    }
-}
-
-/// **Whether the document's properties are those of the file, as far as an `.odg` holds them**: every field but the version of the program that wrote the file
-/// (`app_version`, a VSDX file's `AppVersion`), which is the producer's, as the generator is. No `.odg` holds another program's version: the model writer leaves it out and the reader
-/// of an `.odg` gives none, so a drawing of a VSDX file saved as an `.odg` keeps the version its VSDX file said while the file the save wrote reads with none, and comparing it refused the next
-/// save of that drawing, with no edit. No save writes it and no edit sets it, so leaving it out of the comparison loses nothing a save
-/// could have kept. **`modified` is left out for the same reason**: the time of the last save is the save's to write (`WriteOptions::modified`) and no edit sets it, and a drawing
-/// that records the time of its last save must save again though the file's own reading does not give it back. **Every other field is compared**: the destructuring names them all, so that a field added to [`diacraft_doc::DocProps`] is compared until it is ruled out by name.
-fn props_same(doc: &diacraft_doc::DocProps, base: &diacraft_doc::DocProps) -> bool {
-    let diacraft_doc::DocProps {
-        subject,
-        creator,
-        last_modified_by,
-        keywords,
-        description,
-        category,
-        company,
-        manager,
-        hyperlink_base,
-        app_version: _,
-        created,
-        modified: _,
-        last_printed,
-        language,
-        custom,
-    } = doc;
-    *subject == base.subject
-        && *creator == base.creator
-        && *last_modified_by == base.last_modified_by
-        && *keywords == base.keywords
-        && *description == base.description
-        && *category == base.category
-        && *company == base.company
-        && *manager == base.manager
-        && *hyperlink_base == base.hyperlink_base
-        && *created == base.created
-        && *last_printed == base.last_printed
-        && *language == base.language
-        && (custom == &base.custom || model::meta::written(custom).eq(model::meta::written(&base.custom)))
 }
 
 /// The page's fields a save does not write besides what DiaCraft's document file carries: its name, background, back page, relationship, attributes and
@@ -1019,22 +796,19 @@ pub(crate) fn compare_with(
     }
     document::check_page_indexes(held, fresh, base)?;
     let structure = super::structure::of(doc, base, held, fresh, flat, limits, work)?;
-    let metadata = !flat && (doc.title != base.title || !props_same(&doc.props, &base.props));
-    let mut diff = Diff { structure, metadata, ..Diff::default() };
+    let mut diff = Diff { structure, metadata: metadata_differs(doc, base, flat), ..Diff::default() };
     document::declare_layers((doc, base), (held, fresh), flat, &mut diff, work)?;
     let fills = Fills::new(doc);
     let (doc_comments, base_comments) = document::comments_by_page(doc, base, work)?;
-    let pages = {
+    diff.pages = {
         let pass =
             document::PagePass { doc, base, held, fresh, flat, fills: &fills, doc_comments: &doc_comments, base_comments: &base_comments, limits };
         document::compare_pages(&pass, &diff, work)?
     };
-    diff.pages = pages;
     Ok(diff)
 }
 
-/// The shapes of `page`, whose place in the model is `at`, as the new shapes of a page the file lacks (what a master page the save writes holds), each placed against the height the
-/// page's sheet gives.
+/// The shapes of `page`, whose place in the model is `at`, as the new shapes of a page the file lacks (what a master page the save writes holds), each placed against the height the page's sheet gives.
 pub(in crate::write) fn page_as_new(
     doc: &Document,
     at: usize,
@@ -1047,27 +821,13 @@ pub(in crate::write) fn page_as_new(
     let blank = Page { sheet: std::sync::Arc::clone(&page.sheet), ..Page::new(page.id, &page.name) };
     let none = PageShapes::new(PageSource::MasterPage(usize::MAX));
     let markup = work.new_page_layers.clone();
-    let mut diff = compare_page(
-        ComparePage {
-            fills: &fills,
-            at,
-            doc: page,
-            base: &blank,
-            indexes: (&none, &none),
-            tier2_in_file: &none,
-            size: None,
-            markup,
-            added: new_layers,
-            limits,
-        },
-        work,
-    )?;
+    let shadows = shadow_defaults::ShadowDefaults::new(doc, doc);
+    let mut diff = compare_page(ComparePage::of_new((&fills, &shadows), (at, page, &blank), &none, (markup, new_layers), limits), work)?;
     diff.held_at = None;
     Ok(diff)
 }
 
-/// The `Layer` section the page `h` of the file had when the drawing was read, DiaCraft's data included: the model a save made or changed the page with, when one did,
-/// else the baseline's page.
+/// The `Layer` section the page `h` of the file had when the drawing was read, DiaCraft's data included: the model a save made or changed the page with, when one did, else the baseline's page.
 fn read_layers<'b>(base: &'b Document, held: &'b ShapeIndex, h: usize) -> Option<&'b diacraft_doc::Section> {
     let page: &Page = match held.page(h).and_then(|p| p.saved()) {
         Some(saved) => saved,
@@ -1153,7 +913,7 @@ fn compare_page(ctx: ComparePage<'_, '_>, work: &mut WriteWork) -> Result<PageDi
         unkept: Vec::new(),
         kept_frames: HashMap::new(),
         glued_to_groups: Vec::new(),
-        target_flips: HashMap::new(),
+        target_poses: HashMap::new(),
         renumber: Vec::new(),
         layer_flags: Vec::new(),
         comments: None,
@@ -1165,9 +925,10 @@ fn compare_page(ctx: ComparePage<'_, '_>, work: &mut WriteWork) -> Result<PageDi
     };
     let mut replaced = replaced::groups(ctx.doc, ctx.base, ctx.indexes.0, ctx.limits, work)?;
     let mut nodes = nodes_of(ctx.doc, ctx.base, ctx.indexes, &replaced, ctx.limits, work)?;
-    if replaced::pictures(&nodes, &mut replaced)? {
+    if replaced::shapes((&nodes, height), (ctx.indexes.0, ctx.tier2_in_file), &mut replaced, work)? {
         nodes = nodes_of(ctx.doc, ctx.base, ctx.indexes, &replaced, ctx.limits, work)?;
     }
+    masters_changed::mark(ctx.masters, &mut nodes.doc, work)?;
     page_compare::lost_and_gained(&ctx, &mut page, (&nodes, &replaced))?;
     page_compare::layers_for_new_shapes(&ctx, &mut page, work)?;
     let new_ids: HashSet<u32> = page.new.iter().map(|n| n.shape.id).collect();
@@ -1176,7 +937,7 @@ fn compare_page(ctx: ComparePage<'_, '_>, work: &mut WriteWork) -> Result<PageDi
     page.line_groups = line_groups.doc;
     let (moved, regrouped) = page_compare::named_ids(&ctx, &mut page, (&nodes, &replaced), work)?;
     page_compare::file_shapes_only(ctx.indexes.0, &mut page, &new_ids);
-    page_compare::glued_target_flips(&mut page, &nodes, work);
+    page_compare::glued_target_poses(&mut page, &nodes, work);
     let glue_of = page_compare::connector_ends(&page);
     let mut run = page_compare::prepare_loop(&ctx, &page, &nodes, moved, regrouped, glue_of, work)?;
     let layers_made = page_compare::compare_shapes(&ctx, &mut page, &nodes, &mut run, work)?;
@@ -1186,8 +947,8 @@ fn compare_page(ctx: ComparePage<'_, '_>, work: &mut WriteWork) -> Result<PageDi
     Ok(page)
 }
 
-/// The ends of connectors of the file glued to a standard point of a shape of `changes` whose flips changed, but those the save glues anew anyway (`glue`) and those of new connectors:
-/// one pass of the page's connections, when any shape's flips changed.
+/// The ends of connectors of the file glued to a standard point of a shape of `changes` whose points the save may name anew ([`Flip::renames_points`]), but those the save glues anew anyway (`glue`) and those of new connectors:
+/// one pass of the page's connections, when there is any such shape.
 fn renumbered(
     doc: &Page,
     held: &PageShapes,
@@ -1197,7 +958,7 @@ fn renumbered(
     work: &mut WriteWork,
 ) -> Result<Vec<Renumber>, WriteError> {
     let flipped: HashMap<u32, u32> =
-        changes.iter().filter(|c| !c.group && c.flip.as_ref().is_some_and(Flip::changed)).map(|c| (c.id, c.ord)).collect();
+        changes.iter().filter(|c| !c.group && c.flip.as_ref().is_some_and(Flip::renames_points)).map(|c| (c.id, c.ord)).collect();
     if flipped.is_empty() && held.group_glue().is_empty() && work.group_glue.is_empty() {
         return Ok(Vec::new());
     }
@@ -1228,49 +989,13 @@ fn group_id_changed(held: &PageShapes, (now, page): (&crate::write::GroupGlues, 
     (was != is).then_some(is)
 }
 
-/// What connectors are glued to of a shape of the file the model turned ([`TurnedGlue`]): `None` when its turn is the file's, or no connector is glued to a row of it. The
-/// page's connections are put in `glued` by the shape they glue to once, on the first ask (one pass, counted), and each ask is then one look.
-fn turned_glue(doc: &Page, pair: &Pair<'_>, glued: &mut Option<HashMap<u32, Vec<u32>>>, work: &mut WriteWork) -> Option<TurnedGlue> {
-    let (b, d) = (&pair.base.shape.sheet, &pair.doc.shape.sheet);
-    let (old, new) = (own::pose_2d(b, &pair.base.outer)?, own::pose_2d(d, &pair.doc.outer)?);
-    if old.lin.iter().zip(&new.lin).all(|(x, y)| (x - y).abs() <= 1e-9) {
-        return None;
-    }
-    let map = glued.get_or_insert_with(|| {
-        work.order_steps = work.order_steps.saturating_add(doc.connects.len() as u64);
-        let mut map: HashMap<u32, Vec<u32>> = HashMap::new();
-        for c in &doc.connects {
-            if let Some(row) = c.to_part.and_then(|p| p.checked_sub(100)) {
-                map.entry(c.to_sheet).or_default().push(row);
-            }
-        }
-        map
-    });
-    let rows = map.get(&pair.doc.id)?;
-    let held = |row: u32| {
-        b.sections
-            .iter()
-            .filter(|s| s.name.as_str() == "Connection")
-            .flat_map(|s| s.rows.iter())
-            .any(|r| r.ix == Some(row) && r.ext.get().and_then(|e| e.odf.held.as_ref()).is_some_and(|h| h.group == diacraft_doc::HeldGroup::Glue))
-    };
-    work.order_steps = work.order_steps.saturating_add(rows.len() as u64);
-    let standard = rows.iter().any(|r| *r < 4);
-    // The file turned the shape off the quarter turns: an outline's standard rows are on the box the turned outline takes up on the page.
-    let off_axes = pair.base.own_turn.is_some_and(|t| off_the_quarter_turns(t.angle));
-    let outline_turned = standard && off_axes && elements::shapes::AsRead::of(pair.base.shape).is_ok_and(|read| is_outline(&read.element));
-    let glue = TurnedGlue { elements: rows.iter().any(|r| held(*r)), standard, outline_turned };
-    (glue != TurnedGlue::default()).then_some(glue)
-}
-
 /// The `ID`s of the groups of the file whose frame is not the box of their members, **among the groups that this save changed something under**: a member (at any depth)
 /// whose pose cells differ from the file's, a member the model took away, or the group's own pose cells. The file holds a group as its members and the reader gives the box
 /// of them, so a group the model holds to a size (`LockCalcWH`, a margin) has a frame the file does not keep, which a member that moved or turned makes a different box from
 /// the one the last save wrote (the frame is then off by what the member moved). A group that nothing under it changed is not looked at: a note said so when it was written,
 /// and a page edited elsewhere says nothing of it. One pass over the page's nodes, last to first (a member comes after its group), each once, **counted in `steps`**; none
 /// when nothing changed a pose or took a shape away. The boxes are the leaves' (a member group counts by its own members' box, carried by its own place, and not by its own
-/// frame), as for a new group ([`crate::write::elements::groups::spans_inside`]); a group whose frame or whose members' are not numbers is no group to tell of (the comparison refuses what it
-/// cannot write).
+/// frame), as for a new group ([`crate::write::elements::groups::spans_inside`]); a group whose frame or whose members' are not numbers is no group to tell of (the comparison refuses what it cannot write).
 fn unkept_in_file(
     nodes: &Nodes<'_>,
     changes: &Changes<'_>,
@@ -1300,9 +1025,9 @@ fn glued_to_groups(doc: &Page, nodes: &Nodes<'_>, new: &[NewShape]) -> Vec<(u32,
     let groups: HashSet<u32> = nodes
         .doc
         .iter()
-        .filter(|n| !n.shape.children.is_empty())
+        .filter(|n| own::is_drawn_group(n.shape))
         .map(|n| n.id)
-        .chain(new.iter().filter(|n| !n.shape.children.is_empty()).map(|n| n.shape.id))
+        .chain(new.iter().filter(|n| own::is_drawn_group(&n.shape)).map(|n| n.shape.id))
         .collect();
     let mut out: Vec<(u32, u32)> = doc.connects.iter().filter(|c| groups.contains(&c.to_sheet)).map(|c| (c.to_sheet, c.from_sheet)).collect();
     out.sort_unstable();
@@ -1354,11 +1079,6 @@ pub(crate) fn end_named(from_cell: Option<&str>) -> Option<bool> {
         Some("EndX" | "EndY") => Some(false),
         _ => None,
     }
-}
-
-/// What a connection is glued to, as `ToPart` says it: 3 for the whole shape, 100 and the row for a connection point. Any other part is no glue the file can say.
-fn glue_part(to_part: Option<u32>) -> Option<u32> {
-    to_part.filter(|part| *part == 3 || *part >= 100)
 }
 
 #[cfg(test)]

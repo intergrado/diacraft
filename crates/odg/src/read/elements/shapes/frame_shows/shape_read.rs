@@ -1,11 +1,17 @@
 //! The phases of reading one shape element into the shape, its cells and its `.odg` data.
 
+mod carried_glue;
 mod layer_stamp;
+mod markup_route;
+mod outlined_line;
+mod side_middles;
 mod theme_unsaid;
+
+pub(super) use theme_unsaid::has_words;
 
 use std::sync::Arc;
 
-use diacraft_doc::{Kept, Row, Shape, ShapeType, Sheet};
+use diacraft_doc::{Kept, Shape, ShapeType, Sheet};
 
 use super::super::super::alt;
 use super::super::super::connectors::{self};
@@ -14,19 +20,25 @@ use super::super::super::text;
 use super::super::{Bounds, Built, Kindof, Level, turned};
 use super::carried_text::hold_text_markup;
 use super::image_words::{are_the_shapes, keep_in_image};
+use super::inherited_frame;
+use super::judged::judge_tier2;
+use super::kept_children::keep_children;
+use super::master_outline::{self, Unsettled, settle};
 use super::saved_bend::judge_route;
+use super::shape_outline::geometry_by_kind;
 use super::shape_state::{ShapeRead, new_work};
 use super::shown_picture::with_best_picture;
+use super::style_read::{flat_ends, hold_no_cap};
+use super::word_block;
 use super::{
-    CONNECT_ITEMS, CustomIn, FrameShows, Keep, MOST_GROUP_DEPTH, ShapeInput, beside_text, carries_geometry, clone_out, connection_rows,
-    connector_geometry, count_object, custom_geometry, ellipse_geometry, extrudes, flips_ride_in_data, frame_object_label, frame_shows, glue_box,
-    glue_carried_ends, glued_ends, group_place, judge_tier2, keep_attributes, keep_children, keep_glue_held, keep_markup_places, line_geometry,
-    mark_object, mark_text_object, member_positions, outline_boxed, own_glue, parse_transform, picture, points_reversed, poly_geometry, put,
-    put_back_markup, put_default_label_angle, put_face_words, put_group_entry, put_member_formulas, read_2d, read_line, reconcile_route, rectangle,
-    regular_polygon_geometry, replacement, replacement_image, rounding, rows_for_ends, rows_of_text, shell_markers, shows_text, stale_sizes,
-    style_group_frame, style_mirrors_of_picture, turn_text, units_of, with_name,
+    FrameShows, Keep, MOST_GROUP_DEPTH, ShapeInput, beside_text, carries_geometry, clone_out, connection_rows, count_object, empty_text, extrudes,
+    frame_object_label, frame_shows, glued_ends, keep_attributes, keep_glue_held, keep_markup_places, mark_object, mark_text_object,
+    member_positions, own_glue, parse_transform, picture, points_reversed, put, put_default_label_angle, put_face_words, put_group_entry,
+    put_member_formulas, read_2d, read_line, reconcile_route, replacement, replacement_image, rows_for_ends, said_by_the_markup, shell_markers,
+    shows_text, stale_sizes, style_group_frame, style_mirrors_of_picture, turn_text, with_name,
 };
 use crate::error::OdgError;
+use crate::ext::docfile::GroupEntry;
 use crate::ext::units::{more_than_units, on_styled};
 use crate::read::Reader;
 use crate::read::kept::{apart::Apart, held};
@@ -35,23 +47,38 @@ use crate::read::styling::styles::Family;
 use crate::read::values::cells;
 use crate::read::values::names::Ns;
 use crate::read::values::units;
+use crate::report::Skew;
 use crate::write::elements::groups::GroupGlue;
+use markup_route::MarkupRoute;
 
 /// Reads one shape element: the shape, its `draw:z-index` and its box.
-pub(super) fn read_shape<'t>(r: &mut Reader, input: ShapeInput<'_, '_, '_, 't>) -> Result<Built, OdgError> {
+///
+/// A group's members are read inside this call, one call for each group they are nested in. **So what a call holds while the members are read stands on the stack once for every level**, and the levels that
+/// a file may have (`MOST_GROUP_DEPTH`) would not go on the stack of a thread: the state of the shape and the shape made are in a box, and what comes after the members is [`finish_members`]'s, out of line.
+pub(super) fn read_shape<'t>(r: &mut Reader, input: ShapeInput<'_, '_, '_, 't>) -> Result<Box<Built>, OdgError> {
     let mut state = shape_head(r, input)?;
     frame_and_ends(r, &mut state)?;
     group_members(r, &mut state)?;
+    finish_members(r, state)
+}
+
+/// What follows the members of a shape: its master's outline, its geometry, glue, text, kept markup and DiaCraft's data, and the shape itself.
+#[inline(never)]
+fn finish_members(r: &mut Reader, mut state: Box<ShapeRead<'_, '_, '_, '_>>) -> Result<Box<Built>, OdgError> {
+    state.work.of_master = master_outline::decide(r, &mut state)?;
     geometry_by_kind(r, &mut state)?;
     glue_rows(r, &mut state)?;
     text_container(r, &mut state)?;
+    word_block::put(r, &mut state)?;
     kept_and_attributes(r, &mut state)?;
     tier2_overlay(r, &mut state)?;
+    super::turned_place::take_turned_place(&mut state);
     finish_shape(r, state)
 }
 
 /// Kind, object, `take_shape`, the names, `z`, the styles and the layer.
-fn shape_head<'a, 'c, 's, 't>(r: &mut Reader, input: ShapeInput<'a, 'c, 's, 't>) -> Result<ShapeRead<'a, 'c, 's, 't>, OdgError> {
+#[inline(never)]
+fn shape_head<'a, 'c, 's, 't>(r: &mut Reader, input: ShapeInput<'a, 'c, 's, 't>) -> Result<Box<ShapeRead<'a, 'c, 's, 't>>, OdgError> {
     let ShapeInput { names, cx, el, kind, pcx, sc, numbered: (ordinal, id, copy, bound) } = input;
     let shows = match kind {
         Kindof::Frame => {
@@ -87,7 +114,11 @@ fn shape_head<'a, 'c, 's, 't>(r: &mut Reader, input: ShapeInput<'a, 'c, 's, 't>)
     // Styles.
     let graphic = attrs.take(Ns::Draw, "style-name").and_then(|n| cx.set.find(r, Family::Graphic, n, cx.file));
     let paragraph = attrs.peek(Ns::Draw, "text-style-name").and_then(|n| cx.set.find(r, Family::Paragraph, n, cx.file));
-    let style = super::shape_style(r, &mut *cx, graphic, paragraph, !copy)?;
+    // The words of an object are markup kept as it was, and no row says what the style that it names for them does.
+    if let Some(name) = attrs.peek(Ns::Draw, "text-style-name").filter(|_| object.is_some()) {
+        super::empty_text::hold_whole(r, name)?;
+    }
+    let style = super::shape_style(r, &mut *cx, graphic, paragraph, !copy, super::Turns::of(kind, shows))?;
     let mut sheet = Sheet { links: style.links, ..Sheet::default() };
     // Layer.
     if let Some(layer) = attrs.peek(Ns::Draw, "layer")
@@ -99,7 +130,7 @@ fn shape_head<'a, 'c, 's, 't>(r: &mut Reader, input: ShapeInput<'a, 'c, 's, 't>)
         attrs.take(Ns::Draw, "layer");
         put(r, &mut sheet, "LayerMember", cells::text(&at.to_string()))?;
     }
-    Ok(ShapeRead {
+    Ok(Box::new(ShapeRead {
         names,
         cx,
         el,
@@ -122,10 +153,11 @@ fn shape_head<'a, 'c, 's, 't>(r: &mut Reader, input: ShapeInput<'a, 'c, 's, 't>)
         style,
         sheet,
         work: new_work(),
-    })
+    }))
 }
 
 /// The transform, the glued ends and the 1-D or 2-D frame.
+#[inline(never)]
 fn frame_and_ends(r: &mut Reader, state: &mut ShapeRead<'_, '_, '_, '_>) -> Result<(), OdgError> {
     let transform = match state.attrs.peek(Ns::Draw, "transform") {
         None => None,
@@ -136,7 +168,7 @@ fn frame_and_ends(r: &mut Reader, state: &mut ShapeRead<'_, '_, '_, '_>) -> Resu
                 Some(t)
             }
             None => {
-                r.warn("transform_unreadable", || "a shape's draw:transform cannot be read; the shape reads as if it had none".to_owned());
+                r.warn("transform_unreadable", || "a shape's turn cannot be read, so it stands upright".to_owned());
                 None
             }
         },
@@ -174,120 +206,66 @@ fn group_members(r: &mut Reader, state: &mut ShapeRead<'_, '_, '_, '_>) -> Resul
         }
         state.sc.depth += 1;
         let parent = state.sc.group_ordinal.replace(state.ordinal);
+        let above = state.cx.shared.master_geometry.enter(entry_of(state).and_then(|entry| entry.master));
         let level = super::super::read_level(r, &mut *state.names, &mut *state.cx, state.el, &mut *state.pcx, &mut *state.sc, false);
+        state.cx.shared.master_geometry.leave(above);
         state.sc.group_ordinal = parent;
         state.sc.depth -= 1;
-        let Level { shapes, passthrough, face } = level?;
-        state.odf_kept.kept = if own_points(state) { connectors::points::without_points(&passthrough) } else { passthrough };
-        state.work.members = shapes;
-        // The frame of the group on the page: turned or flipped, or the box of its members, which the frame DiaCraft's document file keeps or the group's own
-        // face may replace.
-        let styled = style_group_frame(r, &*state.cx, state.graphic);
-        let placed = group_place(
-            r,
-            (&state.pcx.groups, state.bound, &state.shape, styled),
-            (&mut state.sheet, &mut state.work.members, &mut state.sc.index, state.ordinal),
-            face,
-        )?;
-        state.work.w = placed.0;
-        state.work.h = placed.1;
-        state.work.bounds = placed.2;
-        state.work.group_words = placed.3;
-        state.work.corners = placed.4;
-        // The group's own angle, which the group round it takes away again if it is turned, and puts back.
-        let entry = state.bound.get(&state.pcx.groups, state.shape.name_u.as_deref().unwrap_or_default());
-        state.work.own_turn = entry.and_then(|entry| entry.frame).or(styled).and_then(|kept| kept.own_turn);
-        if let Some(turn) = state.work.own_turn {
-            turned::put_own_turn(r, &mut state.sheet, turn)?;
-        }
-        for member in &mut state.work.members {
-            if let Some(turn) = member.own_turn.take() {
-                turned::put_own_turn(r, Arc::make_mut(&mut member.shape.sheet), turn)?;
-            }
-            if let Some(place) = member.line_place.take() {
-                place.restore(Arc::make_mut(&mut member.shape.sheet));
-            }
-        }
-        put_member_formulas(r, &mut state.work.members)?;
-        state.shape.kind = ShapeType::Group;
+        place_group(r, state, level?)?;
     }
     style_mirrors_of_picture(r, &*state.cx, &mut state.sheet, (state.shows.as_ref(), state.graphic))?;
+    Ok(())
+}
+
+/// The group's frame on the page, its pose and its members' formulas, once the members are read.
+#[inline(never)]
+fn place_group(r: &mut Reader, state: &mut ShapeRead<'_, '_, '_, '_>, level: Level) -> Result<(), OdgError> {
+    let Level { shapes, passthrough, face } = level;
+    state.odf_kept.kept = if own_points(state) { connectors::points::without_points(&passthrough) } else { passthrough };
+    state.work.members = shapes;
+    // The frame of the group on the page: turned or flipped, or the box of its members, which the frame DiaCraft's document file keeps or the group's own
+    // face may replace.
+    let styled = style_group_frame(r, &*state.cx, state.graphic);
+    let (placed, nowhere) = super::own_frame::place(
+        r,
+        (&state.pcx.groups, state.bound, &state.shape, styled),
+        (&mut state.sheet, &mut state.work.members, &mut state.sc.index, state.ordinal),
+        face.map(|(built, mark)| (*built, mark)),
+    )?;
+    (state.work.w, state.work.h, state.work.bounds, state.work.group_words, state.work.corners) = placed;
+    state.work.nowhere = nowhere;
+    // The group's own angle, which the group round it takes away again if it is turned, and puts back.
+    state.work.own_turn = entry_of(state).and_then(|entry| entry.frame).or(styled).and_then(|kept| kept.own_turn);
+    if let Some(turn) = state.work.own_turn {
+        turned::put_own_turn(r, &mut state.sheet, turn)?;
+    }
+    for member in &mut state.work.members {
+        if let Some(turn) = member.own_turn.take() {
+            turned::put_own_turn(r, Arc::make_mut(&mut member.shape.sheet), turn)?;
+        }
+        if let Some(place) = member.line_place.take() {
+            place.restore(Arc::make_mut(&mut member.shape.sheet));
+        }
+    }
+    put_member_formulas(r, &mut state.work.members)?;
+    inherited_frame::end_members(r, state)?;
+    state.shape.kind = ShapeType::Group;
     Ok(())
 }
 
 /// Whether the shape is a group whose entry says that its `draw:glue-point` elements are its own connection points: the save made them from the rows, which the entry or the group's
 /// master holds, so they make no row and are no markup of another program to keep. A copy is read without DiaCraft's data.
 fn own_points(state: &ShapeRead<'_, '_, '_, '_>) -> bool {
-    let entry = || state.bound.get(&state.pcx.groups, state.shape.name_u.as_deref().unwrap_or_default());
-    state.kind == Kindof::Group && !state.copy && entry().is_some_and(|entry| entry.glue == Some(GroupGlue::Own))
+    state.kind == Kindof::Group && !state.copy && entry_of(state).is_some_and(|entry| entry.glue == Some(GroupGlue::Own))
 }
 
-/// The geometry by kind.
-fn geometry_by_kind(r: &mut Reader, state: &mut ShapeRead<'_, '_, '_, '_>) -> Result<(), OdgError> {
-    let u = units_of(&state.sheet);
-    state.work.u = u;
-    let mut extra_glue: Vec<Arc<Row>> = Vec::new();
-    let mut standard_glue = true;
-    let mut has_connector_path = false;
-    let mut boxed = glue_box(state.kind, state.attrs.peek(Ns::Draw, "kind"));
-    let mut text_turn = None;
-    match state.kind {
-        Kindof::Rect => {
-            rectangle(r, &mut *state.cx, &mut state.sheet)?;
-            rounding(r, &mut state.attrs, &mut state.sheet)?;
-        }
-        Kindof::Ellipse | Kindof::Circle => ellipse_geometry(r, &mut state.attrs, &mut state.sheet, state.kind, (state.work.w, state.work.h), u)?,
-        Kindof::Line => line_geometry(r, &mut state.sheet, state.work.w, u)?,
-        Kindof::Polyline | Kindof::Polygon | Kindof::Path => {
-            let sections = poly_geometry(r, &mut state.attrs, state.kind, &mut *state.pcx, (state.work.w, state.work.h))?;
-            boxed = outline_boxed(&state.sheet, &sections, (state.work.w, state.work.h)).unwrap_or(boxed);
-            super::super::geometry_sections(r, sections, state.work.w, state.work.h, &mut state.sheet)?;
-        }
-        Kindof::RegularPolygon => regular_polygon_geometry(r, &mut state.attrs, &mut state.sheet, &mut *state.pcx, (state.work.w, state.work.h))?,
-        // A text frame has the rectangle, so that its style's fill and line draw.
-        Kindof::Frame if matches!(state.shows, Some(FrameShows::Text(_))) => rectangle(r, &mut *state.cx, &mut state.sheet)?,
-        Kindof::Custom => {
-            let made = custom_geometry(
-                r,
-                CustomIn {
-                    names: &mut *state.names,
-                    cx: &mut *state.cx,
-                    el: state.el,
-                    sheet: &mut state.sheet,
-                    size: (state.work.w, state.work.h, u),
-                    pcx: &mut *state.pcx,
-                    style: &state.style,
-                },
-            )?;
-            state.object = state.object.or(made.object);
-            extra_glue = made.glue;
-            standard_glue = made.standard_glue;
-            // An object the reader does not draw (a fontwork) keeps its text as the file has it.
-            text_turn = made.object.is_none().then_some(made.text_turn);
-        }
-        Kindof::Connector => {
-            if let Some(line) = state.work.line {
-                has_connector_path = connector_geometry(r, &mut state.attrs, &mut state.sheet, &line, &mut *state.pcx, state.work.w, u)?;
-            }
-            for (which, glue) in [(connectors::Which::Begin, state.work.ends[0]), (connectors::Which::End, state.work.ends[1])] {
-                if let Some(glue) = glue {
-                    // A `Connect` row: its fields and the two names it holds.
-                    r.take_items(CONNECT_ITEMS)?;
-                    state.sc.connects.push(connectors::connect(state.id, which, glue));
-                }
-            }
-        }
-        Kindof::Frame | Kindof::Group | Kindof::Object(_) => {}
-    }
-    state.work.extra_glue = extra_glue;
-    state.work.standard_glue = standard_glue;
-    state.work.has_connector_path = has_connector_path;
-    state.work.boxed = boxed;
-    state.work.text_turn = text_turn;
-    Ok(())
+/// What DiaCraft's document file says of a group, before it is put on the group.
+pub(super) fn entry_of<'s>(state: &'s ShapeRead<'_, '_, '_, '_>) -> Option<&'s GroupEntry> {
+    state.bound.get(&state.pcx.groups, state.shape.name_u.as_deref().unwrap_or_default())
 }
 
 /// The glue rows and the style's local cells.
+#[inline(never)]
 fn glue_rows(r: &mut Reader, state: &mut ShapeRead<'_, '_, '_, '_>) -> Result<(), OdgError> {
     let place = turn_text(r, &mut state.sheet, state.kind, state.work.text_turn, state.work.boxed)?;
     state.work.place = place;
@@ -314,6 +292,9 @@ fn glue_rows(r: &mut Reader, state: &mut ShapeRead<'_, '_, '_, '_>) -> Result<()
     )?;
     // The style's local cells.
     sheets::apply(r, &mut state.sheet, clone_out(&state.style.local))?;
+    if flat_ends(r, &mut *state.cx, state.graphic, matches!(state.kind, Kindof::Line | Kindof::Object("measure")))? {
+        put(r, &mut state.sheet, "LineCap", cells::plain(1.0))?;
+    }
     Ok(())
 }
 
@@ -373,7 +354,7 @@ fn text_container(r: &mut Reader, state: &mut ShapeRead<'_, '_, '_, '_>) -> Resu
         } else {
             (state.work.beside_text, state.work.among_text) = beside_text::keep_among(r, &mut *state.names, &t)?;
         }
-        rows_of_text(&mut state.sheet, &t)?;
+        empty_text::put_rows(r, state, &t, in_image)?;
         state.shape.text = t.text.map(Arc::new);
         text_paragraphs = t.odf;
         mark_text_object(r, &mut state.sheet, t.holds_object)?;
@@ -386,6 +367,7 @@ fn text_container(r: &mut Reader, state: &mut ShapeRead<'_, '_, '_, '_>) -> Resu
 }
 
 /// The label angle, the kept children, the alt text and the attributes.
+#[inline(never)]
 fn kept_and_attributes(r: &mut Reader, state: &mut ShapeRead<'_, '_, '_, '_>) -> Result<(), OdgError> {
     // The default is for a connector whose style carries no data of DiaCraft's (a drawing of another program, or a shape DiaCraft gave none): where it carries some, the data is the
     // shape as DiaCraft had it, a text that turns with its line included (a one-dimensional master with no `TxtAngle`), and the overlay below gives it. A save of a connector the
@@ -409,19 +391,20 @@ fn kept_and_attributes(r: &mut Reader, state: &mut ShapeRead<'_, '_, '_, '_>) ->
     // The title and the description are rows of the `User` section, and the elements that became rows are not kept.
     let alt = alt::find(&mut *state.names, state.el);
     alt.put(r, &mut state.sheet)?;
-    keep_children(r, &mut *state.names, state.el, &mut state.odf_kept.kept, keep, &alt, &state.work.among_text)?;
+    let element = (&mut *state.names, state.el);
+    keep_children(r, &mut *state.cx.shared, element, &mut state.odf_kept.kept, keep, &alt, &state.work.among_text)?;
     state.work.alt = alt;
     // Attributes not mapped: kept as the file has them (`keep_attributes`).
     state.odf_kept.raw = keep_attributes(r, &*state.names, &state.attrs, state.cx.legacy)?;
     Ok(())
 }
 
-/// What the document file says of a group, put on it: its words taken away, its cells and links, and the ends that are glued.
+/// What the document file says of a group, put on it: its words that no face says, its cells and links, and the ends that are glued.
 fn overlay_of_entry(r: &mut Reader, state: &mut ShapeRead<'_, '_, '_, '_>) -> Result<(), OdgError> {
-    let held = if state.kind == Kindof::Group { state.bound.get(&state.pcx.groups, state.shape.name_u.as_deref().unwrap_or_default()) } else { None };
-    if held.is_some_and(|entry| entry.no_words) {
-        // The words of its master that the group took away: the words another program gave the group are put over this below.
-        state.shape.text = Some(Arc::default());
+    let held = if state.kind == Kindof::Group { entry_of(state) } else { None };
+    if let Some(words) = held.and_then(|entry| entry.words.clone()) {
+        // The words the group hides, or none where it took its master's away: the words another program gave the group are put over this below.
+        state.shape.text = Some(words);
     }
     let entry = put_group_entry(
         r,
@@ -434,11 +417,7 @@ fn overlay_of_entry(r: &mut Reader, state: &mut ShapeRead<'_, '_, '_, '_>) -> Re
     state.work.frame_formulas = entry.formulas;
     state.work.group_ends = entry.ends.map(Box::new);
     state.work.entry_markers = entry.markers;
-    for end in entry.glue {
-        r.take_items(CONNECT_ITEMS)?;
-        state.sc.glued.push(end.connect(state.shape.id));
-    }
-    Ok(())
+    carried_glue::keep_connects(r, state, entry.glue)
 }
 
 /// The tier 2 overlay and the tier 3 judgement.
@@ -447,7 +426,9 @@ fn tier2_overlay(r: &mut Reader, state: &mut ShapeRead<'_, '_, '_, '_>) -> Resul
     overlay_of_entry(r, state)?;
     // The markers the `vsdx` shell of a shape written as one element holds.
     let mut own_markers: Vec<Arc<Shape>> = Vec::new();
-    put_face_words(r, &mut state.shape, &mut state.sheet, state.work.group_words.take())?;
+    let words = state.work.group_words.take();
+    state.work.master_words = words.as_ref().is_some_and(|words| words.of_master);
+    put_face_words(r, &mut state.shape, &mut state.sheet, words)?;
     let (mut stale, mut stale_link, mut natives) = (Vec::new(), None, None);
     let mut carried = turned::Carried::default();
     // The outline DiaCraft's data carried: the cells' outline is then not the element's, and no value of the element's outline is held beside them.
@@ -460,8 +441,12 @@ fn tier2_overlay(r: &mut Reader, state: &mut ShapeRead<'_, '_, '_, '_>) -> Resul
     let own = state.graphic.and_then(|g| set.get(g)).filter(|s| !s.common && !state.copy);
     if !state.copy && state.kind != Kindof::Group {
         if let Some(dia) = own.filter(|s| more_than_units(&s.dia.tier2)) {
-            let mut tier2 = crate::ext::payload::decode(r, &dia.dia.tier2)?;
-            put_back_markup(&mut tier2, &mut state.odf_kept);
+            let (mut tier2, outline, unsettled) = match state.work.of_master.take() {
+                Some(of_master) => of_master.into_parts(),
+                None => (crate::ext::payload::decode(r, &dia.dia.tier2)?, None, Unsettled::default()),
+            };
+            let (frame, unread) = inherited_frame::put_in(r, state, &mut tier2)?;
+            state.work.carried_box = beside_text::put_back_markup(&mut tier2, &mut state.odf_kept);
             state.work.positions = member_positions(r, &*state.sc, dia, &tier2, (state.id, state.ordinal), state.work.bounds, state.work.line)?;
             state.work.line_place = tier2.line_place.take().filter(|_| state.sc.depth > 0 && state.work.one_d);
             // A member's carried place and size are measured as the markup's are, before what tier 3 judges of them. A segment written as an outline has no end in
@@ -469,17 +454,20 @@ fn tier2_overlay(r: &mut Reader, state: &mut ShapeRead<'_, '_, '_, '_>) -> Resul
             let outlined = matches!(state.kind, Kindof::Polyline | Kindof::Path) && crate::ext::tier3::carries_segment(&tier2);
             let member = state.sc.depth > 0 && !outlined;
             let said = tier2.cells.get("Angle").and_then(|c| c.value.clone());
-            let resized = keep_markup_places((member, flips_ride_in_data(state.kind, state.shows)), &state.sheet, &mut tier2);
+            let resized = keep_markup_places((member, said_by_the_markup(state)), &state.sheet, &mut tier2);
             let angle_stands = tier2.cells.get("Angle").is_some_and(|c| c.value == said);
             // A connector's rows are judged by the path of the file, before tier 3 judges the rest (its element has no outline kind).
             let words = state.shape.text.is_some() || tier2.text.is_some();
             let d = state.names.attrs(state.el).peek(Ns::Svg, "d");
-            let mut routed_anew = judge_route(r, (state.kind == Kindof::Connector, d, state.sc.depth == 0, words), &mut state.sheet, &mut tier2)?;
+            let first = MarkupRoute::first_row(state.kind, &state.sheet);
+            let routed_anew = judge_route(r, (state.kind == Kindof::Connector, d, state.sc.depth == 0, words), &mut state.sheet, &mut tier2)?;
             // Tier 3: an item whose native outputs changed since DiaCraft wrote it (LibreOffice edited the path, the text, the name or a line end) is left out, and what
             // the markup says stands.
-            (stale, stale_link, natives) =
-                judge_tier2(r, &mut *state.names, state.el, state.kind, (&state.shape, &state.sheet, &state.style.local), &mut tier2)?;
-            stale.append(&mut routed_anew);
+            outlined_line::follow_the_move(r, state, (&unsettled, &mut tier2))?;
+            let markup = (&state.shape, &state.sheet, &state.style.local);
+            (stale, stale_link, natives) = judge_tier2(r, &mut *state.names, state.el, (state.kind, outline), markup, &mut tier2)?;
+            let of_master = settle(r, unsettled, (&mut state.sheet, &mut tier2, &mut stale))?;
+            stale.extend(routed_anew.into_iter().chain(unread));
             apart = Apart::of(&tier2);
             theme_unsaid::look_of_the_markup(r, state, &mut tier2)?;
             stale_sizes(r, resized, &mut stale)?;
@@ -491,27 +479,28 @@ fn tier2_overlay(r: &mut Reader, state: &mut ShapeRead<'_, '_, '_, '_>) -> Resul
                 .then(|| extrude::judge_data(r, &mut *state.names, (set, state.el, state.graphic), &mut tier2, (&mut stale, &mut natives)))
                 .transpose()?;
             reconcile_route(r, (state.work.has_connector_path, state.sc.depth == 0, words), &mut state.sheet, &mut tier2)?;
-            geometry_carried = carries_geometry(&tier2);
+            geometry_carried = of_master || carries_geometry(&tier2);
             carried = turned::Carried { angle_stands, ..turned::Carried::of(&tier2, geometry_carried) };
             hold_text_markup(r, state, &mut tier2)?;
             // The glue points the markup gave, whose rows a carried `Connection` section replaces: a row of it that is still what its element gives has the element held again.
-            let glue =
-                if tier2.sections.iter().any(|s| s.name.as_str() == "Connection") { connectors::markup_glue_rows(&state.sheet) } else { Vec::new() };
+            let carries_points = tier2.sections.iter().any(|s| s.name.as_str() == "Connection");
+            let glue = if carries_points { connectors::markup_glue_rows(&state.sheet) } else { Vec::new() };
             // The glue DiaCraft's data carries: a `Connect` row of the page for each end the markup cannot glue, kept for the page to take once it is numbered.
             let mut carried_glue = std::mem::take(&mut tier2.connects);
             // An end glued to a connector is written free and its glue is carried: it holds only while the markup puts the end where the carried cells do. An end another program
             // moved is free at the markup's place, and the carried formula is not taken (the cells win over carried data).
             keep_glue_held(&mut tier2, &state.sheet, &mut carried_glue);
+            // (Words or letters that another program changed are the shape's own.)
+            state.work.master_words = tier2.master_words
+                && !stale.iter().any(|key| matches!(key, crate::ext::fingerprint::Key::Text | crate::ext::fingerprint::Key::Format));
             own_markers = shell_markers(r, tier2.vsdx.as_deref(), state.sc.depth)?;
-            crate::ext::payload::apply(tier2, &mut state.shape, &mut state.sheet)?;
-            if !carried_glue.is_empty() {
-                let modelled = state.sc.modelled_ids();
-                glue_carried_ends(r, &mut state.sheet, &carried_glue, modelled);
+            state.work.file_route = MarkupRoute::put_data(r, first, tier2, (&mut state.shape, &mut state.sheet))?;
+            inherited_frame::end(r, state, frame)?;
+            carried.segment = outlined && outlined_line::measure(state);
+            if state.work.one_d && !carries_points {
+                side_middles::follow_the_size(r, &mut state.sheet)?;
             }
-            for end in carried_glue {
-                r.take_items(CONNECT_ITEMS)?;
-                state.sc.glued.push(end.connect(state.shape.id));
-            }
+            carried_glue::glue_as_carried(r, state, carried_glue)?;
             connectors::restore_held_glue(r, &mut state.sheet, &glue)?;
             state.work.carries_tier2 = true;
         } else if let Some(dia) = own {
@@ -534,7 +523,7 @@ fn tier2_overlay(r: &mut Reader, state: &mut ShapeRead<'_, '_, '_, '_>) -> Resul
 }
 
 /// The extrusion, the held data, the children and the markers.
-fn finish_shape(r: &mut Reader, mut state: ShapeRead<'_, '_, '_, '_>) -> Result<Built, OdgError> {
+fn finish_shape(r: &mut Reader, mut state: Box<ShapeRead<'_, '_, '_, '_>>) -> Result<Box<Built>, OdgError> {
     // The effect cells of an extrusion the markup says: of a shape with no data of DiaCraft's all of them, of one with some what another program changed.
     let record = extrudes(state.kind, state.object)
         .then(|| extrude::read_into(r, &mut *state.names, (state.cx.set, state.el, state.graphic), state.work.extruded.take(), &mut state.sheet))
@@ -568,33 +557,44 @@ fn finish_shape(r: &mut Reader, mut state: ShapeRead<'_, '_, '_, '_>) -> Result<
     let set = state.cx.set;
     let shared = &mut *state.cx.shared;
     held::shape_data(r, &mut *state.names, set, shared, &mut state.shape, &state.sheet, facts)?;
-    beside_text::put_on_text(&mut state.shape, state.work.beside_text);
+    if flat_ends(r, &mut *state.cx, state.graphic, matches!(state.kind, Kindof::Line | Kindof::Object("measure")))? {
+        hold_no_cap(r, &mut *state.cx, &state.sheet, &mut state.shape)?;
+    }
+    beside_text::put_on_text(&mut state.shape, state.work.beside_text, state.work.carried_box);
     layer_stamp::stamp_layer(&state.attrs, &state.pcx.layers, &state.sheet, &mut state.shape);
+    empty_text::hold(r, &mut state.cx.shared.text_stamps, state.work.empty_rows, (&state.sheet, &mut state.shape))?;
     state.shape.sheet = Arc::new(state.sheet);
     // The members, with the markers of the group's entry put back at their places (R28 item 4), or the markers of a shape written as one element.
     let mut children: Vec<Arc<Shape>> = state.work.members.into_iter().map(|b| Arc::new(b.shape)).collect();
-    crate::delmarkers::put_back(
+    crate::members::delmarkers::put_back(
         &mut children,
-        state.work.entry_markers.into_iter().filter(|(_, m)| crate::delmarkers::fits(m, state.sc.depth.saturating_add(1))).collect(),
+        state.work.entry_markers.into_iter().filter(|(_, m)| crate::members::delmarkers::fits(m, state.sc.depth.saturating_add(1))).collect(),
     );
     children.extend(state.work.own_markers);
     state.shape.children = diacraft_doc::SharedVec::from_vec(children);
-    Ok(Built {
+    let unrouted = state.kind == Kindof::Connector && state.work.line.is_some() && !state.work.has_connector_path && !state.work.geometry_carried;
+    let skew = if unrouted { Skew::of(&state.attrs) } else { None };
+    Ok(Box::new(Built {
         shape: state.shape,
         z: state.z,
         bounds: state.work.bounds,
         tier2: state.work.carries_tier2,
+        unrouted,
+        skew,
+        file_route: state.work.file_route,
         given_alt: state.work.given_alt,
+        master_words: state.work.master_words,
         positions: state.work.positions,
         corners: state.work.corners,
         carried: state.work.carried,
         line_place: state.work.line_place,
         own_turn: state.work.own_turn,
+        nowhere: state.work.nowhere,
         sheared: state.work.sheared,
         stale: state.work.stale,
         stale_link: state.work.stale_link,
         natives,
         frame_formulas: state.work.frame_formulas,
         ends: state.work.group_ends,
-    })
+    }))
 }

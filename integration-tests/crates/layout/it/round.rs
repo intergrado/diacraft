@@ -128,6 +128,35 @@ fn shapes_of_one_size_keep_the_places_of_a_ring_of_neighbours() {
 }
 
 #[test]
+fn a_radial_tree_and_a_circle_laid_out_twice_come_out_the_same() {
+    // As a person draws them: a root over two shapes, the first of them over two more; three roots that share what is under them; and a deeper tree of shapes of many sizes. The order round
+    // the middle is not the order from left to right, so a layout that reads only the latter puts the children of a shape the other way round the second time.
+    let small: Vec<_> = [(4.0, 8.0), (2.0, 6.0), (7.0, 6.0), (1.0, 4.0), (3.0, 4.0)].iter().map(|(x, y)| node(2.0, 1.0, *x, *y)).collect();
+    let size = |i: i32| (1.0 + f64::from(i % 5), 1.0 + f64::from(i % 3));
+    let of_many_sizes: Vec<_> = (0..40).map(|i| node(size(i).0, size(i).1, f64::from(i * 7 % 50), f64::from(i * 13 % 50))).collect();
+    let deeper: Vec<(u32, u32)> = (1..40).map(|i| ((i - 1) / 3, i)).collect();
+    let diagrams = [
+        ("a tree", graph(small.clone(), &[(0, 1), (0, 2), (1, 3), (1, 4)])),
+        ("three roots", graph(small, &[(0, 3), (1, 3), (2, 3), (2, 4)])),
+        ("a deeper tree", graph(of_many_sizes, &deeper)),
+    ];
+    for (what, g) in diagrams {
+        for style in [Style::Radial, Style::Circular] {
+            let s = settings(style, 0.5, 0.5);
+            let once = layout(&g, &s).unwrap();
+            let mut again = g.clone();
+            for (node, at) in again.nodes.iter_mut().zip(&once) {
+                (node.x, node.y) = *at;
+            }
+            let twice = layout(&again, &s).unwrap();
+            for (a, b) in once.iter().zip(&twice) {
+                assert!(near(a.0, b.0) && near(a.1, b.1), "{what}, {style:?}: {once:?} {twice:?}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_ring_of_ten_thousand_shapes_of_two_sizes_answers() {
     let n = 10_000_usize;
     #[expect(clippy::cast_precision_loss, reason = "the test's shapes are ten thousand and its places below fifty")]

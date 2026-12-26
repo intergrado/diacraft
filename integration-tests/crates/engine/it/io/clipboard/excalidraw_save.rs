@@ -179,7 +179,7 @@ fn an_export_is_a_copy_alone_or_inside_a_picture() {
 }
 
 /// The text of the first `tEXt` chunk of a PNG, its keyword taken off, one byte to a character.
-fn text_of_png(png: &[u8]) -> Vec<u8> {
+pub(crate) fn text_of_png(png: &[u8]) -> Vec<u8> {
     let mut at = 8;
     loop {
         let length = u32::from_be_bytes(png[at..at + 4].try_into().unwrap()) as usize;
@@ -194,7 +194,7 @@ fn text_of_png(png: &[u8]) -> Vec<u8> {
 }
 
 /// The scene's text out of the envelope a picture carries it in, as the editor takes it: each byte of the envelope is a character, and each character of `encoded` a byte of a zlib stream.
-fn unpacked(envelope: &[u8]) -> Vec<u8> {
+pub(crate) fn unpacked(envelope: &[u8]) -> Vec<u8> {
     let text: String = envelope.iter().map(|b| char::from(*b)).collect();
     let envelope: Value = serde_json::from_str(&text).unwrap();
     assert_eq!((&envelope["version"], &envelope["encoding"], &envelope["compressed"]), (&json!("1"), &json!("bstring"), &json!(true)));

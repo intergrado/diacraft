@@ -40,18 +40,17 @@ static GLOBAL: &stats_alloc::StatsAlloc<std::alloc::System> = &stats_alloc::INST
 
 /// Reads a package with the default limits, which must succeed.
 pub fn read_ok(bytes: &[u8]) -> (Document, ReadReport) {
-    match read(bytes, &Limits::default()) {
-        Ok(read) => read,
-        Err(e) => panic!("the package should read, and gave {} ({e})", e.class()),
-    }
+    read_with(bytes, &Limits::default())
 }
 
-/// Reads with `limits`, which must succeed.
+/// Reads with `limits`, which must succeed. A small package is read once more with its pages and masters taken shape by shape, which must come to the same (`support::both_ways`).
 pub fn read_with(bytes: &[u8], limits: &Limits) -> (Document, ReadReport) {
-    match read(bytes, limits) {
+    let (doc, report) = match read(bytes, limits) {
         Ok(read) => read,
         Err(e) => panic!("the package should read, and gave {} ({e})", e.class()),
-    }
+    };
+    support::both_ways::check(bytes, limits, &doc, &report);
+    (doc, report)
 }
 
 /// The error reading `bytes` with `limits` gives. Panics if it reads.

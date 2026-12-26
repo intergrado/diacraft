@@ -6,23 +6,32 @@ use std::sync::Arc;
 use diacraft_doc::Document;
 
 use super::beside::Beside;
+use super::thin_read::OldFile;
 use crate::Form;
 use crate::ReadReport;
+use crate::ext::units::members::Members;
 use crate::index::{OriginalPackage, ReadCost, ShapeIndex};
 use crate::limits::Limits;
 use crate::package::Opened;
 use crate::write::splice::package::media::Retype;
 use crate::write::splice::package::parts::Source;
+use crate::write::splice::shapes::named_outside::NamedOutside;
 use crate::write::{
-    WriteError, WriteOptions, WriteWork, Written, baseline_error, bookkeeping::meta, changes::compare, check_index, check_memory, dated,
-    fingerprint_of, growth, save_limits, splice,
+    WriteError, WriteOptions, WriteWork, Written,
+    bookkeeping::{came_back, meta},
+    changes::compare,
+    check_index, dated, fingerprint_of, fingerprint_of_made, growth, splice,
 };
 use crate::write::{changes, elements, elements::layers::NewLayer};
 
+/// What a save says of an index that is given to it with a file it was not made for.
+pub(in crate::write) const WORDS_OTHER_BYTES: &str =
+    "the index goes with other bytes than these: it holds the pages of the file that was read, or that the last save made";
+
 /// What reading the original again gives: the model it reads, the report, its cost and the figures of the caller's model.
 pub(in crate::write) struct Baseline {
-    pub(in crate::write) doc: Document,
-    pub(in crate::write) report: ReadReport,
+    pub(in crate::write) doc: Arc<Document>,
+    pub(in crate::write) report: Arc<ReadReport>,
     pub(in crate::write) cost: ReadCost,
     pub(in crate::write) figures: crate::figures::Figures,
 }
@@ -30,15 +39,22 @@ pub(in crate::write) struct Baseline {
 /// Prepares the work of a save into the file `held` is the index of from its options, and checks the thumbnail it asks to write.
 pub(in crate::write) fn prepare_save(doc: &Document, held: &ShapeIndex, options: &WriteOptions, work: &mut WriteWork) -> Result<(), WriteError> {
     let limits = &options.limits;
+    work.items_of_made = None;
     work.member_positions = false;
     work.member_group_edits.clear();
     work.moved_pages.clear();
     work.stamped_groups.clear();
+    work.hidden_words_moved = false;
+    work.wrote_a_group = false;
     work.step_cap = limits.max_write_steps;
     work.byte_cap = limits.max_write_bytes;
+    work.named_outside = Arc::new(NamedOutside::of(doc, work)?);
+    work.group_comments_unnamed = 0;
     work.figures = Arc::clone(&options.group_figures);
     work.hidden_text = Arc::clone(&options.hidden_text);
     work.text_faces = Arc::clone(&options.text_faces);
+    work.left_sections = Arc::clone(&options.left_sections);
+    work.route_ends = Arc::clone(&options.route_ends);
     work.style_looks = Arc::clone(&options.style_looks);
     work.group_points = Default::default();
     (work.group_glue, work.group_points.given) =
@@ -83,16 +99,14 @@ pub(in crate::write) fn open_package<'a>(
     let retype = splice::package::media::wanted(&opened, options.variant)?;
     // An index no read made, or one that is not the drawing's, is refused before a byte is read: the cost it carries is what the gate goes by.
     check_index(doc, original.index, limits)?;
-    // An index a save made goes with the bytes that save made: the baseline it holds for the pages the save changed is the model as saved.
+    // An index goes with the bytes that were read, or that the last save made: the pages it holds are what these bytes say.
     if original.index.fingerprint().is_some_and(|f| *f != fingerprint_of(&opened)) {
-        return Err(WriteError::Mismatch(
-            "the index is the one a save made for other bytes than these: a save's index goes with the package that save gave",
-        ));
+        return Err(WriteError::Mismatch(WORDS_OTHER_BYTES));
     }
     Ok((opened, retype))
 }
 
-/// Reads the original again as the baseline, charges the model grown since its read and holds the read to the save's memory.
+/// Takes the original, read again once for the save ([`OldFile`]), as the baseline, charges the model grown since its read and holds the save to its memory.
 pub(in crate::write) fn read_baseline(
     doc: &Document,
     original: &OriginalPackage<'_>,
@@ -100,7 +114,6 @@ pub(in crate::write) fn read_baseline(
     options: &WriteOptions,
     work: &mut WriteWork,
 ) -> Result<Baseline, WriteError> {
-    let limits = &options.limits;
     // The caller's model as it is now, against the model the read made: what it has grown by since is memory the save holds beside it
     // (2 GB of text put into cells after the read was not charged by a gate that went by the read's cost alone).
     let figures = crate::figures::of(doc);
@@ -108,34 +121,9 @@ pub(in crate::write) fn read_baseline(
     work.model_shapes = figures.shapes;
     let grown = growth(&figures, &original.index.read_cost().figures);
     work.grown_bytes = grown;
-    let beside = Beside::of(original.bytes, opened, original.index, grown);
-    // The caller's model is alive while the file is read again, so the read is charged against what the model holds: a
-    // save whose estimate is past the memory it may hold is refused here, before the read, and the read itself is held to what is left.
-    work.estimated_memory = beside.holds(original.index.read_cost());
-    work.memory_cap = limits.max_write_memory;
-    let baseline_limits = save_limits(limits, original.index.read_cost(), &beside)?;
-    let (baseline, report) = crate::read::read_unscaled(original.bytes, &baseline_limits).map_err(|e| baseline_error(e, &baseline_limits, limits))?;
-    // The markers the file's data gave the drawing read are taken out of it as they are of the model.
-    let (baseline, base_markers) = match crate::delmarkers::take(&baseline) {
-        Some((without, markers)) => (without, Arc::new(markers)),
-        None => (baseline, Arc::default()),
-    };
-    work.base_del_markers = base_markers;
-    // And its groups are put under the names the file holds them by, as the model's are.
-    let (renamed, given) = crate::given::take(&baseline, Some(&report.index), &Default::default());
-    work.base_given = Arc::new(given);
-    let baseline = crate::ext::connects::take_of_file(renamed.unwrap_or(baseline), work);
-    crate::ext::connects::take_as_saved(&baseline, original.index, work);
-    let cost = report.work.cost();
-    work.file_styles.clone_from(&report.native.styles);
-    work.take_markup_layers(&report.native);
-    // The index the caller passed may have said less than the file costs: what the read cost is checked again, now that it is known.
-    work.estimated_memory = work.estimated_memory.max(beside.holds(&cost));
-    check_memory(&cost, &beside, limits)?;
-    work.memory_room = limits.max_write_memory.saturating_sub(work.estimated_memory);
-    work.set_tree_room(&cost, limits);
-    work.baseline_read = report.work;
-    Ok(Baseline { doc: baseline, report, cost, figures })
+    let beside = Beside::of(original.bytes, opened, original.index, grown).weighing((doc, &figures), original.index.read_cost());
+    let old = OldFile::of(doc, original, beside, &options.limits, work)?;
+    Ok(Baseline { doc: Arc::clone(&old.doc), report: Arc::clone(&old.report), cost: old.cost, figures })
 }
 
 /// Compares the model with the baseline and plans the pages, the document file and the style sheets of the save.
@@ -169,24 +157,37 @@ pub(in crate::write) fn compare_and_plan(
         &declared
     };
     // Which groups say their points is known before their entries are made.
-    elements::shapes::group_points::choose(doc, &diff.pages, work)?;
-    let elements = crate::ext::docfile::Elements { st: &diff.structure, held: original.index, fresh: &report.index };
-    diff.docfile = crate::ext::docfile::plan(doc, baseline, native, (&elements, &diff.pages_plan.back.entries), old_file.as_deref(), limits, work)?;
+    elements::shapes::connection_points::group_points::choose(doc, &diff.pages, work)?;
     // The style sheets the file lacks: each is an empty common style of `styles.xml` (`newstyles.rs`), and the document file carries its sheet.
     diff.styles = splice::styles::newstyles::plan(doc, baseline, &work.file_styles, &mut work.cells_compared, work.model_path)
         .map_err(WriteError::Unsupported)?;
+    diff.followed = crate::write::bookkeeping::follow::plan(doc, baseline, opened)?;
+    came_back::plan((doc, baseline), opened, &mut diff, (limits, work))?;
+    // The masters that a reader reads twice for the outlines of the shapes this save writes the data of are part of what the document file costs it.
+    let edited = diff.pages.iter().flat_map(|page| &page.shapes).filter_map(|change| change.tier2.as_ref());
+    let edited = edited.filter(|edit| edit.of_master.is_some()).map(|edit| &edit.model);
+    work.master_outlines.may_name(diff.pages.iter().flat_map(|page| &page.new).map(|new| &new.shape).chain(edited));
+    let looked = std::mem::take(&mut work.master_outlines.steps);
+    work.charge_steps(looked)?;
+    // The document file is planned last: whether anything else is edited says which scale the settings will have.
+    // The units of a group are said against those of its first member as the file has it, or will have it.
+    let members = Arc::new(Members::of((doc, baseline), (&diff.structure, original.index, &report.index), &diff.pages, work)?);
+    let elements = crate::ext::docfile::Elements { st: &diff.structure, held: original.index, fresh: &report.index, members: &members };
+    let beside = (&elements, &diff.pages_plan.back.entries, diff.any());
+    diff.docfile = crate::ext::docfile::plan(doc, baseline, native, beside, old_file.as_deref(), limits, work)?;
     Ok(diff)
 }
 
-/// Writes the names a shape's parent is written with, for the shapes whose links changed and for the new shapes that name a style sheet.
+/// Writes the names a shape's parent is written with, for the shapes whose links changed, for the new shapes that name a style sheet, and for the groups of the file whose face is written on one.
 pub(in crate::write) fn name_parent_styles(doc: &Document, baseline: &Document, diff: &mut changes::compare::Diff, work: &mut WriteWork) {
-    // The names a shape's parent is written with: for a shape of the file whose links changed, and for a new shape whose links name a style sheet.
     let named = |sheet: &diacraft_doc::Sheet| [sheet.links.line, sheet.links.fill, sheet.links.text].iter().any(|l| l.is_some_and(|id| id != 0));
-    if diff
-        .pages
-        .iter()
-        .any(|p| p.shapes.iter().any(|s| s.style.as_ref().is_some_and(|e| e.parent.is_some())) || p.new.iter().any(|n| named(&n.shape.sheet)))
-    {
+    let relinked = |page: &changes::compare::PageDiff| page.shapes.iter().any(|s| s.style.as_ref().is_some_and(|e| e.parent.is_some()));
+    // A face is written on the sheets of the figure that the caller resolved, or of the group itself.
+    let faced = |page: &changes::compare::PageDiff| {
+        let faces = page.faces.iter().filter_map(|edit| edit.now.as_ref());
+        faces.map(|now| now.figure.as_ref().unwrap_or(&now.group)).any(|shape| named(&shape.sheet))
+    };
+    if diff.pages.iter().any(|page| relinked(page) || page.new.iter().any(|n| named(&n.shape.sheet)) || faced(page)) {
         work.cells_compared = work.cells_compared.saturating_add(doc.styles.len() as u64);
         let names = splice::styles::newstyles::names_by_id(doc, baseline, &work.file_styles, &diff.styles.new);
         diff.styles.names = names;
@@ -214,10 +215,20 @@ pub(in crate::write) fn unedited_save(
         (None, Some(retype)) => splice::package::media::retyped_copy(opened, retype, limits, work)?,
         (None, None) => (splice::package::archive::copy_all(opened, limits, work)?, Vec::new()),
     };
-    // An unedited Save As writes the save's time all the same.
+    let mut index = original.index.clone();
+    // An unedited Save As writes the save's time all the same, and the index goes with the file that has it.
     let bytes = match options.modified.as_deref().filter(|_| options.save_as) {
         Some(date) => match dated(&bytes, date, version, limits, work)? {
-            Some(dated) => dated,
+            Some(dated) => {
+                if index.fingerprint().is_some() {
+                    index = index.with_fingerprint(fingerprint_of_made(&dated, limits, work)?);
+                }
+                // The time is written into `meta.xml`, so a signature no longer matches the drawing.
+                if opened.signed && dated != bytes && !notes.contains(&crate::write::SaveNote::SignatureStale) {
+                    notes.push(crate::write::SaveNote::SignatureStale);
+                }
+                dated
+            }
             None => {
                 notes.push(crate::write::SaveNote::MetaNotUpdated);
                 bytes
@@ -226,5 +237,5 @@ pub(in crate::write) fn unedited_save(
         None => bytes,
     };
     notes.extend(copies);
-    Ok(Written { bytes, index: original.index.clone(), notes, edited: false, work: work.clone() })
+    Ok(Written { bytes, index, notes, edited: false, work: work.clone() })
 }

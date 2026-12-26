@@ -5,6 +5,7 @@
 //! The words are the engine's, and nothing here chooses or changes them. Only their number is held: the status bar's notice is one line cut at its length, so the first few are
 //! written out and the rest are counted, and the count is never the part that is cut.
 
+use diacraft_i18n::tn;
 use serde_json::Value;
 
 use crate::app::DiacraftApp;
@@ -22,6 +23,29 @@ impl DiacraftApp {
         if let Some(said) = words(answer) {
             self.set_notice(&said);
             self.ui.follow_note = Some(said);
+        }
+    }
+
+    /// A drop whose answer is `answer` has its card up: what its rules said waits until no card is. The card lies over the status bar, and its OK takes
+    /// the notice away (`notice.rs`). With no card the words stay the notice they are.
+    pub(crate) fn hold_follow_note(&mut self, answer: &Value) {
+        if let Some(said) = words(answer)
+            && self.is_modal_open()
+        {
+            self.notice = None;
+            self.ui.held_follow = Some(said);
+        }
+    }
+
+    /// Once no card is up, the words held are the notice, after what the card's answer said of itself, and their time begins.
+    pub(crate) fn release_follow_note(&mut self) {
+        if self.is_modal_open() {
+            return;
+        }
+        if let Some(said) = self.ui.held_follow.take() {
+            let notes: Vec<&str> = [self.notice(), Some(said.as_str())].into_iter().flatten().collect();
+            let joined = notes.join(" ");
+            self.set_notice(&joined);
         }
     }
 }
@@ -57,7 +81,9 @@ pub(crate) fn words(answer: &Value) -> Option<String> {
     let unlisted = answer.get("follow_notes_unlisted").and_then(Value::as_u64).unwrap_or(0);
     let more = u64::try_from(notes.len().saturating_sub(written)).unwrap_or(u64::MAX).saturating_add(unlisted);
     if more > 0 {
-        out.push_str(&format!(" (and {more} more)"));
+        out.push(' ');
+        // i18n: At the end of a notice that lists some things: how many more there are.
+        out.push_str(&tn!(more, "(and {n} more)", "(and {n} more)"));
     }
     Some(out)
 }

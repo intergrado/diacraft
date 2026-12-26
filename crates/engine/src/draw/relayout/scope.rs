@@ -191,7 +191,7 @@ fn end_index(c: &Connect) -> Option<usize> {
 }
 
 /// Reads what Rotate Diagram turns on page `page`: the joined shapes of the whole page, whether shapes are named or not, since a shape named turns
-/// about one that may not be, and the shapes below it go along. A shape named that is inside a group is left to it and counted.
+/// about one that may not be, and the shapes below it go along, not those a dotted line of an org chart leads to. A shape named inside a group is left to it and counted.
 pub(super) fn read_diagram(doc: &Document, page: u32, ids: Option<&[u32]>) -> Result<Diagram, Problem> {
     check_glue_rows(doc, page)?;
     let ends = glue_ends(doc, page);
@@ -203,7 +203,7 @@ pub(super) fn read_diagram(doc: &Document, page: u32, ids: Option<&[u32]>) -> Re
         }
     };
     let (page_tops, page_wires) = tops_and_wires(doc, page, &ends)?;
-    let pairs = join_pairs(doc, page, &page_wires, &ends)?;
+    let pairs = join_pairs(doc, page, &super::org::hierarchy(doc, page, page_wires)?, &ends)?;
     let tops = Tops { list: page_tops, inside_groups, whole_page: true };
     let scope = read_with(doc, page, &ends, tops, Keep::Joined, false)?;
     let index: HashMap<u32, usize> = scope.nodes.iter().enumerate().map(|(i, n)| (n.id, i)).collect();
@@ -217,11 +217,8 @@ pub(super) fn staying_boxes(doc: &Document, page: u32, going: &HashSet<u32>) -> 
     // No connector is asked for, so a page is not refused for how many it has: of those that join the shapes going, the reading of the scope has checked the number.
     let (candidates, _) = classify(doc, top_of_page(doc, page)?, &HashMap::new(), &|_| false)?;
     let mut gone = going.clone();
-    for piece in candidates.iter().filter(|c| going.contains(&c.id)) {
-        if let Some(shape) = doc.shape(&piece.at) {
-            gone.extend(callouts::follow_of(doc, page, shape)?);
-        }
-    }
+    let moving = candidates.iter().filter(|c| going.contains(&c.id)).filter_map(|piece| doc.shape(&piece.at)).map(|shape| &**shape);
+    gone.extend(callouts::follows_of(doc, page, moving)?.into_iter().map(|(_, id)| id));
     Ok(candidates.iter().filter(|c| !gone.contains(&c.id)).map(Piece::bounds).collect())
 }
 
@@ -538,15 +535,11 @@ fn member_boxes(doc: &Document, page: u32, reader: &Reader<'_>) -> Vec<(u32, (P,
     found
 }
 
-/// The shapes that do not move along with another of them: each shape says which shapes go with it (`callouts::follow_of`: its callouts, and its members if it is a container, and its list's items tied
+/// The shapes that do not move along with another of them: each shape says which shapes go with it (`callouts::follows_of`: its callouts, and its members if it is a container, and its list's items tied
 /// both ways), and what those name that is also a shape of the list is dropped from it. `followers` counts them. A walk of the page is not made.
 fn without_followers(doc: &Document, page: u32, nodes: Vec<Piece>, followers: &mut usize) -> Result<Vec<Piece>, Problem> {
-    let mut follow: HashSet<u32> = HashSet::new();
-    for node in &nodes {
-        if let Some(shape) = doc.shape(&node.at) {
-            follow.extend(callouts::follow_of(doc, page, shape)?.into_iter().filter(|id| *id != node.id));
-        }
-    }
+    let shapes = nodes.iter().filter_map(|node| doc.shape(&node.at)).map(|shape| &**shape);
+    let follow: HashSet<u32> = callouts::follows_of(doc, page, shapes)?.into_iter().filter(|(by, id)| id != by).map(|(_, id)| id).collect();
     if follow.is_empty() {
         return Ok(nodes);
     }

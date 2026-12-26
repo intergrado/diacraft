@@ -4,6 +4,7 @@
 //! formats: the rows of one place give a character one format, whatever their numbers.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use diacraft_doc::{
     Cell, CellAddr, Row, RowKey, Section, SectionKey, Sheet, SheetRef, Text, TextPart, ValueKind, cell_info, listed_cells, root_text,
@@ -54,7 +55,7 @@ impl Paragraph {
     }
 }
 
-impl Compare<'_> {
+impl Compare<'_, '_> {
     /// The class a shape differs in because characters of its text are formatted otherwise in the file: a paragraph whose characters came back and whose rows give one of them
     /// another format. → as bits. A paragraph whose characters differ is told as text.
     pub(super) fn rows_of_characters(
@@ -88,8 +89,10 @@ impl Compare<'_> {
         let mut sections = MARKED.len();
         while let (Some(a), Some(b)) = (here, there) {
             for (section, (&x, &y)) in a.rows.iter().zip(&b.rows).enumerate().take(sections) {
-                // (Where the sheet's comparison leaves the text rows out, [`BY_CHARACTERS`], rows of one number are compared here too.)
-                if (x != y || self.muted & BY_CHARACTERS != 0) && !self.same_row_format(rows, section, x, y)? {
+                // (Where the sheet's comparison leaves text rows out, all of them ([`BY_CHARACTERS`]) or, in a splice, those the file numbers anew ([`Compare::is_renumbered`]), rows of one number are
+                // compared here too.)
+                let by_letters = self.muted & BY_CHARACTERS != 0 || self.splice.is_some();
+                if (x != y || by_letters) && !self.same_row_format(rows, section, x, y)? {
                     return Ok(false);
                 }
             }
@@ -131,12 +134,19 @@ impl Compare<'_> {
         }
         let name = MARKED.get(section).copied().unwrap_or_default();
         let key = SectionKey::new(name, None);
-        let held = |sheet: &Sheet, ix: u32| -> Vec<String> {
-            let row = sheet.section(&key).and_then(|section| section.row(&RowKey::Ix(ix)));
+        let row_of = |sheet: &Sheet, ix: u32| sheet.section(&key).and_then(|section| section.row(&RowKey::Ix(ix))).map(Arc::clone);
+        let (one, other) = (row_of(rows.local.0, wanted), row_of(rows.local.1, found));
+        self.step(one.as_ref().map_or(1, |row| row.cells.len().max(1)))?;
+        // Rows of one number that hold the same cells: the sheets above them are compared apart.
+        if wanted == found && self.muted & BY_CHARACTERS == 0 && one.as_ref().map(|row| &row.cells) == other.as_ref().map(|row| &row.cells) {
+            rows.same.insert((section, wanted, found), true);
+            return Ok(true);
+        }
+        let held = |row: Option<Arc<Row>>| -> Vec<String> {
             row.map(|row| row.cells.keys().map(|cell| cell.as_str().to_owned()).collect()).unwrap_or_default()
         };
         let listed = listed_cells().filter(|(of, _, _)| *of == Some(name)).map(|(_, cell, _)| cell.to_owned());
-        let mut cells: Vec<String> = listed.chain(held(rows.local.0, wanted)).chain(held(rows.local.1, found)).collect();
+        let mut cells: Vec<String> = listed.chain(held(one)).chain(held(other)).collect();
         cells.sort_unstable();
         cells.dedup();
         let mut same = true;
@@ -161,10 +171,11 @@ impl Compare<'_> {
         Ok(same)
     }
 
-    /// Whether `one` is what is drawn for the cell `cell` of a row of the section `name` that nothing gives (`diacraft_doc::root_text`), where the rows are told by their characters
-    /// ([`BY_CHARACTERS`]): a row read from the markup states its size and its scale, which a row of the drawing may leave unsaid.
+    /// Whether `one` is what is drawn for the cell `cell` of a row of the section `name` that nothing gives (`diacraft_doc::root_text`), in an `.odg` and where the rows are told by their characters
+    /// ([`BY_CHARACTERS`]): a row read from the markup states its size and its scale, which a row of the drawing may leave unsaid. **A row of `IX` 1 or more takes nothing from a style sheet**, so letters
+    /// that the drawing has on row 0, and the file on a row of their own, show the scale 100% by the sheet in the one and by nothing in the other.
     fn is_drawn_unstated(&self, name: &str, cell: &str, kind: ValueKind, one: &str) -> Result<bool, Stop> {
-        if self.muted & BY_CHARACTERS == 0 {
+        if self.muted & BY_CHARACTERS == 0 && !self.reads_odg() {
             return Ok(false);
         }
         let drawn = root_text::CELLS.iter().find(|drawn| drawn.section == Some(name) && drawn.name == cell);
@@ -198,7 +209,7 @@ pub(super) fn split(text: &Text) -> Vec<Paragraph> {
                 rows[2] = *ix;
                 continue;
             }
-            TextPart::Raw(_) | TextPart::OdfRaw(_) | TextPart::NativeRaw(_) => continue,
+            TextPart::Raw(_) | TextPart::OdfRaw(_) | TextPart::NativeRaw(_) | TextPart::Hidden(_) => continue,
         };
         // The text is copied once, in slices between the breaks (the breaks are ASCII, so a slice ends where a character does).
         let mut start = 0;

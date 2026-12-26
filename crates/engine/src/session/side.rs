@@ -8,6 +8,7 @@ mod caches;
 mod carry;
 mod editable;
 mod id;
+mod recovery;
 mod snapshot;
 mod windows;
 
@@ -18,7 +19,7 @@ use caches::Caches;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use diacraft_doc::Document;
+use diacraft_doc::{COUNTED_ID_LIMIT, Document};
 
 use super::held::Held;
 use super::{Session, State};
@@ -44,10 +45,11 @@ pub(crate) const SIDE_HISTORY_BYTES: u64 = 32 * 1024 * 1024;
 pub(crate) const SAVE_WORDS: &str = "A master window is saved with its drawing: close it with Update or not, then save the drawing.";
 
 /// Why `file.new` and `file.open` are refused while a master window of the drawing is open.
-pub(crate) const REPLACE_WORDS: &str = "A master window of this drawing is open: close it with Update or not, then open another drawing.";
+pub(crate) const REPLACE_WORDS: &str =
+    crate::said!("A master window of this drawing is open: close it with Update or not, then open another drawing.");
 
 /// Why `file.new` and `file.open` are refused while a master window is the active document.
-pub(crate) const ACTIVE_WORDS: &str = "A master window is active: close it with Update or not, then open another drawing.";
+pub(crate) const ACTIVE_WORDS: &str = crate::said!("A master window is active: close it with Update or not, then open another drawing.");
 
 /// Why a page command is refused in a master window.
 pub(crate) const PAGES_WORDS: &str = "A master window has exactly one page: add, copy, move and delete pages in the drawing.";
@@ -224,6 +226,7 @@ impl State {
             baseline: None,
             given_ids,
             clipboard: None,
+            copied: 0,
             incoming: None,
             linked: None,
             held,
@@ -231,13 +234,16 @@ impl State {
             baseline_extra: 0,
             read_counted: false,
             untitled_stencil: false,
+            crossed: None,
+            carried: Arc::default(),
+            mark: Arc::default(),
         }
     }
 
     /// This state with the shapes of `page` counted as given up to `highest`: no shape the document gets later has an `ID` of `highest` or below (the `ID`s a master window gives start
     /// above the master's highest).
     pub(crate) fn with_ids_above(mut self, page: u32, highest: u32) -> State {
-        self.given_ids.insert(page, highest);
+        self.raise_mark(page, highest.min(COUNTED_ID_LIMIT));
         self
     }
 
@@ -262,7 +268,7 @@ impl State {
     }
 
     /// What this document adds to the session's hold on the process's ledger, as the session publishes it: its count less what the open file holds and the model a save keeps.
-    fn published(&self) -> u64 {
+    pub(super) fn published(&self) -> u64 {
         self.held.bytes.saturating_sub(self.opened).saturating_sub(self.baseline_extra)
     }
 }
@@ -298,8 +304,14 @@ impl Session {
         self.side.slot(id).map(|slot| slot.info.clone())
     }
 
+    /// The documents of the session, the active one first.
+    pub(super) fn document_ids(&self) -> impl Iterator<Item = DocId> + '_ {
+        let parked = self.side.slots.iter().map(|slot| &slot.id).filter(|id| **id != self.side.active);
+        std::iter::once(&self.side.active).chain(parked).cloned()
+    }
+
     /// The state of the document `id`, parked or active.
-    fn state_of(&self, id: &DocId) -> Option<&State> {
+    pub(super) fn state_of(&self, id: &DocId) -> Option<&State> {
         if id == &self.side.active { self.state.as_ref() } else { self.side.parked(id) }
     }
 
@@ -360,6 +372,7 @@ impl Session {
                 if self.side.count(DocKind::Stencil) >= MAX_OPEN_STENCILS {
                     return Err(failed(
                         cmd,
+                        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
                         format!("{MAX_OPEN_STENCILS} stencils are open, and that is the most: close one with stencil.close first"),
                     ));
                 }
@@ -460,6 +473,7 @@ impl Session {
         let parked_caches = self.swap_caches(caches);
         if let Some(mut leaving) = self.state.take() {
             state.clipboard = leaving.clipboard.take();
+            state.copied = leaving.copied;
             state.incoming = leaving.incoming.take();
             state.linked = leaving.linked.take();
             self.side.park(&from, leaving, parked_caches);

@@ -2,7 +2,8 @@
 //!
 //! * **A container takes what it holds along**, at every depth ([`with_held`]). The ties between two shapes of one group stay, written on both sides, and rest while the shapes are in the
 //!   group ([`part`] takes out the ties across its frame).
-//! * **A group takes the place of its shapes** in the containers that named them, and its members take the group's place when it is taken apart ([`Regroup`]).
+//! * **A group takes the place of its shapes** in the containers that named them, and its members take the group's place when it is taken apart ([`Regroup`]). In a lane each then has the ties of
+//!   its own place.
 //! * **A locked container loses no member** and neither does one on a locked layer: the command is refused before it writes anything.
 //!
 //! A page with no container costs a question to the session's index of it (`page_index.rs`).
@@ -12,7 +13,7 @@ use std::collections::{BTreeMap, HashSet};
 use diacraft_doc::{Document, ShapeRef, ShapeType};
 use diacraft_sort::SharedSort as _;
 
-use super::membership::Graph;
+use super::membership::{Graph, lane_ties};
 use super::page::{Page, Unique};
 use super::release::{Hit, write_back};
 use super::settings::Settings;
@@ -121,7 +122,8 @@ impl Regroup {
         Ok(Regroup { seats, lost: Vec::new() })
     }
 
-    /// Writes the seats, once the shapes stand in their new lists and the ties to what is gone are out. `now` gives the path of the shape a list is in from the one it was in.
+    /// Writes the seats, once the shapes stand in their new lists and the ties to what is gone are out. `now` gives the path of the shape a list is in from the one it was in. On the page, the shapes that
+    /// took a place in a lane, a list of lanes or a phase take the ties of where they lie: a group of shapes of two phases lies in one.
     pub(in crate::draw) fn seat(&self, doc: &mut Document, page: u32, now: impl Fn(&[u32]) -> Vec<u32>) -> Result<(), Problem> {
         for (was, seats) in &self.seats {
             if seats.is_empty() {
@@ -143,6 +145,9 @@ impl Regroup {
                 graph
             };
             graph.write(doc, page)?;
+            if was.is_empty() {
+                lane_ties::by_place(doc, page, &seats.iter().flat_map(|seat| seat.joining.iter().copied()).collect::<Vec<u32>>())?;
+            }
         }
         Ok(())
     }

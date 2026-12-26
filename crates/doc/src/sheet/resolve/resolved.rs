@@ -5,15 +5,19 @@ use crate::sheet::cell::FormulaSlot;
 use crate::sheet::sheet_ref::SheetRef;
 use crate::sheet::value::ValueKind;
 
-/// **The functions whose answer is the shape's and not the sheet's that holds the formula**: `THEMEVAL` reads the shape's scheme and Quick Style cells,
-/// `DOCLASTSAVE` is the drawing's time in any cell and `CONTAINERSHEETREF` the
-/// shape's own containers. A value a master or a style saved beside one is not the shape's
-/// ([`Resolved::inherits_instance_cache`]), and nor is the value of a cell that reads such a cell ([`Resolved::inherits_formula_cache`], and `calc`'s
-/// `Evaluator::needs_working_out`). `THEMEVAL` stands first.
+/// **The functions whose answer is the shape's and not the sheet's that holds the formula**: the theme functions read the shape's scheme and Quick Style cells,
+/// `DOCLASTSAVE` is the drawing's time in any cell
+/// and `CONTAINERSHEETREF` the shape's own containers. A value a master or a style saved beside
+/// one is not the shape's ([`Resolved::inherits_instance_cache`]), and nor is the value of a cell that reads such a cell ([`Resolved::inherits_formula_cache`], and
+/// `calc`'s `Evaluator::needs_working_out`). A formula that calls none of [`CALLS_OF_ANY_SHAPE`] is worked out only where the shape selects a theme
+/// ([`Resolved::cache_waits_for_a_theme`]).
 ///
 /// **`SHAPETEXT` is not one of them** (on how an opened file reads a container): an
 /// instance's cell that calls it keeps the value its file holds, its own row's or its master's cache, and is worked out on the instance when an edit changes the text.
-pub const INSTANCE_ANSWERED_CALLS: [&str; 3] = ["THEMEVAL", "DOCLASTSAVE", "CONTAINERSHEETREF"];
+pub const INSTANCE_ANSWERED_CALLS: [&str; 7] = ["THEMEVAL", "THEMEPROP", "THEMECBV", "THEME", "ISTHEMED", "DOCLASTSAVE", "CONTAINERSHEETREF"];
+
+/// The functions of [`INSTANCE_ANSWERED_CALLS`] that answer for a shape whether it selects a theme or not.
+pub const CALLS_OF_ANY_SHAPE: [&str; 2] = ["DOCLASTSAVE", "CONTAINERSHEETREF"];
 
 /// The answer to a resolution. It says where things came from and leaves evaluating to `calc`.
 #[derive(Clone, Debug, PartialEq)]
@@ -65,8 +69,8 @@ impl Resolved<'_> {
             && self.value.cell.and_then(|c| c.value.as_ref()).is_some_and(|v| !v.is_themed())
     }
 
-    /// Whether the value is **a cache of a call that answers for the shape, other than `THEMEVAL`**: the cells a chain of readers starts from.
-    /// `THEMEVAL` answers only where the shape selects a theme ([`Resolved::cache_waits_for_a_theme`]) and starts no chain.
+    /// Whether the value is **a cache of a call of [`CALLS_OF_ANY_SHAPE`]**: the cells a chain of readers starts from.
+    /// A theme function answers only where the shape selects a theme ([`Resolved::cache_waits_for_a_theme`]) and starts no chain.
     pub fn answers_for_the_shape(&self) -> bool {
         self.inherits_instance_cache() && !self.cache_waits_for_a_theme()
     }
@@ -77,10 +81,10 @@ impl Resolved<'_> {
         self.value.source == Source::Local && self.value.cell.is_some_and(|c| c.value.is_some())
     }
 
-    /// Of an inherited cache ([`Resolved::inherits_instance_cache`]): whether `THEMEVAL` is the only one of the listed functions its formula calls, which answers for a
-    /// shape only where the shape selects a theme (`calc`'s `Evaluator::evaluate_worked_out`).
+    /// Of an inherited cache ([`Resolved::inherits_instance_cache`]): whether theme functions are the only ones of [`INSTANCE_ANSWERED_CALLS`] its formula calls, which answer
+    /// for a shape only where the shape selects a theme (`calc`'s `Evaluator::evaluate_worked_out`).
     pub fn cache_waits_for_a_theme(&self) -> bool {
-        self.formula.cell.is_some_and(|c| matches!(&c.formula, FormulaSlot::Local(f) if !f.calls_any(&INSTANCE_ANSWERED_CALLS[1..])))
+        self.formula.cell.is_some_and(|c| matches!(&c.formula, FormulaSlot::Local(f) if !f.calls_any(&CALLS_OF_ANY_SHAPE)))
     }
 
     /// **The first question of a reader of cells** that draws or shows them: whether the formula is worked out on [`Resolved::on`] in place of reading the saved value,

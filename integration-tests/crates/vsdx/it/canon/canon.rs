@@ -209,16 +209,19 @@ fn another_prefix_for_one_namespace_passes() {
 }
 
 #[test]
-fn keyed_siblings_reordered_pass() {
+fn cells_are_found_by_their_name_whatever_their_order_and_another_order_is_one_difference() {
     let cells = |names: &[&str]| shape(1, &names.iter().map(|n| cell(n, "1")).collect::<String>());
     let (a, b) = (cells(&["PinX", "PinY", "Width", "Height"]), cells(&["Height", "PinX", "Width", "PinY"]));
-    assert!(on_page(&a, &b).same());
-    // A value changed after the reorder is one difference at the cell, found by its name (`Height` is the first of the four sorted by name).
-    let changed = shape(1, &format!("{}{}{}{}", cell("Height", "2"), cell("PinX", "1"), cell("Width", "1"), cell("PinY", "1")));
-    only(&on_page(&a, &changed), Found::Value, "/PageContents[0]/Shapes[0]/Shape[0]/Cell#0/@V");
-    // The cells of a row are a set as well, and the rows are not.
+    only(&on_page(&a, &b), Found::Order, "/PageContents[0]/Shapes[0]/Shape[0]");
+    // A value changed after the reorder is one more difference, at the cell, found by its name (`Height` is the first of the four sorted by name).
+    let changed = on_page(&a, &shape(1, &format!("{}{}{}{}", cell("Height", "2"), cell("PinX", "1"), cell("Width", "1"), cell("PinY", "1"))));
+    let found: Vec<(Found, &str)> = changed.shown.iter().map(|d| (d.found, d.path.as_str())).collect();
+    let parent = "/PageContents[0]/Shapes[0]/Shape[0]";
+    assert_eq!(found, [(Found::Value, format!("{parent}/Cell#0/@V").as_str()), (Found::Order, parent)]);
+    // The cells of a row are found so as well.
     let rows = |first: &str| shape(1, &format!("<Section N=\"Geometry\" IX=\"0\"><Row T=\"LineTo\" IX=\"1\">{first}</Row></Section>"));
-    assert!(on_page(&rows(&format!("{}{}", cell("X", "1"), cell("Y", "2"))), &rows(&format!("{}{}", cell("Y", "2"), cell("X", "1")))).same());
+    let swapped = on_page(&rows(&format!("{}{}", cell("X", "1"), cell("Y", "2"))), &rows(&format!("{}{}", cell("Y", "2"), cell("X", "1"))));
+    only(&swapped, Found::Order, "/PageContents[0]/Shapes[0]/Shape[0]/Section[0]/Row[0]");
     // A cell that moved into another shape is two differences.
     assert!(!on_page(&format!("{}{}", shape(1, &cell("X", "1")), shape(2, "")), &format!("{}{}", shape(1, ""), shape(2, &cell("X", "1")))).same());
 }
@@ -583,9 +586,11 @@ fn cells_are_a_set_and_text_is_exact_in_every_namespace_a_part_can_be_written_in
     for ns in [Namespace::Main2012, Namespace::Core2011, Namespace::None] {
         let with = |shapes: &str| VsdxBuilder::new().namespace(ns).page(PageSpec::new(1, "P").shapes(shapes)).build();
         let cells = |names: &[&str]| shape(1, &names.iter().map(|n| cell(n, "1")).collect::<String>());
-        // Cells in another order: the same. A cell changed: one difference, at its place by name.
-        assert!(diff(&with(&cells(&["PinX", "PinY", "Width"])), &with(&cells(&["Width", "PinX", "PinY"]))).same(), "{ns:?}");
-        let changed = shape(1, &format!("{}{}{}", cell("Width", "2"), cell("PinX", "1"), cell("PinY", "1")));
+        // Cells in another order: one difference, at the shape. A cell changed: one difference, at its place by name.
+        let d = diff(&with(&cells(&["PinX", "PinY", "Width"])), &with(&cells(&["Width", "PinX", "PinY"])));
+        let found: Vec<(&str, Found)> = d.shown.iter().map(|x| (x.path.as_str(), x.found)).collect();
+        assert_eq!((d.count, found), (1, vec![("/PageContents[0]/Shapes[0]/Shape[0]", Found::Order)]), "{ns:?}");
+        let changed = shape(1, &format!("{}{}{}", cell("PinX", "1"), cell("PinY", "1"), cell("Width", "2")));
         let d = diff(&with(&cells(&["PinX", "PinY", "Width"])), &with(&changed));
         assert_eq!(d.count, 1, "{ns:?}: {:?}", d.shown);
         assert_eq!(

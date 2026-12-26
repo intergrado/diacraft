@@ -1,0 +1,20 @@
+# Texts of the readers and writers of files, a writer's check of its own work among them that only programs meet: they stay English and are no rows of the list.
+# One text on each line, as `i18n/app/source.tsv` writes a text (the two texts of a count joined by `|`), with the reason in a comment above. The names of the places
+# do not count. A text that no source holds is an error.
+# A writer's check of the tree it writes: the engine holds no character that XML cannot, so a person meets it only by a bug.
+{what} holds the character U+{ch}, which XML cannot hold
+# Only a place before a reason of its own: the reason is a row.
+line {line}: {problem}
+# Only a part's name before the reason it is damaged for.
+"{escape_debug}": {error}
+# Only the sentence of the reader before the technical one, which is a row of its own.
+{plain} (
+# Parts of the sentences of a change that the writer does not write yet: its technical words, not a person's.
+, cell {cell}
+{PAST_A_LIMIT}: more than {max} {what}
+# The size of a picture that is past a cap, a value inside the sentence that says it is too large.
+{width} by {height} pixels
+# A worker of a save that stopped is a bug of DiaCraft's.
+a worker thread of the save stopped while it {what}, so nothing was saved
+# One item of a list of kinds, inside a sentence that names them all.
+{n} layer|{n} layers

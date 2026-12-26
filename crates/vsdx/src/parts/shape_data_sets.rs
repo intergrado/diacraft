@@ -58,7 +58,7 @@ impl Reader<'_> {
             }
         };
         // An element that says nothing at all (no version, no set, no log) is none to the model, which would write no part for it: it stays the file's.
-        let model_writes = plain && once && !sets.is_empty() && self.pkg.part(&diacraft_opc::name::rels_part_name(&part)).is_none();
+        let model_writes = plain && once && !sets.is_empty() && !self.has_part(&diacraft_opc::name::rels_part_name(&part));
         doc.shape_data_sets = Arc::new(sets);
         if !model_writes {
             return Ok(None);
@@ -84,8 +84,8 @@ impl Reader<'_> {
         if bytes.len() as u64 > self.limits.max_solution_part_bytes {
             return Err("it is larger than DiaCraft reads".to_owned());
         }
-        let xml = self.xml_limits(bytes).map_err(|_| "the memory is spent")?;
-        let solution = crate::work::parse(bytes, &xml).map_err(|_| "it is not XML DiaCraft accepts")?;
+        let xml = self.xml_limits(&bytes).map_err(|_| "the memory is spent")?;
+        let solution = crate::work::parse(&bytes, &xml).map_err(|_| "it is not XML DiaCraft accepts")?;
         let tree = crate::read::unheld::tree_bytes(&solution);
         self.take_exact(tree).map_err(|_| "the memory is spent")?;
         let sets = self.shape_data_sets_of_tree(&solution);

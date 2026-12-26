@@ -1,8 +1,7 @@
 //! What a shape has from its master by a formula, as the copy an `.odg` save writes holds it.
 //!
-//! The markup of the file says the value of each cell, for other programs. A cell of the look is held beside it as an inherited one (`F="Inh"`), so that the shape read again goes on taking the
-//! formula from its master; a cell of the frame holds the master's formula itself, by the names of the page, because the reader works the pin of the shape out from that formula when another
-//! program gave the shape another size.
+//! The markup of the file says the value of each cell, for other programs. A cell of the look or of the frame is held beside it as an inherited one (`F="Inh"`), so that the shape read again goes on
+//! taking the formula from its master, which the file holds. A cell of the frame of a line, a group or a shape of a flat file holds the master's formula itself, by the names of the page.
 
 use std::sync::Arc;
 
@@ -62,12 +61,22 @@ impl Flattener<'_, '_, '_> {
     /// narrower than the task, `GUARD(Sheet.5!Width-0.1*...)`), and the copy would hold each as the constant it resolves to. Read again, the member would hold those numbers as cells of its own, so a resize
     /// of the group would stretch the marker as it stretches a plain shape, where the drawing never saved keeps it 0.2 inch. So would a shape of the page lose the place of a pin that is not in its middle
     /// (`Height*1`) and a size that its data or its words give (`User.Rows*0.25`, `TEXTHEIGHT(TheText,Width)`), and a line of a group the ends that follow the group. Each such cell keeps the
-    /// constant as its value (the file's attribute says where the shape is) and takes the master's formula, naming the shapes of the page ([`Flattener::rebound`]), which the writer carries in DiaCraft's
-    /// data on the shape's style (a group's, in its entry of DiaCraft's document file). A formula that is a number stays its value, and one that cannot be the shape's own (it asks the theme, names a
-    /// shape of the master that nothing of the instance stands for, or is longer than [`MOST_INHERITED_FORMULA`]) is held as an inherited one with its value.
+    /// constant as its value: the file's attribute says where the shape is. A formula that is a number stays its value.
+    ///
+    /// **A shape of `box_in_a_package` holds the cell as an inherited one** where the shape of the master that it stands for holds the formula: the writer names the cell in DiaCraft's data on the
+    /// shape's style, and the formula is in the file once, on the master. **Any other shape takes the formula itself**, naming the shapes of the page ([`Flattener::rebound`]): a line, a group (in
+    /// its entry of DiaCraft's document file), a shape of a flat file, which holds no masters, and one whose master has the formula from a master of its own. One that cannot be the shape's own (it asks
+    /// the theme, names a shape of the master that nothing of the instance stands for, or is longer than [`MOST_INHERITED_FORMULA`]) is held as an inherited one with its value.
     ///
     /// `ends` are those of a 1-D shape: a glued one has the glue's formula, and one that the reader works out from the box of the members is its value.
-    pub(super) fn inherited_frame_formulas(&self, at: &SheetRef, ends: [End; 2], sheet: &mut Sheet, work: &mut Work) -> Result<(), String> {
+    pub(super) fn inherited_frame_formulas(
+        &self,
+        at: &SheetRef,
+        (ends, box_in_a_package): ([End; 2], bool),
+        sheet: &mut Sheet,
+        work: &mut Work,
+    ) -> Result<(), String> {
+        let master = if box_in_a_package { self.counterpart(at) } else { None };
         let of_the_frame = FRAME.into_iter().chain(FRAME_IF_SET);
         let ([begin_x, begin_y, end_x, end_y], [begin, end]) = (ENDS, ends);
         let of_the_ends = [(begin_x, begin), (begin_y, begin), (end_x, end), (end_y, end)].into_iter().filter(|(_, end)| *end == End::Own);
@@ -83,7 +92,11 @@ impl Flattener<'_, '_, '_> {
             if formula.source.len() <= MOST_INHERITED_FORMULA && formula.source.trim().parse::<f64>().is_ok() {
                 continue;
             }
-            cell.formula = self.on_the_page(&found, work)?.unwrap_or(FormulaSlot::Inherit);
+            let of_the_counterpart = master.and_then(|master| master.sheet.cells.get(name)).map(|theirs| &theirs.formula);
+            cell.formula = match of_the_counterpart {
+                Some(FormulaSlot::Local(_)) => FormulaSlot::Inherit,
+                _ => self.on_the_page(&found, work)?.unwrap_or(FormulaSlot::Inherit),
+            };
         }
         Ok(())
     }

@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Bounded tabular input for drawing wizards"
+description = "Bounded tabular input for drawing wizards, and delimited text and workbooks written from plain tables"
 publish = false
 autotests = false
 
@@ -16,6 +16,8 @@ workspace = true
 test-support = []
 
 [dependencies]
+# The ZIP archive and the XML spellings that a workbook is written with (`book_write.rs`); the reader goes through OPC.
+diacraft-container.workspace = true
 diacraft-opc.workspace = true
 # The date a workbook's serial number stands for and the ISO dates of a text file (`dates.rs`): all date conversion goes through jiff (AGENTS.md).
 jiff.workspace = true
@@ -25,6 +27,7 @@ thiserror.workspace = true
 # This crate's own tests use the test-support helpers, so they turn its `test-support` feature on, whichever package is tested.
 diacraft-data = { workspace = true, features = ["test-support"] }
 diacraft-testkit-base = { workspace = true }
+proptest = { workspace = true }
 
 [[test]]
 name = "it"

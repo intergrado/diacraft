@@ -8,7 +8,7 @@ use serde_json::{Value as Json, json};
 
 use crate::draw::container::classifier_lists::{dropped, items};
 use crate::draw::container::container::{add_container, boxed, members, two_in_a_container};
-use crate::draw::container::swimlane::{codes, ids, made};
+use crate::draw::container::lanes::swimlane::{codes, ids, made};
 use crate::draw::shapes::edit::{doc, drop_shape, id_of};
 use crate::{blank_session, check_session, run, snapshot};
 

@@ -38,11 +38,11 @@ impl Rule {
     /// What the rule finds, as the pane's group lists it.
     pub const fn title(self) -> &'static str {
         match self {
-            Rule::MissingShapeAltText => "Missing alt text on a shape",
-            Rule::MissingPageAltText => "Missing alt text on a page",
-            Rule::AltTextIsFileName => "Alt text that is a file name or a web address",
-            Rule::DefaultPageName => "Page with a default name",
-            Rule::HyperlinkNoDescription => "Hyperlink with no description",
+            Rule::MissingShapeAltText => crate::said!("Missing alt text on a shape"),
+            Rule::MissingPageAltText => crate::said!("Missing alt text on a page"),
+            Rule::AltTextIsFileName => crate::said!("Alt text that is a file name or a web address"),
+            Rule::DefaultPageName => crate::said!("Page with a default name"),
+            Rule::HyperlinkNoDescription => crate::said!("Hyperlink with no description"),
         }
     }
 
@@ -50,17 +50,21 @@ impl Rule {
     pub const fn advice(self) -> &'static str {
         match self {
             Rule::MissingShapeAltText => {
-                "A screen reader says a shape's alt text in place of the shape. Give it a title, a description, or both: say what the shape shows or does."
+                crate::said!(
+                    "A screen reader says a shape's alt text in place of the shape. Give it a title, a description, or both: say what the shape shows or does."
+                )
             }
             Rule::MissingPageAltText => {
-                "A screen reader says a page's alt text when it reaches the page. Give the page a title that says what it shows, in Page Setup."
+                crate::said!(
+                    "A screen reader says a page's alt text when it reaches the page. Give the page a title that says what it shows, in Page Setup."
+                )
             }
             Rule::AltTextIsFileName => {
-                "A file name or a web address says nothing about what is shown. Replace it with a sentence that describes the picture."
+                crate::said!("A file name or a web address says nothing about what is shown. Replace it with a sentence that describes the picture.")
             }
-            Rule::DefaultPageName => "A name such as Page-1 does not say what the page holds. Rename the page.",
+            Rule::DefaultPageName => crate::said!("A name such as Page-1 does not say what the page holds. Rename the page."),
             Rule::HyperlinkNoDescription => {
-                "A link that only shows its address, or nothing, tells a reader nothing about where it leads. Give it a description."
+                crate::said!("A link that only shows its address, or nothing, tells a reader nothing about where it leads. Give it a description.")
             }
         }
     }

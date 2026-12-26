@@ -26,9 +26,10 @@ use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
 use diacraft_container::line_read::{Next, read_line};
+use diacraft_engine::prefs::hidden_escaped;
 use diacraft_engine::{guard, shown};
 use diacraft_ui_egui::{ControlInbox, ControlReply, ControlRequest, Ticket};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use connection_slot::ConnectionSlot;
 use deadlines::{DeadlineReader, DeadlineWriter};
@@ -71,6 +72,13 @@ pub struct Started {
     pub inbox: Option<ControlInbox>,
     /// What to tell the person, if it is not.
     pub notice: Option<String>,
+}
+
+/// What a request is answered with.
+struct Answer {
+    reply: ControlReply,
+    /// What an error says to a program beside its words.
+    error_fields: Map<String, Value>,
 }
 
 /// One parsed line.
@@ -233,17 +241,18 @@ fn acquire_slot(open: &Arc<AtomicUsize>) -> Option<ConnectionSlot> {
 
 /// Puts a request in the window's inbox and waits for the answer. `None`: the window is gone, and the
 /// connection closes.
-fn ask_window(tx: &Sender<ControlRequest>, ctx: &egui::Context, wait: Duration, method: String, params: Value) -> Option<ControlReply> {
+fn ask_window(tx: &Sender<ControlRequest>, ctx: &egui::Context, wait: Duration, method: String, params: Value) -> Option<Answer> {
     let (request, answer) = ControlRequest::new(method, params);
     let ticket = request.ticket();
     tx.send(request).ok()?;
     ctx.request_repaint();
-    Some(match answer.recv_timeout(wait) {
-        Ok(reply) => reply,
+    let reply = match answer.recv_timeout(wait) {
+        Ok(reply) => return Some(Answer { reply, error_fields: ticket.error_fields() }),
         Err(RecvTimeoutError::Timeout) => Err(timed_out(&ticket)),
         // The window dropped the request without answering: it was closing.
         Err(RecvTimeoutError::Disconnected) => Err("the window closed before it answered".to_owned()),
-    })
+    };
+    Some(Answer { reply, error_fields: Map::new() })
 }
 
 /// The error for a request the window did not answer in time. One it had not started is withdrawn, so it
@@ -309,25 +318,30 @@ fn read_bounded_line(reader: &mut impl BufRead, buf: &mut Vec<u8>, max: usize) -
     }
 }
 
-/// Writes `value` and a newline through a buffer of [`REPLY_CHUNK`] bytes, then flushes.
+/// Writes `value` and a newline through a buffer of [`REPLY_CHUNK`] bytes, then flushes. What shows nothing is written as JSON's escape, which reads back as the same value.
 fn write_line(out: &mut impl Write, value: &Value) -> io::Result<()> {
+    let line = hidden_escaped(serde_json::to_string(value)?);
     let mut out = BufWriter::with_capacity(REPLY_CHUNK, out);
-    serde_json::to_writer(&mut out, value)?;
+    out.write_all(line.as_bytes())?;
     out.write_all(b"\n")?;
     out.flush()
 }
 
 /// The reply line for an answer to the request with `id`.
-fn reply_line(id: Value, reply: ControlReply) -> Value {
-    match reply {
+fn reply_line(id: Value, answer: Answer) -> Value {
+    match answer.reply {
         Ok(result) => json!({"id": id, "ok": true, "result": result}),
-        Err(error) => json!({"id": id, "ok": false, "error": error}),
+        Err(error) => {
+            let mut line = answer.error_fields;
+            line.extend([("id".to_owned(), id), ("ok".to_owned(), Value::Bool(false)), ("error".to_owned(), Value::String(error))]);
+            Value::Object(line)
+        }
     }
 }
 
 /// Serves one connection until the peer closes it, sends something that is not a request, or `handle` returns
 /// `None` (the window is gone). `handle` gets `(method, params)` and returns the answer.
-fn serve(stream: TcpStream, limits: Limits, clock: Clock, mut handle: impl FnMut(String, Value) -> Option<ControlReply>) {
+fn serve(stream: TcpStream, limits: Limits, clock: Clock, mut handle: impl FnMut(String, Value) -> Option<Answer>) {
     let Ok(read_half) = stream.try_clone() else { return };
     let mut reader = BufReader::new(DeadlineReader::new(read_half, limits.idle, limits.line, clock.clone()));
     let mut out = DeadlineWriter::new(stream, limits.write, clock);
@@ -346,14 +360,14 @@ fn serve(stream: TcpStream, limits: Limits, clock: Clock, mut handle: impl FnMut
             Ok(true) => match parse_line(&line) {
                 Line::Blank => continue,
                 Line::Request { id, method, params } => {
-                    let Some(reply) = handle(method, params) else { return };
-                    if send(&mut out, &reply_line(id, reply)).is_err() {
+                    let Some(answer) = handle(method, params) else { return };
+                    if send(&mut out, &reply_line(id, answer)).is_err() {
                         return;
                     }
                     continue;
                 }
                 Line::Invalid { id, error } => {
-                    if send(&mut out, &reply_line(id, Err(error))).is_err() {
+                    if send(&mut out, &reply_line(id, Answer { reply: Err(error), error_fields: Map::new() })).is_err() {
                         return;
                     }
                     continue;

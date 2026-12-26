@@ -8,6 +8,7 @@
 use std::time::Duration;
 
 use diacraft_engine::draw::Place;
+use diacraft_i18n::{filled, tl};
 use egui::{Color32, Painter, Pos2, Stroke, vec2};
 use serde_json::json;
 
@@ -335,7 +336,7 @@ impl DiacraftApp {
     }
 
     /// The pin of one shape was let go: `shape.pin` with the place in the shape's own frame (its name when it is on one of the nine, so that the pin keeps its place on the box when
-    /// the shape is sized, as Pin Pos does). A pin let go where it was sends nothing, and makes no undo step.
+    /// the shape is sized, as Pin Pos does) and the shape kept where it is. A pin let go where it was sends nothing, and makes no undo step.
     pub(in crate::edit) fn finish_pin(&mut self, cx: &Cx, gesture: &Gesture, (id, from): (u32, P)) {
         let Some(landed) = gesture.landing.pin.as_ref().filter(|_| gesture.landing.worked_out()) else { return };
         let Some(local) = landed.local else { return };
@@ -346,7 +347,8 @@ impl DiacraftApp {
             Some(place) => json!(place.name()),
             None => json!({"x": inch(local.0), "y": inch(local.1)}),
         };
-        self.run_edit("shape.pin", &json!({"ids": [id], "at": at, "page": cx.page}));
+        // The shape stays where it is: a named place alone would move it.
+        self.run_edit("shape.pin", &json!({"ids": [id], "at": at, "shape_stays": true, "page": cx.page}));
     }
 
     /// The pin of several shapes was let go: it is the centre of their next turns, and no cell and no undo step holds it.
@@ -376,7 +378,9 @@ impl DiacraftApp {
     pub(in crate::edit) fn pin_words(&self) -> Option<String> {
         let gesture = self.ui.edit.gesture.as_ref().filter(|g| g.active && matches!(g.mode, Mode::Pin { .. } | Mode::PinSet { .. }))?;
         let landed = gesture.landing.pin.as_ref()?;
-        Some(format!("Pin X: {}   Y: {}", self.size_words(landed.at.0), self.size_words(landed.at.1)))
+        let (x, y) = (self.size_words(landed.at.0), self.size_words(landed.at.1));
+        // i18n: The status bar while a pin is dragged. {x}, {y}: where it would land, each with its unit.
+        Some(filled(tl!("Pin X: {x}   Y: {y}"), &[("x", &x), ("y", &y)]))
     }
 }
 

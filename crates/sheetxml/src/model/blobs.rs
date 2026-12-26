@@ -53,6 +53,15 @@ impl MemBlobs {
 }
 
 impl MemBlobs {
+    /// [`BlobSink::put`] with the stamp of the bytes that `stamp_of` gives, which is asked only for bytes the list does not hold by their address: a picture that many masters
+    /// share is hashed once.
+    fn put_hashing(&mut self, bytes: &Arc<[u8]>, media_type: &str, stamp_of: &mut impl FnMut(&[u8]) -> Stamp) -> Result<BlobId, CodecError> {
+        if let Some(id) = self.by_pointer.get(&pointer_key(bytes)) {
+            return Ok(BlobId(*id));
+        }
+        self.put_stamped(bytes, media_type, stamp_of(bytes), &mut |held, new| held == new)
+    }
+
     /// [`BlobSink::put`] for a byte string whose stamp is `stamp`, where `same` says whether two byte strings are equal: the one place the list reads two blobs together.
     fn put_stamped(
         &mut self,
@@ -86,7 +95,7 @@ impl MemBlobs {
 
 impl BlobSink for MemBlobs {
     fn put(&mut self, bytes: &Arc<[u8]>, media_type: &str) -> Result<BlobId, CodecError> {
-        self.put_stamped(bytes, media_type, stamp_of_bytes(bytes), &mut |held, new| held == new)
+        self.put_hashing(bytes, media_type, &mut stamp_of_bytes)
     }
 }
 

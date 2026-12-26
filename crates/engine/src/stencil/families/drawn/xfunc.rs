@@ -5,7 +5,7 @@
 //! and what a hidden part dropped by its id is. Nothing is traced from another application's stencil. The lanes, the separators and the lists hold
 //! `ObjType` 4 and the frame 1 (item 2); every part refuses dynamic glue (`GlueType` 8) and holds no turn (`LockRotate` 1).
 
-use crate::stencil::meta::{Catalog, Points, Sizes, UserRow, UserValue, mm};
+use crate::stencil::meta::{Catalog, Points, Size, Sizes, UserRow, UserValue, mm};
 use crate::stencil::{CharRow, Co, Dress, Flag, MasterSpec, More, Outline, PathSpec, Point, Seg, TextBox, fh, fk, fw, pc};
 
 macro_rules! outline {
@@ -20,7 +20,7 @@ macro_rules! outline {
 /// Fifteen points along the bottom and fifteen along the top of the frame, at the sixteenths of its width (M7).
 macro_rules! sixteenths {
     ($($k:literal),+) => {
-        [$(pc(fw($k as f64 / 16.0), fh(0.0), 0.0, -1.0)),+, $(pc(fw($k as f64 / 16.0), fh(1.0), 0.0, 1.0)),+]
+        [$(pc(fw($k as f64 / 16.0), fh(0.0), 0.0, 1.0)),+, $(pc(fw($k as f64 / 16.0), fh(1.0), 0.0, -1.0)),+]
     };
 }
 
@@ -81,18 +81,44 @@ static SEPARATOR_MORE: More = More { dress: Some(&SEPARATOR_DRESS), hidden: fals
 static FRAME_MORE: More = More { dress: Some(&FRAME_DRESS), hidden: true, brings: &[] };
 static LIST_MORE: More = More { dress: Some(&LIST_DRESS), hidden: true, brings: &[] };
 
+/// The sizes on a US page, in inches, read from drops into a US flowchart 10.5 in long: of a lane that lies across the page and of one that stands, then of the three hidden parts. The
+/// metric sizes are the masters' below. A separator follows its flowchart and has no size of its own.
+const LANE_US: (f64, f64) = (10.5, 1.25);
+const COLUMN_US: (f64, f64) = (1.5, 10.5);
+const FRAME_US: (f64, f64) = (6.0, 4.0);
+const LANE_LIST_US: (f64, f64) = (5.0, 4.0);
+const PHASE_LIST_US: (f64, f64) = (4.0, 5.0);
+
 /// In the specification's order. The ordinals are the masters' identities: the Swimlane and the Separator keep theirs.
 pub(in crate::stencil) static MASTERS: [MasterSpec; 7] = [
-    master(SWIMLANE, crate::stencil::names::master(SWIMLANE), 1, (197.3, 30.0), LANE_PICTURE, &LANE_MORE),
-    master(SWIMLANE_VERTICAL, crate::stencil::names::in_table(&NAMES, SWIMLANE_VERTICAL), 3, (45.0, 274.3), COLUMN_PICTURE, &LANE_MORE),
+    MasterSpec {
+        width: LANE_US.0,
+        height: LANE_US.1,
+        ..master(SWIMLANE, crate::stencil::names::master(SWIMLANE), 1, (197.3, 30.0), LANE_PICTURE, &LANE_MORE)
+    },
+    MasterSpec {
+        width: COLUMN_US.0,
+        height: COLUMN_US.1,
+        ..master(SWIMLANE_VERTICAL, crate::stencil::names::in_table(&NAMES, SWIMLANE_VERTICAL), 3, (45.0, 274.3), COLUMN_PICTURE, &LANE_MORE)
+    },
     master(SEPARATOR, crate::stencil::names::master(SEPARATOR), 2, (0.0, 100.0), UPRIGHT_LINE, &SEPARATOR_MORE),
     master(SEPARATOR_VERTICAL, crate::stencil::names::in_table(&NAMES, SEPARATOR_VERTICAL), 4, (100.0, 0.0), LEVEL_LINE, &SEPARATOR_MORE),
     MasterSpec {
+        width: FRAME_US.0,
+        height: FRAME_US.1,
         points: &FRAME_POINTS,
         ..master(FRAME_PART, crate::stencil::names::in_table(&NAMES, FRAME_PART), 5, (150.0, 100.0), COLUMN_PICTURE, &FRAME_MORE)
     },
-    master(LANE_LIST_PART, crate::stencil::names::in_table(&NAMES, LANE_LIST_PART), 6, (125.0, 100.0), LIST_BOX, &LIST_MORE),
-    master(PHASE_LIST_PART, crate::stencil::names::in_table(&NAMES, PHASE_LIST_PART), 7, (100.0, 150.0), LIST_BOX, &LIST_MORE),
+    MasterSpec {
+        width: LANE_LIST_US.0,
+        height: LANE_LIST_US.1,
+        ..master(LANE_LIST_PART, crate::stencil::names::in_table(&NAMES, LANE_LIST_PART), 6, (125.0, 100.0), LIST_BOX, &LIST_MORE)
+    },
+    MasterSpec {
+        width: PHASE_LIST_US.0,
+        height: PHASE_LIST_US.1,
+        ..master(PHASE_LIST_PART, crate::stencil::names::in_table(&NAMES, PHASE_LIST_PART), 7, (100.0, 150.0), LIST_BOX, &LIST_MORE)
+    },
 ];
 
 /// A margin or a height of 7.5, 10 or 5 mm, which a drop beyond the range of eight of the page's scale takes times the ratio.
@@ -187,37 +213,37 @@ static PHASE_LIST_USER: [UserRow; 19] = [
     text("visMasterStencil", STENCIL_FILE),
 ];
 
-const UNKNOWN: &[&str] = &["the US file's size and cells", "what Insert Before and Insert After do to the lanes' order and size"];
+const UNKNOWN: &[&str] = &["the US file's cells", "what Insert Before and Insert After do to the lanes' order and size"];
 
 static LANE: Catalog = entry(
-    197.3,
-    30.0,
+    LANE_US,
+    (197.3, 30.0),
     &LANE_USER,
     0,
     &[
-        "the US file's size and cells",
+        "the US file's cells",
         "the settings string the reference holds (visCFFSettings)",
         "what Insert Before and Insert After do to the lanes' order and size",
     ],
 );
 
 static COLUMN: Catalog = entry(
-    45.0,
-    274.3,
+    COLUMN_US,
+    (45.0, 274.3),
     &COLUMN_USER,
     0,
     &[
-        "the US file's size and cells",
+        "the US file's cells",
         "the settings string the reference holds (visCFFSettings)",
         "what Insert Before and Insert After do to the lanes' order and size",
     ],
 );
 
-static SEPARATOR_ENTRY: Catalog = entry(0.0, 100.0, &SEPARATOR_USER, 0, &["the US file's size and cells"]);
-static SEPARATOR_VERTICAL_ENTRY: Catalog = entry(100.0, 0.0, &SEPARATOR_VERTICAL_USER, 0, &["the US file's size and cells"]);
-static FRAME_ENTRY: Catalog = entry(150.0, 100.0, &FRAME_USER, 30, UNKNOWN);
-static LANE_LIST_ENTRY: Catalog = entry(125.0, 100.0, &LANE_LIST_USER, 0, &["the US file's size and cells"]);
-static PHASE_LIST_ENTRY: Catalog = entry(100.0, 150.0, &PHASE_LIST_USER, 0, &["the US file's size and cells"]);
+static SEPARATOR_ENTRY: Catalog = one_size(0.0, 100.0, &SEPARATOR_USER, &["the US file's size and cells"]);
+static SEPARATOR_VERTICAL_ENTRY: Catalog = one_size(100.0, 0.0, &SEPARATOR_VERTICAL_USER, &["the US file's size and cells"]);
+static FRAME_ENTRY: Catalog = entry(FRAME_US, (150.0, 100.0), &FRAME_USER, 30, UNKNOWN);
+static LANE_LIST_ENTRY: Catalog = entry(LANE_LIST_US, (125.0, 100.0), &LANE_LIST_USER, 0, &["the US file's cells"]);
+static PHASE_LIST_ENTRY: Catalog = entry(PHASE_LIST_US, (100.0, 150.0), &PHASE_LIST_USER, 0, &["the US file's cells"]);
 
 /// What the catalogue holds of the masters, by identity, in the order of the identities.
 pub(in crate::stencil) const CATALOGS: [((u16, u16), &Catalog); 7] = [
@@ -313,11 +339,23 @@ const fn separator_user(direction: &'static str) -> [UserRow; 18] {
     ]
 }
 
-const fn entry(width: f64, height: f64, user: &'static [UserRow], points: u16, unknown: &'static [&'static str]) -> Catalog {
-    Catalog { sizes: Sizes::Observed { us: None, metric: Some(mm(width, height)) }, user, points: Points::Observed(points), unknown, ..Catalog::NONE }
+/// What the catalogue holds of a part with a size of its own on each page, `us` in inches and `metric` in millimetres.
+const fn entry(us: (f64, f64), metric: (f64, f64), user: &'static [UserRow], points: u16, unknown: &'static [&'static str]) -> Catalog {
+    let sizes = Sizes::Variants { us: Size { width: us.0, height: us.1 }, metric: mm(metric.0, metric.1) };
+    Catalog { sizes, user, points: Points::Observed(points), unknown, ..Catalog::NONE }
+}
+
+/// What the catalogue holds of a separator, whose metric size in millimetres drops on every page.
+const fn one_size(width: f64, height: f64, user: &'static [UserRow], unknown: &'static [&'static str]) -> Catalog {
+    let sizes = Sizes::Observed { us: None, metric: Some(mm(width, height)) };
+    Catalog { sizes, user, points: Points::Observed(0), unknown, ..Catalog::NONE }
 }
 
 /// Whether a master is one whose drop is put in a structure (`cmd/shape.rs` gives it to `cmd/containers/swimlane.rs`).
 pub fn is_part(master_id: &str) -> bool {
     matches!(master_id, SWIMLANE | SWIMLANE_VERTICAL | SEPARATOR | SEPARATOR_VERTICAL)
 }
+
+#[cfg(test)]
+#[path = "../../../../../../unit-tests/crates/engine/src/stencil/families/drawn/xfunc/tests.rs"]
+mod tests;

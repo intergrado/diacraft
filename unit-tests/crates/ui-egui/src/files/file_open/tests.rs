@@ -2,6 +2,10 @@ use super::*;
 
 use std::sync::atomic::AtomicUsize;
 
+use diacraft_engine::{ImportRefusal, OpenProblem};
+
+use crate::host::file_host::FileHost;
+
 static HUNG: AtomicUsize = AtomicUsize::new(0);
 static BLOCKED: AtomicUsize = AtomicUsize::new(0);
 
@@ -11,6 +15,32 @@ static GATE: AtomicUsize = AtomicUsize::new(0);
 
 const CHILD_FIRST: &str = "DIACRAFT_UI_OPEN_FIRST";
 const CHILD_SECOND: &str = "DIACRAFT_UI_OPEN_SECOND";
+
+/// A page that only remembers the files it was told to let go of.
+#[derive(Default)]
+struct Releases(std::sync::Mutex<Vec<PathBuf>>);
+
+impl FileHost for Releases {
+    fn choose(&self, _: &Context, _: Want) -> Receiver<Option<PathBuf>> {
+        std::sync::mpsc::channel().1
+    }
+
+    fn deliver(&self, _: &Context, _: &Path) -> Receiver<Result<crate::host::file_host::Delivered, String>> {
+        std::sync::mpsc::channel().1
+    }
+
+    fn dropped(&self) -> Vec<crate::host::file_host::DroppedFile> {
+        Vec::new()
+    }
+
+    fn refusals(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn release(&self, path: &Path) {
+        self.0.lock().unwrap().push(path.to_path_buf());
+    }
+}
 
 #[test]
 fn every_problem_has_words_that_name_the_file_and_no_class() {
@@ -53,7 +83,7 @@ fn the_words_for_a_file_that_is_no_drawing_name_the_two_types_of_a_diagram() {
 #[test]
 fn a_newer_version_of_the_format_is_told_by_its_version_and_every_other_refusal_by_its_kind() {
     let newer = "made by a newer DiaCraft (format 2.0): this DiaCraft cannot open it, and a newer one can (newer_major)";
-    let said = refusal_words("plan.diacraft", OpenProblem::NotAPackage, newer);
+    let said = refusal_words("plan.diacraft", OpenProblem::NotAPackage, newer, None);
     assert!(said.starts_with("plan.diacraft was made by a newer DiaCraft (format 2.0), which this DiaCraft cannot open."), "{said}");
     assert!(said.contains("not damaged") && !said.contains("newer_major") && !said.contains("not a drawing file"), "{said}");
     // A version that is more than numbers and dots is not repeated (the words are the engine's, and the file chose the numbers), and the words are the same without one.
@@ -63,11 +93,11 @@ fn a_newer_version_of_the_format_is_told_by_its_version_and_every_other_refusal_
         "made by a newer DiaCraft: x",
         "made by a newer DiaCraft (format 1234567890123456789012345.0): x",
     ] {
-        let said = refusal_words("a.diacraft", OpenProblem::NotAPackage, odd);
+        let said = refusal_words("a.diacraft", OpenProblem::NotAPackage, odd, None);
         assert!(said.starts_with("a.diacraft was made by a newer DiaCraft, which this DiaCraft cannot open."), "{odd}: {said}");
     }
     let needs = "the file needs a part of the role \"x\" and this DiaCraft does not know it: this DiaCraft cannot open it (required_role)";
-    let said = refusal_words("a.diacraft", OpenProblem::NotAPackage, needs);
+    let said = refusal_words("a.diacraft", OpenProblem::NotAPackage, needs, None);
     assert!(
         said.contains("needs a part that this DiaCraft does not know")
             && said.contains("not damaged")
@@ -76,32 +106,83 @@ fn a_newer_version_of_the_format_is_told_by_its_version_and_every_other_refusal_
         "{said}"
     );
     // Another reason, or the same words under another kind, is told as the kind says.
-    assert_eq!(refusal_words("a", OpenProblem::NotAPackage, "this is not a drawing file (not_zip): x"), refusal_text("a", OpenProblem::NotAPackage));
-    assert_eq!(refusal_words("a", OpenProblem::Damaged, newer), refusal_text("a", OpenProblem::Damaged));
-    assert_eq!(refusal_words("a", OpenProblem::NotAPackage, ""), refusal_text("a", OpenProblem::NotAPackage));
+    assert_eq!(
+        refusal_words("a", OpenProblem::NotAPackage, "this is not a drawing file (not_zip): x", None),
+        refusal_text("a", OpenProblem::NotAPackage)
+    );
+    assert_eq!(refusal_words("a", OpenProblem::Damaged, newer, None), refusal_text("a", OpenProblem::Damaged));
+    assert_eq!(refusal_words("a", OpenProblem::NotAPackage, "", None), refusal_text("a", OpenProblem::NotAPackage));
 }
 
 /// A file named as a legacy XML type that holds no XML is told in the words the command line gives, and only under the kind the engine gives them.
 #[test]
 fn a_legacy_xml_name_with_no_xml_is_told_in_the_engine_s_words() {
     let words = diacraft_engine::legacyxmlfile::NO_XML;
-    assert_eq!(refusal_words("a.vdx", OpenProblem::NotAPackage, words), format!("a.vdx cannot be read: {words}."));
-    assert_eq!(refusal_words("a.vdx", OpenProblem::Damaged, words), refusal_text("a.vdx", OpenProblem::Damaged));
-    assert_eq!(refusal_words("a.vdx", OpenProblem::NotAPackage, "this is not a legacy XML drawing"), refusal_text("a.vdx", OpenProblem::NotAPackage));
+    assert_eq!(refusal_words("a.vdx", OpenProblem::NotAPackage, words, None), format!("a.vdx cannot be read: {words}."));
+    assert_eq!(refusal_words("a.vdx", OpenProblem::Damaged, words, None), refusal_text("a.vdx", OpenProblem::Damaged));
+    assert_eq!(
+        refusal_words("a.vdx", OpenProblem::NotAPackage, "this is not a legacy XML drawing", None),
+        refusal_text("a.vdx", OpenProblem::NotAPackage)
+    );
+}
+
+/// The kind of a refusal, not the English words, says that the words are the importer's: with other words, as a catalog or a new wording would give, the box still shows them.
+#[test]
+fn the_box_of_a_refused_file_shows_the_importer_s_words_whatever_they_are() {
+    let failure = |refusal| {
+        Failure::Refused(EngineError::CannotOpen { cmd: "file.open".into(), problem: OpenProblem::Damaged, refusal, msg: "andere Worte".into() })
+    };
+    let said = failure_text("flow.mmd", &failure(Some(ImportRefusal::Damaged)), false);
+    assert_eq!(said, "andere Worte");
+    assert!(failure_text("flow.mmd", &failure(None), false).contains("damaged"), "without the kind the box says that the file is damaged");
 }
 
 #[test]
 fn a_mermaid_file_is_refused_in_the_engine_s_words_with_the_line() {
     let words = "flow.mmd is a Mermaid flowchart DiaCraft cannot read: line 3: a quote is not closed.";
     for problem in [OpenProblem::Damaged, OpenProblem::NotAPackage, OpenProblem::TooBig] {
-        assert_eq!(refusal_words("flow.mmd", problem, words), words);
-        assert_eq!(refusal_words("flow.vsdx", problem, words), refusal_text("flow.vsdx", problem), "the words of another file are not repeated");
+        for refusal in [ImportRefusal::Refused, ImportRefusal::Damaged] {
+            assert_eq!(refusal_words("flow.mmd", problem, words, Some(refusal)), words);
+        }
+        assert_eq!(
+            refusal_words("flow.vsdx", problem, words, None),
+            refusal_text("flow.vsdx", problem),
+            "words that no importer gave are not repeated"
+        );
     }
+}
+
+/// A package's refusal is told in the engine's words under each name it is taken by, and the list of types names it after BPMN.
+#[test]
+fn an_xpdl_package_is_refused_in_the_engine_s_words_and_the_list_names_it() {
+    for (name, words) in [
+        ("plan.xpdl", "plan.xpdl is not an XPDL file: its root is not an XPDL Package element."),
+        ("plan.xpdl", "plan.xpdl is an XPDL file DiaCraft cannot open: the file has more than 20000 steps, artifacts and data shapes."),
+        ("plan.xml", "plan.xml is not an XPDL file DiaCraft can read: line 2: a tag is not closed."),
+        ("plan.xpdl", "plan.xpdl holds a document type or an entity declaration, which DiaCraft never reads, so it was not opened."),
+        ("plan.xpdl", "plan.xpdl is written in a version of XPDL that DiaCraft does not read: http://www.wfmc.org/2030/XPDL9.0."),
+    ] {
+        for problem in [OpenProblem::Damaged, OpenProblem::NotAPackage, OpenProblem::TooBig] {
+            assert_eq!(refusal_words(name, problem, words, Some(ImportRefusal::Refused)), words);
+            assert_eq!(
+                refusal_words("flow.vsdx", problem, words, None),
+                refusal_text("flow.vsdx", problem),
+                "words that no importer gave are not repeated"
+            );
+        }
+    }
+    let said = refusal_text("notes.drawio", OpenProblem::NotAPackage);
+    assert!(said.contains("BPMN process models (.bpmn), XPDL process models (.xpdl), and Mermaid diagrams"), "{said}");
 }
 
 #[test]
 fn a_failure_says_the_old_drawing_is_still_open_only_when_there_is_one() {
-    let failure = Failure::Refused(EngineError::CannotOpen { cmd: "file.open".into(), problem: OpenProblem::Damaged, msg: "raw reader text".into() });
+    let failure = Failure::Refused(EngineError::CannotOpen {
+        cmd: "file.open".into(),
+        problem: OpenProblem::Damaged,
+        refusal: None,
+        msg: "raw reader text".into(),
+    });
     let with = failure_text("a.vsdx", &failure, true);
     assert!(with.contains("still open") && with.contains("damaged") && !with.contains("raw reader text"), "{with}");
     assert!(!failure_text("a.vsdx", &failure, false).contains("still open"));
@@ -231,8 +312,8 @@ fn an_open_on_a_hung_disk_can_be_cancelled_and_the_next_open_goes_through() {
     );
     assert!(app.cancel_open());
     assert!(app.opening_now().is_none(), "the progress card goes");
-    assert_eq!(answer.try_recv().expect("the control channel is told").unwrap_err(), "Opening plans.vsdx was cancelled.");
-    assert!(app.notice().is_some_and(|n| n == "Cancelled opening plans.vsdx."), "{:?}", app.notice());
+    assert_eq!(answer.try_recv().expect("the control channel is told").unwrap_err(), "Opening plans.vsdx was canceled.");
+    assert!(app.notice().is_some_and(|n| n == "Canceled opening plans.vsdx."), "{:?}", app.notice());
     assert!(!app.cancel_open(), "nothing left to cancel");
     // The next open goes through, though the hung thread is still alive.
     app.opening.reader = quick;
@@ -366,6 +447,17 @@ fn threads_left_blocked_by_cancelled_opens_are_bounded() {
     app.opening.reader = quick;
     assert!(app.start_open(&ctx, PathBuf::from("/x/ok.vsdx"), None, OpenKind::Open { edit_template: false }).is_ok());
     wait_for_the_reading(&mut app, &ctx);
+}
+
+/// An Open that cannot begin leaves no file in the page: the host is told to let go of what it holds for the path.
+#[test]
+fn a_file_of_an_open_that_cannot_begin_is_let_go() {
+    let page = Arc::new(Releases::default());
+    let mut app = DiacraftApp::new(Session::new(), None).with_file_host(page.clone());
+    app.opening.readers.store(MAX_READERS, Ordering::SeqCst);
+    app.open_path(&Context::default(), PathBuf::from("/web/1/plan.vsdx"));
+    assert!(app.notice().is_some_and(|notice| notice.contains("plan.vsdx was not opened")), "{:?}", app.notice());
+    assert_eq!(*page.0.lock().unwrap(), [PathBuf::from("/web/1/plan.vsdx")]);
 }
 
 /// A line of `/proc/self/status`, in kibibytes.
@@ -539,4 +631,13 @@ fn a_file_the_open_thread_reads_beside_the_drawing_of_80000_shapes_the_window_ho
     assert!(state.contains("pages=20"), "the drawing that was open is open still: {state}");
     let kib: u64 = state.split("VmPeak=").nth(1).and_then(|r| r.split("KiB").next()).and_then(|n| n.parse().ok()).unwrap();
     assert!(kib < 3_000_000 / 100 * 90, "the address space reached {kib} KiB of the 3,000,000 the limit allows: {state}");
+}
+
+/// A reader's refusal that is no kind of failure to open is a sentence of the window around the reason, which stays as it was said.
+#[test]
+fn a_file_that_a_command_refuses_to_open_says_so_in_the_language_of_the_window() {
+    diacraft_i18n::set_language(diacraft_i18n::catalogs().lang("pseudo").expect("a debug build has the pseudo language"));
+    let failure = Failure::Refused(EngineError::Disabled { cmd: "file.open".into(), reason: "no room".into() });
+    let said = failure_text("a.vsdx", &failure, false);
+    assert!(said.starts_with('⟦') && said.contains("a.vsdx") && said.contains("no room"), "{said}");
 }

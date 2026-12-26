@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="es" dir="ltr" data-generated="help">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dibujar diagramas con un agente de IA por MCP · DiaCraft</title>
+  <meta name="description" content="Conecte un cliente MCP y un agente de IA podrá crear un diagrama en una sesión propia o editar el dibujo abierto en la pantalla con los comandos de DiaCraft." />
+  <link rel="canonical" href="https://diacraft.dev/es/guides/agents" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/guides/agents" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/guides/agents" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/guides/agents" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/guides/agents" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/guides/agents" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/guides/agents" data-generated="i18n" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="DiaCraft" />
+  <meta property="og:title" content="Dibujar diagramas con un agente de IA por MCP · DiaCraft" />
+  <meta property="og:description" content="Conecte un cliente MCP y un agente de IA podrá crear un diagrama en una sesión propia o editar el dibujo abierto en la pantalla con los comandos de DiaCraft." />
+  <meta property="og:url" content="https://diacraft.dev/es/guides/agents" />
+  <meta property="og:image" content="https://diacraft.dev/assets/social.jpg" />
+  <meta property="og:image:alt" content="DiaCraft, programa para hacer diagramas, ilustrado con un pulpo que conecta formas." />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Dibujar diagramas con un agente de IA por MCP · DiaCraft" />
+  <meta name="twitter:description" content="Conecte un cliente MCP y un agente de IA podrá crear un diagrama en una sesión propia o editar el dibujo abierto en la pantalla con los comandos de DiaCraft." />
+  <meta name="twitter:image" content="https://diacraft.dev/assets/social.jpg" />
+  <meta name="twitter:image:alt" content="DiaCraft, programa para hacer diagramas, ilustrado con un pulpo que conecta formas." />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#efe9dc" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0b0c" />
+  <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="/assets/icon-180.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script type="application/ld+json" data-generated="">
+    {
+      "@context": "https://schema.org",
+      "@type": "TechArticle",
+      "description": "Conecte un cliente MCP y un agente de IA podrá crear un diagrama en una sesión propia o editar el dibujo abierto en la pantalla con los comandos de DiaCraft.",
+      "headline": "Dibujar diagramas con un agente de IA por MCP",
+      "image": "https://diacraft.dev/assets/social.jpg",
+      "inLanguage": "es",
+      "isPartOf": {
+        "@type": "WebSite",
+        "name": "DiaCraft",
+        "url": "https://diacraft.dev/"
+      },
+      "url": "https://diacraft.dev/es/guides/agents"
+    }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Ir al contenido</a>
+  <header class="mast mast-ruled">
+    <div class="wrap mast-inner">
+      <a class="brand" href="/es/" aria-label="Página de inicio de DiaCraft"><img src="/assets/icon-64.png" alt="" width="64" height="64" />DiaCraft</a>
+      <nav class="links" aria-label="Navegación principal">
+        <a href="/es/features.html">Funciones</a>
+        <a href="/es/guides/">Guías</a>
+        <a href="/es/changelog.html">Cambios</a>
+        <a class="nav-download" href="/es/#download">Descargas <span class="arrow arrow-down" aria-hidden="true"></span></a>
+        <a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin" class="nav-github" aria-label="DiaCraft en GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M 6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C 13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg></a>
+      </nav>
+    </div>
+    <div class="ruler" aria-hidden="true"><div class="wrap"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span></div></div>
+  </header>
+  <main id="main">
+    <header class="page-head">
+      <div class="wrap page-head-inner">
+        <div class="page-title">
+          <p class="label label-wire crumb"><a href="/es/guides/">Guías</a><i aria-hidden="true">/</i><span>5 de 5</span></p>
+          <h1>Dibujar con un agente de IA</h1>
+          <p class="lead">Un agente puede crear un diagrama en su propia sesión o editar el dibujo que se ve en la pantalla. Conecte un cliente MCP a <code>diacraft-cli</code> para darle acceso a los comandos de dibujo de DiaCraft.</p>
+        </div>
+        <nav class="head-route" aria-label="Guías de dibujo">
+          <ol>
+            <li><a href="/es/guides/getting-started.html"><span>Dibujar su primer diagrama</span></a></li>
+            <li><a href="/es/guides/file-formats.html"><span>Abrir y guardar archivos de dibujo</span></a></li>
+            <li><a href="/es/guides/native-format.html"><span>Trabajar con archivos .diacraft</span></a></li>
+            <li><a href="/es/guides/command-line.html"><span>Convertir dibujos desde la línea de comandos</span></a></li>
+            <li><a href="/es/guides/agents.html" aria-current="page"><span>Dibujar con un agente de IA</span></a></li>
+          </ol>
+        </nav>
+      </div>
+    </header>
+    <div class="wrap doc">
+      <article class="prose">
+        <section id="headless">
+          <h2>Empezar un dibujo en una sesión sin ventana</h2>
+          <p>En la configuración del Model Context Protocol (MCP) de su cliente, agregue un servidor que se comunique por la entrada y la salida estándar. Indique como comando <code>diacraft-cli</code> y como sus dos argumentos <code>mcp</code> y <code>--headless</code>. Use la ruta completa del ejecutable si su cliente no lo encuentra. En los clientes con una configuración <code>mcpServers</code>, la entrada queda así.</p>
+          <figure class="console">
+            <figcaption class="console-bar">Configuración del cliente MCP</figcaption>
+            <pre class="term term-keep"><code>{
+  <b>"mcpServers"</b>: {
+    <b>"diacraft"</b>: {
+      <b>"command"</b>: "diacraft-cli",
+      <b>"args"</b>: ["mcp", "--headless"]
+    }
+  }
+}</code></pre>
+          </figure>
+          <p>Dé al agente un destino que pueda volver a encontrar. Por ejemplo, reemplace la ruta de esta petición por un nombre de archivo nuevo en una carpeta que ya exista.</p>
+          <blockquote class="ask">
+            <p class="label">Una petición para el agente</p>
+            <p>Cree un dibujo en blanco. Ponga dos rectángulos con las etiquetas Draft y Review, uno al lado del otro, conecte Draft con Review y guarde el dibujo como <code>/path/to/review.diacraft</code>.</p>
+          </blockquote>
+          <figure class="sheet-fig">
+            <img class="sheet-paper" src="/assets/hashed/sheet-two-steps.ed3181e3ed31.webp" alt="Dos rectángulos uno al lado del otro, con las etiquetas Draft y Review, unidos por un conector recto con una punta de flecha en Review." width="960" height="286" loading="lazy" />
+            <figcaption>El dibujo que describe esa petición. Se hizo con los comandos que un agente ejecuta por medio de <code>command_run</code>: <code>file.new</code>, <code>shape.drop</code>, <code>shape.set_text</code> y <code>connector.add</code>. La imagen es la parte de la página que tiene las formas, hecha con <code>diacraft-cli export</code>.</figcaption>
+          </figure>
+          <p>El agente puede usar <code>command_list</code> para encontrar comandos y sus parámetros, y <code>command_run</code> para ejecutarlos. Con <code>page_picture</code> mira una página que ha dibujado, como una imagen PNG, y no se escribe ningún archivo. Una sesión sin ventana termina con el servidor, así que pida al agente que guarde el archivo antes de cerrar el cliente.</p>
+          <p>Para limitar los archivos del agente a una carpeta que elija, agregue <code>"--automation-read-root"</code> y <code>"--automation-write-root"</code> a los argumentos, cada uno seguido de la carpeta. Los comandos del agente abren entonces archivos solo de la primera, y guardan, exportan e imprimen solo en la segunda. Una ruta de fuera se rechaza, y el servidor le dice al cliente a qué carpetas se limita.</p>
+          <p>Sin ellos, el agente llega a cualquier archivo al que llegue su cuenta de usuario, salvo uno cuya ruta nombre un recurso compartido de red o un dispositivo. Un recurso compartido montado en una carpeta cuenta como parte de esa carpeta.</p>
+        </section>
+        <section id="visible-window">
+          <h2>Trabajar en la ventana visible</h2>
+          <p>Inicie DiaCraft con su puerto de control local habilitado.</p>
+          <figure class="console">
+            <figcaption class="console-bar">Terminal</figcaption>
+            <pre class="term term-keep"><code><i>$ </i><b>diacraft</b> <span class="nowrap">--control</span> 7997</code></pre>
+          </figure>
+          <p>En la configuración del cliente, reemplace la lista de argumentos por esta y reinicie el servidor MCP.</p>
+          <figure class="console">
+            <figcaption class="console-bar">Configuración del cliente MCP</figcaption>
+            <pre class="term"><code><b>"args"</b>: ["mcp", <span class="nowrap">"--connect",</span> <span class="nowrap">"127.0.0.1:7997"]</span></code></pre>
+          </figure>
+          <p>Pida al agente que use <code>doc_inspect</code> para identificar el dibujo abierto antes de editar. Los cambios aparecen ahora en esa ventana.</p>
+          <div class="note">
+            <p class="label">Tenga en cuenta</p>
+            <p>El puerto de control local no tiene contraseña, así que ejecute la aplicación en este modo solo mientras lo use. Iníciela con <code>--automation-read-root</code> y <code>--automation-write-root</code> después de <code>--control 7997</code> para limitar a esas carpetas los archivos de sus peticiones.</p>
+          </div>
+        </section>
+      </article>
+      <aside class="rail">
+        <nav class="toc" aria-label="En esta página">
+          <p class="label">En esta página</p>
+          <ol>
+            <li><a href="#headless"><span>Empezar un dibujo en una sesión sin ventana</span></a></li>
+            <li><a href="#visible-window"><span>Trabajar en la ventana visible</span></a></li>
+          </ol>
+        </nav>
+      </aside>
+    </div>
+    <nav class="pager" aria-label="Más guías">
+      <div class="wrap">
+        <a href="/es/#download"><span class="label">Ha leído las 5</span><b>Descargar <span class="nowrap">DiaCraft <span class="arrow" aria-hidden="true"></span></span></b></a>
+        <a href="/es/guides/"><span class="label">Resumen</span><b>Todas las <span class="nowrap">guías <span class="arrow" aria-hidden="true"></span></span></b></a>
+      </div>
+    </nav>
+    <section class="closing closing-slim" aria-labelledby="closing-title">
+      <div class="wrap closing-inner">
+        <div class="closing-copy">
+          <h2 id="closing-title">Obtenga <em>DiaCraft.</em></h2>
+          <div class="actions"><a class="btn" href="/es/#download">Descargar DiaCraft <span class="arrow arrow-down" aria-hidden="true"></span></a><a data-app="" href="https://diacraft.app/" class="btn btn-ghost">Abrir DiaCraft en el navegador <span class="arrow" aria-hidden="true"></span></a></div>
+          <p class="closing-note">Linux · Windows · macOS · Navegador</p>
+        </div>
+        <img class="closing-art" src="/assets/hashed/octopus.79b55756b738.webp" alt="Un pulpo de estilo grabado sostiene un rectángulo de proceso y un rombo de decisión, unidos por un conector." width="720" height="720" loading="lazy" />
+      </div>
+    </section>
+  </main>
+  <footer class="mast">
+    <div class="ruler" aria-hidden="true"><div class="wrap"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span></div></div>
+    <div class="wrap foot-inner foot-block">
+      <div class="foot-brand">
+        <a class="brand" href="/es/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
+        <p>Programa gratis para hacer diagramas en Linux, Windows, macOS y el navegador. De código abierto, con licencia MIT o Apache 2.0.</p>
+      </div>
+      <nav aria-label="Pie de página">
+        <div><p class="label">Producto</p><a href="/es/features.html">Funciones</a><a href="/es/feature-comparison.html">Comparación de funciones</a><a href="/es/vsdx-editor.html">Alternativa a Visio</a><a href="/es/#download">Descargas</a><a href="/es/browser.html">En el navegador</a><a href="/es/changelog.html">Cambios</a></div>
+        <div><p class="label">Diagramas</p><a href="/es/flowcharts.html">Diagramas de flujo</a><a href="/es/org-charts.html">Organigramas</a><a href="/es/architecture-diagrams.html">Arquitectura</a></div>
+        <div><p class="label">Guías</p><a href="/es/guides/">Todas las guías</a><a href="/es/guides/getting-started.html">Primer diagrama</a><a href="/es/guides/file-formats.html">Formatos de archivo</a><a href="/es/guides/native-format.html">Formato nativo</a><a href="/es/guides/command-line.html">Línea de comandos</a><a href="/es/guides/agents.html">Agentes de IA</a></div>
+        <div><p class="label">Proyecto</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Problemas</a><a href="/es/privacy.html">Privacidad</a></div>
+      </nav>
+    <nav class="languages" aria-label="Idiomas" data-generated="i18n"><a href="/guides/agents.html" hreflang="en" lang="en">English</a> <a href="/de/guides/agents.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/guides/agents.html" hreflang="es" lang="es" aria-current="page">Español</a> <a href="/fr/guides/agents.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/guides/agents.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
+    <p class="translated-by" data-generated="i18n"><a href="https://github.com/intergrado/diacraft/blob/HEAD/docs/translating.md">Traducido con IA; se agradecen las correcciones</a></p>
+      <p class="legal" lang="en">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
+    </div>
+  </footer>
+</body>
+</html>

@@ -7,11 +7,16 @@
 
 pub mod cost;
 
+mod children;
 mod content_part;
+pub(crate) mod content_stream;
 mod data_sets;
+mod finish;
 pub(crate) mod held;
 mod index_part;
 mod known;
+pub(crate) mod lazy;
+mod master_rows;
 mod page_index;
 mod part_open;
 pub(crate) mod reader;
@@ -31,10 +36,10 @@ use std::sync::Arc;
 use diacraft_doc::{
     ColorEntry, Document, Ext, FaceName, Kept, MAX_COLOR_ENTRIES, Master, OdfDoc, Page, Passthrough, RawAttrs, SharedVec, Style, Theme, check_text,
 };
+use diacraft_opc::Package;
 use diacraft_opc::xml::{El, Node};
-use diacraft_opc::{Package, Warning as OpcWarning};
 use diacraft_sheetxml::model::cost::push_bytes;
-use diacraft_sheetxml::price::{self as price, arc_str, heap};
+use diacraft_sheetxml::price::{self as price, arc_str};
 
 use crate::ahead::Taken;
 use crate::error::{LimitKind, VsdxError};
@@ -42,13 +47,13 @@ use crate::limits::Limits;
 use crate::ns::{OD, PK, Scope, ScopeExt, VIS, rel_type};
 use crate::parts::props::{APP_READ, CORE_READ, CT_APP, CT_CORE, Props, is_standard_app, is_standard_core, property_part, read_app, read_core};
 use crate::passthrough::read_u32;
-use crate::read::cost::{MASTER_BYTES, PAGE_BYTES, PARSED_BYTES, REL_ROW_BYTES, STYLE_BYTES, TABLE_ROW_BYTES};
+use crate::read::cost::{MASTER_BYTES, PAGE_BYTES, REL_ROW_BYTES, STYLE_BYTES, TABLE_ROW_BYTES};
 use crate::read::held::Unparsed;
 use crate::read::index_part::IndexKind;
 pub(crate) use crate::read::known::{Known, ReadBack};
+use crate::read::master_rows::MasterRows;
 use crate::read::page_index::page_attrs;
-use crate::read::part_open::{OpenedPart, PartKind};
-use crate::read::reader::{Parsed, Reader, RelMap};
+use crate::read::reader::{Reader, RelMap};
 use crate::read::sheet::{SheetTally, Took, style_link};
 use crate::read::with_parts::{checked_outcome, open_package, read_in_scope};
 use crate::report::{DiacraftPart, ReadReport, Variant};
@@ -63,39 +68,19 @@ enum ThemeFound {
     Place,
 }
 
+/// What leads from the document part and the package to every other part.
+struct Leads {
+    root_rels: diacraft_opc::Rels,
+    doc_name: String,
+    doc_rels: diacraft_opc::Rels,
+}
+
 /// `HashMap::insert` that keeps the first value: whether the key was already there.
 trait InsertFirst {
     fn insert_first(&mut self, key: u32, value: usize) -> bool;
 }
 
 impl<'p> Reader<'p> {
-    /// The package's own warnings, as classes (`opc` words them; this counts them).
-    fn package_warnings(&mut self, warnings: &[OpcWarning]) {
-        for w in warnings {
-            self.opc_warning(w);
-        }
-    }
-
-    fn opc_warning(&mut self, w: &OpcWarning) {
-        let class = match w {
-            OpcWarning::BytesAfterEndRecord { .. } => "opc_bytes_after_end_record",
-            OpcWarning::DirectoryItem { .. } | OpcWarning::MoreDirectoryItems { .. } => "opc_directory_item",
-            OpcWarning::OrphanRelationships { .. } | OpcWarning::MoreOrphanRelationships { .. } => "opc_orphan_relationships",
-            OpcWarning::DuplicateDefault { .. } => "opc_duplicate_default",
-            OpcWarning::DuplicateOverride { .. } => "opc_duplicate_override",
-            OpcWarning::IncompleteContentTypeEntry { .. } => "opc_incomplete_content_type_entry",
-            OpcWarning::IncompleteRelationship { .. } => "opc_incomplete_relationship",
-            OpcWarning::DuplicateRelationshipId { .. } => "opc_duplicate_relationship_id",
-        };
-        self.notes.warn(class, || w.to_string());
-        // A warning that stands for many counts them all.
-        if let OpcWarning::MoreDirectoryItems { count } | OpcWarning::MoreOrphanRelationships { count } = w
-            && let Some(n) = self.notes.report.warning_counts.get_mut(class)
-        {
-            *n = n.saturating_add((*count as u64).saturating_sub(1));
-        }
-    }
-
     /// The relationships of `part`, with the package's warnings about them counted. A part with none has none. **The relationships part is
     /// charged to the document's XML bytes before it is parsed, and its rows to the items**: a package of eighty pages with a hundred
     /// thousand relationships each was twenty-one seconds and 1.1 GB that no budget saw, and the parse is repeated for every call.
@@ -103,7 +88,7 @@ impl<'p> Reader<'p> {
         let rels_name = diacraft_opc::name::rels_part_name(part);
         crate::work::rels_parse();
         let bytes = self.bytes_of(&rels_name);
-        let size = bytes.map_or(0, <[u8]>::len);
+        let size = bytes.as_deref().map_or(0, <[u8]>::len);
         if size > 0 {
             self.current_part = Some(unheld::part_label("a relationships part", &rels_name));
             self.take_xml_bytes(size)?;
@@ -112,8 +97,8 @@ impl<'p> Reader<'p> {
         // beside what it holds now, as every parse of this reader is.
         let rels = match bytes {
             Some(bytes) => {
-                let limits = self.xml_limits(bytes)?;
-                self.pkg.rels_within(part, limits.max_nodes).map_err(|error| self.rels_failure(error, &limits))?
+                let limits = self.xml_limits(&bytes)?;
+                self.pkg.rels_of_bytes(part, &bytes, limits.max_nodes).map_err(|error| self.rels_failure(error, &limits))?
             }
             None => diacraft_opc::Rels::default(),
         };
@@ -166,7 +151,7 @@ impl<'p> Reader<'p> {
                 drop(other);
                 self.sheets.set_aside_back(reserved);
                 self.settle_if_binding(bytes, &limits);
-                let root = crate::work::parse(bytes, &limits).map_err(|error| self.xml_failure(name, error, &limits))?;
+                let root = crate::work::parse(bytes, &limits).map_err(|error| self.xml_failure(name, error))?;
                 let held = self.xml.note(&root);
                 (root, held)
             }
@@ -197,13 +182,29 @@ impl<'p> Reader<'p> {
         Ok(kept)
     }
 
-    /// The bytes of a part, if it exists.
-    pub(crate) fn bytes_of(&self, name: &str) -> Option<&'p [u8]> {
-        let pkg: &'p Package = self.pkg;
-        pkg.part(name)
+    /// The whole document, in the order [`read()`] says; `rows` says what is done with each master.
+    fn read_document(&mut self, rows: &mut dyn MasterRows) -> Result<Document, VsdxError> {
+        let (mut doc, leads) = self.read_to_masters()?;
+        let Leads { root_rels, doc_name, doc_rels } = &leads;
+        self.read_masters(doc_rels, &mut doc, rows)?;
+        self.read_pages(doc_rels, &mut doc)?;
+        self.read_themes(doc_name, doc_rels, &mut doc);
+        self.read_comments(doc_rels, &mut doc)?;
+        self.read_validation(doc_rels, &mut doc)?;
+        // After the pages: a link names a shape.
+        self.read_data_sets(doc_rels, &mut doc)?;
+        self.read_properties(root_rels, &mut doc)?;
+        self.read_windows(doc_rels)?;
+        self.read_diacraft(doc_rels, &mut doc)?;
+        // After DiaCraft's record has been judged: a file with none is read by its anchors (`comments.rs`).
+        crate::parts::comments::finish_threads(&mut doc.comments);
+        self.read_held(&mut doc)?;
+        self.complete_model(&mut doc)?;
+        Ok(doc)
     }
 
-    fn read_document(&mut self) -> Result<Document, VsdxError> {
+    /// The document part: what every other part is read against. → the document with the tables, the styles and the sheet, and the relationships that lead to the rest.
+    fn read_to_masters(&mut self) -> Result<(Document, Leads), VsdxError> {
         // The document part, by relationship.
         let root_rels = self.rels_of("/")?;
         let document_type = rel_type(VIS, "document");
@@ -221,7 +222,8 @@ impl<'p> Reader<'p> {
         let Some(bytes) = self.bytes_of(&doc_name) else {
             return Err(VsdxError::NoDrawingParts("the document relationship names a part the package does not have"));
         };
-        let (root, root_held) = self.parse_part(&doc_name, bytes)?;
+        let (root, root_held) = self.parse_part(&doc_name, &bytes)?;
+        drop(bytes);
         let sc = Scope::empty().enter(&root);
         if !sc.is(&root, "VisioDocument") {
             // Say what was found: a `VisioDocument` in a namespace this reader does not read (2 real files, in a 2003 vocabulary) is not a
@@ -259,22 +261,8 @@ impl<'p> Reader<'p> {
         drop(root);
         self.give_bytes(root_held);
         self.check_style_links(&doc.styles);
-        self.style_ids = doc.styles.iter().map(|s| s.id).collect();
-        self.read_masters(&doc_rels, &mut doc)?;
-        self.read_pages(&doc_rels, &mut doc)?;
-        self.read_themes(&doc_name, &doc_rels, &mut doc);
-        self.read_comments(&doc_rels, &mut doc)?;
-        self.read_validation(&doc_rels, &mut doc)?;
-        // After the pages: a link names a shape.
-        self.read_data_sets(&doc_rels, &mut doc)?;
-        self.read_properties(&root_rels, &mut doc)?;
-        self.read_windows(&doc_rels)?;
-        self.read_diacraft(&doc_rels, &mut doc)?;
-        // After DiaCraft's record has been judged: a file with none is read by its anchors (`comments.rs`).
-        crate::parts::comments::finish_threads(&mut doc.comments);
-        self.read_held(&mut doc)?;
-        self.derive_glue(&mut doc)?;
-        Ok(doc)
+        self.style_ids = Arc::new(doc.styles.iter().map(|s| s.id).collect());
+        Ok((doc, Leads { root_rels, doc_name, doc_rels }))
     }
 
     /// **The connections a page's glue formulas make with no `Connect` element**: worked
@@ -575,11 +563,11 @@ impl<'p> Reader<'p> {
 
     // ----------------------------------------------------------------------------------------------------------- masters
 
-    fn read_masters(&mut self, doc_rels: &diacraft_opc::Rels, doc: &mut Document) -> Result<(), VsdxError> {
+    fn read_masters(&mut self, doc_rels: &diacraft_opc::Rels, doc: &mut Document, rows: &mut dyn MasterRows) -> Result<(), VsdxError> {
         let Some(mut index) = self.open_index_part(doc_rels, IndexKind::Masters)? else {
             return Ok(());
         };
-        let masters = self.master_row(&mut index)?;
+        let masters = self.master_row(&mut index, rows)?;
         self.close_index_part(index, doc, |doc| doc.masters = SharedVec::from_vec(masters))
     }
 
@@ -738,83 +726,6 @@ impl<'p> Reader<'p> {
         Some((target, whole))
     }
 
-    // ----------------------------------------------------------------------------------------------- page and master parts
-
-    /// The shapes and connects of a page or master part, parsed once however many rows name it. `None` (and a note) when it cannot be read:
-    /// not in the package, XML that is not accepted, or a root that is not `PageContents` (or `MasterContents`).
-    ///
-    /// The part is read as that of the page or master `id`: its shapes are the drawing's own where it is read back beside the drawing it was written from (`twin.rs`).
-    ///
-    /// **A part named again is shared and charged again.** The second row gets the first's shapes (one copy, `SharedVec`), but every per-document
-    /// budget is charged for the part as many times as it is used: the shapes, the cells and the items. What the budgets bound is what a walker of
-    /// the document meets, and a walker (`Document::check_limits`, the oracle, a renderer) visits a shared list once for each page that holds it: a
-    /// thousand pages that name one part of a million shapes would otherwise be a document of a billion shapes at the price of one.
-    fn parse_content_part(&mut self, name: &str, is_master: bool, id: u32) -> Result<Option<Parsed>, VsdxError> {
-        // A part is read as a master part or as a page part, and the two are not the same read.
-        let key = format!("{}{}", if is_master { "m:" } else { "p:" }, diacraft_opc::name::fold(name));
-        if let Some(found) = self.parsed.get(&key).cloned() {
-            if let Some(again) = &found {
-                self.charge_again(again)?;
-            }
-            return Ok(found);
-        }
-        self.take_bytes(PARSED_BYTES.saturating_add(heap(key.len())))?;
-        let (items_before, cells_before) = (self.sheets.items_left(), self.sheets.cells_left());
-        let units = self.sheets.units_met();
-        let mut result = self.parse_content_part_uncached(name, is_master)?;
-        if let Some(parsed) = &mut result {
-            self.hold_the_drawings(parsed, is_master, id, units)?;
-            parsed.items = items_before.saturating_sub(self.sheets.items_left());
-            parsed.cells = cells_before.saturating_sub(self.sheets.cells_left());
-        }
-        self.remember(key, result.clone());
-        Ok(result)
-    }
-
-    /// Charges the budgets for one more use of a part that was parsed already.
-    fn charge_again(&mut self, parsed: &Parsed) -> Result<(), VsdxError> {
-        self.shapes_left =
-            self.shapes_left.checked_sub(parsed.shape_count).ok_or(VsdxError::Limit { kind: LimitKind::Shapes, max: self.caps.shapes as u64 })?;
-        self.markers = self.markers.saturating_add(parsed.markers);
-        self.sheets.charge_cells_again(parsed.cells)?;
-        self.take_items(parsed.items)
-    }
-
-    fn parse_content_part_uncached(&mut self, name: &str, is_master: bool) -> Result<Option<Parsed>, VsdxError> {
-        let expected = if is_master { "MasterContents" } else { "PageContents" };
-        // A part that is not XML this reader accepts refuses the file, whatever the reason: not well-formed, a DTD or an entity, or past an
-        // XML limit. A page that opened empty with a warning no one reads would look like a drawing with nothing on it.
-        let kind = if is_master { PartKind::MasterContents } else { PartKind::PageContents };
-        let Some(opened) = self.open_part(name, kind)? else {
-            return Ok(None);
-        };
-        let OpenedPart { root, held, sc, kept: mut root_kept } = opened;
-        let rels = match self.rels_of(name) {
-            Ok(rels) => RelMap::new(rels),
-            // A relationships part the package cannot read is warned of; one that is past a budget of the document is the file's end.
-            Err(VsdxError::Package(_)) => {
-                self.notes.warn("rels_unreadable", || {
-                    format!("the relationships of {} are not readable; its pictures are not loaded", name.escape_debug())
-                });
-                // The part is held as the bytes it is, with the rows it had.
-                self.hold_unreadable(&diacraft_opc::name::rels_part_name(name));
-                RelMap::new(diacraft_opc::Rels::default())
-            }
-            Err(e) => return Err(e),
-        };
-        let (mut parsed, derived, shapes_kept, connects_kept) = self.content_children(&root, &sc, name, is_master, &rels, &mut root_kept)?;
-        // What the part's root, its `Shapes` and its `Connects` hold that the model has no field for goes to the page or master that names the part.
-        self.push_rest(&mut parsed.ext, expected, root_kept)?;
-        self.push_rest(&mut parsed.ext, "Shapes", shapes_kept)?;
-        self.push_rest(&mut parsed.ext, "Connects", connects_kept)?;
-        // The relationships of the part: all but the rows through which a picture was loaded and that say no more than the picture's fields do.
-        self.hold_rows(name, rels.rows(), &derived.ids)?;
-        self.finish_derived(derived);
-        drop(sc);
-        self.release_tree(root, held);
-        Ok(Some(parsed))
-    }
-
     // ----------------------------------------------------------------------------------------------- themes and properties
 
     /// The themes of the drawing: the parts the document part's theme relationships lead to. **A document part with no theme relationship at all**
@@ -866,7 +777,7 @@ impl<'p> Reader<'p> {
             return by_type.into_iter().map(|name| (name, ThemeFound::ContentType)).collect();
         }
         match diacraft_opc::name::resolve(doc_name, CONVENTIONAL_THEME) {
-            Some(place) if pkg.part(&place).is_some() => vec![(place, ThemeFound::Place)],
+            Some(place) if self.has_part(&place) => vec![(place, ThemeFound::Place)],
             _ => Vec::new(),
         }
     }
@@ -900,13 +811,13 @@ impl<'p> Reader<'p> {
         }
         // The part's bytes are kept, and what is read from them is lists of a few entries: charged at three times the part, at the least a few kilobytes. The tree
         // of the parse is bounded by what the pool holds beside that, and is let go before anything else is made.
-        let Some((xml, kept)) = self.reserve_theme(target, bytes, size) else {
+        let Some((xml, kept)) = self.reserve_theme(target, &bytes, size) else {
             return true;
         };
         // The part is looked at whether or not it is a theme, and its bytes count against the budget of theme bytes: a package of parts that only say they are themes
         // costs a parse of what the budget allows, as the same parts behind relationships would.
         *bytes_kept += size;
-        self.finish_theme(target, bytes, found, &xml, kept, themes);
+        self.finish_theme(target, &bytes, found, &xml, kept, themes);
         true
     }
 
@@ -925,12 +836,8 @@ impl<'p> Reader<'p> {
                         .to_owned()
                 });
             }
-            let reached: Vec<(&str, &str)> = root_rels
-                .items
-                .iter()
-                .filter_map(|r| Some((r.ty.as_str(), r.target.as_deref()?)))
-                .filter(|(_, part)| self.pkg.part(part).is_some())
-                .collect();
+            let reached: Vec<(&str, &str)> =
+                root_rels.items.iter().filter_map(|r| Some((r.ty.as_str(), r.target.as_deref()?))).filter(|(_, part)| self.has_part(part)).collect();
             let Some(target) = property_part(&reached, &ty, content_type, |part| self.pkg.content_type(part)).map(str::to_owned) else {
                 self.note_absent_property(root_rels, &ty)?;
                 continue;
@@ -943,7 +850,7 @@ impl<'p> Reader<'p> {
                 continue;
             }
             // The tree of the part is bounded by what the pool holds beside what it holds now, and is held in it while the part is read, as the tree of every part is.
-            let (root, tree) = match self.parse_held(&target, bytes) {
+            let (root, tree) = match self.parse_held(&target, &bytes) {
                 Ok(parsed) => parsed,
                 Err(Unparsed::Memory) => {
                     self.notes
@@ -1023,8 +930,8 @@ impl<'p> Reader<'p> {
         if bytes.len() as u64 > self.limits.max_small_part_bytes {
             return Ok(DiacraftPart::Unreadable("solutions index too large"));
         }
-        let Ok(xml) = self.xml_limits(bytes) else { return Ok(DiacraftPart::Unreadable("solutions index not read: the memory is spent")) };
-        let Ok(root) = crate::work::parse(bytes, &xml) else { return Ok(DiacraftPart::Unreadable("solutions index not XML")) };
+        let Ok(xml) = self.xml_limits(&bytes) else { return Ok(DiacraftPart::Unreadable("solutions index not read: the memory is spent")) };
+        let Ok(root) = crate::work::parse(&bytes, &xml) else { return Ok(DiacraftPart::Unreadable("solutions index not XML")) };
         // The tree of the index is alive while the solutions are read beside it: held in the pool until it is let go.
         let index_tree = crate::read::unheld::tree_bytes(&root);
         if self.take_exact(index_tree).is_err() {
@@ -1107,9 +1014,9 @@ impl<'p> Reader<'p> {
             !skipped.is_empty() && own.children.iter().all(|c| matches!(c, diacraft_doc::RawNode::Text(t) if crate::passthrough::is_blank(t)));
         doc.diacraft = if empty { None } else { Some(Arc::new(own)) };
         let items: Vec<crate::carry::Item<'_>> = known.iter().map(|(_, item)| *item).collect();
-        self.carry_items(doc, &items, &part_rels);
+        self.carry_of_document(doc, &items, &part_rels);
         self.give_bytes(tree);
-        let no_rels = self.pkg.part(&diacraft_opc::name::rels_part_name(&part)).is_none() || carried_rels;
+        let no_rels = !self.has_part(&diacraft_opc::name::rels_part_name(&part)) || carried_rels;
         if only_rows && only_data && no_rels {
             self.held.solution = Some((index.to_owned(), part));
         } else if only_data && no_rels {
@@ -1152,45 +1059,6 @@ impl<'p> Reader<'p> {
             self.named.insert(key.clone(), rels.items.iter().filter_map(|r| r.target.as_deref()).map(diacraft_opc::name::fold).collect());
         }
         self.named.get(&key)
-    }
-
-    /// Fills in the report once the document is built.
-    pub(crate) fn finish(&mut self, doc: Option<&Document>, file_bytes: usize) -> ReadReport {
-        let mut report = std::mem::take(&mut self.notes.report);
-        let stats = &mut report.stats;
-        stats.file_bytes = file_bytes as u64;
-        stats.zip_rows = self.pkg.rows();
-        stats.parts = self.pkg.parts().count();
-        stats.uncompressed_bytes = self.pkg.parts().filter_map(|p| self.pkg.part(p)).map(|b| b.len() as u64).fold(0u64, u64::saturating_add);
-        stats.max_part_bytes = self.pkg.parts().filter_map(|p| self.pkg.part(p)).map(|b| b.len() as u64).max().unwrap_or(0);
-        stats.max_part_name_bytes = self.pkg.parts().map(str::len).max().unwrap_or(0);
-        stats.content_type_rows = self.pkg.content_types().defaults.len().saturating_add(self.pkg.content_types().overrides.len());
-        stats.max_rels_bytes = self.max_rels_bytes;
-        stats.max_rels_rows = self.max_rels_rows;
-        stats.max_xml_items = self.xml.items;
-        stats.max_xml_depth = self.xml.depth;
-        stats.max_xml_attr_bytes = self.xml.attr_bytes;
-        // A refused file has no document: the counts are those of what had been read.
-        stats.styles = doc.map_or(self.styles_read, |d| d.styles.len());
-        stats.masters = doc.map_or(self.masters_read, |d| d.masters.len());
-        stats.pages = doc.map_or(self.pages_read, |d| d.pages.len());
-        stats.shapes = self.caps.shapes.saturating_sub(self.shapes_left).saturating_sub(self.markers);
-        stats.max_shape_depth = self.max_shape_depth;
-        let sheets = self.sheets.stats();
-        stats.cells = sheets.cells;
-        stats.items = sheets.items;
-        stats.xml_bytes = self.limits.max_xml_bytes.saturating_sub(self.xml_bytes_left);
-        stats.formula_nodes = sheets.formula_nodes;
-        stats.max_cells_in_one_place = sheets.max_cells_in_one_place;
-        stats.max_sections_in_a_sheet = sheets.max_sections_in_a_sheet;
-        stats.max_rows_in_a_section = sheets.max_rows_in_a_section;
-        stats.media_bytes = self.media.bytes;
-        stats.memory_bytes = sheets.bytes;
-        stats.memory_peak = sheets.bytes_peak;
-        stats.max_tree_bytes = self.xml.tree_bytes;
-        stats.connects = self.connects;
-        report.stats.formula_cells = sheets.formula_cells;
-        report
     }
 }
 

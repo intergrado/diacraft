@@ -12,15 +12,15 @@ The Data tab is about the data shapes hold: bringing it in from a file, showing 
 - [Quick Import](ctl:QuickDataLinkDataToShapes) brings a workbook or a text file into the drawing in one step.
 - [Custom Import](ctl:DataLinkDataToShapes) lets you choose the sheet, the columns and the rows. See [Import data from a file](topic:import-data).
 - [Refresh All](ctl:RefreshMenu) reads the files of the data sets again and updates the linked shapes: see [Refresh data from its file](topic:refresh-data). A script or an agent can [refresh a data set](topic:data-sets#refresh) from its file too.
-- **Create** is greyed, and its tip says "Not available yet": DiaCraft does not build a drawing from data or read a database.
+- **Create** is grayed, and its tip says "Not available yet": DiaCraft does not build a drawing from data or read a database.
 
 You can also type the data into shapes yourself: see [Keep data in a shape](topic:shape-data). To build an organization chart from a list of people, use the **Organization Chart Wizard** in File, New. It reads a file of employees: see [Start a drawing from a template](topic:start-from-template#template-setup).
 
 ## Data Graphics {#data-graphics}
 
-[Data Graphics](ctl:DataGraphicCalloutsGallery) puts a graphic under the shapes selected, in one of 16 styles. Five of the styles show a field of the shape and change as the field changes. **No Data Graphic** takes it off. It is greyed while the page has no shapes. See [Show a shape's data as a graphic](topic:data-graphics).
+[Data Graphics](ctl:DataGraphicCalloutsGallery) puts a graphic under the shapes selected, in one of 16 styles. Five of the styles show a field of the shape and change as the field changes. **No Data Graphic** takes it off. It is grayed while the page has no shapes. See [Show a shape's data as a graphic](topic:data-graphics).
 
-[Position](ctl:DataGraphicPosition) moves the item of the field you chose in [Data Graphic Fields](ctl:DataOptionsPane) on the shapes selected, and [Configure](ctl:DataGraphicsConfigure) opens its settings in the **Edit Item** dialog. Both are greyed while no shape is selected. See [Change a field's item](topic:data-graphics#configure).
+[Position](ctl:DataGraphicPosition) moves the item of the field you chose in [Data Graphic Fields](ctl:DataOptionsPane) on the shapes selected, and [Configure](ctl:DataGraphicsConfigure) opens its settings in the **Edit Item** dialog. Both are grayed while no shape is selected. See [Change a field's item](topic:data-graphics#configure).
 
 ## Auto Space {#auto-space}
 
@@ -32,14 +32,15 @@ You can also type the data into shapes yourself: see [Keep data in a shape](topi
 - The shapes keep their rows and columns: the first column and the top row stay where they are.
 - A data graphic counts as part of its shape, so graphics do not run into the next shape.
 
-Connectors follow the shapes and are routed again. Auto Space is greyed while the drawing has no shapes. It is one step, and it is no step when nothing moves. The spacing is the page's: set it with [Spacing Options...](ctl:SpacingOptionsDialog) in Home, Arrange, Position.
+Connectors follow the shapes and are routed again. Auto Space is grayed while the drawing has no shapes. It is one step, and it is no step when nothing moves. The spacing is the page's: set it with [Spacing Options...](ctl:SpacingOptionsDialog) in Home, Arrange, Position.
 
 ## Display Data {#display-data}
 
 [Insert Legend](ctl:LegendInsertGallery) puts a legend on the page for the data graphics of your own that its shapes show. Choose **Horizontal** to lay its fields side by side, or **Vertical** to lay them one under the next. It is one undo step.
 
-- The legend is titled **Legend**. It has a box for each field that a data graphic shows, with the field's name on top. The fields of colour items come first.
-- A fill colour item gives a square of each colour, with its value or its range. An icon item gives an icon for each rule in use, with the rule in words, such as "greater than 50". A text item gives one line with its style. A data bar gives a sample that reads 75.
+- The legend is titled **Legend**. It has a box for each field that a data graphic shows, with the field's name on top. The fields of color items come first.
+- A fill color item gives a square of each color, with its value or its range. An icon item gives an icon for each rule in use, with the rule in words, such as "greater than 50".
+- A data bar gives a sample that reads 75. A text item gives no entry, and a field shown by text items only has no box.
 - The legend stands to the right of everything on the page. It shows the data graphics as they are when you insert it and does not change with them: insert a new legend to show a change. A second legend leaves the first as it is.
 - Its parts are ordinary shapes. Select, move, edit or delete any of them.
 
@@ -55,7 +56,7 @@ A page with no data graphic of your own has nothing for a legend to show, and In
 
 ## Advanced Data Linking {#linking}
 
-[Link Data](ctl:DataAutomaticallyLink) links the rows of a data set to shapes by what the shapes say: see [Link shapes to rows of data](topic:link-data). It is greyed until the drawing holds a data set: to make one, see [Import data from a file](topic:import-data).
+[Link Data](ctl:DataAutomaticallyLink) links the rows of a data set to shapes by what the shapes say: see [Link shapes to rows of data](topic:link-data). It is grayed until the drawing holds a data set: to make one, see [Import data from a file](topic:import-data).
 
 [Advanced Data Graphics](ctl:DataGraphicsGallery) opens the data graphics gallery above three rows:
 

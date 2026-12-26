@@ -229,7 +229,7 @@ fn character_row(i: u32, cell: &str, name: &str) -> impl FnOnce(ShapeBuilder) ->
 fn a_new_drawings_font_table_is_not_empty_and_the_schema_like_check_holds_for_the_whole_part() {
     let written = write_new(&Document::new_blank());
     let names = font_table(&part(&written.bytes, "/visio/document.xml"));
-    assert_eq!(names.len(), 1, "no cell names a face, so the one default face");
+    assert_eq!(names, ["Calibri"], "the root names its face, so the table lists it and no other");
     // The reader sees the table; the model the writer hands back is the caller's own (an empty table), as it is for the unknown elements.
     assert_eq!(read_ok(&written.bytes).0.fonts.iter().map(|f| f.name_u.to_string()).collect::<Vec<_>>(), names);
     assert!(written.document.fonts.is_empty());
@@ -253,8 +253,8 @@ fn the_faces_the_cells_name_are_in_the_table_and_the_markers_are_not() {
     let names = font_table(&part(&written.bytes, "/visio/document.xml"));
     assert_eq!(
         names,
-        ["Alpha Face", "Beta Face", "Delta Face", "Gamma Face", "Zeta Face"],
-        "in name order; no `0`, `Themed` or empty name; no default face"
+        ["Alpha Face", "Beta Face", "Calibri", "Delta Face", "Gamma Face", "Zeta Face"],
+        "in name order, with the face the root names; no `0`, `Themed` or empty name"
     );
     // The model's table was empty and stays so in the model the writer returns (the next save must not take the file's longer table for an edit).
     assert!(written.document.fonts.is_empty());
@@ -270,15 +270,15 @@ fn the_models_own_table_comes_first_as_it_is_and_a_name_in_it_is_not_added_twice
     let mut doc = DocBuilder::new().page(1, PageBuilder::new().shape(character_row(0, "Font", "Alpha Face")(ShapeBuilder::new(1)))).build();
     doc.fonts = Arc::new(vec![alpha.clone()]);
     let written = write_new(&doc);
-    assert_eq!(font_table(&part(&written.bytes, "/visio/document.xml")), ["Alpha Face"]);
+    assert_eq!(font_table(&part(&written.bytes, "/visio/document.xml")), ["Alpha Face", "Calibri"]);
     let read_back = read_ok(&written.bytes).0;
-    assert_eq!(read_back.fonts.as_ref(), &vec![alpha]);
+    assert_eq!(read_back.fonts.first(), Some(&alpha));
 
     // With a cell that names another face: the model's row first, then the added one.
     let mut doc = DocBuilder::new().page(1, PageBuilder::new().shape(character_row(0, "Font", "Beta Face")(ShapeBuilder::new(1)))).build();
     doc.fonts = Arc::new(vec![FaceName { name_u: Arc::from("Zed Face"), raw: RawAttrs::new(), ext: Default::default() }]);
     let written = write_new(&doc);
-    assert_eq!(font_table(&part(&written.bytes, "/visio/document.xml")), ["Zed Face", "Beta Face"]);
+    assert_eq!(font_table(&part(&written.bytes, "/visio/document.xml")), ["Zed Face", "Beta Face", "Calibri"]);
     assert_eq!(written.document.fonts, doc.fonts, "the baseline is the caller's table");
 }
 
@@ -288,7 +288,7 @@ fn a_saved_new_drawing_saved_again_does_not_empty_or_shrink_its_font_table() {
     let mut doc = DocBuilder::new().page(1, PageBuilder::new().shape(character_row(0, "Font", "Beta Face")(ShapeBuilder::new(1)))).build();
     let first = write_new(&doc);
     let table = font_table(&part(&first.bytes, "/visio/document.xml"));
-    assert_eq!(table, ["Beta Face"]);
+    assert_eq!(table, ["Beta Face", "Calibri"]);
     // No edit: the document part is the file's own bytes.
     let again = save(&doc, &first.bytes, &first.document);
     assert_eq!(part(&again.bytes, "/visio/document.xml"), part(&first.bytes, "/visio/document.xml"));
@@ -297,10 +297,10 @@ fn a_saved_new_drawing_saved_again_does_not_empty_or_shrink_its_font_table() {
     let again = save(&doc, &first.bytes, &first.document);
     assert_eq!(part(&again.bytes, "/visio/document.xml"), part(&first.bytes, "/visio/document.xml"));
     assert_eq!(font_table(&part(&again.bytes, "/visio/document.xml")), table);
-    // A table the session then gives itself replaces the file's, as an edit of the table does for a file that was read.
+    // A table the session then gives itself replaces the file's, but for the rows of the faces that a cell or the root still names, each at its place.
     doc.fonts = Arc::new(vec![FaceName { name_u: Arc::from("Late Face"), raw: RawAttrs::new(), ext: Default::default() }]);
     let later = save(&doc, &first.bytes, &first.document);
-    assert_eq!(font_table(&part(&later.bytes, "/visio/document.xml")), ["Late Face"]);
+    assert_eq!(font_table(&part(&later.bytes, "/visio/document.xml")), ["Beta Face", "Calibri", "Late Face"]);
 
     // A new drawing with nothing that names a face, saved twice.
     let blank = Document::new_blank();
@@ -334,7 +334,8 @@ fn the_names_a_drawing_adds_to_the_table_are_capped() {
     let written = write_new(&doc);
     let names = font_table(&part(&written.bytes, "/visio/document.xml"));
     assert_eq!(names.len(), 1_024);
-    assert_eq!(names.first().map(String::as_str), Some("Face 0000"));
+    assert_eq!(names.first().map(String::as_str), Some("Calibri"), "the root's face is named first");
+    assert_eq!(names.get(1).map(String::as_str), Some("Face 0000"));
     // And the drawing reads back whole.
     assert_eq!(read(&written.bytes, &diacraft_vsdx::Limits::default()).unwrap().0.pages.len(), 1);
 }

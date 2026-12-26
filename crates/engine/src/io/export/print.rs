@@ -22,6 +22,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use craft_i18n::{CalendarDate, DateFormat, DateLength, DateStyle, Region, TimePrecision};
 use diacraft_doc::Document;
@@ -84,32 +85,33 @@ impl PrintOrigin {
     /// The moment of the print as the fields tell it.
     fn local_datetime(&self) -> Option<jiff::civil::DateTime> {
         let instant = jiff::Timestamp::from_second(self.unix_seconds?).ok()?;
-        let zone = self.zone.clone().unwrap_or_else(local_zone);
+        let zone = self.zone.clone().unwrap_or_else(crate::local_time::zone);
         Some(zone.to_datetime(instant))
     }
 
-    /// The timestamp as fine as the unescaped fields in the preview need it.
+    /// The timestamp as fine as the preview is drawn again for: the minute for a time field (`&t` prints seconds too, those of the moment the preview was
+    /// drawn), the day for a date alone. `None` where no field of a header or footer tells either.
     pub fn preview_clock_key(&self, doc: &Document) -> Option<String> {
-        let (mut uses_date, mut uses_time) = (false, false);
-        for slot in doc.print_header_footer().text.into_iter().flatten() {
-            let mut chars = slot.chars();
-            while let Some(c) = chars.next() {
-                if c == '&' {
-                    match chars.next() {
-                        Some('d' | 'D') => uses_date = true,
-                        Some('t' | 'T') => uses_time = true,
-                        _ => {}
-                    }
-                }
-            }
-        }
-        let format = match (uses_date, uses_time) {
-            (true, true) => "%Y-%m-%dT%H:%M:%S",
+        let format = match clock_fields(doc) {
+            (true, true) => "%Y-%m-%dT%H:%M",
             (true, false) => "%Y-%m-%d",
-            (false, true) => "%H:%M:%S",
+            (false, true) => "%H:%M",
             (false, false) => return None,
         };
         Some(self.local_datetime()?.strftime(format).to_string())
+    }
+
+    /// How long from the origin's moment until [`Self::preview_clock_key`] can move: to the next minute for a time field, to the next hour for a date alone
+    /// (the day turns on an hour in every zone, and a day of a clock change is not 24 hours long). `None` where no field tells either.
+    pub fn preview_clock_wait(&self, doc: &Document) -> Option<Duration> {
+        let (uses_date, uses_time) = clock_fields(doc);
+        if !uses_date && !uses_time {
+            return None;
+        }
+        let at = self.local_datetime()?;
+        let (minute, second) = (u64::try_from(at.minute()).ok()?, u64::try_from(at.second()).ok()?);
+        let (period, into) = if uses_time { (60, second) } else { (3600, minute * 60 + second) };
+        Some(Duration::from_secs(period - into % period))
     }
 
     fn fields(&self, doc: &Document) -> PrintFields {
@@ -138,6 +140,24 @@ impl PrintOrigin {
     }
 }
 
+/// Whether the header and footer hold a date field (`&d`, `&D`) and a time field (`&t`, `&T`); an escaped ampersand is no code.
+fn clock_fields(doc: &Document) -> (bool, bool) {
+    let (mut uses_date, mut uses_time) = (false, false);
+    for slot in doc.print_header_footer().text.into_iter().flatten() {
+        let mut chars = slot.chars();
+        while let Some(c) = chars.next() {
+            if c == '&' {
+                match chars.next() {
+                    Some('d' | 'D') => uses_date = true,
+                    Some('t' | 'T') => uses_time = true,
+                    _ => {}
+                }
+            }
+        }
+    }
+    (uses_date, uses_time)
+}
+
 /// The moment as the regional formats take it; none for a year they cannot hold.
 fn regional_time(at: &jiff::civil::DateTime) -> Option<craft_i18n::DateTime> {
     let date = CalendarDate::new(i64::from(at.year()), u8::try_from(at.month()).ok()?, u8::try_from(at.day()).ok()?)?;
@@ -159,27 +179,6 @@ pub fn system_short_date_and_time(at: jiff::civil::DateTime) -> Option<(String, 
         let [short_date, _, time] = regional_fields(formats, moment);
         (short_date, time)
     }))
-}
-
-/// The computer's time zone: the system's, or UTC when the system names none jiff can read.
-#[cfg(not(target_arch = "wasm32"))]
-fn local_zone() -> TimeZone {
-    TimeZone::system()
-}
-
-/// The browser's offset from UTC now, which is the offset of the print's moment: the web build carries no zone database. UTC if the browser gives none.
-#[cfg(target_arch = "wasm32")]
-#[expect(clippy::cast_possible_truncation, reason = "a time-zone offset in seconds is within plus or minus 14 hours")]
-fn local_zone() -> TimeZone {
-    // `getTimezoneOffset` is in minutes west of UTC.
-    let minutes = js_sys::Date::new_0().get_timezone_offset();
-    let east = -minutes * 60.0;
-    if !(east.is_finite() && east.abs() <= 86_400.0) {
-        return TimeZone::UTC;
-    }
-    // A finite value of at most a day of seconds.
-    let seconds = east.round() as i32;
-    jiff::tz::Offset::from_seconds(seconds).map_or(TimeZone::UTC, TimeZone::fixed)
 }
 
 /// Plans a print of `pages`.
@@ -214,12 +213,9 @@ pub fn custom_range(from: u32, to: u32, count: usize) -> Option<Range<usize>> {
     (first >= 1 && first <= last && last <= count).then(|| first - 1..last)
 }
 
-/// **Print Selection**: the page's plan, its sheets kept where the box of what the shapes draw reaches them (by [`SELECTION_REACH`]), each
-/// drawing only those shapes' top shapes.
-fn plan_selection(doc: &Document, page: u32, shapes: &[u32]) -> Result<JobPlan, PrintError> {
-    if shapes.is_empty() {
-        return Err(PrintError::NothingSelected);
-    }
+/// The top shapes of the page `page` that hold the shapes `shapes`, sorted and once each: a member prints with the top shape it is in. A
+/// shape that is not there is refused.
+pub(crate) fn top_shapes(doc: &Document, page: u32, shapes: &[u32]) -> Result<Vec<u32>, PrintError> {
     let found = doc.page(page).ok_or(PrintError::NoSuchPage(page))?;
     let name = found.name.to_string();
     let wanted: HashSet<u32> = shapes.iter().copied().take(MAX_PRINT_SHAPES).collect();
@@ -227,12 +223,21 @@ fn plan_selection(doc: &Document, page: u32, shapes: &[u32]) -> Result<JobPlan, 
     let mut tops: Vec<u32> = Vec::with_capacity(wanted.len());
     for id in shapes.iter().take(MAX_PRINT_SHAPES) {
         let shape = at.get(id).ok_or_else(|| PrintError::NoShape { page: name.clone(), id: *id })?;
-        // A member prints with the top shape it is in.
         let top = shape.path.first().and_then(|i| usize::try_from(*i).ok()).and_then(|i| found.shapes.get(i)).map(|s| s.id);
         tops.push(top.ok_or_else(|| PrintError::NoShape { page: name.clone(), id: *id })?);
     }
     tops.sort_unstable();
     tops.dedup();
+    Ok(tops)
+}
+
+/// **Print Selection**: the page's plan, its sheets kept where the box of what the shapes draw reaches them (by [`SELECTION_REACH`]), each
+/// drawing only those shapes' top shapes.
+fn plan_selection(doc: &Document, page: u32, shapes: &[u32]) -> Result<JobPlan, PrintError> {
+    if shapes.is_empty() {
+        return Err(PrintError::NothingSelected);
+    }
+    let tops = top_shapes(doc, page, shapes)?;
     let mut plan = plan_page(doc, page)?;
     if plan.sheets.len() > 1
         && let Some(drawn) = crate::draw::drawn_extent(doc, page, &tops, crate::draw::units_per_inch(doc, page))

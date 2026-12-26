@@ -33,8 +33,12 @@ fn the_message_names_the_first_three_stencils_that_were_not_opened_again_and_cou
 
 #[test]
 fn a_stencil_that_did_not_open_again_is_told_by_the_kind_of_trouble_and_by_name() {
-    let refused =
-        EngineError::CannotOpen { cmd: "stencil.open".to_owned(), problem: diacraft_engine::OpenProblem::OutOfMemory, msg: "words".to_owned() };
+    let refused = EngineError::CannotOpen {
+        cmd: "stencil.open".to_owned(),
+        problem: diacraft_engine::OpenProblem::OutOfMemory,
+        refusal: None,
+        msg: "words".to_owned(),
+    };
     assert_eq!(not_opened_again("Big.vssx", &refused), "There is not enough memory to open Big.vssx. It was not opened again in the new drawing.");
     let other = EngineError::Failed { cmd: "stencil.open".to_owned(), msg: "this is a drawing, not a stencil".to_owned() };
     let words = not_opened_again("Plan.vsdx", &other);
@@ -133,7 +137,7 @@ fn the_ids_the_window_keeps_follow_the_stencil_files_a_drawing_that_is_read_open
     write_zorblax("gamma", 3);
     std::fs::remove_file(&delta).unwrap();
     let mut session = Session::new();
-    reopen(&mut session, &app.stencil_paths());
+    reopen(&mut session, &app.stencil_paths(false));
     app.session = session;
     app.stencils_after_open();
 

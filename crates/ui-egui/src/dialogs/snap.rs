@@ -9,14 +9,19 @@
 //! `docs/commands/page.md`, "Snapping in the window", gives the rules.
 
 mod snap_tab;
+mod strength_label;
 
 pub(crate) use snap_tab::SnapTab;
 
 use diacraft_engine::snap::{Angles, OPTIONS, STRENGTH_MAX, STRENGTHS, SnapSettings, StrengthDef, strength_pixels};
-use egui::{Context, CornerRadius, Id, Key, Modifiers, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
+use egui::{Context, CornerRadius, Id, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 use serde_json::{Map, Value, json};
 
+use diacraft_i18n::{filled, n_, reason, text, tl};
+use strength_label::strength_label;
+
 use crate::app::DiacraftApp;
+use crate::commands::refusal::refusal_words;
 use crate::window::sentence::sentence;
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets;
@@ -24,47 +29,47 @@ use crate::window::widgets::{BoxMark, paint_check_box};
 
 /// What a shape snaps to: the flags of `SnapSettings`, in the order of the table.
 pub(crate) const SNAP_TO: &[Row] = &[
-    ("ruler", "Ruler subdivisions"),
-    ("grid", "Grid"),
-    ("guides", "Guides"),
-    ("snap_handles", "Selection handles"),
-    ("snap_vertices", "Vertices"),
-    ("snap_connection_points", "Connection points"),
-    ("snap_geometry", "Shape outlines"),
-    ("alignment_box", "Alignment box"),
-    ("snap_extensions", "Shape extensions"),
-    ("intersections", "Intersections"),
+    ("ruler", n_!("Ruler subdivisions")),
+    ("grid", n_!("Grid")),
+    ("guides", n_!("Guides")),
+    ("snap_handles", n_!("Selection handles")),
+    ("snap_vertices", n_!("Vertices")),
+    ("snap_connection_points", n_!("Connection points")),
+    ("snap_geometry", n_!("Shape outlines")),
+    ("alignment_box", n_!("Alignment box")),
+    ("snap_extensions", n_!("Shape extensions")),
+    ("intersections", n_!("Intersections")),
 ];
 
 /// What a connector's end glues to: the flags of `GlueSettings`, in the order of the table.
 pub const GLUE_TO: &[Row] = &[
-    ("glue_guides", "Guides"),
-    ("glue_handles", "Shape handles"),
-    ("glue_vertices", "Shape vertices"),
-    ("glue_connection_points", "Connection points"),
-    ("glue_geometry", "Shape geometry"),
+    ("glue_guides", n_!("Guides")),
+    ("glue_handles", n_!("Shape handles")),
+    ("glue_vertices", n_!("Shape vertices")),
+    ("glue_connection_points", n_!("Connection points")),
+    ("glue_geometry", n_!("Shape geometry")),
 ];
 
 /// The shape extension lines: the flags of `SnapExtensions`, in the order of the table.
 pub const EXTENSIONS: &[Row] = &[
-    ("ext_alignment_box", "Alignment box extension"),
-    ("ext_centre_axes", "Center axes"),
-    ("ext_tangents", "Tangents inside curves"),
-    ("ext_segment_ends", "Segment end points"),
-    ("ext_segment_midpoints", "Segment midpoints"),
-    ("ext_linear", "Linear extension"),
-    ("ext_curved", "Curved extension"),
-    ("ext_perpendicular_end", "Perpendicular at an end point"),
-    ("ext_perpendicular_mid", "Perpendicular at a midpoint"),
-    ("ext_horizontal_end", "Horizontal line at an end point"),
-    ("ext_vertical_end", "Vertical line at an end point"),
-    ("ext_ellipse_centres", "Ellipse center points"),
-    ("ext_isometric", "Isometric angle lines"),
+    ("ext_alignment_box", n_!("Alignment box extension")),
+    ("ext_centre_axes", n_!("Center axes")),
+    ("ext_tangents", n_!("Tangents inside curves")),
+    ("ext_segment_ends", n_!("Segment end points")),
+    ("ext_segment_midpoints", n_!("Segment midpoints")),
+    ("ext_linear", n_!("Linear extension")),
+    ("ext_curved", n_!("Curved extension")),
+    ("ext_perpendicular_end", n_!("Perpendicular at an end point")),
+    ("ext_perpendicular_mid", n_!("Perpendicular at a midpoint")),
+    ("ext_horizontal_end", n_!("Horizontal line at an end point")),
+    ("ext_vertical_end", n_!("Vertical line at an end point")),
+    ("ext_ellipse_centres", n_!("Ellipse center points")),
+    ("ext_isometric", n_!("Isometric angle lines")),
 ];
 
 /// The two switches, each at the head of its column.
-pub(crate) const SNAP_SWITCH: Row = ("snap", "Snap");
-pub(crate) const GLUE_SWITCH: Row = ("glue", "Glue");
+pub(crate) const SNAP_SWITCH: Row = ("snap", n_!("Snap"));
+pub(crate) const GLUE_SWITCH: Row = ("glue", n_!("Glue"));
 
 /// The height of a box's row, in points.
 const ROW_H: f32 = 22.0;
@@ -73,21 +78,27 @@ const ROW_H: f32 = 22.0;
 const COLUMN_MIN: f32 = 200.0;
 
 /// The line under Glue to: the boxes that are saved with the drawing and do not act yet.
-pub const GENERAL_NOTE: &str = "Saved, not acted on yet: a connector's end pulled to a shape handle, vertex or geometry is left there unglued.";
+pub const GENERAL_NOTE: &str = n_!("Saved, not acted on yet: a connector's end pulled to a shape handle, vertex or geometry is left there unglued.");
 
 /// The line under the extension lines: when they show, in our words.
-pub(crate) const EXTENSIONS_NOTE: &str = "With Shape extensions ticked on the General tab, move a drawing tool over a side or a curve of a shape: dotted lines show where it can go on, \
-                                   and a point near one snaps to it.";
+pub(crate) const EXTENSIONS_NOTE: &str = n_!(
+    "With Shape extensions ticked on the General tab, move a drawing tool over a side or a curve of a shape: dotted lines show where it can go on, \
+     and a point near one snaps to it."
+);
 
 /// The label of the box of the isometric angles.
-const ANGLES_LABEL: &str = "Isometric angles (deg):";
+const ANGLES_LABEL: &str = n_!("Isometric angles (deg):");
 
 /// The line under the strength rows: what the numbers are, in our words.
-pub(crate) const STRENGTH_NOTE: &str = "Each number is how far, in screen pixels, that kind of target pulls a shape. A low number lets a shape stick to whatever is near. A high \
-                                 one keeps it to that kind even when others are near. Extensions also sets how far the dynamic grid's alignment lines pull.";
+pub(crate) const STRENGTH_NOTE: &str =
+    n_!("Each number is how far, in screen pixels, that kind of target pulls a shape. A low number lets a shape stick to whatever is near. A high \
+     one keeps it to that kind even when others are near. Extensions also sets how far the dynamic grid's alignment lines pull.");
 
 /// The most the slider reaches: the number box goes to [`STRENGTH_MAX`], and a number past this puts the thumb at the strong end.
 pub(crate) const SLIDER_MAX: u16 = 30;
+
+/// The most characters a number box takes: the digits of [`STRENGTH_MAX`], so that a number past it cannot be typed.
+const STRENGTH_DIGITS: usize = 3;
 
 /// The width of a row's label, and of its number box, in points.
 const LABEL_W: f32 = 76.0;
@@ -176,10 +187,13 @@ impl SnapDialog {
     /// Why OK is refused: the first row whose box does not say a whole number of pixels from 0 to 999, then the angles that are no list of angles while their option is ticked.
     fn refusal(&self) -> Option<String> {
         let strength = STRENGTHS.iter().zip(&self.texts).find(|(_, text)| strength_pixels(text).is_none());
-        let strength = strength.map(|(def, _)| format!("{} strength: type a whole number of screen pixels from 0 to {STRENGTH_MAX}.", def.label));
+        let strength = strength.map(|(def, _)| {
+            let form = tl!("{target} strength: type a whole number of screen pixels from 0 to {most}.");
+            filled(form, &[("target", text(strength_label(def))), ("most", &STRENGTH_MAX.to_string())])
+        });
         strength.or_else(|| {
             let why = Angles::parse(&self.angles).err().filter(|_| self.draft.ext_isometric)?.to_string();
-            Some(sentence(&why))
+            Some(sentence(&reason(&why)))
         })
     }
 
@@ -233,7 +247,7 @@ impl DiacraftApp {
             Ok(_) => self.close_snap_dialog(),
             Err(e) => {
                 if let Some(d) = self.ui.snap_dialog.as_mut() {
-                    d.error = Some(e.to_string());
+                    d.error = Some(refusal_words(&e));
                 }
             }
         }
@@ -256,7 +270,7 @@ impl DiacraftApp {
     }
 
     pub(crate) fn snap_dialog(&mut self, ctx: &Context, t: Tokens) {
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(280.0, 520.0);
         let Some(mut dialog) = self.ui.snap_dialog.take() else { return };
         // The content is as tall as its tab needs, to a size that depends on the tab and the window and on nothing the controls find (a dialog that changes its size as its
@@ -265,18 +279,20 @@ impl DiacraftApp {
         let (mut ok, mut cancel) = (false, false);
         // Enter is OK while no control has the keyboard; a control that has it (reached by Tab) takes Enter as a press of its own, as egui gives it, so
         // Enter on a box ticks it and on Cancel cancels. Taken before the controls are drawn, so that nothing else sees it.
-        if crate::window::widgets::take_default_enter(ctx) {
+        if crate::window::widgets::take_default_enter(ctx, self.ui.menu_was_open) {
             ok = true;
         }
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("snap_glue_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("snap_glue_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Snap & Glue").font(theme::font(size::TAB + 1.0)).color(t.text));
+            ui.label(RichText::new(tl!("Snap & Glue")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 for tab in SnapTab::ALL {
-                    let r =
-                        ui.add(egui::Button::selectable(dialog.tab == tab, RichText::new(tab.name()).font(theme::font(size::LABEL)).color(t.text)));
+                    let r = ui.add(egui::Button::selectable(
+                        dialog.tab == tab,
+                        RichText::new(text(tab.name())).font(theme::font(size::LABEL)).color(t.text),
+                    ));
                     seen.push((format!("snapglue.tab.{}", tab.name()), r.rect, true));
                     if r.clicked() {
                         dialog.tab = tab;
@@ -309,7 +325,7 @@ impl DiacraftApp {
             }
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "snap_glue", Some(dialog.tab.name()));
-                for (label, key, primary) in [("OK", "snapglue.ok", true), ("Cancel", "snapglue.cancel", false)] {
+                for (label, key, primary) in [(tl!("OK"), "snapglue.ok", true), (tl!("Cancel"), "snapglue.cancel", false)] {
                     let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                     seen.push((key.to_owned(), b.rect, true));
                     if b.clicked() {
@@ -322,7 +338,7 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        if crate::window::widgets::take_escape(ctx, self.ui.menu_was_open) {
             cancel = true;
         }
         self.ui.snap_dialog = Some(dialog);
@@ -397,7 +413,7 @@ fn check_box(
     let b = egui::Rect::from_center_size(egui::pos2(rect.left() + 11.0, rect.center().y), vec2(14.0, 14.0));
     let mark = if on { BoxMark::Tick(t.accent_text) } else { BoxMark::Clear };
     paint_check_box(&painter, b, if on { t.accent } else { t.input_fill }, t.input_border, mark);
-    painter.text(egui::pos2(rect.left() + 26.0, rect.center().y), egui::Align2::LEFT_CENTER, caption, theme::font(size::LABEL), t.text);
+    painter.text(egui::pos2(rect.left() + 26.0, rect.center().y), egui::Align2::LEFT_CENTER, text(caption), theme::font(size::LABEL), t.text);
     seen.push((format!("snapglue.option.{name}"), rect, true));
     if resp.clicked() {
         d.toggle(name);
@@ -433,18 +449,22 @@ fn two_columns(ui: &mut Ui, mut part: impl FnMut(&mut Ui, usize, f32)) {
 /// The switches and the targets: each switch heads the column of what it governs.
 fn general_tab(ui: &mut Ui, t: &Tokens, d: &mut SnapDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
     two_columns(ui, |ui, which, w| {
-        let (switch, list, rows) = if which == 0 { (SNAP_SWITCH, "Snap to", SNAP_TO) } else { (GLUE_SWITCH, "Glue to", GLUE_TO) };
-        check_box(ui, t, d, switch, switch.1, w, seen);
+        // i18n: what a screen reader says of one box: "Snap to grid"; {target} is the box's own caption.
+        let snap = (SNAP_SWITCH, tl!("Snap to"), tl!("Snap to {target}"), SNAP_TO);
+        // i18n: what a screen reader says of one box: "Glue to guides"; {target} is the box's own caption.
+        let glue = (GLUE_SWITCH, tl!("Glue to"), tl!("Glue to {target}"), GLUE_TO);
+        let (switch, heading, said, rows) = if which == 0 { snap } else { glue };
+        check_box(ui, t, d, switch, text(switch.1), w, seen);
         ui.add_space(6.0);
-        widgets::dim_heading(ui, t, list);
+        widgets::dim_heading(ui, t, heading);
         for row in rows {
-            check_box(ui, t, d, *row, &format!("{list} {}", lower(row.1)), w, seen);
+            check_box(ui, t, d, *row, &filled(said, &[("target", &lower(text(row.1)))]), w, seen);
         }
         if which == 1 {
             // What is saved and not acted on yet: a connector's end pulled to a handle, a vertex or an outline lands there free, as
             // glue to them has no cell form yet.
             ui.add_space(8.0);
-            let words = note(ui, t, GENERAL_NOTE);
+            let words = note(ui, t, text(GENERAL_NOTE));
             seen.push(("snapglue.note".to_owned(), words.rect, true));
         }
     });
@@ -452,26 +472,26 @@ fn general_tab(ui: &mut Ui, t: &Tokens, d: &mut SnapDialog, seen: &mut Vec<(Stri
 
 /// The extension lines, then the snap strength sliders: the order of the specification's Advanced tab (shape extension options, then snap strength).
 fn advanced_tab(ui: &mut Ui, t: &Tokens, d: &mut SnapDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    widgets::dim_heading(ui, t, "Shape extension lines");
+    widgets::dim_heading(ui, t, tl!("Shape extension lines"));
     let (first, second) = EXTENSIONS.split_at(EXTENSIONS.len().div_ceil(2));
     two_columns(ui, |ui, which, w| {
         for row in if which == 0 { first } else { second } {
-            check_box(ui, t, d, *row, row.1, w, seen);
+            check_box(ui, t, d, *row, text(row.1), w, seen);
         }
     });
     ui.add_space(6.0);
     angles_row(ui, t, d, seen);
     ui.add_space(4.0);
-    let words = note(ui, t, EXTENSIONS_NOTE);
+    let words = note(ui, t, text(EXTENSIONS_NOTE));
     seen.push(("snapglue.extensions.note".to_owned(), words.rect, true));
     ui.add_space(10.0);
-    widgets::dim_heading(ui, t, "Snap strength");
+    widgets::dim_heading(ui, t, tl!("Snap strength"));
     strength_header(ui, t);
     for (index, def) in STRENGTHS.iter().enumerate() {
         strength_row(ui, t, d, index, def, seen);
     }
     ui.add_space(2.0);
-    let words = note(ui, t, STRENGTH_NOTE);
+    let words = note(ui, t, text(STRENGTH_NOTE));
     seen.push(("snapglue.strength.note".to_owned(), words.rect, true));
 }
 
@@ -480,10 +500,10 @@ fn angles_row(ui: &mut Ui, t: &Tokens, d: &mut SnapDialog, seen: &mut Vec<(Strin
     let on = d.draft.ext_isometric;
     ui.horizontal(|ui| {
         let colour = if on { t.text } else { t.text_disabled };
-        ui.label(RichText::new(ANGLES_LABEL).font(theme::font(size::LABEL)).color(colour));
+        ui.label(RichText::new(text(ANGLES_LABEL)).font(theme::font(size::LABEL)).color(colour));
         let width = (ui.available_width() - 4.0).clamp(80.0, 240.0);
         let edit = egui::TextEdit::singleline(&mut d.angles).char_limit(200).font(theme::font(size::LABEL)).hint_text("30, 60, 90");
-        let edit = ui.add_enabled_ui(on, |ui| ui.add_sized([width, ROW_H], edit)).inner.accessible_name(ANGLES_LABEL);
+        let edit = ui.add_enabled_ui(on, |ui| ui.add_sized([width, ROW_H], edit)).inner.accessible_name(text(ANGLES_LABEL));
         if on && Angles::parse(&d.angles).is_err() {
             ui.painter().rect_stroke(edit.rect, CornerRadius::same(2), Stroke::new(1.5, t.notice_text), StrokeKind::Inside);
         }
@@ -512,23 +532,25 @@ fn strength_header(ui: &mut Ui, t: &Tokens) {
             ui.label(RichText::new(words).font(theme::font(size::LABEL)).color(t.text_dim));
         });
     };
-    heading(ui, cell(left, left + slider / 2.0), egui::Layout::left_to_right(egui::Align::Center), "Weak");
-    heading(ui, cell(left + slider / 2.0, left + slider), egui::Layout::right_to_left(egui::Align::Center), "Strong");
-    heading(ui, cell(box_left, box_left + BOX_W), egui::Layout::centered_and_justified(egui::Direction::TopDown), "Pixels");
+    heading(ui, cell(left, left + slider / 2.0), egui::Layout::left_to_right(egui::Align::Center), tl!("Weak"));
+    heading(ui, cell(left + slider / 2.0, left + slider), egui::Layout::right_to_left(egui::Align::Center), tl!("Strong"));
+    heading(ui, cell(box_left, box_left + BOX_W), egui::Layout::centered_and_justified(egui::Direction::TopDown), tl!("Pixels"));
 }
 
 /// One row of the snap strength: the label, the slider (0 to [`SLIDER_MAX`]) and the number box (0 to 999), changing together. The slider is named "Grid snap strength" for
 /// assistive technology, and the box says what it is in pixels.
 fn strength_row(ui: &mut Ui, t: &Tokens, d: &mut SnapDialog, index: usize, def: &StrengthDef, seen: &mut Vec<(String, egui::Rect, bool)>) {
     let key = def.name.trim_start_matches("strength_");
+    // Looked up before the number box, whose text has the name of the lookup.
+    let target = text(strength_label(def));
     ui.horizontal(|ui| {
         let width = ui.available_width();
         let gap = ui.spacing().item_spacing.x;
-        ui.add_sized([LABEL_W, ROW_H], egui::Label::new(RichText::new(format!("{}:", def.label)).font(theme::font(size::LABEL)).color(t.text)));
+        ui.add_sized([LABEL_W, ROW_H], egui::Label::new(RichText::new(format!("{target}:")).font(theme::font(size::LABEL)).color(t.text)));
         let slider_w = slider_width(width, gap);
         ui.spacing_mut().slider_width = slider_w;
         let mut pixels = d.draft.strength.get(index);
-        let accessible = format!("{} snap strength", def.label);
+        let accessible = filled(tl!("{target} snap strength"), &[("target", target)]);
         let slider = ui.add_sized(
             [slider_w, ROW_H],
             egui::Slider::new(&mut pixels, 0..=SLIDER_MAX).show_value(false).clamping(egui::SliderClamping::Never).trailing_fill(true),
@@ -544,9 +566,9 @@ fn strength_row(ui: &mut Ui, t: &Tokens, d: &mut SnapDialog, index: usize, def: 
         if let Some(text) = text {
             let edit = ui.add_sized(
                 [BOX_W, ROW_H],
-                egui::TextEdit::singleline(text).char_limit(4).align(egui::Align2::CENTER_CENTER).font(theme::font(size::LABEL)),
+                egui::TextEdit::singleline(text).char_limit(STRENGTH_DIGITS).align(egui::Align2::CENTER_CENTER).font(theme::font(size::LABEL)),
             );
-            let edit = edit.accessible_name(format!("{} snap strength in pixels", def.label));
+            let edit = edit.accessible_name(filled(tl!("{target} snap strength in pixels"), &[("target", target)]));
             if !valid {
                 ui.painter().rect_stroke(edit.rect, CornerRadius::same(2), Stroke::new(1.5, t.notice_text), StrokeKind::Inside);
             }

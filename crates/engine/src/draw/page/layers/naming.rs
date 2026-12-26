@@ -1,64 +1,36 @@
-//! Joining layers by name: the page's layer that a name stands for, made where the page has none, and the join of a shape dropped from a stencil or from the
-//! Document Stencil, and of each of its members, to the layers its master shape lists. A list of layers is not taken from the master,
-//! so the drop writes it.
+//! Joining layers by name: the join of a shape dropped from a stencil or from the Document Stencil, and of each of its members, to the layers its master
+//! shape lists. A list of layers is not taken from the master, so the drop writes it. The layer a name or a row stands for on the page
+//! is [`Arrivals`]'s to say.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use diacraft_doc::{CellAddr, CellEdit, Document, Resolver, ShapeRef, SheetRef, Value};
 
-use super::rows::row_ix;
-use super::{Layer, MAX_LAYERS, MemberBudget, Settings, key, member_text, new_layer, read_layers, shape_layers_worked};
+use super::arrivals::{Arrivals, Joined};
+use super::arriving::{Arriving, repeated_universals};
+use super::table::layers_of_sheet;
+use super::{Layer, MemberBudget, member_text, shape_layers_worked};
 use crate::draw::page::written::write_joined;
 use crate::draw::worked::Worked;
-use crate::draw::{Problem, below, require_shape_indexed, write_cells};
+use crate::draw::{Problem, below, require_shape_indexed};
 use crate::text::shown;
 
 /// The most layer names one [`join_named`] call reads: a master names two at most, and a list past this is cut.
 const MAX_JOINED_NAMES: usize = 16;
 
-/// The cells of the layers a join made: written, and what reads them is still to be worked out.
-pub(super) type Made = Vec<(SheetRef, CellAddr)>;
-
-/// The number of the page's layer that `name` names (the exact name first, then `Name` or `NameUniv` in any letter case), made with a new layer's values where the page has none;
-/// the cells of a layer made are added to `made`. `None` where `who` does not join it, with words in `passed` that say why: the layer is locked, or the page takes no
-/// layer of that name.
-pub(super) fn layer_for(
-    doc: &mut Document,
-    page: u32,
-    table: &mut Vec<Layer>,
-    name: &str,
-    who: &str,
-    made: &mut Made,
-    passed: &mut Vec<String>,
-) -> Result<Option<u32>, Problem> {
-    let name = name.trim();
-    let found = table
-        .iter()
-        .find(|l| l.name == name)
-        .or_else(|| table.iter().find(|l| l.name.eq_ignore_ascii_case(name) || l.name_univ.eq_ignore_ascii_case(name)));
-    match found {
-        Some(layer) if layer.lock => {
-            passed.push(format!("layer \"{}\" is locked, and a locked layer takes no new shape: {who} is not on it", shown(&layer.name, 64)))
-        }
-        Some(layer) => return Ok(Some(layer.ix)),
-        None => match new_layer(doc, page, &Settings { name: Some(name.to_owned()), ..Settings::default() }).and_then(|(ix, rows)| {
-            let cells: Made = rows.iter().map(|(sheet, addr, _)| (sheet.clone(), addr.clone())).collect();
-            write_cells(doc, rows).map(|()| (ix, cells))
-        }) {
-            Ok((ix, cells)) => {
-                made.extend(cells);
-                *table = read_layers(doc, page)?;
-                return Ok(Some(ix));
-            }
-            Err(problem) => passed.push(format!("{who} is not on the layer \"{}\": {}", shown(name, 64), problem.message)),
-        },
-    }
-    Ok(None)
+/// The layers of one master's table, and those of its universal names that stand twice.
+struct MasterTable {
+    layers: Vec<Layer>,
+    repeated: HashSet<String>,
 }
+
+/// The tables of the masters that the shapes list layers of, and each such shape with its master and the numbers it lists.
+type Listed = (BTreeMap<u32, MasterTable>, Vec<(ShapeRef, u32, Vec<u32>)>);
 
 /// Puts the shape `id` of `page` on the page's layers named `names`, as well as the layers it is on: what a drop of a master that names layers does.
 ///
-/// * A name is matched with the page's layers in any letter case (the exact name first), by `Name` or `NameUniv`; a layer the page lacks is made with a new layer's values.
+/// * A name is matched with the page's layers in any letter case (the exact name first), by `Name` or `NameUniv` ([`Arrivals::layer_for`]); a layer the page lacks is made with
+///   a new layer's values.
 /// * A locked layer takes no new member: it is passed over. So is a name a layer cannot have and a layer a full table has no room for.
 /// * With nothing to join, nothing is written, so a caller's [`join_active`] still puts a shape with no list on the active layers.
 ///
@@ -68,16 +40,17 @@ pub(crate) fn join_named(doc: &mut Document, page: u32, id: u32, names: &[&str])
         return Ok(Vec::new());
     }
     let at = require_shape_indexed(doc, page, id)?;
-    let mut table = read_layers(doc, page)?;
+    let mut arrivals = Arrivals::on(doc, page)?;
     let mut wanted: BTreeSet<u32> = BTreeSet::new();
-    let (mut made, mut passed) = (Made::new(), Vec::new());
+    let mut passed = Vec::new();
     let who = format!("shape {id}");
     for name in names.iter().take(MAX_JOINED_NAMES) {
-        wanted.extend(layer_for(doc, page, &mut table, name, &who, &mut made, &mut passed)?);
+        wanted.extend(joined(&mut arrivals, &Arriving::named(name), &who, &mut passed)?);
     }
     if wanted.is_empty() {
         return Ok(passed);
     }
+    let made = arrivals.write(doc)?;
     let Some(shape) = doc.shape(&at) else { return Err(Problem::failed("the shape went away")) };
     let sheet = || SheetRef::Shape(at.clone());
     let held: BTreeSet<u32> = shape_layers_worked(&Worked::new(doc), sheet, shape, &mut MemberBudget::default())?.into_iter().collect();
@@ -90,29 +63,31 @@ pub(crate) fn join_named(doc: &mut Document, page: u32, id: u32, names: &[&str])
     Ok(passed)
 }
 
-/// Puts the new instance `id` of `page`, and every shape below it, on the page's layers named as those its master shape lists, in one write → words for what was passed over, one
-/// for each name. A shape that has a list of its own keeps it.
+/// Puts the new instance `id` of `page`, and every shape below it, on the page's layers that its master shape lists, in one write → words for what was passed over, one for
+/// each layer. A layer the page lacks is made with the name, the universal name and the settings of the master's. A shape that has a list of its own keeps it.
 pub(crate) fn join_master_layers(doc: &mut Document, page: u32, id: u32) -> Result<Vec<String>, Problem> {
-    let asked = listed_by_masters(doc, page, id)?;
+    let (tables, asked) = listed_by_masters(doc, page, id)?;
     if asked.is_empty() {
         return Ok(Vec::new());
     }
-    let mut table = read_layers(doc, page)?;
-    let (mut made, mut passed, mut writes) = (Made::new(), Vec::new(), Vec::new());
-    // A name passed over once is not asked for again: one word for a locked layer, however many members name it.
+    let mut arrivals = Arrivals::on(doc, page)?;
+    let (mut passed, mut writes) = (Vec::new(), Vec::new());
+    // A layer passed over once is not asked for again: one word for a locked layer, however many members list it.
     let mut not_joined = BTreeSet::new();
-    for (at, names) in asked {
+    for (at, master, listed) in asked {
+        let Some(table) = tables.get(&master) else { continue };
         let mut on = BTreeSet::new();
-        for name in names.iter().take(MAX_JOINED_NAMES) {
-            if not_joined.contains(name) {
+        for layer in listed.iter().filter_map(|ix| table.layers.iter().find(|layer| layer.ix == *ix)).take(MAX_JOINED_NAMES) {
+            let key = (layer.name.clone(), layer.name_univ.clone());
+            if not_joined.contains(&key) {
                 continue;
             }
-            match layer_for(doc, page, &mut table, name, "the new shape", &mut made, &mut passed)? {
+            match joined(&mut arrivals, &Arriving::of(layer, &table.repeated), "the new shape", &mut passed)? {
                 Some(ix) => {
                     on.insert(ix);
                 }
                 None => {
-                    not_joined.insert(name.clone());
+                    not_joined.insert(key);
                 }
             }
         }
@@ -120,19 +95,20 @@ pub(crate) fn join_master_layers(doc: &mut Document, page: u32, id: u32) -> Resu
             writes.push((SheetRef::Shape(at), CellAddr::direct("LayerMember"), CellEdit::Value(Value::from_text(&member_text(&on)))));
         }
     }
+    let made = arrivals.write(doc)?;
     write_joined(doc, page, made, writes)?;
     Ok(passed)
 }
 
-/// For the instance `id` of `page` and every shape below it that has no list of its own: the layers its master shape lists, by the names the master's table gives their numbers.
-/// A shape whose master shape lists none, or has no master shape, is left out.
-fn listed_by_masters(doc: &Document, page: u32, id: u32) -> Result<Vec<(ShapeRef, Vec<String>)>, Problem> {
+/// For the instance `id` of `page` and every shape below it that has no list of its own: the layers its master shape lists, of the master's own table. A shape whose master
+/// shape lists none, or has no master shape, is left out.
+fn listed_by_masters(doc: &Document, page: u32, id: u32) -> Result<Listed, Problem> {
     let top = require_shape_indexed(doc, page, id)?;
     let mut shapes = below(doc, &top);
     shapes.insert(0, top);
     let (res, worked) = (Resolver::new(doc), Worked::new(doc));
     let mut budget = MemberBudget::default();
-    let mut tables: BTreeMap<u32, BTreeMap<u32, String>> = BTreeMap::new();
+    let mut tables: BTreeMap<u32, MasterTable> = BTreeMap::new();
     let mut asked = Vec::new();
     for at in shapes {
         if doc.shape(&at).is_none_or(|shape| shape.sheet.cell("LayerMember").is_some()) {
@@ -144,24 +120,41 @@ fn listed_by_masters(doc: &Document, page: u32, id: u32) -> Result<Vec<(ShapeRef
         if listed.is_empty() {
             continue;
         }
-        let table = tables.entry(step.master).or_insert_with(|| row_names(&res, &worked, step.master));
-        let names: Vec<String> = listed.iter().filter_map(|ix| table.get(ix).cloned()).collect();
-        if !names.is_empty() {
-            asked.push((at, names));
-        }
+        tables.entry(step.master).or_insert_with(|| master_table(doc, step.master));
+        asked.push((at, step.master, listed));
     }
-    Ok(asked)
+    Ok((tables, asked))
 }
 
-/// The names of the rows of the `Layer` section of master `master`, by row number: `NameUniv`, or `Name` where that is empty.
-fn row_names<'a>(res: &Resolver<'a>, worked: &Worked<'a>, master: u32) -> BTreeMap<u32, String> {
-    let (sheet, section) = (SheetRef::Master(master), key());
-    let Some(Ok(rows)) = res.effective_rows_within(&sheet, &section, MAX_LAYERS) else { return BTreeMap::new() };
-    rows.iter()
-        .filter_map(|row| {
-            let look = worked.row(&sheet, &section, row);
-            let name = ["NameUniv", "Name"].into_iter().filter_map(|cell| look.text(cell)).find(|name| !name.trim().is_empty())?;
-            Some((row_ix(row)?, name))
-        })
-        .collect()
+/// The number of the page's layer that `arriving` stands for. `None` where `who` does not join it, with words in `passed` that say why: the layer is locked, or the
+/// page takes no layer of that name.
+fn joined(arrivals: &mut Arrivals, arriving: &Arriving<'_>, who: &str, passed: &mut Vec<String>) -> Result<Option<u32>, Problem> {
+    Ok(match arrivals.layer_for(arriving)? {
+        Joined::On(ix) => Some(ix),
+        Joined::Locked(name) => {
+            passed.push(format!(
+                crate::said!("layer \"{name}\" is locked, and a locked layer takes no new shape: {who} is not on it"),
+                name = shown(&name, 64),
+                who = who
+            ));
+            None
+        }
+        Joined::Refused(why) => {
+            passed.push(format!(
+                crate::said!("{who} is not on the layer \"{layer}\": {why}"),
+                who = who,
+                layer = shown(arriving.name(), 64),
+                why = why.message
+            ));
+            None
+        }
+    })
+}
+
+/// The `Layer` section of master `master`, without the rows that say no name. A table past the most layers is read as empty.
+fn master_table(doc: &Document, master: u32) -> MasterTable {
+    let mut layers = layers_of_sheet(doc, &SheetRef::Master(master)).unwrap_or_default();
+    layers.retain(|layer| !(layer.name.trim().is_empty() && layer.name_univ.trim().is_empty()));
+    let repeated = repeated_universals(&layers);
+    MasterTable { layers, repeated }
 }

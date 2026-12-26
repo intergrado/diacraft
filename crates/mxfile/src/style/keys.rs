@@ -2,7 +2,8 @@
 //!
 //! A key that is in [`Key`] is **retained** in a resolved style, typed: a number (S-R5), a flag, a colour (S-R17), a text, or a text that must be one of a few words. Any other key
 //! name changes nothing and is counted by name (S-R6). The list is the keys of the mapping spec's M-STYLE-TABLE, with the few keys the model task needs to see (`glass`, `sketch`,
-//! `comic` and `rough`, which it counts as dropped effects, and the three keys that name a stencil's icon, M-KEEP); each is read by the rules of its [`Ty`].
+//! `comic` and `rough`, which it counts as dropped effects, and the three keys that name a stencil's icon, M-KEEP); each is read by the rules of its [`Ty`]. A measure of a few
+//! shapes that draw.io draws itself is read on those alone ([`Key::shapes`]).
 //!
 //! **The built-in values of S-R9** are part of the type: a number or a flag that no style sets reads as its [`Ty`] says, so that no consumer decides a default of its own.
 
@@ -65,12 +66,24 @@ keys! {
     Container = "container" => Ty::Flag(false),
     /// `curved`: a connector's route is a smooth curve (S-R28).
     Curved = "curved" => Ty::Flag(false),
+    /// `boundedLbl`: the label of a `cube` is laid out on its front, and that of a `folder` in its body (S-R42).
+    BoundedLbl = "boundedLbl" => Ty::Flag(false),
+    /// `labelInHeader`: with `boundedLbl`, the label of a `folder` is laid out in its tab (S-R42).
+    LabelInHeader = "labelInHeader" => Ty::Flag(false),
+    /// `lifelineMirror`: whether a `umlLifeline` has its head at its foot too (S-R41).
+    LifelineMirror = "lifelineMirror" => Ty::Flag(false),
+    /// `lifelineDashed`: the stem of a `umlLifeline` is dashed (S-R41). Lost: the stem has the line of its head; the model task counts it.
+    LifelineDashed = "lifelineDashed" => Ty::Flag(true),
     /// `fixedSize`: `size` is in px, not a share (S-R11).
     FixedSize = "fixedSize" => Ty::Flag(false),
     /// `flipH`: the drawing is mirrored left to right (S-R20).
     FlipH = "flipH" => Ty::Flag(false),
     /// `flipV`: the drawing is mirrored top to bottom (S-R20).
     FlipV = "flipV" => Ty::Flag(false),
+    /// `stencilFlipH`: a stencil's own left-to-right flip, beside `flipH` (S-R30).
+    StencilFlipH = "stencilFlipH" => Ty::Flag(false),
+    /// `stencilFlipV`: a stencil's own top-to-bottom flip, beside `flipV` (S-R30).
+    StencilFlipV = "stencilFlipV" => Ty::Flag(false),
     /// `locked`: the cell may not be changed (S-R21, S-R34; M-PROTECT).
     Locked = "locked" => Ty::Flag(false),
     /// `noLabel`: the label is hidden (S-R22).
@@ -86,6 +99,10 @@ keys! {
     EntryPerimeter = "entryPerimeter" => Ty::Flag(true),
     /// `exitPerimeter`: the exit point is moved out to the perimeter (S-R30).
     ExitPerimeter = "exitPerimeter" => Ty::Flag(true),
+    /// `anchorPointDirection`: `direction` turns the shape's fixed points with its drawing (S-R30).
+    AnchorPointDirection = "anchorPointDirection" => Ty::Flag(true),
+    /// `legacyAnchorPoints`: a flip leaves a fixed point whose perimeter is on where it is; off, it mirrors that one too (S-R30).
+    LegacyAnchorPoints = "legacyAnchorPoints" => Ty::Flag(true),
     /// `imageAspect`: a picture keeps its ratio (S-R35).
     ImageAspect = "imageAspect" => Ty::Flag(true),
     /// `horizontal`: the label runs along the shape; off turns it a quarter (S-R20).
@@ -158,6 +175,32 @@ keys! {
     Size = "size" => Ty::Num(None),
     /// `margin`: the inset of a `doubleEllipse`'s inner ellipse. No built-in value here: the outline gives it.
     Margin = "margin" => Ty::Num(None),
+    /// `arrowWidth`: the shaft of a `singleArrow` or a `doubleArrow`, a share of its height (S-R41). No built-in value here: the outline gives it.
+    ArrowWidth = "arrowWidth" => Ty::Num(None),
+    /// `arrowSize`: the head of a `singleArrow` or each head of a `doubleArrow`, a share of its width (S-R41). No built-in value here: the outline gives it.
+    ArrowSize = "arrowSize" => Ty::Num(None),
+    /// `jettyWidth`: how wide a `module`'s jetties are, in px (S-R41). No built-in value here: the outline gives it.
+    JettyWidth = "jettyWidth" => Ty::Num(None),
+    /// `jettyHeight`: how high a `module`'s jetties are, in px (S-R41). No built-in value here: the outline gives it.
+    JettyHeight = "jettyHeight" => Ty::Num(None),
+    /// `tabWidth`: how wide a `folder`'s tab is, in px (S-R41). No built-in value here: the outline gives it.
+    TabWidth = "tabWidth" => Ty::Num(None),
+    /// `tabHeight`: how high a `folder`'s tab is, in px (S-R41). No built-in value here: the outline gives it.
+    TabHeight = "tabHeight" => Ty::Num(None),
+    /// `width`: how wide a `umlFrame`'s tab is (S-R41), the body of a `flexArrow`, or how far apart the lines of a `link` are (S-R44), in px. No built-in value here: the outline gives it.
+    Width = "width" => Ty::Num(None),
+    /// `height`: how high a `umlFrame`'s tab is, in px (S-R41). No built-in value here: the outline gives it.
+    Height = "height" => Ty::Num(None),
+    /// `startWidth`: how much wider than the body the head at the start of a `flexArrow` is, in px (S-R44). No built-in value here: the outline gives it.
+    StartWidth = "startWidth" => Ty::Num(None),
+    /// `endWidth`: the same of the head at its end.
+    EndWidth = "endWidth" => Ty::Num(None),
+    /// `base`: how wide the tail of a `callout` is at its root, in px (S-R41). No built-in value here: the outline gives it.
+    Base = "base" => Ty::Num(None),
+    /// `position`: where the root of a `callout`'s tail begins, a share of its width (S-R41). No built-in value here: the outline gives it.
+    Position = "position" => Ty::Num(None),
+    /// `position2`: where the tip of a `callout`'s tail is, a share of its width (S-R41). No built-in value here: the outline gives it.
+    Position2 = "position2" => Ty::Num(None),
     /// `startSize`: a connector's start mark (S-R29, 6 px) or a swimlane's header (S-R9, 40 px). No built-in value: it depends on the cell.
     StartSize = "startSize" => Ty::Num(None),
     /// `endSize`: a connector's end mark in px (S-R29, 6 by default).
@@ -193,6 +236,8 @@ keys! {
     LabelBorderColor = "labelBorderColor" => Ty::Colour,
     /// `swimlaneFillColor`: the body of a swimlane.
     SwimlaneFillColor = "swimlaneFillColor" => Ty::Colour,
+    /// `lifelineColor`: the colour of the stem of a `umlLifeline` (S-R41). Lost, as `lifelineDashed` is.
+    LifelineColor = "lifelineColor" => Ty::Colour,
     // ---- Words.
     /// `align`: the label's place across its box (S-R22).
     Align = "align" => Ty::OneOf(HORIZONTAL),
@@ -214,6 +259,12 @@ keys! {
     Elbow = "elbow" => Ty::OneOf(ELBOW),
     /// `shape`: the drawing's name, or `stencil(...)` (S-R10, S-R14).
     Shape = "shape" => Ty::Text,
+    /// `participant`: the shape draw.io draws as the head of a `umlLifeline`, a box when the style names none (S-R41).
+    Participant = "participant" => Ty::Text,
+    /// `tabPosition`: `left` puts a `folder`'s tab at the left; any other word at the right (S-R41).
+    TabPosition = "tabPosition" => Ty::Text,
+    /// `folderSymbol`: `triangle` draws one in a `folder`'s body; any other word draws nothing (S-R41).
+    FolderSymbol = "folderSymbol" => Ty::Text,
     /// `edgeStyle`: how a connector's route is made (S-R28).
     EdgeStyle = "edgeStyle" => Ty::Text,
     /// `perimeter`: how connectors meet the outline (S-R7).
@@ -292,6 +343,23 @@ pub enum Ty {
 impl Key {
     /// How many keys there are: the size of the table a style is resolved in.
     pub const COUNT: usize = Key::ALL.len();
+
+    /// The names of the shapes that read the key, for a measure of a few shapes that draw.io draws itself; `None` for a key that every cell reads. On any other shape such a key is
+    /// one the importer does not read (M-STYLE-TABLE).
+    pub fn shapes(self) -> Option<&'static [&'static str]> {
+        Some(match self {
+            Key::BoundedLbl => &["cube", "folder"],
+            Key::LabelInHeader | Key::TabWidth | Key::TabHeight | Key::TabPosition | Key::FolderSymbol => &["folder"],
+            Key::ArrowWidth | Key::ArrowSize => &["singleArrow", "doubleArrow"],
+            Key::JettyWidth | Key::JettyHeight => &["module"],
+            Key::Width => &["umlFrame", "flexArrow", "link"],
+            Key::Height => &["umlFrame"],
+            Key::StartWidth | Key::EndWidth => &["flexArrow"],
+            Key::Position | Key::Position2 | Key::Base => &["callout"],
+            Key::Participant | Key::LifelineMirror | Key::LifelineDashed | Key::LifelineColor => &["umlLifeline"],
+            _ => return None,
+        })
+    }
 }
 
 impl fmt::Display for Key {

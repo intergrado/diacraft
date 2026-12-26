@@ -237,3 +237,89 @@ fn the_page_named_is_the_one_written() {
     assert_eq!(first["x"]["subdivisions"], "fine", "{first}");
     assert_eq!(other["x"]["subdivisions"], "coarse", "{other}");
 }
+
+/// Each axis's ruler zero and grid origin, `[zero x, origin x, zero y, origin y]`, paper inches.
+fn zeros_and_origins(s: &mut Session) -> [f64; 4] {
+    let read = run(s, "page.ruler_grid_settings", json!({}));
+    let at = |axis: &str, field: &str| read[axis][field].as_f64().unwrap();
+    [at("x", "ruler_zero"), at("x", "grid_origin"), at("y", "ruler_zero"), at("y", "grid_origin")]
+}
+
+fn all_near(a: [f64; 4], b: [f64; 4]) -> bool {
+    a.iter().zip(b).all(|(a, b)| near(*a, b))
+}
+
+/// With `grid_follows`, a zero moved on a page nobody touched takes the grid with it, as one undo step, Move Ruler Zero, which undo
+/// takes back whole.
+#[test]
+fn with_grid_follows_the_origin_goes_with_the_zero_in_one_step() {
+    let mut s = blank_session();
+    let steps = snapshot(&s).undo_steps;
+    let got = run(&mut s, "page.ruler_grid", json!({"ruler_zero_x": 3.0, "ruler_zero_y": 2.0, "grid_follows": true}));
+    assert_eq!(got["written"], 4, "{got}");
+    assert!(all_near(zeros_and_origins(&mut s), [3.0, 3.0, 2.0, 2.0]), "{:?}", zeros_and_origins(&mut s));
+    assert_eq!((snapshot(&s).undo_steps, snapshot(&s).next_undo.as_deref()), (steps + 1, Some("Move Ruler Zero")));
+    run(&mut s, "edit.undo", json!({}));
+    assert!(all_near(zeros_and_origins(&mut s), [0.0; 4]), "{:?}", zeros_and_origins(&mut s));
+}
+
+/// An origin typed apart stays where it was typed, on its axis alone; one typed equal to the zero still follows.
+#[test]
+fn an_origin_typed_apart_stays_and_each_axis_answers_for_itself() {
+    let mut s = blank_session();
+    run(&mut s, "page.ruler_grid", json!({"grid_origin_x": 1.0}));
+    let got = run(&mut s, "page.ruler_grid", json!({"ruler_zero_x": 3.0, "ruler_zero_y": 2.0, "grid_follows": true}));
+    assert_eq!(got["written"], 3, "{got}");
+    assert!(all_near(zeros_and_origins(&mut s), [3.0, 1.0, 2.0, 2.0]), "{:?}", zeros_and_origins(&mut s));
+    run(&mut s, "page.ruler_grid", json!({"grid_origin_x": 3.0}));
+    run(&mut s, "page.ruler_grid", json!({"ruler_zero_x": 4.0, "grid_follows": true}));
+    assert!(all_near(zeros_and_origins(&mut s), [4.0, 4.0, 2.0, 2.0]), "{:?}", zeros_and_origins(&mut s));
+}
+
+/// A program's call leaves the grid where it is, as before; an origin that the call names wins over following, and the step is Ruler & Grid.
+#[test]
+fn without_grid_follows_the_origin_stays_and_a_named_origin_wins() {
+    let mut s = blank_session();
+    run(&mut s, "page.ruler_grid", json!({"ruler_zero_x": 3.0}));
+    assert!(all_near(zeros_and_origins(&mut s), [3.0, 0.0, 0.0, 0.0]), "{:?}", zeros_and_origins(&mut s));
+    assert_eq!(snapshot(&s).next_undo.as_deref(), Some("Ruler & Grid"));
+    run(&mut s, "page.ruler_grid", json!({"ruler_zero_y": 2.0, "grid_origin_y": 0.5, "grid_follows": true}));
+    assert!(all_near(zeros_and_origins(&mut s), [3.0, 0.0, 2.0, 0.5]), "{:?}", zeros_and_origins(&mut s));
+    assert_eq!(snapshot(&s).next_undo.as_deref(), Some("Ruler & Grid"));
+}
+
+/// Both zeros back to 0 carry the grid back; a page that is there already gets no undo step.
+#[test]
+fn zeros_put_back_carry_the_grid_and_a_page_already_there_takes_no_step() {
+    let mut s = blank_session();
+    run(&mut s, "page.ruler_grid", json!({"ruler_zero_x": 3.0, "ruler_zero_y": 2.0, "grid_follows": true}));
+    let back = json!({"ruler_zero_x": 0.0, "ruler_zero_y": 0.0, "grid_follows": true});
+    let got = run(&mut s, "page.ruler_grid", back.clone());
+    assert_eq!(got["written"], 4, "{got}");
+    assert!(all_near(zeros_and_origins(&mut s), [0.0; 4]), "{:?}", zeros_and_origins(&mut s));
+    let (steps, revision) = (snapshot(&s).undo_steps, s.revision());
+    let got = run(&mut s, "page.ruler_grid", back);
+    assert_eq!(got["written"], 0, "{got}");
+    assert_eq!((snapshot(&s).undo_steps, s.revision()), (steps, revision));
+}
+
+/// `grid_follows` is no value of its own, and it is true or false.
+#[test]
+fn grid_follows_alone_is_refused_and_so_is_a_word() {
+    let mut s = blank_session();
+    let msg = refused(&mut s, json!({"grid_follows": true}));
+    assert!(msg.contains("give"), "{msg}");
+    let msg = refused(&mut s, json!({"ruler_zero_x": 1.0, "grid_follows": "yes"}));
+    assert!(msg.contains("`grid_follows` must be true or false"), "{msg}");
+}
+
+/// On a page drawn at 1 in to 1 ft, the following origin is written in drawing inches like the zero.
+#[test]
+fn the_grid_follows_on_a_scaled_page() {
+    let mut s = blank_session();
+    run(&mut s, "page.scale", json!({"paper": 1, "paper_unit": "in", "drawing": 1, "drawing_unit": "ft"}));
+    run(&mut s, "page.ruler_grid", json!({"ruler_zero_x": 0.25, "grid_follows": true}));
+    assert!(all_near(zeros_and_origins(&mut s), [0.25, 0.25, 0.0, 0.0]), "{:?}", zeros_and_origins(&mut s));
+    let d = doc(&s);
+    assert_eq!((number(d, "XRulerOrigin"), number(d, "XGridOrigin")), (Some(3.0), Some(3.0)));
+}

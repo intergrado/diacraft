@@ -155,13 +155,13 @@ fn odg_shapes_escape_directions_read_as_dirx_and_diry() {
     close(num(row_cell(s, "Connection", None, 4, "DirX")), -1.0);
     close(num(row_cell(s, "Connection", None, 4, "DirY")), 0.0);
     assert!(row_cell(s, "Connection", None, 5, "DirX").is_none());
-    // A listed point's leaving direction is an angle clockwise as seen from the x axis: 270 is straight up.
+    // A listed point's leaving direction is an angle clockwise as seen from the x axis: 270 is straight up. The point is on the top side, so its cells face down, into the shape.
     let (doc, _) = read(
         r#"<draw:custom-shape svg:width="4cm" svg:height="2cm"><draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:glue-points="10800 0" draw:glue-point-leaving-directions="270" draw:enhanced-path="M 0 0 L 1 1"/></draw:custom-shape>"#,
     );
     let s = only(&doc);
     close(num(row_cell(s, "Connection", None, 4, "DirX")), 0.0);
-    close(num(row_cell(s, "Connection", None, 4, "DirY")), 1.0);
+    close(num(row_cell(s, "Connection", None, 4, "DirY")), -1.0);
 }
 
 #[test]
@@ -439,12 +439,11 @@ fn odg_reader_defaults_the_four_connector_types() {
 
 #[test]
 fn odg_shapes_a_group_with_no_members_a_title_and_members_on_layers() {
+    // One with nothing in it stands nowhere on the page, so it is no shape; the index keeps its element and it is counted.
     let (doc, report) = read(r#"<draw:g draw:name="E"/>"#);
-    let g = only(&doc);
-    assert_eq!(g.kind, ShapeType::Group);
-    close(num(cell(g, "Width")), 0.0);
-    close(num(cell(g, "PinX")), 0.0);
-    assert_eq!(report.stats.shapes, 1);
+    assert_eq!(doc.pages.get(0).unwrap().shapes.len(), 0);
+    assert_eq!((report.stats.shapes, report.not_kept("empty_group")), (0, 1));
+    assert_eq!(report.index.page(0).unwrap().kept(), [1]);
     // A title between members is kept in the group's passthrough, in place; a member keeps its layer.
     let mut d = Drawing::a4();
     d.masters = d.masters.replace("</draw:layer-set>", r#"<draw:layer draw:name="Notes"/></draw:layer-set>"#);
@@ -605,8 +604,9 @@ fn odg_shapes_a_group_has_no_transform_and_groups_in_a_row_are_not_groups_in_a_g
     let (doc, _) = read(&"<draw:g><draw:rect svg:width=\"1cm\" svg:height=\"1cm\"/></draw:g>".repeat(250));
     assert_eq!(page(&doc, 0).shapes.len(), 250);
     // And one inside another to the depth cap is read, a group past it is the nesting cap's refusal.
-    let nest = |depth: usize| format!("{}{}", "<draw:g>".repeat(depth), "</draw:g>".repeat(depth));
-    assert!(Drawing::a4().page(&nest(190)).read().1.stats.shapes == 190);
+    // The innermost holds a shape: a group with nothing in it is no shape, however deep it is.
+    let nest = |depth: usize| format!(r#"{}<draw:rect svg:width="1cm" svg:height="1cm"/>{}"#, "<draw:g>".repeat(depth), "</draw:g>".repeat(depth));
+    assert_eq!(Drawing::a4().page(&nest(190)).read().1.stats.shapes, 191);
     assert!(diacraft_odg::read(&Drawing::a4().page(&nest(191)).bytes(), &diacraft_odg::Limits::default()).is_err());
 }
 

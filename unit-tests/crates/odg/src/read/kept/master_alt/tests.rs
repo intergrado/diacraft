@@ -1,11 +1,14 @@
 use diacraft_doc::alt_text::{DESCRIPTION_ROW, TITLE_ROW, standard_row};
-use diacraft_doc::{Master, Page, Section, Shape, ShapeList};
+use diacraft_doc::{Master, Page, Section, Shape, ShapeList, Text, TextPart};
 
 use super::*;
 use crate::index::{GivenAlt, MasterLink, PageShapes, PageSource, ReadCost};
 use crate::limits::Limits;
 
 const INSTANCE: MasterLink = (Some(5), None);
+
+/// The characters and markers of the text of a shape, or none.
+type Parts = Option<Vec<TextPart>>;
 
 /// A shape with a `User` section of the rows `(name, text)`.
 fn shape(id: u32, rows: &[(&str, &str)]) -> Shape {
@@ -35,7 +38,7 @@ fn drawing(shapes: Vec<Shape>, master: Vec<Shape>) -> Document {
 /// The names of the rows the shape at `path` holds after the pass, when the read gave the shape 1 with `link` the rows `given`.
 fn left(mut doc: Document, link: MasterLink, given: &[&'static str], path: &[usize]) -> Vec<String> {
     let mut entry = PageShapes::new(PageSource::Page(0));
-    entry.note_given_alt(GivenAlt { id: 1, link, rows: given.to_vec() });
+    entry.note_given_alt(GivenAlt { id: 1, link, rows: given.to_vec(), words: false });
     let mut index = ShapeIndex::from_pages(vec![entry], ReadCost::default());
     let limits = Limits::default();
     leave_to_master(&mut Reader::new(&limits), &mut doc, &mut index).unwrap();
@@ -88,4 +91,46 @@ fn a_member_has_the_text_of_its_own_shape_of_the_master() {
     let member = (None, Some(10));
     assert!(left(drawing(vec![instance("Inner")], master()), member, &[TITLE_ROW], &[0, 0]).is_empty());
     assert_eq!(left(drawing(vec![instance("Top")], master()), member, &[TITLE_ROW], &[0, 0]), [TITLE_ROW]);
+}
+
+/// Whether the group 1, whose words DiaCraft's data calls its master's (`said`), has a text of its own after the pass. `own` is the text it was read with, and `of_master` its master's.
+fn keeps_words(own: Text, of_master: Parts, said: bool) -> bool {
+    let mut group = Shape { text: Some(Arc::new(own)), ..shape(1, &[]) };
+    group.master = Some(5);
+    let mut doc = drawing(vec![group], vec![Shape { text: of_master.map(|parts| Arc::new(text(parts))), ..shape(9, &[]) }]);
+    let mut entry = PageShapes::new(PageSource::Page(0));
+    entry.note_given_alt(GivenAlt { id: 1, link: INSTANCE, rows: Vec::new(), words: said });
+    let mut index = ShapeIndex::from_pages(vec![entry], ReadCost::default());
+    let limits = Limits::default();
+    leave_to_master(&mut Reader::new(&limits), &mut doc, &mut index).unwrap();
+    doc.pages.get(0).unwrap().shapes.get(0).unwrap().text.is_some()
+}
+
+fn text(parts: Vec<TextPart>) -> Text {
+    Text { parts, ..Text::default() }
+}
+
+fn chars(words: &str) -> TextPart {
+    TextPart::Chars(Arc::from(words))
+}
+
+fn field(ix: u32, shown: &str) -> TextPart {
+    TextPart::Fld { ix, text: Arc::from(shown) }
+}
+
+/// The words that are the master's are left to it when DiaCraft's data calls them so, a field of them whatever it shows. Those that say another thing than the master's stay the group's.
+#[test]
+fn the_words_that_the_data_calls_the_masters_are_left_to_the_master_that_has_them() {
+    let words = || vec![TextPart::Cp(0), chars("Step "), field(0, "3")];
+    assert!(!keeps_words(text(words()), Some(words()), true));
+    assert!(!keeps_words(text(words()), Some(vec![TextPart::Cp(0), chars("Step "), field(0, "8")]), true), "the field shows the group's own number");
+    assert!(keeps_words(text(words()), Some(words()), false), "the data does not call them the master's");
+    for (what, of_master) in [
+        ("no words", None),
+        ("fewer", Some(vec![TextPart::Cp(0), chars("Step ")])),
+        ("others", Some(vec![TextPart::Cp(0), chars("Stage "), field(0, "3")])),
+        ("another field", Some(vec![TextPart::Cp(0), chars("Step "), field(1, "3")])),
+    ] {
+        assert!(keeps_words(text(words()), of_master, true), "the master has {what}");
+    }
 }

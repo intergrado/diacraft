@@ -403,11 +403,11 @@ fn members(w: &Window, id: u32) -> Vec<u32> {
     doc.pages.get(0).unwrap().shapes.iter().find(|s| s.id == id).unwrap().children.iter().map(|c| c.id).collect()
 }
 
-/// A second click on a selected crop picks the art under the pointer, and one where no art is leaves the crop selected. The places are shares of the box read from the rings of the Carrot
-/// master: (0.53, 0.51) is inside its first colour area and (0.82, 0.80) inside its fourth, 0.035 inches or more from every other ring, and (0.79, 0.95) and (0.21, 0.95) are above the
+/// A second click on a selected crop picks the art under the pointer. A click where no art is goes through the crop, as a group is met where a member is and not in its box:
+/// it selects nothing, and clears a selection. The places are shares of the box read from the rings of the Carrot master: (0.53, 0.51) is inside its first colour area and (0.82, 0.80) inside its fourth, 0.035 inches or more from every other ring, and (0.79, 0.95) and (0.21, 0.95) are above the
 /// art, where no member is (the dates' band is the lower 0.4 of the box). At 300% the pointer reaches 0.017 inches.
 #[test]
-fn a_second_click_in_a_crop_picks_the_art_under_it_and_one_in_a_gap_keeps_the_crop() {
+fn a_second_click_in_a_crop_picks_the_art_under_it_and_one_in_a_gap_goes_through_the_crop() {
     let (mut w, id) = window_with_a_crop();
     run_command(&mut w, "view.zoom", json!({"percent": 300}));
     let parts = members(&w, id);
@@ -429,9 +429,12 @@ fn a_second_click_in_a_crop_picks_the_art_under_it_and_one_in_a_gap_keeps_the_cr
         w.rest();
         pause(&mut w);
         click_at(&mut w, px, py);
+        assert!(w.state().selection().is_empty(), "no art at ({x}, {y}): the click takes nothing: {:?}", w.state().selection());
+        w.state_mut().select(&[id]);
+        w.rest();
         pause(&mut w);
         click_at(&mut w, px, py);
-        assert_eq!(w.state().selection(), [id], "no art at ({x}, {y}): the crop stays");
+        assert!(w.state().selection().is_empty(), "no art at ({x}, {y}): the selection is cleared: {:?}", w.state().selection());
     }
     assert_eq!(w.state().ui_panics(), 0);
 }

@@ -1,6 +1,27 @@
 use super::*;
 
 #[test]
+fn import_rules_from_offers_the_four_shipped_sets_and_then_a_drawing_to_choose() {
+    let rows: Vec<(&str, Source)> = offered().collect();
+    let want = [
+        ("Flowchart Rule Set", Source::Shipped("flowchart")),
+        ("DiaCraft Rule Set", Source::Shipped("diacraft")),
+        ("BPMN 2.0 Rule Set", Source::Shipped("bpmn")),
+        ("DiaCraft BPMN Rule Set", Source::Shipped("diacraft_bpmn")),
+        ("From a Drawing...", Source::Drawing),
+    ];
+    assert_eq!(rows, want);
+}
+
+#[test]
+fn a_new_bpmn_drawing_lists_both_its_sets_with_every_rule_run() {
+    let mut app = DiacraftApp::new(diacraft_engine::Session::new(), None);
+    app.execute("file.new", &json!({"template": "bpmn_diagram", "units": "us"})).unwrap();
+    let row = |id: u32, name: &str| SetRow { id, name: name.to_owned(), enabled: true, partial: false };
+    assert_eq!(kept(&mut app)[..], [row(1, "BPMN 2.0"), row(2, "DiaCraft BPMN Rule Set")]);
+}
+
+#[test]
 fn the_rows_are_the_sets_that_are_not_hidden_and_a_set_with_a_rule_that_is_not_run_says_so() {
     let list = vec![
         json!({"id": 1, "name": "Flowchart Rule Set", "name_u": "Flowchart", "enabled": true, "hidden": false, "rules": [{"runs": true}, {"runs": true}]}),

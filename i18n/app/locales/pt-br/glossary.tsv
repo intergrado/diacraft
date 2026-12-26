@@ -164,3 +164,240 @@ save (a page of Options)	salvamento	A page is named by a noun: the saving of a d
 advanced (a page of Options)	avançadas	Agrees with "opções", the dialog's name: the options few people change.
 Customize Ribbon (a page of Options)	barra de comandos	The page is named by the thing it sets: the whole phrase is wider than the list of pages, and it heads the page.
 Trust Center	central de confiança	Word for word: the place where a person says what is trusted.
+search	buscar; busca	The plain verb for going through many things for one; kept apart from "localizar" (find) and "pesquisar" (research). "Caixa de busca" for the box.
+File view	tela Arquivo	The whole window behind the File tab: "tela" is the Brazilian word for a screen, and "página" is a page of the drawing.
+status bar	barra de status	The usual Brazilian name of the bar at the foot of a window.
+title bar	barra de título	The usual name of the bar at the head of a window.
+scroll bar	barra de rolagem	The usual Brazilian name.
+slider	controle deslizante	Says what it is: a control that slides.
+check box, tick	caixa; marcar	"Marcar" and "desmarcar" for ticking a box and clearing it.
+greyed	esmaecido	The word a person uses for a control that has lost its colour.
+dock	ancorar	Fastens a window to a side; "encaixar" is snap and "prender" is glue.
+float	flutuante	A window that stands free: "deixar flutuante".
+fold, collapse	recolher	The usual pair of "expandir".
+shortcut	atalho; tecla de atalho	The everyday words.
+KeyTips	letras de atalho	A plain description: the letters over the ribbon that stand for its commands.
+preview	prévia	The short everyday Brazilian word for a first look.
+preset	predefinição	A choice that is set before; "predefinido" for built-in.
+print (noun)	impressão	The noun; the command is "imprimir".
+print to a file	imprimir em arquivo	The plain words.
+sheet (of paper)	folha	The everyday word; "planilha" is a sheet of cells.
+collate	cópia por cópia; folha por folha	Says how the copies come out; the printer's words for it are little known.
+two-sided	frente e verso	The everyday words for printing on both sides.
+header, footer	cabeçalho, rodapé	The printer's words.
+margin	margem	The plain noun.
+scale	escala	The drafting word.
+measurement units	unidades de medida	The usual words.
+workbook	arquivo de planilhas	A plain description: a file that holds sheets of cells.
+worksheet	planilha	The everyday Brazilian word for a sheet of cells.
+sheet (of the ShapeSheet)	planilha	The same word, for the cells of a shape, a page or a style.
+cell	célula	The plain noun.
+formula bar	barra de fórmulas	The bar where a formula is typed.
+function	função	The mathematician's word; this is why a role is not "função".
+user-defined cell	célula definida pelo usuário	Word for word.
+inherited	herdado	A value that comes from a master or a style.
+path (of a file)	caminho	The usual word for where a file lies.
+path (drawn)	traçado	A line with its segments; "caminho" is the path of a file.
+vertex	vértice	The word of geometry.
+segment	segmento	The word of geometry.
+handle	alça	The small square a shape is taken by.
+pin (of a shape)	pino	The point a shape is placed and turned by, as a pin through paper.
+begin, end (of a line)	início, fim	The plain nouns; "ponto inicial" and "ponto final" for the points.
+unglue	soltar	The pair of "prender".
+bounding box	caixa delimitadora	The box that bounds a shape.
+tab stop	parada de tabulação	Where the Tab key stops in a line; "tabulação" for the character.
+gradient stop	ponto de cor	A point of the gradient that has a colour.
+cap (of a line)	terminação	How a line ends without an arrow; "ponta" is an arrow's head.
+contour	contorno	The line round the edge.
+depth	profundidade	The plain noun.
+lighting	iluminação	The plain noun.
+accent (colour)	destaque	The colour that makes a thing stand out.
+Quick Shapes	formas rápidas	As "estilos rápidos".
+My Shapes	Minhas formas	The person's own stencils.
+Drawing Explorer	explorador de desenho	The pane that lists what a drawing holds.
+data set	conjunto de dados	The plain words; "conjunto de dados da forma" for a set of shape data.
+data source	fonte de dados	The usual words.
+unique identifier	identificador exclusivo	What tells one row from all others.
+issue (finding of a check)	apontamento	What a check points out, also when it is no mistake; "problema" is an issue of the diagram.
+task	tarefa	The plain noun.
+event	evento	The plain noun; "evento de início", "evento intermediário", "evento de fim" in a process.
+gateway	gateway	The English word is common usage among people who draw processes in Brazil.
+pool	pool	The English word is common usage among people who draw processes in Brazil; masculine.
+phase	fase	The plain noun.
+sub-process	subprocesso	The Portuguese spelling, in one word.
+sequence flow, message flow	fluxo de sequência, fluxo de mensagem	Word for word.
+attach (an event)	anexar; desanexar	Puts an event on the edge of an activity; "prender" is glue.
+non-interrupting	sem interrupção	Says that the activity goes on.
+catching, throwing (an event)	captura, lançamento	The event waits for something, or sends it out.
+loop	loop	Common usage; "laço" is the lasso of a selection.
+multi-instance	várias instâncias	The plain words.
+resource	recurso	A person or a tool that a process needs.
+role	papel	What a person is in a process; "função" is a formula's function and "cargo" a job in an org chart.
+accountable	aprovador	The person who answers for the result and approves it.
+simulation	simulação	The plain noun.
+Simulation View	modo de simulação	As "modo de apresentação": the window is in it, and then leaves it.
+token	token	The English word is common usage for what goes through a process.
+scenario	cenário	A named set of values a simulation runs with.
+seed	semente	The number random numbers grow from.
+warm-up	aquecimento	The first part of a run, which is not counted.
+share (of a way)	proporção	The part of the tokens that takes a way.
+distribution (of statistics)	distribuição	The statistician's word.
+employee	funcionário	The everyday Brazilian word.
+manager (in an org chart)	superior	The person another one answers to, whatever the job is called.
+timeline	linha do tempo	The usual words.
+Gantt chart	gráfico de Gantt	The usual words.
+milestone	marco	The stone at the side of a road, as in English.
+appointment	compromisso	The everyday word of a diary.
+door schedule, window schedule	quadro de portas, quadro de janelas	The word of Brazilian architects for the table of a plan.
+undo, redo	desfazer, refazer	The usual verbs of a program.
+step (of Undo)	etapa	One thing done that Undo takes back.
+AutoRecover	recuperação automática	A plain description of what it does.
+recovery copy	cópia de recuperação	A copy from which a drawing is recovered.
+discard	descartar	Throws a thing away without saving it.
+overwrite	sobrescrever	Writes over a file; "substituir" is replace.
+trash, recycle bin	lixeira	The everyday Brazilian word for both.
+browser	navegador	The usual Brazilian word.
+web version, desktop version	versão web, versão para computador	The plain words.
+build (of the program)	versão	A person has a version and does not think of builds.
+bug	erro	The everyday word; "informe este erro".
+screen reader	leitor de tela	The usual words.
+hand-drawn, sketch	à mão; esboço	The look of a drawing made by hand.
+handwriting typeface	fonte manuscrita	A typeface that looks written by hand.
+stand-in typeface	fonte substituta	The typeface that takes the place of one that is missing.
+licence	licença	The plain noun.
+markup	marcações	The marks of the comments on the page.
+metafile	metarquivo	The Portuguese spelling, in one word.
+placeholder	espaço reservado	A place kept for something.
+plain text	texto sem formatação	Says what it lacks.
+tile (of a gallery)	bloco	The small picture a person clicks in a gallery or in the Shapes window; "forma" is the shape itself.
+gallery	galeria	The plain noun.
+card	cartão	The small window that opens over the drawing without a frame of its own.
+row (of a menu)	linha	The same word as a row of a table: "a linha Excluir do menu".
+drop (a shape)	soltar	The pair of "arrastar": "arrastar e soltar".
+drag	arrastar	The plain verb.
+click, right-click, double-click	clicar; clicar com o botão direito; clique duplo	The everyday words. "Clicar em" a thing, never "clicar a thing" with no preposition.
+press (the mouse button), let go	pressionar, soltar	The two halves of a drag.
+pointer	ponteiro	The arrow the mouse moves; "cursor" is the blinking mark in a text.
+caret	cursor	The blinking mark in a text.
+page on view	página exibida	The page a person sees now.
+run (of a simulation, of a check)	execução; executar	The noun and the verb for one time a thing runs.
+refuse (a command)	recusar	The program says no and gives the reason.
+feature	recurso	What a program can do. The same word is a resource of a process, and the place tells them apart.
+reporting line	linha de subordinação	The line between a person and the one they answer to.
+vacancy (in an org chart)	vaga	A job with nobody in it.
+unsaved mark, star	asterisco	The star after a drawing's name that says it is not saved.
+mouse wheel	roda do mouse	The plain words.
+troubleshooting	solução de problemas	The usual Brazilian heading of such a page.
+release notes	notas da versão	What changed in a version.
+download	baixar; download	The verb for taking a file, the noun for the file taken.
+install	instalar	The plain verb; "instalação" for the noun.
+command line	linha de comando	The usual words.
+terminal	terminal	The window of the command line.
+server, client	servidor, cliente	The usual words of networks.
+port (of a network)	porta	The usual word; a door of a floor plan is "porta" too, and the place tells them apart.
+agent (AI)	agente	A program that works on its own; "agente de IA".
+script	script	The English word is common usage; masculine.
+signature	assinatura	The plain noun, for a digital one as well.
+backup	backup	The English word is common usage.
+password	senha	The everyday Brazilian word.
+folder	pasta	The usual word.
+node (of a graph)	nó	The plain noun; plural "nós".
+lifeline	linha de vida	The word of UML in Portuguese texts, word for word.
+actor	ator	Who uses a system, in a use case.
+inheritance	herança	How a class, or a cell, takes over from another; "herdado" for what is taken.
+hatching	hachura	The drafting word for close lines in an area.
+swatch	amostra	A small patch of a colour or a pattern.
+free (of charge)	gratuito	"Livre" is free as in freedom.
+open source	código aberto	The usual Brazilian words.
+guide (a page of the website)	guia	Masculine, "o guia". A page that shows the way. The help line of a drawing is "guia" too, and the place tells them apart.
+sample, example	exemplo	One word for both, as in "diagramas de exemplo".
+share	compartilhar	The everyday Brazilian verb; "partilhar" is European.
+printout	impressão	What comes out of the printer.
+call (of a program)	comando	What a script or an agent asks of the program is one command: "um comando lê no máximo…", or "de uma vez". Never "chamada", which is a callout on a drawing.
+graph (of nodes and edges)	grafo	The word of mathematics and computing; "gráfico" is a chart.
+edge (of a graph)	aresta	The word that goes with "grafo" and "nó". The edge of a shape is "borda".
+read-only	somente leitura	The Brazilian wording; "só de leitura" is European.
+Boolean	booleano	The usual spelling in Brazil.
+digest (of a file)	hash	"Resumo" reads as a summary.
+favorite	favorito	The list of drawings is "Favoritos". The stencil of My Shapes is a file and keeps its name, Favorites.
+planting key	legenda de plantio	The key that says which plant stands where, so a "legenda".
+breaker (of an electrical panel)	disjuntor	The everyday word.
+filler (of an electrical panel)	tampa cega	The plate over a space with no breaker.
+panel (electrical)	quadro	"Quadro elétrico"; a pane of the window is "painel".
+hand over (a file, in the browser)	entregar	What the browser does with the file that is saved.
+desktop (the system)	sistema	The desktop of the machine that sends a file to the program: "o sistema enviou…". The desktop version is "versão para computador".
+dimension (of a drawing)	cota	The drafting word in Brazil; the line is "linha de cota".
+title block	carimbo	What Brazilian draughtsmen call it.
+fitting (of plumbing)	conexão	"Conexões hidráulicas", "conexões de esgoto"; "peça" where any part is meant.
+waypoint (of a connector)	ponto de passagem	A place the route goes through.
+thread (of comments)	conversa	A comment and its replies.
+launcher (of a group)	botão no canto do grupo	A plain description of the small button that opens a group's dialog.
+look (of a shape)	visual	How a thing is styled. "Aparência" where the sentence speaks of what a person sees.
+tile (that a pattern repeats)	ladrilho	A piece laid side by side; "bloco" is the tile of a gallery.
+line end (the mark)	extremidade de linha	The window lists them as "Extremidades de linha". "Ponta" is the arrowhead alone: "ponta de seta".
+completion (of a shell)	preenchimento automático	The usual words.
+exit status	código de saída	The usual words.
+standard error	saída de erro padrão	The usual words.
+self message (UML)	automensagem	The word of UML texts in Portuguese.
+soft hyphen	hífen condicional	The printer's word.
+magnifier	lupa	The everyday word.
+issue (on the public repository)	relato	"Problema" is what a check of the diagram finds.
+badge (count on a shape)	emblema	A small mark on a thing.
+publish	publicar; publicação	The usual word, for a PDF and for a web page.
+folder of More Shapes	as the window has it	"Engenharia", "Mapas e plantas". A group of them in a sentence is "estênceis de engenharia", in lower case. The names of the stencils stay English.
+name of an Undo step	as the window has it	"Refazer layout das formas", "Colar formatação". A step is named as Undo shows it.
+take back (Undo)	reverter; desfazer	"Desfazer reverte" for the command, since "Desfazer desfaz" repeats itself. A key takes "desfaz": "Ctrl+Z desfaz a etapa".
+undo step, undo list	etapa de desfazer, lista de desfazer	The words of the window's tips.
+built-in	integrado	Comes with the program: "estêncil integrado", "estilo integrado". "Predefinido" is a choice that is set before, as in "conjunto predefinido" and the heading "Predefinidos".
+web app	aplicativo web	A program that runs in the browser. The browser version of DiaCraft is "versão web".
+web page, web address	página web, endereço web	Never "página da web": one form, as in the window.
+rest the pointer on	deixar o ponteiro parado sobre	Says that the pointer does not move.
+locked against (moving, deletion)	protegido contra	As in the window's tips: "protegida contra movimento". A layer or a text is "bloqueada".
+lock	bloqueio	What protects a shape. The dialog is "Proteção".
+release (of the program, by git)	revisão	The state of the source a program was built from. "Versão" is the number of the program.
+rail (of the File view)	coluna	A plain description: the column of entries at the left.
+dock (the place of the panes)	área dos painéis	A plain description; "ancorar" is the verb.
+help home	início da ajuda	The button beside it is "Início".
+tap	toque; tocar	With a finger. A key that is tapped is pressed and let go: "pressione e solte".
+pinch	pinça	The gesture with two fingers.
+notch (of the mouse wheel)	passo da roda	Says what it does.
+trackpad	touchpad	The everyday word in Brazil.
+strip	faixa	A narrow band: the minimized Shapes window, the mini toolbar.
+crop (a plant)	cultura	The gardener's word: "estênceis de culturas", "mestre de cultura". A picture is cut: "corte".
+sowing date	data de semeadura	The gardener's word.
+enclosure (of an electrical panel)	gabinete	The word of the template's description.
+panel directory	lista de circuitos do quadro	What it is; the shape keeps its name.
+coupling, reducer, cap, cleanout, trap, wye (plumbing)	luva, redução, tampão, peça de inspeção, sifão, junção	The everyday words of Brazilian plumbing.
+pipeline; tag (of a process diagram)	tubulação; etiqueta	The words of the report dialog.
+asset	ativo	The word of the report dialog.
+designator	designador	The word of electrical drawings.
+trigger (of an event)	gatilho	The word of the window's notes.
+off-page reference	referência a outra página	The dialog's name. The shape keeps its name.
+frame	moldura; quadro	"Moldura" goes round a thing: a container, a page, a pane. "Quadro" is a frame of Excalidraw and of UML.
+block arrow	seta em bloco	A wide arrow with an outline.
+hand-drawn look	visual à mão	As in the window's notes. "Desenho à mão" is the command.
+wobble (of a sketched line)	tremor	What a line drawn by hand does.
+control channel	canal de controle	The words of the window.
+safety copy	cópia de segurança	The words of the window. A "backup" is a copy that a person makes.
+embedded object	objeto incorporado	The words of the window.
+compressed	compactado	The everyday word for a file.
+ending (of a file's name)	terminação	"Extensão" is an add-in.
+legacy XML	XML legado	The words of the window.
+barred circle	círculo com barra	A plain description.
+screenful	uma tela	The plain word.
+picture frame (of a position)	moldura de imagem	The words of the window.
+clockwise, quarter turn	no sentido horário, um quarto de volta	The words of the window's tips.
+in words (a refusal, a warning)	com uma explicação	What the person sees: why a thing was not done.
+full-width, half-width (characters)	largura inteira, meia largura	Says what it is.
+view (of an architecture)	visão	The word of architects. A view of the window is "exibição", and of an object "vista".
+application (in an architecture)	aplicação	What a company runs. "Aplicativo" is a program that a person installs.
+overview (a video)	apresentação	What the video does.
+changelog	notas da versão	The same words as release notes.
+Full, Partial, Not yet (the comparison)	Completo, Parcial, Ainda não	The three marks of the comparison of features.
+parity checklist	lista de verificação de paridade	Word for word; one of its rows is an "item".
+black box	caixa-preta	A program that is run and not read.
+retired (a program)	descontinuado	Its maker no longer offers it.
+Up, Down, Left, Right (the arrow keys)	Seta para cima, Seta para baixo, Seta para a esquerda, Seta para a direita	Also with other keys: "Alt+Seta para a direita". Page Up, Page Down, Home and End keep the names printed on them.
+fault (of the program)	falha	What the notas da versão say was mended. "Erro" is a mistake that a check or a message names.
+contributed by	contribuição de	In the notas da versão, with the name of the person and the pull request, which keeps its English name.
+structure tags (of a PDF)	marcas de estrutura	The window's word. Not "tags", which are those of HTML.

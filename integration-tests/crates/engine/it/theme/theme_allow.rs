@@ -228,7 +228,7 @@ fn cleared_and_ticked_again_the_shape_holds_none_of_the_thirteen_cells_looks_the
     assert!(!holds_any(&s, p1), "no lock and no number is left on the shape");
     assert_eq!(look(&mut s, p1), shown, "the look is unchanged");
     assert_eq!(next_undo(&s).as_deref(), Some("Allow Themes"));
-    assert!(theme::themes_allowed(doc(&s), 1, &[p1]));
+    assert!(theme::themes_allowed(doc(&s), 1, p1));
     for ext in ["vsdx", "diacraft"] {
         let dir = Dir::new();
         let path = dir.path(&format!("ticked.{ext}"));
@@ -254,7 +254,7 @@ fn ticking_it_again_keeps_a_lock_a_guard_formula_holds_and_names_the_shape() {
     for lock in LOCKS.iter().filter(|l| **l != "LockThemeFonts") {
         assert_eq!(own(&s, p1, lock), None, "{lock}");
     }
-    assert!(!theme::themes_allowed(doc(&s), 1, &[p1]), "so the box still reads cleared");
+    assert!(!theme::themes_allowed(doc(&s), 1, p1), "so the box still reads cleared");
 }
 
 #[test]
@@ -265,9 +265,9 @@ fn ticking_it_again_writes_0_over_a_lock_the_master_gives() {
     let shape = d.shape(&d.find_shape(Owner::Page(1), p1).unwrap()).unwrap();
     let (master, master_shape) = (shape.master.unwrap(), d.masters.iter().find(|m| Some(m.id) == shape.master).unwrap().shapes.get(0).unwrap().id);
     run(&mut s, "sheet.set_cell", json!({"master": master, "id": master_shape, "cell": "LockThemeColors", "formula": "1"}));
-    assert!(!theme::themes_allowed(doc(&s), 1, &[p1]), "the master's lock clears the box");
+    assert!(!theme::themes_allowed(doc(&s), 1, p1), "the master's lock clears the box");
     allow(&mut s, &[p1], true);
-    assert!(theme::themes_allowed(doc(&s), 1, &[p1]), "ticked again");
+    assert!(theme::themes_allowed(doc(&s), 1, p1), "ticked again");
     assert_eq!(own(&s, p1, "LockThemeColors"), Some(("0".to_owned(), false)));
 }
 

@@ -10,7 +10,8 @@ pub(crate) struct KeptPageIndex(pub(super) Arc<Mutex<PageIndex>>);
 
 impl KeptPageIndex {
     pub(crate) fn held_bytes(&self) -> u64 {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).charge.as_ref().map_or(0, |c| c.hold.bytes())
+        let index = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        index.charge.as_ref().map_or(0, |c| c.hold.bytes()).saturating_add(index.boxes.held_bytes())
     }
 
     /// Lets the index go: the drawing it was made for is replaced.

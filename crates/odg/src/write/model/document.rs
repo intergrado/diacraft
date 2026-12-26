@@ -21,6 +21,7 @@ use super::{WORDS_KEPT, WORDS_NAMES, element_total, head_total, node_total};
 use crate::limits::Limits;
 /// The office namespace, of an inline picture's `office:binary-data`.
 use crate::ns::OFFICE as OFFICE_URI;
+use crate::package::base::MASTER_PAGE;
 use crate::write::markup::kept::{Bindings, binds, declaration_ok, declared_by, free_of, free_prefixes, is_qname};
 use crate::write::markup::scan::{Fam, PartKind};
 use crate::write::{WriteError, WriteWork};
@@ -32,7 +33,7 @@ pub(crate) use left::Left;
 const MOST: usize = 16 * 1024 * 1024;
 
 /// The family of a master page the reader kept whole (`read/document/pages.rs`).
-const MASTER_FAMILY: &str = "master:master-page";
+pub(crate) const MASTER_FAMILY: &str = "master:master-page";
 
 /// The XLink namespace, of a fill image's `xlink:href`.
 const XLINK_URI: &str = "http://www.w3.org/1999/xlink";
@@ -123,6 +124,11 @@ fn local(name: &str) -> &str {
 /// The pages the `.odg` reader made, in the model's order: a page that is not a background and names the master page it was on.
 pub(crate) fn slot_pages(doc: &Document) -> Vec<&Page> {
     doc.pages.iter().filter(|p| !p.background && p.ext.get().is_some_and(|d| d.odf.master_page.is_some())).map(|p| &**p).collect()
+}
+
+/// Whether the drawing keeps a master page with no shapes of the name `name`.
+pub(crate) fn keeps_master(doc: &Document, name: &str) -> bool {
+    doc.ext.get().is_some_and(|ext| ext.odf.styles.iter().any(|style| &*style.family == MASTER_FAMILY && &*style.name == name))
 }
 
 /// The font faces the `.odg` reader made: what each declaration held, its attributes and its children, as the file had them (borrowed: a face is copied only once it is bounded).
@@ -403,7 +409,8 @@ fn master_page(
 /// The master pages of `styles.xml` (`masters`, the master styles of the part made) for a model whose `.odg` pages are `slots`: the one the package was made with goes when there are such
 /// pages, and **the master pages the reader kept whole** are written where the file held them. The first kept master page of a name a page names gives its children to a master
 /// page made from the page's attributes; a kept master page no page names, and a later one of a name a page names, is written whole where it stood; and a name a page names that the file kept
-/// no master page of is added after them, once, in the order the pages first name it. A piece whose prefix nothing binds there is left out and counted in `out`.
+/// no master page of is added after them, once, in the order the pages first name it. With no such page, a kept master page of the package's own name takes the place of
+/// the package's. A piece whose prefix nothing binds there is left out and counted in `out`.
 fn put_master_pages(args: PutMasterPages<'_>) -> Result<(), WriteError> {
     let PutMasterPages { masters, held, slots, masters_at, work, limits, left, out } = args;
     // The master pages the reader kept whole, in the order the file held them. A page's master page takes the children of the first kept master page of its name, found by one
@@ -451,6 +458,10 @@ fn put_master_pages(args: PutMasterPages<'_>) -> Result<(), WriteError> {
             masters.children.push(Node::El(made));
         }
     } else {
+        // The page of the package made names the package's own master page. A kept one of that name takes its place: two master pages of one name are none.
+        if kept_masters.iter().any(|el| el.attrs.get("style:name") == Some(MASTER_PAGE)) {
+            masters.children.retain(|n| !matches!(n, Node::El(el) if local(&el.name) == "master-page"));
+        }
         for el in &kept_masters {
             match tree(el, masters_at, work, limits, left)? {
                 Some(made) => masters.children.push(Node::El(made)),

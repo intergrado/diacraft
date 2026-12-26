@@ -4,11 +4,14 @@
 //! DiaCraft's own, written from each master's own look words (M18).
 
 #[cfg(feature = "stencil-tables")]
+mod arrow_drawings;
+#[cfg(feature = "stencil-tables")]
 mod arrow_figures;
 pub(in crate::stencil) mod basic;
 pub(in crate::stencil) mod controls;
 #[cfg(feature = "stencil-tables")]
 pub(in crate::stencil) mod draw;
+pub(in crate::stencil) mod flow_line;
 #[cfg(feature = "stencil-tables")]
 mod groups;
 #[cfg(feature = "stencil-tables")]
@@ -218,12 +221,21 @@ fn finish(spec: &MasterSpec, units: Units, shape: &mut Shape) {
     move_along(extra.x_moves, shape);
     menu_cells(extra, shape);
     hide_data(extra, shape);
-    own_ends(extra, shape);
+    own_ends(extra, span_share(spec, units), shape);
+    #[cfg(feature = "stencil-tables")]
+    bpmn::finish(spec.id, shape);
 }
 
-/// The ends of a one-dimensional master whose drop is no plain line to the right, which the drop reads.
-fn own_ends(extra: &Extra, shape: &mut Shape) {
+/// The share the drop size on a page of `units` has of the metric one, which the ends of a one-dimensional master stand for: 1 where the master has one size.
+fn span_share(spec: &MasterSpec, units: Units) -> f64 {
+    let metric = spec.size_in(Units::Metric).0;
+    if metric > 0.0 { spec.size_in(units).0 / metric } else { 1.0 }
+}
+
+/// The ends of a one-dimensional master whose drop is no plain line to the right, which the drop reads. The span is the metric drop's; `share` of it is the drop on this page.
+fn own_ends(extra: &Extra, share: f64, shape: &mut Shape) {
     let Some((across, up)) = extra.span else { return };
+    let (across, up) = (across * share, up * share);
     let sheet = Arc::make_mut(&mut shape.sheet);
     for (name, inches) in [("BeginX", 0.0), ("BeginY", 0.0), ("EndX", across), ("EndY", up)] {
         put(&mut sheet.cells, name, Cell::constant(Value::from_text(&number_text(inches))).with_unit("IN"));

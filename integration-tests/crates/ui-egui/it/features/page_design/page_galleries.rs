@@ -2,7 +2,8 @@
 //! and a border's Hide Footer item is on the shortcut menu of the border. What is checked is what the window drew and the drawing the commands changed. The pictures of `a_look_at_the_galleries`
 //! are for a person to look at.
 
-use diacraft_engine::draw::shape_frame;
+use diacraft_engine::doc::Shape;
+use diacraft_engine::draw::shape_corners;
 use egui::Shape as Paint;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
@@ -105,6 +106,16 @@ fn each_gallery_shows_the_current_choice_of_the_page_none_a_design_and_none_agai
     }
 }
 
+/// The middle of the first member of the group that the page fills, in inches.
+fn middle_of_the_filled_member(w: &Window, page: u32, group: u32) -> (f64, f64) {
+    let doc = w.state().session().document().unwrap();
+    let group = doc.page(page).unwrap().shapes.iter().find(|shape| shape.id == group).unwrap();
+    let pattern = |shape: &Shape| shape.sheet.cell("FillPattern").and_then(|cell| cell.value.as_ref()).and_then(|value| value.number());
+    let filled = group.children.iter().find(|member| pattern(member).is_some_and(|n| n != 0.0)).expect("a member with a fill");
+    let corners = shape_corners(doc, page, filled.id).unwrap();
+    ((corners[0].0 + corners[2].0) / 2.0, (corners[0].1 + corners[2].1) / 2.0)
+}
+
 #[test]
 fn a_borders_shortcut_menu_holds_hide_footer_and_choosing_it_hides_the_footer_in_one_step() {
     let mut w = design_window();
@@ -124,12 +135,12 @@ fn a_borders_shortcut_menu_holds_hide_footer_and_choosing_it_hides_the_footer_in
             .count()
     };
     assert_eq!(hidden_footers(&w), 0, "the footer shows before Hide Footer");
-    // The border's own menu, opened by a right click on the border page.
+    // The border's own menu, opened by a right click on the border page: on the plate of the title, for a group is met where a member is, and the inside of the border is empty.
     run_command(&mut w, "page.select", json!({"id": back}));
     w.rest();
-    let frame = shape_frame(w.state().session().document().unwrap(), back, group).expect("the border's frame");
-    let centre = w.state().screen_point_at((frame.x + frame.width / 2.0, frame.y + frame.height / 2.0)).expect("the border is drawn");
-    right_click(&mut w, centre);
+    let plate = middle_of_the_filled_member(&w, back, group);
+    let plate = w.state().screen_point_at(plate).expect("the border is drawn");
+    right_click(&mut w, plate);
     assert!(w.state().element("menu.ShapeAction.HideFooter").is_some(), "the border's shortcut menu holds Hide Footer");
     w.get_by_label("Hide Footer");
     let steps = w.state().session().history().map_or(0, |h| h.undo_len());

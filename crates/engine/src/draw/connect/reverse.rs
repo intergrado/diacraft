@@ -97,11 +97,22 @@ impl Reversal {
         reasons.extend(self.locked.iter().map(|id| protected_words(*id)));
         match reasons.as_slice() {
             [only] => only.clone(),
-            [] => format!("none of the {named} shapes named has a begin and an end to swap"),
+            [] => crate::counted!(
+                named,
+                "none of the {n} shapes named has a begin and an end to swap",
+                "none of the {n} shapes named has a begin and an end to swap",
+            ),
             many => {
-                let more = many.len().saturating_sub(3);
-                let tail = if more > 0 { format!("; and {more} more") } else { String::new() };
-                format!("none of the {named} shapes named could be reversed: {}{tail}", many.iter().take(3).cloned().collect::<Vec<_>>().join("; "))
+                let mut list = many.iter().take(3).cloned().collect::<Vec<_>>().join("; ");
+                if many.len() > 3 {
+                    list.push_str(&format!("; and {} more", many.len() - 3));
+                }
+                crate::counted!(
+                    named,
+                    "none of the {n} shapes named could be reversed: {words}",
+                    "none of the {n} shapes named could be reversed: {words}",
+                    words = list
+                )
             }
         }
     }
@@ -109,24 +120,31 @@ impl Reversal {
     /// What the call did, in a sentence or two.
     pub fn says(&self) -> String {
         let mut words = match self.reversed.as_slice() {
-            [only] => format!("Reversed shape {only}: its begin and end are swapped, with their glue, and the arrows stay on the ends of the path."),
-            many => format!(
-                "Reversed {} shapes: their begin and end are swapped, with their glue, and the arrows stay on the ends of the path.",
-                many.len()
+            [only] => format!(
+                crate::said!("Reversed shape {only}: its begin and end are swapped, with their glue, and the arrows stay on the ends of the path."),
+                only = only
+            ),
+            many => crate::counted!(
+                many.len(),
+                "Reversed {n} shapes: their begin and end are swapped, with their glue, and the arrows stay on the ends of the path.",
+                "Reversed {n} shapes: their begin and end are swapped, with their glue, and the arrows stay on the ends of the path.",
             ),
         };
         if !self.geometry_kept.is_empty() {
-            words.push_str(&format!(
-                " The path of shape {} could not be reversed (its rows are of a kind this command does not carry over, or too many), so it is drawn from its new begin as its own rows say.",
-                listed(&self.geometry_kept)
-            ));
+            words = format!(
+                crate::said!(
+                    "{why} The path of shape {shapes} could not be reversed (its rows are of a kind this command does not carry over, or too many), so it is drawn from its new begin as its own rows say."
+                ),
+                why = words,
+                shapes = listed(&self.geometry_kept)
+            );
         }
         let left: Vec<u32> = self.locked.iter().copied().chain(self.skipped.iter().map(|k| k.id)).collect();
-        if !left.is_empty() {
-            let (what, were) = if left.len() == 1 { ("shape", "it was") } else { ("shapes", "they were") };
-            words.push_str(&format!(" Left as {were}: {what} {}.", listed(&left)));
+        match left.len() {
+            0 => words,
+            1 => format!(crate::said!("{why} Left as it was: shape {shapes}."), why = words, shapes = listed(&left)),
+            _ => format!(crate::said!("{why} Left as they were: shapes {shapes}."), why = words, shapes = listed(&left)),
         }
-        words
     }
 }
 
@@ -140,7 +158,7 @@ fn listed(ids: &[u32]) -> String {
 }
 
 fn protected_words(id: u32) -> String {
-    format!("shape {id} has its begin or end protected (LockBegin or LockEnd), so it is left as it is")
+    format!(crate::said!("shape {id} has its begin or end protected (LockBegin or LockEnd), so it is left as it is"), id = id)
 }
 
 // ------------------------------------------------------------------ the formulas
@@ -261,9 +279,9 @@ fn reverse_nurbs(back: Point, knots: &NurbsKnots, last_knot: f64, degree: f64, v
 /// Judges the shape `id` at `at`.
 fn judge(reader: &Reader<'_>, doc: &Document, id: u32, at: &ShapeRef, budget: &mut usize) -> Verdict {
     let sheet = SheetRef::Shape(at.clone());
-    let Some(shape) = doc.shape(at) else { return Verdict::Skip(format!("shape {id} is not there")) };
+    let Some(shape) = doc.shape(at) else { return Verdict::Skip(format!(crate::said!("shape {id} is not there"), id = id)) };
     if !reader.is_one_d(&sheet) {
-        return Verdict::Skip(format!("shape {id} is not a connector or a line: it has no begin and end to swap"));
+        return Verdict::Skip(format!(crate::said!("shape {id} is not a connector or a line: it has no begin and end to swap"), id = id));
     }
     if reader.number(&sheet, "LockBegin") != 0.0 || reader.number(&sheet, "LockEnd") != 0.0 {
         return Verdict::Locked;
@@ -273,7 +291,10 @@ fn judge(reader: &Reader<'_>, doc: &Document, id: u32, at: &ShapeRef, budget: &m
         .flat_map(|(a, b)| [*a, *b])
         .any(|name| reader.resolver().resolve(&sheet, &CellAddr::direct(name)).is_some_and(|found| found.formula.cell.is_some_and(Cell::is_guarded)));
     if guarded {
-        return Verdict::Skip(format!("shape {id} has a cell of its begin or end that GUARD protects, so its ends cannot be swapped"));
+        return Verdict::Skip(format!(
+            crate::said!("shape {id} has a cell of its begin or end that GUARD protects, so its ends cannot be swapped"),
+            id = id
+        ));
     }
     let mut cells: Vec<(&'static str, Cell)> = Vec::with_capacity(6);
     for (a, b) in PAIRS {
@@ -296,7 +317,12 @@ fn judge(reader: &Reader<'_>, doc: &Document, id: u32, at: &ShapeRef, budget: &m
                 cells.push((b, Cell::constant(Value::from_text("0"))));
             }
             _ if a == "BegTrigger" => {}
-            _ => return Verdict::Skip(format!("shape {id} has a begin or end cell that holds no value, so its ends cannot be swapped")),
+            _ => {
+                return Verdict::Skip(format!(
+                    crate::said!("shape {id} has a begin or end cell that holds no value, so its ends cannot be swapped"),
+                    id = id
+                ));
+            }
         }
     }
     let size = (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"));

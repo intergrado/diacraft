@@ -26,8 +26,19 @@ fn the_arguments_ask_for_a_write_or_a_check() {
     assert_eq!(parse(&[]), Ok(Mode::Write(None)));
     assert_eq!(parse(&["--write"]), Ok(Mode::Write(None)));
     assert_eq!(parse(&["--out", "dist/stencils"]), Ok(Mode::Write(Some(PathBuf::from("dist/stencils")))));
+    assert_eq!(parse(&["--sheets", "dist/sheets"]), Ok(Mode::Sheets(PathBuf::from("dist/sheets"))));
     assert_eq!(parse(&["--check"]), Ok(Mode::Check));
-    for wrong in [&["--out"][..], &["--out", ""], &["--check", "--out", "a"], &["--out", "a", "--check"], &["--write", "--check"], &["dir"]] {
+    for wrong in [
+        &["--out"][..],
+        &["--out", ""],
+        &["--sheets"],
+        &["--sheets", ""],
+        &["--sheets", "a", "--out", "b"],
+        &["--check", "--out", "a"],
+        &["--out", "a", "--check"],
+        &["--write", "--check"],
+        &["dir"],
+    ] {
         assert_eq!(parse(wrong), Err(USAGE.into()), "{wrong:?}");
     }
 }

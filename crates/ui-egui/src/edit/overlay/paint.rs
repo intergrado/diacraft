@@ -1,6 +1,9 @@
 //! What the drawing area paints over the picture while editing: the preview of a drag, the connection points, the highlight of what a connector would be glued to.
 //! The selection, its handles and the net of a drag from bare page are `select_look.rs`'s. Every colour is a theme token.
 
+pub(in crate::edit) mod attach;
+mod forbidden;
+mod joining;
 mod phases;
 
 use std::sync::Arc;
@@ -9,12 +12,14 @@ use diacraft_engine::snap::{Axis, Target as SnapTarget};
 use egui::epaint::PathShape;
 use egui::{Painter, Pos2, Shape, Stroke, Vec2, pos2, vec2};
 
+use self::joining::{paint_join, paint_points, paint_rubber_line};
 use super::select_look;
 use crate::app::DiacraftApp;
-use crate::edit::drags::gesture::{Gesture, Mode, Target, Which};
+use crate::edit::drags::gesture::{Gesture, Mode, Which};
+use crate::edit::drags::group_stretch::stretched_in_set;
 use crate::edit::drags::set_stretch::{Go, Stretch};
 use crate::edit::drags::snapping::Mark;
-use crate::edit::geom::{self, P};
+use crate::edit::geom::P;
 use crate::edit::scene::{Item, Kind, Scene};
 use crate::edit::{Cx, Tool};
 use crate::window::theme::{self, Tokens};
@@ -37,26 +42,20 @@ const LABEL_PAD: f32 = 3.0;
 
 /// The side of a handle's square of a text block (the Text Block tool), in points. The handles of a selected shape are the selection look's (`select_look.rs`, `theme::select`).
 pub(in crate::edit) const HANDLE: f32 = 7.0;
-/// The radius of the mark at a connector's end, in points.
-const END_RADIUS: f32 = 5.0;
 /// The radius of the rotation handle of a text block, in points.
 pub(in crate::edit) const ROTATION_RADIUS: f32 = 6.5;
-/// The reach of a connection point's cross, and the radius of the highlight under the pointer, in points.
-const POINT_ARM: f32 = 3.0;
+/// The radius of the highlight under the pointer, in points.
 const POINT_HIGHLIGHT: f32 = 6.0;
-/// The most shapes whose connection points are marked at once when the Connector tool is on.
-const MAX_MARKED: usize = 300;
-/// The most connection points marked in a frame, the point under the pointer apart (a file can turn View > Connection Points on,
-/// and 300 shapes of 256 points are 76,800 crosses a frame). Two line segments each: measured at 0.29 ms a frame for the 4,096 (a kittest frame of
-/// 300 instances of 200 points, 0.46 ms with them and 0.18 ms without, optimised test build). More than a page a person reads shows (a 30 by 30
-/// grid of four-point shapes is 3,600).
+/// The most connection points marked in a frame, the point under the pointer apart (a file can turn View > Connection Points on, and 300 shapes of 256 points are 76,800
+/// crosses a frame). Two line segments each: 0.29 ms a frame for the 4,096 (a kittest frame of 300 instances of 200 points, 0.46 ms with them and 0.18 ms without,
+/// optimised test build). More than a page a person reads shows (a 30 by 30 grid of four-point shapes is 3,600).
 pub const MAX_POINTS_MARKED: usize = 4_096;
 /// Dashes of an outline that is a promise and not yet a fact, in points.
 pub(in crate::edit) const DASH: f32 = 5.0;
 pub(in crate::edit) const GAP: f32 = 3.0;
 
 /// The most shapes a preview of a drag draws: a group of thousands of members is drawn by its box and the first of them, as a page of thousands of shapes is not read at all.
-const MAX_PREVIEWED: usize = 2_000;
+pub(in crate::edit) const MAX_PREVIEWED: usize = 2_000;
 
 /// A label that waits to be placed: its text, the line it belongs to (where its arrow, ray or side is on the screen), and whether the text runs along that line (a gap of a
 /// turned row) or stays level.
@@ -67,8 +66,7 @@ struct Tag {
 }
 
 impl DiacraftApp {
-    /// Paints the editing layer of the page `cx.page`, over the picture. The painter is clipped to the drawing area. The net of a drag from empty page is
-    /// painted last, over the shapes and every mark; it shows from the first movement.
+    /// Paints the editing layer of page `cx.page` over the picture, clipped to the drawing area; the net of a drag from empty page is painted last.
     /// `marks` is false while the page shows what a command would make: the selection's box and handles stand at the old places then.
     pub(crate) fn paint_edit(&self, painter: &Painter, t: &Tokens, cx: &Cx, marks: bool) {
         if marks {
@@ -76,10 +74,8 @@ impl DiacraftApp {
             // AutoConnect's arrows, flyout and the preview of the master under the pointer, over the marks (`autoconnect.rs`).
             self.paint_auto(painter, t, cx);
         }
-        // The markers of the comments of the page (`features/comments.rs`); they are the window's, over the picture, and no part of what a print or an export draws.
-        self.paint_comment_markers(painter, t, cx);
-        // The outlines of Compare Drawings' changes (`features/compare.rs`): the window's too, and shown only while the Compare pane is open.
-        self.paint_compare_marks(painter, t, cx);
+        // Over the picture (`window_marks.rs`).
+        self.paint_window_marks(painter, t, cx);
         let net = self.ui.edit.gesture.as_ref().filter(|g| matches!(g.mode, Mode::Marquee { .. }) && g.now != g.origin);
         if let Some(gesture) = net.filter(|_| self.ui.edit.scene.as_ref().is_some_and(|s| s.page == cx.page)) {
             select_look::paint_net(painter, t, cx, gesture);
@@ -104,9 +100,14 @@ impl DiacraftApp {
         // The Text Block tool shows the block's handles and not the shape's. Text edited in place shows neither the selection nor any handle: its block has the dotted outline
         // (`text_view.rs`).
         let typing = edit.text.is_some();
-        let with_handles = moving.is_none() && edit.tool != Tool::TextBlock && !typing;
+        // While the Pencil shows marks on the shape the selection is its box alone: no handle of any kind under them (`points.rs`).
+        let with_handles = moving.is_none() && edit.tool != Tool::TextBlock && !typing && !self.points_shown();
         if !typing {
-            select_look::paint_selection(painter, t, cx, &self.selected_items(scene), with_handles);
+            // A mark dragged shows the box of the outline the release would make in place of the box of the shape as it is.
+            match moving.and_then(|gesture| self.dragged_box(cx, scene, gesture)) {
+                Some(corners) => select_look::paint_box(painter, t, cx, corners),
+                None => select_look::paint_selection(painter, t, cx, &self.selected_items(scene), with_handles),
+            }
         }
         // The container of a member selected shows (`features/container.rs`).
         self.paint_container_glow(painter, t, cx);
@@ -125,14 +126,17 @@ impl DiacraftApp {
         // with every tool while View > Connection Points is on, with none lit.
         let joining =
             edit.tool == Tool::Connector || moving.is_some_and(|g| matches!(g.mode, Mode::Join { .. } | Mode::Reshape { .. } | Mode::Arrow { .. }));
+        // A shape that the dragged end may not join has no mark of glue: the sign stands on it (`paint/forbidden.rs`).
+        let barred = moving.and_then(|g| g.forbidden.refused()).map(|(shape, _)| shape);
         if joining {
             let focus = moving.map(|g| g.target).or_else(|| edit.hover.map(|p| self.target_at(cx, p)));
-            paint_points(painter, t, cx, scene, doc, focus);
+            paint_points(painter, t, cx, scene, doc, focus, barred);
         } else if self.ui.show_connection_points {
-            paint_points(painter, t, cx, scene, doc, None);
+            paint_points(painter, t, cx, scene, doc, None, barred);
         }
         if let Some(gesture) = moving {
             self.paint_gesture(painter, t, cx, scene, gesture);
+            forbidden::paint_sign(painter, t, cx, scene, gesture);
         }
         // The vertices and the middle of each segment of the shape the Pencil is on (`points.rs`), and over them the ends of the path a drawing tool goes on from (`draw.rs`).
         self.paint_vertex_marks(painter, t, cx);
@@ -140,6 +144,7 @@ impl DiacraftApp {
         // The extension lines of the shapes a drawing tool comes near, before its press (`extend.rs`).
         self.paint_extension_marks(painter, t, cx);
         self.paint_pending(painter, t, cx);
+        self.paint_shape_focus(painter, t, cx);
     }
 
     /// The outlines of an edit that has been made and whose picture has not come yet.
@@ -153,6 +158,7 @@ impl DiacraftApp {
     }
 
     fn paint_gesture(&self, painter: &Painter, t: &Tokens, cx: &Cx, scene: &Scene, gesture: &Gesture) {
+        self.read_drag_fills(scene, &gesture.mode);
         match &gesture.mode {
             // The net and the lasso's trail are painted over everything, from the first movement, by `paint_edit`.
             Mode::Marquee { .. } | Mode::Lasso { .. } => {}
@@ -168,7 +174,7 @@ impl DiacraftApp {
             Mode::Points(_) => self.paint_points_gesture(painter, t, cx, gesture),
             Mode::TextBox { on: None } => crate::edit::typing::text::paint_text_box_drag(painter, t, cx, gesture),
             Mode::TextBox { on: Some(_) } => {}
-            Mode::Join { from } => paint_join(painter, t, cx, scene, *from, gesture),
+            Mode::Join { from, .. } => paint_join(painter, t, cx, scene, *from, gesture),
             Mode::Arrow { anchor, .. } => phases::paint_arrow_gesture(painter, t, cx, *anchor, gesture),
             Mode::Leg { .. } => self.paint_leg_gesture(painter, t, cx, gesture),
             Mode::Tip { .. } => self.paint_tip_gesture(painter, t, cx, gesture),
@@ -180,78 +186,6 @@ impl DiacraftApp {
             }
         }
     }
-}
-
-/// Crosses at the connection points of the shapes in view, and the one under the pointer lit; the shape a connector would be glued to
-/// is outlined in green.
-fn paint_points(painter: &Painter, t: &Tokens, cx: &Cx, scene: &Scene, doc: &diacraft_engine::doc::Document, focus: Option<Target>) {
-    let view = cx.view.visible(cx.area);
-    let shown = scene.items.iter().filter(|i| i.kind != Kind::Connector).filter(|i| geom::overlaps(i.bounds, view)).take(MAX_MARKED);
-    let lit = match focus {
-        Some(Target::Point { id, index, at }) => Some((id, index, at)),
-        // A place on a connector or a line is marked as a connection point is: the point a release would glue to.
-        Some(Target::Along { id, at }) => Some((id, u32::MAX, at)),
-        _ => None,
-    };
-    // The crosses, at most MAX_POINTS_MARKED of them a frame (the shapes first in the page's order); the point a release would glue to is drawn
-    // after them, whatever the count.
-    let mut left = MAX_POINTS_MARKED;
-    'shapes: for item in shown {
-        for point in scene.points(doc, item.id) {
-            if lit.is_some_and(|(id, index, _)| (id, index) == (item.id, point.index)) {
-                continue;
-            }
-            if left == 0 {
-                break 'shapes;
-            }
-            left -= 1;
-            crate::work::count(|w| w.points_marked += 1);
-            let at = cx.screen_at(point.at);
-            let stroke = Stroke::new(1.25, t.glue_point);
-            painter.line_segment([at + vec2(-POINT_ARM, -POINT_ARM), at + vec2(POINT_ARM, POINT_ARM)], stroke);
-            painter.line_segment([at + vec2(-POINT_ARM, POINT_ARM), at + vec2(POINT_ARM, -POINT_ARM)], stroke);
-        }
-    }
-    if let Some((.., at)) = lit {
-        crate::work::count(|w| w.points_marked += 1);
-        paint_lit_point(painter, t, cx.screen_at(at));
-    }
-    if let Some(Target::Shape(id)) = focus
-        && let Some(item) = scene.get(id)
-    {
-        for path in preview_paths(item) {
-            let points = screen_path(cx, &path);
-            painter.add(PathShape::convex_polygon(points.clone(), t.glue_halo, Stroke::NONE));
-            paint_path(painter, points, Stroke::new(2.0, t.glue_on));
-        }
-    }
-}
-
-fn paint_join(painter: &Painter, t: &Tokens, cx: &Cx, scene: &Scene, from: Target, gesture: &Gesture) {
-    // A free begin goes where the snap puts it.
-    let start = match gesture.landing.start.unwrap_or(from) {
-        Target::Free(p) | Target::Point { at: p, .. } | Target::Along { at: p, .. } => p,
-        Target::Shape(id) => scene.get(id).map_or(gesture.origin, Item::centre),
-    };
-    paint_rubber_line(painter, t, cx, start, gesture);
-}
-
-/// The straight line from where a connector is fixed to where it would end (a free end where the snap puts it), green when that end would be
-/// glued, and what the snap pulled the end to.
-fn paint_rubber_line(painter: &Painter, t: &Tokens, cx: &Cx, fixed: P, gesture: &Gesture) {
-    let target = gesture.landing.end.filter(|_| gesture.landing.worked_out()).unwrap_or(gesture.target);
-    let end = match target {
-        Target::Point { at, .. } | Target::Free(at) | Target::Along { at, .. } => at,
-        Target::Shape(_) => gesture.now,
-    };
-    let free = matches!(target, Target::Free(_));
-    let colour = if free { t.edit_line } else { t.glue_on };
-    let points = [cx.screen_at(fixed), cx.screen_at(end)];
-    painter.extend(clipped_dashes(painter.clip_rect(), &points, Stroke::new(1.75, colour), DASH, GAP));
-    if free {
-        paint_marks(painter, t, cx, &gesture.landing.marks);
-    }
-    painter.circle(cx.screen_at(end), END_RADIUS, if free { t.glue_off } else { t.glue_on }, Stroke::new(1.5, t.edit_line));
 }
 
 /// The direction a line mark runs in on the screen: from its segment, or where the segment has no length from its axis (upright at x) or its normal.
@@ -351,24 +285,20 @@ pub(in crate::edit) fn paint_marks(painter: &Painter, t: &Tokens, cx: &Cx, marks
 }
 
 /// The dots of an extension line along `points` on the screen, those that show in the drawing area: a line that runs far past it has no more dots than one across it.
-fn dotted(cx: &Cx, points: &[Pos2], t: &Tokens) -> Vec<Shape> {
+pub(in crate::edit) fn dotted(cx: &Cx, points: &[Pos2], t: &Tokens) -> Vec<Shape> {
     let shown = cx.area.expand(DOT_GAP);
     let pieces = points.windows(2).filter_map(|w| if let [a, b] = w { cut_to(shown, *a, *b) } else { None });
     pieces.flat_map(|(a, b)| Shape::dotted_line(&[a, b], t.snap_mark, DOT_GAP, DOT)).collect()
 }
 
-/// The part of the line from `a` to `b` inside `area`, if it has one.
+/// The part of the line from `a` to `b` inside `area`, if it has one, its ends held in `area`: far off, the sum that finds them is coarser than the view. A line along an axis
+/// needs no sum: its own ends, held, are what shows, however far they lie.
 fn cut_to(area: egui::Rect, a: Pos2, b: Pos2) -> Option<(Pos2, Pos2)> {
-    let held = |p: Pos2| pos2(p.x.max(area.min.x).min(area.max.x), p.y.max(area.min.y).min(area.max.y));
-    let (ax, ay) = (f64::from(a.x), f64::from(a.y));
-    let (dx, dy) = (f64::from(b.x) - ax, f64::from(b.y) - ay);
-    span_inside(area, a, b).map(|(lo, hi)| {
-        if dx == 0.0 || dy == 0.0 {
-            return (held(a), held(b));
-        }
-        let at = |t: f64| held(pos2((ax + dx * t) as f32, (ay + dy * t) as f32));
-        (at(lo), at(hi))
-    })
+    let (lo, hi) = span_inside(area, a, b)?;
+    let (x, y, dx, dy) = (f64::from(a.x), f64::from(a.y), f64::from(b.x) - f64::from(a.x), f64::from(b.y) - f64::from(a.y));
+    let at = |t: f64| pos2((x + dx * t) as f32, (y + dy * t) as f32);
+    let (p, q) = if dx == 0.0 || dy == 0.0 { (a, b) } else { (at(lo), at(hi)) };
+    Some((p.max(area.min).min(area.max), q.max(area.min).min(area.max)))
 }
 
 /// How far along the line from `a` to `b` its part inside `area` starts and ends (0 to 1), if it has one.
@@ -391,7 +321,8 @@ fn span_inside(area: egui::Rect, a: Pos2, b: Pos2) -> Option<(f64, f64)> {
 
 /// The dashes of the line through `points` that show in `area`, `dash` points long with `gap` points between them. They keep step along the whole line and over its corners, as
 /// `Shape::dashed_line` draws them, but are made only for the part of each segment that `area` and the stroke's width reach, so that a line far longer than the window costs no more
-/// than one across it. A line with a point that is not a number has none.
+/// than one across it. The dashes of a segment are counted by the periods its part in view holds, and each is placed from where that part begins, so a segment from immensely far
+/// off ends and keeps its dashes apart. A line with a point that is not a number has none.
 pub(crate) fn clipped_dashes(area: egui::Rect, points: &[Pos2], stroke: impl Into<Stroke>, dash: f32, gap: f32) -> Vec<Shape> {
     let stroke = stroke.into();
     let (dash, period) = (f64::from(dash), f64::from(dash) + f64::from(gap));
@@ -407,22 +338,24 @@ pub(crate) fn clipped_dashes(area: egui::Rect, points: &[Pos2], stroke: impl Int
     for (a, b) in points.iter().copied().zip(points.iter().copied().skip(1)) {
         let (dx, dy) = (f64::from(b.x) - f64::from(a.x), f64::from(b.y) - f64::from(a.y));
         let length = dx.hypot(dy);
-        if let Some((lo, hi)) = span_inside(shown, a, b).filter(|_| length > 0.0) {
+        if let Some((p, q)) = cut_to(shown, a, b).filter(|_| length > 0.0) {
+            // Everything is counted from `p`, where the part in view begins: measured from `a`, a place far off is coarser than a dash, and a walk from there would not move.
+            let away = |end: Pos2| (f64::from(end.x) - f64::from(p.x)).hypot(f64::from(end.y) - f64::from(p.y));
+            let (behind, ahead) = (away(a), away(b));
             let at = |s: f64| {
-                if s <= 0.0 {
+                if s <= -behind {
                     a
-                } else if s >= length {
+                } else if s >= ahead {
                     b
                 } else {
-                    pos2((f64::from(a.x) + dx * (s / length)) as f32, (f64::from(a.y) + dy * (s / length)) as f32)
+                    pos2((f64::from(p.x) + dx * (s / length)) as f32, (f64::from(p.y) + dy * (s / length)) as f32)
                 }
             };
-            let (from, to) = (lo * length, hi * length);
-            let first = ((from + phase) / period).floor() * period - phase;
-            // The periods are counted, not added up to the end: far out along a line, adding one can leave a place as it was.
-            let starts = (0..u32::MAX).map(f64::from).take_while(|n| *n < most).map(|n| first + n * period);
-            for start in starts.take_while(|start| *start < to && *start < length) {
-                if start + dash > from {
+            // How far before `p` its period begins, and the periods from there to the end of the part in view: counted, not added up, and no more than `most`.
+            let into = (behind + phase).rem_euclid(period);
+            let periods = ((into + away(q)) / period).ceil().min(most) as u32;
+            for start in (0..periods).map(|k| f64::from(k) * period - into) {
+                if start + dash > 0.0 && start < ahead {
                     shapes.push(Shape::line_segment([at(start), at(start + dash)], stroke));
                 }
             }
@@ -498,10 +431,10 @@ fn paint_labels(painter: &Painter, t: &Tokens, tags: Vec<Tag>) {
     }
 }
 
-/// The paths that stand for an item in a preview: what the page paints of its geometry (`Item::painted_paths`: a section the shape hides is not there), or its box when it paints none. A
-/// shape whose geometry is all hidden (a marker of a group's member) has no part in the preview.
+/// The paths that stand for an item in a preview: what the page shows of its geometry (`Item::outlined_paths`: a section the shape hides is not there, nor a white box with
+/// no line), or its box when it paints none. A shape whose geometry is all hidden (a marker of a group's member) has no part in the preview.
 pub(in crate::edit) fn preview_paths(item: &Item) -> Vec<Vec<P>> {
-    let painted: Vec<Vec<P>> = item.painted_paths().cloned().collect();
+    let painted: Vec<Vec<P>> = item.outlined_paths().into_iter().cloned().collect();
     if !painted.is_empty() {
         painted
     } else if item.hidden {
@@ -509,6 +442,14 @@ pub(in crate::edit) fn preview_paths(item: &Item) -> Vec<Vec<P>> {
     } else {
         vec![item.corners.to_vec()]
     }
+}
+
+/// The paths of the preview kept until the picture of the new revision comes, for the shapes `ids`.
+pub(in crate::edit) fn kept_paths(scene: &Scene, doc: Option<&diacraft_engine::doc::Document>, ids: &[u32]) -> Vec<Vec<P>> {
+    if let Some(doc) = doc {
+        scene.read_fills(doc, ids);
+    }
+    preview_items(scene, ids).into_iter().flat_map(preview_paths).collect()
 }
 
 /// The items that stand for `ids` in a preview: a shape or a connector itself, and for a group the shapes in it (a group draws nothing of its own), to any depth the scene
@@ -536,7 +477,7 @@ pub(in crate::edit) fn preview_items<'a>(scene: &'a Scene, ids: &[u32]) -> Vec<&
 }
 
 /// The items a stretch of the set `ids` draws, each with what the stretch does to it: the shapes of the set and the members of their groups, all sharing one allowance of
-/// [`MAX_PREVIEWED`] in all. A shape is drawn by its own `go`; the members of a group go as the group does.
+/// [`MAX_PREVIEWED`] in all. A shape is drawn by its own `go`; the members of a sized group go as its release leaves them ([`stretched_in_set`]).
 fn stretched_items<'a>(scene: &'a Scene, ids: &[u32], stretch: &Stretch) -> Vec<(&'a Item, Go)> {
     let mut out: Vec<(&Item, Go)> = Vec::new();
     for top in ids.iter().filter_map(|id| scene.get(*id)) {
@@ -545,7 +486,7 @@ fn stretched_items<'a>(scene: &'a Scene, ids: &[u32], stretch: &Stretch) -> Vec<
         }
         let go = stretch.go(top);
         let room = MAX_PREVIEWED - out.len();
-        out.extend(preview_items(scene, &[top.id]).into_iter().take(room).map(|item| (item, go)));
+        out.extend(stretched_in_set(scene, top, go, stretch).into_iter().take(room));
     }
     out
 }

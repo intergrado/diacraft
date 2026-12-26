@@ -4,30 +4,86 @@
 //!
 //! A person's drop builds the shape with its defaults (the drop's own undo step) and opens the dialog; **OK sends one command** (`calendar.configure`, `gantt.chart` or
 //! `timeline.configure`), which builds again in one more undo step, and a refusal stays in the dialog in the engine's words. **Cancel** and Escape keep the shape as the drop built it and record
-//! nothing. The menu rows Configure..., Options... and Configure Timeline... open the same dialog. A program uses the commands and never sees the dialog.
+//! nothing. The menu rows Configure..., Options..., Configure Timeline... and Change Date/Time Formats... open the same dialog. A program uses the commands and never sees the dialog.
 
 mod field;
 
 use field::Field;
 
-use egui::{Context, Id, Key, Modifiers, RichText, Ui, vec2};
+use egui::{Context, Id, RichText, Ui, vec2};
 use serde_json::{Map, Value, json};
 
+use diacraft_i18n::{context_text, filled, n_, nc_, tl};
+
 use crate::app::DiacraftApp;
+use crate::commands::refusal::refusal_words;
+use crate::window::i18n::MONTHS;
 use crate::window::theme::{self, Tokens, size};
 
 const WEEKDAYS: [&str; 7] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
-const WEEKDAY_NAMES: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const WEEKDAY_NAMES: [&str; 7] = [n_!("Monday"), n_!("Tuesday"), n_!("Wednesday"), n_!("Thursday"), n_!("Friday"), n_!("Saturday"), n_!("Sunday")];
+
+// The days as the working days' check boxes name them, short.
+const WEEKDAY_SHORT: [&str; 7] = [
+    nc_!("dialog.schedule", "Mon"),
+    nc_!("dialog.schedule", "Tue"),
+    nc_!("dialog.schedule", "Wed"),
+    nc_!("dialog.schedule", "Thu"),
+    nc_!("dialog.schedule", "Fri"),
+    nc_!("dialog.schedule", "Sat"),
+    nc_!("dialog.schedule", "Sun"),
+];
 const LANGUAGES: [&str; 7] = ["English", "Deutsch", "Español", "Français", "Italiano", "Nederlands", "Português"];
 
 const MINOR: [&str; 4] = ["days", "weeks", "months", "years"];
-const MINOR_SHOWN: [&str; 4] = ["Days", "Weeks", "Months", "Years"];
+const MINOR_SHOWN: [&str; 4] = [n_!("Days"), n_!("Weeks"), n_!("Months"), n_!("Years")];
 const DURATION: [&str; 2] = ["days", "weeks"];
-const DURATION_SHOWN: [&str; 2] = ["Days", "Weeks"];
+const DURATION_SHOWN: [&str; 2] = [n_!("Days"), n_!("Weeks")];
 
 const SCALE: [&str; 5] = ["days", "weeks", "months", "quarters", "years"];
-const SCALE_SHOWN: [&str; 5] = ["Days", "Weeks", "Months", "Quarters", "Years"];
+const SCALE_SHOWN: [&str; 5] = [n_!("Days"), n_!("Weeks"), n_!("Months"), n_!("Quarters"), n_!("Years")];
+
+/// The forms that a timeline shows its dates in, as `timeline.configure` takes them, and what each shows of 28 November 2026. The dates of a timeline are in English, in the dialog too.
+const DATE_FORM: [&str; 18] = [
+    "d MMM yyyy",
+    "M/d/yyyy",
+    "dddd, MMMM d, yyyy",
+    "MMMM d, yyyy",
+    "M/d/yy",
+    "yyyy-MM-dd",
+    "d-MMM-yy",
+    "M.d.yyyy",
+    "MMM. d, yy",
+    "d MMMM yyyy",
+    "MMMM yy",
+    "MMM-yy",
+    "M/d/yyyy h:mm am/pm",
+    "M/d/yyyy h:mm:ss am/pm",
+    "h:mm am/pm",
+    "h:mm:ss am/pm",
+    "HH:mm",
+    "HH:mm:ss",
+];
+const DATE_FORM_SHOWN: [&str; 18] = [
+    "28 Nov 2026",
+    "11/28/2026",
+    "Saturday, November 28, 2026",
+    "November 28, 2026",
+    "11/28/26",
+    "2026-11-28",
+    "28-Nov-26",
+    "11.28.2026",
+    "Nov. 28, 26",
+    "28 November 2026",
+    "November 26",
+    "Nov-26",
+    "11/28/2026 12:00 AM",
+    "11/28/2026 12:00:00 AM",
+    "12:00 AM",
+    "12:00:00 AM",
+    "00:00",
+    "00:00:00",
+];
 
 /// The dialog while it is open.
 #[derive(Clone, Debug)]
@@ -69,8 +125,8 @@ impl DiacraftApp {
     /// on opens nothing.
     pub(crate) fn open_schedule_dialog(&mut self, page: u32, id: u32) {
         let Some(doc) = self.session.document() else { return };
-        let Some(settings) = diacraft_engine::schedule::settings(doc, page, id, self.session.now()) else {
-            self.set_notice("This shape has no calendar, chart or timeline settings.");
+        let Some(settings) = diacraft_engine::schedule::settings(doc, page, id, self.session.local_now().as_ref()) else {
+            self.set_notice(tl!("This shape has no calendar, chart or timeline settings."));
             return;
         };
         let command = text(&settings, "command");
@@ -95,7 +151,7 @@ impl DiacraftApp {
         if let Some(dialog) = self.ui.schedule_dialog.as_mut()
             && let Some(label) = dialog.fields.iter().find_map(Field::not_a_number)
         {
-            dialog.error = Some(format!("{label}: type a number, or leave the box empty."));
+            dialog.error = Some(filled(tl!("{label}: type a number, or leave the box empty."), &[("label", diacraft_i18n::text(label))]));
             return;
         }
         let Some((command, params)) = self.ui.schedule_dialog.as_ref().map(|d| (d.command.clone(), d.params())) else { return };
@@ -103,7 +159,7 @@ impl DiacraftApp {
             Ok(_) => self.close_schedule_dialog(),
             Err(e) => {
                 if let Some(d) = self.ui.schedule_dialog.as_mut() {
-                    d.error = Some(e.to_string());
+                    d.error = Some(refusal_words(&e));
                 }
             }
         }
@@ -111,14 +167,14 @@ impl DiacraftApp {
 
     pub(crate) fn schedule_dialog(&mut self, ctx: &Context, t: Tokens) {
         let Some(mut dialog) = self.ui.schedule_dialog.take() else { return };
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(280.0, 440.0);
         let (mut ok, mut cancel) = (false, false);
-        if crate::window::widgets::take_default_enter(ctx) {
+        if crate::window::widgets::take_default_enter(ctx, self.ui.menu_was_open) {
             ok = true;
         }
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("schedule_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("schedule_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
             ui.label(RichText::new(title(&dialog.kind)).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
@@ -133,7 +189,7 @@ impl DiacraftApp {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "schedule", None);
-                for (label, key, is_ok) in [("OK", "schedule.ok", true), ("Cancel", "schedule.cancel", false)] {
+                for (label, key, is_ok) in [(tl!("OK"), "schedule.ok", true), (tl!("Cancel"), "schedule.cancel", false)] {
                     let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                     seen.push((key.to_owned(), b.rect, true));
                     if b.clicked() {
@@ -146,7 +202,7 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        if crate::window::widgets::take_escape(ctx, self.ui.menu_was_open) {
             cancel = true;
         }
         self.ui.schedule_dialog = Some(dialog);
@@ -186,49 +242,54 @@ fn calendar_fields(kind: &str, p: &Value) -> Vec<Field> {
             let month = p.get("month").and_then(Value::as_u64).unwrap_or(1).clamp(1, 12);
             out.push(Field::Choice {
                 key: "month",
-                label: "Month",
+                label: n_!("Month"),
                 words: &MONTHS,
                 shown: &MONTHS,
                 at: usize::try_from(month - 1).unwrap_or(0),
                 number: true,
             });
-            out.push(Field::Number { key: "year", label: "Year", value: text(p, "year") });
+            out.push(Field::Number { key: "year", label: n_!("Year"), value: text(p, "year") });
         }
-        "year" => out.push(Field::Number { key: "year", label: "Year", value: text(p, "year") }),
-        "day" => out.push(t("date", "Date (YYYY-MM-DD)")),
+        "year" => out.push(Field::Number { key: "year", label: n_!("Year"), value: text(p, "year") }),
+        // i18n: YYYY-MM-DD is what the box reads; keep these letters.
+        "day" => out.push(t("date", n_!("Date (YYYY-MM-DD)"))),
         "appointment" => {
-            out.push(t("subject", "Subject"));
-            out.push(t("location", "Location"));
-            out.push(t("date", "Date (YYYY-MM-DD)"));
-            out.push(t("start_time", "Starts at (hh:mm)"));
-            out.push(t("end_time", "Ends at (hh:mm)"));
+            out.push(t("subject", n_!("Subject")));
+            out.push(t("location", nc_!("dialog.schedule", "Location")));
+            out.push(t("date", n_!("Date (YYYY-MM-DD)")));
+            // i18n: hh:mm is what the box reads; keep these letters.
+            out.push(t("start_time", n_!("Starts at (hh:mm)")));
+            // i18n: hh:mm is what the box reads; keep these letters.
+            out.push(t("end_time", n_!("Ends at (hh:mm)")));
             return out;
         }
         "multi-day-event" => {
-            out.push(t("subject", "Subject"));
-            out.push(t("location", "Location"));
-            out.push(t("start", "First day (YYYY-MM-DD)"));
-            out.push(t("end", "Last day (YYYY-MM-DD)"));
+            out.push(t("subject", n_!("Subject")));
+            out.push(t("location", nc_!("dialog.schedule", "Location")));
+            // i18n: YYYY-MM-DD is what the box reads; keep these letters.
+            out.push(t("start", n_!("First day (YYYY-MM-DD)")));
+            // i18n: YYYY-MM-DD is what the box reads; keep these letters.
+            out.push(t("end", n_!("Last day (YYYY-MM-DD)")));
             return out;
         }
         _ => {
-            out.push(t("start", "First day (YYYY-MM-DD)"));
+            out.push(t("start", n_!("First day (YYYY-MM-DD)")));
             if kind == "multiple-week" {
-                out.push(t("end", "Last day (YYYY-MM-DD)"));
+                out.push(t("end", n_!("Last day (YYYY-MM-DD)")));
             }
         }
     }
     if kind != "day" {
-        out.push(choice(p, "first_weekday", "Weeks begin on", &WEEKDAYS, &WEEKDAY_NAMES));
+        out.push(choice(p, "first_weekday", n_!("Weeks begin on"), &WEEKDAYS, &WEEKDAY_NAMES));
     }
     if p.get("language").is_some() {
-        out.push(choice(p, "language", "Language of the names", &LANGUAGES, &LANGUAGES));
+        out.push(choice(p, "language", n_!("Language of the names"), &LANGUAGES, &LANGUAGES));
     }
     if let Some(on) = p.get("shade_weekends").and_then(Value::as_bool) {
-        out.push(Field::Check { key: "shade_weekends", label: "Shade weekends", on });
+        out.push(Field::Check { key: "shade_weekends", label: n_!("Shade weekends"), on });
     }
     if let Some(on) = p.get("title").and_then(Value::as_bool) {
-        out.push(Field::Check { key: "title", label: "Show the title", on });
+        out.push(Field::Check { key: "title", label: n_!("Show the title"), on });
     }
     out
 }
@@ -244,15 +305,17 @@ fn gantt_fields(p: &Value) -> Vec<Field> {
         }
     }
     vec![
-        Field::Number { key: "tasks", label: "Tasks", value: text(p, "tasks") },
-        Field::Text { key: "start", label: "Timescale starts (YYYY-MM-DD)", value: text(p, "start") },
-        Field::Text { key: "finish", label: "Timescale ends before (YYYY-MM-DD)", value: text(p, "finish") },
-        Field::Days { key: "working_days", label: "Working days", on },
-        Field::Number { key: "day_start", label: "Working day starts (hour)", value: text(p, "day_start") },
-        Field::Number { key: "day_end", label: "Working day ends (hour)", value: text(p, "day_end") },
-        choice(p, "minor", "Lower timescale row", &MINOR, &MINOR_SHOWN),
-        choice(p, "major", "Upper timescale row", &MINOR, &MINOR_SHOWN),
-        choice(p, "duration", "Durations in", &DURATION, &DURATION_SHOWN),
+        Field::Number { key: "tasks", label: n_!("Tasks"), value: text(p, "tasks") },
+        // i18n: YYYY-MM-DD is what the box reads; keep these letters.
+        Field::Text { key: "start", label: n_!("Timescale starts (YYYY-MM-DD)"), value: text(p, "start") },
+        // i18n: YYYY-MM-DD is what the box reads; keep these letters.
+        Field::Text { key: "finish", label: n_!("Timescale ends before (YYYY-MM-DD)"), value: text(p, "finish") },
+        Field::Days { key: "working_days", label: n_!("Working days"), on },
+        Field::Number { key: "day_start", label: n_!("Working day starts (hour)"), value: text(p, "day_start") },
+        Field::Number { key: "day_end", label: n_!("Working day ends (hour)"), value: text(p, "day_end") },
+        choice(p, "minor", n_!("Lower timescale row"), &MINOR, &MINOR_SHOWN),
+        choice(p, "major", n_!("Upper timescale row"), &MINOR, &MINOR_SHOWN),
+        choice(p, "duration", n_!("Durations in"), &DURATION, &DURATION_SHOWN),
     ]
 }
 
@@ -263,36 +326,44 @@ fn timeline_fields(kind: &str, p: &Value) -> Vec<Field> {
         "timeline" => {
             let fiscal = p.get("fiscal_start").and_then(Value::as_u64).unwrap_or(1).clamp(1, 12);
             vec![
-                t("start", "Starts (YYYY-MM-DD)"),
-                t("finish", "Finishes (YYYY-MM-DD)"),
-                choice(p, "scale", "Marks every", &SCALE, &SCALE_SHOWN),
-                choice(p, "first_weekday", "Weeks begin on", &WEEKDAYS, &WEEKDAY_NAMES),
+                // i18n: YYYY-MM-DD is what the box reads; keep these letters.
+                t("start", n_!("Starts (YYYY-MM-DD)")),
+                // i18n: YYYY-MM-DD is what the box reads; keep these letters.
+                t("finish", n_!("Finishes (YYYY-MM-DD)")),
+                choice(p, "scale", n_!("Marks every"), &SCALE, &SCALE_SHOWN),
+                choice(p, "first_weekday", n_!("Weeks begin on"), &WEEKDAYS, &WEEKDAY_NAMES),
                 Field::Choice {
                     key: "fiscal_start",
-                    label: "Fiscal year begins in",
+                    label: n_!("Fiscal year begins in"),
                     words: &MONTHS,
                     shown: &MONTHS,
                     at: usize::try_from(fiscal - 1).unwrap_or(0),
                     number: true,
                 },
+                choice(p, "date_format", n_!("Show dates as"), &DATE_FORM, &DATE_FORM_SHOWN),
             ]
         }
-        "interval" => vec![t("start", "Starts (YYYY-MM-DD)"), t("finish", "Finishes (YYYY-MM-DD)"), t("description", "Description")],
-        _ => vec![t("start", "Date (YYYY-MM-DD)"), t("description", "Description")],
+        "interval" => vec![t("start", n_!("Starts (YYYY-MM-DD)")), t("finish", n_!("Finishes (YYYY-MM-DD)")), t("description", n_!("Description"))],
+        _ => vec![t("start", n_!("Date (YYYY-MM-DD)")), t("description", n_!("Description"))],
     }
 }
 
 /// The dialog's title for the shape's kind.
 fn title(kind: &str) -> &'static str {
     match kind {
-        "gantt_chart" => "Gantt Chart",
-        "timeline" => "Timeline",
-        "milestone" => "Milestone",
-        "interval" => "Interval",
-        "appointment" => "Appointment",
-        "multi-day-event" => "Multi-day Event",
-        _ => "Calendar",
+        "gantt_chart" => tl!("Gantt Chart"),
+        "timeline" => tl!("Timeline"),
+        "milestone" => tl!("Milestone"),
+        "interval" => tl!("Interval"),
+        "appointment" => tl!("Appointment"),
+        "multi-day-event" => tl!("Multi-day Event"),
+        _ => tl!("Calendar"),
     }
+}
+
+/// A word of a list as shown. The languages of a calendar's names are each in their own words, and the dates of a timeline are what it shows.
+fn shown_word<'a>(key: &str, word: &'a str) -> &'a str {
+    if matches!(key, "schedule.language" | "schedule.date_format") { word } else { diacraft_i18n::text(word) }
 }
 
 /// One field: its label and its control, named `schedule.<key>` for tests and for a person who cannot see it.
@@ -306,7 +377,7 @@ fn field_row(ui: &mut Ui, t: &Tokens, at: usize, field: &mut Field, seen: &mut V
             | Field::Check { label, .. }
             | Field::Days { label, .. } => *label,
         };
-        let label = label_of(field);
+        let label = context_text("dialog.schedule", label_of(field));
         match field {
             Field::Text { value, .. } | Field::Number { value, .. } => {
                 let caption = ui.label(RichText::new(label).font(theme::font(size::LABEL)).color(t.text));
@@ -319,13 +390,13 @@ fn field_row(ui: &mut Ui, t: &Tokens, at: usize, field: &mut Field, seen: &mut V
             Field::Choice { shown, at: chosen, .. } => {
                 let caption = ui.label(RichText::new(label).font(theme::font(size::LABEL)).color(t.text));
                 ui.add_space((200.0 - caption.rect.width()).max(4.0));
-                let now = shown.get(*chosen).copied().unwrap_or("");
+                let now = shown.get(*chosen).copied().map_or("", |word| shown_word(&key, word));
                 let combo = egui::ComboBox::from_id_salt(("schedule_choice", at))
                     .selected_text(RichText::new(now).font(theme::font(size::LABEL)))
                     .width(160.0);
                 let out = combo.show_ui(ui, |ui| {
                     for (k, word) in shown.iter().enumerate() {
-                        let resp = ui.selectable_label(k == *chosen, *word);
+                        let resp = ui.selectable_label(k == *chosen, shown_word(&key, word));
                         seen.push((format!("{key}.item.{k}"), resp.rect, true));
                         if resp.clicked() {
                             *chosen = k;
@@ -345,9 +416,9 @@ fn field_row(ui: &mut Ui, t: &Tokens, at: usize, field: &mut Field, seen: &mut V
             Field::Days { on, .. } => {
                 let caption = ui.label(RichText::new(label).font(theme::font(size::LABEL)).color(t.text));
                 ui.add_space(4.0);
-                for (k, day) in WEEKDAY_NAMES.iter().enumerate() {
+                for (k, day) in WEEKDAY_SHORT.iter().enumerate() {
                     if let Some(slot) = on.get_mut(k) {
-                        let b = ui.checkbox(slot, RichText::new(day.get(..3).unwrap_or(day)).font(theme::font(size::LABEL)));
+                        let b = ui.checkbox(slot, RichText::new(context_text("dialog.schedule", day)).font(theme::font(size::LABEL)));
                         seen.push((format!("{key}.{}", WEEKDAYS.get(k).copied().unwrap_or("")), b.rect, true));
                     }
                 }
@@ -357,3 +428,7 @@ fn field_row(ui: &mut Ui, t: &Tokens, at: usize, field: &mut Field, seen: &mut V
     });
     ui.add_space(2.0);
 }
+
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/ui-egui/src/dialogs/schedule/tests.rs"]
+mod tests;

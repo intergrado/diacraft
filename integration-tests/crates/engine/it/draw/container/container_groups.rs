@@ -11,7 +11,7 @@ use serde_json::{Value as Json, json};
 
 use crate::draw::container::classifier_lists::dropped;
 use crate::draw::container::container::{add_container, members, order, ties, two_in_a_container};
-use crate::draw::container::swimlane::{codes, made};
+use crate::draw::container::lanes::swimlane::{codes, made};
 use crate::draw::group::group::{assert_same_picture, render};
 use crate::draw::shapes::edit::{doc, drop_shape, id_of};
 use crate::support::odg_build::Dir;

@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use super::{Entity, Written, entity, take_text};
+use super::{Decoded, Entity, Written, entity, take_text};
 use crate::cursor::Cursor;
 use crate::notes::Notes;
 
@@ -27,13 +27,36 @@ fn numbers_and_six_names_are_characters() {
     }
 }
 
+/// And more names: each is its character.
+#[test]
+fn a_name_of_the_html_standard_is_its_character() {
+    for (raw, text) in [("#copy; #check;", "\u{a9} \u{2713}"), ("caf#eacute;", "caf\u{e9}"), ("#star;#lbrack;", "\u{2606}["), ("#COPY;", "\u{a9}")] {
+        assert_eq!(shown(raw), text, "{raw}");
+    }
+}
+
+#[test]
+fn a_code_of_two_characters() {
+    assert_eq!(shown("a#NotEqualTilde;b"), "a\u{2242}\u{338}b");
+    assert_eq!(shown("#fjlig;"), "fj");
+}
+
+#[test]
+fn the_semicolon_of_a_long_name_ends_no_statement() {
+    let mut cursor = Cursor::new("#CounterClockwiseContourIntegral; x; y", 0);
+    let text = take_text(&mut cursor, |c| c == ';');
+    assert_eq!(text, "#CounterClockwiseContourIntegral; x");
+    assert_eq!(cursor.rest(), "; y");
+    assert_eq!(shown(text), "\u{2233} x");
+}
+
 #[test]
 fn a_hash_that_starts_no_code_is_text() {
     for raw in ["#", "#;", "# 35;", "#f9f", "C# is; fine", "#35", "#é;", &format!("#{};", "1".repeat(33))] {
         assert_eq!(entity(raw, raw.find('#').unwrap()), None, "{raw}");
         assert_eq!(shown(raw), raw);
     }
-    assert_eq!(entity(&format!("#{};", "0".repeat(32)), 0), Some(Entity { shown: Some('\0'), length: 34 }));
+    assert_eq!(entity(&format!("#{};", "0".repeat(32)), 0), Some(Entity { shown: Some(Decoded::one('\0')), length: 34 }));
 }
 
 #[test]

@@ -5,13 +5,16 @@ use super::UnsavedBudget;
 use diacraft_calc::{Budget, CellAddress, CellError, EvalCtx, EvalOptions, Evaluator, OperandMode, Value as Calc};
 use diacraft_color::Rgba;
 use diacraft_doc::{CellAddr, Document, Reading, Resolved, Resolver, RowKey, SheetRef, Value as Held};
-use diacraft_render::limits::MAX_THEME_STEPS_PER_FRAME;
+use diacraft_render::limits::{MAX_THEME_STEPS_PER_FRAME, MAX_UNSAVED_STEPS_PER_SHAPE};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::Arc;
 
 /// A bound on a length a file writes as `1.#INF`: past every page, short of overflowing arithmetic.
 const BIG: f64 = 1.0e15;
+
+/// The steps from which on the count of a sheet's is kept when the reader forgets its answers ([`Reader::forget`]): a 64th of what a sheet may have, so that few counts are, however long the walk.
+const COUNT_KEPT_FROM: u64 = MAX_UNSAVED_STEPS_PER_SHAPE / 64;
 
 /// What a cell holds, read for display.
 #[derive(Clone, Debug, PartialEq)]
@@ -31,8 +34,14 @@ pub(crate) struct Reader<'a, 'c> {
     /// The steps left for the answers that `calc` keeps by look, **beside those of the context the reader was made with**, which any other formula of a themed cell has: a look is a few cells to read,
     /// and a formula is as long as a file writes it.
     look_steps: Cell<u64>,
-    /// The context the cells with a formula and no saved value are worked out in, with steps of its own.
+    /// The context the cells with a formula and no saved value are worked out in, with steps of its own ([`Reader::in_own`] gives them out).
     own: RefCell<EvalCtx>,
+    /// The steps left for such cells of every sheet, and those that each sheet's have taken: **no sheet has more than a frame has for one shape** ([`MAX_UNSAVED_STEPS_PER_SHAPE`]). The reader has no
+    /// clock, and a save reads every shape of a drawing with one: a crafted shape takes its own steps and none of the next one's.
+    unsaved_left: Cell<u64>,
+    taken: RefCell<HashMap<SheetRef, u64>>,
+    /// Whether the cells of a sheet took all the steps it may have.
+    ran_out: Cell<bool>,
     /// The command's budget this reader took its steps from, and gives back what it did not spend to when it ends.
     lent: Option<&'c UnsavedBudget>,
 }
@@ -50,7 +59,10 @@ impl<'a, 'c> Reader<'a, 'c> {
             ev: RefCell::new(Evaluator::new(doc, ctx)),
             themed: RefCell::new(HashMap::new()),
             look_steps: Cell::new(MAX_THEME_STEPS_PER_FRAME),
-            own: RefCell::new(unsaved_ctx(diacraft_render::UNSAVED_STEPS)),
+            own: RefCell::new(unsaved_ctx()),
+            unsaved_left: Cell::new(diacraft_render::UNSAVED_STEPS),
+            taken: RefCell::new(HashMap::new()),
+            ran_out: Cell::new(false),
             lent: None,
         }
     }
@@ -58,7 +70,7 @@ impl<'a, 'c> Reader<'a, 'c> {
     /// A reader that takes the steps for the cells with no saved value from `budget`, the command's, and gives back what it does not spend when it ends.
     pub(crate) fn lending(doc: &'a Document, ctx: &'c mut EvalCtx, budget: &'c UnsavedBudget) -> Reader<'a, 'c> {
         let mut reader = Reader::new(doc, ctx);
-        *reader.own.get_mut() = unsaved_ctx(budget.left());
+        reader.unsaved_left.set(budget.left());
         reader.lent = Some(budget);
         reader
     }
@@ -82,8 +94,27 @@ impl<'a, 'c> Reader<'a, 'c> {
             return false;
         }
         let asked = CellAddress::new(at.clone(), addr.clone());
-        let mut own = self.own.borrow_mut();
-        self.ev.borrow_mut().needs_working_out_in(&mut own, &asked, found)
+        self.in_own(at, |ev, own| ev.needs_working_out_in(own, &asked, found)).0
+    }
+
+    /// Runs `work` in the context of the cells with no saved value, **with the steps that the sheet `at` has left**, and counts what it took. Its answer, and whether the steps ran out on the way.
+    fn in_own<T>(&self, at: &SheetRef, work: impl FnOnce(&mut Evaluator<'a, 'c>, &mut EvalCtx) -> T) -> (T, bool) {
+        let left = self.unsaved_left.get();
+        let taken = self.taken.borrow().get(at).copied().unwrap_or(0);
+        let given = MAX_UNSAVED_STEPS_PER_SHAPE.saturating_sub(taken).min(left);
+        let (mut ev, mut own) = (self.ev.borrow_mut(), self.own.borrow_mut());
+        ev.allot(&mut own, given);
+        let answer = work(&mut ev, &mut own);
+        let took = given.saturating_sub(own.steps_left());
+        self.unsaved_left.set(left.saturating_sub(took));
+        if took > 0 {
+            self.taken.borrow_mut().insert(at.clone(), taken.saturating_add(took));
+        }
+        let ran_out = own.stats.budget_exhausted;
+        if ran_out {
+            self.ran_out.set(true);
+        }
+        (answer, ran_out)
     }
 
     /// What a cell that holds a formula and no saved value works out to, as a value a copy of the cell can hold; `None` for any other cell (it is read as saved) and for a
@@ -112,8 +143,10 @@ impl<'a, 'c> Reader<'a, 'c> {
     }
 
     /// Lets go of the answers kept for the cells asked so far: a walk of every shape of a drawing asks none of them again past its shape, and would hold one for each.
+    /// The count of the steps a sheet's cells took is let go of too, where they were few.
     pub(crate) fn forget(&self) {
         self.themed.borrow_mut().clear();
+        self.taken.borrow_mut().retain(|_, steps| *steps >= COUNT_KEPT_FROM);
     }
 
     /// What the cell holds, found by inheritance.
@@ -146,12 +179,8 @@ impl<'a, 'c> Reader<'a, 'c> {
             return known;
         }
         let asked = CellAddress::new(at.clone(), addr.clone());
-        let answer = {
-            let mut own = self.own.borrow_mut();
-            self.ev.borrow_mut().evaluate_worked_out_in(&mut own, &asked)
-        };
         // Steps that ran out on the way give no answer: the cell is read as it was before (the picture does the same, and says so).
-        let out_of_steps = self.own.borrow().stats.budget_exhausted;
+        let (answer, out_of_steps) = self.in_own(at, |ev, own| ev.evaluate_worked_out_in(own, &asked));
         let val = match answer {
             _ if out_of_steps => self.val_found(at, addr, found),
             Some(Calc::Number(q)) if q.stored.is_finite() => Val::Num(q.stored),
@@ -290,18 +319,16 @@ impl<'a, 'c> Reader<'a, 'c> {
 
 impl Drop for Reader<'_, '_> {
     fn drop(&mut self) {
-        if let Some(budget) = self.lent
-            && let Ok(own) = self.own.try_borrow()
-        {
-            budget.0.set(own.steps_left());
+        if let Some(budget) = self.lent {
+            budget.0.set(if self.ran_out.get() { 0 } else { self.unsaved_left.get() });
         }
     }
 }
 
-/// The state `calc`'s evaluator borrows for the cells that hold a formula and no saved value: worked out with the cells they read worked out as well, with steps of
-/// their own ([`diacraft_render::UNSAVED_STEPS`], as the renderer's frame has) beside the themed cells'.
-fn unsaved_ctx(steps: u64) -> EvalCtx {
-    EvalCtx::new(EvalOptions { operands: OperandMode::Live, ..EvalOptions::default() }, Budget::with_steps(steps))
+/// The state `calc`'s evaluator borrows for the cells that hold a formula and no saved value: worked out with the cells they read worked out as well. It has no step until a sheet asks
+/// ([`Reader::in_own`]); all sheets have [`diacraft_render::UNSAVED_STEPS`], as the renderer's frame has, beside the themed cells'.
+fn unsaved_ctx() -> EvalCtx {
+    EvalCtx::new(EvalOptions { operands: OperandMode::Live, ..EvalOptions::default() }, Budget::with_steps(0))
 }
 
 #[cfg(test)]

@@ -22,12 +22,14 @@ use crate::draw::Problem;
 use crate::draw::arrange::{put_siblings, siblings};
 use crate::draw::container::regroup::{self, Left, Regroup};
 use crate::draw::group::{MAX_GROUP_DEPTH, glued_ends, levels, release_groups, reparent_changes, unglued_cells};
+use crate::draw::jumps::refresh_regrouped;
 use crate::draw::lift::{Affine, Lift, lift};
 use crate::draw::local::localise_geometry;
 use crate::draw::nested::{tie_to_group, untie};
 use crate::draw::read::Reader;
+use crate::draw::refit::MAX_REFIT_MEMBERS;
 use crate::draw::scan;
-use crate::draw::settle::settle_kept;
+use crate::draw::settle::settle_carried;
 use crate::draw::shapes::deleted_part::{leave_markers, parts_at};
 
 // ---- add ---------------------------------------------------------------------------------------------------------------------------
@@ -111,6 +113,7 @@ pub(super) fn refuse_design(doc: &Document, at: &ShapeRef) -> Result<(), Problem
 pub(super) fn refuse_graphic_member(doc: &Document, id: u32, at: &ShapeRef, what: &str) -> Result<(), Problem> {
     if doc.shape(at).is_some_and(|shape| crate::draw::data_graphic::is_member(doc, shape)) {
         return Err(Problem::failed(format!(
+            // i18n: what = grouped | removed from the group
             "shape {id} is part of a data graphic and cannot be {what}: take the data graphic off instead (No Data Graphic, data_graphic.remove)"
         )));
     }
@@ -172,6 +175,7 @@ pub(crate) fn check_add(doc: &Document, page: u32, group: u32, ids: &[u32]) -> R
 /// Puts the shapes `ids` into the group `group` of page `page`. → their `ID`s in drawing order, which is the order they have among the group's members.
 pub fn add_to_group(doc: &mut Document, page: u32, group: u32, ids: &[u32]) -> Result<Vec<u32>, Problem> {
     let Checked { group_at, shapes, parent, into, regroup } = check(doc, page, group, ids)?;
+    let before = doc.clone();
     // A guide put in a group is in the group's frame: what is held to it is released first, as `shape.group` does.
     let guides: HashSet<u32> = shapes.iter().filter(|(_, at)| doc.shape(at).is_some_and(|s| s.kind == ShapeType::Guide)).map(|(id, _)| *id).collect();
     crate::snap::hold::release_holders(doc, page, &guides, &HashSet::new())?;
@@ -201,16 +205,32 @@ pub fn add_to_group(doc: &mut Document, page: u32, group: u32, ids: &[u32]) -> R
     for (k, (id, _)) in shapes.iter().enumerate() {
         moved.push((*id, group_ref.child(step(had.saturating_add(k))?)));
     }
-    // As for the members `shape.group` makes: an instance carries its master's geometry and holds its size and pin as formulas of the group.
+    // As for the members `shape.group` makes: an instance carries its master's geometry, and every member holds its size and pin as formulas of the group.
     let places: Vec<ShapeRef> = moved.iter().map(|(_, at)| at.clone()).collect();
     localise_geometry(doc, page, &places)?;
     let came_from = ShapeRef { owner: Owner::Page(page), path: parent.clone() };
     let old_parent = if parent.is_empty() { None } else { doc.shape(&came_from).map(|shape| shape.id) };
     tie_to_group(doc, group, &group_ref, &places, old_parent)?;
+    // The members it had may hold numbers, as an older drawing's do: the group is one whose members follow it.
+    let held = own_members(doc, &group_ref, had);
+    tie_to_group(doc, group, &group_ref, &held, None)?;
     let changed = reparent_changes(doc, &moved, &written);
-    settle_kept(doc, page, &Changes { cells: changed, ..Changes::default() })?;
+    settle_carried(doc, Some(&before), page, &Changes { cells: changed, ..Changes::default() })?;
     regroup.fit(doc, page)?;
-    Ok(moved.into_iter().map(|(id, _)| id).collect())
+    let ids: Vec<u32> = moved.into_iter().map(|(id, _)| id).collect();
+    refresh_regrouped(doc, page, &ids)?;
+    Ok(ids)
+}
+
+/// The first `count` members of the group at `group` that are shapes of their own: a part of a master's shape takes its place from the master. None of a group of more members than an edit
+/// reads for its frame ([`MAX_REFIT_MEMBERS`]), which keeps what it holds.
+fn own_members(doc: &Document, group: &ShapeRef, count: usize) -> Vec<ShapeRef> {
+    let Some(shape) = doc.shape(group).filter(|_| count <= MAX_REFIT_MEMBERS) else { return Vec::new() };
+    (0_u32..)
+        .zip(shape.children.iter().take(count))
+        .filter(|(_, member)| !member.del && (member.master.is_some() || member.master_shape.is_none()))
+        .map(|(place, _)| group.child(place))
+        .collect()
 }
 
 // ---- join ----------------------------------------------------------------------------------------------------------------------------
@@ -230,6 +250,7 @@ pub(crate) fn join_beside(doc: &mut Document, page: u32, beside: u32, ids: &[u32
     if moving.is_empty() {
         return Ok(());
     }
+    let before = doc.clone();
     // The members first, while the group's path holds; then the list the shapes leave.
     let mut members = siblings(doc, page, &holder).ok_or_else(gone)?;
     let had = members.len();
@@ -257,7 +278,7 @@ pub(crate) fn join_beside(doc: &mut Document, page: u32, beside: u32, ids: &[u32
     places.push(group_ref.child(step(place(&at.path))?));
     tie_to_group(doc, group, &group_ref, &places, None)?;
     let changed = reparent_changes(doc, &moved, &vec![Vec::new(); moved.len()]);
-    settle_kept(doc, page, &Changes { cells: changed, ..Changes::default() })
+    settle_carried(doc, Some(&before), page, &Changes { cells: changed, ..Changes::default() })
 }
 
 // ---- take out ------------------------------------------------------------------------------------------------------------------------
@@ -265,7 +286,9 @@ pub(crate) fn join_beside(doc: &mut Document, page: u32, beside: u32, ids: &[u32
 /// Takes the shapes `ids` of page `page` out of the groups they are members of. A group that loses all its members goes in the same step, as an
 /// Ungroup takes it away. A container goes with what it holds.
 pub fn remove_from_group(doc: &mut Document, page: u32, ids: &[u32]) -> Result<Removed, Problem> {
-    take_out(doc, page, ids).map(|(removed, _)| removed)
+    let (removed, _) = take_out(doc, page, ids)?;
+    refresh_regrouped(doc, page, &removed.ids)?;
+    Ok(removed)
 }
 
 /// [`remove_from_group`] → what it did, and where each shape taken out is now.
@@ -289,6 +312,7 @@ pub(super) fn take_out(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(Re
         .map(|(from, at)| Left { id: from.id, at, leaving: leaving.remove(at.path.as_slice()).unwrap_or_default(), goes: from.empties })
         .collect();
     let regroup = Regroup::left(doc, page, &left, WHAT)?;
+    let before = doc.clone();
     for group in left.iter().filter(|group| !group.goes) {
         regroup::part(doc, page, &group.at.path, &group.leaving.iter().copied().collect())?;
     }
@@ -302,7 +326,7 @@ pub(super) fn take_out(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(Re
     let lists: HashMap<&[u32], &[u32]> = shapes.iter().zip(&moved).map(|((_, was), (_, now))| (up(up(&was.path)), up(&now.path))).collect();
     regroup.seat(doc, page, |was| lists.get(was).map_or_else(Vec::new, |now| now.to_vec()))?;
     let changed = reparent_changes(doc, &moved, &written).into_iter().chain(unglued_cells(doc, page, &unglued)?).collect();
-    settle_kept(doc, page, &Changes { cells: changed, removed: going_groups.iter().copied().collect(), ..Changes::default() })?;
+    settle_carried(doc, Some(&before), page, &Changes { cells: changed, removed: going_groups.iter().copied().collect(), ..Changes::default() })?;
     Ok((Removed { ids: moved.iter().map(|(id, _)| *id).collect(), groups: ids_of_groups }, moved))
 }
 

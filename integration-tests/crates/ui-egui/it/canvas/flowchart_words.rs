@@ -1,5 +1,5 @@
 //! In the window: the words on the Basic Flowchart's Start/End and Decision are painted apart from the shape's fill, as the engine's look of them says
-//! (`integration-tests/crates/engine/it/theme/theme_text_on_fill.rs`). The window draws the page with the same renderer as an export, so this paints the window and reads its pixels.
+//! (`integration-tests/crates/engine/it/theme/colours/theme_text_on_fill.rs`). The window draws the page with the same renderer as an export, so this paints the window and reads its pixels.
 //!
 //! Set `FLOWLABEL_SHOTS` to a folder to have the painted window written there as `flowchart-words.png`.
 

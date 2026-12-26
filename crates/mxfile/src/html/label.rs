@@ -20,8 +20,10 @@ use el::El;
 fn bounded<'t>(text: &'t str, opts: &Options<'_>, reading: &mut Reading<'_>) -> Result<&'t str, DrawioError> {
     let max = reading.limits.max_label_bytes;
     let kept = if text.len() > max {
-        let case = if opts.cell.is_empty() { format!("{} bytes", text.len()) } else { format!("{}: {} bytes", opts.cell, text.len()) };
-        reading.note(warn::LABEL_TOO_LONG, &case);
+        if reading.first_cut(reading.text_of) {
+            let case = if opts.cell.is_empty() { format!("{} bytes", text.len()) } else { format!("{}: {} bytes", opts.cell, text.len()) };
+            reading.note(warn::LABEL_TOO_LONG, &case);
+        }
         let mut end = max;
         while end > 0 && !text.is_char_boundary(end) {
             end -= 1;

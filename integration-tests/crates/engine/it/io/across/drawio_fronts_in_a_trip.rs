@@ -157,14 +157,15 @@ fn a_field_in_the_words_of_a_front_cell_is_written_as_the_text_it_shows() {
     assert_eq!(words(top(&reopen(&xml))), "Cost: 12", "{xml}");
 }
 
-/// Whether the box round `a` and the box round `b` share more than a hairline.
+/// Whether the box round `a` and the box round `b` share a point when each is drawn in by a hundredth of an inch, 1 px, as the writer draws them in (`diagram_copy/stacking.rs`): the empty margin
+/// of a text block that hangs below a figure may reach that far into it, and the words stand clear.
 fn overlap(a: &[(f64, f64)], b: &[(f64, f64)]) -> bool {
     let range = |points: &[(f64, f64)], pick: fn(&(f64, f64)) -> f64| {
         points.iter().map(pick).fold((f64::MAX, f64::MIN), |(low, high), v| (low.min(v), high.max(v)))
     };
     [(|p: &(f64, f64)| p.0) as fn(&(f64, f64)) -> f64, |p: &(f64, f64)| p.1].into_iter().all(|pick| {
         let (a, b) = (range(a, pick), range(b, pick));
-        a.0 + 0.01 < b.1 && b.0 + 0.01 < a.1
+        a.0 + 0.02 < b.1 && b.0 + 0.02 < a.1
     })
 }
 

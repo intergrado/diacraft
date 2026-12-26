@@ -1,4 +1,4 @@
-use kurbo::Shape as _;
+use kurbo::{ParamCurveArclen as _, Shape as _};
 
 use super::*;
 
@@ -128,7 +128,7 @@ fn straight() -> BezPath {
 fn marked(number: i64, at_begin: bool, size: i64, weight: f64, see_through: bool) -> Ends {
     let (begin, end) = if at_begin { (number, 0) } else { (0, number) };
     let request = Request { begin, end, begin_size: size, end_size: size, weight, see_through, begin_custom: None, end_custom: None };
-    plan(&straight(), &request).ends.expect("a mark is drawn")
+    plan(&straight(), &request, false).ends.expect("a mark is drawn")
 }
 
 /// A point of a mark as (distance back from its vertex, across), in `S`.
@@ -460,7 +460,7 @@ fn bent(rise: f64, at_begin: bool) -> BezPath {
 fn marked_on(p: &BezPath, number: i64, at_begin: bool, size: i64, weight: f64, see_through: bool) -> Ends {
     let (begin, end) = if at_begin { (number, 0) } else { (0, number) };
     let request = Request { begin, end, begin_size: size, end_size: size, weight, see_through, begin_custom: None, end_custom: None };
-    plan(p, &request).ends.expect("a mark is drawn")
+    plan(p, &request, false).ends.expect("a mark is drawn")
 }
 
 /// The length of a path's pieces, in paper inches.
@@ -517,7 +517,7 @@ fn a_hollow_head_a_see_through_line_and_a_custom_end_stop_the_shaft_at_the_corne
                 begin_custom: at_begin.then(|| custom.clone()),
                 end_custom: (!at_begin).then_some(custom),
             };
-            let custom = plan(&p, &request).ends.expect("a custom end is placed");
+            let custom = plan(&p, &request, false).ends.expect("a custom end is placed");
             assert!((length(&custom.shaft) - 3.0).abs() < 1.0e-9, "custom, rise {rise} at_begin {at_begin}");
         }
     }
@@ -532,4 +532,92 @@ fn a_curve_made_of_five_degree_steps_is_cut_as_before() {
     assert!((got - (3.6 - 0.285)).abs() < 1.0e-6, "shaft {got}");
     let short = marked_on(&stepped(2, 0.1, 5.0), 4, false, 5, 0.025, false);
     assert!(short.shaft.elements().is_empty(), "a cut past the other end leaves nothing");
+}
+
+/// The line that runs 3 inches along x, goes aside by `jog` and then 0.1 inch on, or `turned` up; `at_begin` runs it the other way round.
+fn jogged(jog: f64, turned: bool, at_begin: bool) -> BezPath {
+    let last = if turned { (3.0 + jog, 0.1) } else { (3.1, jog) };
+    let aside = if turned { (3.0 + jog, jog) } else { (3.0, jog) };
+    let mut points = [(0.0, 0.0), (3.0, 0.0), aside, last];
+    if at_begin {
+        points.reverse();
+    }
+    path(|p| {
+        p.move_to(points[0]);
+        points.iter().skip(1).for_each(|point| p.line_to(*point));
+    })
+}
+
+/// The length of the shaft on `p` with, at the end or the begin, a solid head on an opaque line, a hollow head, the solid head on a see-through line, and a custom end; and what each of them cuts.
+fn shafts(p: &BezPath, at_begin: bool) -> [(f64, f64); 4] {
+    let custom = CustomEnd { fill: BezPath::new(), strokes: BezPath::new(), parts: Vec::new(), upright: false, trim: 0.285 };
+    let request = Request {
+        begin: 0,
+        end: 0,
+        begin_size: 5,
+        end_size: 5,
+        weight: 0.025,
+        see_through: false,
+        begin_custom: at_begin.then(|| custom.clone()),
+        end_custom: (!at_begin).then_some(custom),
+    };
+    let custom = plan(p, &request, false).ends.expect("a custom end is placed");
+    let mark = |number: i64, see_through: bool| length(&marked_on(p, number, at_begin, 5, 0.025, see_through).shaft);
+    [(mark(4, false), 0.285), (mark(16, false), 0.3), (mark(4, true), 0.3), (length(&custom.shaft), 0.285)]
+}
+
+#[test]
+fn a_jog_too_short_to_see_is_no_corner() {
+    // The line goes on its way behind the jog, so each cut is measured along the path over it. The head is 0.3 inch long, and the piece behind the jog 0.1.
+    for jog in [0.000_2, 0.001_9] {
+        for at_begin in [false, true] {
+            for (at, (shaft, cut)) in shafts(&jogged(jog, false, at_begin), at_begin).into_iter().enumerate() {
+                assert!((shaft - (3.1 + jog - cut)).abs() < 1.0e-6, "jog {jog} at_begin {at_begin}, end {at}: shaft {shaft}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_longer_jog_and_a_corner_cut_off_by_a_tiny_piece_are_corners() {
+    // A jog of 0.0025 inch, and a line that turns up for good over a piece of 0.0003 inch: the solid head leaves the shaft whole, and the others stop it at the first joint.
+    for (jog, turned) in [(0.002_5, false), (0.000_2, true)] {
+        for at_begin in [false, true] {
+            let p = jogged(jog, turned, at_begin);
+            let whole = length(&p);
+            let first = whole - 0.1;
+            let [(solid, _), others @ ..] = shafts(&p, at_begin);
+            assert!((solid - whole).abs() < 1.0e-9, "jog {jog} at_begin {at_begin}: shaft {solid}");
+            for (shaft, _) in others {
+                assert!((shaft - first).abs() < 0.003, "jog {jog} at_begin {at_begin}: shaft {shaft} against {first}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_jog_on_the_grid_of_a_file_is_a_corner_from_six_hundredths_on_at_each_place_of_the_page() {
+    // The points of a path that is read from a file are whole hundredths of a millimetre, and an inch has 2,540 of them. The line runs 1,000 up, goes aside by `jog` and then 254 on.
+    let inches = |hundredths: i32| f64::from(hundredths) / 2540.0;
+    for (jog, is_corner) in [(4, false), (5, false), (6, true)] {
+        for place in (0..=20_000).step_by(713) {
+            for (level, side, at_begin) in [(0, jog, false), (317, -jog, false), (0, -jog, true), (317, jog, true)] {
+                let mut points = [(place, level), (place, level + 1000), (place + side, level + 1000), (place + side, level + 1254)]
+                    .map(|(x, y)| (inches(x), inches(y)));
+                if at_begin {
+                    points.reverse();
+                }
+                let p = path(|p| {
+                    p.move_to(points[0]);
+                    points.iter().skip(1).for_each(|point| p.line_to(*point));
+                });
+                let [(solid, cut), ..] = shafts(&p, at_begin);
+                let want = if is_corner { length(&p) } else { length(&p) - cut };
+                assert!(
+                    (solid - want).abs() < 1.0e-6,
+                    "a jog of {side} hundredths at {place}, {level}, at_begin {at_begin}: shaft {solid} against {want}"
+                );
+            }
+        }
+    }
 }

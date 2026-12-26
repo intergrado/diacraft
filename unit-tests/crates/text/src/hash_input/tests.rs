@@ -53,7 +53,12 @@ const CHANGES: &[(&str, Change)] = &[
     ("no background", |i| i.1.background = None),
     ("height", |i| i.1.height = Some(3.0)),
     ("no height", |i| i.1.height = None),
+    ("handwritten", |i| i.1.handwritten = true),
+    ("whole words", |i| i.1.whole_words = true),
 ];
+
+/// The texts of an input's runs, each way of splitting the same letters and none at all.
+const SPLITS: [&[&str]; 5] = [&[], &["abc"], &["ab", "c"], &["a", "bc"], &["abc", ""]];
 
 type Input = (Vec<Run>, BlockFormat);
 type Change = fn(&mut Input);
@@ -72,6 +77,17 @@ fn hashed((runs, block): &Input) -> u64 {
     state.finish()
 }
 
+fn same((runs, block): &Input, (others, other_block): &Input) -> bool {
+    same_input((runs, block), (others, other_block))
+}
+
+/// The input with these texts for its runs, each in the formats of [`input`].
+fn split(texts: &[&str]) -> Input {
+    let (runs, block) = input();
+    let runs: Vec<Run> = texts.iter().map(|text| Run { text: (*text).to_owned(), ..runs[0].clone() }).collect();
+    (runs, block)
+}
+
 fn chars(input: &mut Input) -> &mut CharFormat {
     Arc::make_mut(&mut input.0[0].char)
 }
@@ -84,8 +100,8 @@ fn para(input: &mut Input) -> &mut ParaFormat {
 fn a_change_to_any_field_of_the_input_changes_the_hash() {
     let base = hashed(&input());
     assert_eq!(base, hashed(&input()), "the same input, built again, hashes the same");
-    // The text of the run, 17 fields of its character format, 14 of its paragraph format, 2 of a tab stop and 13 changes of the block.
-    assert_eq!(CHANGES.len(), 47);
+    // The text of the run, 17 fields of its character format, 14 of its paragraph format, 2 of a tab stop and 15 changes of the block.
+    assert_eq!(CHANGES.len(), 49);
     for (what, change) in CHANGES {
         let mut changed = input();
         change(&mut changed);
@@ -95,15 +111,49 @@ fn a_change_to_any_field_of_the_input_changes_the_hash() {
 
 #[test]
 fn where_the_runs_are_split_and_how_many_there_are_changes_the_hash() {
-    let split = |texts: &[&str]| {
-        let (runs, block) = input();
-        let runs: Vec<Run> = texts.iter().map(|text| Run { text: (*text).to_owned(), ..runs[0].clone() }).collect();
-        hashed(&(runs, block))
-    };
-    let hashes = [split(&[]), split(&["abc"]), split(&["ab", "c"]), split(&["a", "bc"]), split(&["abc", ""])];
+    let hashes = SPLITS.map(|texts| hashed(&split(texts)));
     for (i, a) in hashes.iter().enumerate() {
         for b in hashes.iter().skip(i + 1) {
             assert_ne!(a, b, "two different splits have one hash");
         }
     }
+}
+
+#[test]
+fn a_change_to_any_field_of_the_input_makes_it_another_input() {
+    assert!(same(&input(), &input()), "the same input, built again, is equal");
+    for (what, change) in CHANGES {
+        let mut changed = input();
+        change(&mut changed);
+        assert!(!same(&changed, &input()), "{what}");
+        assert!(!same(&input(), &changed), "{what}, asked the other way round");
+    }
+}
+
+#[test]
+fn where_the_runs_are_split_and_how_many_there_are_makes_another_input() {
+    let inputs = SPLITS.map(split);
+    for (i, a) in inputs.iter().enumerate() {
+        assert!(same(a, &split(SPLITS[i])), "the same split, built again, is equal");
+        for b in inputs.iter().skip(i + 1) {
+            assert!(!same(a, b), "two different splits are one input");
+            assert!(!same(b, a), "two different splits are one input, asked the other way round");
+        }
+    }
+}
+
+#[test]
+fn a_number_that_is_none_equals_itself() {
+    let unnumbered = || {
+        let mut input = input();
+        chars(&mut input).size = f64::NAN;
+        para(&mut input).tabs[0].position = f64::NAN;
+        para(&mut input).ind_left = f64::NAN;
+        input.1.left_margin = f64::NAN;
+        input.1.height = Some(f64::NAN);
+        input
+    };
+    assert!(same(&unnumbered(), &unnumbered()), "a number that is none equals itself");
+    assert_eq!(hashed(&unnumbered()), hashed(&unnumbered()), "and hashes as itself");
+    assert!(!same(&unnumbered(), &input()), "and no number");
 }

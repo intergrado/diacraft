@@ -1,0 +1,38 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	Network stencils: F to N	Gabarits Réseau : F à N
+summary	Shapes for network, rack and cloud diagrams: routers, switches, firewalls, servers, computers, rack equipment, LDAP entries, cloud services and Kubernetes.	Des formes pour les diagrammes de réseau, de baie et de cloud : routeurs, commutateurs, pare-feu, serveurs, ordinateurs, matériel de baie, entrées LDAP, services cloud et Kubernetes.
+keywords	network, network diagram, router, switch, hub, firewall, wireless, server, server rack, rack, rack unit, cabinet, patch panel, ups, computer, laptop, monitor, printer, phone, internet, ldap, directory, data center, cloud, cloud architecture, virtual machine, storage, container, kubernetes, k8s	réseau, diagramme de réseau, schéma réseau, routeur, commutateur, concentrateur, pare-feu, sans fil, serveur, baie de serveurs, baie, unité de baie, armoire, panneau de brassage, onduleur, ordinateur, ordinateur portable, écran, imprimante, téléphone, internet, ldap, annuaire, centre de données, cloud, architecture cloud, machine virtuelle, stockage, conteneur, kubernetes, k8s
+description	F to N: Every shape in DiaCraft's Network stencils, for network, rack and cloud diagrams: a picture of each stencil and the names of all its shapes.	F à N : toutes les formes des gabarits Réseau de DiaCraft, pour les diagrammes de réseau, de baie et de cloud : une image par gabarit et le nom de ses formes.
+para	Draw a network, a server rack or a system in the cloud. Start with [Network and Peripherals](stencil:network) or with the template **Basic Network Diagram** in File, New. The template **Rack Diagram** opens the rack equipment, and **Cloud Architecture Diagram** the cloud stencils. [Draw a network, a rack or a directory](topic:network) explains how to join devices and fill a rack.	Dessinez un réseau, une baie de serveurs ou un système dans le cloud. Commencez par [Network and Peripherals](stencil:network) ou par le modèle **Diagramme de réseau simple** dans Fichier, Nouveau. Le modèle **Diagramme de baie** ouvre le matériel de baie, et **Diagramme d’architecture cloud** les gabarits de cloud. La rubrique [Dessiner un réseau, une baie ou un annuaire](topic:network) explique comment relier des appareils et remplir une baie.
+heading	Free-standing Rack Equipment	Free-standing Rack Equipment
+para	9 shapes. [Open this stencil](stencil:free-standing-equipment)	9 formes. [Ouvrir ce gabarit](stencil:free-standing-equipment)
+alt	Shapes of Free-standing Rack Equipment	Formes du gabarit Free-standing Rack Equipment
+heading	Icons for Kubernetes	Icons for Kubernetes
+para	40 shapes. [Open this stencil](stencil:kubernetes)	40 formes. [Ouvrir ce gabarit](stencil:kubernetes)
+alt	Shapes of Icons for Kubernetes	Formes du gabarit Icons for Kubernetes
+heading	LDAP Objects	LDAP Objects
+para	21 shapes. [Open this stencil](stencil:ldap)	21 formes. [Ouvrir ce gabarit](stencil:ldap)
+alt	Shapes of LDAP Objects	Formes du gabarit LDAP Objects
+heading	Network and Peripherals	Network and Peripherals
+para	36 shapes. [Open this stencil](stencil:network)	36 formes. [Ouvrir ce gabarit](stencil:network)
+alt	Shapes of Network and Peripherals	Formes du gabarit Network and Peripherals
+heading	Network and Peripherals - 3D	Network and Peripherals - 3D
+para	29 shapes. [Open this stencil](stencil:network-3d)	29 formes. [Ouvrir ce gabarit](stencil:network-3d)
+alt	Shapes of Network and Peripherals - 3D	Formes du gabarit Network and Peripherals - 3D
+heading	Network Locations	Network Locations
+para	8 shapes. [Open this stencil](stencil:network-locations)	8 formes. [Ouvrir ce gabarit](stencil:network-locations)
+alt	Shapes of Network Locations	Formes du gabarit Network Locations
+heading	Network Locations - 3D	Network Locations - 3D
+para	8 shapes. [Open this stencil](stencil:network-locations-3d)	8 formes. [Ouvrir ce gabarit](stencil:network-locations-3d)
+alt	Shapes of Network Locations - 3D	Formes du gabarit Network Locations - 3D
+heading	Network Room Elements	Network Room Elements
+para	4 shapes. [Open this stencil](stencil:network-room)	4 formes. [Ouvrir ce gabarit](stencil:network-room)
+alt	Shapes of Network Room Elements	Formes du gabarit Network Room Elements
+heading	Network Symbols	Network Symbols
+para	24 shapes. [Open this stencil](stencil:network-symbols)	24 formes. [Ouvrir ce gabarit](stencil:network-symbols)
+alt	Shapes of Network Symbols	Formes du gabarit Network Symbols
+heading	Network Symbols - 3D	Network Symbols - 3D
+para	24 shapes. [Open this stencil](stencil:network-symbols-3d)	24 formes. [Ouvrir ce gabarit](stencil:network-symbols-3d)
+alt	Shapes of Network Symbols - 3D	Formes du gabarit Network Symbols - 3D

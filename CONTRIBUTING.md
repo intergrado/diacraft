@@ -31,12 +31,28 @@ Issues whose titles start with `[HELP-NEEDED]` are features we would welcome hel
 - **Ask early.** If the issue leaves something open, ask in the issue before you write the code. We answer there, so the next person sees the answer too.
 - **One issue per pull request.** Open the pull request against `main` and write `Refs #<issue>` in its description. It may be a draft while you work.
 
+## See what is planned
+
+Look here before you start on something bigger than a fix, so that no work is done twice.
+
+| To learn | Read |
+|---|---|
+| What the next releases bring | [Roadmap](ROADMAP.md) |
+| What is missing | [Parity checklist](docs/parity-checklist.md), [gaps](docs/gaps.md) |
+| How DiaCraft is designed | [Design overview](docs/design/overview.md), [architecture](docs/architecture.md) |
+| Translation | [Translating DiaCraft](docs/translating.md), [localization parity](docs/localization-parity.md) |
+| Help topics and tooltips | [How to write help](help/README.md) |
+| Spelling and proofing | [Localization parity](docs/localization-parity.md), [Text commands](docs/commands/text.md) |
+
+The detailed plan of a release is not in this repository. Translation, help and proofing already have a design, so open an issue before you write code for them. We answer with what is designed, what is under way and what is free.
+
 ## Send a change
 
 - **Tests.** Add tests that fail without your change and pass with it. Anything that reads a file or pasted data also gets tests with hostile input.
 - **Docs.** Update the docs the change touches, such as the rows of `docs/file-format-parity.md` or `docs/parity-checklist.md` it moves, and `docs/cli.md` for the command line.
 - **Help.** A new or changed command, dialog or pane needs its help topic and its rows in `help/tips.tsv` and `help/map.tsv` ([`help/README.md`](help/README.md)).
 - **Checks.** Run `cargo fmt --check`, `cargo clippy --workspace --all-targets` and `cargo nextest run -p <crate>` for the crates you changed. Run `cargo xtask ci` if you can. CI also runs on your pull request.
+- **Translations.** [Translating DiaCraft](docs/translating.md) says how to send a correction or a whole language. Never take words from another program's translated window.
 - **Sources.** Work from public documentation and public specifications, and say which in the pull request.
 - **Code from other projects.** You may reuse code from another open-source project when its licence allows it and fits DiaCraft's (MIT or Apache 2.0). Add a row to `docs/provenance.md` and the project's notice to `NOTICE`, and say so in the pull request. Do not copy code from projects under the GPL, AGPL, LGPL or MPL.
 - **Assets.** Do not add art you did not make or cannot show the licence of. Every new asset needs a row in `ATTRIBUTION.md` (`AGENTS.md`, "Clean-room" and "Assets").

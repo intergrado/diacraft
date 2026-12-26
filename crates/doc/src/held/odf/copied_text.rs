@@ -9,7 +9,7 @@ use crate::sheet::raw::{RawAttrs, RawElement, local_name};
 const STYLE_NAMES: [&str; 4] = ["style-name", "visited-style-name", "cond-style-name", "class-names"];
 
 /// What a copy of a text keeps of `held`: **the elements round its characters that are no span** (a hyperlink, a field), each as `keep` gives it, at the places they had, with the stamp that
-/// tells whether a paragraph still has the characters it was read with. The copy names no style and is in no list: its look is its cells' to say.
+/// tells whether a paragraph still has the characters it was read with, and where the links stand when it has not. The copy names no style and is in no list: its look is its cells' to say.
 pub fn copied_text(held: &OdfText, mut keep: impl FnMut(&RawElement) -> Option<RawElement>) -> OdfText {
     let mut copied = |run: &OdfRun| OdfRun {
         from: run.from,
@@ -22,7 +22,7 @@ pub fn copied_text(held: &OdfText, mut keep: impl FnMut(&RawElement) -> Option<R
         runs: paragraph.runs.iter().map(&mut copied).collect(),
         ..OdfParagraph::default()
     });
-    OdfText { paragraphs: paragraphs.collect(), ..OdfText::default() }
+    OdfText { paragraphs: paragraphs.collect(), links: held.links.clone(), ..OdfText::default() }
 }
 
 /// The attributes `raw` of an element of a text without the names of the element ([`ELEMENT_IDS`]), and without the names of the styles that `holds` does not know.

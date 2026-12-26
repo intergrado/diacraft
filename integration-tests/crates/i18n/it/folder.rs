@@ -47,7 +47,7 @@ fn a_correction_in_a_folder_wins_and_the_other_rows_stay() {
     assert_eq!(catalogs().tc(german, "ribbon", "Home"), "Start");
     let french = catalogs().lang("fr").unwrap();
     assert_eq!(catalogs().tc(french, "ribbon", "File"), "Fichier");
-    assert_eq!(catalogs().offered().len(), 8);
+    assert_eq!(catalogs().offered().len(), 10);
 }
 
 /// A catalog past the byte limit is refused without being read whole and logged, and the built-in one stays.

@@ -401,10 +401,13 @@ fn dlib_v29_edits_after_the_open_are_written_by_the_same_rule() {
     let doc = s.document().unwrap();
     let (xml, _) = save(doc);
     let cell = cell_of(doc);
-    let style = style_of(&xml, &cell);
-    assert!(!style.contains("mxgraph."), "{style}");
-    assert_eq!(key_of(&xml, &cell, "direction"), None, "{style}");
-    assert_eq!(key_of(&xml, &cell, "rotation").as_deref(), Some("180"), "{style}");
+    // The note is a group, whose outline is on the front cell and whose turn is on both.
+    for cell in [format!("{cell}_front"), cell] {
+        let style = style_of(&xml, &cell);
+        assert!(!style.contains("mxgraph."), "{style}");
+        assert_eq!(key_of(&xml, &cell, "direction"), None, "{style}");
+        assert_eq!(key_of(&xml, &cell, "rotation").as_deref(), Some("180"), "{style}");
+    }
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------: what is not turned, what is kept

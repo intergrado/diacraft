@@ -1,6 +1,6 @@
 # Parity checklist
 
-> **Last reviewed:** 2026-12-13
+> **Last reviewed:** 2026-12-24
 
 The target is the reference app's desktop edition. The reference app was never taken apart. What it does comes from public documentation and public sample files. The files DiaCraft writes are tested by opening them in the reference app, LibreOffice Draw and draw.io.
 
@@ -20,34 +20,35 @@ This page is the backlog. It has one row for each row of the feature inventories
 **What some rows cover.**
 
 * The Common diagram formats row covers draw.io files: opening them, compressed or not, and saving and exporting them, as files and inside SVG and PNG pictures. [`file-format-parity.md`](file-format-parity.md) gives the detail.
-* The same row covers DOT, GraphML, BPMN 2.0 and Mermaid imports, which open as editable shapes and glued connectors. The feature inventories have no row for them.
+* The same row covers DOT, GraphML, BPMN 2.0, XPDL and Mermaid imports, which open as editable shapes and glued connectors. The feature inventories have no row for them.
 * Scene JSON import counts in that row too, as partial support, and changes no score. Its mapping and what is left are in [the evidence](parity-evidence.md#scene-json-import).
 * DiaCraft's own UML, BPMN, network and database stencils give shapes to the rows under Diagram kinds: UML, Networks and cloud, and Database diagrams, and to the BPMN rows under Flowcharts. A stencil alone makes none of those rows done. No row names C4.
+* The simulation of a BPMN process is DiaCraft's own. The feature inventories have no row for it, so it changes no score. [Simulation](commands/diagrams.md#simulation) says what it does, and [gaps](gaps.md) what is left.
 
 What comes next, and in which order, is on the [roadmap](../ROADMAP.md#next-releases).
 
 <!-- SUMMARY -->
-**Weighted breadth parity: 60%** over 978 features.
+**Weighted breadth parity: 65%** over 979 features.
 
 | Priority | Features | Done | Partial | Missing | Parity |
 |---|---|---|---|---|---|
 | P0 | 56 | 55 | 1 | 0 | 99% |
-| P1 | 296 | 186 | 88 | 22 | 78% |
-| P2 | 626 | 136 | 143 | 347 | 33% |
+| P1 | 296 | 213 | 75 | 8 | 85% |
+| P2 | 627 | 168 | 142 | 317 | 38% |
 
 | Area | Parity |
 |---|---|
-| Document | 82% |
-| Shapes | 83% |
-| Connectors | 63% |
-| ShapeSheet | 53% |
+| Document | 87% |
+| Shapes | 86% |
+| Connectors | 68% |
+| ShapeSheet | 54% |
 | Styling | 84% |
-| Diagram kinds | 48% |
+| Diagram kinds | 53% |
 | Data | 63% |
-| Process | 41% |
+| Process | 63% |
 | Automation | 12% |
-| Review | 46% |
-| Backstage | 35% |
+| Review | 49% |
+| Backstage | 54% |
 | Cloud | 0% |
 
 Open P0 items: Automatic reroute on moving shapes.
@@ -77,8 +78,8 @@ Open P0 items: Automatic reroute on moving shapes.
 | Document | Turn a foreground page into a background | P2 | D |
 | Document | Assign a background to a page | P1 | D |
 | Document | Background shapes are read-only from the foreground | P1 | D |
-| Document | Backgrounds gallery | P1 | P |
-| Document | Borders and Titles gallery | P1 | P |
+| Document | Backgrounds gallery | P1 | D |
+| Document | Borders and Titles gallery | P1 | D |
 | Document | New page shares the latest background | P2 | M |
 | Document | Shared background takes the largest page size | P2 | P |
 | Document | Watermark on a background page | P2 | M |
@@ -107,11 +108,11 @@ Open P0 items: Automatic reroute on moving shapes.
 | Document | Show or hide the grid | P0 | D |
 | Document | Variable grid density | P1 | D |
 | Document | Fixed grid spacing | P2 | D |
-| Document | Grid origin | P2 | P |
+| Document | Grid origin | P2 | D |
 | Document | Show or hide rulers | P1 | D |
-| Document | Ruler position markers | P2 | M |
+| Document | Ruler position markers | P2 | D |
 | Document | Ruler subdivisions | P2 | D |
-| Document | Ruler zero point | P2 | P |
+| Document | Ruler zero point | P2 | D |
 | Document | Show or hide guides | P1 | D |
 | Document | Create and delete guides | P1 | D |
 | Document | Guide points | P2 | D |
@@ -136,7 +137,7 @@ Open P0 items: Automatic reroute on moving shapes.
 | Document | Layer snap and glue | P2 | D |
 | Document | Layer colour and transparency | P2 | D |
 | Document | Remove unreferenced layers | P2 | D |
-| Document | Layers come with shapes | P2 | M |
+| Document | Layers come with shapes | P2 | D |
 
 ### Document: Viewing and windows
 
@@ -145,11 +146,11 @@ Open P0 items: Automatic reroute on moving shapes.
 | Document | Scroll and zoom with the wheel | P0 | D |
 | Document | Zoom controls and keys | P0 | D |
 | Document | Zoom and pan by Ctrl+Shift | P1 | D |
-| Document | Pan & Zoom window | P1 | P |
+| Document | Pan & Zoom window | P1 | D |
 | Document | Touch pinch and drag | P2 | D |
 | Document | Task panes show, hide and float | P1 | D |
 | Document | New window on the same drawing | P2 | D |
-| Document | Arrange, cascade and switch windows | P2 | M |
+| Document | Arrange, cascade and switch windows | P2 | P |
 | Document | Right-to-left view direction | P2 | M |
 | Document | Drawing Explorer window | P2 | D |
 
@@ -227,7 +228,7 @@ Open P0 items: Automatic reroute on moving shapes.
 | Shapes | Select all | P0 | D |
 | Shapes | Select by Type | P1 | D |
 | Shapes | Clear the selection | P0 | D |
-| Shapes | Keyboard focus and selection | P1 | M |
+| Shapes | Keyboard focus and selection | P1 | D |
 
 ### Shapes: Moving, sizing and turning shapes
 
@@ -312,10 +313,10 @@ Open P0 items: Automatic reroute on moving shapes.
 
 | Area | Feature | Priority | Status |
 |---|---|---|---|
-| Shapes | Shape protection locks | P1 | P |
-| Shapes | Lock from selection | P2 | M |
+| Shapes | Shape protection locks | P1 | D |
+| Shapes | Lock from selection | P2 | P |
 | Shapes | Double-click action | P2 | M |
-| Shapes | Name a shape | P2 | M |
+| Shapes | Name a shape | P2 | D |
 | Shapes | ScreenTip on a shape | P1 | D |
 | Shapes | Hyperlinks on a shape | P1 | D |
 | Shapes | Follow a hyperlink | P1 | D |
@@ -335,7 +336,7 @@ Open P0 items: Automatic reroute on moving shapes.
 | Shapes | Font and size | P0 | D |
 | Shapes | Font colour | P0 | D |
 | Shapes | Bold, italic and underline | P0 | D |
-| Shapes | Double underline | P2 | M |
+| Shapes | Double underline | P2 | D |
 | Shapes | Strikethrough | P2 | D |
 | Shapes | Case changes | P1 | D |
 | Shapes | Subscript and superscript | P1 | D |
@@ -352,8 +353,8 @@ Open P0 items: Automatic reroute on moving shapes.
 | Shapes | Text fields | P1 | P |
 | Shapes | Insert symbol | P2 | D |
 | Shapes | Equation Editor object | P2 | M |
-| Shapes | Find text | P1 | P |
-| Shapes | Replace text | P1 | P |
+| Shapes | Find text | P1 | D |
+| Shapes | Replace text | P1 | D |
 
 Text fields stay partial. The round-trip test [`odg_fields_across.rs`](../integration-tests/crates/engine/it/io/formats/odgfile/odg_fields_across.rs) checks the date, clock and field formats through VSDX and two ODG saves. It also checks that a changed paragraph alignment is reported.
 
@@ -375,7 +376,7 @@ Text fields stay partial. The round-trip test [`odg_fields_across.rs`](../integr
 | Shapes | Select container contents | P2 | D |
 | Shapes | Connect to a container | P2 | P |
 | Shapes | Container heading position | P2 | P |
-| Shapes | List shapes | P2 | M |
+| Shapes | List shapes | P2 | P |
 
 The partial grade for Container heading position covers the two OpenDocument heading directions and the text area in standard markup. The text size sits on the spans' named text style. In LibreOffice Draw, all four titles of the two test drawings read on one line inside the strip, in the intended direction, and each title can be edited on its own.
 
@@ -404,7 +405,7 @@ The partial grade for Container heading position covers the two OpenDocument hea
 | Connectors | AutoConnect arrows and flyout | P0 | D |
 | Connectors | AutoConnect drag to an existing shape | P1 | D |
 | Connectors | Drop a master on an AutoConnect arrow | P1 | D |
-| Connectors | AutoConnect toggle at two levels | P1 | P |
+| Connectors | AutoConnect toggle at two levels | P1 | D |
 | Connectors | Which shapes the AutoConnect flyout offers | P2 | P |
 | Connectors | Alternative connector shapes | P2 | M |
 | Connectors | Connector control on the Insert tab | P2 | M |
@@ -467,7 +468,7 @@ On VSDX export, a label moved off a kept bend keeps its baseline and text-block 
 | Connectors | Text on a connector | P0 | D |
 | Connectors | Move connector text along the line | P1 | P |
 | Connectors | Save a custom connector | P2 | M |
-| Connectors | Connector tool uses the selected master | P1 | M |
+| Connectors | Connector tool uses the selected master | P1 | D |
 
 ### Connectors: Automatic layout
 
@@ -475,7 +476,7 @@ On VSDX export, a label moved off a kept bend keeps its baseline and text-block 
 |---|---|---|---|
 | Connectors | Re-Layout Page | P1 | P |
 | Connectors | Layout placement, flip and spacing options | P2 | P |
-| Connectors | Layout on a selection | P1 | M |
+| Connectors | Layout on a selection | P1 | D |
 | Connectors | Exclude a shape from layout | P2 | M |
 | Connectors | Avoid Page Breaks option | P2 | D |
 
@@ -485,7 +486,7 @@ On VSDX export, a label moved off a kept bend keeps its baseline and text-block 
 |---|---|---|---|
 | ShapeSheet | Open the sheet of a shape, page or document | P1 | D |
 | ShapeSheet | Sheets of other objects | P2 | P |
-| ShapeSheet | Run in developer mode | P2 | M |
+| ShapeSheet | Run in developer mode | P2 | P |
 | ShapeSheet | Sheet stays on the object it opened with | P2 | D |
 | ShapeSheet | Open each sheet in the same window | P2 | M |
 
@@ -642,7 +643,7 @@ The File view's `New` setup can finish with an editable template page. The rows 
 | Diagram kinds | Choose metric or US units when starting | P1 | D |
 | Diagram kinds | Browse templates by category | P1 | P |
 | Diagram kinds | Search for a template | P1 | D |
-| Diagram kinds | Template adds its own ribbon tab | P1 | M |
+| Diagram kinds | Template adds its own ribbon tab | P1 | P |
 | Diagram kinds | Starter diagrams beside the blank template | P2 | M |
 | Diagram kinds | Sample diagrams for the common kinds | P2 | D |
 | Diagram kinds | Save a drawing as a custom template | P1 | P |
@@ -654,58 +655,58 @@ The File view's `New` setup can finish with an editable template page. The rows 
 | Area | Feature | Priority | Status |
 |---|---|---|---|
 | Diagram kinds | Basic Flowchart template | P0 | D |
-| Diagram kinds | Off-page reference links two pages | P1 | M |
+| Diagram kinds | Off-page reference links two pages | P1 | D |
 | Diagram kinds | Number Shapes | P2 | M |
 | Diagram kinds | Cross-Functional Flowchart template | P1 | D |
 | Diagram kinds | Swimlane orientation | P1 | D |
 | Diagram kinds | Insert a swimlane | P1 | D |
 | Diagram kinds | Swimlane holds its shapes | P1 | D |
-| Diagram kinds | Move and resize swimlanes | P1 | P |
+| Diagram kinds | Move and resize swimlanes | P1 | D |
 | Diagram kinds | Swimlane label text and direction | P1 | D |
 | Diagram kinds | Phase separators | P1 | D |
 | Diagram kinds | Work Flow Diagram template | P2 | D |
 | Diagram kinds | BPMN Diagram template | P1 | P |
-| Diagram kinds | BPMN shape variants by right-click | P1 | P |
-| Diagram kinds | BPMN connector types | P1 | P |
+| Diagram kinds | BPMN shape variants by right-click | P1 | D |
+| Diagram kinds | BPMN connector types | P1 | D |
 | Diagram kinds | BPMN refuses non-standard styling | P2 | P |
-| Diagram kinds | BPMN workflow starter templates | P2 | M |
+| Diagram kinds | BPMN workflow starter templates | P2 | D |
 | Diagram kinds | SDL Diagram template | P2 | D |
 | Diagram kinds | IDEF0 Diagram template | P2 | D |
 | Diagram kinds | IDEF0 title block and activity boxes | P2 | M |
 | Diagram kinds | IDEF0 arrow join, fork, branch and tunnel | P2 | M |
 | Diagram kinds | IDEF0 node trees | P2 | M |
-| Diagram kinds | Microsoft SharePoint Workflow template | P2 | M |
+| Diagram kinds | Microsoft SharePoint Workflow template | P2 | P |
 
 ### Diagram kinds: Process methods
 
 | Area | Feature | Priority | Status |
 |---|---|---|---|
 | Diagram kinds | Audit Diagram template | P2 | P |
-| Diagram kinds | Event-driven Process Chain template | P2 | P |
-| Diagram kinds | Fault Tree Analysis template | P2 | P |
-| Diagram kinds | ITIL Diagram template | P2 | M |
-| Diagram kinds | Six Sigma Diagram template | P2 | P |
-| Diagram kinds | House of Quality matrix | P2 | P |
+| Diagram kinds | Event-driven Process Chain template | P2 | D |
+| Diagram kinds | Fault Tree Analysis template | P2 | D |
+| Diagram kinds | ITIL Diagram template | P2 | P |
+| Diagram kinds | Six Sigma Diagram template | P2 | D |
+| Diagram kinds | House of Quality matrix | P2 | D |
 | Diagram kinds | TQM Diagram template | P2 | P |
-| Diagram kinds | Value Stream Map template | P2 | P |
+| Diagram kinds | Value Stream Map template | P2 | D |
 | Diagram kinds | Cause and Effect Diagram template | P2 | P |
 
 ### Diagram kinds: Schedules
 
 | Area | Feature | Priority | Status |
 |---|---|---|---|
-| Diagram kinds | Calendar template | P1 | P |
+| Diagram kinds | Calendar template | P1 | D |
 | Diagram kinds | Generate a month or day calendar with dates | P1 | D |
 | Diagram kinds | Generate a week or multi-week calendar | P2 | D |
 | Diagram kinds | Generate a year calendar | P2 | D |
-| Diagram kinds | Calendar appointment shapes | P2 | P |
+| Diagram kinds | Calendar appointment shapes | P2 | D |
 | Diagram kinds | Calendar multi-day events | P2 | P |
 | Diagram kinds | Calendar day markers and text | P2 | D |
 | Diagram kinds | Thumbnail month shape | P2 | D |
-| Diagram kinds | Timeline template | P1 | P |
+| Diagram kinds | Timeline template | P1 | D |
 | Diagram kinds | Timeline bar with dates and scale | P1 | D |
 | Diagram kinds | Timeline date formats and markings | P2 | P |
-| Diagram kinds | Timeline milestones | P1 | D |
+| Diagram kinds | Timeline milestones | P1 | P |
 | Diagram kinds | Timeline intervals | P1 | D |
 | Diagram kinds | Timeline text moves off the bar with a bracket | P2 | P |
 | Diagram kinds | Today marker and elapsed time update themselves | P2 | P |
@@ -716,10 +717,10 @@ The File view's `New` setup can finish with an editable template page. The rows 
 | Diagram kinds | Export a timeline to a Project file | P2 | M |
 | Diagram kinds | Gantt Chart template | P1 | P |
 | Diagram kinds | Gantt timescale range and units | P2 | D |
-| Diagram kinds | Gantt task rows and durations | P1 | D |
-| Diagram kinds | Gantt milestones as zero-length tasks | P2 | D |
+| Diagram kinds | Gantt task rows and durations | P1 | P |
+| Diagram kinds | Gantt milestones as zero-length tasks | P2 | P |
 | Diagram kinds | Gantt summary tasks by indent | P2 | P |
-| Diagram kinds | Gantt task dependencies | P1 | D |
+| Diagram kinds | Gantt task dependencies | P1 | P |
 | Diagram kinds | Gantt percent complete | P2 | P |
 | Diagram kinds | Gantt bar and marker styles | P2 | M |
 | Diagram kinds | Gantt data columns | P2 | P |
@@ -727,8 +728,8 @@ The File view's `New` setup can finish with an editable template page. The rows 
 | Diagram kinds | Gantt timescale navigation | P2 | D |
 | Diagram kinds | Gantt frame and timescale width | P2 | P |
 | Diagram kinds | Build a Gantt chart from a data file | P2 | M |
-| Diagram kinds | PERT Chart template | P2 | P |
-| Diagram kinds | PERT hierarchical summary shape | P2 | D |
+| Diagram kinds | PERT Chart template | P2 | D |
+| Diagram kinds | PERT hierarchical summary shape | P2 | P |
 
 ### Diagram kinds: Organization charts
 
@@ -753,8 +754,8 @@ The employee wizard imports CSV, TSV and XLSX records by column index and glues 
 | Diagram kinds | Org chart shape styles | P2 | P |
 | Diagram kinds | Org chart families of position shapes | P2 | D |
 | Diagram kinds | Org chart shape size controls | P2 | M |
-| Diagram kinds | Org chart picture on a shape | P1 | P |
-| Diagram kinds | Org chart pictures from a folder | P2 | M |
+| Diagram kinds | Org chart picture on a shape | P1 | D |
+| Diagram kinds | Org chart pictures from a folder | P2 | D |
 | Diagram kinds | Fields shown on org chart shapes | P2 | M |
 | Diagram kinds | Team frame and dotted-line reports | P2 | D |
 | Diagram kinds | Org chart wizard from a data file | P1 | P |
@@ -766,7 +767,7 @@ The employee wizard imports CSV, TSV and XLSX records by column index and glues 
 | Diagram kinds | Synchronized copies of a person | P2 | M |
 | Diagram kinds | Refresh an org chart from its data | P2 | M |
 | Diagram kinds | Compare two versions of an org chart | P2 | P |
-| Diagram kinds | Export org chart data | P2 | M |
+| Diagram kinds | Export org chart data | P2 | P |
 
 ### Diagram kinds: Brainstorming and mind maps
 
@@ -787,18 +788,18 @@ The employee wizard imports CSV, TSV and XLSX records by column index and glues 
 | Area | Feature | Priority | Status |
 |---|---|---|---|
 | Diagram kinds | Charts and Graphs template | P2 | D |
-| Diagram kinds | Bar graph shapes | P2 | P |
+| Diagram kinds | Bar graph shapes | P2 | D |
 | Diagram kinds | 3-D bar graph and axis | P2 | P |
-| Diagram kinds | Line graph shape | P2 | P |
+| Diagram kinds | Line graph shape | P2 | D |
 | Diagram kinds | Pie chart shape | P2 | D |
 | Diagram kinds | Pie slice shapes for an emphasized slice | P2 | P |
 | Diagram kinds | Graph axis labels and annotations | P2 | P |
 | Diagram kinds | Marketing Charts and Diagrams template | P2 | D |
 | Diagram kinds | Circle-spoke shape | P2 | P |
-| Diagram kinds | Market analysis and marketing mix shapes | P2 | P |
-| Diagram kinds | Matrix shape | P2 | P |
+| Diagram kinds | Market analysis and marketing mix shapes | P2 | D |
+| Diagram kinds | Matrix shape | P2 | D |
 | Diagram kinds | Pyramid and triangle shapes | P2 | P |
-| Diagram kinds | Venn diagram shape | P2 | P |
+| Diagram kinds | Venn diagram shape | P2 | D |
 
 ### Diagram kinds: General diagrams
 
@@ -861,7 +862,7 @@ The shared reader can select a worksheet or a static named range and retain its 
 |---|---|---|---|
 | Diagram kinds | Basic Network Diagram template | P1 | P |
 | Diagram kinds | Detailed Network Diagram template | P1 | P |
-| Diagram kinds | Network backbone with built-in connectors | P2 | P |
+| Diagram kinds | Network backbone with built-in connectors | P2 | D |
 | Diagram kinds | Legend shape | P2 | P |
 | Diagram kinds | Label Shapes add-on | P2 | M |
 | Diagram kinds | Rack Diagram template | P2 | D |
@@ -870,7 +871,7 @@ The shared reader can select a worksheet or a static named range and retain its 
 | Diagram kinds | LDAP Directory template | P2 | P |
 | Diagram kinds | Active Directory template | P2 | M |
 | Diagram kinds | Azure Diagrams template | P1 | P |
-| Diagram kinds | AWS Diagrams template | P1 | P |
+| Diagram kinds | AWS Diagrams template | P1 | D |
 | Diagram kinds | Kubernetes shapes | P2 | D |
 
 ### Diagram kinds: Maps and floor plans
@@ -882,7 +883,7 @@ The shared reader can select a worksheet or a static named range and retain its 
 | Diagram kinds | Walls glue and clean up at intersections | P1 | P |
 | Diagram kinds | Doors and windows fit into walls | P1 | P |
 | Diagram kinds | Wall fixtures glue to walls | P2 | P |
-| Diagram kinds | Dimension a wall and type its size | P2 | P |
+| Diagram kinds | Dimension a wall and type its size | P2 | D |
 | Diagram kinds | Add a plan on top of a floor plan | P2 | M |
 | Diagram kinds | Home Plan template | P2 | D |
 | Diagram kinds | Office Layout template | P1 | P |
@@ -893,7 +894,7 @@ The shared reader can select a worksheet or a static named range and retain its 
 | Diagram kinds | Import space and resource data | P2 | M |
 | Diagram kinds | Space plan display options | P2 | M |
 | Diagram kinds | Site Plan template | P2 | D |
-| Diagram kinds | Parking and plants glue to guides | P2 | M |
+| Diagram kinds | Parking and plants glue to guides | P2 | P |
 | Diagram kinds | HVAC Control Logic template | P2 | P |
 | Diagram kinds | Reflected Ceiling Plan template | P2 | D |
 | Diagram kinds | HVAC Plan template | P2 | D |
@@ -907,7 +908,7 @@ The shared reader can select a worksheet or a static named range and retain its 
 | Diagram kinds | Road and metro base width | P2 | P |
 | Diagram kinds | Directional Map 3D template | P2 | P |
 | Diagram kinds | Crime Scene Investigation template | P2 | P |
-| Diagram kinds | Social-distancing floor plans | P2 | M |
+| Diagram kinds | Social-distancing floor plans | P2 | P |
 
 ### Diagram kinds: Engineering
 
@@ -918,13 +919,13 @@ The shared reader can select a worksheet or a static named range and retain its 
 | Diagram kinds | Industrial Control Systems template | P2 | P |
 | Diagram kinds | Systems template | P2 | P |
 | Diagram kinds | Fluid Power template | P2 | P |
-| Diagram kinds | Part and Assembly Drawing template | P2 | P |
+| Diagram kinds | Part and Assembly Drawing template | P2 | D |
 | Diagram kinds | Belt drawing with tangent shapes | P2 | D |
 | Diagram kinds | Feature control frames | P2 | P |
 | Diagram kinds | Welding symbols | P2 | P |
 | Diagram kinds | Piping and Instrumentation Diagram template | P2 | P |
 | Diagram kinds | Process Flow Diagram template | P2 | P |
-| Diagram kinds | Pipeline connects anywhere on equipment | P2 | M |
+| Diagram kinds | Pipeline connects anywhere on equipment | P2 | P |
 | Diagram kinds | Valve splits a pipeline | P2 | P |
 | Diagram kinds | Component tag numbers | P2 | P |
 | Diagram kinds | Renumber process components | P2 | M |
@@ -939,7 +940,7 @@ The shared reader can select a worksheet or a static named range and retain its 
 | Diagram kinds | Sequence lifelines | P1 | P |
 | Diagram kinds | Sequence messages | P1 | P |
 | Diagram kinds | Sequence fragments | P2 | P |
-| Diagram kinds | Sequence activation and destruction | P2 | P |
+| Diagram kinds | Sequence activation and destruction | P2 | D |
 | Diagram kinds | UML Use Case template | P1 | P |
 | Diagram kinds | UML Activity template | P1 | P |
 | Diagram kinds | UML Component template | P2 | P |
@@ -1114,7 +1115,7 @@ The Data bar graphic and Text callout graphic rows include the field-bound gauge
 | Area | Feature | Priority | Status |
 |---|---|---|---|
 | Data | Run a report on shape data | P2 | P |
-| Data | Supplied report definitions | P2 | M |
+| Data | Supplied report definitions | P2 | P |
 | Data | Report to a web page or XML file | P2 | M |
 | Data | Report to an Excel worksheet | P2 | M |
 | Data | Report as a shape on the drawing | P2 | P |
@@ -1140,7 +1141,7 @@ The Data bar graphic and Text callout graphic rows include the field-bound gauge
 |---|---|---|---|
 | Process | Check a diagram against its rules | P1 | D |
 | Process | Issues window | P1 | D |
-| Process | Rule sets shipped with templates | P1 | P |
+| Process | Rule sets shipped with templates | P1 | D |
 | Process | Choose which rule sets are active | P2 | D |
 | Process | Import rules into a drawing | P2 | P |
 | Process | Ignore one issue | P2 | D |
@@ -1156,10 +1157,10 @@ The Data bar graphic and Text callout graphic rows include the field-bound gauge
 
 | Area | Feature | Priority | Status |
 |---|---|---|---|
-| Process | New subprocess page for a shape | P1 | M |
-| Process | Move shapes out into a subprocess | P1 | M |
-| Process | Subprocess page keeps swimlanes | P2 | M |
-| Process | Link a shape to an existing subprocess | P1 | M |
+| Process | New subprocess page for a shape | P1 | D |
+| Process | Move shapes out into a subprocess | P1 | P |
+| Process | Subprocess page keeps swimlanes | P2 | P |
+| Process | Link a shape to an existing subprocess | P1 | D |
 
 ### Process: SharePoint workflows
 
@@ -1177,7 +1178,8 @@ The Data bar graphic and Text callout graphic rows include the field-bound gauge
 
 | Area | Feature | Priority | Status |
 |---|---|---|---|
-| Process | Export a page to a Word document | P2 | M |
+| Process | Document a process as a web page or a PDF | P2 | D |
+| Process | Export a page to a Word document | P2 | P |
 | Process | Pick and order Word snippets | P2 | M |
 | Process | Word export property options | P2 | M |
 | Process | Word export shape options | P2 | M |
@@ -1301,10 +1303,10 @@ The Data bar graphic and Text callout graphic rows include the field-bound gauge
 | Review | Alt text on masters | P2 | P |
 | Review | Alt text on pages | P2 | D |
 | Review | Diagram Navigation pane | P1 | M |
-| Review | Screen reader reads shapes in order | P1 | M |
+| Review | Screen reader reads shapes in order | P1 | P |
 | Review | Move between pages with a reader | P2 | M |
 | Review | High contrast support | P2 | M |
-| Review | Tagged PDF output | P2 | M |
+| Review | Tagged PDF output | P2 | P |
 
 ### Review: Spelling and language
 
@@ -1313,8 +1315,8 @@ The Data bar graphic and Text callout graphic rows include the field-bound gauge
 | Review | Check spelling across a drawing | P1 | D |
 | Review | Spelling actions | P1 | D |
 | Review | Settings for the spelling check | P2 | D |
-| Review | Check spelling as you type | P2 | P |
-| Review | AutoCorrect | P2 | M |
+| Review | Check spelling as you type | P2 | D |
+| Review | AutoCorrect | P2 | P |
 | Review | Thesaurus | P2 | M |
 | Review | Research pane | P2 | M |
 | Review | Insights pane | P2 | M |
@@ -1325,7 +1327,7 @@ The Data bar graphic and Text callout graphic rows include the field-bound gauge
 | Review | Horizontal in vertical text | P2 | M |
 | Review | Reconvert East Asian text | P2 | M |
 
-The [translations of the window](localization-parity.md) cover the ribbon, the mini toolbar, the right-click menu of the drawing, the Language and Proofing pages of Options and some dialogs. They do not change the language of shape text or translate document text, so those rows are scored without them.
+The [translations of the window](localization-parity.md) cover the whole window. They do not change the language of shape text or translate document text, so those rows are scored without them.
 
 ### Backstage: Open, save and close
 
@@ -1339,7 +1341,7 @@ The [translations of the window](localization-parity.md) cover the ribbon, the m
 | Backstage | Save a Copy | P2 | M |
 | Backstage | Save workspace with the file | P2 | M |
 | Backstage | Default save format | P2 | M |
-| Backstage | Close a drawing | P1 | M |
+| Backstage | Close a drawing | P1 | D |
 | Backstage | Exit the app | P1 | D |
 | Backstage | Default working folders | P2 | M |
 | Backstage | Warnings about bad XML in files | P2 | M |
@@ -1350,7 +1352,7 @@ The [translations of the window](localization-parity.md) cover the ribbon, the m
 | Area | Feature | Priority | Status |
 |---|---|---|---|
 | Backstage | AutoRecover on an interval | P1 | P |
-| Backstage | Keep the last version when closing unsaved | P1 | M |
+| Backstage | Keep the last version when closing unsaved | P1 | D |
 | Backstage | Reopen after a crash | P1 | P |
 
 ### Backstage: Earlier versions
@@ -1361,7 +1363,7 @@ The [translations of the window](localization-parity.md) cover the ribbon, the m
 | Backstage | Compatibility Mode | P2 | M |
 | Backstage | Convert to the current format | P2 | M |
 | Backstage | Save in the older format | P2 | M |
-| Backstage | Compatibility Checker | P2 | M |
+| Backstage | Compatibility Checker | P2 | P |
 
 ### Backstage: File information
 
@@ -1379,21 +1381,21 @@ The [translations of the window](localization-parity.md) cover the ribbon, the m
 
 | Area | Feature | Priority | Status |
 |---|---|---|---|
-| Backstage | Export a page or selection to a graphic | P1 | P |
+| Backstage | Export a page or selection to a graphic | P1 | D |
 | Backstage | Export to PDF | P1 | P |
-| Backstage | PDF page range and options | P1 | M |
+| Backstage | PDF page range and options | P1 | D |
 | Backstage | Export to XPS | P2 | M |
-| Backstage | Export to PNG | P1 | P |
-| Backstage | Export to JPG | P1 | M |
-| Backstage | Export to TIFF | P2 | M |
-| Backstage | Export to GIF | P2 | M |
-| Backstage | Export to BMP | P2 | M |
-| Backstage | Export to EMF or WMF | P2 | M |
-| Backstage | Export to SVG | P1 | P |
+| Backstage | Export to PNG | P1 | D |
+| Backstage | Export to JPG | P1 | D |
+| Backstage | Export to TIFF | P2 | D |
+| Backstage | Export to GIF | P2 | D |
+| Backstage | Export to BMP | P2 | D |
+| Backstage | Export to EMF or WMF | P2 | D |
+| Backstage | Export to SVG | P1 | D |
 | Backstage | Include or leave out the drawing's data in SVG | P2 | M |
-| Backstage | Raster export resolution and size | P1 | P |
-| Backstage | Raster export rotation and flip | P2 | M |
-| Backstage | Raster export settings last for the session | P2 | M |
+| Backstage | Raster export resolution and size | P1 | D |
+| Backstage | Raster export rotation and flip | P2 | D |
+| Backstage | Raster export settings last for the session | P2 | D |
 | Backstage | Save as a web page | P2 | P |
 | Backstage | Web page navigation controls | P2 | P |
 | Backstage | Web page output format | P2 | P |
@@ -1428,15 +1430,15 @@ DiaCraft also exports a `.pptx` presentation with a slide for each foreground pa
 
 | Area | Feature | Priority | Status |
 |---|---|---|---|
-| Backstage | User name and initials | P2 | M |
+| Backstage | User name and initials | P2 | D |
 | Backstage | Enable Automation Events | P2 | M |
 | Backstage | Default units for text, angle and duration | P2 | M |
-| Backstage | Freeform tool precision and smoothing | P2 | M |
+| Backstage | Freeform tool precision and smoothing | P2 | P |
 | Backstage | Delete connectors with their shape | P2 | P |
 | Backstage | More shape handles on hover | P2 | M |
 | Backstage | Animated transitions | P2 | M |
 | Backstage | Center selection on zoom | P2 | M |
-| Backstage | Enter key in shape text | P2 | P |
+| Backstage | Enter key in shape text | P2 | D |
 | Backstage | Stencil name wrapping | P2 | M |
 | Backstage | Window background colours | P2 | M |
 | Backstage | Office theme for the app | P2 | P |
@@ -1446,11 +1448,11 @@ DiaCraft also exports a `.pptx` presentation with a slide for each foreground pa
 | Area | Feature | Priority | Status |
 |---|---|---|---|
 | Backstage | Ribbon with tabs and groups | P0 | D |
-| Backstage | Contextual tabs | P1 | M |
+| Backstage | Contextual tabs | P1 | P |
 | Backstage | Collapse the ribbon | P1 | D |
 | Backstage | Key Tips on the ribbon | P1 | P |
 | Backstage | Customize the ribbon | P2 | M |
-| Backstage | Quick Access Toolbar | P1 | P |
+| Backstage | Quick Access Toolbar | P1 | D |
 | Backstage | Search for a command | P1 | D |
 | Backstage | Status bar | P1 | D |
 | Backstage | High DPI display support | P1 | D |

@@ -51,6 +51,18 @@ pub(crate) fn on_paper(length: f64) -> f64 {
     length / FACTORS.get().1
 }
 
+/// `count` parts of a length on the paper of the file made, of which there are `parts`, in the lengths of the drawing. The whole numbers are multiplied before they are divided, so that the
+/// change of the file to paper finds the fraction again and not one beside it.
+pub(crate) fn of_paper_made(count: f64, parts: f64) -> f64 {
+    let factor = FACTORS.get().1;
+    if factor < 1.0 { count / (parts * (1.0 / factor)) } else { count * factor / parts }
+}
+
+/// Whether the settings of the file made say a scale.
+pub(crate) fn made_has_a_scale() -> bool {
+    FACTORS.get().1 != 1.0
+}
+
 /// How many steps a hundredth of a millimetre of the drawing is cut into, so that a point held in whole steps is as exact on the paper of the file made, and of the file read, as a hundredth of a
 /// millimetre there: 20 in a drawing of 20 to 1, and one in a drawing that is no larger on paper than it is.
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the number of steps is held between one and the most")]

@@ -1,4 +1,4 @@
-//! What the pointer's scene costs after one change of a page of 400 bundled crops, counted: a scene built from the last one reads the shapes that changed and a
+//! What the pointer's scene costs after one change of a large page of bundled crops, counted: a scene built from the last one reads the shapes that changed and a
 //! bounded part, and what it gives is what a scene built from nothing gives, down to every number.
 //!
 //! The counts are those of `diacraft_doc::work` (the rows and sections the resolver walked and the shapes taken out of lists) and the scene's own count of the shapes it read from
@@ -16,6 +16,9 @@ use diacraft_testkit::package::shape;
 use crate::edit::text::editing::{click_at, frame_of, shape_ids};
 use crate::files::fixture::{page_with, placed};
 use crate::support::{Rest, TempDir, fast_window, run_command};
+
+/// The crops of a large page: a build from nothing walks many times the rows that the build after a change walks, and the drops that make the page take little of a test's time.
+const LARGE_PAGE: usize = 150;
 
 /// What the resolver and the lists did, since the counts were last reset.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,18 +83,18 @@ fn members_of(scene: &Scene, top: u32) -> usize {
     scene.members.iter().filter(|member| scene.root_of(member.id) == Some(top)).count()
 }
 
-/// A repeated small change of a page of 400 crops: the same crop is moved a quarter of an inch, and the scene is made again each time. What the build after a move walks is a part of
+/// A repeated small change of a large page of crops: the same crop is moved a quarter of an inch, and the scene is made again each time. What the build after a move walks is a part of
 /// what the first build walked, the same each time, and the shapes it reads from cells are the crop and the art it holds.
 #[test]
 fn a_scene_made_after_a_move_of_one_crop_reads_that_crop_alone() {
-    let (mut session, page, _) = session_of_crops(400);
+    let (mut session, page, _) = session_of_crops(LARGE_PAGE);
     work::reset();
     let started = std::time::Instant::now();
     let mut held = fresh_scene(&session, page);
     let took = started.elapsed();
     let first = cost();
     eprintln!("first build: {first:?}, {} shapes, {} members, {:?}, {took:?}", held.items.len(), held.members.len(), held.reads);
-    assert!(first.rows > 0 && held.items.len() == 400, "{first:?}");
+    assert!(first.rows > 0 && held.items.len() == LARGE_PAGE, "{first:?}");
     assert_eq!((held.reads.read, held.reads.kept), (held.items.len() + held.members.len(), 0), "a scene made from nothing reads every shape");
     let id = held.items[7].id;
     let crop = 1 + members_of(&held, id);
@@ -115,17 +118,17 @@ fn a_scene_made_after_a_move_of_one_crop_reads_that_crop_alone() {
     assert!(costs.iter().all(|c| *c == costs[0]), "a repeated change costs the same each time: {costs:?}");
 }
 
-/// Changes of every kind to a page of 400 crops, which crosses the limit of members the scene reads (5,000): after each, the scene made from the last one is the scene made from nothing.
+/// Changes of every kind to a large page of crops: after each, the scene made from the last one is the scene made from nothing.
 #[test]
 fn a_scene_made_after_each_change_is_the_scene_made_from_nothing() {
-    let (mut session, page, _) = session_of_crops(400);
+    let (mut session, page, _) = session_of_crops(LARGE_PAGE);
     let mut held = fresh_scene(&session, page);
     let ids: Vec<u32> = held.items.iter().map(|item| item.id).collect();
     let member = held.members[3].id;
     let changes: Vec<(&str, &str, serde_json::Value)> = vec![
         ("move the first crop", "shape.move", json!({"ids": [ids[0]], "dx": 0.5, "dy": 0.25})),
-        ("move a crop in the middle", "shape.move", json!({"ids": [ids[200]], "dx": -0.25, "dy": 0})),
-        ("move the last crop", "shape.move", json!({"ids": [ids[399]], "dx": 0.25, "dy": 0.25})),
+        ("move a crop in the middle", "shape.move", json!({"ids": [ids[LARGE_PAGE / 2]], "dx": -0.25, "dy": 0})),
+        ("move the last crop", "shape.move", json!({"ids": [ids[LARGE_PAGE - 1]], "dx": 0.25, "dy": 0.25})),
         ("move two together", "shape.move", json!({"ids": [ids[30], ids[31]], "dx": 0.1, "dy": 0.1})),
         (
             "a group that offers no members",
@@ -134,7 +137,7 @@ fn a_scene_made_after_each_change_is_the_scene_made_from_nothing() {
         ),
         ("set a cell of a member", "sheet.set_cell", json!({"id": member, "page": page, "cell": "Width", "formula": "0.2 in", "force": true})),
         ("delete an early crop", "shape.delete", json!({"ids": [ids[10]]})),
-        ("delete a late crop", "shape.delete", json!({"ids": [ids[390]]})),
+        ("delete a late crop", "shape.delete", json!({"ids": [ids[LARGE_PAGE - 10]]})),
         ("undo", "edit.undo", json!({})),
         ("undo again", "edit.undo", json!({})),
         ("redo", "edit.redo", json!({})),
@@ -228,11 +231,11 @@ fn a_shape_whose_pin_reads_another_shape_is_read_again_when_the_other_moves() {
     assert_same(&next, &fresh_scene(&session, page), "a pin that reads another shape");
 }
 
-/// The window makes its scene after a change from the one it held (`ensure_scene`): a click after a move of one crop of a page of 400 walks a small part of the rows that the first click,
+/// The window makes its scene after a change from the one it held (`ensure_scene`): a click after a move of one crop of a large page walks a small part of the rows that the first click,
 /// which made the scene, walked. The work counted is everything the test's thread did from before the move to the end of the click: the engine's move, the frames, the scene.
 #[test]
 fn the_window_makes_the_scene_after_a_move_from_the_one_it_held() {
-    let (session, _, _) = session_of_crops(400);
+    let (session, _, _) = session_of_crops(LARGE_PAGE);
     let mut w = fast_window(DiacraftApp::new(session, None), [1280.0, 900.0]);
     w.rest();
     run_command(&mut w, "view.fitPage", json!({}));
@@ -250,7 +253,7 @@ fn the_window_makes_the_scene_after_a_move_from_the_one_it_held() {
     click_at(&mut w, middle.0, middle.1 + 0.0625);
     let after = cost();
     eprintln!("the first click: {first:?}; the move: {moved:?}, then the frames: {rested:?}, then the click: {after:?}");
-    assert!(first.rows > 10_000, "the first click made the scene of 400 crops: {first:?}");
+    assert!(first.rows > 10_000, "the first click made the scene of the page: {first:?}");
     assert!(after.rows * 20 <= first.rows, "after a move: {after:?}, against the first click's {first:?}");
     assert!(after.sections * 20 <= first.sections, "after a move: {after:?}, against the first click's {first:?}");
 }

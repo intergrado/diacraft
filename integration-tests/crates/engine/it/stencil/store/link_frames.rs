@@ -307,8 +307,9 @@ fn the_upright_callouts_lead_from_their_circle_to_their_end() {
     assert_vertices(&s, id, "circle callout", &[(0.0, -3.0), (0.0, -10.0)]);
     assert!(near_mm(mm(&s, id, "TxtWidth"), 10.0), "its words keep along the leader");
     let id = drop_drawn(&mut s, "annotations", "annotations.reference-callout-1", (0.0, -15.0));
-    assert_vertices(&s, id, "reference callout 1", &[(0.0, 5.0), (0.0, -5.0), (0.0, -15.0)]);
-    assert!(near_mm(mm(&s, id, "TxtWidth"), 15.0), "its words keep along the leader");
+    // Its divider runs level across the bubble, and its two values stand there, one over the divider and one under it.
+    assert_vertices(&s, id, "reference callout 1", &[(-5.0, 0.0), (5.0, 0.0), (0.0, -5.0), (0.0, -15.0)]);
+    assert!(near_mm(mm(&s, id, "TxtPinX"), 0.0) && near_mm(mm(&s, id, "TxtPinY"), 0.0), "its words stand in the middle of the bubble");
 }
 
 #[test]

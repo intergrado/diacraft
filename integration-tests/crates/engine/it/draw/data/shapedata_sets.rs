@@ -567,6 +567,42 @@ fn a_protected_shape_the_set_was_not_applied_to_does_not_stop_the_delete() {
     assert!(refused(&mut s, "shapedata.set_delete", json!({"name": "Other"})).contains(PROTECTED), "the set C holds is refused");
 }
 
+/// A protected holder: Rename is refused in the words Delete is, with no undo step, and the names and markers stay as they were.
+#[test]
+fn rename_is_refused_as_delete_is_when_a_shape_the_set_was_applied_to_is_protected() {
+    let (mut s, a, b) = two_shapes();
+    add_from(&mut s, "Asset", a);
+    let c = shape(&mut s);
+    apply(&mut s, &["Asset"], &[b, c]);
+    lock(&mut s, c, "LockCustProp", "1");
+    let steps = snapshot(&s).undo_steps;
+    let said = refused(&mut s, "shapedata.set_rename", json!({"name": "Asset", "to": "Equipment"}));
+    assert_eq!(said, refused(&mut s, "shapedata.set_delete", json!({"name": "Asset"})), "the words of the delete");
+    assert!(said.contains(PROTECTED) && said.contains("LockCustProp"), "{said}");
+    assert_eq!(snapshot(&s).undo_steps, steps, "no undo step");
+    assert_eq!(set_names(&mut s), ["Asset"]);
+    assert_eq!((marker(&s, b, "Value").as_deref(), marker(&s, c, "Value").as_deref()), (Some("Asset"), Some("Asset")), "the markers stay");
+    // Once the lock is off the same call goes through.
+    lock(&mut s, c, "LockCustProp", "0");
+    run(&mut s, "shapedata.set_rename", json!({"name": "Asset", "to": "Equipment"}));
+    assert_eq!(marker(&s, c, "Value").as_deref(), Some("Equipment"));
+}
+
+/// A protected shape that does not hold the set does not stop its rename.
+#[test]
+fn a_protected_shape_the_set_was_not_applied_to_does_not_stop_the_rename() {
+    let (mut s, a, b) = two_shapes();
+    add_from(&mut s, "Asset", a);
+    run(&mut s, "shapedata.set_add", json!({"name": "Other"}));
+    let c = shape(&mut s);
+    apply(&mut s, &["Asset"], &[b]);
+    apply(&mut s, &["Other"], &[c]);
+    lock(&mut s, c, "LockCustProp", "1");
+    run(&mut s, "shapedata.set_rename", json!({"name": "Asset", "to": "Equipment"}));
+    assert_eq!(marker(&s, b, "Value").as_deref(), Some("Equipment"));
+    assert!(refused(&mut s, "shapedata.set_rename", json!({"name": "Other", "to": "Spare"})).contains(PROTECTED), "the set C holds is refused");
+}
+
 /// Apply to one protected shape with no Shape Data (the same message as for Delete): nothing is added and there is no undo step. A call that names a free shape too is refused
 /// whole (ours: the message says one or more shapes), and the free shape gets nothing.
 #[test]

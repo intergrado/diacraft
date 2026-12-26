@@ -603,11 +603,7 @@ pub(crate) fn callout_shape(id: u32, style: &CalloutStyle, frame: &CalloutFrame,
     }
     // A basic figure takes the page's theme: it holds no fill or line of its own.
     let mut scratch = Section::new("Scratch", None);
-    let mut tip = Vec::new();
-    for (name, cell) in free_tip_cells(frame.tip) {
-        tip.push((name, cell));
-    }
-    scratch.rows.push(row(0, None, tip));
+    scratch.rows.push(row(0, None, free_tip_cells(frame.tip).into()));
     let helpers = match style.figure {
         Figure::Basic(look) => shared(look),
         Figure::Decorative(_) => Vec::new(),
@@ -631,6 +627,7 @@ pub(crate) fn callout_shape(id: u32, style: &CalloutStyle, frame: &CalloutFrame,
             }
             // The text and the lock are the same in either measure.
             reference_text(&mut sheet, reference::of(look, Units::Metric));
+            reference::quick(look).cells().for_each(|(name, cell)| put(&mut sheet.cells, name, cell));
         }
         Figure::Decorative(_) => sheet.sections.push(Arc::new(text_box::sides("text_box", "Text Box", width, height))),
     }

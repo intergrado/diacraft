@@ -8,6 +8,19 @@ pub enum Which {
 }
 
 impl Which {
+    /// The end the `FromCell` of a `Connect` row is of; `None` for a cell that is no connector's end.
+    pub(in crate::draw) fn of_cell(cell: Option<&str>) -> Option<Which> {
+        [Which::Begin, Which::End].into_iter().find(|which| cell.is_some_and(|cell| cell == which.x_cell() || cell == which.y_cell()))
+    }
+
+    /// The other end of the connector.
+    pub(in crate::draw) fn other(self) -> Which {
+        match self {
+            Which::Begin => Which::End,
+            Which::End => Which::Begin,
+        }
+    }
+
     pub(in crate::draw) fn x_cell(self) -> &'static str {
         match self {
             Which::Begin => "BeginX",

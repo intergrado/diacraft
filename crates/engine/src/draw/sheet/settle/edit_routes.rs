@@ -1,6 +1,8 @@
 //! For as long as it lives, the routings made on this thread are one edit's: they share [`MAX_ROUTED_PER_EDIT`] tries, and keep what they left for the command's answer.
 
 use crate::draw::refit::Left;
+use crate::draw::refit::given::EditGiven;
+use crate::draw::{begin_route_growth, end_route_growth};
 
 use super::{EDIT, EditRouting, FIELD_SHAPES, MAX_ROUTED_PER_EDIT, MAX_WORK_PER_EDIT, OBSTACLE_STEPS};
 
@@ -11,9 +13,10 @@ thread_local! {
 
 /// For as long as it lives, the routings made on this thread are one edit's: they share [`MAX_ROUTED_PER_EDIT`] tries, and keep what they left for the
 /// command's answer. `Session::edit_if` takes it around the command's closure, as it takes the index of the page's readers (`calc_index::InUse`); one taken while another
-/// lives leaves the other's in place.
+/// lives leaves the other's in place. It keeps the group frames the edit's resizes give too, for the refit ([`EditGiven`]).
 pub(crate) struct EditRoutes {
     entered: bool,
+    _given: EditGiven,
 }
 
 impl EditRoutes {
@@ -23,6 +26,7 @@ impl EditRoutes {
 
     /// [`EditRoutes::enter`] with `tries` for the edit.
     pub(crate) fn enter_with(tries: usize) -> EditRoutes {
+        let tries = crate::test_support::edit_caps::tries().unwrap_or(tries);
         let entered = EDIT.with(|edit| {
             let mut edit = edit.borrow_mut();
             if edit.is_some() {
@@ -33,10 +37,11 @@ impl EditRoutes {
         });
         if entered {
             FIELD_SHAPES.with(|left| left.set(crate::draw::fields::MAX_AUTO_SHAPES));
-            OBSTACLE_STEPS.with(|left| left.set(MAX_WORK_PER_EDIT));
+            OBSTACLE_STEPS.with(|left| left.set(crate::test_support::edit_caps::work().unwrap_or(MAX_WORK_PER_EDIT)));
             NOTES.with(std::cell::RefCell::take);
+            begin_route_growth();
         }
-        EditRoutes { entered }
+        EditRoutes { entered, _given: EditGiven::enter() }
     }
 
     /// Keeps for the command's answer that the jumps of page `page` were left out where the edit reached.
@@ -72,6 +77,7 @@ impl Drop for EditRoutes {
     fn drop(&mut self) {
         if self.entered {
             EDIT.with(|edit| *edit.borrow_mut() = None);
+            end_route_growth();
         }
     }
 }

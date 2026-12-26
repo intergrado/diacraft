@@ -54,7 +54,7 @@ pub(super) fn take_out(doc: &mut Document, page: u32, paths: Vec<Vec<u32>>) {
     remove_paths(doc, page, going);
 }
 
-/// Takes the markers at `places` out of page `page`, whose groups are to stand for no shape of a master: a marker there would name nothing.
+/// Takes the markers at `places` out of page `page`, whose shapes are to stand for no shape of a master: a marker there would name nothing.
 pub(crate) fn drop_markers(doc: &mut Document, page: u32, places: Vec<Vec<u32>>) {
     remove_paths(doc, page, places);
 }

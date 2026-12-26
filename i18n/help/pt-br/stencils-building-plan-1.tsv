@@ -1,0 +1,42 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `stencils-building-plan-1`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Building Plan stencils: A to C	Estênceis de planta de edifício: de A a C
+summary	Shapes for floor plans and building services: walls, doors, furniture, plumbing, pipes, valves, drain and vent fittings, ductwork, wiring, parking and plants.	Formas para plantas baixas e instalações prediais: paredes, portas, móveis, louças sanitárias, tubos, válvulas, conexões de esgoto e ventilação, dutos, fiação, estacionamento e vegetação.
+keywords	floor plan, building plan, house plan, office layout, walls, doors, windows, rooms, stairs, furniture, sofa, desk, kitchen, cabinets, bathroom, sinks, toilets, plumber, plumbing fittings, plumbing schematics, pipes, valves, taps, hvac ducts, light switches, outlets, irrigation, parking lot, site plan, security cameras, crime scene	planta baixa, planta de casa, layout de escritório, paredes, portas, janelas, cômodos, escadas, móveis, sofá, mesa, cozinha, armários, banheiro, pias, vasos sanitários, encanador, conexões hidráulicas, projeto hidráulico, tubos, válvulas, torneiras, dutos de climatização, interruptores, tomadas, irrigação, estacionamento, planta de situação, câmeras de segurança, cena de crime
+description	A to C: Every shape in DiaCraft's Building Plan stencils, for floor plans and building layouts: a picture of each stencil and the names of its shapes.	De A a C: todas as formas dos estênceis de planta de edifício do DiaCraft, para plantas baixas e prédios: uma imagem de cada estêncil e os nomes das formas.
+para	Draw a building to scale, with its furniture, wiring, ducts and pipes. Start with [Walls, Shell and Structure](stencil:walls-shell-structure) or the template **Home Plan** in File, New. For plumbing, **Plumbing and Piping Plan** opens the pipes and valves, and **Drain, Waste and Vent Plan** the drain fittings. [Draw a floor plan, a site plan or a map](topic:floor-plans) explains walls and doors.	Desenhe um prédio em escala, com os móveis, a fiação, os dutos e os tubos. Comece com [Walls, Shell and Structure](stencil:walls-shell-structure) ou com o modelo **Planta de casa** em Arquivo, Novo. Para a hidráulica, **Planta hidráulica e de tubulações** abre os tubos e as válvulas, e **Planta de esgoto e ventilação**, as conexões de esgoto. [Desenhar uma planta baixa, um terreno ou um mapa](topic:floor-plans) explica as paredes e as portas.
+heading	Alarm and Access Control	Alarm and Access Control
+para	15 shapes. [Open this stencil](stencil:alarm-access-control)	15 formas. [Abrir este estêncil](stencil:alarm-access-control)
+alt	Shapes of Alarm and Access Control	Formas do estêncil Alarm and Access Control
+heading	Appliances	Appliances
+para	21 shapes. [Open this stencil](stencil:appliances)	21 formas. [Abrir este estêncil](stencil:appliances)
+alt	Shapes of Appliances	Formas do estêncil Appliances
+heading	Appliances (Classic)	Appliances (Classic)
+para	24 shapes. [Open this stencil](stencil:appliances-classic)	24 formas. [Abrir este estêncil](stencil:appliances-classic)
+alt	Shapes of Appliances (Classic)	Formas do estêncil Appliances (Classic)
+heading	Bath and Kitchen Plan	Bath and Kitchen Plan
+para	27 shapes. [Open this stencil](stencil:bath-kitchen)	27 formas. [Abrir este estêncil](stencil:bath-kitchen)
+alt	Shapes of Bath and Kitchen Plan	Formas do estêncil Bath and Kitchen Plan
+heading	Bath and Kitchen Plan (Classic)	Bath and Kitchen Plan (Classic)
+para	22 shapes. [Open this stencil](stencil:bath-kitchen-classic)	22 formas. [Abrir este estêncil](stencil:bath-kitchen-classic)
+alt	Shapes of Bath and Kitchen Plan (Classic)	Formas do estêncil Bath and Kitchen Plan (Classic)
+heading	Building Core	Building Core
+para	26 shapes. [Open this stencil](stencil:building-core)	26 formas. [Abrir este estêncil](stencil:building-core)
+alt	Shapes of Building Core	Formas do estêncil Building Core
+heading	Building Core (Classic)	Building Core (Classic)
+para	25 shapes. [Open this stencil](stencil:building-core-classic)	25 formas. [Abrir este estêncil](stencil:building-core-classic)
+alt	Shapes of Building Core (Classic)	Formas do estêncil Building Core (Classic)
+heading	Cabinets	Cabinets
+para	25 shapes. [Open this stencil](stencil:cabinets)	25 formas. [Abrir este estêncil](stencil:cabinets)
+alt	Shapes of Cabinets	Formas do estêncil Cabinets
+heading	Cabinets (Classic)	Cabinets (Classic)
+para	27 shapes. [Open this stencil](stencil:cabinets-classic)	27 formas. [Abrir este estêncil](stencil:cabinets-classic)
+alt	Shapes of Cabinets (Classic)	Formas do estêncil Cabinets (Classic)
+heading	Cubicles	Cubicles
+para	16 shapes. [Open this stencil](stencil:cubicles)	16 formas. [Abrir este estêncil](stencil:cubicles)
+alt	Shapes of Cubicles	Formas do estêncil Cubicles
+heading	Cubicles (Classic)	Cubicles (Classic)
+para	18 shapes. [Open this stencil](stencil:cubicles-classic)	18 formas. [Abrir este estêncil](stencil:cubicles-classic)
+alt	Shapes of Cubicles (Classic)	Formas do estêncil Cubicles (Classic)

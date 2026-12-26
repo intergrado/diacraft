@@ -6,6 +6,7 @@ use serde_json::json;
 
 use crate::draw::shapeops::shapeops::{built, doc, num, pose_map};
 use crate::draw::shapes::edit::{drop_shape, route};
+use crate::support::typing;
 use crate::{check_session, run};
 
 const MM: f64 = 25.4;
@@ -286,7 +287,14 @@ fn words_typed_on_a_block_narrower_than_a_word_stay_on_one_line() {
         if (empty - least).abs() > 1e-4 {
             wrong.push(format!("{stencil}.{id} dropped: block {empty} in, want {least}"));
         }
-        run(&mut s, "shape.set_text", json!({"id": shape, "text": "Signal path"}));
+        // Power connection locks its text (its M6): nobody can type on it until the lock is taken off. The other two are open.
+        let page = s.document().unwrap().pages.get(0).unwrap().id;
+        let typed = typing::type_unless_locked(&mut s, page, shape, "Signal path");
+        assert_eq!(typed, id != "power-connection", "{stencil}.{id}: which master locks its text");
+        if !typed {
+            run(&mut s, "sheet.set_cell", json!({"page": page, "id": shape, "cell": "LockTextEdit", "formula": "0"}));
+            assert!(typing::type_unless_locked(&mut s, page, shape, "Signal path"), "{stencil}.{id}: unlocked");
+        }
         let block = num(doc(&s), shape, "TxtWidth");
         run(&mut s, "sheet.set_cell", json!({"page": 1, "id": shape, "cell": "TxtWidth", "formula": "TEXTWIDTH(TheText)"}));
         let words = num(doc(&s), shape, "TxtWidth");

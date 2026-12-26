@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use diacraft_doc::{CellAddr, FormulaSlot, Owner, Resolver, SheetRef};
 use serde_json::{Value, json};
 
-use super::kinds::{DIMENSIONS, FIXTURES, OPENINGS, SLABS, SPACES, WALLS};
+use super::kinds::{DIMENSIONS, FIXTURES, OPENINGS, ROOMS, SLABS, SPACES, WALLS};
 use crate::Session;
 use crate::draw::Reader;
 use crate::stencil::find_master;
@@ -191,7 +191,7 @@ fn names(s: &Session, id: u32, cell: &str, wall: u32) -> bool {
 
 #[test]
 fn every_master_the_floor_plan_names_is_a_built_in_master_and_the_walls_and_dimensions_are_drawn_along_a_line() {
-    for id in WALLS.iter().chain(&OPENINGS).chain(&FIXTURES).chain(&SPACES).chain(&SLABS).chain(&DIMENSIONS) {
+    for id in WALLS.iter().chain(&ROOMS).chain(&OPENINGS).chain(&FIXTURES).chain(&SPACES).chain(&SLABS).chain(&DIMENSIONS) {
         let spec = find_master(id).unwrap_or_else(|| panic!("{id} is no built-in master"));
         let one_d = WALLS.contains(id) || DIMENSIONS.contains(id);
         assert_eq!(spec.is_fixed_1d(), one_d, "{id}");
@@ -614,4 +614,17 @@ fn doors_pasted_onto_a_page_are_looked_for_in_one_walk_of_the_page_as_it_was() {
     crate::tally::draw::reset();
     run(&mut s, "edit.paste", json!({"page": 1}));
     assert_eq!(crate::tally::draw::old_page_walks(), 1, "one walk for all eight doors");
+}
+
+/// The distance of a dimension from its wall is the one length its ends hold: a paste on a page of another scale takes it along.
+#[test]
+fn maps_dim_the_distance_from_the_wall_is_scaled_in_the_formula_of_an_end() {
+    let end = "Sheet.5!BeginX-SIN(ATAN2(Sheet.5!EndY-Sheet.5!BeginY,Sheet.5!EndX-Sheet.5!BeginX))*(Sheet.5!Height-Sheet.5!LocPinY+0.25)";
+    assert_eq!(super::tie_scaled(end, 48.0).as_deref(), Some(end.replace("+0.25)", "+12)").as_str()));
+    // A fixture's place, an end glued to a point, and a number are of other forms.
+    let fixture = "Sheet.5!BeginX+2*COS(ATAN2(1,2))-(Sheet.5!Height-Sheet.5!LocPinY+0.25)*SIN(ATAN2(1,2))";
+    for other in [fixture, "PAR(PNT(Sheet.5!Connections.X1,Sheet.5!Connections.Y1))", "3 in", ""] {
+        assert_eq!(super::tie_scaled(other, 48.0), None, "{other}");
+    }
+    assert_eq!(super::tie_scaled(end, f64::INFINITY), None);
 }

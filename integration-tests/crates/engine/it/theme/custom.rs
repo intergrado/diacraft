@@ -2,3 +2,4 @@
 
 pub(crate) mod custom_patterns;
 mod line_masters;
+mod line_types;

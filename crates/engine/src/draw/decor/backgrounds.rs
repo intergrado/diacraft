@@ -10,12 +10,9 @@ use super::kit::{
     ZERO, across, arc_curves, area, boxed, disc, down, edged, high, p, page, polygon, polyline, rectangle, solid, stroke, strokes, units, wide,
 };
 use super::shape::{Fill, Frame, Ink, Len, Line, Path, Piece, Seg, at, past};
-use super::{Design, Ground};
+use super::{Design, Ground, SKETCH_PAPER};
 
 use Ink::{Black, Fibre, Mist, Ochre, Paper, Rust, Teal};
-
-/// The id of the Sketch Paper design: a warm off-white sheet with faint fibres and fine specks.
-pub const SKETCH_PAPER: &str = "sketch-paper";
 
 pub(super) static BACKGROUNDS: [Design; 25] = [
     plain("brackish-lintel", "Brackish Lintel", &[Paper, Teal, Rust, Mist, Ochre], brackish_lintel),
@@ -204,15 +201,18 @@ fn sounding_grid() -> Vec<Piece> {
         .collect()
 }
 
-/// Five columns of teal dots of 0.7 % radius, 6 % apart, in the left 28 % of the width: twelve dots a column.
+/// Five columns of teal dots of 0.7 % radius, 6 % apart, in the left 28 % of the width: twelve dots a column, each the one row of its own `Geometry` section, as an `Ellipse` row must be.
 fn reed_dots() -> Vec<Piece> {
     const RADIUS: f64 = 2.8;
+    let dot = |row: u32| {
+        let circle = Seg::Circle { x: at(0.5), y: at(f64::from(2 * row + 1) / 25.0), radius: 0.5 };
+        Path { segments: vec![circle], filled: true, stroked: false }
+    };
     (0..5)
         .map(|column| {
             let centre = 0.02 + 0.06 * f64::from(column);
             let frame: Frame = boxed(wide(centre).minus(units(RADIUS)), ZERO, units(2.0 * RADIUS), high(1.0));
-            let segments = (0..12).map(|row| Seg::Circle { x: at(0.5), y: at(f64::from(2 * row + 1) / 25.0), radius: 0.5 }).collect();
-            Piece { frame, paths: vec![Path { segments, filled: true, stroked: false }], fill: Some(Fill::Solid(Teal)), line: None }
+            Piece { frame, paths: (0..12).map(dot).collect(), fill: Some(Fill::Solid(Teal)), line: None }
         })
         .collect()
 }

@@ -10,7 +10,8 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellAddr, Row, RowKey, Section, Shape, Value};
 
 use super::spec::{Extra, Handle, Sized};
-use crate::stencil::{MasterSpec, Units, number_text, put};
+use crate::stencil::model::word_places;
+use crate::stencil::{MasterSpec, Units, art, number_text, put};
 
 /// The factor of the drop scale on the shape itself.
 const FACTOR: &str = "IF(DropOnPageScale>0,DropOnPageScale,1)";
@@ -55,6 +56,9 @@ pub(super) fn finish(spec: &MasterSpec, extra: &Extra, units: Units, shape: &mut
         self_sized(&sized, units, shape);
     }
     if extra.measure {
+        if let Some(drawing) = art::of(spec.id) {
+            super::evidence::picture(drawing, shape);
+        }
         super::evidence::finish(shape);
     }
     let sheet = Arc::make_mut(&mut shape.sheet);
@@ -86,6 +90,13 @@ fn text_cells(extra: &Extra, shape: &mut Shape) {
 /// reads the master's scale).
 fn block_cells(extra: &Extra, shape: &mut Shape) {
     let Some([x, y, w, h]) = extra.block else { return };
+    // A reading of no block places nothing: the words stay on the whole shape, or follow the handle that moves them.
+    if word_places::no_block_read(&[x, y, w, h]) {
+        if let Some(handle) = extra.handles.iter().find(|handle| word_places::moves_the_words(handle.tip)) {
+            word_places::words_at_handle(shape, handle.row);
+        }
+        return;
+    }
     let cells = &mut Arc::make_mut(&mut shape.sheet).cells;
     for (name, text) in [
         ("TxtPinX", format!("Width*{}", digits(x))),

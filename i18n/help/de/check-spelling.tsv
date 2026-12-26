@@ -1,0 +1,41 @@
+# DiaCraft's Help topic "check-spelling" in German. A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the German style note of docs/translating.md and the
+# terms of i18n/app/locales/de/glossary.tsv. No other program's translated help or interface, no translation memory and no machine translation service was used.
+title	Check spelling	Rechtschreibung prüfen
+summary	Go through the misspelled and repeated words of a drawing with F7, and keep your own dictionaries.	Gehen Sie mit F7 die falsch geschriebenen und wiederholten Wörter einer Zeichnung durch und führen Sie eigene Wörterbücher.
+keywords	spelling, spell check, F7, proofing, misspelled, repeated word, ignore, ignore all, add to dictionary, change all, custom dictionaries, word list, suggestions	rechtschreibung, rechtschreibprüfung, rechtschreibung prüfen, F7, textprüfung, tippfehler, falsch geschrieben, wiederholtes wort, ignorieren, alle ignorieren, zum wörterbuch hinzufügen, alle ändern, benutzerwörterbuch, wortliste, vorschläge, duden
+para	**Spelling** takes you through the words of a drawing that no dictionary knows, and words written twice. Press [F7](key:F7), or choose **Review**, then [Spelling](ctl:Spelling).	**Rechtschreibung** führt Sie durch die Wörter einer Zeichnung, die kein Wörterbuch kennt, und durch doppelt geschriebene Wörter. Drücken Sie [F7](key:F7), oder wählen Sie **Überprüfen** und dann [Rechtschreibung](ctl:Spelling).
+heading	Check a drawing	Zeichnung prüfen
+para	The check reads the text of every shape on every page, starting at the first shape selected, else the first shape of the page on view. It goes on to the next page and back round to where it began.	Die Prüfung liest den Text jeder Form auf jeder Seite. Sie beginnt bei der ersten ausgewählten Form, sonst bei der ersten Form der angezeigten Seite, geht zur nächsten Seite weiter und kommt am Ende dorthin zurück, wo sie begonnen hat.
+para	It does not read master shapes, Shape Data, comments, page names or layer names. It skips shapes marked **Do not check spelling**, hidden text and hidden layers. See [Set the language of text](topic:set-the-language).	Masterformen, Formdaten, Kommentare, Seitennamen und Ebenennamen liest sie nicht. Formen mit der Einstellung **Rechtschreibung nicht prüfen**, ausgeblendeten Text und ausgeblendete Ebenen überspringt sie. Siehe [Sprache des Texts festlegen](topic:set-the-language).
+para	While a word is shown, its page is on view, and the word is selected in its shape. The window stands to one side so that you can see it.	Solange ein Wort angezeigt wird, ist seine Seite zu sehen, und das Wort ist in seiner Form ausgewählt. Das Fenster steht zur Seite gerückt, damit Sie es sehen können.
+heading	The buttons	Schaltflächen
+cell	Button	Schaltfläche
+cell	What it does	Wirkung
+cell	Ignore	Ignorieren
+cell	Goes to the next word and changes nothing. The check does not stop at that place again until you close the drawing.	Geht zum nächsten Wort und ändert nichts. An dieser Stelle hält die Prüfung nicht mehr an, bis Sie die Zeichnung schließen.
+cell	Ignore All	Alle ignorieren
+cell	Leaves every copy of the word alone until you make or open another drawing.	Lässt das Wort überall unverändert, bis Sie eine andere Zeichnung erstellen oder öffnen.
+cell	Add	Hinzufügen
+cell	Puts the word in your dictionary.	Nimmt das Wort in Ihr Wörterbuch auf.
+cell	Change	Ändern
+cell	Puts the text of **Change to** in place of the word.	Setzt den Text unter **Ändern in** an die Stelle des Worts.
+cell	Change All	Alle ändern
+cell	Changes every copy of the word, keeping capitals as they were.	Ändert das Wort überall und behält die Großschreibung bei.
+cell	Delete	Löschen
+cell	Removes a repeated word and the space before it.	Entfernt ein wiederholtes Wort und das Leerzeichen davor.
+cell	Delete All	Alle löschen
+cell	Removes every repeat of the word.	Entfernt jede Wiederholung des Worts.
+para	Each change is one step that [Undo](cmd:edit.undo) takes back. **Change All** and **Delete All** are one step each.	Jede Änderung ist ein Schritt, den [Rückgängig](cmd:edit.undo) zurücknimmt. **Alle ändern** und **Alle löschen** sind jeweils ein Schritt.
+para	For a repeated word, **Change** is grayed. For a shape whose text is locked, only **Ignore**, **Ignore All** and **Add** work. **Change All** and **Delete All** leave words on locked layers, and say how many.	Bei einem wiederholten Wort ist **Ändern** ausgegraut. Bei einer Form mit gesperrtem Text gehen nur **Ignorieren**, **Alle ignorieren** und **Hinzufügen**. **Alle ändern** und **Alle löschen** lassen Wörter auf gesperrten Ebenen stehen und sagen, wie viele es sind.
+para	**Cancel** closes the window and keeps the changes made. **Options** opens the settings of the check.	**Abbrechen** schließt das Fenster und behält die vorgenommenen Änderungen. **Optionen** öffnet die Einstellungen der Prüfung.
+para	When every word has been visited, the window says the check is complete. It names the languages it could not check, for want of a dictionary.	Sind alle Wörter durchgegangen, sagt das Fenster, dass die Prüfung abgeschlossen ist. Es nennt die Sprachen, die es mangels Wörterbuch nicht prüfen konnte.
+heading	Your words	Ihre Wörter
+para	Choose **Custom Dictionaries...** on the **Proofing** page of [Options](topic:options#proofing). The window lists your dictionaries, the default one first.	Wählen Sie **Benutzerwörterbücher...** auf der Seite **Textprüfung** der [Optionen](topic:options#proofing). Das Fenster listet Ihre Wörterbücher auf, das Standardwörterbuch zuerst.
+item	**New** makes a dictionary. **Add...** takes a word list file, one word a line.	**Neu** erstellt ein Wörterbuch. **Hinzufügen...** nimmt eine Datei mit einer Wortliste auf, ein Wort je Zeile.
+item	**Edit Word List** adds, deletes and clears words. A word that starts with `#` is refused, because such a line of a word list is a comment. A list whose file cannot be opened, such as one on a drive that is not connected, says why.	**Wortliste bearbeiten** fügt Wörter hinzu, löscht einzelne oder leert die Liste. Ein Wort, das mit `#` beginnt, wird abgelehnt, weil eine solche Zeile in einer Wortliste ein Kommentar ist. Lässt sich die Datei einer Liste nicht öffnen, etwa auf einem nicht verbundenen Laufwerk, steht dort der Grund.
+item	**Change Default** chooses where **Add** writes.	**Standard ändern** legt fest, in welches Wörterbuch **Hinzufügen** schreibt.
+item	**Remove** takes a dictionary off the list and keeps its file.	**Entfernen** nimmt ein Wörterbuch aus der Liste und behält seine Datei.
+item	**Dictionary language** limits a dictionary to text in one language.	**Sprache des Wörterbuchs** beschränkt ein Wörterbuch auf Text in einer Sprache.
+para	Your dictionaries are settings of yours. They are never written into a drawing.	Ihre Wörterbücher gehören zu Ihren Einstellungen. Sie werden nie in eine Zeichnung geschrieben.
+para	To have slips put right while you type, see [Correct text as you type](topic:autocorrect).	Wie Tippfehler schon während der Eingabe berichtigt werden, steht unter [Text während der Eingabe korrigieren](topic:autocorrect).

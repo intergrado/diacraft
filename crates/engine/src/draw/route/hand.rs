@@ -20,7 +20,7 @@ use crate::draw::rows::cubic;
 use crate::draw::scan;
 use crate::draw::settle::{self, settle_forced};
 use crate::draw::style::{PathStyle, path_style};
-use crate::draw::{Problem, checked, connector_glue, jumps, label, write_cells};
+use crate::draw::{Problem, checked, connector_glue, jumps, label, note_routed_connectors, write_cells};
 use crate::snap::Axis;
 use crate::snap::geometry::{MAX_CONSTRUCTOR_BYTES, constructor_text};
 use crate::stencil::number_text;
@@ -444,7 +444,11 @@ pub fn connector_path(doc: &Document, page: u32, id: u32) -> Option<ConnectorPat
     }
     let local = base_route(&reader, &sheet, &reader.pose(&sheet))?;
     let points: Vec<P> = local.iter().map(|p| reader.parent_to_page(&at, *p)).collect();
-    let style = path_style(&reader, page, &sheet);
+    // Straight makes a connector centre to centre, which draws one straight leg.
+    let style = match path_style(&reader, page, &sheet) {
+        PathStyle::CentreToCentre if points.len() == 2 => PathStyle::Straight,
+        style => style,
+    };
     let editable = at.path.len() == 1 && style == PathStyle::RightAngle && square(&local) && !reader.groups_turn(&at);
     let standoff = route::Lengths::of(doc, page).standoff;
     Some(ConnectorPath { points, standoff, style, hand_edited: (reader.number(&sheet, "ConFixedCode") - HAND_EDITED).abs() < 0.5, editable })
@@ -503,6 +507,7 @@ pub fn edit_leg(doc: &mut Document, page: u32, id: u32, leg: usize, to: f64) -> 
         written.push((sheet.clone(), CellAddr::direct("ConFixedCode")));
     }
     written.extend(label::place(doc, page, id, &Routed { points: moved, pose, ours }, ours, &before)?);
+    note_routed_connectors(page, [id]);
     jumps::refresh(doc, &before, page, &[id], false)?;
     // An end glued to a place on the line stays on the line.
     connector_glue::follow_paths(doc, &before, page, &std::iter::once(id).collect())?;

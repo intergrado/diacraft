@@ -4,7 +4,7 @@ use craft_effects::Bevel;
 use diacraft_color::Rgba;
 use kurbo::{Affine, Point};
 
-use crate::painting::effects::bevel::Shading;
+use crate::painting::effects::bevel::{Light, Shading};
 
 use super::{End, POINTS, Part, Placement, Site, perspective};
 
@@ -35,7 +35,9 @@ pub(crate) struct SolidLook {
     pub(super) bottom: Option<Bevel>,
     /// How the faces are lit.
     pub(super) shading: Shading,
-    /// Whether the front face is lit: where a top bevel is drawn or the shape is turned. Seen face on with neither, it is the flat shape's.
+    /// The one light of the front face of a deep solid, whichever way it faces (`even_light`); `None` where it is lit by where it faces.
+    pub(super) even: Option<Light>,
+    /// Whether a front face with no light of its own is lit: where a top bevel is drawn or the shape is turned. Seen face on with neither, it is the flat shape's.
     pub(super) lit_face: bool,
     /// The colour and size, in paper inches, of the band round the outline (`BevelContourColor`, `BevelContourSize`).
     pub(super) contour: Option<(Rgba, f64)>,
@@ -44,6 +46,11 @@ pub(crate) struct SolidLook {
 }
 
 impl SolidLook {
+    /// The light on the front face, which `faced` works out from where it faces; `None` where the face is the flat shape's, not lit.
+    pub(super) fn front_light(&self, faced: impl FnOnce() -> Light) -> Option<Light> {
+        self.even.or_else(|| self.lit_face.then(faced))
+    }
+
     /// Where the front face of this solid goes, for a shape at `site`; `Err` with why when it cannot be seen.
     pub(crate) fn place(&self, site: &Site) -> Result<Placement, String> {
         match self.eye {

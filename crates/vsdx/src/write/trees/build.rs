@@ -11,8 +11,8 @@ mod foreign_r;
 mod part_room;
 
 pub(in crate::write) use foreign_r::ForeignR;
-pub(in crate::write) use part_room::PartRoom;
-use part_room::ROOM;
+pub(in crate::write) use part_room::{PartRoom, one_tree};
+use part_room::{give_back_to, room_now, take_room};
 
 use diacraft_doc::{
     ColorEntry, Connect, Connects, Ext, FaceName, ForeignData, Kept, MAX_SHAPE_DEPTH, Master, OdfDoc, Page, Passthrough, RawNode, Shape, ShapeList,
@@ -24,7 +24,7 @@ pub(in crate::write) use diacraft_sheetxml::build::{Attrs, element, with_prefix}
 
 use super::parts::Tree;
 use crate::ns::Scope;
-use crate::passthrough::node_to_tree;
+use crate::passthrough::{node_to_tree, read_u32};
 use crate::write::{R, WriteError};
 
 thread_local! {
@@ -43,27 +43,6 @@ fn rel_attrs(id: &str, kept: Option<&Kept>) -> Attrs {
     attrs
 }
 
-/// Takes `items` items and `bytes` bytes from the room of the part being made: an error in words when it has not so much. Nothing is counted when no part is being made.
-fn take_room(items: usize, bytes: u64) -> Result<(), WriteError> {
-    ROOM.with(|r| {
-        let mut room = r.borrow_mut();
-        let Some(room) = room.as_mut() else { return Ok(()) };
-        if items > room.items {
-            return Err(WriteError::Limit(
-                "more items in one page or master part than a read of the file takes (its shapes are written out one by one, shared sheets and all)",
-            ));
-        }
-        if bytes > room.bytes {
-            return Err(WriteError::Limit(
-                "more bytes in one page or master part than a read of the file takes (its shapes are written out one by one, shared sheets and all)",
-            ));
-        }
-        room.items -= items;
-        room.bytes -= bytes;
-        Ok(())
-    })
-}
-
 /// The items and the bytes (as written, near enough) that the kept nodes of `kept` make as a tree (`node_to_tree` makes an element of each kept element, with its attributes, and an item
 /// of each text, comment and instruction): counted from the model's own nodes, **before any is made**. A stack of its own: nothing recurses on depth.
 fn kept_tally(kept: &[&Passthrough]) -> (usize, u64) {
@@ -78,7 +57,7 @@ fn raw_tally(start: Vec<&RawNode>) -> (usize, u64) {
         match node {
             RawNode::Element(e) => {
                 items = items.saturating_add(1).saturating_add(e.attrs.len());
-                bytes = bytes.saturating_add(2 * e.name.len() as u64 + 5);
+                bytes = bytes.saturating_add(tag_bytes(&e.name, e.children.is_empty()));
                 for (k, v) in e.attrs.iter() {
                     bytes = bytes.saturating_add((k.len() + v.len() + 4) as u64);
                 }
@@ -107,7 +86,8 @@ pub(in crate::write) fn take_kept(kept: &[&Passthrough]) -> Result<(), WriteErro
 /// Takes from the room of the part what the element `el`, kept whole (`windows.xml`, the DiaCraft data), will make as a tree, **before it is made**.
 pub(in crate::write) fn take_raw(el: &diacraft_doc::RawElement) -> Result<(), WriteError> {
     let (items, bytes) = raw_tally(el.children.iter().collect());
-    let own = el.attrs.iter().fold(2 * el.name.len() as u64 + 5, |sum, (k, v)| sum.saturating_add((k.len() + v.len() + 4) as u64));
+    let tags = tag_bytes(&el.name, el.children.is_empty());
+    let own = el.attrs.iter().fold(tags, |sum, (k, v)| sum.saturating_add((k.len() + v.len() + 4) as u64));
     take_room(items.saturating_add(1).saturating_add(el.attrs.len()), bytes.saturating_add(own))
 }
 
@@ -134,6 +114,17 @@ pub(in crate::write) fn charge_kept(kept: &Kept) -> Result<(), WriteError> {
     take_kept_attrs(kept)
 }
 
+/// Takes from the room of the part an element of the name `name` and the attributes `attrs`, without what stands in it. `empty` says that nothing does.
+fn take_tag(name: &str, attrs: &[(String, String)], empty: bool) -> Result<(), WriteError> {
+    let bytes = attrs.iter().fold(tag_bytes(name, empty), |sum, (k, v)| sum.saturating_add((k.len() + v.len() + 4) as u64));
+    take_room(attrs.len().saturating_add(1), bytes)
+}
+
+/// The bytes of the tags of an element of the name `name`, without its attributes: `<a/>` for an `empty` one, and else `<a>` and `</a>`.
+fn tag_bytes(name: &str, empty: bool) -> u64 {
+    if empty { name.len() as u64 + 3 } else { 2 * name.len() as u64 + 5 }
+}
+
 /// The items and the bytes (as written, near enough: the escapes are not counted) of `nodes` and everything under them. A stack of its own: nothing recurses on depth.
 pub(in crate::write) fn tally(nodes: &[Node]) -> (usize, u64) {
     let (mut items, mut bytes) = (0usize, 0u64);
@@ -142,7 +133,7 @@ pub(in crate::write) fn tally(nodes: &[Node]) -> (usize, u64) {
         match node {
             Node::El(e) => {
                 items = items.saturating_add(1).saturating_add(e.attrs.len());
-                bytes = bytes.saturating_add(2 * e.name.len() as u64 + 5);
+                bytes = bytes.saturating_add(tag_bytes(&e.name, e.children.is_empty()));
                 for (k, v) in &e.attrs {
                     bytes = bytes.saturating_add((k.len() + v.len() + 4) as u64);
                 }
@@ -238,11 +229,17 @@ fn weave_kept(typed: Vec<Node>, own: &Passthrough, sheet: &diacraft_doc::Sheet, 
     }
 }
 
-/// A `Shape`'s attributes.
+/// Whether the `ID` of a shape is a number. The reader gives a shape whose `ID` is no number the number 0 and keeps the text (`raw`), and so it does to a shape of a master with no `ID`, which it marks
+/// (`NoID`). A shape that has another number by now has one.
+pub(in crate::write) fn has_a_number(s: &Shape) -> bool {
+    s.id != 0 || (rest_of(&s.ext, "NoID").is_none() && s.raw.get("ID").is_none_or(|text| read_u32(text).0.is_some()))
+}
+
+/// A `Shape`'s attributes. An `ID` that is no number is written as the file had it, and none where it had none.
 pub(in crate::write) fn shape_attrs(s: &Shape) -> Attrs {
     let raws = [&s.raw, &s.sheet.raw];
     let mut b = AttrBuilder::new(&raws);
-    b.typed("ID", Some(s.id.to_string()));
+    b.typed("ID", has_a_number(s).then(|| s.id.to_string()));
     b.typed("Name", text(&s.name));
     b.typed("NameU", text(&s.name_u));
     b.typed("Type", s.kind.text().map(str::to_owned));
@@ -339,7 +336,7 @@ fn text_part(part: &TextPart) -> Option<Node> {
         TextPart::Tp(ix) => Node::El(element("tp", vec![("IX".to_owned(), ix.to_string())], vec![])),
         TextPart::Fld { ix, text } => Node::El(element("fld", vec![("IX".to_owned(), ix.to_string())], vec![Node::Text(text.to_string())])),
         TextPart::Raw(node) => node_to_tree(node),
-        TextPart::OdfRaw(_) | TextPart::NativeRaw(_) => return None,
+        TextPart::OdfRaw(_) | TextPart::NativeRaw(_) | TextPart::Hidden(_) => return None,
     })
 }
 
@@ -350,7 +347,7 @@ pub(in crate::write) fn text_el(t: &Text) -> El {
 }
 
 fn foreign_el(f: &ForeignData) -> Result<El, WriteError> {
-    // What the picture keeps is in the element made here, which is in the typed nodes of its shape, and the shape charges those once (charging it here as well would count it twice).
+    // What the picture keeps is in the element made here, which is in the typed nodes of its shape, and the shape charges those.
     let attrs: Attrs = f.attrs.iter().map(|(k, v)| (k.to_owned(), v.to_owned())).collect();
     let mut typed = Vec::new();
     if let Some(id) = &f.rel_id {
@@ -375,6 +372,8 @@ pub(in crate::write) fn shape_el(s: &Shape, depth: usize) -> Result<El, WriteErr
     take_kept(&[&s.passthrough, &s.sheet.passthrough])?;
     let mut typed = sheet_nodes(&s.sheet);
     super::date_formulas::add(&mut typed, None, &s.sheet);
+    // What the text and the picture keep is held to the room before it is made, and is counted with the rest of the shape once it is.
+    let before = room_now();
     if let Some(t) = &s.text {
         if let Some(rest) = rest_of(&t.ext, "Text") {
             take_kept_attrs(rest)?;
@@ -392,10 +391,13 @@ pub(in crate::write) fn shape_el(s: &Shape, depth: usize) -> Result<El, WriteErr
     // What the shape made of its own (its element, attributes, sheet, text and data; the members are counted by their own shapes) is taken from the room of the part before
     // the members are made: a shape that passes a cap is the last that is made.
     let attrs = shape_attrs(s);
-    let (items, bytes) = tally(&typed);
-    take_room(items.saturating_add(1).saturating_add(attrs.len()), bytes.saturating_add(16))?;
     let members = rest_of(&s.ext, "Shapes");
-    if !s.children.is_empty() || members.is_some() {
+    let is_group = !s.children.is_empty() || members.is_some();
+    give_back_to(before);
+    let (items, bytes) = tally(&typed);
+    take_room(items, bytes)?;
+    take_tag("Shape", &attrs, typed.is_empty() && !is_group && s.passthrough.is_empty() && s.sheet.passthrough.is_empty())?;
+    if is_group {
         typed.push(Node::El(shapes_el_with(&s.children, depth + 1, members)?));
     }
     let children = weave_kept(typed, &s.passthrough, &s.sheet, rest_of(&s.ext, "KeptOrder"));
@@ -409,6 +411,7 @@ pub(in crate::write) fn shapes_el(list: &ShapeList, depth: usize) -> Result<El, 
 
 /// A list of shapes as a `Shapes` element, with what the element holds beside its shapes (`kept`: its attributes, and the comments and elements between them).
 pub(in crate::write) fn shapes_el_with(list: &ShapeList, depth: usize, kept: Option<&Kept>) -> Result<El, WriteError> {
+    take_tag("Shapes", &[], list.is_empty() && kept.is_none_or(|kept| kept.kept.is_empty()))?;
     let mut children = Vec::with_capacity(list.len());
     for shape in list.iter() {
         children.push(Node::El(shape_el(shape, depth)?));
@@ -428,16 +431,26 @@ pub(in crate::write) fn connects_el(connects: &Connects) -> El {
     element("Connects", Vec::new(), connects.iter().map(|c| Node::El(connect_el(c))).collect())
 }
 
-/// A `Connects` element with what it holds beside its rows (`kept`), the content of the rows' own slots charged to the room of the part before it is made.
-pub(in crate::write) fn connects_el_with(connects: &Connects, kept: Option<&Kept>) -> Result<El, WriteError> {
-    let mut children = Vec::with_capacity(connects.len());
-    for connect in connects.iter() {
-        if let Some(rest) = rest_of(&connect.ext, "Connect") {
-            charge_kept(rest)?;
-        }
-        children.push(Node::El(connect_el(connect)));
+/// A `Connect` row of a part that is being made: what it holds beside its attributes is taken from the room of the part before it is made, and the row once it is.
+pub(in crate::write) fn connect_row(c: &Connect) -> Result<El, WriteError> {
+    take_kept_for(rest_of(&c.ext, "Connect"))?;
+    let made = connect_el(c);
+    take_tag(&made.name, &made.attrs, made.children.is_empty())?;
+    Ok(made)
+}
+
+/// The start of an element that a part is written into: its attributes are `attrs` and what `kept` holds beside them, and it has no children yet. **Everything that `kept` makes, its nodes
+/// too, is taken from the room of the part**, and `filled` says whether anything else will stand in the element.
+pub(in crate::write) fn head_with_kept(name: &str, attrs: Attrs, kept: Option<&Kept>, filled: bool) -> Result<El, WriteError> {
+    let before = room_now();
+    if let Some(kept) = kept {
+        charge_kept(kept)?;
     }
-    element_with_kept("Connects", Vec::new(), children, kept)
+    let head = element(name, with_kept_attrs(attrs, kept), Vec::new());
+    give_back_to(before);
+    take_kept_for(kept)?;
+    take_tag(name, &head.attrs, !filled && kept.is_none_or(|kept| kept.kept.is_empty()))?;
+    Ok(head)
 }
 
 /// The `Rel` element that names a relationship: `<Rel r:id="rId1"/>`.

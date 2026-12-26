@@ -2,8 +2,10 @@ use diacraft_geom::NurbsCurve;
 use kurbo::{Point, Shape as _};
 
 use super::bounds::{bounds, flatten, path_of};
-use super::shapes::ARC_BOW;
 use super::*;
+
+/// The middle of a quarter of a circle stands this share of its chord from the chord: `tan(22.5 degrees) / 2`.
+const ARC_BOW: f64 = 0.207_106_781_186_547_5;
 
 // ---- hostile strokes ------------------------------------------------------------------------------------------------------------------
 
@@ -36,7 +38,7 @@ fn pt(p: Point) -> P {
     (p.x, p.y)
 }
 
-/// The rows as plain words and points, for a comparison: `Move`, `Line`, `Arc` (with its bow), `Ellipse` and `Nurbs`.
+/// The rows as plain words, for a comparison: `Move`, `Line`, `Arc` (with its bow), `EllipticalArc`, `Ellipse` and `Nurbs`.
 fn kinds(drawn: &Drawn) -> Vec<&'static str> {
     drawn
         .rows
@@ -45,6 +47,7 @@ fn kinds(drawn: &Drawn) -> Vec<&'static str> {
             CRow::Move(_) => "Move",
             CRow::Line(_) => "Line",
             CRow::Arc { .. } => "Arc",
+            CRow::EllipticalArc { .. } => "EllipticalArc",
             CRow::Ellipse { .. } => "Ellipse",
             CRow::Nurbs { .. } => "Nurbs",
             _ => "Other",
@@ -55,9 +58,21 @@ fn kinds(drawn: &Drawn) -> Vec<&'static str> {
 fn end_of(row: &CRow) -> P {
     match row {
         CRow::Move(p) | CRow::Line(p) => pt(*p),
-        CRow::Arc { to, .. } | CRow::Nurbs { to, .. } => pt(*to),
+        CRow::Arc { to, .. } | CRow::EllipticalArc { to, .. } | CRow::Nurbs { to, .. } => pt(*to),
         other => panic!("{other:?}"),
     }
+}
+
+/// The bow of the arc a tool's row draws from `from`: how far its control point stands from the middle of the chord, positive to the right of the way it goes. The row
+/// is an `EllipticalArc` of equal axes that are not turned, so a circle, and its control point is the arc's middle, on the chord's bisector.
+fn bow_of_row(from: P, row: &CRow) -> f64 {
+    let CRow::EllipticalArc { to, mid, angle, ratio } = row else { panic!("{row:?}") };
+    assert_eq!((*angle, *ratio), (0.0, 1.0));
+    let (dx, dy) = (to.x - from.0, to.y - from.1);
+    let chord = dx.hypot(dy);
+    let (off_x, off_y) = (mid.x - (from.0 + to.x) / 2.0, mid.y - (from.1 + to.y) / 2.0);
+    assert!(((off_x * dx + off_y * dy) / chord).abs() < 1.0e-9, "{row:?} from {from:?}");
+    (off_x * dy - off_y * dx) / chord
 }
 
 fn draw_with(tool: Tool, points: &[P], shift: bool) -> Result<Drawn, Problem> {
@@ -175,7 +190,7 @@ fn a_click_or_a_hair_of_a_drag_draws_nothing_and_the_refusal_says_what_to_do() {
     assert!(refused(Tool::Rectangle, &[(1.0, 1.0), (1.0, 1.0)]).contains("drag out a rectangle"));
     assert!(refused(Tool::Rectangle, &[(1.0, 1.0), (4.0, 1.0004)]).contains("at least 0.001 inch on each side"));
     assert!(
-        refused(Tool::Ellipse, &[(1.0, 1.0), (1.0004, 3.0)]).contains("drag out a ellipse")
+        refused(Tool::Ellipse, &[(1.0, 1.0), (1.0004, 3.0)]).contains("drag out an ellipse")
             || refused(Tool::Ellipse, &[(1.0, 1.0), (1.0004, 3.0)]).contains("ellipse")
     );
     assert!(refused(Tool::Line, &[(1.0, 1.0), (1.0, 1.0004)]).contains("drag out a line of at least 0.001 inch"));
@@ -233,32 +248,58 @@ fn a_square_corner_takes_the_longer_side_and_a_pointer_level_with_the_start_coun
 
 #[test]
 fn the_arc_tool_makes_a_quarter_circle_bowed_to_the_left_of_the_way_the_pointer_went() {
-    let drawn = draw_with(Tool::Arc, &[(0.0, 0.0), (4.0, 0.0)], false).unwrap();
-    assert_eq!(kinds(&drawn), ["Move", "Arc"]);
-    let CRow::Arc { to, bow } = &drawn.rows[1] else { panic!() };
-    assert_eq!(pt(*to), (4.0, 0.0));
-    assert!(near(*bow, -ARC_BOW * 4.0) && *bow < 0.0, "{bow}");
+    let drawn = draw_with(Tool::Arc, &[(0.0, 0.0), (4.0, 4.0)], false).unwrap();
+    assert_eq!(kinds(&drawn), ["Move", "EllipticalArc"]);
+    assert_eq!(end_of(&drawn.rows[1]), (4.0, 4.0));
+    let chord = 32.0_f64.sqrt();
+    let bow = bow_of_row((0.0, 0.0), &drawn.rows[1]);
+    assert!(near(bow, -ARC_BOW * chord) && bow < 0.0, "{bow}");
     // A quarter of a circle: the sweep of an arc is 4 atan(2 bow / chord).
-    assert!((4.0 * (2.0 * bow.abs() / 4.0).atan() - std::f64::consts::FRAC_PI_2).abs() < 1.0e-9);
-    // Travelling left to right it arches over the chord: the highest point is above it.
-    let path = bounds(&drawn.rows).unwrap();
-    assert!(path.y1 > 0.5 && path.y0 > -1.0e-6, "{path:?}");
+    assert!((4.0 * (2.0 * bow.abs() / chord).atan() - std::f64::consts::FRAC_PI_2).abs() < 1.0e-9);
+    // It arches to the left of the way the pointer went: above the diagonal.
+    let outline = flatten(&drawn.rows);
+    assert!(outline.iter().all(|p| p.1 >= p.0 - 1.0e-6) && outline.iter().any(|p| p.1 - p.0 > 1.5), "{outline:?}");
     assert!(!drawn.closed);
     // The other way the arc is below.
-    let back = draw_with(Tool::Arc, &[(4.0, 0.0), (0.0, 0.0)], false).unwrap();
-    assert!(bounds(&back.rows).unwrap().y0 < -0.5);
-    // Shift holds the chord to a step.
+    let back = draw_with(Tool::Arc, &[(4.0, 4.0), (0.0, 0.0)], false).unwrap();
+    assert!(flatten(&back.rows).iter().any(|p| p.0 - p.1 > 1.5));
+    // Shift holds the chord to a step: a level one.
     let held = draw_with(Tool::Arc, &[(0.0, 0.0), (4.0, 0.7)], true).unwrap();
     assert!(end_of(&held.rows[1]).1.abs() < 1.0e-9);
 }
 
 #[test]
+fn a_slanted_drag_of_the_arc_tool_is_a_quarter_ellipse_level_on_the_page_and_a_straight_one_has_no_height() {
+    let half = std::f64::consts::FRAC_1_SQRT_2;
+    // From (1, 5) in each direction: the centre is the corner of the drag's box to the right of the way it went, the control point half-way round.
+    for (to, centre) in [((3.0, 6.0), (3.0, 5.0)), ((3.0, 4.0), (1.0, 4.0)), ((-1.0, 6.0), (1.0, 6.0)), ((-1.0, 4.0), (-1.0, 5.0))] {
+        let drawn = draw_with(Tool::Arc, &[(1.0, 5.0), to], false).unwrap();
+        let CRow::EllipticalArc { to: end, mid, angle, ratio } = &drawn.rows[1] else { panic!("{drawn:?}") };
+        assert_eq!((pt(*end), *angle, *ratio), (to, 0.0, 2.0));
+        let want = (centre.0 + (1.0 - centre.0 + to.0 - centre.0) * half, centre.1 + (5.0 - centre.1 + to.1 - centre.1) * half);
+        assert!(near_p(pt(*mid), want), "to {to:?}: {mid:?} for {want:?}");
+        // To the left of the way it went.
+        assert!((to.0 - 1.0) * (mid.y - 5.0) - (to.1 - 5.0) * (mid.x - 1.0) > 0.0, "to {to:?}");
+    }
+    let tall = draw_with(Tool::Arc, &[(0.0, 0.0), (1.0, 2.0)], false).unwrap();
+    assert!(matches!(tall.rows[1], CRow::EllipticalArc { ratio, .. } if ratio == 0.5), "{tall:?}");
+    // A level drag, an upright one and one a hair off level: no height, the control point in the middle of the chord.
+    for (from, to) in [((1.0, 1.0), (5.0, 1.0)), ((4.0, 5.0), (4.0, 7.0)), ((0.0, 0.0), (4.0, 0.001))] {
+        let drawn = draw_with(Tool::Arc, &[from, to], false).unwrap();
+        let CRow::EllipticalArc { mid, angle, ratio, .. } = &drawn.rows[1] else { panic!("{drawn:?}") };
+        assert_eq!((*angle, *ratio), (0.0, 1.0), "{from:?} to {to:?}");
+        assert!(near_p(pt(*mid), ((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0)), "{mid:?}");
+    }
+}
+
+#[test]
 fn the_box_of_an_arc_is_the_box_round_the_curve_the_geometry_crate_builds() {
-    let drawn = draw_with(Tool::Arc, &[(0.0, 0.0), (4.0, 0.0)], false).unwrap();
+    let drawn = draw_with(Tool::Arc, &[(0.0, 0.0), (4.0, 4.0)], false).unwrap();
     let curve = path_of(&drawn.rows).unwrap();
     assert_eq!(curve.bounding_box(), drawn.rect);
     // The middle of the arc stands the bow from the chord.
-    assert!((drawn.rect.y1 - ARC_BOW * 4.0).abs() < 2.0e-3, "{:?}", drawn.rect);
+    let farthest = flatten(&drawn.rows).iter().map(|p| (p.1 - p.0) / std::f64::consts::SQRT_2).fold(0.0, f64::max);
+    assert!((farthest - ARC_BOW * 32.0_f64.sqrt()).abs() < 5.0e-3, "{farthest}");
 }
 
 // ---- strokes: what is refused ----------------------------------------------------------------------------------------------------
@@ -312,18 +353,18 @@ fn a_stroke_along_a_circle_is_one_arc_with_the_bow_of_the_circle_and_the_sign_of
     // 90 degrees of a circle of radius 2 run counterclockwise: the arc bulges to the right of the way it goes, which is a positive bow.
     let stroke = on_circle((1.0, 1.0), 2.0, 20.0, 110.0, 40, 0.01);
     let drawn = draw_with(Tool::Pencil, &stroke, false).unwrap();
-    assert_eq!(kinds(&drawn), ["Move", "Arc"], "{drawn:?}");
-    let CRow::Arc { to, bow } = &drawn.rows[1] else { panic!() };
-    assert_eq!(pt(*to), stroke[39]);
+    assert_eq!(kinds(&drawn), ["Move", "EllipticalArc"], "{drawn:?}");
+    assert_eq!(end_of(&drawn.rows[1]), stroke[39]);
+    let bow = bow_of_row(stroke[0], &drawn.rows[1]);
     let sagitta = 2.0 * (1.0 - 45.0_f64.to_radians().cos());
-    assert!(*bow > 0.0 && (bow - sagitta).abs() < 0.03, "{bow} against {sagitta}");
+    assert!(bow > 0.0 && (bow - sagitta).abs() < 0.03, "{bow} against {sagitta}");
     assert!(worst_stand_off(&drawn, &stroke) < 0.03);
     // The same stroke run the other way bulges to the left: a negative bow of the same size.
     let mut back = stroke.clone();
     back.reverse();
     let drawn = draw_with(Tool::Pencil, &back, false).unwrap();
-    let CRow::Arc { bow: back_bow, .. } = &drawn.rows[1] else { panic!("{drawn:?}") };
-    assert!(*back_bow < 0.0 && (back_bow + bow).abs() < 0.03, "{back_bow} and {bow}");
+    let back_bow = bow_of_row(back[0], &drawn.rows[1]);
+    assert!(back_bow < 0.0 && (back_bow + bow).abs() < 0.03, "{back_bow} and {bow}");
 }
 
 #[test]
@@ -341,7 +382,7 @@ fn a_stroke_of_a_line_and_then_half_a_circle_is_a_line_and_an_arc() {
     let mut stroke = along((0.0, 0.0), (3.0, 0.0), 30, 0.005);
     stroke.extend(on_circle((3.0, 1.0), 1.0, -90.0, 90.0, 40, 0.005).into_iter().skip(1));
     let drawn = draw_with(Tool::Pencil, &stroke, false).unwrap();
-    assert_eq!(kinds(&drawn), ["Move", "Line", "Arc"], "{drawn:?}");
+    assert_eq!(kinds(&drawn), ["Move", "Line", "EllipticalArc"], "{drawn:?}");
     assert!(worst_stand_off(&drawn, &stroke) < 0.04);
 }
 
@@ -354,7 +395,7 @@ fn a_stroke_that_comes_back_to_where_it_began_is_closed_and_a_circle_is_arcs() {
     }
     let drawn = draw_with(Tool::Pencil, &stroke, false).unwrap();
     assert!(drawn.closed);
-    assert!(kinds(&drawn).iter().skip(1).all(|k| *k == "Arc"), "{drawn:?}");
+    assert!(kinds(&drawn).iter().skip(1).all(|k| *k == "EllipticalArc"), "{drawn:?}");
     assert!(drawn.rows.len() >= 3, "a circle is at least two arcs: {drawn:?}");
     assert!(worst_stand_off(&drawn, &stroke) < 0.03);
     // An open stroke is not closed.

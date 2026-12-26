@@ -6,10 +6,12 @@ use std::sync::Arc;
 use diacraft_doc::{CellAddr, SheetRef};
 
 use crate::eval::ScratchHold;
+use crate::eval::calls::setf::SetfEffect;
 use crate::eval::context::budget::Budget;
 use crate::eval::context::eval_options::EvalOptions;
 use crate::eval::context::eval_stats::EvalStats;
-use crate::eval::reading::cells::{CellEval, CellKey};
+use crate::eval::reading::cells::{CellEval, CellKey, memo_cost};
+use crate::rules::KEY_BYTES;
 
 /// The state of an evaluation that outlives one call: the budget left, the memo of cells worked out, and what happened.
 #[derive(Debug)]
@@ -57,6 +59,8 @@ pub struct EvalCtx {
     /// project rule): a scheme cell that gives 0 because the sheet holds none, or follows a page that holds none, reads as that part
     /// ([`crate::rules::FIRST_THEME_PART`]). See [`Evaluator::under_first_theme_part`](crate::eval::Evaluator::under_first_theme_part).
     pub(crate) first_theme_part: bool,
+    /// Set while the cells that words stand on are read (`theme/readable.rs`): the theme then answers the colour of words as its lists give it, and asks for no ground in its turn.
+    pub(crate) plain_words: bool,
     /// The writes the `SETF` calls ask for, in the order the cells that hold them were worked out as themselves (`setf.rs`): held until the commit that worked the cells
     /// out makes them. **Only a cell worked out as itself puts its calls here** ([`crate::eval::calls::setf::ask`]); a cell read as an operand keeps them with its own result and asks
     /// for none.
@@ -107,6 +111,7 @@ impl EvalCtx {
             must_fail_touched: false,
             no_shadow_touched: false,
             first_theme_part: false,
+            plain_words: false,
             setf: Vec::new(),
             setf_dropped: 0,
             calls: crate::eval::calls::setf::OpenCalls::default(),
@@ -129,9 +134,7 @@ impl EvalCtx {
     pub(crate) fn restore_counters(&mut self, c: Counters) {
         if let Some(shared) = &mut self.shared {
             if c.shared_bytes > shared.bytes && !shared.take(c.shared_bytes - shared.bytes) {
-                self.stats.memory_exhausted = true;
-                self.stats.budget_exhausted = true;
-                self.steps_left = 0;
+                self.end_for_memory();
                 return;
             }
             shared.release(shared.bytes.saturating_sub(c.shared_bytes));
@@ -157,6 +160,41 @@ impl EvalCtx {
         self.release_bytes(self.bytes_held);
     }
 
+    /// What of an evaluation goes by the order its cells are asked for in: the loops and the depth limits it met, and the state of its random numbers. A cell that moves one of them on while it is
+    /// worked out may come to something else when another cell is asked for first.
+    pub(crate) fn turns(&self) -> (u64, u64, u64) {
+        (self.stats.cycles, self.depth_seen, self.rand_state)
+    }
+
+    /// The cells remembered whose results go by the order they were asked for in ([`CellEval::by_turn`]): none, found without a look at the memo, where nothing did.
+    pub(crate) fn cells_by_turn(&self) -> Vec<(CellKey, Arc<CellEval>)> {
+        if self.turns() == (0, 0, self.opts.rand_seed | 1) {
+            return Vec::new();
+        }
+        self.memo.iter().filter(|(_, cell)| cell.by_turn).map(|(key, cell)| (key.clone(), Arc::clone(cell))).collect()
+    }
+
+    /// Begins the next part of a pass in parts, over a document that holds what the last one wrote: nothing is remembered but the cells `kept`, and the `SETF` calls that wait stay. Nothing else is held.
+    pub(crate) fn next_part(&mut self, kept: Vec<(CellKey, Arc<CellEval>)>) {
+        self.memo.clear();
+        self.theme_memo.clear();
+        self.held_memo.clear();
+        self.answered.clear();
+        self.in_progress.clear();
+        self.facts.clear();
+        self.setf_asked.clear();
+        self.memo.extend(kept);
+        let cells = self.memo.values().fold(0_u64, |held, cell| held.saturating_add(memo_cost(cell)).saturating_add(calls_cost(&cell.setf)));
+        self.release_bytes(self.bytes_held.saturating_sub(cells.saturating_add(calls_cost(&self.setf))));
+    }
+
+    /// Ends the run for want of memory: its caller has no more for it.
+    pub(crate) fn end_for_memory(&mut self) {
+        self.stats.memory_exhausted = true;
+        self.stats.budget_exhausted = true;
+        self.steps_left = 0;
+    }
+
     /// Steps left of the budget.
     pub fn steps_left(&self) -> u64 {
         self.steps_left
@@ -165,6 +203,22 @@ impl EvalCtx {
     /// Adds `steps` to the budget (the most there is a number for).
     pub fn grant_steps(&mut self, steps: u64) {
         self.steps_left = self.steps_left.saturating_add(steps);
+    }
+
+    /// Sets the steps left to `steps`, for a context that ran out too: it works again, and lets go of what it worked out where it was the memory that ran out. Whether it had run out. (What the
+    /// evaluator keeps of the document is not the context's: [`Evaluator::allot`](crate::eval::Evaluator::allot).)
+    pub(in crate::eval) fn allot(&mut self, steps: u64) -> bool {
+        let ran_out = self.stats.budget_exhausted;
+        if self.stats.memory_exhausted {
+            self.invalidate();
+        }
+        if ran_out {
+            self.in_progress.clear();
+        }
+        self.stats.budget_exhausted = false;
+        self.stats.memory_exhausted = false;
+        self.steps_left = steps;
+        ran_out
     }
 
     pub(crate) fn take_step(&mut self) -> bool {
@@ -199,9 +253,7 @@ impl EvalCtx {
         }
         let held = self.bytes_held.saturating_add(n);
         if held > self.bytes_cap || (take_shared && self.shared.as_mut().is_some_and(|s| !s.take(n))) {
-            self.stats.memory_exhausted = true;
-            self.stats.budget_exhausted = true;
-            self.steps_left = 0;
+            self.end_for_memory();
             return false;
         }
         self.bytes_held = held;
@@ -239,4 +291,9 @@ impl Default for EvalCtx {
     fn default() -> Self {
         EvalCtx::new(EvalOptions::default(), Budget::default())
     }
+}
+
+/// What `SETF` calls that are kept are charged, those a cell holds or those that wait: the text each writes, its place and its target. A call that both a cell and the queue hold is charged for both.
+fn calls_cost(calls: &[SetfEffect]) -> u64 {
+    calls.iter().fold(0_u64, |held, call| held.saturating_add(2 * KEY_BYTES).saturating_add(call.formula.source.len() as u64))
 }

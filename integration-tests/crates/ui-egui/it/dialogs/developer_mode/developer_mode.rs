@@ -11,6 +11,7 @@ use egui::accesskit::Toggled;
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
+use crate::edit::text::editing::{at, edit_window, key, legacy_drop};
 use crate::support::{Rest, TempDir, Window, move_to, press, run_command, window};
 
 /// The caption of the box.
@@ -168,6 +169,70 @@ fn a_drawing_opened_with_it_on_is_not_changed_by_it() {
     assert!(on(&w));
     assert_eq!(w.state().session().path(), Some(path.as_path()));
     assert!(!w.state().is_dirty());
+}
+
+/// A right click at a point of the page, then the window comes to rest.
+fn right_click(w: &mut Window, x: f64, y: f64) {
+    let pos = at(w, x, y);
+    for _ in 0..3 {
+        move_to(w, pos);
+    }
+    for pressed in [true, false] {
+        w.input_mut().events.push(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        w.step();
+    }
+    w.rest();
+}
+
+/// The menu a right click on the point opens has Show ShapeSheet, or has not: then it is closed.
+fn menu_has_sheet_row(w: &mut Window, x: f64, y: f64) -> bool {
+    right_click(w, x, y);
+    assert!(w.state().element("menu.CanvasPaste").is_some(), "the menu is open");
+    let row = w.state().element("menu.CanvasShowShapeSheet").map(|e| e.enabled);
+    key(w, egui::Key::Escape, egui::Modifiers::NONE);
+    row == Some(true)
+}
+
+/// Chooses Show ShapeSheet of the menu at the point, and the sheet it opened, as the window state names it.
+fn open_sheet_from_menu(w: &mut Window, x: f64, y: f64) -> serde_json::Value {
+    right_click(w, x, y);
+    press(w, "menu.CanvasShowShapeSheet");
+    w.rest();
+    let sheet = w.state().window_state()["sheet"].clone();
+    assert_eq!(sheet["open"], json!(true), "the sheet opened: {sheet}");
+    let shown = sheet["tabs"][usize::try_from(sheet["active"].as_u64().unwrap()).unwrap()]["sheet"].clone();
+    run_command(w, "window.sheetClose", json!({}));
+    shown
+}
+
+/// Show ShapeSheet is on a shape's right-click menu in developer mode, with the Developer tab off, and it opens the sheet of the
+/// shape; the menu of a click on no shape has it too, for the page. The Developer tab alone keeps it, and with both off it is not there.
+#[test]
+fn developer_mode_puts_show_shapesheet_on_the_shape_menu() {
+    let mut w = edit_window([1280.0, 900.0]);
+    let id = legacy_drop(&mut w, "rectangle", 4.0, 5.0);
+    assert!(!menu_has_sheet_row(&mut w, 4.0, 5.0), "both off: no row on the shape's menu");
+    assert!(!menu_has_sheet_row(&mut w, 8.0, 2.0), "nor on the page's");
+
+    run_command(&mut w, "window.developerMode", json!({"on": true}));
+    assert!(w.state().element("tab.Developer").is_none(), "the Developer tab stays hidden");
+    assert!(menu_has_sheet_row(&mut w, 4.0, 5.0), "developer mode: the row is on the shape's menu");
+    let shape = open_sheet_from_menu(&mut w, 4.0, 5.0);
+    assert_eq!((&shape["kind"], &shape["id"]), (&json!("shape"), &json!(id)), "{shape}");
+    let page = open_sheet_from_menu(&mut w, 8.0, 2.0);
+    assert_eq!(page["kind"], json!("page"), "{page}");
+
+    run_command(&mut w, "window.developerMode", json!({"on": false}));
+    run_command(&mut w, "window.developer", json!({"on": true}));
+    assert!(menu_has_sheet_row(&mut w, 4.0, 5.0), "the Developer tab alone keeps the row");
+    run_command(&mut w, "window.developer", json!({"on": false}));
+    assert!(!menu_has_sheet_row(&mut w, 4.0, 5.0), "both off again: no row");
+    assert_eq!(w.state().ui_panics(), 0);
 }
 
 /// The Developer tab's box in Customize Ribbon is another box. Neither setting moves the other.

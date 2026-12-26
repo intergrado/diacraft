@@ -18,12 +18,13 @@ pub(crate) use finding_view::FindingView;
 
 use std::sync::Arc;
 
+use diacraft_i18n::{filled, n_, reason, text as shown_words, tl, tn};
 use egui::{Align2, CornerRadius, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
 use crate::features::comments::text_button;
-use crate::panes::Pane;
+use crate::panes::{Pane, plural_count};
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets::{self, label_colour, paint_button_bg};
 
@@ -85,7 +86,7 @@ impl DiacraftApp {
         let names = |page: u32| self.session.document().and_then(|d| d.page(page)).map(|p| p.name.to_string()).unwrap_or_default();
         let checked = match answer {
             Ok(answer) => checked_of(&answer, generation, revision, names),
-            Err(e) => Checked { generation, revision, error: Some(crate::panes::alt_text::alt_words(&e)), ..Checked::default() },
+            Err(e) => Checked { generation, revision, error: Some(crate::commands::refusal::refusal_words(&e)), ..Checked::default() },
         };
         let checked = Arc::new(checked);
         // The finding selected stays selected while the new check still has it.
@@ -112,11 +113,11 @@ impl DiacraftApp {
         let found =
             checked.findings.iter().find(|f| f.rule == rule && f.page == page && f.shape == shape && row.as_ref().is_none_or(|r| *r == f.row));
         let Some(found) = found else {
-            return Err(bad(format!(
-                "no finding of the rule `{}` on page {page}{}",
-                diacraft_engine::shown(rule, 48),
-                shape.map_or(String::new(), |s| format!(" for shape {s}"))
-            )));
+            let rule = diacraft_engine::shown(rule, 48);
+            return Err(bad(match shape {
+                Some(shape) => format!("no finding of the rule `{rule}` on page {page} for shape {shape}"),
+                None => format!("no finding of the rule `{rule}` on page {page}"),
+            }));
         };
         let key = Key { rule: found.rule.clone(), page: found.page, shape: found.shape, row: found.row.clone() };
         if self.current_page() != Some(page) {
@@ -160,12 +161,12 @@ impl DiacraftApp {
             ui.add(egui::Label::new(RichText::new(text).font(theme::font(size::LABEL)).color(colour)).wrap());
         };
         let Some(checked) = self.access_check(false) else {
-            words(ui, "No drawing open.", t.text_dim);
+            words(ui, tl!("No drawing open."), t.text_dim);
             return;
         };
         let stale = (checked.generation, checked.revision) != (self.ui.generation, self.session.revision());
         ui.horizontal(|ui| {
-            let recheck = text_button(ui, t, "Recheck", true);
+            let recheck = text_button(ui, t, tl!("Recheck"), true);
             self.note("accessibility.recheck", recheck.rect, true);
             if recheck.clicked() {
                 self.ui.panes.access.force = true;
@@ -176,31 +177,28 @@ impl DiacraftApp {
             words(ui, error, t.notice_text);
             return;
         }
-        let summary = match (checked.errors, checked.warnings) {
-            (0, 0) => "No accessibility problems found.".to_owned(),
-            (e, 0) => counted(e, "error", "errors"),
-            (0, w) => counted(w, "warning", "warnings"),
-            (e, w) => format!("{}, {}", counted(e, "error", "errors"), counted(w, "warning", "warnings")),
-        };
-        words(ui, &summary, t.text);
-        words(ui, &format!("Checked {} and {}.", counted(checked.pages, "page", "pages"), counted(checked.shapes, "shape", "shapes")), t.text_dim);
+        words(ui, &summary_words(checked.errors, checked.warnings), t.text);
+        let (pages, shapes) = (counted(checked.pages, "page", "pages"), counted(checked.shapes, "shape", "shapes"));
+        words(ui, &filled(tl!("Checked {pages} and {shapes}."), &[("pages", &pages), ("shapes", &shapes)]), t.text_dim);
         if let Some(cut) = &checked.cut {
-            words(ui, &format!("The list is cut: {cut}."), t.notice_text);
+            words(ui, &tl!("The list is cut: {cut}.").replace("{cut}", &reason(shown_words(cut))), t.notice_text);
         }
         if stale {
-            words(ui, "The drawing changed since this check. Recheck checks it again.", t.notice_text);
+            words(ui, tl!("The drawing changed since this check. Recheck checks it again."), t.notice_text);
         }
         for note in &checked.notes {
-            words(ui, note, t.text_dim);
+            words(ui, &reason(note), t.text_dim);
         }
         ui.add_space(6.0);
-        for (severity, heading, name) in [("error", "Errors", "accessibility.group.errors"), ("warning", "Warnings", "accessibility.group.warnings")]
+        for (severity, heading, name) in
+            [("error", n_!("Errors"), "accessibility.group.errors"), ("warning", n_!("Warnings"), "accessibility.group.warnings")]
         {
             let in_group = checked.findings.iter().filter(|f| f.severity == severity).count();
             if in_group == 0 {
                 continue;
             }
-            let group = egui::CollapsingHeader::new(RichText::new(format!("{heading} ({in_group})")).font(theme::font(size::TAB)).color(t.text))
+            let heading = format!("{} ({in_group})", shown_words(heading));
+            let group = egui::CollapsingHeader::new(RichText::new(heading).font(theme::font(size::TAB)).color(t.text))
                 .id_salt(name)
                 .default_open(true)
                 .show(ui, |ui| {
@@ -215,8 +213,9 @@ impl DiacraftApp {
 
     /// One rule: its title and count, and its items.
     fn rule_items(&mut self, ui: &mut Ui, t: &Tokens, checked: &Checked, rule: &RuleView) {
-        let heading =
-            ui.add(egui::Label::new(RichText::new(format!("{} ({})", rule.title, rule.count)).font(theme::font(size::LABEL)).color(t.text)).wrap());
+        let heading = ui.add(
+            egui::Label::new(RichText::new(format!("{} ({})", reason(&rule.title), rule.count)).font(theme::font(size::LABEL)).color(t.text)).wrap(),
+        );
         self.note(format!("accessibility.rule.{}", rule.id), heading.rect, true);
         let mut chosen: Option<usize> = None;
         let items = checked.findings.iter().enumerate().filter(|(_, f)| f.rule == rule.id);
@@ -240,18 +239,14 @@ impl DiacraftApp {
         }
         let more = items.count().saturating_sub(MAX_ITEMS);
         if more > 0 {
-            ui.add(
-                egui::Label::new(
-                    RichText::new(format!("and {more} more: the command lists them all.")).font(theme::font(size::LABEL)).color(t.text_dim),
-                )
-                .wrap(),
-            );
+            let line = tn!(plural_count(more), "and {n} more: the command lists them all.", "and {n} more: the command lists them all.");
+            ui.add(egui::Label::new(RichText::new(line).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
         }
         ui.add_space(4.0);
         if let Some(finding) = chosen.and_then(|index| checked.findings.get(index)) {
             let params = json!({"rule": finding.rule, "page": finding.page, "shape": finding.shape, "row": finding.row});
             if let Err(e) = self.execute("window.showFinding", &params) {
-                self.set_notice(&crate::panes::alt_text::alt_words(&e));
+                self.say_failure(&e);
             }
         }
     }
@@ -261,15 +256,14 @@ impl DiacraftApp {
         let Some(finding) = self.ui.panes.access.selected.as_ref().and_then(|key| checked.findings.iter().find(|f| f.is(key))) else { return };
         ui.add_space(6.0);
         ui.separator();
-        ui.label(RichText::new("Additional Information").font(theme::font(size::TAB)).color(t.text));
-        ui.add(egui::Label::new(RichText::new(&finding.message).font(theme::font(size::LABEL)).color(t.text)).wrap());
+        ui.label(RichText::new(tl!("Additional Information")).font(theme::font(size::TAB)).color(t.text));
+        ui.add(egui::Label::new(RichText::new(reason(&finding.message)).font(theme::font(size::LABEL)).color(t.text)).wrap());
         if let Some(rule) = checked.rules.iter().find(|r| r.id == finding.rule) {
             ui.add_space(2.0);
-            ui.add(egui::Label::new(RichText::new(&rule.advice).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
+            ui.add(egui::Label::new(RichText::new(reason(&rule.advice)).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
         }
         ui.add_space(6.0);
-        let words = fix_words(&finding.fix);
-        let fix = text_button(ui, t, words, true);
+        let fix = text_button(ui, t, shown_words(fix_words(&finding.fix)), true);
         self.note("accessibility.fix", fix.rect, true);
         if std::mem::take(&mut self.ui.panes.access.reveal) {
             fix.scroll_to_me(None);
@@ -292,7 +286,7 @@ impl DiacraftApp {
             _ => return,
         };
         if let Err(e) = result {
-            self.set_notice(&crate::panes::alt_text::alt_words(&e));
+            self.say_failure(&e);
         }
     }
 }
@@ -357,7 +351,7 @@ fn checked_of(answer: &Value, generation: u64, revision: u64, page_name: impl Fn
             .get("cut")
             .and_then(Value::as_bool)
             .filter(|cut| *cut)
-            .map(|_| answer.get("cut_reason").and_then(Value::as_str).unwrap_or("the check stopped early").to_owned()),
+            .map(|_| answer.get("cut_reason").and_then(Value::as_str).unwrap_or(n_!("the check stopped early")).to_owned()),
         notes: answer
             .get("notes")
             .and_then(Value::as_array)
@@ -368,18 +362,39 @@ fn checked_of(answer: &Value, generation: u64, revision: u64, page_name: impl Fn
     }
 }
 
-/// "1 error", "5 errors".
+/// "1 error", "5 errors": how many errors, warnings, pages or shapes, in the words of the display language.
 fn counted(n: usize, one: &str, many: &str) -> String {
-    if n == 1 { format!("1 {one}") } else { format!("{n} {many}") }
+    let count = plural_count(n);
+    match one {
+        "error" => tn!(count, "{n} error", "{n} errors"),
+        "warning" => tn!(count, "{n} warning", "{n} warnings"),
+        "page" => tn!(count, "{n} page", "{n} pages"),
+        "shape" => tn!(count, "{n} shape", "{n} shapes"),
+        _ => format!("{n} {}", if n == 1 { one } else { many }),
+    }
+}
+
+/// What the check found in one line: nothing, the errors, the warnings, or both.
+fn summary_words(errors: usize, warnings: usize) -> String {
+    match (errors, warnings) {
+        (0, 0) => tl!("No accessibility problems found.").to_owned(),
+        (errors, 0) => counted(errors, "error", "errors"),
+        (0, warnings) => counted(warnings, "warning", "warnings"),
+        (errors, warnings) => {
+            let (errors, warnings) = (counted(errors, "error", "errors"), counted(warnings, "warning", "warnings"));
+            // i18n: Two counts side by side. {errors}: "5 errors". {warnings}: "2 warnings".
+            filled(tl!("{errors}, {warnings}"), &[("errors", &errors), ("warnings", &warnings)])
+        }
+    }
 }
 
 /// The button's words for the fix the engine names.
 fn fix_words(action: &str) -> &'static str {
     match action {
-        "add_alt_text" => "Add Alt Text",
-        "rename_page" => "Rename Page",
-        "edit_hyperlink" => "Edit Hyperlink",
-        _ => "Fix",
+        "add_alt_text" => n_!("Add Alt Text"),
+        "rename_page" => n_!("Rename Page"),
+        "edit_hyperlink" => n_!("Edit Hyperlink"),
+        _ => n_!("Fix"),
     }
 }
 

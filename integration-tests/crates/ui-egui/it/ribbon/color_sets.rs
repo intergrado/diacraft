@@ -14,6 +14,9 @@ use crate::edit::text::editing::edit_window;
 use crate::support::{Rest, Window, click, elements_named, move_to, run_command};
 use crate::window::widgets::tall_menus::bring_into_view;
 
+/// What the tip of a variant says on a page with a set of the drawing's own.
+const OWN_SET_WORDS: &str = "has a color set of its own";
+
 fn rect_of(w: &Window, name: &str) -> Rect {
     w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect
 }
@@ -374,6 +377,117 @@ fn a_colour_set_on_an_unthemed_page_gives_the_variants_and_the_pickers_work() {
     let page = theme_list(&mut w)["page"].clone();
     assert_eq!((page["colors"].as_u64(), page["styles"].as_u64()), (Some(1), Some(1)), "{page}");
     assert_eq!((page["color_set"].clone(), page["layout_theme"].clone()), (json!("fennel_bank"), Value::Null), "{page}");
+}
+
+/// Whether a tip that holds `words` shows after the pointer has rested on the element `name`.
+fn tip_says(w: &mut Window, name: &str, words: &str) -> bool {
+    let at = rect_of(w, name).center();
+    for _ in 0..3 {
+        move_to(w, at);
+    }
+    for _ in 0..90 {
+        w.step();
+    }
+    w.query_by_label_contains(words).is_some()
+}
+
+/// A page with a set of the drawing's own has no variants. The four tiles are greyed, show the theme's own colours and take no press; the tip says why. A set of
+/// the theme, or one Undo, brings them back.
+#[test]
+fn a_page_with_a_set_of_its_own_greys_the_four_variants_and_says_why() {
+    let mut w = design_tab([1600.0, 1600.0]);
+    run_command(&mut w, "theme.apply", json!({"theme": "tidepool"}));
+    let page_id = w.state().session().document().unwrap().pages.get(0).unwrap().id;
+    let made = w.state_mut().execute("shape.drop", &json!({"master": "rectangle", "page": page_id, "x": 3.0, "y": 4.0})).unwrap();
+    let id = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
+    let red = json!({"accent1": "#FF0000", "accent2": "#223344", "accent3": "#334455", "accent4": "#445566", "accent5": "#556677",
+        "accent6": "#667788", "dark": "#000011", "light": "#FFFFEE", "background": "#F0F0F0"});
+    run_command(&mut w, "theme.colors_new", json!({"name": "Harbour", "colors": red, "page": page_id}));
+    let listed = theme_list(&mut w);
+    let tidepool = listed["themes"].as_array().unwrap().iter().find(|t| t["id"] == "tidepool").unwrap().clone();
+    let names: Vec<String> = listed["variants"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_owned()).collect();
+    for place in 0..4 {
+        let tile = format!("ribbon.Design.variant.{place}");
+        assert!(!is_enabled(&w, &tile), "variant {place} is greyed");
+        assert_variant_painted(&w, rect_of(&w, &tile), &tidepool, place, &tile);
+        assert!(!painted_in(&w, rect_of(&w, &tile)).contains(&Color32::from_rgb(255, 0, 0)), "{tile} does not show the set's red");
+    }
+    assert!(tip_says(&mut w, "ribbon.Design.variant.0", OWN_SET_WORDS), "the tip of a greyed tile says why");
+
+    // A press on the second changes nothing.
+    let looks = |w: &Window| format!("{:?}", diacraft_engine::formatting::look_of(w.state().session().document().unwrap(), page_id, &[id]).unwrap());
+    let history = |w: &Window| w.state().session().history().map_or(0, |h| h.undo_len());
+    let before = (looks(&w), theme_list(&mut w)["page"].clone(), history(&w));
+    click_on(&mut w, "ribbon.Design.variant.1");
+    assert_eq!((looks(&w), theme_list(&mut w)["page"].clone(), history(&w)), before);
+
+    // The menu's tiles and the Colors menu's variant rows are greyed too, and the Colors list stays live.
+    click_on(&mut w, "ribbon.Design.ThemeVariantsGallery.more");
+    for place in 0..4 {
+        assert!(!is_enabled(&w, &format!("menu.variant.{place}")), "menu variant {place} is greyed");
+    }
+    click_on(&mut w, "menu.ThemeColorsGallery");
+    for place in 0..4 {
+        assert!(!is_enabled(&w, &format!("menu.variant.colors.{place}")), "colour variant {place} is greyed");
+    }
+    assert!(tip_says(&mut w, "menu.variant.colors.0", OWN_SET_WORDS), "the row says why too");
+    assert!(is_enabled(&w, "menu.colorset.fennel_bank"), "another set can be chosen");
+    for _ in 0..3 {
+        w.key_press(egui::Key::Escape);
+        w.rest();
+    }
+
+    // One Undo takes the set off the page: the tiles are live and the page's variant is marked.
+    run_command(&mut w, "edit.undo", json!({}));
+    for place in 0..4 {
+        assert!(is_enabled(&w, &format!("ribbon.Design.variant.{place}")), "variant {place} is live again");
+    }
+    assert_eq!(w.get_by_label(&names[0]).accesskit_node().toggled(), Some(Toggled::True), "the page's variant is marked");
+    // A set of the theme does the same.
+    run_command(&mut w, "edit.redo", json!({}));
+    assert!(!is_enabled(&w, "ribbon.Design.variant.0"));
+    run_command(&mut w, "theme.color_set", json!({"set": "fennel_bank"}));
+    assert!(is_enabled(&w, "ribbon.Design.variant.0"), "a built-in set has variants");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// The Variants strip of a page with a set of the drawing's own, and the Quick Styles menu of a page with no theme, in both looks of the window, written to the folder
+/// `COLORSET_DUMP` names: not a test of anything, but the picture a person looks at.
+#[test]
+#[ignore = "writes pictures of the greyed variants to COLORSET_DUMP, for a person to look at"]
+fn a_look_at_the_greyed_variants_and_the_unthemed_menu() {
+    use crate::stencils::stencils::{Textures, paint, save_png};
+    let dir = std::path::PathBuf::from(std::env::var_os("COLORSET_DUMP").expect("COLORSET_DUMP names the folder to write to"));
+    for theme in ["light", "dark"] {
+        let textures = Textures::default();
+        let app = diacraft_ui_egui::DiacraftApp::new(diacraft_testkit::fixtures::landscape_session(), None)
+            .with_inline_pictures(diacraft_ui_egui::render_worker::bundled_drawer());
+        let mut w: Window = egui_kittest::Harness::builder()
+            .with_size([1600.0, 500.0])
+            .with_pixels_per_point(1.0)
+            .with_step_dt(1.0 / 60.0)
+            .renderer(textures.clone())
+            .build_eframe(|_| app.with_clock(diacraft_ui_egui::clock::Clock::manual()));
+        w.rest();
+        run_command(&mut w, "window.theme", json!({"theme": theme}));
+        run_command(&mut w, "window.tab", json!({"tab": "Design"}));
+        run_command(&mut w, "theme.apply", json!({"theme": "tidepool"}));
+        let page = w.state().session().document().unwrap().pages.get(0).unwrap().id;
+        run_command(
+            &mut w,
+            "theme.colors_new",
+            json!({"name": "Harbour", "page": page, "colors": {"accent1": "#FF0000", "accent2": "#223344", "accent3": "#334455", "accent4": "#445566",
+                "accent5": "#556677", "accent6": "#667788", "dark": "#000011", "light": "#FFFFEE", "background": "#F0F0F0"}}),
+        );
+        save_png(&dir.join(format!("{theme}-variants-own-set.png")), paint(&w, &textures));
+        run_command(&mut w, "window.tab", json!({"tab": "Home"}));
+        run_command(&mut w, "theme.apply", json!({"theme": "none"}));
+        let made = w.state_mut().execute("shape.drop", &json!({"master": "rectangle", "page": page, "x": 3.0, "y": 4.0})).unwrap();
+        w.state_mut().select(&[u32::try_from(made["id"].as_u64().unwrap()).unwrap()]);
+        w.rest();
+        click_on(&mut w, "ribbon.Home.ShapeStylesGallery");
+        save_png(&dir.join(format!("{theme}-quick-styles-no-theme.png")), paint(&w, &textures));
+    }
 }
 
 /// The Variants strip and the Colors menu after a set, written to the folder `COLORSET_DUMP` names: not a test of anything, but the picture a person looks at.

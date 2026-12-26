@@ -25,6 +25,10 @@ pub const MAX_LENGTH: f64 = 1.0e7;
 /// the machine has, so a text of many different letters no face draws would otherwise cost the letters times the faces; past the
 /// budget those clusters draw their first face's missing-glyph box.
 pub const MAX_FACE_SEARCHES: usize = 2048;
+/// The most times one layout asks a chosen face whether it builds a letter it lacks from its parts. Each is a shaping of one
+/// letter, and a text may hold any number of different letters with marks; past the budget the face is not asked, and the letter falls back
+/// as one the face lacks.
+pub const MAX_BUILD_PROBES: usize = 4096;
 /// The most characters of a bullet's string drawn; past it the string is cut and a note says so. `BulletStr` may hold any string,
 /// but a bullet that is a paragraph of text has no use.
 pub const MAX_BULLET_CHARS: usize = 256;

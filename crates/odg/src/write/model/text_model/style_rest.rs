@@ -56,7 +56,13 @@ impl Remainder {
 impl Editor<'_, '_> {
     /// [`Editor::make_named_style`] for the paragraph style a shape of a file names for its text, under the parent that [`Editor::remainder_of_text_link`] gives it.
     pub(in crate::write) fn make_style_of_text_link(&mut self, name: &str, source: &str, ops: &[Op], parents: &Parents) -> Result<bool, WriteError> {
-        let (kept, _) = self.remainder_of_text_link(source, ops, parents)?;
+        let (mut kept, _) = self.remainder_of_text_link(source, ops, parents)?;
+        // The list style that it names can be gone from the file as well.
+        for own in kept.own.iter_mut().filter(|own| own.local == "list-style-name") {
+            if let Some(list) = self.name_that_leads("list-style", &own.value)? {
+                own.value = list.to_string();
+            }
+        }
         self.make_named_style(Fam::Paragraph, (name, source), ops, &[], Some(kept))
     }
 
