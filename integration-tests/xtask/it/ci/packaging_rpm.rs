@@ -50,7 +50,7 @@ fn can_build() -> bool {
 /// Runs `packaging/linux/make-rpm.sh NAME OUT BIN`, with a plain `PATH` as the runners have, and `env` added.
 fn make_rpm_with(name: &str, out: &Path, bin: &Path, env: &[(&str, &str)]) -> Output {
     Command::new("bash")
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", crate::script_path())
         .env("DIACRAFT_STENCIL_INDEX", index_of(bin))
         .env("DIACRAFT_LANGUAGE_PACKS_TABLE", index_of(bin).join("language-packs.txt"))
         .envs(env.iter().copied())
@@ -140,7 +140,7 @@ fn stand_in_rpmbuild(dir: &TempDir) {
 fn make_rpm_listing(dir: &TempDir, name: &str, env: &[(&str, &str)]) -> Output {
     stand_in_rpmbuild(dir);
     Command::new("bash")
-        .env("PATH", format!("{}:/usr/bin:/bin", dir.path().join("tools").display()))
+        .env("PATH", crate::script_path_with(&dir.path().join("tools")))
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
         .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))
         .envs(env.iter().copied())
@@ -375,7 +375,7 @@ fn an_rpm_is_refused_for_programs_that_name_a_library_it_does_not_cover() {
     programs(&dir, &program, &window_elf(other), "");
     stand_in_rpmbuild(&dir);
     let out = Command::new("bash")
-        .env("PATH", format!("{}:/usr/bin:/bin", dir.path().join("tools").display()))
+        .env("PATH", crate::script_path_with(&dir.path().join("tools")))
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
         .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))
         .arg(xtask::root().join("packaging/linux/make-rpm.sh"))
@@ -410,7 +410,7 @@ fn every_library_the_programs_load_by_name_is_known_and_a_build_on_fedora_that_r
         programs(&dir, &named, &named, "");
         stand_in_rpmbuild(&dir);
         let out = Command::new("bash")
-            .env("PATH", format!("{}:/usr/bin:/bin", dir.path().join("tools").display()))
+            .env("PATH", crate::script_path_with(&dir.path().join("tools")))
             .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
             .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))
             .arg(xtask::root().join("packaging/linux/make-rpm.sh"))
@@ -478,7 +478,7 @@ fn a_library_the_spec_names_is_found_however_long_the_list_of_names_is() {
     programs(&dir, &named, &named, "");
     stand_in_rpmbuild(&dir);
     let out = Command::new("bash")
-        .env("PATH", format!("{}:/usr/bin:/bin", dir.path().join("tools").display()))
+        .env("PATH", crate::script_path_with(&dir.path().join("tools")))
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
         .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))
         .arg(&script)
@@ -494,7 +494,7 @@ fn a_library_the_spec_names_is_found_however_long_the_list_of_names_is() {
     unknown.extend(b"libEGL.so.1\0libnotnamed.so.4\0");
     programs(&dir, &unknown, &unknown, "");
     let out = Command::new("bash")
-        .env("PATH", format!("{}:/usr/bin:/bin", dir.path().join("tools").display()))
+        .env("PATH", crate::script_path_with(&dir.path().join("tools")))
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
         .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))
         .arg(&script)
@@ -543,7 +543,7 @@ fn the_fedora_image_comes_from_the_variable_and_a_tag_is_said_to_move() {
     dir.write("a.rpm", "not a package");
     let run = |image: Option<&str>| {
         let mut command = Command::new("bash");
-        command.env("PATH", "/usr/bin:/bin").env("CONTAINER_ENGINE", "true").env_remove("FEDORA_IMAGE");
+        command.env("PATH", crate::script_path()).env("CONTAINER_ENGINE", "true").env_remove("FEDORA_IMAGE");
         if let Some(image) = image {
             command.env("FEDORA_IMAGE", image);
         }

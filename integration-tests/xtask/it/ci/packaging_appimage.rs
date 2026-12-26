@@ -30,7 +30,7 @@ echo "an AppImage" >"$last"
 fn run(dir: &TempDir, name: &str, tool: Option<&Path>, runtime: Option<&Path>) -> Output {
     let mut command = Command::new("bash");
     command
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", crate::script_path())
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
         .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))
         .env_remove("APPIMAGETOOL")
@@ -210,7 +210,7 @@ fn the_tool_and_the_runtime_given_by_relative_paths_are_passed_on_as_absolute_on
     let (dir, _, _) = setup(0x3e);
     let out = Command::new("bash")
         .current_dir(dir.path())
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", crate::script_path())
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
         .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))
         .env("APPIMAGETOOL", "tools/appimagetool")

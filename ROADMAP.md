@@ -156,7 +156,7 @@ No hours or dates are given until M1 sets the parity count. The order is not the
 | M9 Reach | Review, accessibility, localization, packaging | Started |
 | 0.2 First public release | DiaCraft's own `.diacraft` format as the default for new drawings, with `.vsdx` and `.odg` kept first-class | Released |
 | 0.3 | An `.odg` drawing comes back from `.diacraft` with the same content, and a drawing is checked before a save | Next |
-| Other operating systems | FreeBSD, OpenBSD and NetBSD | Not started; lowest priority |
+| Other operating systems | FreeBSD, OpenBSD and NetBSD | [FreeBSD 14](docs/development.md#freebsd-14) started. OpenBSD and NetBSD remain at the lowest priority. |
 
 ## Beyond the reference app
 

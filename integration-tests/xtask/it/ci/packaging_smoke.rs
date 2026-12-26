@@ -28,7 +28,7 @@ fn smoke(cwd: &Path, bin: &str, package_dir: Option<&str>) -> Output {
     let mut command = Command::new("bash");
     command
         .current_dir(cwd)
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", crate::script_path())
         .env("DIACRAFT_STENCIL_INDEX", cwd.join("index"))
         .env_remove("SMOKE_PACKAGE_DIR")
         .arg(xtask::root().join("packaging/smoke.sh"))
@@ -68,7 +68,7 @@ fn the_stencil_index_of_the_checkout_is_found_when_the_script_was_started_by_a_r
     }
     let out = Command::new("bash")
         .current_dir(dir.path())
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", crate::script_path())
         .env("SMOKE_PACKAGE_DIR", "unpacked/package")
         .env_remove("DIACRAFT_STENCIL_INDEX")
         .args(["packaging/smoke.sh", "unpacked/package"])
@@ -121,7 +121,7 @@ fn the_stencil_files_of_an_unpacked_download_and_of_a_mounted_image_are_held_to_
     std::fs::create_dir_all(image.join("DiaCraft.app/Contents/Resources")).unwrap();
     std::fs::rename(dir.path().join("unpacked/package/stencils"), image.join("DiaCraft.app/Contents/Resources/stencils")).unwrap();
     let out = Command::new("bash")
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", crate::script_path())
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
         .arg(xtask::root().join("packaging/smoke.sh"))
         .arg("--licences")
@@ -135,7 +135,7 @@ fn the_stencil_files_of_an_unpacked_download_and_of_a_mounted_image_are_held_to_
     )
     .unwrap();
     let out = Command::new("bash")
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", crate::script_path())
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
         .arg(xtask::root().join("packaging/smoke.sh"))
         .arg("--licences")
@@ -147,7 +147,7 @@ fn the_stencil_files_of_an_unpacked_download_and_of_a_mounted_image_are_held_to_
     let folder = image.join("DiaCraft.app/Contents/Resources/stencils");
     let look = |folder: &Path| {
         Command::new("bash")
-            .env("PATH", "/usr/bin:/bin")
+            .env("PATH", crate::script_path())
             .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
             .arg(xtask::root().join("packaging/smoke.sh"))
             .arg("--stencil-files")

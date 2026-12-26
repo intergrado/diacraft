@@ -30,8 +30,8 @@ fn workspace_version() -> String {
 /// when there is a folder of stand-in tools, and `env` set.
 fn make(platform: &str, name: &str, out: &Path, bin: &Path, tools: Option<&Path>, env: &[(&str, &str)]) -> Output {
     let path = match tools {
-        Some(tools) => format!("{}:/usr/bin:/bin", tools.display()),
-        None => "/usr/bin:/bin".to_owned(),
+        Some(tools) => crate::script_path_with(tools),
+        None => crate::script_path(),
     };
     let mut command = Command::new("bash");
     command.env("PATH", path).env("DIACRAFT_STENCIL_INDEX", index_of(bin)).env_remove("MACOS_SIGN_IDENTITY").env_remove("DIACRAFT_REPOSITORY");
@@ -256,7 +256,7 @@ fn a_bundle_is_not_made_of_what_is_not_a_program_of_the_system_nor_of_a_name_tha
         (vec!["linux", ""], "NAME must be letters, digits"),
     ] {
         let out = Command::new("bash")
-            .env("PATH", "/usr/bin:/bin")
+            .env("PATH", crate::script_path())
             .env("DIACRAFT_STENCIL_INDEX", index_of(&bin))
             .arg(xtask::root().join("packaging/mcp-bundle.sh"))
             .args(&args)
@@ -421,7 +421,7 @@ fn program_for_make(dir: &TempDir) {
 /// Runs `packaging/mcp-bundle-check.sh [FLAGS] BUNDLE [TAG]`, with `env` set.
 fn check(flags: &[&str], bundle: &Path, tag: Option<&str>, env: &[(&str, &str)]) -> Output {
     let mut command = Command::new("bash");
-    command.env("PATH", "/usr/bin:/bin").env("DIACRAFT_STENCIL_INDEX", index_of(bundle.parent().unwrap_or(bundle))).env_remove("RUN_WITH");
+    command.env("PATH", crate::script_path()).env("DIACRAFT_STENCIL_INDEX", index_of(bundle.parent().unwrap_or(bundle))).env_remove("RUN_WITH");
     for (key, value) in env {
         command.env(key, value);
     }

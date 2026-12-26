@@ -416,7 +416,9 @@ fn port_in_use_returns_a_clear_error() {
     // there the channel starts (measured on macOS 26.7).
     let wildcard = TcpListener::bind(("0.0.0.0", 0)).unwrap();
     let port = wildcard.local_addr().unwrap().port();
-    if cfg!(target_os = "macos") {
+    // On FreeBSD check the kernel's rule with a plain listener on the same port. It is dropped before the server tries.
+    let can_share = cfg!(target_os = "macos") || (cfg!(target_os = "freebsd") && TcpListener::bind(("127.0.0.1", port)).is_ok());
+    if can_share {
         assert!(Server::bind(port).is_ok());
     } else {
         assert!(matches!(Server::bind(port).err(), Some(ControlError::PortInUse { .. })));

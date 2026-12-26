@@ -23,6 +23,40 @@ Linux builds also need the usual window-system development packages. The `PACKAG
 
 Never build under `/tmp`. A target folder reaches about 30 GB.
 
+## FreeBSD 14
+
+The amd64 port is experimental ([#74](https://github.com/intergrado/diacraft/issues/74)). There is no FreeBSD download or CI job. Use a FreeBSD 14 desktop with X11 or Wayland and a working OpenGL or Vulkan driver. The base system supplies Clang for mimalloc.
+
+Install the packages as root. The second line is for a Mesa desktop with a GTK file chooser. Keep the driver and portal of your own desktop if it has them. The last line is for the tests.
+
+```sh
+pkg install rust git pkgconf libxkbcommon libX11 libxcb libXcursor libXrandr libXi wayland fontconfig freetype2
+pkg install mesa-libs mesa-dri vulkan-loader dbus xdg-desktop-portal xdg-desktop-portal-gtk zenity
+pkg install bash coreutils gtar zip unzip python3 curl
+```
+
+As your own user, work from the checkout. Check that `rustc --version` meets the version in [Tools](#tools). Put the ports before the base system in the path so that `unzip -Z1` uses Info-ZIP. The packaging tests use GNU tar and GNU coreutils under their usual names in a temporary folder.
+
+```sh
+export PATH="$HOME/.cargo/bin:/usr/local/bin:$PATH"
+cargo install cargo-nextest --locked --version 0.9.152
+cargo build --locked --workspace
+cargo xtask stencils
+cargo nextest run --workspace
+bash packaging/smoke.sh target/debug
+```
+
+The script saves and reopens a drawing with the command line, exports a page and starts the MCP server. In a desktop session, run the ribbon check and open the app.
+
+```sh
+cargo nextest run -p diacraft --run-ignored only -E 'test(the_window_draws_the_ribbon)'
+target/debug/diacraft
+```
+
+Open a drawing, add a shape and save a copy. Reopen it, check the shape and export the page as a PNG. Try copy and paste on the same display. On Wayland the compositor sets the window size. X11 keeps the monitor limit.
+
+**Limits.** A native build, the tests and the desktop checks above still need a FreeBSD machine. The 14 VSDX checks of memory growth need Linux's `VmRSS` and `VmHWM` and are ignored, as on macOS. The VSDX tests under `ulimit -v` still check the result of each read. Without `VmPeak` they report the peak as unavailable and skip only the comparison with 90 percent of the limit. The browser opens links without the click's activation token because the window library requests it on Linux only.
+
 ## Editors
 
 Tests stand in three folders at the root of the repository:

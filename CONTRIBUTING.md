@@ -10,6 +10,7 @@ Thank you for helping. [`AGENTS.md`](AGENTS.md) holds the rules every change fol
 
 - Rust 1.95 or newer, and `rustup target add wasm32-unknown-unknown` for the web build's checks.
 - On Linux, the window-system and font development packages: `pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libxcursor-dev libxrandr-dev libxi-dev libfontconfig1-dev libfreetype-dev`. Running the window also needs a Vulkan or OpenGL driver.
+- On FreeBSD 14 (amd64), install `rust git pkgconf libxkbcommon libX11 libxcb libXcursor libXrandr libXi wayland fontconfig freetype2` with `pkg`. [Development](docs/development.md#freebsd-14) lists the graphics, dialog and test packages. The port still needs a run on FreeBSD.
 - `cargo build --workspace` builds everything. `cargo run --release -p diacraft` runs the app, and `cargo run -p diacraft-cli -- --help` the command line.
 - Fonts are an optional input (`CRAFT_FONTS_DIR`): everything builds, tests and runs without them.
 - `cargo xtask site --web` builds the browser version ([`docs/web-app.md`](docs/web-app.md), "Build and check").

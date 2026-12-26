@@ -89,7 +89,7 @@ fn index_beside(app: &Path) -> std::path::PathBuf {
 
 fn package(name: &str, out: &Path, app: &Path) -> Output {
     Command::new("bash")
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", crate::script_path())
         .env("DIACRAFT_STENCIL_INDEX", index_beside(app))
         .args([xtask::root().join("packaging/package.sh").to_str().unwrap(), "web", name])
         .arg(out)
@@ -265,7 +265,7 @@ fn the_web_download_takes_one_folder_and_a_name_that_is_a_file_name() {
     app_folder(&dir);
     dir.write("other/index.html", "x");
     let out = Command::new("bash")
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", crate::script_path())
         .args([xtask::root().join("packaging/package.sh").to_str().unwrap(), "web", "dev-test"])
         .arg(dir.path().join("out"))
         .arg(dir.path().join("app"))
@@ -286,7 +286,7 @@ fn the_script_names_the_web_platform_in_its_usage_and_in_its_refusal_of_others()
     let out = package("dev-test", &dir.path().join("out"), &dir.path().join("none"));
     assert!(!out.status.success());
     let other = Command::new("bash")
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", crate::script_path())
         .args([xtask::root().join("packaging/package.sh").to_str().unwrap(), "plan9", "dev-test"])
         .arg(dir.path().join("out"))
         .arg(dir.path())
@@ -341,7 +341,7 @@ fn served_app(dir: &TempDir) {
 fn smoke(dir: &TempDir, wasm_type: &str) -> Output {
     let archive = dir.path().join("out/diacraft-dev-test-web.zip");
     Command::new("bash")
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", crate::script_path())
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
         .args([xtask::root().join("packaging/web-smoke.sh").to_str().unwrap(), "--no-browser", "--wasm-type", wasm_type])
         .arg(&archive)

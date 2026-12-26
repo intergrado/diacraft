@@ -87,7 +87,7 @@ impl Fetch {
 
     fn run(&self, mode: &str, out: &str) -> Output {
         Command::new("bash")
-            .env("PATH", format!("{}:/usr/bin:/bin", self.dir.path().join("tools").display()))
+            .env("PATH", crate::script_path_with(&self.dir.path().join("tools")))
             .env("DIACRAFT_LANGUAGE_PACKS_TABLE", self.dir.path().join("table.txt"))
             .env_remove("DIACRAFT_LANGUAGE_PACKS_CACHE")
             .arg(xtask::root().join("packaging/language-packs.sh"))

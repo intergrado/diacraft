@@ -84,3 +84,41 @@ pub fn git_repo(tag: &str) -> TempDir {
     git(dir.path(), &["init", "-q"]);
     dir
 }
+
+/// The tests pass a fixed path to the release scripts, so a tool in the developer's home cannot take the place of one on the runner.
+#[cfg(not(target_os = "freebsd"))]
+fn script_path() -> String {
+    "/usr/bin:/bin".to_owned()
+}
+
+/// On FreeBSD ports install bash and Info-ZIP in /usr/local/bin. The scripts use GNU tar's --sort, sha256sum's --strict and the GNU tools for the .deb list.
+/// Give those tools the names the scripts use in a scratch folder that goes away with the test thread.
+#[cfg(target_os = "freebsd")]
+fn script_path() -> String {
+    thread_local! {
+        static TOOLS: TempDir = {
+            let tools = TempDir::new("gnu-tools");
+            for name in ["tar", "sha256sum", "md5sum", "sort"] {
+                std::os::unix::fs::symlink(format!("/usr/local/bin/g{name}"), tools.path().join(name)).unwrap();
+            }
+            tools
+        };
+    }
+    TOOLS.with(|tools| format!("{}:/usr/local/bin:/usr/bin:/bin", tools.path().display()))
+}
+
+/// A test's stand-ins take precedence over the installed tools.
+fn script_path_with(first: &Path) -> String {
+    format!("{}:{}", first.display(), script_path())
+}
+
+#[cfg(target_os = "freebsd")]
+#[test]
+fn freebsd_can_find_the_shell_and_gnu_tools_of_the_packaging_tests() {
+    let path = script_path();
+    let has = |name: &str| std::env::split_paths(&path).any(|dir| dir.join(name).is_file());
+    for name in ["bash", "tar", "sha256sum", "md5sum", "sort"] {
+        assert!(has(name), "{name} is missing from {path}");
+    }
+    assert!(std::env::split_paths(&path).any(|dir| dir == Path::new("/usr/local/bin")));
+}

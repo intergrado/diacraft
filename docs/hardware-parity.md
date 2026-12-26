@@ -23,6 +23,8 @@ performance targets; [Performance](#performance) gives what was last measured.
 | Download | An AppImage, a `.deb`, an `.rpm` and a `.tar.gz`, for x86_64 and ARM64. | A `.dmg` and a `.zip` for Apple silicon, and the same for Intel. macOS 11 or newer. No universal build. | An `.msi`, per user with no administrator rights, and a portable `.zip`, for x64 and ARM64. | A `.zip` of the app, to serve from a folder of one's own server. `https://diacraft.app/` runs it in the browser. |
 | Signed | No | Signed ad hoc: macOS blocks the first opening until Open Anyway in System Settings, Privacy & Security. On the Mac with the Apple M4, macOS 27 said "Not Opened" to the second and seventh release candidates. | No: SmartScreen may ask for a confirmation. | No. The app's site is served over HTTPS. |
 
+The [FreeBSD 14 port](development.md#freebsd-14) targets amd64. A native build and runs on X11 and Wayland remain to be checked.
+
 On the Mac with the Apple M4, a test program drove the second release candidate of 0.3.0 on 2026-12-23. It typed keys, used the
 Open and Save dialogs, and printed to a queue with no printer behind it. Cmd+Q asked about unsaved changes. With VoiceOver on,
 Escape closed the list of formats in Save As and left the dialog open. Preview showed a picture of two copied shapes.

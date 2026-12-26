@@ -6,6 +6,7 @@
 use std::time::Instant;
 
 use diacraft_mxfile::{DrawioError, Limits, Read, ReadWork, read, read_counted};
+#[cfg(target_os = "linux")]
 use diacraft_testkit_base::cost;
 
 use crate::model::mapping_vectors::shapes_model::{model, vtx};

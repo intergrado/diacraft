@@ -51,6 +51,6 @@ the feature list and links the pages that hold the detail.
 |---|---|---|
 | Window | The whole window is drawn: ribbon, Shapes window, drawing area, panes, File view and dialogs. Many controls work. The others are greyed. | [UI parity](ui-parity.md) |
 | File formats | VSDX, OpenDocument, draw.io, Excalidraw and `.diacraft` files open and save. DOT, GraphML, BPMN, Mermaid and the older XML types open. The older binary types do not open. | [File format parity](file-format-parity.md) |
-| Platforms | Desktop builds for Linux, macOS and Windows, and a browser version. | [Hardware parity](hardware-parity.md) |
+| Platforms | Desktop builds for Linux, macOS and Windows, a browser version and an experimental FreeBSD 14 port. | [Hardware parity](hardware-parity.md) |
 | Languages | The window speaks English and seven other languages. The ribbon, the mini toolbar, the drawing's right-click menu and some dialogs are translated. The rest is English. | [Localization parity](localization-parity.md) |
 | Agents | The command line and the MCP server run the window's commands through one registry. A real MCP client has run them. | [Command line](cli.md), [MCP server](mcp.md) |

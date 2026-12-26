@@ -48,7 +48,7 @@ Each release on the [GitHub releases page](https://github.com/intergrado/diacraf
 
 The [download section of the site](https://diacraft.dev/#download) says what each one needs. Each download holds the app (`diacraft`) and the command line (`diacraft-cli`). The downloads are not signed. Windows may ask you to confirm the first time you open the app, and macOS blocks it until you choose Open Anyway in System Settings, Privacy & Security ([how](docs/releasing.md#opening-an-unsigned-download)).
 
-Each release also has MCP bundles (`.mcpb`) for an app that installs MCP servers ([`docs/mcp.md`](docs/mcp.md)). To build from source, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Each release also has MCP bundles (`.mcpb`) for an app that installs MCP servers ([`docs/mcp.md`](docs/mcp.md)). To build from source, see [`CONTRIBUTING.md`](CONTRIBUTING.md). The [FreeBSD 14 port](docs/development.md#freebsd-14) is experimental.
 
 **In the browser**, the same window runs in a tab: [Open DiaCraft in your browser](https://diacraft.dev/browser) says what it leaves out. Everything stays on your own computer, and DiaCraft sends none of it anywhere. It has no printer, only PDF.
 

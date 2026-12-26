@@ -69,7 +69,8 @@ pub(crate) fn program(machine: u8) -> Vec<u8> {
         "aarch64" => 0xb7,
         _ => 0,
     };
-    if machine == own {
+    // A FreeBSD binary names system libraries a Linux package does not carry. Use the test ELF header on that host.
+    if machine == own && !cfg!(target_os = "freebsd") {
         for path in ["/bin/true", "/usr/bin/true"] {
             if let Ok(bytes) = std::fs::read(path)
                 && bytes.starts_with(b"\x7fELF")
@@ -147,7 +148,7 @@ pub(crate) fn package(platform: &str, out: &Path, bin: &Path) -> Output {
 /// The same for the name `name`.
 pub(crate) fn package_named(platform: &str, name: &str, out: &Path, bin: &Path) -> Output {
     Command::new("bash")
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", crate::script_path())
         .env("DIACRAFT_STENCIL_INDEX", index_of(bin))
         .env("DIACRAFT_LANGUAGE_PACKS_TABLE", index_of(bin).join("language-packs.txt"))
         .args([xtask::root().join("packaging/package.sh").to_str().unwrap(), platform, name])
@@ -472,7 +473,8 @@ fn an_install_over_a_program_that_is_running_puts_the_whole_download_in_place() 
     assert!(unpack.status.success(), "{}", say(&unpack));
     // The older download's program, running: a copy of the shell that waits for a line.
     let prefix = dir.path().join("prefix");
-    dir.write_bytes("prefix/bin/diacraft", &std::fs::read("/bin/bash").unwrap());
+    let shell = if cfg!(target_os = "freebsd") { "/usr/local/bin/bash" } else { "/bin/bash" };
+    dir.write_bytes("prefix/bin/diacraft", &std::fs::read(shell).unwrap());
     std::fs::set_permissions(prefix.join("bin/diacraft"), std::fs::Permissions::from_mode(0o755)).unwrap();
     let mut running = Command::new(prefix.join("bin/diacraft")).args(["-c", "read -r line"]).stdin(std::process::Stdio::piped()).spawn().unwrap();
     let install = Command::new(out.join(base).join("install.sh")).env("PREFIX", &prefix).env("XDG_DATA_HOME", prefix.join("share")).output().unwrap();

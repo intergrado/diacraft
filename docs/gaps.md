@@ -243,6 +243,7 @@ Each row names one open gap, links the page that describes its area, and says wh
 | P6 | The report of a start that crashed or hung is told only after the hung start ends. Nothing is marked with `DIACRAFT_NO_PREFS` set, or in the web build. | Tested on Linux with no window (`integration-tests/apps/diacraft/it/startup_ready.rs`). Not run on Windows or macOS. | A person whose window never appears learns why only at the next start that opens. |
 | P7 | The desktop clipboard was tested against stand-in clients, and on Windows by three tests run by hand. Chrome on Windows and Preview on macOS showed a copied picture. No real X11 or Wayland clipboard was used. | `integration-tests/crates/clipboard/it/` and [Clipboard commands](commands/clipboard.md). On GNOME's Wayland only text is offered, and Windows and macOS render every format when the copy is made. | Copy and paste with other programs may behave differently on each system. |
 | P8 | The browser version's clipboard was never driven in a real browser. A browser without custom formats, such as Safari, carries shapes only within the tab that copied them. | The page's decisions are tested on the desktop against a stand-in browser (`apps/diacraft-web/src/clipboard.rs`). | Shapes cross tabs and the desktop app only where the browser carries custom formats. |
+| P9 | The experimental amd64 port needs a native FreeBSD 14 build, the tests and a run on a desktop. | [Build and checks](development.md#freebsd-14) | There is no tested FreeBSD download. |
 
 ## Automation and security
 

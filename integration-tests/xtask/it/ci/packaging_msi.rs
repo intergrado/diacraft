@@ -35,7 +35,7 @@ fn read(rel: &str) -> String {
 fn make_msi(dir: &TempDir, name: &str, wix: Option<&Path>) -> Output {
     let mut command = Command::new("bash");
     command
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", crate::script_path())
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
         .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))
         .env_remove("DIACRAFT_WIX")
@@ -57,7 +57,7 @@ fn the_wix_variable_of_a_windows_image_is_a_folder_and_not_the_program() {
     let tools = dir.path().join("tools");
     let mut command = Command::new("bash");
     command
-        .env("PATH", format!("{}:/usr/bin:/bin", tools.display()))
+        .env("PATH", crate::script_path_with(&tools))
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
         .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))
         .env("WIX", dir.path().join("wix3-folder"))

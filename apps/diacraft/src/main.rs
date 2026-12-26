@@ -281,7 +281,8 @@ fn window_viewport(frame: &craft_window::Frame) -> (egui::ViewportBuilder, Optio
             (viewport.with_icon(egui::IconData::default()), Some(message))
         }
     };
-    let viewport = if on_wayland() { viewport.with_clamp_size_to_monitor_size(false) } else { viewport };
+    let wayland = on_wayland(std::env::consts::OS, |name| std::env::var_os(name));
+    let viewport = if wayland { viewport.with_clamp_size_to_monitor_size(false) } else { viewport };
     (viewport, icon_notice)
 }
 
@@ -541,9 +542,9 @@ fn join_notices(parts: [Option<String>; 7]) -> Option<String> {
 /// so a 2560 by 1440 monitor reads as 1280 by 720 points and the window came up 1280 by 720, not the 1280 by 800 asked for. A
 /// compositor places a window as it likes whatever size is asked; the clamp is for systems where a window larger than the monitor
 /// fails (some X11 setups, Windows), and those keep it.
-fn on_wayland() -> bool {
+fn on_wayland(os: &str, var: impl Fn(&str) -> Option<std::ffi::OsString>) -> bool {
     use diacraft_clipboard::system::{Choice, choose};
-    cfg!(target_os = "linux") && choose(|name| std::env::var_os(name)) == Choice::Wayland
+    matches!(os, "linux" | "freebsd") && choose(var) == Choice::Wayland
 }
 
 /// Installs the logger and, unless `DIACRAFT_NO_PREFS` is set, attaches its log file.

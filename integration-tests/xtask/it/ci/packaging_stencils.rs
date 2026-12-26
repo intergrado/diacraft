@@ -15,7 +15,7 @@ use crate::ci::packaging::{PACKS, STAND_IN_RUN, elf, language_packs, names, pack
 fn bash(dir: &TempDir, index: bool, script: &str) -> Output {
     let mut command = Command::new("bash");
     // A person's own setting of the folder is in the environment, and the stand-in programs refuse to be run with it: the checks leave it out.
-    command.env("PATH", "/usr/bin:/bin").env("DIACRAFT_STENCILS_DIR", dir.path()).env_remove("DIACRAFT_STENCIL_INDEX").current_dir(dir.path());
+    command.env("PATH", crate::script_path()).env("DIACRAFT_STENCILS_DIR", dir.path()).env_remove("DIACRAFT_STENCIL_INDEX").current_dir(dir.path());
     if index {
         command
             .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
@@ -77,7 +77,7 @@ fn the_index_of_the_repository_names_every_stencil_file_by_its_name_size_and_dig
 fn the_index_is_found_from_any_folder_when_the_file_was_read_by_a_relative_path() {
     let dir = TempDir::new("stencils-relative");
     let out = Command::new("bash")
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", crate::script_path())
         .env_remove("DIACRAFT_STENCIL_INDEX")
         .current_dir(xtask::root())
         .arg("-c")
@@ -412,7 +412,7 @@ fn a_macos_download_holds_the_stencil_files_in_the_apps_resources_before_the_app
     language_packs(&dir);
     let run = |dir: &TempDir| {
         Command::new("bash")
-            .env("PATH", format!("{}:/usr/bin:/bin", dir.path().join("tools").display()))
+            .env("PATH", crate::script_path_with(&dir.path().join("tools")))
             .env("TMPDIR", dir.path())
             .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
             .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))

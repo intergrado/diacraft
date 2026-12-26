@@ -71,7 +71,7 @@ impl Tools {
     }
 
     fn run(&self, env: &BTreeMap<String, String>) -> std::process::Output {
-        let path = format!("{}:/usr/bin:/bin", self.dir.path().join("bin").display());
+        let path = crate::script_path_with(&self.dir.path().join("bin"));
         let mut command = Command::new("bash");
         command
             .arg(xtask::root().join("packaging/install-site-tools.sh"))
