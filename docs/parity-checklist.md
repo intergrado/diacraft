@@ -184,7 +184,7 @@ Open P0 items: Automatic reroute on moving shapes.
 | Area | Feature | Priority | Status |
 |---|---|---|---|
 | Shapes | [Shapes window with stacked stencils](ui-parity.md#stencil-gallery) | P0 | D |
-| Shapes | Drag a master onto the page | P0 | D |
+| Shapes | [Drag a master onto the page](commands/stencils.md#stencil-files) | P0 | D |
 | Shapes | Insert a selected master by keyboard | P2 | D |
 | Shapes | Stamp tool | P2 | M |
 | Shapes | Minimize the Shapes window | P1 | D |

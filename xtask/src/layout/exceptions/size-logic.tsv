@@ -92,7 +92,7 @@ crates/engine/src/stencil/families/tables/family_engineering_electrical/fundamen
 crates/engine/src/stencil/families/tables/family_network/pictures.rs	646	the pictures of the classic Network masters
 crates/engine/src/stencil/families/tables/family_software_notation/draw.rs	871	the figures of the UML, database and notation masters
 crates/engine/src/stencil/families/tables/family_wireframe/kit.rs	673	the drawing words of the wireframe family
-crates/engine/src/stencil/store/bring.rs	799	master matching and bringing a master into another document
+crates/engine/src/stencil/store/bring.rs	792	master matching and bringing a master into another document
 crates/engine/src/stencil/store/own_frames.rs	628	the size rules of the one-dimensional masters that have frames of their own
 crates/engine/src/template/catalogue/maps_floor_plans.rs	821	one table of the Maps and Floor Plans template variants
 crates/engine/src/theme/apply.rs	971	applying a theme, variant or colour set to pages, as one plan

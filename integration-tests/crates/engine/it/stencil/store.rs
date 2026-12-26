@@ -16,6 +16,7 @@ pub(crate) mod stencil_instances;
 pub(crate) mod stencil_on_demand;
 pub(crate) mod stencil_open;
 pub(crate) mod stencil_pattern;
+pub(crate) mod stencil_pictures;
 pub(crate) mod stencil_quick;
 pub(crate) mod stencil_reopen;
 pub(crate) mod stencil_search;

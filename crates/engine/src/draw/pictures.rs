@@ -9,6 +9,7 @@
 //! within [`MAX_TIFF_ENTRIES`]), and the pixels are counted from it before anything is made. The walk that sums the drawing's pictures stops at
 //! [`MAX_WALK`] shapes.
 
+mod adopt;
 mod bytes;
 mod inspect;
 pub(crate) mod svg;
@@ -17,6 +18,7 @@ pub use diacraft_render::limits::MAX_PICTURE_PIXELS;
 pub use inspect::inspect;
 pub use svg::Taken;
 
+pub(crate) use adopt::Pictures;
 pub(crate) use bytes::{be16, be32, le_i32, le16, le32};
 use std::sync::Arc;
 pub(crate) use svg::MAX_SVG_PICTURE_BYTES;

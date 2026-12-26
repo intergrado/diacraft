@@ -1,6 +1,6 @@
 //! Masters copied into a stencil of My Shapes: always added, never matched with one the stencil holds.
 //!
-//! A name the stencil holds already gains `.1`, `.2` and so on. The styles, colours and faces a master uses come with it (`bring_master`).
+//! A name the stencil holds already gains `.1`, `.2` and so on. The styles, colours, faces and pictures a master uses come with it (`bring_master`).
 
 use std::sync::Arc;
 
@@ -39,7 +39,7 @@ pub(crate) fn name_of_master(master: &Master) -> String {
 /// `stencil` is the name the stencil is called by, for the words of a refusal.
 ///
 /// # Errors
-/// In words, and the target is as it was: the stencil holds [`MAX_STENCIL_MASTERS`] masters, the master cannot be copied (a picture, an object or another part of its file, more than a copy reads),
+/// In words, and the target is as it was: the stencil holds [`MAX_STENCIL_MASTERS`] masters, the master cannot be copied (a missing picture, an object or another part of its file, more than a copy reads),
 /// or the master has no such place.
 pub(crate) fn add_copy(copying: &mut Copying, target: &mut Document, picked: &Picked, stencil: &str) -> Result<Added, String> {
     add_copy_within(copying, target, picked, stencil, MAX_STENCIL_MASTERS)

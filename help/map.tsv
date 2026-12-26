@@ -385,7 +385,7 @@ cmd:page.paper	page-setup#paper
 ribbon:PageFitToDrawing	page-setup#fit	
 cmd:page.fit_to_drawing	page-setup#fit	
 cmd:page.scale	drawing-scales	
-cmd:shape.drop	connector-splitting	A drop on a connector splits it
+cmd:shape.drop	shapes-window#place	Place a shape from a stencil
 dialog:page_setup/layout-and-routing	page-setup#layout-and-routing	the Layout and Routing tab, with Enable connector splitting
 cmd:garden.repeat	raised-bed-gardens#repeat-plants	Place a block of plants one spacing apart
 dialog:repeat_plants	raised-bed-gardens#repeat-plants	the Repeat Plants card

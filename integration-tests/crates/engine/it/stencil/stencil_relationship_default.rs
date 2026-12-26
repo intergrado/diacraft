@@ -66,7 +66,7 @@ fn a_master_whose_sheet_rebinds_r_and_keeps_an_r_id_under_it_is_refused_and_noth
         let mut s = blank_session();
         open(&mut s, &dir.write(&format!("{place}.vssx"), &stencil(&shape_attrs, &cells, &after)));
         let msg = refusal(&mut s, "shape.drop", json!({"master": "M", "stencil": "file-1", "page": 1, "x": 3, "y": 3}));
-        assert!(msg.contains("of the stencil's file"), "{place}: {msg}");
+        assert!(msg.ends_with("the drawing cannot copy from the stencil"), "{place}: {msg}");
         // The drawing is saved and read again: the refused node is nowhere in it, and no `r:id` is there that its relationships do not resolve.
         let out = dir.path(&format!("{place}-out.vsdx"));
         run(&mut s, "file.save_as", json!({"path": out}));

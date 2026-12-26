@@ -60,6 +60,8 @@ To put shapes on the page:
 1. Drag a tile onto the page, and let it go where the shape should be. The tile you drag becomes the only one selected, even when you let it go elsewhere or press [Esc](key:Escape).
 2. Or select up to 256 tiles and press [Ctrl+Enter](key:Cmd+Enter). The shapes go to the middle of the view in one undo step.
 
+A shape from a [stencil file](topic:stencil-files#use) brings its pictures with it. You can also [drop a shape on a connector to split it](topic:connector-splitting).
+
 If a shape asks for data, enter its values and choose **OK**, or choose **Cancel** to keep its values as placed. When several shapes ask, their questions appear in selection order.
 
 From the keyboard, [F6](key:F6) goes into the window, and pressed again it goes on to the task panes.

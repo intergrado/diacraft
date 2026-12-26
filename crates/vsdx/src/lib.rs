@@ -54,7 +54,10 @@ pub use test_support::work;
 pub use theme::compose::{CustomColours, compose_colour_scheme, compose_theme_part, custom_colour_part};
 pub use theme::write::{ThemeDef, ThemeWriteError, theme_part_bytes};
 pub use theme::{ThemeRead, read_theme_part, read_theme_part_reported};
-pub use write::{Carried, OriginalBytes, WriteError, WriteOptions, Written, largest_part, new_windows_part, write, write_with, write_with_threads};
+pub use write::{
+    Carried, OriginalBytes, WriteError, WriteOptions, Written, largest_part, new_windows_part, with_picture_compression, write, write_with,
+    write_with_threads,
+};
 #[cfg(any(test, feature = "test-support"))]
 pub use {
     parts::data_parts::{Rowset, RowsetRow, seams::rowset_of_bytes},

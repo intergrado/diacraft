@@ -47,7 +47,7 @@ The [changelog](https://diacraft.dev/changelog#release-0-3-0) has the whole list
 - **Plumbing.** The stencils get fittings for drain, waste and vent lines ([#40](https://github.com/intergrado/diacraft/issues/40)).
 - **Finding shapes.** A stencil opens from the search results. A catalogue shows every shape, in Help and on the website ([#40](https://github.com/intergrado/diacraft/issues/40)).
 - **SVG text.** The text of an exported SVG picture stays in place in Inkscape ([#111](https://github.com/intergrado/diacraft/issues/111); contributed by sribalan98, [pull request 121](https://github.com/intergrado/diacraft/pull/121)).
-- **Masters with a picture.** A master that holds a picture can be dropped from a stencil ([#119](https://github.com/intergrado/diacraft/issues/119)).
+- **Masters with a picture.** A master dropped from a stencil brings its picture into the drawing ([#119](https://github.com/intergrado/diacraft/issues/119)).
 - **draw.io shapes.** Ten more of draw.io's built-in shapes open with their own outlines (contributed by foah, [pull request 115](https://github.com/intergrado/diacraft/pull/115)).
 - **Older XML drawings.** A drawing that gives no page size gets one when it opens (contributed by Djelli96, [pull request 54](https://github.com/intergrado/diacraft/pull/54)).
 

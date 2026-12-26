@@ -12,6 +12,8 @@ pub enum Refusal {
     NoSuchMaster,
     /// Its shapes hold this many pictures, objects, embedded packages or other references to a part of the stencil's package.
     Pictures(usize),
+    /// A picture that the drawing cannot hold.
+    Picture(String),
     /// Kept text declares more namespace prefixes than a copy reads (`refs::MAX_XMLNS_PER_ELEMENT`, `MAX_XMLNS_IN_SCOPE`).
     KeptTooComplex,
     /// More shapes, cells and styles than a copy visits.
@@ -26,17 +28,12 @@ impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Refusal::NoSuchMaster => write!(f, "the stencil has no such master"),
+            Refusal::Picture(why) => write!(f, "its picture cannot be copied because {why}"),
             Refusal::Pictures(1) => {
-                write!(
-                    f,
-                    "it holds a picture, an object or another part of the stencil's file, which a saved drawing cannot yet carry in from a stencil"
-                )
+                write!(f, "it names a missing picture, an embedded object or another part the drawing cannot copy from the stencil")
             }
             Refusal::Pictures(n) => {
-                write!(
-                    f,
-                    "it holds {n} pictures, objects or other parts of the stencil's file, which a saved drawing cannot yet carry in from a stencil"
-                )
+                write!(f, "it names {n} pictures, objects or other parts the drawing cannot copy from the stencil")
             }
             Refusal::TooBig => write!(f, "it is too large to copy (more than {MAX_BRING_NODES} shapes, rows, cells and styles)"),
             Refusal::Limit(what) => write!(f, "the drawing already holds as many {what} as it can"),

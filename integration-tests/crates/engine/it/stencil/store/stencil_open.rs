@@ -574,7 +574,7 @@ fn a_master_with_an_element_of_the_file_that_names_a_part_is_refused_too() {
     open(&mut s, &dir.write("refs.vssx", &bytes));
     for name in ["OnShape", "OnRow"] {
         let msg = refusal(&mut s, "shape.drop", json!({"master": name, "stencil": "file-1", "page": 1, "x": 3, "y": 3}));
-        assert!(msg.contains(name) && msg.contains("of the stencil's file"), "{msg}");
+        assert!(msg.contains(name) && msg.ends_with("the drawing cannot copy from the stencil"), "{msg}");
     }
     run(&mut s, "shape.drop", json!({"master": "Decision", "stencil": "file-1", "page": 1, "x": 3, "y": 3}));
 }
@@ -853,7 +853,7 @@ fn custom_colours_and_faces_come_along_and_a_clash_in_the_colour_table_is_renumb
 }
 
 #[test]
-fn a_master_that_holds_a_picture_is_refused_in_words_and_nothing_is_changed() {
+fn a_master_whose_picture_is_missing_is_refused_in_words_and_nothing_is_changed() {
     let dir = Dir::new();
     let foreign = r#"<ForeignData ForeignType="Bitmap" CompressionType="PNG"><Rel r:id="rId7"/></ForeignData>"#;
     let m = MasterSpec::new(1, "Logo").shapes(&shape_with(5, r#" Type="Foreign""#, &format!("{}{foreign}", box_cells(1.0, 1.0)))).rel(
@@ -861,11 +861,7 @@ fn a_master_that_holds_a_picture_is_refused_in_words_and_nothing_is_changed() {
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image",
         "../media/image1.png",
     );
-    let pkg = VsdxBuilder::new().document_type(CT_STENCIL).master(m).master(decision_master()).pkg().part(
-        "/visio/media/image1.png",
-        "image/png",
-        [0x89u8, b'P', b'N', b'G'],
-    );
+    let pkg = VsdxBuilder::new().document_type(CT_STENCIL).master(m).master(decision_master()).pkg();
     let mut s = blank_session();
     open(&mut s, &dir.write("logos.vssx", &pkg.build()));
     let msg = refusal(&mut s, "shape.drop", json!({"master": "Logo", "stencil": "file-1", "page": 1, "x": 3, "y": 3}));

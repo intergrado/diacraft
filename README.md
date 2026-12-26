@@ -31,6 +31,8 @@ OpenDocument drawings and templates (`.odg`, `.otg`, `.fodg`) and `.diacraft` fi
 - turns such a picture, or an EMF or WMF picture, into a group of shapes with Convert to Group;
 - exports a page as PNG, SVG or PDF, every page as one web page, or the pages as the slides of a presentation (`.pptx`).
 
+When you drag a master from a [stencil file](docs/commands/stencils.md#stencil-files) onto the page, the drawing keeps its picture even after you close the stencil.
+
 [`docs/file-format-parity.md`](docs/file-format-parity.md) says what each format keeps and leaves out.
 
 ## Status

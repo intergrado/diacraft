@@ -3,6 +3,7 @@
 use diacraft_doc::{Document, Master};
 
 use super::meter::Meter;
+use super::pictures::PictureCopy;
 use super::styles::Styles;
 use super::{Brought, Identity, MAX_BRING_NODES, MAX_PASTE_NODES, Plan, Refusal, apply, find_same_master, plan, same_guid};
 
@@ -11,6 +12,7 @@ use super::{Brought, Identity, MAX_BRING_NODES, MAX_PASTE_NODES, Plan, Refusal, 
 pub(crate) struct Copying {
     pub(super) meter: Meter,
     pub(super) styles: Styles,
+    pub(super) pictures: PictureCopy,
     /// Whether it is a paste from another drawing, whose caller carries the pictures and the masters named by `USE()`.
     pub(super) carried: bool,
     /// Whether the meter starts again for each master, as for masters a person picked one by one.
@@ -19,7 +21,7 @@ pub(crate) struct Copying {
 
 impl Copying {
     pub(super) fn new(budget: usize, carried: bool) -> Copying {
-        Copying { meter: Meter { used: 0, budget }, styles: Styles::default(), carried, each_anew: false }
+        Copying { meter: Meter { used: 0, budget }, styles: Styles::default(), pictures: PictureCopy::default(), carried, each_anew: false }
     }
 
     /// Masters copied as a drop brings one ([`super::bring_master`]), all of them together held to [`MAX_BRING_NODES`].
@@ -47,7 +49,7 @@ impl Copying {
             return Ok(Brought { id, ..Brought::default() });
         }
         let plan = plan(doc, from, source, self)?;
-        add_planned(doc, source, identity, plan)
+        add_planned(doc, source, identity, plan, self)
     }
 
     /// [`Copying::bring`] for a copy a person asks for: the master is **always added**, and one the target holds already is not matched. The copy keeps its
@@ -67,32 +69,30 @@ impl Copying {
 }
 
 /// The master of `plan` added to `doc`, or the one of `doc` that is exactly it.
-fn add_planned(doc: &mut Document, source: &Master, identity: Identity, plan: Plan) -> Result<Brought, Refusal> {
+fn add_planned(doc: &mut Document, source: &Master, identity: Identity, plan: Plan, copy: &mut Copying) -> Result<Brought, Refusal> {
     // A master that its ids do not tell (it has none, or each is on another master of its file too) is the one of the target that is exactly what
     // would be added, among those that share an id with it, or that have none as it has none and are called the same.
     let unidentified = !(identity.unique_is_unique || identity.base_is_unique);
     if unidentified && plan.styles.is_empty() && plan.colours.is_empty() && plan.faces.is_empty() {
         let (unique, base) = (source.unique_id.as_deref(), source.raw.get("BaseID"));
-        let candidate = doc.masters.iter().find(|m| {
+        for m in doc.masters.iter() {
             let shares = matches!((unique, m.unique_id.as_deref()), (Some(a), Some(b)) if same_guid(a, b))
                 || matches!((base, m.raw.get("BaseID")), (Some(a), Some(b)) if same_guid(a, b))
                 || (unique.is_none() && base.is_none() && m.unique_id.is_none() && m.raw.get("BaseID").is_none() && m.name_u == source.name_u);
-            shares && same_content(m, &plan.master)
-        });
-        if let Some(m) = candidate {
-            return Ok(Brought { id: m.id, notes: plan.notes, ..Brought::default() });
+            if shares && same_content_besides_shapes(m, &plan.master) && copy.pictures.same_shapes(doc, m, &plan.master, &mut copy.meter)? {
+                return Ok(Brought { id: m.id, notes: plan.notes, ..Brought::default() });
+            }
         }
     }
     apply(doc, plan)
 }
 
-fn same_content(a: &Master, b: &Master) -> bool {
+fn same_content_besides_shapes(a: &Master, b: &Master) -> bool {
     a.name == b.name
         && a.name_u == b.name_u
         && a.pattern_flags == b.pattern_flags
         && a.icon == b.icon
         && a.sheet == b.sheet
-        && a.shapes == b.shapes
         && a.connects == b.connects
         && a.raw == b.raw
         && a.passthrough == b.passthrough

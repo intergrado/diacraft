@@ -252,7 +252,7 @@ fn edit_page<T>(
 /// Copies the master into the document if it is not there, and adds an instance of it centred at (`x`, `y`) → `{id, master, name, page,
 /// width, height}`: the new shape's `ID`, the master's `ID` in the document, and the size in inches. A master of a stencil opened from a file
 /// (`stencil` names it) is brought in by `stencil::bring_master` (the document's own when it has the same one, else a copy with the styles,
-/// colours and faces it needs), and the answer adds `stencil`, `master_added`, `copied: {styles, colours, faces}` and `notes`.
+/// colours, faces and pictures it needs), and the answer adds `stencil`, `master_added`, `copied: {styles, colours, faces}` and `notes`.
 fn drop_command(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.drop";
     let key = super::stencils::master_key(p, ID)?;

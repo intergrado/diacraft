@@ -432,7 +432,7 @@ fn a_relationship_attribute_is_found_by_its_namespace_whatever_its_prefix() {
         open(&mut s, &dir.write(&format!("m{k}.vssx"), &bytes));
         let drop = s.execute("shape.drop", &json!({"master": "M", "stencil": "file-1", "page": 1, "x": 3, "y": 3}));
         match (refused, drop) {
-            (true, Err(e)) => assert!(e.to_string().contains("of the stencil's file"), "{extra}: {e}"),
+            (true, Err(e)) => assert!(e.to_string().ends_with("the drawing cannot copy from the stencil"), "{extra}: {e}"),
             (false, Ok(_)) => {}
             (expected, other) => panic!("{extra}: refused {expected}, got {other:?}"),
         }
@@ -448,7 +448,7 @@ fn a_relationship_kept_on_the_masters_own_row_is_refused_too() {
     let mut s = blank_session();
     open(&mut s, &dir.write("row.vssx", &bytes));
     let msg = refusal(&mut s, "shape.drop", json!({"master": "M", "stencil": "file-1", "page": 1, "x": 3, "y": 3}));
-    assert!(msg.contains("of the stencil's file"), "{msg}");
+    assert!(msg.ends_with("the drawing cannot copy from the stencil"), "{msg}");
     // The other masters of the file drop, and the refusal left nothing behind.
     run(&mut s, "shape.drop", json!({"master": "Decision", "stencil": "file-1", "page": 1, "x": 3, "y": 3}));
 }

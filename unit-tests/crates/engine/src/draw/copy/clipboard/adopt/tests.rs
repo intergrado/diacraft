@@ -1,7 +1,7 @@
-use diacraft_doc::CellAddr;
+use diacraft_doc::{CellAddr, Media};
 
 use super::*;
-use crate::draw::{Clipboard, PasteRoute, Placement, copy_shapes, drop_shape, paste_shapes};
+use crate::draw::{Clipboard, PasteRoute, Placement, copy_shapes, drop_shape, paste_shapes, pictures};
 
 /// The copy `ids` of page 1 of `source` is in another drawing.
 fn carried(source: &Document, ids: &[u32]) -> Clipboard {

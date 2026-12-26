@@ -20,6 +20,7 @@ mod plan;
 mod trees;
 mod written;
 
+pub use from_model::picture_shown::with_picture_compression;
 pub use from_model::skeleton::new_windows_part;
 pub use part_size::largest_part;
 pub use written::Written;

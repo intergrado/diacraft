@@ -71,7 +71,7 @@ integration-tests/crates/engine/it/solutions/garden_panel_files.rs	1897	the gard
 integration-tests/crates/engine/it/solutions/panel.rs	1154	the rules of a residential electrical panel
 integration-tests/crates/engine/it/stencil/families/embellishments.rs	1197	the Embellishments stencil, reached through the public commands
 integration-tests/crates/engine/it/stencil/model/figure_scale.rs	1070	every built-in master's fixed lengths follow the page's drop scale
-integration-tests/crates/engine/it/stencil/store/stencil_open.rs	1038	opening a stencil file and dropping its masters
+integration-tests/crates/engine/it/stencil/store/stencil_open.rs	1034	opening a stencil file and dropping its masters
 integration-tests/crates/engine/it/template/template.rs	1216	templates through the session: list, new and start from a file
 integration-tests/crates/engine/it/theme/style/theme_master_links.rs	1096	a theme reaching an instance through its master
 integration-tests/crates/mxfile/it/model/edge_vectors.rs	1969	the mapping vectors for draw.io connectors

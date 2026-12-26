@@ -1379,7 +1379,7 @@ every program that reads the file shows the picture.
 **A save as VSDX keeps a picture on a master.** A master part that the save makes has a row to a part for
 each picture its shapes show, and each shape's `ForeignData` names its row.
 
-* This holds for every master of a drawing that came from no VSDX file: a drawing made here, an `.odg`, a `.drawio` or a `.diacraft` drawing. It holds for a stencil written from one too, and for a master added to a drawing opened from a VSDX file, as a paste adds one.
+* This holds for every master of a drawing that came from no VSDX file: a drawing made here, an `.odg`, a `.drawio` or a `.diacraft` drawing. It holds for a stencil written from one too, and for a master added to a drawing opened from a VSDX file by a paste or a [drop from a stencil](stencils.md#stencil-files).
 * A picture that several shapes show is one part.
 * An SVG or WebP picture follows.
 * The instances show their master's picture.

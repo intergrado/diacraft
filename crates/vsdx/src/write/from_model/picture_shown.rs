@@ -17,7 +17,7 @@ pub(in crate::write) fn shown<'a>(doc: &'a Document, media: &'a Arc<Media>) -> &
 pub(in crate::write) fn attrs_of(doc: &Document, attrs: &RawAttrs, media: &Arc<Media>) -> RawAttrs {
     let seen = shown(doc, media);
     if Arc::ptr_eq(seen, media) {
-        return with_compression(attrs, picture_type(media).1);
+        return with_picture_compression(attrs, media);
     }
     if attrs.get("ForeignType") == Some("Bitmap") && attrs.get("CompressionType") == Some("PNG") {
         return attrs.clone();
@@ -35,6 +35,11 @@ pub(in crate::write) fn picture_content_type(media: &Media) -> String {
         return by_bytes.to_owned();
     }
     media.content_type.to_string()
+}
+
+/// The attributes written for a direct picture on a new relationship. An explicit `CompressionType` stays as it is.
+pub fn with_picture_compression(attrs: &RawAttrs, media: &Media) -> RawAttrs {
+    with_compression(attrs, picture_type(media).1)
 }
 
 /// The attributes of a picture's `ForeignData` with the `CompressionType` its content type calls for, when it has none (a PNG, a JPEG or a GIF names its own type).

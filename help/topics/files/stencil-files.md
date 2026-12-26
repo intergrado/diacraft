@@ -23,9 +23,9 @@ In the browser version, Open Stencil shows your browser's file chooser. See [Fil
 
 Drag a shape from the stencil onto the page, or select it and press [Ctrl+Enter](key:Cmd+Enter), as you do with the shapes of the built-in stencils. Each shape's picture is drawn from the stencil's own icon for it, or else from the shape's outline.
 
-The first time a drawing takes a shape of the stencil, DiaCraft copies its master into the drawing, with the styles and colours it needs. The drawing then keeps the master, so it does not need the stencil file afterwards.
+The first time you place a shape, DiaCraft copies its master into the drawing with its pictures, styles and colours. The drawing keeps them when you close the stencil.
 
-DiaCraft does not copy a master that holds a picture or another part of the file it cannot carry across. Then the status bar says why, and the drawing stays as it was.
+If a picture is missing or the master holds an embedded object, the status bar says why the shape cannot be placed. The drawing stays as it was.
 
 ## Close a stencil {#close}
 
